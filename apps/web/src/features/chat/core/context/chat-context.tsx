@@ -13,6 +13,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { resolveRetiredModelId } from "@neore/ai/models";
+import { MEDIA_GENERATING_MARKERS } from "@neore/backend/chat/media-run-stamp";
 import type { Id } from "@neore/backend/dataModel";
 import { markdownToPlainText } from "@neore/chat-ui/utils/markdown-text";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
@@ -48,7 +49,7 @@ import { createReadinessGate } from "../utils/readiness-gate";
 import { markTurnEnded } from "../utils/turn-ended";
 import { runEditMessage, runReloadMessage } from "./branch-actions";
 import type { ChangedSettings, StreamingMessage } from "./chat-action-shared";
-import { stopsMediaRun, stopTarget, toAppError } from "./chat-action-shared";
+import { hasStoppableMediaRun, MEDIA_PLACEHOLDER_WAIT_MS, stopsMediaRun, stopTarget, toAppError } from "./chat-action-shared";
 import ChatContextProviders from "./chat-context-providers";
 import type {
     ChatActionsContextValue,
@@ -705,16 +706,68 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const { mutateAsync: stopMediaMutation } = useMutation(crpc.chat.media_stop.stopMediaGeneration.mutationOptions());
     const streamingMessageRef = useRef<StreamingMessage | null>(null);
 
+    // A media run is no stream, so nothing ends the optimistic `isRegenerating` of its send when the job is done. It follows the data
+    // instead: from the kick-off until the job's placeholder row (an `__IMAGE_GENERATING__` marker) has appeared and then settled (success,
+    // failed or stopped: no marker any more). A job that fails before it saves a placeholder leaves no row to settle, so the wait is bounded.
+    const [mediaWait, setMediaWait] = useState<{ seen: boolean } | null>(null);
+    const mediaPlaceholderPending = useMemo(
+        () =>
+            messages.some(
+                (message) =>
+                    message.role === "assistant" &&
+                    message.parts.some((part) => part.type === "text" && MEDIA_GENERATING_MARKERS.has((part as { text?: string }).text ?? "")),
+            ),
+        [messages],
+    );
+
+    useEffect(() => {
+        if (mediaWait === null) {
+            return;
+        }
+
+        if (mediaPlaceholderPending && !mediaWait.seen) {
+            setMediaWait({ seen: true });
+        } else if (!mediaPlaceholderPending && mediaWait.seen) {
+            setMediaWait(null);
+            setIsRegenerating(false);
+        }
+    }, [mediaPlaceholderPending, mediaWait]);
+
+    useEffect(() => {
+        if (mediaWait === null || mediaWait.seen) {
+            return undefined;
+        }
+
+        const timer = setTimeout(() => {
+            setMediaWait(null);
+            setIsRegenerating(false);
+        }, MEDIA_PLACEHOLDER_WAIT_MS);
+
+        return () => {
+            clearTimeout(timer);
+        };
+    }, [mediaWait]);
+
     // Posts the media kick-off for a reply `/v1/chat` created. A refusal (the daily limit, a 401, a 404) or a
     // dead connection goes to the chat error UI of the thread; `onRefused` clears the caller's sending state.
     const kickOffMedia = useCallback(
-        (media: { messageId: string; streamingConfig: { contentType: string; imageSize?: string; model: string }; threadId: string }, onRefused?: () => void) =>
-            kickOffMediaGeneration(
+        (
+            media: { messageId: string; streamingConfig: { contentType: string; imageSize?: string; model: string }; threadId: string },
+            onRefused?: () => void,
+        ) => {
+            // The run has no stream to end `isRegenerating`: it ends with its placeholder row (below).
+            setMediaWait({ seen: false });
+
+            return kickOffMediaGeneration(
                 media,
                 authHeader(),
                 () => t`Could not reach the server to start generating. Check your connection and try again.`,
-                onRefused,
-            ),
+                () => {
+                    setMediaWait(null);
+                    onRefused?.();
+                },
+            );
+        },
         [authHeader, t],
     );
 
@@ -835,19 +888,22 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         const target = stopTarget({ activeStreamId, streamingMessage: streamingMessageRef.current });
 
         // An image, video or audio run is a job, not a stream: the stream aborts below reach nothing of it, so Stop also asks the server to
-        // stop the person's media runs of this chat (a queued one never calls the provider; a running one's result is dropped). A text
-        // stream that is live beside it (the composer was switched meanwhile) is still stopped below.
+        // stop the person's media runs of this chat (a queued one never calls the provider; a running one's result is dropped). It is
+        // started here and awaited last: a text stream that is live beside it (the composer was switched meanwhile) is aborted without
+        // waiting on it, and a failure of either is handled on its own.
+        let mediaStop: Promise<void> | undefined;
+
         if (threadId && stopsMediaRun({ composerMode: useModelStore.getState().getComposerMode(threadId), messages: messagesRef.current })) {
             if (target === "none") {
                 trackEvent("stream_cancelled", { model });
             }
 
-            try {
-                await stopMediaMutation({ threadId: threadId as Id<"threads">, unlockProof: currentUnlockProof(threadId) });
-            } catch (stopError) {
-                providerLogger.error("[ChatProvider] Failed to stop the media run", { error: stopError });
-                toastStopError(stopError);
-            }
+            mediaStop = stopMediaMutation({ threadId: threadId as Id<"threads">, unlockProof: currentUnlockProof(threadId) })
+                .then(() => undefined)
+                .catch((stopError: unknown) => {
+                    providerLogger.error("[ChatProvider] Failed to stop the media run", { error: stopError });
+                    toastStopError(stopError);
+                });
         }
 
         if (target === "message" && streamingMessageRef.current) {
@@ -876,6 +932,8 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                 liftQueuePauseOnRefusal(threadId, abortError);
             }
         }
+
+        await mediaStop;
     }, [
         abortStreamMutation,
         abortThreadStreamMutation,
@@ -1037,12 +1095,16 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         };
     }, [messages, messagesStatus, isMessagesReady, isEmpty, loadMore]);
 
+    const signedInUserId = sessionData?.user?.id;
+    const isMediaRunStoppable = useMemo(() => hasStoppableMediaRun(messages, signedInUserId), [messages, signedInUserId]);
+
     const streamingContextValue = useMemo((): ChatStreamingContextValue => {
         return {
             activeStreamId,
             gatewayUrl: gatewayInfo.gatewayUrl,
             isLocalModel: localTarget !== undefined,
             isLocalStreaming,
+            isMediaRunStoppable,
             isStreaming,
             isThreadStreaming,
             isPausable,
@@ -1057,6 +1119,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         isStreaming,
         isThreadStreaming,
         isLocalStreaming,
+        isMediaRunStoppable,
         localTarget,
         streamingMessageId,
         activeStreamId,

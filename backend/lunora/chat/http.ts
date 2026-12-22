@@ -692,9 +692,18 @@ const AFTER_SAVE_RETRY_MS = 5000;
 const isSavedResend = async (
     context: HttpActionCtx,
     shardKey: Awaited<ReturnType<typeof threadShardFor>>,
-    { clientMessageId, fileIds, userId }: { clientMessageId: string | undefined; fileIds: string[] | undefined; userId: string },
+    {
+        clientMessageId,
+        fileIds,
+        referenceIds,
+        userId,
+    }: { clientMessageId: string | undefined; fileIds: string[] | undefined; referenceIds: string[] | undefined; userId: string },
 ): Promise<boolean> => {
-    if (clientMessageId === undefined || !Array.isArray(fileIds) || fileIds.length === 0) {
+    // A send with files, or with media references (which a retry must not check again: the first send did), may be a saved one.
+    const hasFiles = Array.isArray(fileIds) && fileIds.length > 0;
+    const hasReferences = Array.isArray(referenceIds) && referenceIds.length > 0;
+
+    if (clientMessageId === undefined || (!hasFiles && !hasReferences)) {
         return false;
     }
 
@@ -776,7 +785,12 @@ export const runChatStart = async (
 
     // A resend of a saved send checks and reads no files again: the first send did, and a retry must not now fail on a file whose
     // chat has since been locked.
-    const resend = await isSavedResend(context, shardKey, { clientMessageId: body.clientMessageId, fileIds: body.fileIds, userId });
+    const resend = await isSavedResend(context, shardKey, {
+        clientMessageId: body.clientMessageId,
+        fileIds: body.fileIds,
+        referenceIds: body.referenceIds,
+        userId,
+    });
 
     // A file from the caller's own locked chat is refused here, on the caller's shard, before the thread's shard is entered.
     // The attach's claim is held until the send has answered, so a lock of the caller's chat waits for the attach's save.
@@ -938,6 +952,15 @@ const runChatStartOnShard = async (
         contentType = "image";
     } else if (modelDefinition?.mode === "video") {
         contentType = "video";
+    }
+
+    // Music and speech models make no chat reply and no image or video: a text run on one has no agent to build (`getAgent` refuses it), so it is
+    // refused here with its reason rather than as a server error.
+    if (modelDefinition && contentType === "text" && ["music", "speech-to-text", "text-to-speech"].includes(modelDefinition.mode ?? "")) {
+        return Response.json(
+            { error: "MODEL_NOT_A_CHAT_MODEL", message: "This model cannot be used to chat. Pick a text, image or video model." },
+            { status: 400 },
+        );
     }
 
     // The gateway forwards the body unread, so the goal's shape and size are checked here.
@@ -1172,7 +1195,8 @@ const runChatStartOnShard = async (
     // A media request's references are judged here too, before anything is saved: `/chat/media` refuses them with the same resolver
     // (the same 404), and by then the prompt is saved with no reply. `/chat/media` stays the authority (a message deleted in between).
     // A new chat has no messages of its own to name; a resend of a saved send is not checked again (its first try was).
-    if (contentType !== "text" && !resend && (body.referenceImages?.length ?? 0) > 0) {
+    // Either list: ids with no images (or images with no ids) fail the resolver's count check, so neither can skip it.
+    if (contentType !== "text" && !resend && ((body.referenceImages?.length ?? 0) > 0 || (body.referenceIds?.length ?? 0) > 0)) {
         const wanted = body.referenceIds ?? [];
         const refused =
             validThreadId === undefined
@@ -2707,7 +2731,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     const requestedAt = referenceCheckedAt;
     let referenceUrls = references;
 
-    if (references.length > 0) {
+    if (references.length > 0 || referenceIds.length > 0) {
         const resolved = await resolveMediaReferences(context, { referenceIds, references, threadId, unlockProof, userId: authenticatedUserId });
 
         if (resolved === null) {

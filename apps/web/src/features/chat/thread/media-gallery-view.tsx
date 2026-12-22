@@ -457,6 +457,10 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     // draft, settings and ticked references stay as they are. It keeps the send's guards (a signed-out person is asked to sign in, a refusal
     // such as the daily limit reaches the chat), and adds the composer's own: nothing while a reply or an earlier run is on its way, and
     // nothing offline. Unlike the composer it does not queue: a run waits for the one before it.
+    // What a run from the dialog sends with, besides the prompt and the dialog's settings: the chat's current model and the references
+    // ticked in the composer (not the tile's own), which the line above the buttons says.
+    const runReferences = composerActive && isImage && maxReferenceImages > 0 ? attachedReferences : [];
+    const runModelName = currentModelDefinition?.name ?? currentModel;
     const handleRun = async (promptText: string): Promise<void> => {
         const prompt = promptText.trim();
 
@@ -491,7 +495,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                     imageSettings: isImage
                         ? { ...dialogImageSettings, aspectRatio: clampAspectRatio(supportedAspectRatios, dialogImageSettings.aspectRatio) }
                         : undefined,
-                    references: composerActive && isImage && maxReferenceImages > 0 ? attachedReferences : [],
+                    references: runReferences,
                     videoSettings: isImage ? undefined : dialogVideoSettings,
                 },
             });
@@ -835,6 +839,14 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                         </CollapsibleContent>
                                     </Collapsible>
                                 </>
+                            )}
+
+                            {composerActive && (
+                                <p className="text-muted-foreground text-xs" data-testid="run-summary">
+                                    {runReferences.length > 0
+                                        ? t`Runs with ${runModelName} and ${runReferences.length} reference(s) from the composer.`
+                                        : t`Runs with ${runModelName}.`}
+                                </p>
                             )}
                         </div>
                     </MediaPreviewSettingsPanel>

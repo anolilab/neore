@@ -31560,6 +31560,15 @@ msgstr "Uruchamia się raz, a potem sam się wyłącza. Dla powtarzającego się
 msgid "Runs when a webhook is received, on {0}. You get a new signing secret and URL for it."
 msgstr "Uruchamia się po odebraniu webhooka, na {0}. Dostajesz do niego nowy sekret podpisu i adres URL."
 
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from the composer."
+msgstr "Uruchomi się z {runModelName} i {0} odniesieniami z pola tekstowego."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName}."
+msgstr "Uruchomi się z {runModelName}."
+
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "Uruchomienia, które zaczniesz z czatu, pojawią się tutaj."

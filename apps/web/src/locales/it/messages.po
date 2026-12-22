@@ -31560,6 +31560,15 @@ msgstr "Viene eseguito una volta, poi si disattiva da solo. Per un orario ripetu
 msgid "Runs when a webhook is received, on {0}. You get a new signing secret and URL for it."
 msgstr "Viene eseguito quando si riceve un webhook, su {0}. Ricevi un nuovo segreto di firma e un nuovo URL."
 
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from the composer."
+msgstr "Viene eseguito con {runModelName} e {0} riferimento/i dal campo di input."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName}."
+msgstr "Viene eseguito con {runModelName}."
+
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "Le esecuzioni che avvii da una chat appaiono qui."

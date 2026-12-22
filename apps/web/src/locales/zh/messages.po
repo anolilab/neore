@@ -31560,6 +31560,15 @@ msgstr "运行一次后自动关闭。如需重复的时间，请使用计划任
 msgid "Runs when a webhook is received, on {0}. You get a new signing secret and URL for it."
 msgstr "收到 webhook 时运行，使用 {0}。你会获得新的签名密钥和 URL。"
 
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from the composer."
+msgstr "使用 {runModelName} 和输入框中的 {0} 张参考图运行。"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName}."
+msgstr "使用 {runModelName} 运行。"
+
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "你从聊天中启动的运行会显示在这里。"

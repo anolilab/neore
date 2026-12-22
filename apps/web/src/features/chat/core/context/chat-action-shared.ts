@@ -1,4 +1,4 @@
-import { STOPPABLE_MEDIA_MARKERS } from "@neore/backend/chat/media-run-stamp";
+import { mediaRunBy, STOPPABLE_MEDIA_MARKERS } from "@neore/backend/chat/media-run-stamp";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import type { UIMessage } from "@/lib/agent";
@@ -95,6 +95,29 @@ export const stopsMediaRun = (input: { composerMode: string; messages: ReadonlyA
         (message) =>
             message.role === "assistant" &&
             message.parts.some((part) => part.type === "text" && STOPPABLE_MEDIA_MARKERS.has((part as { text?: string }).text ?? "")),
+    );
+
+/**
+ * How long a media send waits for the job's placeholder row before it stops showing as pending. A job that fails before it saves one (the
+ * queue refused it, the agent could not be built) leaves no row to settle, and the thread would show a skeleton until a reload.
+ */
+export const MEDIA_PLACEHOLDER_WAIT_MS = 120_000;
+
+/**
+ * Whether a media run of `userId` is pending in the chat and Stop can end it: its placeholder carries a stoppable marker and names them as
+ * the run's author (`neoreMedia.runBy`, written only for a run the backend's Stop can end). A run has no stream, so this is what the
+ * composer's Stop follows for it.
+ */
+export const hasStoppableMediaRun = (messages: ReadonlyArray<Pick<UIMessage, "parts" | "role">>, userId: string | undefined): boolean =>
+    userId !== undefined &&
+    messages.some(
+        (message) =>
+            message.role === "assistant" &&
+            message.parts.some((part) => {
+                const { providerMetadata, text } = part as { providerMetadata?: unknown; text?: string; type: string };
+
+                return part.type === "text" && STOPPABLE_MEDIA_MARKERS.has(text ?? "") && mediaRunBy(providerMetadata) === userId;
+            }),
     );
 
 /** The pending settings that differ from the thread's own, as `getChangedSettings` returns them. */

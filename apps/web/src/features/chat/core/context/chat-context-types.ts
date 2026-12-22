@@ -103,6 +103,8 @@ export interface ChatStreamingContextValue {
     isLocalModel: boolean;
     /** The running turn is the browser's own `local-browser` stream (not the picked model's). */
     isLocalStreaming: boolean;
+    /** A media run of the signed-in person is pending and Stop can end it: it has no stream, so `activeStreamId` says nothing of it. */
+    isMediaRunStoppable: boolean;
     /** The live reply is of a kind that can be paused. */
     isPausable?: boolean;
     isStreaming: boolean;

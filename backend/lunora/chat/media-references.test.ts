@@ -183,6 +183,14 @@ describe("/chat/media: a message reference", () => {
         expect(job.requestedAt).toEqual(expect.any(Number));
     });
 
+    it("answers 404 for reference ids with no images at all, before charging or queueing (the count does not match)", async () => {
+        const response = await send([`msg:${REFERENCED_ID}:0`], []);
+
+        expect(response.status).toBe(404);
+        expect(harness.charge).not.toHaveBeenCalled();
+        expect(harness.enqueue).not.toHaveBeenCalled();
+    });
+
     it("answers 404 for the same image named twice, before reading a row, charging or queueing", async () => {
         const id = `msg:${REFERENCED_ID}:0`;
         const response = await send([id, id], [CLIENT_URL, CLIENT_URL]);

@@ -15,6 +15,10 @@ import { ChatProvider, useChatActions } from "./chat-context";
 
 const calls = vi.hoisted(() => [] as { args: unknown; path: string }[]);
 
+const harness = vi.hoisted(() => {
+    return { mediaStopHeld: undefined as Promise<void> | undefined, messages: [] as unknown[] };
+});
+
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
@@ -40,6 +44,11 @@ vi.mock("@/lib/lunora/crpc", () => {
                         return {
                             mutationFn: async (args: unknown) => {
                                 calls.push({ args, path: path.join(".") });
+
+                                // A media stop that is slow to answer.
+                                if (path.at(-1) === "stopMediaGeneration") {
+                                    await harness.mediaStopHeld;
+                                }
 
                                 return { aborted: false, stopped: 0 };
                             },
@@ -107,10 +116,6 @@ vi.mock("../utils/language-utilities", () => {
     return { mapNavigatorLanguage: () => "en-US" };
 });
 
-const harness = vi.hoisted(() => {
-    return { messages: [] as unknown[] };
-});
-
 vi.mock("../hooks/use-hydrated-messages", () => {
     return {
         default: () => {
@@ -153,6 +158,7 @@ const stop = async (mode: "audio" | "image" | "text" | "video") => {
 
 beforeEach(() => {
     calls.length = 0;
+    harness.mediaStopHeld = undefined;
     harness.messages = [];
 });
 
@@ -181,6 +187,43 @@ describe("Stop", () => {
         ];
 
         await expect(stop("text")).resolves.toEqual(["chat.media_stop.stopMediaGeneration", "chat.functions.abortStreamByMessageId"]);
+    });
+
+    it("starts the text stream's abort without waiting for a slow media stop", async () => {
+        const gate = { open: (): void => undefined };
+
+        harness.mediaStopHeld = new Promise<void>((resolve) => {
+            gate.open = resolve;
+        });
+        harness.messages = [
+            { id: "p1", parts: [{ text: "__IMAGE_GENERATING__", type: "text" }], role: "assistant", status: "pending" },
+            { id: "m1", parts: [{ text: "Hel", type: "text" }], role: "assistant", status: "streaming" },
+        ];
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ChatProvider jwtToken="token" model={"m" as never} threadId="thread-1">
+                    <Probe />
+                </ChatProvider>
+            </QueryClientProvider>,
+        );
+        await act(async () => {
+            useModelStore.setState({ threadModes: new Map([["thread-1", "text"]]) });
+        });
+
+        let stopped: Promise<void> | undefined;
+
+        await act(async () => {
+            stopped = holder.cancel?.();
+        });
+
+        // The media stop has not answered, and the stream is already being aborted.
+        expect(calls.map((call) => call.path)).toEqual(["chat.media_stop.stopMediaGeneration", "chat.functions.abortStreamByMessageId"]);
+
+        gate.open();
+        await act(async () => {
+            await stopped;
+        });
     });
 
     it("in text mode a streaming reply stops through the stream abort, as before, and the media stop is not called", async () => {

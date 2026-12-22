@@ -14,6 +14,15 @@ vi.mock("../_generated/internal", async (importOriginal) => {
 
     return registeredApi(await importOriginal(), registry);
 });
+// `user` is a `.global()` table the in-memory harness cannot write: the account is looked up here.
+vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth/lib/better-auth-queries")>()),
+        getUser: async (_ctx: unknown, userId: string) => {
+            return { _id: userId, isAnonymous: false };
+        },
+    };
+});
 vi.mock("../auth/lib/helper", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../auth/lib/helper")>()),
@@ -48,6 +57,7 @@ registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "agent_threads", await import("../agent/threads"));
 registerModule(registry, "chat_functions", await import("./functions"));
 registerModule(registry, "chat_reference_message", await import("./reference-message"));
+registerModule(registry, "chat_start_claim", await import("./start-claim"));
 registerModule(registry, "chat_streaming", await import("./streaming"));
 registerModule(registry, "sub_agents_functions", await import("../sub-agents/functions"));
 registerModule(registry, "agent_messages", await import("../agent/messages"));
@@ -143,6 +153,18 @@ describe("/chat/start with an image reference of the chat's own", () => {
         expect(await messageCount(threadId)).toBe(0);
     });
 
+    it("answers 404 for reference ids that come with no images, saving nothing", async () => {
+        const threadId = await insertThread();
+        const response = await runChatStart(
+            httpContext(),
+            { model: IMAGE_MODEL, prompt: "a cat", referenceIds: ["msg:k57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r:0"], threadId },
+            "secret",
+        );
+
+        expect(response.status).toBe(404);
+        expect(await messageCount(threadId)).toBe(0);
+    });
+
     it("answers 404 for the same image named twice, and for a reference sent to a new chat, before saving anything", async () => {
         const threadId = await insertThread();
         const replyId = await insertImageReply(threadId);
@@ -166,5 +188,53 @@ describe("/chat/start with an image reference of the chat's own", () => {
         expect(response.status).toBe(200);
         expect(await messageCount(threadId)).toBe(2);
         await expect(response.json()).resolves.toMatchObject({ contentType: "image", streamingConfig: { referenceIds: [`msg:${replyId}:0`] } });
+    });
+});
+
+describe("/chat/start retried with a client id after its reference was deleted", () => {
+    it("is answered as the saved send it is, not refused for a reference its first try already checked", async () => {
+        const threadId = await insertThread();
+        const replyId = await insertImageReply(threadId);
+        const body = { clientMessageId: "client-1", model: IMAGE_MODEL, prompt: "a cat", referenceIds: [`msg:${replyId}:0`], referenceImages: ["u"], threadId };
+        const first = await runChatStart(httpContext(), body, "secret");
+
+        expect(first.status).toBe(200);
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("messages", replyId as never));
+
+        const retry = await runChatStart(httpContext(), body, "secret");
+
+        expect(retry.status).toBe(200);
+        await expect(retry.json()).resolves.toMatchObject({ duplicate: true });
+        expect(await messageCount(threadId)).toBe(1);
+    });
+
+    it("still refuses a FRESH send whose reference is gone", async () => {
+        const threadId = await insertThread();
+        const response = await runChatStart(
+            httpContext(),
+            {
+                clientMessageId: "client-2",
+                model: IMAGE_MODEL,
+                prompt: "a cat",
+                referenceIds: ["msg:k57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r:0"],
+                referenceImages: ["u"],
+                threadId,
+            },
+            "secret",
+        );
+
+        expect(response.status).toBe(404);
+    });
+});
+
+describe("/chat/start with a model that makes no chat reply", () => {
+    it.each(["fal-ai/whisper", "fal-ai/minimax/speech-02-hd"])("answers 400 with its reason for %s, not a server error", async (model) => {
+        const threadId = await insertThread();
+        const response = await runChatStart(httpContext(), { model, prompt: "hello", threadId }, "secret");
+
+        expect(response.status).toBe(400);
+        await expect(response.json()).resolves.toMatchObject({ error: "MODEL_NOT_A_CHAT_MODEL" });
+        expect(await messageCount(threadId)).toBe(0);
     });
 });

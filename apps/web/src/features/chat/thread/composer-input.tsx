@@ -800,7 +800,7 @@ const ComposerInput = ({
 
     // Context
     const { cancelStream, jwtToken, sendMessage } = useChatActions();
-    const { isStreaming, sseStreamState } = useChatIsStreaming();
+    const { isMediaRunStoppable, isStreaming, sseStreamState } = useChatIsStreaming();
     const lunora = useChatLunora();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
@@ -2581,7 +2581,8 @@ const ComposerInput = ({
                 hiddenRemoved={hiddenRemoved}
                 isHistoryRecalled={isThreadComposer ? promptHistory.isRecalled : undefined}
                 isSendWaiting={uploadWait !== null}
-                isStreaming={isSSEStreaming || isComparisonLoading}
+                // A media run has no stream: its Stop shows while a run of the person's own is pending (`isMediaRunStoppable`).
+                isStreaming={isSSEStreaming || isComparisonLoading || isMediaRunStoppable}
                 isUploading={hasUploadingAttachments}
                 maxRows={maxRows}
                 nextPromptHeld={hasAttachments || hasAttachedReferences}

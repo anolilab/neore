@@ -693,11 +693,13 @@ describe("MediaGalleryView", () => {
         });
 
         it("presses once: a second press while the first is starting sends nothing more", async () => {
-            // The send is still starting when the second press comes.
+            // The send is still starting when the second press comes: it answers only when the test lets it.
+            const gate = { open: (_outcome: { refused: boolean; started: boolean }): void => undefined };
+
             harness.sendMessage.mockImplementation(
                 async () =>
                     await new Promise<{ refused: boolean; started: boolean }>((resolve) => {
-                        setTimeout(resolve, 50, { refused: false, started: true });
+                        gate.open = resolve;
                     }),
             );
             render(<MediaGalleryView />);
@@ -712,6 +714,8 @@ describe("MediaGalleryView", () => {
 
             expect(harness.sendMessage).toHaveBeenCalledOnce();
 
+            gate.open({ refused: false, started: true });
+
             await waitFor(() => {
                 expect(screen.queryByRole("button", { name: "Edit and run" })).toBeNull();
             });
@@ -723,6 +727,31 @@ describe("MediaGalleryView", () => {
 
             expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
             expect(screen.queryByRole("button", { name: "Edit and run" })).toBeNull();
+        });
+
+        it("says what will run: the chat's current model and the references ticked in the composer, and follows both", () => {
+            harness.models = [imageModel, { ...imageModel, id: "other-model", name: "Other Model" }];
+            render(<MediaGalleryView />);
+            openFirstItem();
+
+            expect(screen.getByTestId("run-summary").textContent).toBe("Runs with Img Model.");
+
+            fireEvent.click(screen.getByRole("button", { name: "Tick msg:r1:0" }));
+
+            expect(screen.getByTestId("run-summary").textContent).toBe("Runs with Img Model and 1 reference(s) from the composer.");
+
+            act(() => {
+                useModelStore.setState({ selectedModel: "other-model" });
+            });
+
+            expect(screen.getByTestId("run-summary").textContent).toContain("Runs with Other Model");
+        });
+
+        it("does not say it in a pane that has no run to offer", () => {
+            render(<MediaGalleryView composerActive={false} />);
+            openFirstItem();
+
+            expect(screen.queryByTestId("run-summary")).toBeNull();
         });
 
         it("still offers to use the prompt in the composer, as a second choice", () => {

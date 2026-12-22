@@ -345,3 +345,59 @@ describe("chatInputValidationMiddleware — referenceIds", () => {
         expect(overCap.status).toBe(400);
     });
 });
+
+/**
+ * The prompt routes post no `model`: the backend picks the optimizer's model from the person's settings. The web's own bodies, to the real
+ * middleware on the real paths, must pass it, and the checks that do apply to them must still hold.
+ */
+describe("chatInputValidationMiddleware — the prompt routes that name no model", () => {
+    const threadId = "k17abcd1234efgh5678ijklmn90";
+    const BODIES = [
+        ["/v1/chat/improve-prompt", { improvementInstructions: "shorter", prompt: "a cat", style: "image", threadId }],
+        ["/v1/chat/improve-prompt", { prompt: "a cat" }],
+        ["/v1/chat/optimize-system-prompt", { modelId: "gpt-4o", prompt: "be nice", style: "analytical", threadId }],
+        ["/v1/chat/iterate-prompt", { iterateInput: "more", lastOptimizedPrompt: "a cat", mode: "user", threadId }],
+        ["/v1/prompts/optimize", { content: "a cat", improvementInstructions: "shorter" }],
+    ] as const;
+
+    it.each(BODIES)("passes the web's own body for %s", async (path, body) => {
+        const res = await post(buildApp(path), path, body);
+
+        expect(res.status).toBe(200);
+    });
+
+    it("still checks the prompt's length, the thread id and the style on them", async () => {
+        const app = buildApp("/v1/chat/improve-prompt");
+        const send = async (body: unknown) => await post(app, "/v1/chat/improve-prompt", body);
+        const tooLong = await send({ prompt: "x".repeat(100_001) });
+        const badThread = await send({ prompt: "a", threadId: "bad id!" });
+        const badStyle = await send({ prompt: "a", style: "not-a-style" });
+        const imageStyle = await send({ prompt: "a", style: "image" });
+
+        expect(tooLong.status).toBe(400);
+        expect(badThread.status).toBe(400);
+        expect(badStyle.status).toBe(400);
+        expect(await badStyle.json()).toEqual({ error: "Invalid optimizer style" });
+        expect(imageStyle.status).toBe(200);
+    });
+
+    it("checks a style of the system optimizer against ITS list, not the user list", async () => {
+        const res = await post(buildApp("/v1/chat/optimize-system-prompt"), "/v1/chat/optimize-system-prompt", { prompt: "a", style: "image" });
+
+        expect(res.status).toBe(400);
+    });
+
+    it("still checks a model one of them does send", async () => {
+        const res = await post(buildApp("/v1/chat/improve-prompt"), "/v1/chat/improve-prompt", { model: "bad model!", prompt: "a" });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid model ID" });
+    });
+
+    it("still requires a model on every other chat route", async () => {
+        const res = await post(buildApp("/v1/chat/start"), "/v1/chat/start", { prompt: "a" });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid model ID" });
+    });
+});

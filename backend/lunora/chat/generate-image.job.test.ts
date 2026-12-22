@@ -45,6 +45,8 @@ const state = vi.hoisted(() => {
         provider: undefined as undefined | (() => Promise<unknown>),
         /** How many times the daily-limit refund mutation ran. */
         refunds: 0,
+        /** What the speech provider's call received, in order. */
+        speech: [] as Record<string, any>[],
         stored: 0,
     };
 });
@@ -54,6 +56,11 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 vi.mock("ai", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("ai")>()),
+        experimental_generateSpeech: async (options: Record<string, any>) => {
+            state.speech.push(options);
+
+            return { audio: { format: "mp3", mediaType: "audio/mpeg", uint8Array: new Uint8Array([1, 2, 3]) }, providerMetadata: {}, warnings: [] };
+        },
         generateImage: async (options: Record<string, any>) => {
             state.calls.push(options);
             await state.onProvider?.();
@@ -173,6 +180,8 @@ const VIDEO_MODEL = "fal-ai/bytedance/seedance/v1.5/pro/text-to-video";
 const CLIENT_URL = "https://attacker.example.test/not-ours.png";
 const IMAGE_LIMIT = "chat/dailyImage:free";
 const VIDEO_LIMIT = "chat/dailyVideo:free";
+const AUDIO_LIMIT = "chat/dailyAudio:free";
+const AUDIO_MODEL = "fal-ai/minimax/speech-02-hd";
 /** The job's request was taken a second ago: a stop now is a stop of this run. */
 const REQUESTED_AT = NOW - 1000;
 
@@ -280,6 +289,20 @@ const generateVideo = async (args: Record<string, unknown> = {}) => {
     });
 };
 
+const generateAudio = async (args: Record<string, unknown> = {}) => {
+    const { generateAudio: job } = await import("./functions");
+
+    return await (job as unknown as { handler: (context: unknown, args: unknown) => Promise<any> }).handler(fakeContext(), {
+        jobId: "job-a",
+        model: AUDIO_MODEL,
+        prompt: "a cat",
+        promptMessageId: promptId,
+        threadId,
+        userId: OWNER,
+        ...args,
+    });
+};
+
 const withReference = (extra: Record<string, unknown> = {}) => {
     return {
         referenceCheckedAt: 10,
@@ -305,6 +328,7 @@ beforeEach(async () => {
     state.onStore = undefined;
     state.provider = undefined;
     state.refunds = 0;
+    state.speech = [];
     state.stored = 0;
     threadId = await run(async (context) => await context.db.insert("threads", { model: MODEL, status: "active", title: "t", userId: OWNER }));
     promptId = await run(
@@ -639,6 +663,120 @@ describe("Stop", () => {
 
         expect(await unitsLeft(VIDEO_LIMIT)).toBe(5);
         expect(state.refunds).toBe(1);
+        expect((await messageRows())[0]?.text).toBe("Stopped");
+    });
+});
+
+describe("the allowance of a run that ends before the provider is called", () => {
+    it("is given back once when the job-time recheck refuses a reference, and the reply is a failed one", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        await run(async (context) => await context.db.patch("threads", threadId as never, { lockedAt: NOW + 50 }));
+
+        await expect(generate(withReference({ charge: receipt, requestedAt: REQUESTED_AT }))).rejects.toThrow("File not found");
+
+        expect(state.calls).toHaveLength(0);
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+        expect((await messageRows())[0]?.status).toBe("failed");
+    });
+
+    it("is given back once when a setup step before the reply row exists throws", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        await expect(generate({ charge: receipt, model: "no-such/image-model", requestedAt: REQUESTED_AT })).rejects.toThrow();
+
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+        expect(await messageRows()).toEqual([]);
+    });
+
+    it("is given back once when the masking read of an audio run throws, and the reply is a failed one", async () => {
+        const receipt = await charge(AUDIO_LIMIT, 1);
+
+        state.onMask = async () => {
+            throw new Error("terms unavailable");
+        };
+
+        await expect(generateAudio({ charge: receipt, requestedAt: REQUESTED_AT })).rejects.toThrow("Failed to generate audio");
+
+        expect(state.speech).toHaveLength(0);
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(AUDIO_LIMIT)).toBe(5);
+        expect((await messageRows())[0]?.status).toBe("failed");
+    });
+
+    it("is given back once when the plan read of a video run throws, and the reply is a failed one", async () => {
+        const receipt = await charge(VIDEO_LIMIT, 1);
+
+        state.onPlan = async () => {
+            throw new Error("plan unavailable");
+        };
+
+        await expect(generateVideo({ charge: receipt, requestedAt: REQUESTED_AT })).rejects.toThrow("Failed to generate video");
+
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(VIDEO_LIMIT)).toBe(5);
+        expect((await messageRows())[0]?.status).toBe("failed");
+    });
+
+    it("is kept when the provider was called, whatever then goes wrong", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        state.provider = async () => {
+            throw new Error("provider down");
+        };
+
+        await expect(generate({ charge: receipt, requestedAt: REQUESTED_AT })).rejects.toThrow("provider down");
+
+        expect(state.calls).toHaveLength(1);
+        expect(state.refunds).toBe(0);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(3);
+    });
+
+    it("gives back nothing for a run that took no charge (an admin, a tier with no limit, a tool's call)", async () => {
+        await run(async (context) => await context.db.patch("threads", threadId as never, { lockedAt: NOW + 50 }));
+
+        await expect(generate(withReference({ requestedAt: REQUESTED_AT }))).rejects.toThrow("File not found");
+
+        expect(state.refunds).toBe(0);
+    });
+});
+
+describe("Stop during the preparation of an audio or video run", () => {
+    it("reaches no audio provider call when it landed while the masking terms were read, and gives the unit back", async () => {
+        const receipt = await charge(AUDIO_LIMIT, 1);
+
+        state.onMask = stopNow;
+
+        await generateAudio({ charge: receipt, requestedAt: REQUESTED_AT });
+
+        expect(state.speech).toHaveLength(0);
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(AUDIO_LIMIT)).toBe(5);
+        expect((await messageRows())[0]?.text).toBe("Stopped");
+    });
+
+    it("reaches no video provider call when it landed while the plan was read, and gives the unit back", async () => {
+        const receipt = await charge(VIDEO_LIMIT, 1);
+        const fetchCalls: unknown[] = [];
+
+        vi.stubGlobal("fetch", async (url: unknown) => {
+            fetchCalls.push(url);
+
+            throw new Error("the provider must not be reached");
+        });
+        state.onPlan = stopNow;
+
+        try {
+            await generateVideo({ charge: receipt, requestedAt: REQUESTED_AT });
+        } finally {
+            vi.unstubAllGlobals();
+        }
+
+        expect(fetchCalls).toEqual([]);
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(VIDEO_LIMIT)).toBe(5);
         expect((await messageRows())[0]?.text).toBe("Stopped");
     });
 });

@@ -100,7 +100,7 @@ import { checkRateLimit, createRatelimit, getRateLimitKey, getUserTier } from ".
 import { threadsLinkedToReference } from "../source-control/pr-threads";
 import { vChargeReceipt } from "./lib/charge-receipt";
 import { runStampFor, withoutRunBy } from "./lib/media-run-stamp";
-import { watchMediaStop } from "./lib/media-stop-job";
+import { mediaRunRefund, watchMediaStop } from "./lib/media-stop-job";
 import { mediaJobStamp } from "./media-abandon";
 import { hasLiveStream } from "./streaming/persistent/library";
 import { readRunStopOutcome } from "./streaming/persistent/run-outcome";
@@ -6177,330 +6177,346 @@ export const generateImage = internalAction
             },
             ctx: context,
         }) => {
-            // Reference-image payload guard. The internalAction validator only pins
-            // `Array<string>`; tighten here so a malformed payload errors at the
-            // boundary instead of inside FAL.
-            if (referenceImages !== undefined) {
-                if (referenceImages.length > REFERENCE_MEDIA_CAPS.images) {
-                    throw new LunoraError("BAD_REQUEST", `referenceImages exceeds the cap of ${REFERENCE_MEDIA_CAPS.images}`);
-                }
-
-                for (const url of referenceImages) {
-                    try {
-                        // eslint-disable-next-line no-new
-                        new URL(url);
-                    } catch {
-                        throw new LunoraError("BAD_REQUEST", "referenceImages contains a malformed URL");
-                    }
-                }
-            }
-
-            // Before getAgentForUser: an unknown or hidden id would otherwise fall back to the chat model.
-            const modelDefinition = requireEnabledModel(model, { mode: "image" }, "image generation");
-
-            await assertPaidModel(context, userId, modelDefinition);
-
-            const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
-            // An image model is called through its own client (`mediaModel`); a chat model that makes images (OpenRouter's) through the gateway.
-            const { languageModel, mediaModel } = agent.options;
-
-            if (!mediaModel && (!languageModel || typeof languageModel !== "object")) {
-                throw new LunoraError("BAD_REQUEST", "The model has neither an image client nor a language model");
-            }
-
-            const normalizedImageSize = normalizeImageSize(imageSize, modelDefinition);
-            // The registry's provider, not the client's own name, which reports `fal.image`: no branch below would match it.
-            const { id: modelId, provider } = modelDefinition;
-            const { aspectRatio, size } = parseImageSizeParams(normalizedImageSize);
-
-            // Enhance prompt with cinema settings if provided
-            const enhancedPrompt = buildCinemaPrompt(prompt, cinemaSettings);
-            // Create pending message to show user that generation is in progress
-            // Use special text marker that Streamdown can detect and render with a loading animation
-            // The job's own mark, the count this run asked for (the thread draws one skeleton cell per requested image) and who started it.
-            const placeholderStamp = runStampFor(mediaJobStamp(jobId), { numImages: numberImages, requestedAt, userId });
-            const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
-                message: {
-                    content: [{ text: "__IMAGE_GENERATING__", type: "text" }],
-                    role: "assistant",
-                },
-                metadata: {
-                    model,
-                    providerMetadata: placeholderStamp,
-                    status: "pending",
-                },
-                promptMessageId,
-                threadId,
-            });
-            // Whether the provider has been called: a stop (or an error) before it gives the allowance unit back, after it nothing does.
-            let providerCalled = false;
-            // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its result is stored.
-            const stop = watchMediaStop(context, { agent, charge, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, threadId, userId });
-            const stoppedResult = { assets: [], modelId: model, prompt };
-
-            // The attach claims the recheck takes on the chats' owner shards; released once the provider has the references (`finally`).
-            const referenceClaims: ReferenceClaim[] = [];
-            const referenceRequestId = crypto.randomUUID();
+            // Every way the job can end without the provider having been called gives the charge back, once (`mediaRunRefund`); a failure stays a failure.
+            const run = mediaRunRefund(context, { charge, userId });
 
             try {
-                // Stopped while it waited on the queue: no provider call, so the allowance unit comes back.
-                if (await stop.stopped()) {
-                    await stop.settle({ providerCalled: false });
-
-                    return stoppedResult;
-                }
-
-                // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the image model gets placeholders for them.
-                // Read inside the guard, after the pending row exists, so a failed read marks that row failed.
-                const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
-                const mediaPrompt = mediaMask?.mask(enhancedPrompt) ?? enhancedPrompt;
-                const maskedNegativePrompt = negativePrompt && (mediaMask?.mask(negativePrompt) ?? negativePrompt);
-
-                // Checked again here, after the queue delivered the job: a lock or grant change since the request must not reach the
-                // provider. Only a job that carries reference ids is checked: `/chat/media` sends them with its references and refuses
-                // references without them, while the image tool and the workflows pass their own URLs, which are not picker rows.
-                // What the provider receives: the URLs as sent, or for a checked job the bytes of each file, read after the holds are renewed
-                // (`referenceBytesForProvider`), so no signed URL reaches the provider.
-                let providerReferences = referenceImages;
-
-                if (referenceIds !== undefined) {
-                    const storageKeys =
-                        referenceImages !== undefined && referenceCheckedAt !== undefined
-                            ? await referencesStillHeld(context, {
-                                  claims: referenceClaims,
-                                  referenceIds,
-                                  referenceImages,
-                                  requestedAt: referenceCheckedAt,
-                                  requestId: referenceRequestId,
-                                  threadId,
-                                  userId,
-                              })
-                            : null;
-
-                    if (storageKeys === null || referenceImages === undefined) {
-                        throw new LunoraError("NOT_FOUND", "File not found");
+                // Reference-image payload guard. The internalAction validator only pins
+                // `Array<string>`; tighten here so a malformed payload errors at the
+                // boundary instead of inside FAL.
+                if (referenceImages !== undefined) {
+                    if (referenceImages.length > REFERENCE_MEDIA_CAPS.images) {
+                        throw new LunoraError("BAD_REQUEST", `referenceImages exceeds the cap of ${REFERENCE_MEDIA_CAPS.images}`);
                     }
 
-                    providerReferences = await referenceBytesForProvider(context.storage, referenceImages, storageKeys);
+                    for (const url of referenceImages) {
+                        try {
+                            // eslint-disable-next-line no-new
+                            new URL(url);
+                        } catch {
+                            throw new LunoraError("BAD_REQUEST", "referenceImages contains a malformed URL");
+                        }
+                    }
                 }
 
-                // Asked again right before the call: the recheck and the byte reads above take time, and the claims they took are released below.
-                if (await stop.stopped()) {
-                    await stop.settle({ providerCalled: false });
+                // Before getAgentForUser: an unknown or hidden id would otherwise fall back to the chat model.
+                const modelDefinition = requireEnabledModel(model, { mode: "image" }, "image generation");
 
-                    return stoppedResult;
+                await assertPaidModel(context, userId, modelDefinition);
+
+                const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
+                // An image model is called through its own client (`mediaModel`); a chat model that makes images (OpenRouter's) through the gateway.
+                const { languageModel, mediaModel } = agent.options;
+
+                if (!mediaModel && (!languageModel || typeof languageModel !== "object")) {
+                    throw new LunoraError("BAD_REQUEST", "The model has neither an image client nor a language model");
                 }
 
-                let images: { mimeType?: string; uint8Array: Uint8Array }[] = [];
-                let warnings: any[] | undefined;
-                let providerMetadata: any;
+                const normalizedImageSize = normalizeImageSize(imageSize, modelDefinition);
+                // The registry's provider, not the client's own name, which reports `fal.image`: no branch below would match it.
+                const { id: modelId, provider } = modelDefinition;
+                const { aspectRatio, size } = parseImageSizeParams(normalizedImageSize);
 
-                // Build FAL reference-image fragment once. Only applied on the FAL
-                // path below — OpenRouter routes models (e.g. Gemini Flash Image)
-                // that take refs as inline image content parts, not as provider-
-                // level `image_url`/`image_urls`, so spreading FAL fields there is
-                // a no-op at best and a foot-gun at worst.
-                const referenceImageInput = buildFalReferenceImageInput(modelDefinition, providerReferences);
+                // Enhance prompt with cinema settings if provided
+                const enhancedPrompt = buildCinemaPrompt(prompt, cinemaSettings);
+                // Create pending message to show user that generation is in progress
+                // Use special text marker that Streamdown can detect and render with a loading animation
+                // The job's own mark, the count this run asked for (the thread draws one skeleton cell per requested image) and who started it.
+                const placeholderStamp = runStampFor(mediaJobStamp(jobId), { numImages: numberImages, requestedAt, userId });
+                const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
+                    message: {
+                        content: [{ text: "__IMAGE_GENERATING__", type: "text" }],
+                        role: "assistant",
+                    },
+                    metadata: {
+                        model,
+                        providerMetadata: placeholderStamp,
+                        status: "pending",
+                    },
+                    promptMessageId,
+                    threadId,
+                });
+                // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its result is stored.
+                const stop = watchMediaStop(context, {
+                    agent,
+                    model,
+                    pendingMessageId,
+                    providerMetadata: placeholderStamp,
+                    requestedAt,
+                    run,
+                    threadId,
+                    userId,
+                });
+                const stoppedResult = { assets: [], modelId: model, prompt };
 
-                providerCalled = true;
+                // The attach claims the recheck takes on the chats' owner shards; released once the provider has the references (`finally`).
+                const referenceClaims: ReferenceClaim[] = [];
+                const referenceRequestId = crypto.randomUUID();
 
-                if (provider === "openrouter") {
-                    const baseProviderOptions = {};
-                    const imageConfig = aspectRatio ? { aspect_ratio: aspectRatio } : {};
-                    const openrouterOptions = {
-                        ...baseProviderOptions,
-                        ...imageConfig,
-                        modalities: ["image", "text"],
-                        ...(maskedNegativePrompt && { negative_prompt: maskedNegativePrompt }),
-                        ...(seed !== undefined && { seed }),
-                    };
+                try {
+                    // Stopped while it waited on the queue: no provider call, so the allowance unit comes back.
+                    if (await stop.stopped()) {
+                        await stop.settle();
 
-                    chatLogger.debug("[image_generation] Calling generateText x", numberImages, "with:", {
-                        aspectRatio,
-                        modelId,
-                        numImages: numberImages,
-                        prompt: prompt.slice(0, 100),
-                    });
+                        return stoppedResult;
+                    }
 
-                    // Use parallel calls so each produces a unique image (a single call with
-                    // "Generate N images:" in the prompt yields identical outputs).
-                    const results = await Promise.all(
-                        Array.from({ length: numberImages }, () =>
-                            generateText({
-                                model: languageModel as LanguageModel,
-                                prompt: `Generate an image: ${mediaPrompt}`,
-                                providerOptions: { openrouter: openrouterOptions },
-                            }),
-                        ),
-                    );
+                    // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the image model gets placeholders for them.
+                    // Read inside the guard, after the pending row exists, so a failed read marks that row failed.
+                    const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+                    const mediaPrompt = mediaMask?.mask(enhancedPrompt) ?? enhancedPrompt;
+                    const maskedNegativePrompt = negativePrompt && (mediaMask?.mask(negativePrompt) ?? negativePrompt);
 
-                    for (const result of results) {
-                        // Primary source: result.files — AI SDK standard for file-producing models
-                        const resultFiles = result.files;
+                    // Checked again here, after the queue delivered the job: a lock or grant change since the request must not reach the
+                    // provider. Only a job that carries reference ids is checked: `/chat/media` sends them with its references and refuses
+                    // references without them, while the image tool and the workflows pass their own URLs, which are not picker rows.
+                    // What the provider receives: the URLs as sent, or for a checked job the bytes of each file, read after the holds are renewed
+                    // (`referenceBytesForProvider`), so no signed URL reaches the provider.
+                    let providerReferences = referenceImages;
 
-                        if (resultFiles.length > 0) {
-                            const extracted = resultFiles
-                                .filter((f) => f.mediaType.startsWith("image/"))
-                                .map((f) => {
-                                    return { mimeType: f.mediaType, uint8Array: f.uint8Array };
-                                });
+                    if (referenceIds !== undefined) {
+                        const storageKeys =
+                            referenceImages !== undefined && referenceCheckedAt !== undefined
+                                ? await referencesStillHeld(context, {
+                                      claims: referenceClaims,
+                                      referenceIds,
+                                      referenceImages,
+                                      requestedAt: referenceCheckedAt,
+                                      requestId: referenceRequestId,
+                                      threadId,
+                                      userId,
+                                  })
+                                : null;
 
-                            images.push(...extracted);
-                        } else {
-                            // Fallback: legacy OpenRouter response message content parts
-                            const assistantMessage = result.response.messages.at(-1);
-                            const imageContent = assistantMessage?.content;
-
-                            if (imageContent) {
-                                const extracted = extractImagesFromOpenRouterResponse(imageContent);
-
-                                images.push(...extracted);
-                            }
+                        if (storageKeys === null || referenceImages === undefined) {
+                            throw new LunoraError("NOT_FOUND", "File not found");
                         }
 
+                        providerReferences = await referenceBytesForProvider(context.storage, referenceImages, storageKeys);
+                    }
+
+                    // Asked again right before the call: the recheck and the byte reads above take time, and the claims they took are released below.
+                    if (await stop.stopped()) {
+                        await stop.settle();
+
+                        return stoppedResult;
+                    }
+
+                    let images: { mimeType?: string; uint8Array: Uint8Array }[] = [];
+                    let warnings: any[] | undefined;
+                    let providerMetadata: any;
+
+                    // Build FAL reference-image fragment once. Only applied on the FAL
+                    // path below — OpenRouter routes models (e.g. Gemini Flash Image)
+                    // that take refs as inline image content parts, not as provider-
+                    // level `image_url`/`image_urls`, so spreading FAL fields there is
+                    // a no-op at best and a foot-gun at worst.
+                    const referenceImageInput = buildFalReferenceImageInput(modelDefinition, providerReferences);
+
+                    run.markProviderCalled();
+
+                    if (provider === "openrouter") {
+                        const baseProviderOptions = {};
+                        const imageConfig = aspectRatio ? { aspect_ratio: aspectRatio } : {};
+                        const openrouterOptions = {
+                            ...baseProviderOptions,
+                            ...imageConfig,
+                            modalities: ["image", "text"],
+                            ...(maskedNegativePrompt && { negative_prompt: maskedNegativePrompt }),
+                            ...(seed !== undefined && { seed }),
+                        };
+
+                        chatLogger.debug("[image_generation] Calling generateText x", numberImages, "with:", {
+                            aspectRatio,
+                            modelId,
+                            numImages: numberImages,
+                            prompt: prompt.slice(0, 100),
+                        });
+
+                        // Use parallel calls so each produces a unique image (a single call with
+                        // "Generate N images:" in the prompt yields identical outputs).
+                        const results = await Promise.all(
+                            Array.from({ length: numberImages }, () =>
+                                generateText({
+                                    model: languageModel as LanguageModel,
+                                    prompt: `Generate an image: ${mediaPrompt}`,
+                                    providerOptions: { openrouter: openrouterOptions },
+                                }),
+                            ),
+                        );
+
+                        for (const result of results) {
+                            // Primary source: result.files — AI SDK standard for file-producing models
+                            const resultFiles = result.files;
+
+                            if (resultFiles.length > 0) {
+                                const extracted = resultFiles
+                                    .filter((f) => f.mediaType.startsWith("image/"))
+                                    .map((f) => {
+                                        return { mimeType: f.mediaType, uint8Array: f.uint8Array };
+                                    });
+
+                                images.push(...extracted);
+                            } else {
+                                // Fallback: legacy OpenRouter response message content parts
+                                const assistantMessage = result.response.messages.at(-1);
+                                const imageContent = assistantMessage?.content;
+
+                                if (imageContent) {
+                                    const extracted = extractImagesFromOpenRouterResponse(imageContent);
+
+                                    images.push(...extracted);
+                                }
+                            }
+
+                            warnings = result.warnings;
+                            providerMetadata = result.providerMetadata;
+                        }
+
+                        chatLogger.debug("[image_generation] Extracted", images.length, "image(s) total");
+                    } else {
+                        // The one cast of the client to the SDK's image model type (the registry's client is a newer spec version than `ai` takes).
+                        const imageModel = mediaModel as unknown as ImageModelV2;
+                        const providerName = provider;
+                        const providerOptions: { image_url?: string; image_urls?: string[]; negative_prompt?: string } = {};
+
+                        // Build provider-specific options
+                        if (maskedNegativePrompt) {
+                            providerOptions.negative_prompt = maskedNegativePrompt;
+                        }
+
+                        // FAL is the only provider with an `image_url`/`image_urls`
+                        // contract on this path. Gating by providerName keeps a stale
+                        // `maxReferenceImages` entry on a non-FAL registry row from
+                        // leaking FAL-shaped fields into the wrong provider's call.
+                        if (providerName === "fal") {
+                            Object.assign(providerOptions, referenceImageInput);
+                        }
+
+                        const result = await aiGenerateImage({
+                            model: imageModel,
+                            prompt: mediaPrompt,
+                            ...(size ? { size } : { aspectRatio }),
+                            n: numberImages,
+                            ...(seed !== undefined && { seed }),
+                            // PNG where the provider takes a format: the marker cannot mark WebP (Art. 50(2)).
+                            providerOptions: withPngOutput(
+                                Object.keys(providerOptions).length > 0 ? { [providerName]: providerOptions } : {},
+                                modelDefinition.provider,
+                                modelDefinition.modelApiId,
+                            ),
+                        });
+
+                        images = result.images || [];
                         warnings = result.warnings;
                         providerMetadata = result.providerMetadata;
                     }
 
-                    chatLogger.debug("[image_generation] Extracted", images.length, "image(s) total");
-                } else {
-                    // The one cast of the client to the SDK's image model type (the registry's client is a newer spec version than `ai` takes).
-                    const imageModel = mediaModel as unknown as ImageModelV2;
-                    const providerName = provider;
-                    const providerOptions: { image_url?: string; image_urls?: string[]; negative_prompt?: string } = {};
+                    // Stopped while the provider ran: the result is dropped, not stored and not shown, and the unit stays charged (it was used).
+                    if (await stop.stopped()) {
+                        await stop.settle();
 
-                    // Build provider-specific options
-                    if (maskedNegativePrompt) {
-                        providerOptions.negative_prompt = maskedNegativePrompt;
+                        return stoppedResult;
                     }
 
-                    // FAL is the only provider with an `image_url`/`image_urls`
-                    // contract on this path. Gating by providerName keeps a stale
-                    // `maxReferenceImages` entry on a non-FAL registry row from
-                    // leaking FAL-shaped fields into the wrong provider's call.
-                    if (providerName === "fal") {
-                        Object.assign(providerOptions, referenceImageInput);
+                    if (images.length === 0) {
+                        throw new LunoraError("BAD_REQUEST", "No images generated");
                     }
 
-                    const result = await aiGenerateImage({
-                        model: imageModel,
-                        prompt: mediaPrompt,
-                        ...(size ? { size } : { aspectRatio }),
-                        n: numberImages,
-                        ...(seed !== undefined && { seed }),
-                        // PNG where the provider takes a format: the marker cannot mark WebP (Art. 50(2)).
-                        providerOptions: withPngOutput(
-                            Object.keys(providerOptions).length > 0 ? { [providerName]: providerOptions } : {},
-                            modelDefinition.provider,
-                            modelDefinition.modelApiId,
-                        ),
+                    // Store all generated images
+                    const storedImages = await Promise.all(
+                        images.map(async (image) => {
+                            const { file, filePart, mediaType } = await storeGeneratedImage(context, image.uint8Array, image.mimeType || "image/png", {
+                                threadId,
+                                userId,
+                            });
+
+                            // The type the stored bytes actually have, not the provider's declaration.
+                            return { file, filePart, mimeType: mediaType };
+                        }),
+                    );
+
+                    // Serialize warnings to the format expected by the validator
+                    const serializedWarnings = warnings?.map((warning) => {
+                        if (warning.type === "unsupported-setting") {
+                            return {
+                                details: warning.details,
+                                setting: String(warning.setting),
+                                type: "unsupported-setting" as const,
+                            };
+                        }
+
+                        return warning;
                     });
 
-                    images = result.images || [];
-                    warnings = result.warnings;
-                    providerMetadata = result.providerMetadata;
-                }
-
-                // Stopped while the provider ran: the result is dropped, not stored and not shown, and the unit stays charged (it was used).
-                if (await stop.stopped()) {
-                    await stop.settle({ providerCalled: true });
-
-                    return stoppedResult;
-                }
-
-                if (images.length === 0) {
-                    throw new LunoraError("BAD_REQUEST", "No images generated");
-                }
-
-                // Store all generated images
-                const storedImages = await Promise.all(
-                    images.map(async (image) => {
-                        const { file, filePart, mediaType } = await storeGeneratedImage(context, image.uint8Array, image.mimeType || "image/png", {
-                            threadId,
-                            userId,
-                        });
-
-                        // The type the stored bytes actually have, not the provider's declaration.
-                        return { file, filePart, mimeType: mediaType };
-                    }),
-                );
-
-                // Serialize warnings to the format expected by the validator
-                const serializedWarnings = warnings?.map((warning) => {
-                    if (warning.type === "unsupported-setting") {
-                        return {
-                            details: warning.details,
-                            setting: String(warning.setting),
-                            type: "unsupported-setting" as const,
-                        };
-                    }
-
-                    return warning;
-                });
-
-                // Update the pending message with the final result
-                await agent.saveMessage(context, {
-                    message: {
-                        content: storedImages.map(({ filePart }) => filePart),
-                        role: "assistant",
-                    },
-                    metadata: {
-                        fileIds: storedImages.map(({ file }) => file.fileId),
-                        model,
-                        prompt,
-                        providerMetadata,
-                        warnings: serializedWarnings,
-                    },
-                    pendingMessageId,
-                    threadId,
-                });
-
-                context.log.event("chat.generate_image", { imageCount: storedImages.length, imageSize: normalizedImageSize, model });
-
-                return {
-                    assets: storedImages.map(({ file, mimeType }) => {
-                        return {
-                            imageSize: normalizedImageSize,
-                            imageUrl: file.url,
-                            mimeType,
-                        };
-                    }),
-                    modelId: model,
-                    prompt,
-                };
-            } catch (error) {
-                // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
-                if (await stop.stopped().catch(() => false)) {
-                    chatLogger.warn("[image_generation] A stopped run ended with an error:", error);
-                    await stop.settle({ providerCalled });
-
-                    return stoppedResult;
-                }
-
-                // Mark pending message as failed if it exists
-                if (pendingMessageId) {
-                    const errorMessage = error instanceof Error ? error.message : "Unknown error";
-
+                    // Update the pending message with the final result
                     await agent.saveMessage(context, {
                         message: {
-                            content: [{ text: `*Image generation failed: ${errorMessage}*`, type: "text" }],
+                            content: storedImages.map(({ filePart }) => filePart),
                             role: "assistant",
                         },
                         metadata: {
-                            error: errorMessage,
+                            fileIds: storedImages.map(({ file }) => file.fileId),
                             model,
-                            providerMetadata: withoutRunBy(placeholderStamp),
-                            status: "failed",
+                            prompt,
+                            providerMetadata,
+                            warnings: serializedWarnings,
                         },
                         pendingMessageId,
                         threadId,
                     });
-                }
 
-                chatLogger.error("[cvx][image_generation] Error generating image:", error);
-                throw new LunoraError("BAD_REQUEST", `Failed to generate image: ${error instanceof Error ? error.message : "Unknown error"}`);
-            } finally {
-                await releaseReferenceClaims(referenceClaims, referenceRequestId);
+                    context.log.event("chat.generate_image", { imageCount: storedImages.length, imageSize: normalizedImageSize, model });
+
+                    return {
+                        assets: storedImages.map(({ file, mimeType }) => {
+                            return {
+                                imageSize: normalizedImageSize,
+                                imageUrl: file.url,
+                                mimeType,
+                            };
+                        }),
+                        modelId: model,
+                        prompt,
+                    };
+                } catch (error) {
+                    // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
+                    if (await stop.stopped().catch(() => false)) {
+                        chatLogger.warn("[image_generation] A stopped run ended with an error:", error);
+                        await stop.settle();
+
+                        return stoppedResult;
+                    }
+
+                    // Mark pending message as failed if it exists
+                    if (pendingMessageId) {
+                        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+
+                        await agent.saveMessage(context, {
+                            message: {
+                                content: [{ text: `*Image generation failed: ${errorMessage}*`, type: "text" }],
+                                role: "assistant",
+                            },
+                            metadata: {
+                                error: errorMessage,
+                                model,
+                                providerMetadata: withoutRunBy(placeholderStamp),
+                                status: "failed",
+                            },
+                            pendingMessageId,
+                            threadId,
+                        });
+                    }
+
+                    chatLogger.error("[cvx][image_generation] Error generating image:", error);
+                    throw new LunoraError("BAD_REQUEST", `Failed to generate image: ${error instanceof Error ? error.message : "Unknown error"}`);
+                } finally {
+                    await releaseReferenceClaims(referenceClaims, referenceRequestId);
+                }
+            } catch (error) {
+                await run.refundUnused();
+
+                throw error;
             }
         },
     );
@@ -6535,142 +6551,155 @@ export const generateAudio = internalAction
         }),
     )
     .action(async ({ args: { charge, jobId, model, organizationId, prompt, promptMessageId, requestedAt, threadId, userId, voice }, ctx: context }) => {
-        requireEnabledModel(model, WORKFLOW_KIND_ACCEPTS.tts, "text-to-speech");
-        const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
-        const { mediaModel } = agent.options;
-
-        if (!mediaModel) {
-            throw new LunoraError("BAD_REQUEST", "The model has no speech client");
-        }
-
-        // Create pending message to show user that generation is in progress
-        const placeholderStamp = runStampFor(mediaJobStamp(jobId), { requestedAt, userId });
-        const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
-            message: {
-                content: [{ text: "__AUDIO_GENERATING__", type: "text" }],
-                role: "assistant",
-            },
-            metadata: {
-                model,
-                providerMetadata: placeholderStamp,
-                status: "pending",
-            },
-            promptMessageId,
-            threadId,
-        });
-        // Whether the provider has been called: a stop (or an error) before it gives the allowance unit back, after it nothing does.
-        let providerCalled = false;
-        // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its result is stored.
-        const stop = watchMediaStop(context, { agent, charge, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, threadId, userId });
-        const stoppedResult = { assets: [], modelId: model, prompt };
+        const run = mediaRunRefund(context, { charge, userId });
 
         try {
-            if (await stop.stopped()) {
-                await stop.settle({ providerCalled: false });
+            requireEnabledModel(model, WORKFLOW_KIND_ACCEPTS.tts, "text-to-speech");
+            const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
+            const { mediaModel } = agent.options;
 
-                return stoppedResult;
+            if (!mediaModel) {
+                throw new LunoraError("BAD_REQUEST", "The model has no speech client");
             }
 
-            // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the voice reads placeholders for them.
-            const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
-
-            // The one cast of the client to the SDK's speech model type (the registry's client is a newer spec version than `ai` takes).
-            const speechModel = mediaModel as unknown as SpeechModel;
-
-            providerCalled = true;
-
-            const result = await experimental_generateSpeech({
-                model: speechModel,
-                text: mediaMask?.mask(prompt) ?? prompt,
-                ...(voice && { voice }),
-            });
-
-            // Stopped while the provider ran: the result is dropped, not stored and not shown, and the unit stays charged (it was used).
-            if (await stop.stopped()) {
-                await stop.settle({ providerCalled: true });
-
-                return stoppedResult;
-            }
-
-            if (!result.audio || result.audio.uint8Array.length === 0) {
-                throw new LunoraError("BAD_REQUEST", "No audio generated");
-            }
-
-            // GeneratedAudioFile has mediaType (from GeneratedFile) and format properties
-            const mimeType = result.audio.mediaType || `audio/${result.audio.format || "mpeg"}`;
-            const blob = bytesToBlob(result.audio.uint8Array, mimeType);
-            const { file, filePart } = await storeFile(context, blob, { threadId, userId });
-
-            // Serialize warnings
-            const serializedWarnings = result.warnings?.map((warning: any) => {
-                if (warning.type === "unsupported-setting") {
-                    return {
-                        details: warning.details,
-                        setting: String(warning.setting),
-                        type: "unsupported-setting" as const,
-                    };
-                }
-
-                return warning;
-            });
-
-            // Update the pending message with the final result
-            await agent.saveMessage(context, {
+            // Create pending message to show user that generation is in progress
+            const placeholderStamp = runStampFor(mediaJobStamp(jobId), { requestedAt, userId });
+            const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
                 message: {
-                    content: [filePart],
+                    content: [{ text: "__AUDIO_GENERATING__", type: "text" }],
                     role: "assistant",
                 },
                 metadata: {
-                    fileIds: [file.fileId],
                     model,
-                    providerMetadata: result.providerMetadata,
-                    warnings: serializedWarnings,
+                    providerMetadata: placeholderStamp,
+                    status: "pending",
                 },
-                pendingMessageId,
+                promptMessageId,
                 threadId,
             });
+            // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its result is stored.
+            const stop = watchMediaStop(context, { agent, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, run, threadId, userId });
+            const stoppedResult = { assets: [], modelId: model, prompt };
 
-            return {
-                assets: [
-                    {
-                        audioUrl: file.url,
-                        mimeType,
-                    },
-                ],
-                modelId: model,
-                prompt,
-            };
-        } catch (error) {
-            // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
-            if (await stop.stopped().catch(() => false)) {
-                chatLogger.warn("[audio_generation] A stopped run ended with an error:", error);
-                await stop.settle({ providerCalled });
+            try {
+                if (await stop.stopped()) {
+                    await stop.settle();
 
-                return stoppedResult;
-            }
+                    return stoppedResult;
+                }
 
-            // Mark pending message as failed
-            if (pendingMessageId) {
-                const errorMessage = error instanceof Error ? error.message : "Unknown error";
+                // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the voice reads placeholders for them.
+                const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
 
+                // Asked again right before the call: the read above takes time, and a stop that landed in it must not reach the provider.
+                if (await stop.stopped()) {
+                    await stop.settle();
+
+                    return stoppedResult;
+                }
+
+                // The one cast of the client to the SDK's speech model type (the registry's client is a newer spec version than `ai` takes).
+                const speechModel = mediaModel as unknown as SpeechModel;
+
+                run.markProviderCalled();
+
+                const result = await experimental_generateSpeech({
+                    model: speechModel,
+                    text: mediaMask?.mask(prompt) ?? prompt,
+                    ...(voice && { voice }),
+                });
+
+                // Stopped while the provider ran: the result is dropped, not stored and not shown, and the unit stays charged (it was used).
+                if (await stop.stopped()) {
+                    await stop.settle();
+
+                    return stoppedResult;
+                }
+
+                if (!result.audio || result.audio.uint8Array.length === 0) {
+                    throw new LunoraError("BAD_REQUEST", "No audio generated");
+                }
+
+                // GeneratedAudioFile has mediaType (from GeneratedFile) and format properties
+                const mimeType = result.audio.mediaType || `audio/${result.audio.format || "mpeg"}`;
+                const blob = bytesToBlob(result.audio.uint8Array, mimeType);
+                const { file, filePart } = await storeFile(context, blob, { threadId, userId });
+
+                // Serialize warnings
+                const serializedWarnings = result.warnings?.map((warning: any) => {
+                    if (warning.type === "unsupported-setting") {
+                        return {
+                            details: warning.details,
+                            setting: String(warning.setting),
+                            type: "unsupported-setting" as const,
+                        };
+                    }
+
+                    return warning;
+                });
+
+                // Update the pending message with the final result
                 await agent.saveMessage(context, {
                     message: {
-                        content: [{ text: `*Audio generation failed: ${errorMessage}*`, type: "text" }],
+                        content: [filePart],
                         role: "assistant",
                     },
                     metadata: {
-                        error: errorMessage,
+                        fileIds: [file.fileId],
                         model,
-                        providerMetadata: withoutRunBy(placeholderStamp),
-                        status: "failed",
+                        providerMetadata: result.providerMetadata,
+                        warnings: serializedWarnings,
                     },
                     pendingMessageId,
                     threadId,
                 });
-            }
 
-            chatLogger.error("[cvx][audio_generation] Error generating audio:", error);
-            throw new LunoraError("BAD_REQUEST", `Failed to generate audio: ${error instanceof Error ? error.message : "Unknown error"}`);
+                return {
+                    assets: [
+                        {
+                            audioUrl: file.url,
+                            mimeType,
+                        },
+                    ],
+                    modelId: model,
+                    prompt,
+                };
+            } catch (error) {
+                // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
+                if (await stop.stopped().catch(() => false)) {
+                    chatLogger.warn("[audio_generation] A stopped run ended with an error:", error);
+                    await stop.settle();
+
+                    return stoppedResult;
+                }
+
+                // Mark pending message as failed
+                if (pendingMessageId) {
+                    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+
+                    await agent.saveMessage(context, {
+                        message: {
+                            content: [{ text: `*Audio generation failed: ${errorMessage}*`, type: "text" }],
+                            role: "assistant",
+                        },
+                        metadata: {
+                            error: errorMessage,
+                            model,
+                            providerMetadata: withoutRunBy(placeholderStamp),
+                            status: "failed",
+                        },
+                        pendingMessageId,
+                        threadId,
+                    });
+                }
+
+                chatLogger.error("[cvx][audio_generation] Error generating audio:", error);
+                throw new LunoraError("BAD_REQUEST", `Failed to generate audio: ${error instanceof Error ? error.message : "Unknown error"}`);
+            }
+        } catch (error) {
+            await run.refundUnused();
+
+            throw error;
         }
     });
 
@@ -6764,280 +6793,295 @@ export const generateVideo = internalAction
             threadId,
             userId,
         } = args;
-        const modelDefinition = requireEnabledModel(model, { mode: "video" }, "video generation");
-
-        if (!TEXT_TO_VIDEO_PROVIDERS.includes(modelDefinition.provider)) {
-            throw new LunoraError("BAD_REQUEST", `Video generation not supported for provider: ${modelDefinition.provider}`);
-        }
-
-        if (startFrameUrl && !modelDefinition.supportsImageToVideo) {
-            throw new LunoraError(
-                "BAD_REQUEST",
-                `Model ${model} does not support image-to-video. Pick an I2V model (e.g. fal-ai/kling-video/v1.5/pro/image-to-video).`,
-            );
-        }
-
-        const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
-
-        // Create pending message to show user that generation is in progress
-        const placeholderStamp = runStampFor(mediaJobStamp(jobId), { requestedAt, userId });
-        const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
-            message: {
-                content: [{ text: "__VIDEO_GENERATING__", type: "text" }],
-                role: "assistant",
-            },
-            metadata: {
-                model,
-                providerMetadata: placeholderStamp,
-                status: "pending",
-            },
-            promptMessageId,
-            threadId,
-        });
-        // Whether the provider has been called: a stop (or an error) before it gives the allowance unit back, after it nothing does.
-        let providerCalled = false;
-        // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its clip is stored.
-        const stop = watchMediaStop(context, { agent, charge, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, threadId, userId });
-        const stoppedResult = { assets: [], modelId: model, prompt };
+        const run = mediaRunRefund(context, { charge, userId });
 
         try {
-            // Stopped while it waited on the queue: no provider call, so the allowance unit comes back.
-            if (await stop.stopped()) {
-                await stop.settle({ providerCalled: false });
+            const modelDefinition = requireEnabledModel(model, { mode: "video" }, "video generation");
 
-                return stoppedResult;
-            }
-
-            // Inside the try so the pending row above is marked failed with the reason, not left spinning.
-            const paidPlan = await gateVideoPlan(context, modelDefinition, userId, organizationId);
-
-            // Enhance prompt with cinema settings if provided
-            const enhancedPrompt = buildCinemaPrompt(prompt, cinemaSettings);
-            // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the video model gets placeholders for them.
-            const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
-            const mediaPrompt = mediaMask?.mask(enhancedPrompt) ?? enhancedPrompt;
-
-            let videoData: { mimeType?: string; uint8Array: Uint8Array } | null = null;
-            let warnings: any[] | undefined;
-            let providerMetadata: any;
-
-            if (modelDefinition.provider === "fal") {
-                const falApiKey = process.env.FAL_API_KEY;
-
-                if (!falApiKey) {
-                    throw new LunoraError("BAD_REQUEST", "FAL_API_KEY not configured");
-                }
-
-                const endpoint = modelDefinition.modelApiId ?? model;
-                const premium = exceedsFreePlanCap(modelDefinition.modelApiId, args.resolution) && paidPlan;
-                const referenceInput = buildFalReferenceVideoInput(modelDefinition, { referenceAudioUrls, referenceVideoUrls, startFrameUrl });
-                const falInput: FalRequestInput = { prompt: mediaPrompt, ...referenceInput, ...falVideoOptionInput(modelDefinition, args, premium) };
-
-                // An image-only endpoint needs the start frame, whichever field it takes it under.
-                const startFrameSent = startFrameUrl !== undefined && Object.values(referenceInput).flat().includes(startFrameUrl);
-
-                if (modelDefinition.supportsImageToVideo && !modelDefinition.supportsTextToVideo && !startFrameSent) {
-                    throw new LunoraError("BAD_REQUEST", `Model ${model} requires a startFrameUrl or reference image (image-to-video only).`);
-                }
-
-                if (aspectRatio && aspectRatio !== "auto" && falAcceptsAspectRatio(modelDefinition)) {
-                    falInput.aspect_ratio = aspectRatio;
-                }
-
-                const falDuration = falDurationInput(modelDefinition, duration);
-
-                if (falDuration !== undefined) {
-                    falInput.duration = falDuration;
-                }
-
-                providerCalled = true;
-
-                const falResult = await callFalApi<Parameters<typeof resolveFalVideoUrl>[0]>(endpoint, falInput, falApiKey);
-
-                const resolvedVideo = resolveFalVideoUrl(falResult);
-
-                if (!resolvedVideo) {
-                    throw new LunoraError("BAD_REQUEST", "FAL response did not include a video URL");
-                }
-
-                const videoResponse = await fetchWithDeadline(resolvedVideo.url, { timeoutMs: FETCH_TIMEOUT_LONG_MS });
-
-                if (!videoResponse.ok) {
-                    await videoResponse.body?.cancel();
-
-                    throw new LunoraError("BAD_REQUEST", `Failed to download generated video: ${videoResponse.status}`);
-                }
-
-                const videoBuffer = await videoResponse.arrayBuffer();
-
-                videoData = {
-                    mimeType: resolvedVideo.contentType,
-                    uint8Array: new Uint8Array(videoBuffer),
-                };
-                providerMetadata = { fal: { endpoint } };
-            } else if (modelDefinition.provider === "openrouter") {
-                const { languageModel } = agent.options;
-
-                if (!languageModel || typeof languageModel !== "object") {
-                    throw new LunoraError("BAD_REQUEST", "The model has no language model");
-                }
-
-                const baseProviderOptions = {};
-                const videoConfig: { aspect_ratio?: typeof aspectRatio; duration?: typeof duration } = {};
-
-                if (aspectRatio) {
-                    videoConfig.aspect_ratio = aspectRatio;
-                }
-
-                if (duration !== undefined) {
-                    videoConfig.duration = duration;
-                }
-
-                providerCalled = true;
-
-                const result = await generateText({
-                    model: languageModel as LanguageModel,
-                    prompt: mediaPrompt,
-                    providerOptions: {
-                        openrouter: {
-                            ...baseProviderOptions,
-                            modalities: ["video", "text"],
-                            ...(Object.keys(videoConfig).length > 0 && { video_config: videoConfig }),
-                        },
-                    },
-                });
-
-                // Extract video from response (similar to image extraction)
-                const assistantMessage = result.response.messages.at(-1);
-                const responseContent = assistantMessage?.content;
-
-                if (Array.isArray(responseContent)) {
-                    for (const part of responseContent) {
-                        if (part.type !== "file") {
-                            continue;
-                        }
-
-                        // AI SDK v5+ renamed `FilePart.mimeType` to `mediaType`; still
-                        // accept the legacy key so a provider passthrough keeps working.
-                        const mediaType = part.mediaType ?? (part as { mimeType?: string }).mimeType;
-
-                        // Only inline base64 payloads can be decoded here; a URL/binary
-                        // part is handled by the FAL path below.
-                        if (!mediaType?.startsWith("video/") || typeof part.data !== "string") {
-                            continue;
-                        }
-
-                        const uint8Array = Uint8Array.from(atob(part.data), (c) => c.codePointAt(0) ?? 0);
-
-                        videoData = { mimeType: mediaType, uint8Array };
-                        break;
-                    }
-                }
-
-                warnings = result.warnings;
-                providerMetadata = result.providerMetadata;
-            } else {
+            if (!TEXT_TO_VIDEO_PROVIDERS.includes(modelDefinition.provider)) {
                 throw new LunoraError("BAD_REQUEST", `Video generation not supported for provider: ${modelDefinition.provider}`);
             }
 
-            // Stopped while the provider ran: the clip is dropped, not stored and not shown, and the unit stays charged (it was used).
-            if (await stop.stopped()) {
-                await stop.settle({ providerCalled: true });
-
-                return stoppedResult;
+            if (startFrameUrl && !modelDefinition.supportsImageToVideo) {
+                throw new LunoraError(
+                    "BAD_REQUEST",
+                    `Model ${model} does not support image-to-video. Pick an I2V model (e.g. fal-ai/kling-video/v1.5/pro/image-to-video).`,
+                );
             }
 
-            if (!videoData) {
-                throw new LunoraError("BAD_REQUEST", "No video generated");
-            }
+            const agent = await getAgentForUser(context, userId, model, undefined, undefined, undefined, { media: true });
 
-            const mimeType = videoData.mimeType || "video/mp4";
-            const blob = bytesToBlob(videoData.uint8Array, mimeType);
-            // The clip is paid for once it is generated. A store that keeps failing is reported, so it can be followed up.
-            const { file, filePart } = await retryClipStore(() => storeFile(context, blob, { threadId, userId }), {
-                attempts: 3,
-                onGiveUp: (error) => {
-                    context.log.event("workflow.video_clip_not_stored", {
-                        error: error instanceof Error ? error.message : String(error),
-                        modelId: model,
-                        provider: modelDefinition.provider,
-                    });
-                },
-            });
-
-            // Serialize warnings
-            const serializedWarnings = warnings?.map((warning: any) => {
-                if (warning.type === "unsupported-setting") {
-                    return {
-                        details: warning.details,
-                        setting: String(warning.setting),
-                        type: "unsupported-setting" as const,
-                    };
-                }
-
-                return warning;
-            });
-
-            // Update the pending message with the final result
-            await agent.saveMessage(context, {
+            // Create pending message to show user that generation is in progress
+            const placeholderStamp = runStampFor(mediaJobStamp(jobId), { requestedAt, userId });
+            const { messageId: pendingMessageId } = await savePendingMediaMessage(agent, context, {
                 message: {
-                    content: [filePart],
+                    content: [{ text: "__VIDEO_GENERATING__", type: "text" }],
                     role: "assistant",
                 },
                 metadata: {
-                    fileIds: [file.fileId],
                     model,
-                    providerMetadata,
-                    warnings: serializedWarnings,
+                    providerMetadata: placeholderStamp,
+                    status: "pending",
                 },
-                pendingMessageId,
+                promptMessageId,
                 threadId,
             });
+            // Stop (`chat/media-stop.ts`): asked before the provider is called and again before its clip is stored.
+            const stop = watchMediaStop(context, { agent, model, pendingMessageId, providerMetadata: placeholderStamp, requestedAt, run, threadId, userId });
+            const stoppedResult = { assets: [], modelId: model, prompt };
 
-            context.log.event("chat.generate_video", { mimeType, model });
+            try {
+                // Stopped while it waited on the queue: no provider call, so the allowance unit comes back.
+                if (await stop.stopped()) {
+                    await stop.settle();
 
-            return {
-                assets: [
-                    {
-                        fileId: file.fileId,
-                        mimeType,
-                        videoUrl: file.url,
+                    return stoppedResult;
+                }
+
+                // Inside the try so the pending row above is marked failed with the reason, not left spinning.
+                const paidPlan = await gateVideoPlan(context, modelDefinition, userId, organizationId);
+
+                // Enhance prompt with cinema settings if provided
+                const enhancedPrompt = buildCinemaPrompt(prompt, cinemaSettings);
+                // The person's sensitive terms, when they also cover media (`mediaMaskFor`): the video model gets placeholders for them.
+                const mediaMask = await mediaMaskFor(context, { organizationId, threadId: threadId as Id<"threads">, userId });
+                // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the stop check belongs after the preparation it guards
+                const mediaPrompt = mediaMask?.mask(enhancedPrompt) ?? enhancedPrompt;
+
+                // Asked again right before the call: the plan read and the masking above take time, and a stop that landed in them must not reach
+                // the provider.
+                if (await stop.stopped()) {
+                    await stop.settle();
+
+                    return stoppedResult;
+                }
+
+                let videoData: { mimeType?: string; uint8Array: Uint8Array } | null = null;
+                let warnings: any[] | undefined;
+                let providerMetadata: any;
+
+                if (modelDefinition.provider === "fal") {
+                    const falApiKey = process.env.FAL_API_KEY;
+
+                    if (!falApiKey) {
+                        throw new LunoraError("BAD_REQUEST", "FAL_API_KEY not configured");
+                    }
+
+                    const endpoint = modelDefinition.modelApiId ?? model;
+                    const premium = exceedsFreePlanCap(modelDefinition.modelApiId, args.resolution) && paidPlan;
+                    const referenceInput = buildFalReferenceVideoInput(modelDefinition, { referenceAudioUrls, referenceVideoUrls, startFrameUrl });
+                    const falInput: FalRequestInput = { prompt: mediaPrompt, ...referenceInput, ...falVideoOptionInput(modelDefinition, args, premium) };
+
+                    // An image-only endpoint needs the start frame, whichever field it takes it under.
+                    const startFrameSent = startFrameUrl !== undefined && Object.values(referenceInput).flat().includes(startFrameUrl);
+
+                    if (modelDefinition.supportsImageToVideo && !modelDefinition.supportsTextToVideo && !startFrameSent) {
+                        throw new LunoraError("BAD_REQUEST", `Model ${model} requires a startFrameUrl or reference image (image-to-video only).`);
+                    }
+
+                    if (aspectRatio && aspectRatio !== "auto" && falAcceptsAspectRatio(modelDefinition)) {
+                        falInput.aspect_ratio = aspectRatio;
+                    }
+
+                    const falDuration = falDurationInput(modelDefinition, duration);
+
+                    if (falDuration !== undefined) {
+                        falInput.duration = falDuration;
+                    }
+
+                    run.markProviderCalled();
+
+                    const falResult = await callFalApi<Parameters<typeof resolveFalVideoUrl>[0]>(endpoint, falInput, falApiKey);
+
+                    const resolvedVideo = resolveFalVideoUrl(falResult);
+
+                    if (!resolvedVideo) {
+                        throw new LunoraError("BAD_REQUEST", "FAL response did not include a video URL");
+                    }
+
+                    const videoResponse = await fetchWithDeadline(resolvedVideo.url, { timeoutMs: FETCH_TIMEOUT_LONG_MS });
+
+                    if (!videoResponse.ok) {
+                        await videoResponse.body?.cancel();
+
+                        throw new LunoraError("BAD_REQUEST", `Failed to download generated video: ${videoResponse.status}`);
+                    }
+
+                    const videoBuffer = await videoResponse.arrayBuffer();
+
+                    videoData = {
+                        mimeType: resolvedVideo.contentType,
+                        uint8Array: new Uint8Array(videoBuffer),
+                    };
+                    providerMetadata = { fal: { endpoint } };
+                } else if (modelDefinition.provider === "openrouter") {
+                    const { languageModel } = agent.options;
+
+                    if (!languageModel || typeof languageModel !== "object") {
+                        throw new LunoraError("BAD_REQUEST", "The model has no language model");
+                    }
+
+                    const baseProviderOptions = {};
+                    const videoConfig: { aspect_ratio?: typeof aspectRatio; duration?: typeof duration } = {};
+
+                    if (aspectRatio) {
+                        videoConfig.aspect_ratio = aspectRatio;
+                    }
+
+                    if (duration !== undefined) {
+                        videoConfig.duration = duration;
+                    }
+
+                    run.markProviderCalled();
+
+                    const result = await generateText({
+                        model: languageModel as LanguageModel,
+                        prompt: mediaPrompt,
+                        providerOptions: {
+                            openrouter: {
+                                ...baseProviderOptions,
+                                modalities: ["video", "text"],
+                                ...(Object.keys(videoConfig).length > 0 && { video_config: videoConfig }),
+                            },
+                        },
+                    });
+
+                    // Extract video from response (similar to image extraction)
+                    const assistantMessage = result.response.messages.at(-1);
+                    const responseContent = assistantMessage?.content;
+
+                    if (Array.isArray(responseContent)) {
+                        for (const part of responseContent) {
+                            if (part.type !== "file") {
+                                continue;
+                            }
+
+                            // AI SDK v5+ renamed `FilePart.mimeType` to `mediaType`; still
+                            // accept the legacy key so a provider passthrough keeps working.
+                            const mediaType = part.mediaType ?? (part as { mimeType?: string }).mimeType;
+
+                            // Only inline base64 payloads can be decoded here; a URL/binary
+                            // part is handled by the FAL path below.
+                            if (!mediaType?.startsWith("video/") || typeof part.data !== "string") {
+                                continue;
+                            }
+
+                            const uint8Array = Uint8Array.from(atob(part.data), (c) => c.codePointAt(0) ?? 0);
+
+                            videoData = { mimeType: mediaType, uint8Array };
+                            break;
+                        }
+                    }
+
+                    warnings = result.warnings;
+                    providerMetadata = result.providerMetadata;
+                } else {
+                    throw new LunoraError("BAD_REQUEST", `Video generation not supported for provider: ${modelDefinition.provider}`);
+                }
+
+                // Stopped while the provider ran: the clip is dropped, not stored and not shown, and the unit stays charged (it was used).
+                if (await stop.stopped()) {
+                    await stop.settle();
+
+                    return stoppedResult;
+                }
+
+                if (!videoData) {
+                    throw new LunoraError("BAD_REQUEST", "No video generated");
+                }
+
+                const mimeType = videoData.mimeType || "video/mp4";
+                const blob = bytesToBlob(videoData.uint8Array, mimeType);
+                // The clip is paid for once it is generated. A store that keeps failing is reported, so it can be followed up.
+                const { file, filePart } = await retryClipStore(() => storeFile(context, blob, { threadId, userId }), {
+                    attempts: 3,
+                    onGiveUp: (error) => {
+                        context.log.event("workflow.video_clip_not_stored", {
+                            error: error instanceof Error ? error.message : String(error),
+                            modelId: model,
+                            provider: modelDefinition.provider,
+                        });
                     },
-                ],
-                modelId: model,
-                prompt,
-            };
-        } catch (error) {
-            // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
-            if (await stop.stopped().catch(() => false)) {
-                chatLogger.warn("[video_generation] A stopped run ended with an error:", error);
-                await stop.settle({ providerCalled });
+                });
 
-                return stoppedResult;
-            }
+                // Serialize warnings
+                const serializedWarnings = warnings?.map((warning: any) => {
+                    if (warning.type === "unsupported-setting") {
+                        return {
+                            details: warning.details,
+                            setting: String(warning.setting),
+                            type: "unsupported-setting" as const,
+                        };
+                    }
 
-            // Mark pending message as failed
-            if (pendingMessageId) {
-                const errorMessage = error instanceof Error ? error.message : "Unknown error";
+                    return warning;
+                });
 
+                // Update the pending message with the final result
                 await agent.saveMessage(context, {
                     message: {
-                        content: [{ text: `*Video generation failed: ${errorMessage}*`, type: "text" }],
+                        content: [filePart],
                         role: "assistant",
                     },
                     metadata: {
-                        error: errorMessage,
+                        fileIds: [file.fileId],
                         model,
-                        providerMetadata: withoutRunBy(placeholderStamp),
-                        status: "failed",
+                        providerMetadata,
+                        warnings: serializedWarnings,
                     },
                     pendingMessageId,
                     threadId,
                 });
-            }
 
-            chatLogger.error("[cvx][video_generation] Error generating video:", error);
-            throw new LunoraError("BAD_REQUEST", `Failed to generate video: ${error instanceof Error ? error.message : "Unknown error"}`);
+                context.log.event("chat.generate_video", { mimeType, model });
+
+                return {
+                    assets: [
+                        {
+                            fileId: file.fileId,
+                            mimeType,
+                            videoUrl: file.url,
+                        },
+                    ],
+                    modelId: model,
+                    prompt,
+                };
+            } catch (error) {
+                // A run its person stopped ends as stopped, whatever stopped it from finishing: it was told to stop.
+                if (await stop.stopped().catch(() => false)) {
+                    chatLogger.warn("[video_generation] A stopped run ended with an error:", error);
+                    await stop.settle();
+
+                    return stoppedResult;
+                }
+
+                // Mark pending message as failed
+                if (pendingMessageId) {
+                    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+
+                    await agent.saveMessage(context, {
+                        message: {
+                            content: [{ text: `*Video generation failed: ${errorMessage}*`, type: "text" }],
+                            role: "assistant",
+                        },
+                        metadata: {
+                            error: errorMessage,
+                            model,
+                            providerMetadata: withoutRunBy(placeholderStamp),
+                            status: "failed",
+                        },
+                        pendingMessageId,
+                        threadId,
+                    });
+                }
+
+                chatLogger.error("[cvx][video_generation] Error generating video:", error);
+                throw new LunoraError("BAD_REQUEST", `Failed to generate video: ${error instanceof Error ? error.message : "Unknown error"}`);
+            }
+        } catch (error) {
+            await run.refundUnused();
+
+            throw error;
         }
     });
 
