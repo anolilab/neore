@@ -883,6 +883,18 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
 
+        // The team notes of the projects they owned (their projects are gone), their grants, and what they wrote in other people's projects:
+        // an accepted note keeps its text without them, a suggestion goes (`project-notes/gdpr.ts`).
+        await drain(
+            "delete-user-project-notes",
+            async (round) =>
+                await context.run(
+                    internal.project_notes.gdpr.deleteUserProjectNotes,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-project-notes", round) },
+                ),
+        );
+
         await context.run(internal.gdpr.functions.updateRequestProgress, {
             currentStep: "deleting_prompts",
             progress: 72,

@@ -333,6 +333,10 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     memberCredits: "a guest joins no organization",
     pinWriteLeases:
         "the in-flight pin-write lease of the account being merged or erased: it names no content, and the move removes it when it ends, so nothing re-points it",
+    projectNoteGrants:
+        "a guest joins no organization, so holds no level in a project's team notes; the loop above has no room for another table (`GLOBAL_CALL_QUERIES`)",
+    projectNotes: "a guest joins no organization, so writes no team note and owns no project that holds one; as `projectNoteGrants`",
+    projectNoteState: "a guest owns no organization project, so no switch names one; as `projectNoteGrants`",
     pushDevices:
         "tied to the guest's session, which ends with the guest: the notifications module drops them, and the phone registers again under the new sign-in",
     session: "better-auth's own; the guest's sessions end with the guest",

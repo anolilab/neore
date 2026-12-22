@@ -1,0 +1,54 @@
+# PROJECT NOTES — AGENT NOTES
+
+Notes and decisions the members of an organization project share, with a level per member that the project owner sets. This
+folder stores them, decides access and erases them; nothing here puts a note in a run yet (no prompt, no agent tool, no page).
+
+## INVARIANTS
+
+- **Three small `.global()` tables**, not rows of `memories`: `projectNotes` (one capped row per note or decision),
+  `projectNoteState` (the switch, default level and a `revision`, one row per project) and `projectNoteGrants` (a member's level).
+  Reflection, decay and retrieval of memory never see them; a source check (`gdpr.test.ts`) fails if a `memory/` file names them.
+  Never a `defineMigration` on them (it does not reach `.global()`); a new field stays optional.
+- **`noteAccessOf` (`access.ts`) is the only place a level is decided**, on the primary at each use, never from the session or a
+  cache. `hidden` answers like a project with no notes (`null` from a list, NOT_FOUND from a write, the same words). The owner of
+  an organization project always has `edit` and `manage`; a member gets their grant (only for the same organization and the
+  `member` row's `_id` it was set for, so a member removed and added again does not get an old level back) or the state's default;
+  an organization role and a platform admin are nothing special. A state that is absent, off, marked `deletingAt`, or whose
+  organization or owner copy differs from the project's serves nobody.
+- **The rows' `ownerId`, `authorId` and `organizationId` are copies** for erasure, merge and the policy. They never decide access.
+  RLS (`lib/rls/policies.ts`) lets a person read their own rows and the owner theirs, and refuses every client write: all writes
+  are `systemDb` writes after `noteAccessOf`. A new importer of `systemDb` is listed in `rls.guard.test.ts`.
+- **Read access, then write.** A `.global()` write does not roll back: a mutation reads the level first, writes last, and takes
+  an insert back when the project went meanwhile (`createNoteRow`).
+- **Levels**: hidden (nothing), read (active rows), suggest (read, plus their own suggestions), edit (create; change and retire
+  only their own; replace only their own decision), owner (everything, the switch and the levels). An author may retire their own
+  note at any level that still reaches the project. A decision is never changed: retire it or write a newer one that replaces it
+  (`supersedesId`: the new row first, then the old one retired; a reader treats a decision an ACTIVE newer one names as replaced).
+  Suggestions are not written by any procedure yet; only the list and the erase read them.
+- **Text** (`text.ts`, for every write): hidden characters (tag block, variation selectors, zero width, bidi) removed, other
+  control characters, the block's own frame text and any secret (`containsSecret`) REFUSED with a `data.code` (`limits.ts`),
+  never redacted; byte caps; the clean text is what is stored. Logs carry ids, level and sizes, never text.
+- **Caps** (`limits.ts`): 120 active rows, 40 decisions, 3 standing, 60 suggested. Checked by one indexed read before
+  the insert and soft under a race (nothing locks). `count()` scans the table: do not use it.
+- **Budget**: a Worker invocation has 50 `.global()` statements (a read one, a write two). Every write path is planned at 25 or
+  fewer and measured in `notes.test.ts` (a member's create is 16, a replace 22, the owner's first write 16). `revision` is bumped by
+  a `patchIf` on its old value before the write and again after it; a bump that finds it moved counts as done (no retry: a
+  `.global()` `patchIf` retries up to 16 rounds uncapped, `docs/agents/lunora-upstream.md`).
+- **Erasure** (`gdpr.ts`, paged by `ERASE_PAGE`, under 25 statements a call, safe to run twice): a project delete marks the state row,
+  deletes the project, queues `eraseProjectNotes`; the daily `sweepUnfinishedProjectNoteErasures` finishes one a failure left. An
+  account erase (`deleteUserProjectNotes`, a deletion-workflow step after the projects) removes the rows of projects they owned by
+  `ownerId`, their grants, and for what they wrote elsewhere deletes suggestions and sets `authorId: ""`, `authorGone: true` on
+  accepted rows (text stays; `patch` refuses `undefined` and `null` reads back as `null`, so `""`, never a `replace`). Nothing
+  here changes a row's `updatedById` or `retiredById` except an author or the owner, so clearing them on the author's row suffices.
+- **Moves**: a project that changed organization serves nothing until its owner turns the notes on again, which rewrites the state
+  row and queues `restampProjectNotes` (pages of 10) for the rows' copies. Grants of the old organization are ignored.
+- **Account merge** does not re-stamp them: a guest joins no organization, so no row names one (`GLOBAL_USER_TABLES_NOT_REASSIGNED`).
+  The merge loop reads every listed table on every call and has room for no more (`GLOBAL_CALL_QUERIES`); a change that lets a guest
+  into an organization project must make room first.
+- The export (`export.ts`, apart from `gdpr.ts` so the project delete does not import `projects/functions`) holds only what the
+  person wrote.
+
+## STILL TO BUILD
+
+Reading notes into a run, a page, suggestions and the agent's proposals, the grant prune on member removal, and the orphan sweep
+(a deleted organization's rows). Until then the switch has no way to be turned on from the app, and a row that exists is erasable.

@@ -355,6 +355,17 @@ export const collectSharingHistory = internalAction.input({ userId: v.string() }
     return [...asActor, ...asSubject].toSorted((left, right) => left.at - right.at);
 });
 
+/**
+ * The team notes and decisions the user wrote, in their own words: kind, status, dates and, while they can still read the project, its
+ * title. Notes by others are not the user's to receive (`project-notes/export.ts`).
+ */
+export const collectProjectNotes = internalAction
+    .input({ userId: v.string() })
+    .action(
+        async ({ args: { userId }, ctx: context }) =>
+            await readAllPages(async (cursor) => await context.runQuery(internal.project_notes.export.listProjectNotesForExport, { cursor, userId })),
+    );
+
 export const collectConversations = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
     // OPTIMIZED: Use paginated approach to handle large datasets safely
     // Process threads in batches to prevent memory exhaustion and timeouts
@@ -976,6 +987,9 @@ export const generateExportFile = internalAction
         // same in-flight-replay reason as `threadTags`.
         pages: v.optional(v.any()),
         profile: v.any(),
+        // The sharing history the user is part of (`collectSharingHistory`). Optional for the same in-flight-replay reason.
+        // The team notes the user wrote (`collectProjectNotes`). Optional for the same in-flight-replay reason.
+        projectNotes: v.optional(v.any()),
         prompts: v.any(),
         // AI guides of pull requests (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
         pullRequestGuides: v.optional(v.any()),
@@ -995,7 +1009,6 @@ export const generateExportFile = internalAction
         // The pins the caller made on threads shared with them, read from each owner's shard (`collectSharedPins`). Optional for
         // the same in-flight-replay reason as `threadTags`.
         sharedThreadPins: v.optional(v.any()),
-        // The sharing history the user is part of (`collectSharingHistory`). Optional for the same in-flight-replay reason.
         sharingHistory: v.optional(v.any()),
         // The places the user holds in their cap of snapshot links (`collectSnapshotPlaces`). Optional for the same reason.
         snapshotPlaces: v.optional(v.any()),
@@ -1298,6 +1311,7 @@ export const generateExportFile = internalAction
             pages: args.pages ?? { comments: [], favorites: [], grants: [], pages: [] },
             plugins,
             profile: args.profile,
+            projectNotes: args.projectNotes ?? [],
             projectRepositories,
             projects: ownedWithRules.projects,
             prompts: args.prompts,

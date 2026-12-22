@@ -3076,6 +3076,72 @@ export const schema = defineSchema({
         .index("by_projectId", ["projectId"])
         .index("by_knowledgeFileId", ["knowledgeFileId"]),
 
+    // What the owner of an organization project lets one member do with its team notes (`project-notes/grants.ts`). Absent, the
+    // state's `defaultLevel` applies. `memberId` is the organization `member` row's id when the level was set, so a member who left and
+    // came back (a new row) does not get an old level back. `organizationId` and `ownerId` copy the project's: served only while they
+    // match it, and used to erase. Access is decided by `noteAccessOf`, never by these copies.
+    projectNoteGrants: defineTable({
+        level: v.union(v.literal("hidden"), v.literal("read"), v.literal("suggest"), v.literal("edit")),
+        memberId: v.string(),
+        organizationId: v.string(),
+        ownerId: v.string(),
+        projectId: v.id("projects"),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .global()
+        .index("by_project_user", ["projectId", "userId"], { unique: true })
+        .index("by_user", ["userId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_project", ["projectId"]),
+
+    // A project's shared notes and decisions, one small capped row each (`project-notes/`). Not rows of `memories`: nothing of
+    // memory's reflection, decay or retrieval sees them. `authorId` and `updatedById` are "" once their account is erased (`patch`
+    // refuses `undefined`, and a `null` on an optional `.global()` column reads back as `null`); readers treat "" as none.
+    projectNotes: defineTable({
+        authorGone: v.optional(v.boolean()),
+        authorId: v.optional(v.string()),
+        body: v.string(),
+        createdAt: v.number(),
+        decidedOn: v.optional(v.string()),
+        kind: v.union(v.literal("decision"), v.literal("note")),
+        organizationId: v.string(),
+        ownerId: v.string(),
+        projectId: v.id("projects"),
+        retiredAt: v.optional(v.number()),
+        retiredById: v.optional(v.string()),
+        retiredReason: v.optional(v.union(v.literal("author"), v.literal("owner"), v.literal("rejected"), v.literal("superseded"))),
+        standing: v.optional(v.boolean()),
+        status: v.union(v.literal("active"), v.literal("retired"), v.literal("suggested")),
+        supersedesId: v.optional(v.id("projectNotes")),
+        title: v.string(),
+        updatedAt: v.number(),
+        updatedById: v.optional(v.string()),
+        why: v.optional(v.string()),
+    })
+        .global()
+        .index("by_project_status", ["projectId", "status", "kind", "updatedAt"])
+        .index("by_author", ["authorId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_supersedes", ["supersedesId"]),
+
+    // The switch and defaults of a project's team notes, one row per project (`project-notes/state.ts`): absent or `enabled: false`
+    // means no member gets notes. `revision` moves on every change to the project's notes, grants or switch, so a cached copy of the
+    // notes can be told stale. `deletingAt` marks a project delete in progress; a sweep finishes one a failure left.
+    projectNoteState: defineTable({
+        defaultLevel: v.union(v.literal("hidden"), v.literal("read"), v.literal("suggest"), v.literal("edit")),
+        deletingAt: v.optional(v.number()),
+        enabled: v.boolean(),
+        organizationId: v.string(),
+        ownerId: v.string(),
+        projectId: v.id("projects"),
+        revision: v.number(),
+    })
+        .global()
+        .index("by_project", ["projectId"], { unique: true })
+        .index("by_deleting_at", ["deletingAt"])
+        .index("by_owner", ["ownerId"]),
+
     // The repositories a coding-agent run in a project picks from (`projects/repositories.ts`), one row each, so a
     // change to one never rewrites another or the project. Global, like `projects`: a member reads them from
     // their own shard. `url` is in `parseRepoUrl` clone form; the default is the row with the latest `defaultAt`. A row

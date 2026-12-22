@@ -5,6 +5,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import { internalMutation, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { query } from "../lib/crpc";
 import { getAuthUserIdentity } from "../auth";
@@ -24,6 +25,7 @@ import { admitOrganization } from "../lib/rls/scope";
 import { countedWorkflowFileIds } from "../workflow/images";
 import { changeRefcount } from "./files";
 import { listThreadItem } from "./threads";
+import { markProjectNotesErasing } from "../project-notes/gdpr";
 import { eraseProjectRepositories, eraseProjectRuleFiles, markProjectRuleFilesErasing } from "../projects/gdpr";
 import { mayEditProject } from "../projects/edit-access";
 import { forViewer } from "../projects/machine-location";
@@ -358,8 +360,12 @@ export const deleteProject = internalMutation
         // between would leave a live project without its instructions. Marked first, so a sweep finishes an erase that
         // fails after the row went (`sweepUnfinishedRuleFileErasures`). Nothing reads them without the project.
         await markProjectRuleFilesErasing(ctx, args.projectId);
+        // Its team notes the same way: their state row is marked before the row goes, so a write refuses meanwhile and a sweep finishes
+        // an erase that fails after it (`project-notes/gdpr.ts`); the erase itself is queued, as a project may hold up to 180 rows.
+        await markProjectNotesErasing(ctx, args.projectId);
         await ctx.db.delete("projects", args.projectId);
         await eraseProjectRuleFiles(ctx, args.projectId);
+        await ctx.scheduler.runAfter(0, internal.project_notes.gdpr.eraseProjectNotes, { projectId: args.projectId });
         await recountWorkflowImages(ctx, project.userId, project.workflowContent, undefined);
 
         return null;

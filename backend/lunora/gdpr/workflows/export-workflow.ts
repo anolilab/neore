@@ -357,6 +357,11 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                     await context.run(internal.gdpr.steps.collectSharingHistory, { userId }, { dedupId: stepDedupId(scope, "collect-sharing-history") }),
             );
 
+            const projectNotes = await context.step.do(
+                "collect-project-notes",
+                async () => await context.run(internal.gdpr.steps.collectProjectNotes, { userId }, { dedupId: stepDedupId(scope, "collect-project-notes") }),
+            );
+
             await progress({ currentStep: "collecting_files", progress: 50 });
             const files = await context.step.do(
                 "collect-files",
@@ -645,6 +650,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             notifications,
                             pages,
                             profile,
+                            projectNotes,
                             prompts,
                             pullRequestGuides,
                             pullRequestThreads,
