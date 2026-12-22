@@ -24,11 +24,12 @@ vi.mock("../lib/shard-context", async (importOriginal) => {
 });
 
 const { default: schema } = await import("../schema");
-const { obtainAccessToken } = await import("./lib/grant-runtime");
+const { oauthHooksFor, obtainAccessToken } = await import("./lib/grant-runtime");
 const { deferredAttemptAt, isDueForBackgroundRefresh } = await import("./lib/refresh-timing");
 const { decryptConnectorTokens, encryptConnectorTokens } = await import("./lib/token-crypto");
 const { deferGrants, markGrantSignedOut, refreshGrantInBackground, runRefreshJob, sweepConnectorRefresh } = await import("./refresh-sweep");
-const { claimRefreshLease, markConnectorStatus, releaseRefreshLease, saveMcpServerGrant, storeRefreshedTokens, touchGrantUsed } = await import("./store");
+const { claimRefreshLease, getCurrentEncryptedTokens, markConnectorStatus, releaseRefreshLease, saveMcpServerGrant, storeRefreshedTokens, touchGrantUsed } =
+    await import("./store");
 
 beforeAll(() => {
     vi.stubEnv("CONNECTOR_ENCRYPTION_KEY", btoa("k".repeat(32)));
@@ -715,6 +716,45 @@ describe("markConnectorStatus with the ciphertext that failed", () => {
 
         expect(await fieldOf("mcpServerGrants", renewed, "status")).toBe("connected");
         expect(await fieldOf("mcpServerGrants", same, "status")).toBe("expired");
+    });
+});
+
+describe("the refusal handler of a grant's oauth hooks", () => {
+    // The hooks run in an action, which reaches storage only through these two procedures.
+    const procedures: Record<string, unknown> = { getCurrentEncryptedTokens, markConnectorStatus };
+    const ctx = {
+        runMutation: async (reference: { __lunoraRef: string }, args: unknown) => await mutate(procedures[procedureName(reference)], args),
+        runQuery: async (reference: { __lunoraRef: string }, args: unknown) =>
+            await harness.run(async (context: any) => await context.runQuery(procedures[procedureName(reference)], args)),
+    } as unknown as Parameters<typeof oauthHooksFor>[0];
+    const hooksFor = (id: string) =>
+        oauthHooksFor(ctx, { encryptedTokens: "c1:first", oauthClient, ref: { id, table: "mcpServerGrants" } as never }, "Sign in to Linear again");
+
+    it("marks the grant expired when it still holds the pair that was refused", async () => {
+        const id = await insertServerGrant({ serverName: "Linear" });
+
+        await hooksFor(id).markExpired();
+
+        expect(await fieldOf("mcpServerGrants", id, "status")).toBe("expired");
+    });
+
+    it("leaves a grant alone that the person signed in to again before the write", async () => {
+        const id = await insertServerGrant({ serverName: "Linear" });
+        const hooks = hooksFor(id);
+
+        await mutate(saveMcpServerGrant, {
+            encryptedTokens: "c1:signed-in-again",
+            hasRefreshToken: true,
+            oauthClient,
+            scopes: [],
+            serverName: "Linear",
+            serverUrl: "https://mcp.example.com/mcp",
+            userId: "alice",
+        });
+        await hooks.markExpired();
+
+        expect(await fieldOf("mcpServerGrants", id, "status")).toBe("connected");
+        expect(await fieldOf("mcpServerGrants", id, "encryptedTokens")).toBe("c1:signed-in-again");
     });
 });
 

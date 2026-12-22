@@ -283,8 +283,12 @@ export const oauthHooksFor = (
     reconnectHint: string,
     fetchImpl: OAuthFetch = defaultOAuthFetch,
 ): MCPServerOAuth => {
+    // The ciphertext the grant held when this hook last used it: what a refusal is a verdict about. A person who signs in
+    // again between the refusal and this write replaces it, and their new credentials must not be marked.
+    let tried = grant.encryptedTokens;
+
     const markExpired = async (): Promise<void> => {
-        await markGrant(ctx, grant.ref, { error: reconnectHint, expired: true });
+        await markGrant(ctx, grant.ref, { error: reconnectHint, expired: true }, tried);
     };
 
     return {
@@ -297,6 +301,8 @@ export const oauthHooksFor = (
                 return null;
             }
 
+            tried = current;
+
             const outcome = await obtainAccessToken(ctx, { ...grant, encryptedTokens: current }, fetchImpl, { force: true });
 
             if ("error" in outcome) {
@@ -304,6 +310,9 @@ export const oauthHooksFor = (
 
                 return null;
             }
+
+            // The token handed back is the one a later refusal is about, and it is the one now stored.
+            tried = (await ctx.runQuery(internal.connectors.store.getCurrentEncryptedTokens, { grant: grant.ref })) ?? tried;
 
             return outcome.accessToken;
         },
