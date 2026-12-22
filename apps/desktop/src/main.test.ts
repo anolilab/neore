@@ -422,6 +422,19 @@ const guardOf = (window: FakeWindow, event: string) => window.webContents.handle
 const startup: { composerShortcut: boolean; trays: number; windows: FakeWindow[] } = { composerShortcut: false, trays: 0, windows: [] };
 const takeSignIn = () => fake().ipc.get("neore:take-pending-sign-in")?.(siteSender());
 
+/** The start-up takes over the signals of this process; the worker gets its own back. */
+const signalListeners = (["SIGTERM", "SIGINT", "SIGHUP"] as const).map((signal) => [signal, process.listeners(signal)] as const);
+
+afterAll(() => {
+    for (const [signal, before] of signalListeners) {
+        for (const listener of process.listeners(signal)) {
+            if (!before.includes(listener)) {
+                process.removeListener(signal, listener);
+            }
+        }
+    }
+});
+
 beforeAll(async () => {
     fakeHandle.state = ((await import("electron")) as unknown as { fakeElectron: Fake }).fakeElectron;
 

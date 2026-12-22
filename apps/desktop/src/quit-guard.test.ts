@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { QuitGuardOptions } from "./quit-guard.js";
-import { createQuitGuard, SHUTDOWN_WINDOW_MS } from "./quit-guard.js";
+import { createQuitGuard, quitOnSignals, SHUTDOWN_WINDOW_MS } from "./quit-guard.js";
 
 const setup = (overrides: Partial<QuitGuardOptions> = {}) => {
     const options = {
@@ -9,6 +9,7 @@ const setup = (overrides: Partial<QuitGuardOptions> = {}) => {
         keepRunning: vi.fn<QuitGuardOptions["keepRunning"]>(),
         log: vi.fn<(message: string) => void>(),
         quit: vi.fn<QuitGuardOptions["quit"]>(),
+        refocus: vi.fn<QuitGuardOptions["refocus"]>(),
         running: vi.fn<QuitGuardOptions["running"]>(() => ["agent"]),
         ...overrides,
     };
@@ -64,6 +65,48 @@ describe("quit guard", () => {
         attempt();
         await settle();
 
+        expect(options.ask).toHaveBeenCalledTimes(1);
+        expect(options.refocus).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets the quit through when the check for running work throws", () => {
+        const { attempt, options } = setup({
+            running: () => {
+                throw new Error("no view");
+            },
+        });
+
+        expect(attempt()).toBe(false);
+        expect(options.log).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not quit when coming back after Keep running fails", async () => {
+        const { attempt, options } = setup({
+            keepRunning: () => {
+                throw new Error("no window");
+            },
+        });
+
+        attempt();
+
+        await vi.waitFor(() => {
+            expect(options.log).toHaveBeenCalledTimes(1);
+        });
+        expect(options.quit).not.toHaveBeenCalled();
+    });
+
+    it("quits on a signal without a question, also after Keep running", async () => {
+        const { attempt, guard, options, settle } = setup();
+        const listeners = new Map<string, () => void>();
+
+        quitOnSignals(guard, { on: (signal, listener) => listeners.set(signal, listener) }, "linux");
+        attempt();
+        await settle();
+        listeners.get("SIGTERM")?.();
+
+        expect([...listeners.keys()]).toStrictEqual(["SIGTERM", "SIGINT", "SIGHUP"]);
+        expect(options.quit).toHaveBeenCalledTimes(1);
+        expect(attempt()).toBe(false);
         expect(options.ask).toHaveBeenCalledTimes(1);
     });
 

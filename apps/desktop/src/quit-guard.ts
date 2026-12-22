@@ -4,6 +4,8 @@
  *
  * Electron's quit cannot wait for an answer, so the first `before-quit` is prevented and `quit` is called again once the person
  * said so. A downloaded update installs on quit, so "Keep running" leaves it waiting for the next one.
+ *
+ * A signal (SIGTERM, SIGINT, SIGHUP) is a quit nobody will answer: it goes through, with the usual cleanup (`quitOnSignals`).
  */
 
 /** How long after a shutdown notice quits are not questioned: a shutdown another program called off must not silence them for good. */
@@ -16,6 +18,8 @@ export interface QuitGuardOptions {
     keepRunning: () => void;
     log: (message: string) => void;
     quit: () => void;
+    /** A quit was asked for again while the question is open: bring it forward. */
+    refocus: () => void;
     /** What would be lost, in words for the dialog; `undefined` when nothing can be, so the quit is not even delayed. */
     running: () => Promise<string[]> | string[] | undefined;
 }
@@ -23,6 +27,8 @@ export interface QuitGuardOptions {
 export interface QuitGuard {
     /** For `before-quit`: `true` when the quit was held (`preventDefault` was called). */
     holds: (event: { preventDefault: () => void }) => boolean;
+    /** The process was told to end: quits, without a question and past an open one. */
+    signalled: () => void;
     /** The system is shutting down or restarting: no more questions, and an open one no longer stands in the way. */
     systemShutdown: () => void;
 }
@@ -38,12 +44,32 @@ export const createQuitGuard = (options: QuitGuardOptions): QuitGuard => {
         options.quit();
     };
 
+    /** The person chose to stay: nothing that fails here may turn into a quit. */
+    const keepRunning = (): void => {
+        try {
+            options.keepRunning();
+        } catch (error) {
+            options.log(`could not come back after "Keep running": ${String(error)}`);
+        }
+    };
+
+    /** What `running` says, where a check that throws reads as nothing to ask about: the app must stay quittable. */
+    const checkRunning = (): Promise<string[]> | string[] | undefined => {
+        try {
+            return options.running();
+        } catch (error) {
+            options.log(`could not check for running work before quitting: ${String(error)}`);
+
+            return undefined;
+        }
+    };
+
     const decide = async (running: Promise<string[]> | string[]): Promise<void> => {
         try {
             const work = await running;
             const quit = work.length === 0 || (await options.ask(work));
 
-            // A shutdown that came while the question was open has already quit.
+            // A shutdown or signal that came while the question was open has already quit.
             if (Date.now() < shutdownUntil) {
                 return;
             }
@@ -51,7 +77,7 @@ export const createQuitGuard = (options: QuitGuardOptions): QuitGuard => {
             if (quit) {
                 quitNow();
             } else {
-                options.keepRunning();
+                keepRunning();
             }
         } catch (error) {
             // A question that cannot be asked must not leave an app that cannot be quit.
@@ -70,8 +96,14 @@ export const createQuitGuard = (options: QuitGuardOptions): QuitGuard => {
                 return false;
             }
 
-            if (!asking) {
-                const running = options.running();
+            if (asking) {
+                try {
+                    options.refocus();
+                } catch (error) {
+                    options.log(`could not bring the quit question forward: ${String(error)}`);
+                }
+            } else {
+                const running = checkRunning();
 
                 if (running === undefined) {
                     return false;
@@ -85,6 +117,10 @@ export const createQuitGuard = (options: QuitGuardOptions): QuitGuard => {
 
             return true;
         },
+        signalled: () => {
+            shutdownUntil = Date.now() + SHUTDOWN_WINDOW_MS;
+            options.quit();
+        },
         systemShutdown: () => {
             shutdownUntil = Date.now() + SHUTDOWN_WINDOW_MS;
 
@@ -93,4 +129,23 @@ export const createQuitGuard = (options: QuitGuardOptions): QuitGuard => {
             }
         },
     };
+};
+
+/**
+ * Electron's own handler for these signals serves one of them and restores the default, so after "Keep running" the next one would
+ * kill the app with no cleanup. A Node listener replaces it and stays. Register after `ready`: Electron installs its handler during
+ * start-up, over an earlier one. Windows has no such signals to take over.
+ */
+export const quitOnSignals = (
+    guard: Pick<QuitGuard, "signalled">,
+    target: { on: (signal: NodeJS.Signals, listener: () => void) => unknown },
+    platform: NodeJS.Platform,
+): void => {
+    if (platform === "win32") {
+        return;
+    }
+
+    for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+        target.on(signal, () => guard.signalled());
+    }
 };

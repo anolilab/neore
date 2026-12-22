@@ -29,7 +29,7 @@ import { createShellNotifier } from "./notifier.js";
 import type { LocalFolders } from "./open-folder.js";
 import { createOpenFolderHandlers, nodeFolderIo } from "./open-folder.js";
 import { nodeEnvironment, nodeSpawner } from "./open-targets.js";
-import { createQuitGuard } from "./quit-guard.js";
+import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
@@ -1614,6 +1614,7 @@ const start = (): void => {
     dictation.register();
     // Never holds a shutdown up. Windows does not emit `before-quit` for one at all.
     powerMonitor.on("shutdown", () => quitGuard.systemShutdown());
+    quitOnSignals(quitGuard, process, process.platform);
     checkForUpdates();
 
     // Windows and Linux pass a deep link on the command line at first launch.
@@ -1730,6 +1731,7 @@ const quitGuard = createQuitGuard({
     },
     log,
     quit: () => app.quit(),
+    refocus: () => app.focus({ steal: true }),
     running: runningWork,
 });
 
