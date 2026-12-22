@@ -32,6 +32,7 @@ import { readBotLabels, readExportMemories } from "../memory/markdown-export";
 import { memoryLogger } from "../lib/logger";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
 import type { ChatCommand } from "./lib/chat-commands";
+import { failureCause } from "./lib/failure-cause";
 import { helpText, isPairedDirectChat, statusNotice, statusText } from "./lib/chat-commands";
 import type { Delivery } from "./lib/platform-media";
 import { requireKey } from "./lib/platform-media";
@@ -379,16 +380,16 @@ export const sendNotice = internalAction
         return null;
     });
 
-/** Send a fixed text while the reply window is open; a failed send is logged and swallowed, as for a notice. */
+/** Send a fixed text while the reply window is open; a failed send is logged and swallowed, as for a notice, and reported as `failed`. */
 const sendFixedText = async (
     ctx: Pick<ActionCtx, "runQuery">,
     delivery: Delivery,
     userId: string,
     text: string,
     stillValid?: () => Promise<boolean>,
-): Promise<void> => {
+): Promise<"failed" | "sent" | "skipped"> => {
     if (!isReplyWindowOpen(delivery)) {
-        return;
+        return "skipped";
     }
 
     try {
@@ -396,12 +397,15 @@ const sendFixedText = async (
 
         // A pairing reset can land while the keys are read, so a command that must not reach a former chat checks again here.
         if (stillValid && !(await stillValid())) {
-            return;
+            return "skipped";
         }
 
-        await sendPlatformMessage(delivery, text, messengerKeys);
+        // A refusal (a rate limit, a 5xx) is returned, not thrown, and counts as a failed send.
+        return (await sendPlatformMessage(delivery, text, messengerKeys)) === "not_sent" ? "failed" : "sent";
     } catch (error) {
         console.error(`[Messenger] Failed to send notice on ${delivery.platform}:`, error);
+
+        return "failed";
     }
 };
 
@@ -438,7 +442,7 @@ export const memoryDigestText = async (ctx: Pick<ActionCtx, "runQuery">, userId:
     return formatMemoryDigest(rows, { bots, hiddenSources, maxChars: DIGEST_MAX_CHARS[platform], now, timeZone, truncated });
 };
 
-/** What the webhook queues for a command from the paired contact (`/memory`, `/help`, `/status`). */
+/** What the webhook queues for a command from the paired contact. */
 interface PairedCommandArgs extends Delivery {
     connectionId: Id<"messengerConnections">;
     /** The contact who sent the command, as the webhook saw it. */
@@ -467,13 +471,6 @@ const stillPairedAs = async (ctx: Pick<ActionCtx, "runQuery">, args: PairedComma
     const connection = await readPairedConnection(ctx, args);
 
     return connection !== null && connection.platformChatId === args.platformChatId;
-};
-
-/** What a failed read is logged with: its name and code, never its message (which could quote what was read). */
-const failureCause = (error: unknown): { code?: string; name: string } => {
-    const code = (error as { code?: unknown } | null)?.code;
-
-    return { ...(typeof code === "string" && { code }), name: error instanceof Error ? error.name : typeof error };
 };
 
 /**
@@ -523,21 +520,22 @@ interface ChatCommandArgs extends PairedCommandArgs {
     /** What the platform said of the chat the command came from (`InboundMessage`). */
     direct?: boolean;
     directUnknown?: boolean;
+    /** The answer to `/new`, which the webhook decided when it ran the reset there, in arrival order. */
+    text?: string;
 }
 
-/** `/status` shows the owner's setup, so only in the paired one-to-one chat; anywhere else it says where it works. */
-const chatCommandText = (args: ChatCommandArgs, connection: Doc<"messengerConnections">): string => {
-    if (args.command === "help") {
-        return helpText(connection.platform);
-    }
-
-    return isPairedDirectChat({ chatId: args.platformChatId, direct: args.direct }, connection.platformChatId)
-        ? statusText(connection.replyTools)
-        : statusNotice(args, connection.platform);
+/** What each command answers; `/status` shows the owner's setup, so only in the paired one-to-one chat, and anywhere else it says where it works. */
+const COMMAND_TEXT: Record<ChatCommand, (args: ChatCommandArgs, connection: Doc<"messengerConnections">) => string | undefined> = {
+    help: (_args, connection) => helpText(connection.platform),
+    new: (args) => args.text,
+    status: (args, connection) =>
+        isPairedDirectChat({ chatId: args.platformChatId, direct: args.direct }, connection.platformChatId)
+            ? statusText(connection.replyTools)
+            : statusNotice(args, connection.platform),
 };
 
 /**
- * The reply to `/help` or `/status` (`lib/chat-commands.ts`): fixed text, no thread row and no model run. `/help`
+ * The reply to a chat command (`lib/chat-commands.ts`): fixed text, no thread row and no model run. `/help`
  * goes to the paired contact in any chat; `/status` shows how replies are set up, so only in the paired one-to-one
  * chat, and anywhere else a notice that says where it works. Nothing is sent once the pairing changed, checked after
  * the keys are read, or the reply window closed (`sendFixedText`).
@@ -556,13 +554,22 @@ export const answerChatCommand = async (ctx: Pick<ActionCtx, "runQuery">, args: 
         return current !== null && current.platformChatId === connection.platformChatId;
     };
 
-    await sendFixedText(ctx, args, args.userId, chatCommandText(args, connection), stillBuiltFrom);
+    const text = COMMAND_TEXT[args.command](args, connection);
+
+    if (text !== undefined) {
+        const sent = await sendFixedText(ctx, args, args.userId, text, stillBuiltFrom);
+
+        // `/new`'s reset is already written: a send that failed reaches the scheduler, which tries the job again.
+        if (sent === "failed" && args.command === "new") {
+            throw new Error("The answer to /new was not sent");
+        }
+    }
 };
 
 /** Scheduled by the webhook only for the paired contact (`webhooks.ts#answerChatCommand`). */
 export const sendChatCommandReply = internalAction
     .input({
-        command: v.union(v.literal("help"), v.literal("status")),
+        command: v.union(v.literal("help"), v.literal("new"), v.literal("status")),
         connectionId: v.id("messengerConnections"),
         direct: v.optional(v.boolean()),
         directUnknown: v.optional(v.boolean()),
@@ -574,6 +581,7 @@ export const sendChatCommandReply = internalAction
         replyToId: v.optional(v.string()),
         replyToken: v.optional(v.string()),
         serviceUrl: v.optional(v.string()),
+        text: v.optional(v.string()),
         userId: v.string(),
     })
     .output(v.null())
