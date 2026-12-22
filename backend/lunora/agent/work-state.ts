@@ -32,7 +32,7 @@ export interface WorkEntry {
 export interface WorkState {
     /** When the newest task-list result was saved (milliseconds): the time the section shows, never the clock at compose. */
     capturedAt: number;
-    /** In the order of each task's last echo (`replayTaskResults`). */
+    /** The unfinished tasks in the order they first appeared, then the finished ones in the order they were finished. */
     entries: WorkEntry[];
 }
 
@@ -98,17 +98,21 @@ const resultsOfRow = (row: Pick<Row, "message">): TaskResult[] => {
 
 /**
  * The tasks the results leave, replayed oldest first. The tool only echoes (`create` mints the ids, `update`, `complete` and
- * `cancel` restate one), so the last echo of an id is its state, and the tasks come in the order of their last echo: a task
- * nobody touched keeps its place among the others, and the finished ones read in the order they were finished.
+ * `cancel` restate one), so the last echo of an id is its state. The tasks that are not finished come first, in the order they
+ * first appeared (a plan's order, whatever has been updated since); the finished ones follow, in the order they were finished.
  */
 export const replayTaskResults = (oldestFirst: ReadonlyArray<TaskResult>): WorkEntry[] => {
+    // A map keeps the position of a key's first `set`, and the last echo's index says when it was finished.
     const echoes = new Map<string, { at: number; entry: WorkEntry }>();
 
     for (const [at, { id, status, title }] of oldestFirst.entries()) {
         echoes.set(id, { at, entry: { status, title } });
     }
 
-    return [...echoes.values()].toSorted((a, b) => a.at - b.at).map(({ entry }) => entry);
+    const all = [...echoes.values()];
+    const finished = all.filter(({ entry }) => entry.status === "done").toSorted((a, b) => a.at - b.at);
+
+    return [...all.filter(({ entry }) => entry.status !== "done"), ...finished].map(({ entry }) => entry);
 };
 
 export interface WorkStateRead {
@@ -179,7 +183,7 @@ const WHITESPACE = /\s+/g;
 
 /**
  * One task title as one line: the sensitive-term placeholders it holds read as their label (a stored tool input keeps the
- * placeholder, and neither a computer nor a second masking pass may be handed it), invisible characters out, one line, the
+ * placeholder; a computer must not be sent one, and a model gets the same label so one rule holds for both), invisible characters out, one line, the
  * secret check on the WHOLE title before it is cut (a secret cut at the limit can stop matching), then at most
  * {@link TITLE_MAX_CHARACTERS} characters. `undefined` for a title with nothing left.
  */
@@ -222,7 +226,8 @@ export const renderWorkState = (state: WorkState | undefined, target: "cloud" | 
         return title === undefined ? [] : [{ status: entry.status, title }];
     });
     const done = titled.filter((entry) => entry.status === "done").map((entry) => entry.title);
-    const active = titled.filter((entry) => entry.status !== "done");
+    // The one that was begun comes before the open ones, so a cut for size or count takes open tasks first.
+    const active = [...titled.filter((entry) => entry.status === "in_progress"), ...titled.filter((entry) => entry.status === "open")];
 
     // Dropped for size first from the oldest finished task, then from the end of the open ones.
     let doneShown = done.slice(-MAX_DONE_SHOWN);

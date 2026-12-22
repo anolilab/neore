@@ -33,7 +33,7 @@ const BEARER = `Authorization: Bearer ${RANDOM}`;
 const ENV_SECRET = `deploy with API_TOKEN=${RANDOM}`;
 
 describe("replayTaskResults", () => {
-    it("takes the last echo of each id, in the order of the last echoes", () => {
+    it("takes the last echo of each id: unfinished tasks in the order they appeared, then finished ones in the order they finished", () => {
         const replayed = replayTaskResults([
             { id: "a", status: "open", title: "Add the table" },
             { id: "b", status: "open", title: "Write the migration" },
@@ -44,8 +44,8 @@ describe("replayTaskResults", () => {
 
         expect(replayed).toStrictEqual([
             entry("Write the migration", "open"),
-            entry("Add the table (schema.ts)", "done"),
             entry("Wire the query", "in_progress"),
+            entry("Add the table (schema.ts)", "done"),
         ]);
     });
 
@@ -104,6 +104,23 @@ describe("renderWorkState", () => {
         expect(text).toContain("done 13 | and 4 more");
         expect(text).toContain("open 9 | and 3 more");
         expect(text).not.toContain("open 10");
+    });
+
+    it("never cuts the task that was begun before the open ones, by count or by size", () => {
+        const open = Array.from({ length: 12 }, (_, index) => entry(`open ${index}`, "open"));
+        const begun = entry("the one begun", "in_progress");
+        const byCount = renderWorkState(state(...open.slice(0, 6), begun, ...open.slice(6)), "cloud") ?? "";
+
+        expect(byCount).toContain("in progress when it stopped (result unknown, verify before redoing): the one begun");
+        expect(byCount).toContain("open: open 0 |");
+        expect(byCount).toContain("open 8 | and 3 more");
+
+        const long = Array.from({ length: 20 }, (_, index) => entry(`${String(index).padStart(2, "0")} ${"é".repeat(95)}`, "open"));
+        const bySize = renderWorkState(state(...long, begun), "host") ?? "";
+
+        expect(jsonBytes(bySize)).toBeLessThanOrEqual(WORK_STATE_MAX_BYTES);
+        expect(bySize).toContain("the one begun");
+        expect(bySize).toMatch(MORE_THAN_SHOWN);
     });
 
     it("keeps whole tasks inside 3,000 characters for a model and 1,500 bytes for a computer", () => {

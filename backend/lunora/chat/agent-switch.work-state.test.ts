@@ -181,10 +181,10 @@ describe("the replay of the task list", () => {
 
         expect(incomplete).toBe(false);
         expect(state?.entries).toStrictEqual([
+            { status: "in_progress", title: "Wire the query" },
             { status: "open", title: "Add the page" },
             { status: "done", title: "Add the table (schema.ts)" },
             { status: "done", title: "Write the migration" },
-            { status: "in_progress", title: "Wire the query" },
         ]);
     });
 

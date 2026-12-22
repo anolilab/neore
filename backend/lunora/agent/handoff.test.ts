@@ -266,8 +266,11 @@ describe("a handoff with a work-state section", () => {
         );
 
         expect(section).toBe(SECTION);
+        const lostCharacters = without.tail.slice(0, lost).reduce((sum, turn) => sum + turn.text.length, 0);
+
         expect(lost).toBeGreaterThanOrEqual(0);
-        // The tail loses at most the turns whose size the section took (a turn here is a few hundred characters at least).
+        // The tail loses at most the section's size, plus the one turn that no longer fitted whole.
+        expect(lostCharacters).toBeLessThanOrEqual(SECTION.length + 2 + Math.max(...without.tail.map((turn) => turn.text.length + 20)));
         expect(without.tail.slice(-plan.tail.length)).toStrictEqual(plan.tail);
         expect(handoffTokens(text)).toBeLessThanOrEqual(HANDOFF_BUDGET_TOKENS);
         // The measured 12k budget is unchanged.
