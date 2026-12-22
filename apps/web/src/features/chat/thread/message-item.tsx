@@ -75,6 +75,8 @@ import MessageCostBadge from "./message-cost-badge";
 import MessageModelBadge from "./message-model-badge";
 import ReadAloudAction from "./read-aloud-action";
 import RestoreToInputAction from "./restore-to-input-action";
+import UsageLimitNote from "./usage-limit-note";
+import UsageLimitOffer from "./usage-limit-offer";
 
 /** Format tokens/sec as "220.65 tok/s". */
 const formatTokPerSec = (tokPerSec: number): string => `${tokPerSec.toFixed(1)} tok/s`;
@@ -548,6 +550,8 @@ const MessageItem: FC<MessageItemProps> = memo(
             <>
                 {message.role !== "system" && <MessageSelectCheckbox disabled={messageIsStreaming || message.status === "pending"} message={message} />}
                 <MessageContent isStreaming={messageIsStreaming} message={message} />
+                {message.role === "assistant" && message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
+                {message.role === "assistant" && message.usageLimit && isLast && <UsageLimitOffer />}
                 {message.role === "assistant" && message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}
                 {/* A failed last local reply can be asked again: the same prompt, saved as a sibling reply. A gateway failure keeps its own Retry. */}
                 {message.role === "assistant" && message.status === "failed" && isLast && message.localReply === true && (
@@ -618,6 +622,7 @@ const MessageItem: FC<MessageItemProps> = memo(
                 return (
                     <div {...containerProps}>
                         <AgentSwitchDivider part={agentSwitch.data as AgentSwitchPart} />
+                        {isLast && <UsageLimitOffer />}
                     </div>
                 );
             }

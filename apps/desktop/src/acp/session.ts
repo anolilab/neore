@@ -24,7 +24,7 @@ import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
-import type { AgentOption, AgentUsage, TerminalExit } from "./host-events";
+import type { AgentOption, AgentUsage, TerminalExit, TurnSummary } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import type { PermissionGate, PermissionOutcome } from "./permission";
@@ -40,6 +40,7 @@ import { createRequestOf, MAX_SESSION_TERMINALS, SessionTerminals } from "./term
 import { cutTerminal, outputTail, terminalIdOf, toolTextOf } from "./tool-output";
 import { Turn } from "./turn";
 import type { SessionSnapshot, SessionStatus, SessionSummary, StopReason, ToolState, ToolStatus } from "./types";
+import { usageLimitOf } from "./usage-limit";
 
 /** Prompts waiting behind a running turn. A full queue refuses the next one; it never drops one silently. */
 const MAX_QUEUED_PROMPTS = 8;
@@ -1165,6 +1166,10 @@ export class AgentSession {
 
             this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");
         } catch (error) {
+            if (await this.endOnUsageLimit(turn, error)) {
+                return;
+            }
+
             // An ended session has already said why. Otherwise the output closed or the agent answered with an
             // error: this turn failed, and the session with it. Wait for the exit, which knows the reason.
             if (this.status !== "ended") {
@@ -1178,6 +1183,27 @@ export class AgentSession {
                 this.end(failure);
             }
         }
+    }
+
+    /** The account is out of quota, not the agent broken: the turn ends as that and the session stays open. False for any other failure. */
+    private async endOnUsageLimit(turn: Turn, error: unknown): Promise<boolean> {
+        const limit = usageLimitOf(error);
+
+        if (limit === undefined || this.status === "ended") {
+            return false;
+        }
+
+        if (this.current === turn) {
+            clearTimeout(this.cancelTimer);
+            this.cancelTimer = undefined;
+        }
+
+        await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
+        turn.reachLimit(limit.resetAt);
+        // As for any failure: an agent's error may quote guidance it was sent.
+        this.finishTurn(turn, "usage_limit", this.guidanceSent ? undefined : this.options.process.scrub((error as Error).message));
+
+        return true;
     }
 
     /** Whether this session's turns are recorded: it has a recorder, the backend hears about it, and its folder is on this computer. */
@@ -1276,7 +1302,7 @@ export class AgentSession {
         clearTimeout(timer);
     }
 
-    private finishTurn(turn: Turn, reason: StopReason): void {
+    private finishTurn(turn: Turn, reason: StopReason, error?: string): void {
         if (turn.stopReason !== undefined) {
             return;
         }
@@ -1288,7 +1314,7 @@ export class AgentSession {
 
         // A turn that changed files ends once the reads for them have; the next queued prompt waits for that, so its
         // turn does not start before this one's end is queued.
-        const delivered = this.observeEnd(turn, undefined, true);
+        const delivered = this.observeEnd(turn, error, true);
 
         // A request the agent made during this turn and left unanswered must not stay answerable: an Allow now
         // would authorize something for a turn that is over. A queued turn asks for its own once it starts.
@@ -1558,7 +1584,7 @@ export class AgentSession {
         this.observeDelta(turn, "thought", true);
 
         const reason = turn.stopReason ?? "failed";
-        const said = reason === "failed" ? error : undefined;
+        const said = reason === "failed" || reason === "usage_limit" ? error : undefined;
         const changes = this.changes.get(turn);
 
         // The turn stays in `turns` for the transcript; what its calls wrote is not kept with it.
@@ -1567,7 +1593,7 @@ export class AgentSession {
         const recorded = recording && this.checkpointed.has(turn);
 
         if (!recorded && changes?.active !== true) {
-            this.observe((observer) => observer.turnEnded(this.id, turn.id, reason, said));
+            this.observe((observer) => this.tellEnd(observer, turn, reason, said));
 
             return undefined;
         }
@@ -1590,9 +1616,17 @@ export class AgentSession {
             summary = undefined;
         }
 
-        this.observe((observer) =>
-            summary === undefined ? observer.turnEnded(this.id, turn.id, reason, error) : observer.turnEnded(this.id, turn.id, reason, error, summary),
-        );
+        this.observe((observer) => this.tellEnd(observer, turn, reason, error, summary));
+    }
+
+    private tellEnd(observer: SessionObserver, turn: Turn, reason: StopReason | "failed", error: string | undefined, summary?: TurnSummary): void {
+        if (summary === undefined && turn.resetAt === undefined) {
+            observer.turnEnded(this.id, turn.id, reason, error);
+        } else if (turn.resetAt === undefined) {
+            observer.turnEnded(this.id, turn.id, reason, error, summary);
+        } else {
+            observer.turnEnded(this.id, turn.id, reason, error, summary, turn.resetAt);
+        }
     }
 
     /** What the backend is told of a request: the tool, target and command as the user sees them, and the options the agent offered, never an "always" one. */

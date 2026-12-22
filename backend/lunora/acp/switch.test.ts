@@ -60,6 +60,7 @@ const calls = await import("./calls");
 const send = await import("./send");
 const switchModule = await import("./switch");
 const { sessionOfThread } = await import("./lib/sessions");
+const { usageLimitOfferHandler } = await import("./usage-limit-offer");
 const { endStartingSession } = await import("./lib/calls");
 
 registerModule(registry, "acp_calls", calls);
@@ -2310,5 +2311,59 @@ describe("/clear on a coding agent's thread", () => {
             data: { code: "CONTEXT_CLEAR_ALREADY_MADE" },
         });
         expect(await sessionsOf(threadId)).toHaveLength(2);
+    });
+});
+
+describe("offered after a usage limit", () => {
+    /** A prompt sent to the thread's agent, which then stops on its account's usage limit. */
+    const stopOnLimit = async (device: Device, threadId: string, text: string) => {
+        await sendText(threadId, text);
+
+        const [call] = (await rows("deviceCalls", { toolName: "acp_send" })).toSorted((a, b) => b._creationTime - a._creationTime);
+        const { sessionId, turnId } = JSON.parse(call?.input as string) as { sessionId: string; turnId: string };
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [
+                        { kind: "turn_start", text },
+                        { kind: "turn_end", reason: "failed", usageLimit: { resetAt: 1_800_000_000_000 } },
+                    ],
+                    firstSeq: 0,
+                    sessionId,
+                    threadId,
+                    turnId,
+                }),
+        );
+    };
+
+    const offerOn = async (threadId: string, userId = ownerId) =>
+        await run(async (ctx) => await usageLimitOfferHandler(ctx, { threadId: threadId as never, userId }));
+
+    it("offers a switch with the reset time, then the stopped prompt on the next agent of the same thread", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await expect(offerOn(threadId)).resolves.toBeNull();
+        await stopOnLimit(device, threadId, "fix the build");
+
+        await expect(offerOn(threadId)).resolves.toMatchObject({ agentKey: "claude", kind: "switch", resetAt: 1_800_000_000_000 });
+        await expect(offerOn(threadId, await insertUser())).resolves.toBeNull();
+
+        await switchTo(threadId, hostTarget(device, CODEX));
+
+        await expect(offerOn(threadId)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
+    });
+
+    it("offers the stopped prompt in the cloud chat a switch to a model made", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await stopOnLimit(device, threadId, "fix the build");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
     });
 });

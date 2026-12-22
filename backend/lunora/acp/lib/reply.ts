@@ -20,6 +20,13 @@ const MAX_ERROR_CHARS = 1000;
 
 export type HostReplyReason = "cancelled" | "failed" | "finished" | "interrupted" | "revoked" | "stopped" | "timeout";
 
+/** The turn stopped because the agent's account is out of quota; `resetAt` (epoch ms) only when the agent said. */
+export interface HostUsageLimit {
+    resetAt?: number;
+}
+
+const USAGE_LIMITED = "The agent stopped because its account reached a usage limit.";
+
 /** What one of the agent's own children did, keyed by the tool call that spawned it (§4.7). */
 export interface ChildTranscript {
     reasoning: string;
@@ -214,8 +221,17 @@ const finishReasonOf = (reason: HostReplyReason): "error" | "other" | "stop" => 
  * interrupted, timed out or lost its device is always saved, so the thread says what happened. A turn that
  * changed files is saved too, even with no words, since the summary lives on the reply.
  */
-export const buildHostReply = (input: { agentKey: string; changes?: HostChanges; error?: string; reason: HostReplyReason; transcript: HostTranscript }) => {
+export const buildHostReply = (input: {
+    agentKey: string;
+    changes?: HostChanges;
+    error?: string;
+    reason: HostReplyReason;
+    transcript: HostTranscript;
+    usageLimit?: HostUsageLimit;
+}) => {
     const failed = isFailure(input.reason);
+    // Only a failure can be one: a Stop that raced the limit is a Stop.
+    const usageLimit = input.reason === "failed" ? input.usageLimit : undefined;
     const { children, media, reasoning, text } = input.transcript;
 
     if (!failed && text.length === 0 && reasoning.length === 0 && children.length === 0 && media.length === 0 && input.changes === undefined) {
@@ -239,7 +255,7 @@ export const buildHostReply = (input: { agentKey: string; changes?: HostChanges;
         }
         default: {
             if (failed) {
-                error = (input.error?.trim() || "The agent stopped with an error").slice(0, MAX_ERROR_CHARS);
+                error = (input.error?.trim() || (usageLimit ? USAGE_LIMITED : "The agent stopped with an error")).slice(0, MAX_ERROR_CHARS);
             }
         }
     }
@@ -280,6 +296,7 @@ export const buildHostReply = (input: { agentKey: string; changes?: HostChanges;
                 runtime: HOST_PROVIDER,
                 ...(children.length > 0 && { subagentTranscripts: children }),
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
+                ...(usageLimit !== undefined && { usageLimit: { ...(usageLimit.resetAt !== undefined && { resetAt: usageLimit.resetAt }) } }),
             },
         },
         ...(reasoning && { reasoning }),
