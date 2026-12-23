@@ -14,7 +14,7 @@
   included; `baseUpdatedAt` refuses a form opened on an older row, so the editor opens on `getSkill`, not the listed row. The
   revision is inserted first: a refusal rolls back the shard, never D1. A lost race is CONFLICT.
 - Shares, unshares, level changes and writes by someone else are recorded in the sharing history (`sharing-history/AGENTS.md`) by
-  `recordSkillEvent`, which never fails the write: a skill write spans D1 and shard rows, and only the shard's roll back.
+  `recordSharingEventAfterWrite`, which never fails the write: a skill write spans D1 and shard rows, and only the shard's roll back.
 - **Learned procedures** (`learnedSkills`, `learned.ts`): the user's own procedures, written by the assistant. They are
   never shared or put in `skills`. Each has one scope: the user's own, one bot's or one project's (`botId` / `projectId`,
   never both). Every write goes through `saveLearnedSkill`:
