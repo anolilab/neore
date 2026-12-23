@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -7,10 +7,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
     clearPendingUpdate,
     compareVersions,
+    countFailedStart,
+    createUpdateStart,
     decideUpdateOutcome,
     parsePendingUpdate,
+    parseUpdateFailures,
     PENDING_UPDATE_FILE,
     readPendingUpdate,
+    UPDATE_FAILURES_FILE,
     writePendingUpdate,
 } from "./update-notice.js";
 
@@ -70,5 +74,68 @@ describe("the pending update file", () => {
         expect(parsePendingUpdate("not json")).toBeUndefined();
         expect(parsePendingUpdate("{\"version\":\"latest\"}")).toBeUndefined();
         expect(parsePendingUpdate("{\"version\":1}")).toBeUndefined();
+    });
+});
+
+describe("countFailedStart", () => {
+    it("tells the person on the third failed start and not again in the same streak", () => {
+        const first = countFailedStart(undefined);
+        const second = countFailedStart(first.next);
+        const third = countFailedStart(second.next);
+        const fourth = countFailedStart(third.next);
+
+        expect([first.notify, second.notify, third.notify, fourth.notify]).toStrictEqual([false, false, true, false]);
+        expect(fourth.next).toStrictEqual({ failures: 4, noticed: true });
+    });
+
+    it("starts over from a record it cannot read", () => {
+        expect(parseUpdateFailures("not json")).toBeUndefined();
+        expect(parseUpdateFailures("{\"failures\":\"2\"}")).toBeUndefined();
+        expect(parseUpdateFailures("{\"failures\":-1}")).toBeUndefined();
+    });
+});
+
+describe("createUpdateStart", () => {
+    let temporaryDirectory: string;
+    let file: string;
+
+    beforeEach(() => {
+        temporaryDirectory = mkdtempSync(path.join(os.tmpdir(), "neore-update-"));
+        file = path.join(temporaryDirectory, UPDATE_FAILURES_FILE);
+    });
+
+    afterEach(() => {
+        rmSync(temporaryDirectory, { force: true, recursive: true });
+    });
+
+    it("counts a start once when its failure is reported twice", () => {
+        const notified = [1, 2, 3].map(() => {
+            const start = createUpdateStart(file);
+
+            return [start.failed(), start.failed()];
+        });
+
+        expect(notified).toStrictEqual([
+            [false, false],
+            [false, false],
+            [true, false],
+        ]);
+    });
+
+    it("ends the streak on a success, so the next one is told again", () => {
+        const fail = (): boolean => createUpdateStart(file).failed();
+
+        expect([fail(), fail(), fail()]).toStrictEqual([false, false, true]);
+        createUpdateStart(file).succeeded();
+        expect([fail(), fail(), fail()]).toStrictEqual([false, false, true]);
+    });
+
+    it("keeps the first outcome of a start", () => {
+        const start = createUpdateStart(file);
+
+        start.succeeded();
+        start.failed();
+
+        expect(existsSync(file)).toBe(false);
     });
 });
