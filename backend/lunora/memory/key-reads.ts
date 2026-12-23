@@ -17,7 +17,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { isExpired } from "./dates";
 import { MEMORY_READ_CAP, readMemoryEnabled, userTimeZone } from "./functions";
 import { localDayOf } from "./reflection-logic";
-import { SEARCH_HEADROOM_RESULTS } from "./retrieve-ranking";
+import { sameScope, SEARCH_HEADROOM_RESULTS, USER_SCOPE } from "./retrieve-ranking";
 
 const MAX_QUERY_LENGTH = 2000;
 
@@ -54,7 +54,7 @@ const toKeyMemory = (row: Doc<"memories">) => {
 const readableByKey = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string, rows: ReadonlyArray<Doc<"memories">>): Promise<Doc<"memories">[]> => {
     const today = localDayOf(ctx.now, await userTimeZone(ctx, userId));
     const own = rows.filter(
-        (row) => row.userId === userId && !row.botId && !row.projectId && !row.supersededBy && (row.pinned === true || !isExpired(row, today)),
+        (row) => row.userId === userId && sameScope(row, USER_SCOPE) && !row.supersededBy && (row.pinned === true || !isExpired(row, today)),
     );
     const threadsOf = (row: Doc<"memories">): string[] => [row.threadId, row.evidence?.threadId].filter(Boolean) as string[];
     // A thread that is gone, or on another shard, locks nothing.
