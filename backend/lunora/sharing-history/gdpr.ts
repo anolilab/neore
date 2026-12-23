@@ -2,7 +2,7 @@
  * Erasure and export of the sharing history (`sharingEvents`).
  *
  * Account erasure PSEUDONYMISES: the account's id in a row becomes `deleted-user`, and the row stays for the other people it
- * involves. That is minimisation within the 24-month retention, not erasure of the event: the item id, the time and the other party can
+ * involves. That is minimisation within the 12-month retention, not erasure of the event: the item id, the time and the other party can
  * still point at a person in a small organization. A row that then names no live person (actor, subject and owner all erased, or
  * `system`) is deleted. The rows hold no name, title, e-mail address, token or text, so there is nothing else to blank.
  *
@@ -102,7 +102,7 @@ export const eraseSharingEventsOfOrganization = internalMutation
         return null;
     });
 
-/** Queues {@link eraseSharingEventsOfOrganization} from better-auth's delete route. Never throws: the 24-month sweep is the backstop. */
+/** Queues {@link eraseSharingEventsOfOrganization} from better-auth's delete route. Never throws: the 12-month sweep is the backstop. */
 export const queueOrganizationSharingEventsErase = async (organizationId: string): Promise<void> => {
     try {
         await enqueueJob(internal.sharing_history.gdpr.eraseSharingEventsOfOrganization, { organizationId }, { shardKey: ROOT_SHARD_KEY });

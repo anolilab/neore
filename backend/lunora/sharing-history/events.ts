@@ -36,5 +36,5 @@ export type SharingItemKind = (typeof SHARING_ITEM_KINDS)[number];
 /** The actor of an end nobody chose (a lock, a trash, a delete, a refile): a fixed word, never an account. */
 export const SYSTEM_ACTOR = "system";
 
-/** 24 months: the history keeps a row this long, then the daily sweep deletes it (`sharing-history/retention.ts`). */
-export const SHARING_EVENT_RETENTION_MS = 730 * 24 * 60 * 60 * 1000;
+/** 12 months: the history keeps a row this long, then the daily sweep deletes it (`sharing-history/retention.ts`). */
+export const SHARING_EVENT_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
