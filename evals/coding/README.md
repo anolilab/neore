@@ -52,7 +52,7 @@ effort, not a stray `exit(0)`; closing them needs the agent's code to run in a p
 
 The two long-running tasks (`s4b-ts-slow-generate`, `s4b-rs-background-test`) run their slow process (about 20 seconds) inside the
 check, on the agent's finished tree, so no marker file or hand-written output can stand in for it. The price: a check cannot tell
-whether the agent ran the slow process itself, so an agent that never does can still pass. S4b is judged like every arm, on `turns` and
+whether the agent ran the slow process itself, so an agent that never does can still pass. S4b is judged, like `s2` and `s4a`, on `turns` and
 `tokens` (`arms.ts`, decided by `baseline.ts`): `turns` counts tool calls plus one answer per prompt, so starting, reading and stopping a
 process adds calls, and the model calls that a parallel pair would save are not what it counts. Wall time is not in the statistic.
 
@@ -182,7 +182,7 @@ arms of each first-party agent (`firstParty.arms`).
 | `s4b` | `process` (a command started in the background, read in parts, stopped, ended with its session's cancel) and the calls of one reply run together (up to four; see below)                                                       | turns, tokens: the four `s4b-*` tasks                                | 10% reduction                                |
 | `s6`  | the loop guard (no tool): see below                                                                                                                                                                                            | turns: the four `s6-*` tasks                                         | 30%, not its verdict                         |
 
-The `s4b` arm is judged like every arm: on turns and tokens. A reply of several calls counts as many turns as it has calls, so the arm cannot
+The `s4b` arm is judged, like `s2` and `s4a`, on turns and tokens (`s3a` is judged on success, `s6` on turns by its own rule). A reply of several calls counts as many turns as it has calls, so the arm cannot
 show a saving in turns from calls made in one reply; the wall time of every run is recorded (`wallMs`, summarised per task as `wallMsMedian` in the
 baseline file) and can be read beside the decision, but the keep rule does not decide on it (making it a decided metric is a change to rule 6 of the plan).
 What the arm's parallel calls really do: reads, scans (`list`, `search`, `find_files`) and the checklist run at the same time; writes to different
