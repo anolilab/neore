@@ -1207,6 +1207,7 @@ const runChatStartOnShard = async (
     let threadBotId: string | undefined = access?.botId;
     // Only a thread that was switched has an agent to look up (`agent/agent-switch.ts`).
     let threadSwitched = access?.activeAgent !== undefined;
+    let foreignRegenerate = false;
 
     if (validThreadId && body.regenerate && body.parentId) {
         const ownThread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: validThreadId as Id<"threads"> });
@@ -1219,12 +1220,14 @@ const runChatStartOnShard = async (
 
         threadBotId ??= ownThread?.botId;
         threadSwitched = ownThread?.activeAgent !== undefined;
+        foreignRegenerate = ownThread?.userId !== userId;
     }
 
     // Nothing new starts for a paused bot or person. Read here, after the access gate (a stranger learns nothing about what the
     // owner paused) and before the media prompt check, itself a model call. Answered after the claim, like the owner's open request
-    // below: a resend of a finished send stays a duplicate, while one that would still start its run is refused.
-    const pausedRefusal = await pausedSendRefusal(context, { botId: threadBotId, threadId: validThreadId, userId });
+    // below: a resend of a finished send stays a duplicate, while one that would still start its run is refused. A regenerate
+    // of someone else's chat is not asked: the owner check further down refuses it, and must be the only answer it gets.
+    const pausedRefusal = foreignRegenerate ? undefined : await pausedSendRefusal(context, { botId: threadBotId, threadId: validThreadId, userId });
 
     // An image or video prompt goes to the provider's own client, not through a model call the gateway would check: its text, and
     // the text of the documents attached to it, is checked here, before the send's claim, reference resolve, save or charge
