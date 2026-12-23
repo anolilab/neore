@@ -107,7 +107,9 @@ const hits = (...found: [string, number][]) =>
         }),
     );
 
-const retrieve = async (args: { botId?: string; limit?: number; search?: boolean; searchText?: string; timeZone?: string | null } = {}): Promise<string[]> => {
+const retrieve = async (
+    args: { botId?: string; headroom?: boolean; limit?: number; search?: boolean; searchText?: string; timeZone?: string | null } = {},
+): Promise<string[]> => {
     const rows = (await harness.action(
         async (ctx: any) => await ctx.runAction(retrieveRelevantMemories, { searchText: "what did I do on my trip", userId: USER, ...args }),
     )) as { memory: string }[];
@@ -415,6 +417,7 @@ describe("search", () => {
         expect(await retrieve()).toHaveLength(8);
         expect(await retrieve({ limit: 10, search: true })).toHaveLength(SEARCH_MAX_RESULTS);
         expect(await retrieve({ limit: 3, search: true })).toHaveLength(3);
+        expect(await retrieve({ headroom: true, search: true })).toHaveLength(12);
     });
 });
 

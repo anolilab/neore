@@ -19773,6 +19773,10 @@ msgstr "Ticket assigné"
 msgid "Issue tracking and project management"
 msgstr "Suivi des tickets et gestion de projet"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "It can send or pay, so it cannot be set to Auto."
+msgstr "Cet outil peut envoyer ou payer : il ne peut donc pas être réglé sur Auto."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "Il n’existe pas, ou votre compte {hostLabel} ne peut pas le voir."

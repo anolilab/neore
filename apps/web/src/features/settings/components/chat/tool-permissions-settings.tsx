@@ -40,6 +40,8 @@ const MODES: ReadonlyArray<Mode> = ["auto", "ask", "off"];
 const isMode = (value: unknown): value is Mode => typeof value === "string" && (MODES as ReadonlyArray<string>).includes(value);
 
 interface ToolRowData {
+    /** It sends or pays: Auto is not offered, and a stored Auto counts as Ask. */
+    alwaysAsks?: boolean;
     available: boolean;
     defaultMode: Mode;
     description?: string;
@@ -61,7 +63,7 @@ interface ToolRowProps {
 const ToolRow: FC<ToolRowProps> = ({ hasGrant, isSaving, onChange, override, tool }) => {
     const { t } = useLingui();
     const nameId = useId();
-    const effective = override ?? tool.defaultMode;
+    const effective = tool.alwaysAsks && override === "auto" ? "ask" : (override ?? tool.defaultMode);
     const modeLabels: Record<Mode, string> = { ask: t`Ask`, auto: t`Auto`, off: t`Off` };
 
     return (
@@ -85,7 +87,12 @@ const ToolRow: FC<ToolRowProps> = ({ hasGrant, isSaving, onChange, override, too
                         variant="outline"
                     >
                         {MODES.map((mode) => (
-                            <ToggleGroupItem aria-label={t`${modeLabels[mode]} for ${tool.name}`} key={mode} value={mode}>
+                            <ToggleGroupItem
+                                aria-label={t`${modeLabels[mode]} for ${tool.name}`}
+                                disabled={tool.alwaysAsks && mode === "auto"}
+                                key={mode}
+                                value={mode}
+                            >
                                 {modeLabels[mode]}
                             </ToggleGroupItem>
                         ))}
@@ -106,6 +113,7 @@ const ToolRow: FC<ToolRowProps> = ({ hasGrant, isSaving, onChange, override, too
             description={
                 <>
                     {tool.description && <span className="line-clamp-2 block">{tool.description}</span>}
+                    {tool.alwaysAsks && <span className="block">{t`It can send or pay, so it cannot be set to Auto.`}</span>}
                     <span className="block">{override ? t`Custom setting (default: ${modeLabels[tool.defaultMode]})` : t`Default`}</span>
                 </>
             }

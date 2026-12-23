@@ -113,6 +113,20 @@ afterEach(() => {
 });
 
 describe("recordApprovalPreference", () => {
+    it("refuses 'always' for a tool that sends, keeps its hour allow, and takes no Auto from the settings", async () => {
+        const key = "mcp:Files:send_report";
+
+        await expect(record("always", key)).rejects.toThrow("This tool asks every time");
+        await expect(as().mutation(setToolPermission, { key, mode: "auto" })).rejects.toThrow("cannot be set to Auto");
+
+        await record("hour", key);
+
+        const row = await stored();
+
+        expect(row?.toolPermissions).toBeUndefined();
+        expect(row?.toolPermissionGrants).toStrictEqual({ [key]: NOW + 3_600_000 });
+    });
+
     it("stores an hour grant without touching the override", async () => {
         await record("hour", KEY);
 

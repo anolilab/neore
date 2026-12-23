@@ -71,6 +71,7 @@ export const agentSettingsFixtures = (): LunoraFixture[] => [
                 name: "docs",
                 tools: [
                     {
+                        alwaysAsks: false,
                         defaultMode: "auto",
                         description: "Search the documentation.",
                         destructive: false,
@@ -78,7 +79,15 @@ export const agentSettingsFixtures = (): LunoraFixture[] => [
                         name: "search",
                         readOnly: true,
                     },
-                    { defaultMode: "ask", description: "Delete a page.", destructive: true, key: "mcp:docs:delete", name: "delete", readOnly: false },
+                    {
+                        alwaysAsks: false,
+                        defaultMode: "ask",
+                        description: "Delete a page.",
+                        destructive: true,
+                        key: "mcp:docs:delete",
+                        name: "delete",
+                        readOnly: false,
+                    },
                 ],
             },
             { error: "Connection refused", name: "Linear", tools: [] },

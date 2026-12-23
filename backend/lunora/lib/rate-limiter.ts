@@ -377,6 +377,9 @@ export const RATE_LIMIT_CONFIGS = {
     // a save may run belief revision per fact. Shared by both steps.
     "memory/import:free": Ratelimit.fixedWindow(10, HOUR),
     "memory/import:premium": Ratelimit.fixedWindow(30, HOUR),
+    // Memory search over the public API; each call embeds the query. Per user, so many keys share it.
+    "memory/search:free": Ratelimit.fixedWindow(30, MINUTE),
+    "memory/search:premium": Ratelimit.fixedWindow(120, MINUTE),
     // Memory management (edit / pin / retype / delete / dismiss a digest)
     "memory/update:free": Ratelimit.fixedWindow(60, MINUTE),
     "memory/update:premium": Ratelimit.fixedWindow(180, MINUTE),

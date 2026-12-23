@@ -30,6 +30,7 @@ import type { MCPServerConfig } from "./mcp-tools";
 import { mcpToolOrigin } from "./mcp-tool-fingerprint";
 import { closeMCPClients, getMCPTools } from "./mcp-tools";
 import { isSafeToRepeat } from "./repeatable-tools";
+import { type DeferredTool, deferServerTools } from "./tool-discovery";
 import { connectorTrustId, mcpTrustId } from "./low-risk-trust";
 import type { ToolProgressSink } from "./mcp-progress";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
@@ -161,6 +162,8 @@ export interface BuildAgentToolsOptions {
 export interface BuildAgentToolsResult {
     /** Calls the quick check let run unasked, by tool call id. Fills as the run goes; `finishRun` stamps them onto the saved calls. */
     autoApprovals: AutoApprovals;
+    /** The server tools not offered until `findTools` finds them (`tool-discovery.ts`); pass to `offerLoadedToolsEachStep`. */
+    deferred?: DeferredTool[];
     /** MUST be closed by the caller (`closeMCPClients`) once the run finishes. */
     mcpClients: MCPClient[];
     /** Runtime name -> real server and tool, for every MCP tool in `tools`. Stamped onto saved tool calls for display. */
@@ -288,6 +291,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     if (permissionCap === "off" || (headless && !headlessCanAsk && permissionCap !== "auto")) {
         return {
             autoApprovals: {},
+            deferred: [],
             mcpClients: [],
             mcpLabels: {},
             mcpServerNames: [],
@@ -564,7 +568,11 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             ? createRunLowRiskCheck(ctx, { organizationId, threadId, untrustedContext: Promise.resolve(untrustedContext), userId })
             : undefined;
 
-    const { removed, requiresApproval, tools } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {
+    const {
+        removed,
+        requiresApproval,
+        tools: permitted,
+    } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {
         ...(origin === "outside_agent" && { apiKeyOrigin: true }),
         headless,
         ...(headlessApproved && { headlessApproved: new Set(headlessApproved) }),
@@ -576,6 +584,12 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         ...(unattendedMode && { unattendedMode }),
         timedGrants,
     });
+
+    // Over the permitted tools only, so one the run may not use is never found.
+    const { deferred, tools } = await deferServerTools(
+        permitted,
+        new Map([...mcpResult.descriptors].map(([name, mcp]) => [name, mcp.connectorSlug ?? mcp.serverName])),
+    );
 
     if (removed.length > 0 || requiresApproval.length > 0) {
         toolsLogger.debug(`[TOOLS] Permissions: ${removed.length} removed, ${requiresApproval.length} require approval`, { removed, requiresApproval });
@@ -623,6 +637,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
 
     return {
         autoApprovals: quickCheck?.approvals ?? {},
+        deferred,
         mcpClients: mcpResult.clients,
         mcpLabels,
         mcpServerNames: selectedServers.map((s) => s.name),
