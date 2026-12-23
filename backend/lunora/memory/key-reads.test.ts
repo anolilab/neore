@@ -41,7 +41,11 @@ beforeAll(async () => {
     registerModule(registry, "memory_key_reads", await import("./key-reads"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     registerModule(registry, "memory_retrieve", {
-        retrieveRelevantMemories: internalAction.action(async () => found.map((memoryId) => ({ memoryId }))),
+        retrieveRelevantMemories: internalAction.action(async () =>
+            found.map((memoryId) => {
+                return { memoryId };
+            }),
+        ),
     });
 });
 
