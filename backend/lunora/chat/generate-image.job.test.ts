@@ -497,7 +497,8 @@ describe("an organization whose model list refuses the model", () => {
 
         state.orgRefusal = new OrganizationModelPolicyError();
 
-        await generate({ charge: receipt, policyOrganizationId: "org-1" }).catch(() => undefined);
+        // The error reaches the queue as the organization's policy refusal, not as a generic failure.
+        await expect(generate({ charge: receipt, policyOrganizationId: "org-1" })).rejects.toBeInstanceOf(OrganizationModelPolicyError);
 
         expect(state.calls).toHaveLength(0);
         expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
