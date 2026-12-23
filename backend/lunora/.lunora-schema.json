@@ -33,7 +33,10 @@
     "drop-thread-is-group-chat",
     "session-options-to-session-state",
     "widen-not-typed-steer-collaborator",
-    "widen-not-typed-steer-drafts"
+    "widen-not-typed-steer-drafts",
+    "widen-oauth-client-source-on-connectors",
+    "widen-oauth-client-source-on-mcp-grants",
+    "widen-oauth-client-source-on-states"
   ],
   "tables": {
     "account": {
@@ -13219,6 +13222,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"env\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"metadata\""
                 }
               ]
             },
@@ -15533,6 +15543,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"env\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"metadata\""
                 }
               ]
             },
@@ -38984,6 +39001,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"env\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"metadata\""
                 }
               ]
             },

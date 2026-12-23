@@ -11,16 +11,21 @@ import type { ResourceMismatchKind } from "./mcp-oauth";
 
 const mocks = vi.hoisted(() => {
     return {
-        authorizationServer: {} as Record<string, string>,
+        authorizationServer: {} as Record<string, unknown>,
         registerClient: vi.fn(async () => {
             return { clientId: "dyn", tokenEndpointAuthMethod: "none" as const };
         }),
         resourceMismatch: undefined as ResourceMismatchKind | undefined,
+        siteUrl: "https://app.example.com",
     };
 });
 
 vi.mock("../../env", () => {
-    return { SITE_URL: "https://app.example.com" };
+    return {
+        get SITE_URL() {
+            return mocks.siteUrl;
+        },
+    };
 });
 
 vi.mock("./mcp-oauth", async (importOriginal) => {
@@ -41,6 +46,7 @@ vi.mock("./mcp-oauth", async (importOriginal) => {
 
 afterEach(() => {
     mocks.resourceMismatch = undefined;
+    mocks.siteUrl = "https://app.example.com";
 });
 
 beforeAll(() => {
@@ -143,6 +149,90 @@ describe("beginOAuthFlow for a user's own server", () => {
         await start(ctx, { kind: "connector" });
 
         expect(event).not.toHaveBeenCalled();
+    });
+});
+
+describe("beginOAuthFlow client choice", () => {
+    const NO_REGISTRATION = {
+        authorizationEndpoint: "https://auth.example.com/authorize",
+        clientIdMetadataDocumentSupported: true,
+        issuer: "https://auth.example.com",
+        tokenEndpoint: "https://auth.example.com/token",
+    };
+
+    const run = async (options: { envClient?: { clientId: string; prefix: string } | null } = {}) => {
+        const { ctx, runMutation } = context();
+        const started = await beginOAuthFlow(ctx, {
+            authorizeParams: [],
+            envClient: options.envClient ?? null,
+            mcpUrl: "https://mcp.example.com/mcp",
+            scopes: [],
+            target: { kind: "connector", slug: "notion" },
+        });
+        const stored = (runMutation.mock.calls[0] as unknown as [unknown, { flow: Record<string, unknown> }] | undefined)?.[1].flow;
+
+        return { started, stored };
+    };
+
+    it("uses the hosted metadata document when the server accepts one and offers no registration", async () => {
+        mocks.authorizationServer = NO_REGISTRATION;
+        mocks.registerClient.mockClear();
+
+        const { started, stored } = await run();
+
+        expect(mocks.registerClient).not.toHaveBeenCalled();
+        expect(stored).toMatchObject({
+            clientId: "https://app.example.com/oauth/client.json",
+            clientSource: "metadata",
+            redirectUri: "https://app.example.com/dashboard/settings/connectors/callback",
+            tokenEndpointAuthMethod: "none",
+        });
+        expect(stored).not.toHaveProperty("encryptedClientSecret");
+
+        const url = new URL((started as { url: string }).url);
+
+        expect(url.searchParams.get("client_id")).toBe("https://app.example.com/oauth/client.json");
+        expect(url.searchParams.get("redirect_uri")).toBe("https://app.example.com/dashboard/settings/connectors/callback");
+    });
+
+    it("still registers when the server offers registration, even if it also accepts the document", async () => {
+        mocks.authorizationServer = { ...NO_REGISTRATION, registrationEndpoint: "https://auth.example.com/register" };
+        mocks.registerClient.mockClear();
+
+        const { stored } = await run();
+
+        expect(mocks.registerClient).toHaveBeenCalledOnce();
+        expect(stored).toMatchObject({ clientId: "dyn", clientSource: "dcr" });
+    });
+
+    it("keeps an operator's client ahead of the document", async () => {
+        mocks.authorizationServer = NO_REGISTRATION;
+
+        const { stored } = await run({ envClient: { clientId: "env-id", prefix: "GITHUB_CONNECTOR" } });
+
+        expect(stored).toMatchObject({ clientEnvPrefix: "GITHUB_CONNECTOR", clientId: "env-id", clientSource: "env" });
+    });
+
+    it("does not offer the document without the server's say-so", async () => {
+        mocks.authorizationServer = { ...NO_REGISTRATION, clientIdMetadataDocumentSupported: undefined };
+        mocks.registerClient.mockClear();
+
+        const { stored } = await run();
+
+        expect(mocks.registerClient).toHaveBeenCalledOnce();
+        expect(stored).toMatchObject({ clientSource: "dcr" });
+    });
+
+    // eslint-disable-next-line unicorn/prefer-https -- a plain-http site is the case under test
+    it.each(["http://app.example.com", "https://localhost:5173", "https://192.168.1.5"])("does not offer the document from %s", async (siteUrl) => {
+        mocks.authorizationServer = NO_REGISTRATION;
+        mocks.siteUrl = siteUrl;
+        mocks.registerClient.mockClear();
+
+        const { stored } = await run();
+
+        expect(mocks.registerClient).toHaveBeenCalledOnce();
+        expect(stored).toMatchObject({ clientSource: "dcr" });
     });
 });
 

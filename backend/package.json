@@ -44,6 +44,7 @@
         "./chat/shared-chat-copy-codes": "./lunora/chat/lib/shared-chat-copy-codes.ts",
         "./chat/snapshot-error-codes": "./lunora/chat/lib/snapshot-error-codes.ts",
         "./chat/tags": "./lunora/chat/tags/logic.ts",
+        "./connectors/client-metadata": "./lunora/connectors/lib/client-metadata.ts",
         "./dataModel": "./lunora/_generated/dataModel.ts",
         "./document-limits": "./lunora/lib/document-limits.ts",
         "./feedback-limits": "./lunora/feedback/limits.ts",

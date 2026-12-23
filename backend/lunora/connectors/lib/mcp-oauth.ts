@@ -7,7 +7,8 @@
  *    RFC 8414 / OpenID discovery. A server with no PRM gets the 2025-03-26
  *    fallback: its own origin is the authorization server.
  * 2. **Client** — a pre-registered client (operator env) when the connector
- *    declares one, else Dynamic Client Registration (RFC 7591).
+ *    declares one, else Dynamic Client Registration (RFC 7591), else the app's
+ *    hosted client metadata document when the server advertises support.
  * 3. **Authorization code + PKCE S256**, with the RFC 8707 `resource` indicator
  *    on both the authorization and the token request.
  *
@@ -99,6 +100,8 @@ export interface AuthorizationServerMetadata {
     authorizationEndpoint: string;
     /** RFC 9207: the server puts `iss` on its authorization responses, so a callback without one is refused. */
     authorizationResponseIssParameterSupported?: boolean;
+    /** The server fetches a client's metadata document from its `client_id` URL (`client_id_metadata_document_supported`). */
+    clientIdMetadataDocumentSupported?: boolean;
     codeChallengeMethodsSupported?: string[];
     issuer: string;
     registrationEndpoint?: string;
@@ -263,6 +266,7 @@ export const parseAuthorizationServerMetadata = (json: unknown, expectedIssuer: 
     const tokenEndpointAuthMethodsSupported = stringArray(document["token_endpoint_auth_methods_supported"]);
 
     const authorizationResponseIssParameterSupported = document["authorization_response_iss_parameter_supported"] === true;
+    const clientIdMetadataDocumentSupported = document["client_id_metadata_document_supported"] === true;
     const issuer = optionalString(document["issuer"]);
 
     // RFC 8414 §3.3: the metadata must name the issuer it was fetched for, or a
@@ -274,6 +278,7 @@ export const parseAuthorizationServerMetadata = (json: unknown, expectedIssuer: 
     return {
         authorizationEndpoint: assertSafeOAuthUrl(authorizationEndpoint, "authorization_endpoint"),
         ...(authorizationResponseIssParameterSupported && { authorizationResponseIssParameterSupported: true }),
+        ...(clientIdMetadataDocumentSupported && { clientIdMetadataDocumentSupported: true }),
         ...(codeChallengeMethodsSupported && { codeChallengeMethodsSupported }),
         issuer: issuer ?? expectedIssuer,
         ...(registrationEndpoint && { registrationEndpoint: assertSafeOAuthUrl(registrationEndpoint, "registration_endpoint") }),
