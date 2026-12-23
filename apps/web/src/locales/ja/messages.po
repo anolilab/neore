@@ -25511,6 +25511,10 @@ msgstr "未確認"
 msgid "Not confirmed in 60 days"
 msgstr "60日間確認されていません"
 
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "Not connected: put the login in a header, not in the address"
+msgstr ""
+
 #: src/features/develop/components/guide-view.tsx
 msgid "Not covered by the guide"
 msgstr "ガイドの対象外"

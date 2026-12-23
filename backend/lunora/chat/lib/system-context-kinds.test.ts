@@ -69,6 +69,7 @@ const noAgentPieces: AgentPromptPieces = {
     fileNote: false,
     hasAgentMode: false,
     hasSearchMode: false,
+    refusedServers: false,
     skillInstructions: false,
     taskPlan: false,
 };
@@ -78,6 +79,13 @@ describe(agentPromptKinds, () => {
         const kinds = agentPromptKinds({ ...noAgentPieces, hasAgentMode: true, hasSearchMode: true, taskPlan: true });
 
         expect(kinds).toStrictEqual(["agent-mode", "search-mode", "task-plan"]);
+        expect(safe(kinds)).toBe(true);
+    });
+
+    it("names the note that a saved server was left out as a safe kind: it is fixed text with no server name", () => {
+        const kinds = agentPromptKinds({ ...noAgentPieces, refusedServers: true });
+
+        expect(kinds).toStrictEqual(["refused-servers"]);
         expect(safe(kinds)).toBe(true);
     });
 

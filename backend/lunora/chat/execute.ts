@@ -92,7 +92,7 @@ import { getToolsForModelAndMode, modelSupportsTools, type SearchMode } from "./
 import { getAgentForUser } from "./lib/thread-helpers";
 import { vToolRunConfig } from "./lib/tool-run-config";
 import { policyOrganizationOf } from "../auth/lib/run-settings";
-import { agentPromptKinds, resumedSystemContext } from "./lib/system-context-kinds";
+import { agentPromptKinds, REFUSED_SERVERS_NOTE, resumedSystemContext } from "./lib/system-context-kinds";
 import { vAskUserAnswers } from "./tools/ask-user-validators";
 import { INSTRUCTION_READ_TOOL, renderInstructionList } from "../projects/rule-files";
 import { PROCEDURE_READ_TOOL } from "./lib/person-tools";
@@ -604,6 +604,7 @@ export const runStreamingAgent = internalAction
                               mcpToolFingerprints: {},
                               mcpToolOrigins: {},
                               permissionKeys: {},
+                              refusedServers: undefined,
                               repeatable: [],
                               tools: {},
                           },
@@ -701,6 +702,11 @@ export const runStreamingAgent = internalAction
                     additionalParts.push(runContext.roleCatalog);
                 }
 
+                // Our own text, no server name: the person's saved address was refused, and the model can say why when asked for its tools.
+                if (toolResult.refusedServers) {
+                    additionalParts.push(REFUSED_SERVERS_NOTE);
+                }
+
                 if (fileIds && fileIds.length > 0) {
                     additionalParts.push(
                         `CONTEXT: The user has attached document(s) to this message. Their content has been extracted and included inline. If appropriate, you can offer to create a slide presentation from the document content using the createPresentation tool.`,
@@ -718,6 +724,7 @@ export const runStreamingAgent = internalAction
                             hasAgentMode: agentMode.enableDatasource || agentMode.enableKnowledge || agentMode.enablePlanner,
                             // The search mode picks the tools here; `getAgent` is not given it, so no citation rules are added.
                             hasSearchMode: false,
+                            refusedServers: toolResult.refusedServers !== undefined,
                             skillInstructions: Boolean(invokedSkill?.instructions),
                             taskPlan: taskAnalysis !== undefined && taskAnalysis.taskType !== "general",
                         }),
