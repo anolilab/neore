@@ -12,11 +12,12 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
+import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { withServerUrl } from "./lib/request-secret-claim";
-import { preferencesOf, writeMcpHeader, writeProviderKey } from "./lib/secret-consumers";
+import { logProviderKeySave, mcpHeaderPatch, preferencesOf, providerKeyPatch } from "./lib/secret-consumers";
 import { invalidSecretUse, secretValueMax } from "./lib/secret-requests";
 import { SECRET_HEADER_VALUE_FORBIDDEN_RE, SECRET_HEADER_VALUE_MAX } from "./tools/request-secret-constants";
 
@@ -58,12 +59,16 @@ export const saveComposerSecret = authMutation
         }
 
         const { userId } = ctx.user;
-        const organizationId = ctx.user.activeOrganization?.id ?? null;
 
         if (requested.kind === "provider_key") {
             // The same budget as saving a key in Settings; a refusal rolls the whole call back.
             await rateLimitGuard({ ...ctx, rateLimitKey: "byok/save", user: ctx.user });
-            await writeProviderKey(ctx, { now: ctx.now, organizationId, provider: requested.provider, source: "composer", userId, value });
+
+            const existing = await preferencesOf(ctx, userId);
+            const patch = await providerKeyPatch(existing, { now: ctx.now, provider: requested.provider, value });
+
+            await saveAiUserPreferences(ctx.db, existing, userId, patch, ctx.user.activeOrganization?.id ?? null);
+            logProviderKeySave({ now: ctx.now, source: "composer", userId });
             ctx.log.event("chat.save_composer_secret", { kind: "provider_key" });
 
             return { kind: "provider_key" as const, provider: requested.provider };
@@ -80,7 +85,9 @@ export const saveComposerSecret = authMutation
             throw new LunoraError("BAD_REQUEST", `There is no saved MCP server named "${requested.server}"; add it in Settings first`);
         }
 
-        await writeMcpHeader(ctx, existing, { header: use.header, organizationId, server: use.server, url: use.url, userId, value });
+        const patch = await mcpHeaderPatch(existing, { header: use.header, server: use.server, url: use.url, value });
+
+        await saveAiUserPreferences(ctx.db, existing, userId, patch, ctx.user.activeOrganization?.id ?? null);
         ctx.log.event("chat.save_composer_secret", { kind: "mcp_header" });
 
         return { header: use.header, kind: "mcp_header" as const, server: use.server };

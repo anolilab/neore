@@ -20,6 +20,7 @@ import { mergeKeyEntries } from "../../auth/lib/byok-keys";
 import type { KeyEntryInput, StoredKeyEntry } from "../../auth/lib/byok-keys";
 import type { McpSecretHeader } from "../../auth/lib/mcp-secret-headers";
 import { sameHeaderName } from "../../auth/lib/mcp-secret-headers";
+import type { AiUserPreferencesPatch } from "../../auth/lib/preference-writes";
 import { saveAiUserPreferences } from "../../auth/lib/preference-writes";
 import { encryptKey } from "../../lib/encryption";
 import type { SecretFailure, SecretUse } from "../tools/request-secret-constants";
@@ -51,15 +52,15 @@ export const preferencesOf = async (ctx: Pick<MutationCtx, "db">, userId: string
         .unique();
 
 /**
- * The write halves of the two destinations, shared by the consumers below and by a save the person makes themselves from the
- * composer (`chat/composer-secret.ts`): the same entry shape, purpose label and header handling as a manual save in Settings.
- * `organizationId` is the caller's ACTIVE organization when a person is saving (a locked setting refuses), `null` for the agent's turn.
+ * What each destination stores, shared by the consumers below and by a save the person makes themselves from the composer
+ * (`chat/composer-secret.ts`): the same entry shape, purpose label and header handling as a manual save in Settings. They only build
+ * the patch; each caller saves it (`saveAiUserPreferences`) with its own organization, since the agent's turn names none and a person
+ * names their active one.
  */
-export const writeProviderKey = async (
-    ctx: Pick<MutationCtx, "db">,
-    args: { now: number; organizationId: string | null; provider: string; source: string; userId: string; value: string },
-): Promise<void> => {
-    const existing = await preferencesOf(ctx, args.userId);
+export const providerKeyPatch = async (
+    existing: Awaited<ReturnType<typeof preferencesOf>>,
+    args: { now: number; provider: string; value: string },
+): Promise<Pick<AiUserPreferencesPatch, "providerApiKeys">> => {
     const stored = (existing?.providerApiKeys ?? undefined) as Record<string, StoredKeyEntry> | undefined;
     // The merge REPLACES the entry set, so every stored provider goes back in (key omitted = keep its ciphertext).
     const input: Record<string, KeyEntryInput | undefined> = Object.fromEntries(
@@ -68,20 +69,23 @@ export const writeProviderKey = async (
 
     input[args.provider] = { enabled: true, key: args.value };
 
-    const providerApiKeys = await mergeKeyEntries(input, stored, async (plaintext) => await encryptKey(plaintext, "provider-keys"), {
-        now: args.now,
-        stampMetadata: true,
-    });
+    return {
+        providerApiKeys: await mergeKeyEntries(input, stored, async (plaintext) => await encryptKey(plaintext, "provider-keys"), {
+            now: args.now,
+            stampMetadata: true,
+        }),
+    };
+};
 
-    await saveAiUserPreferences(ctx.db, existing, args.userId, { providerApiKeys }, args.organizationId);
+/** The audit line of a provider key save, by who made it (`requestSecret`, `composer`). */
+export const logProviderKeySave = (args: { now: number; source: string; userId: string }): void => {
     console.info(`[BYOK Audit] userId=${args.userId} action=save purposes=[provider-keys] source=${args.source} timestamp=${new Date(args.now).toISOString()}`);
 };
 
-export const writeMcpHeader = async (
-    ctx: Pick<MutationCtx, "db">,
+export const mcpHeaderPatch = async (
     existing: NonNullable<Awaited<ReturnType<typeof preferencesOf>>>,
-    args: { header: string; organizationId: string | null; server: string; url: string; userId: string; value: string },
-): Promise<void> => {
+    args: { header: string; server: string; url: string; value: string },
+): Promise<Pick<AiUserPreferencesPatch, "mcpSecretHeaders" | "mcpServers">> => {
     const { header, server, url } = args;
     const others = ((existing.mcpSecretHeaders ?? []) as McpSecretHeader[]).filter(
         (secret) => !(secret.server === server && secret.url === url && sameHeaderName(secret.header, header)),
@@ -95,7 +99,7 @@ export const writeMcpHeader = async (
             : candidate,
     );
 
-    await saveAiUserPreferences(ctx.db, existing, args.userId, { mcpSecretHeaders, mcpServers }, args.organizationId);
+    return { mcpSecretHeaders, mcpServers };
 };
 
 export const consumeAsProviderKey = async (ctx: Pick<MutationCtx, "db">, args: ConsumeArgs): Promise<ConsumeResult> => {
@@ -111,7 +115,10 @@ export const consumeAsProviderKey = async (ctx: Pick<MutationCtx, "db">, args: C
         return failure("wrong_use");
     }
 
-    await writeProviderKey(ctx, { now: args.now, organizationId: null, provider: use.provider, source: "requestSecret", userId: args.userId, value });
+    const existing = await preferencesOf(ctx, args.userId);
+
+    await saveAiUserPreferences(ctx.db, existing, args.userId, await providerKeyPatch(existing, { now: args.now, provider: use.provider, value }), null);
+    logProviderKeySave({ now: args.now, source: "requestSecret", userId: args.userId });
 
     return { provider: use.provider, status: "saved" };
 };
@@ -134,7 +141,13 @@ export const consumeAsMcpHeader = async (ctx: Pick<MutationCtx, "db">, args: Con
         return failure("wrong_use");
     }
 
-    await writeMcpHeader(ctx, existing, { header: use.header, organizationId: null, server: use.server, url: use.url, userId: args.userId, value });
+    await saveAiUserPreferences(
+        ctx.db,
+        existing,
+        args.userId,
+        await mcpHeaderPatch(existing, { header: use.header, server: use.server, url: use.url, value }),
+        null,
+    );
 
     return { header: use.header, server: use.server, status: "saved" };
 };
