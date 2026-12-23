@@ -574,7 +574,7 @@ describe("what a list shows", () => {
         expect((await list(READER, projectId))!.notes.map((entry) => entry.title)).toEqual(["Current"]);
     });
 
-    it("never writes a suggested row: no procedure creates one", async () => {
+    it("never writes a suggested row through a create", async () => {
         const { projectId } = await world(harness);
 
         await note(OWNER, projectId);
