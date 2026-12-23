@@ -72,6 +72,12 @@ const createLatch = (limits: { clearSamples: number; raiseSamples: number }) => 
 };
 
 export const createLoadMonitor = (system: LoadSystem) => {
+    /** A clock set back makes the age negative: that sample is not recent either. */
+    const isWithin = (at: number, ms: number): boolean => {
+        const age = system.now() - at;
+
+        return age >= 0 && age <= ms;
+    };
     let latches = { cpu: createLatch(LOAD_LIMITS.cpu), disk: createLatch(LOAD_LIMITS.disk), memory: createLatch(LOAD_LIMITS.memory) };
     let warnings = NONE;
     let previous: { at: number; cpu: LoadReading["cpu"] } | undefined;
@@ -81,7 +87,7 @@ export const createLoadMonitor = (system: LoadSystem) => {
         const { cpu, diskFreeBytes, memory } = await system.read();
         const at = system.now();
 
-        if (previous !== undefined && at - previous.at > LOAD_STALE_MS) {
+        if (previous !== undefined && (at < previous.at || at - previous.at > LOAD_STALE_MS)) {
             latches = { cpu: createLatch(LOAD_LIMITS.cpu), disk: createLatch(LOAD_LIMITS.disk), memory: createLatch(LOAD_LIMITS.memory) };
             previous = undefined;
         }
@@ -114,10 +120,10 @@ export const createLoadMonitor = (system: LoadSystem) => {
 
     return {
         /** The warnings of the last sample, none once it is stale. Takes no sample. */
-        current: (): LoadWarnings => (previous === undefined || system.now() - previous.at > LOAD_STALE_MS ? NONE : warnings),
+        current: (): LoadWarnings => (previous !== undefined && isWithin(previous.at, LOAD_STALE_MS) ? warnings : NONE),
         /** Takes a sample, unless one was just taken. Callers at the same moment share it. */
         sample: async (): Promise<LoadWarnings> => {
-            if (previous !== undefined && system.now() - previous.at < LOAD_MIN_INTERVAL_MS) {
+            if (previous !== undefined && isWithin(previous.at, LOAD_MIN_INTERVAL_MS - 1)) {
                 return warnings;
             }
 
@@ -149,15 +155,42 @@ export const availableMemoryKb = (memory: SystemMemory, platform: NodeJS.Platfor
     return platform === "darwin" ? memory.free + (memory.fileBacked ?? 0) + (memory.purgeable ?? 0) : memory.free;
 };
 
-const readDisk = async () => {
-    try {
-        return await statfs(homedir());
-    } catch {
-        return undefined;
-    }
+/** How long a sample waits for the disk: a hung network home folder must not hold up the processor and memory answers. */
+export const DISK_DEADLINE_MS = 1000;
+
+/** Reads the disk's free bytes. A read that is still out is waited on again, never doubled, and counts as not measured. */
+export const createDiskReader = (free: () => Promise<number>): (() => Promise<number | undefined>) => {
+    let pending: Promise<number | undefined> | undefined;
+
+    const readAndForget = async (): Promise<number | undefined> => {
+        try {
+            return await free();
+        } catch {
+            return undefined;
+        } finally {
+            pending = undefined;
+        }
+    };
+
+    return async () => {
+        pending ??= readAndForget();
+
+        return await Promise.race([
+            pending,
+            new Promise<undefined>((resolve) => {
+                setTimeout(resolve, DISK_DEADLINE_MS);
+            }),
+        ]);
+    };
 };
 
 export const systemLoad = (): LoadSystem => {
+    const diskFreeBytes = createDiskReader(async () => {
+        const disk = await statfs(homedir());
+
+        return disk.bavail * disk.bsize;
+    });
+
     return {
         now: () => Date.now(),
         read: async () => {
@@ -171,13 +204,13 @@ export const systemLoad = (): LoadSystem => {
                 total += active + times.idle;
             }
 
-            const disk = await readDisk();
+            const free = await diskFreeBytes();
             // Electron's own call; plain Node (the unit tests) has none, which reads as "not measured".
             const memory: SystemMemory | undefined = typeof process.getSystemMemoryInfo === "function" ? process.getSystemMemoryInfo() : undefined;
 
             return {
                 cpu: { busy, total },
-                diskFreeBytes: disk === undefined ? undefined : disk.bavail * disk.bsize,
+                diskFreeBytes: free,
                 memory: memory === undefined ? undefined : { availableKb: availableMemoryKb(memory, process.platform), totalKb: memory.total },
             };
         },

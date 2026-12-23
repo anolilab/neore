@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import DeviceLoadWarnings from "./device-load-warnings";
@@ -49,6 +49,18 @@ describe("a computer's load warnings", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Show hidden warnings" }));
 
+        expect(screen.getByText(LOW_MEMORY)).toBeDefined();
+    });
+
+    it("takes over a choice made in another window", () => {
+        render(<DeviceLoadWarnings device={device("desk")} restorable />);
+
+        localStorage.setItem("neore.hidden-load-warnings", JSON.stringify(["desk:lowDisk"]));
+        act(() => {
+            globalThis.dispatchEvent(new StorageEvent("storage", { key: "neore.hidden-load-warnings" }));
+        });
+
+        expect(screen.queryByText(LOW_DISK)).toBeNull();
         expect(screen.getByText(LOW_MEMORY)).toBeDefined();
     });
 });

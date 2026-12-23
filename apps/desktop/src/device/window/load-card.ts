@@ -26,19 +26,31 @@ export const initLoadCard = (): void => {
     const card = $("load-warnings");
     // Kept here too, so "Hide" works in a window whose storage cannot be written.
     const hidden = new Set(readHidden());
-    let shown = "";
+    let shown = "/0";
+
+    const save = (): void => {
+        try {
+            // eslint-disable-next-line n/no-unsupported-features/node-builtins -- the window's own storage, not Node's
+            localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
+        } catch {
+            // Storage is off: the choice lasts until the window closes.
+        }
+    };
 
     const render = async (): Promise<void> => {
         const warnings = await globalThis.neoreDevice.loadWarnings();
-        const visible = (Object.keys(TEXT) as (keyof LoadWarnings)[]).filter((kind) => warnings[kind] && !hidden.has(kind));
+        const raised = (Object.keys(TEXT) as (keyof LoadWarnings)[]).filter((kind) => warnings[kind]);
+        const visible = raised.filter((kind) => !hidden.has(kind));
+        const held = raised.length - visible.length;
+        const drawn = `${visible.join(",")}/${String(held)}`;
 
         // Redrawn only when the set changes, so nothing is announced twice and focus is not lost.
-        if (visible.join(",") === shown) {
+        if (drawn === shown) {
             return;
         }
 
-        shown = visible.join(",");
-        card.hidden = visible.length === 0;
+        shown = drawn;
+        card.hidden = raised.length === 0;
         card.replaceChildren(
             ...visible.map((kind) => {
                 const row = element("div", undefined, "row");
@@ -49,13 +61,7 @@ export const initLoadCard = (): void => {
                 hide.addEventListener("click", () => {
                     hidden.add(kind);
 
-                    try {
-                        // eslint-disable-next-line n/no-unsupported-features/node-builtins -- the window's own storage, not Node's
-                        localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
-                    } catch {
-                        // Storage is off: hidden until the window closes.
-                    }
-
+                    save();
                     render();
                 });
                 row.append(element("p", TEXT[kind], "warning"), hide);
@@ -63,6 +69,18 @@ export const initLoadCard = (): void => {
                 return row;
             }),
         );
+
+        if (held > 0) {
+            const restore = element("button", "Show hidden warnings");
+
+            restore.type = "button";
+            restore.addEventListener("click", () => {
+                hidden.clear();
+                save();
+                render();
+            });
+            card.append(restore);
+        }
     };
 
     render();

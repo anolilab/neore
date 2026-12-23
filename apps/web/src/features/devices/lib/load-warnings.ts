@@ -68,10 +68,22 @@ export const showHiddenLoadWarnings = (deviceId: string): void => {
 };
 
 const subscribe = (listener: () => void): (() => void) => {
+    // Another window of this browser changed the choice: read it again, so the next write builds on it.
+    const onStorage = (event: StorageEvent): void => {
+        if (event.key !== STORAGE_KEY) {
+            return;
+        }
+
+        cache.hidden = undefined;
+        listener();
+    };
+
     listeners.add(listener);
+    globalThis.addEventListener("storage", onStorage);
 
     return () => {
         listeners.delete(listener);
+        globalThis.removeEventListener("storage", onStorage);
     };
 };
 

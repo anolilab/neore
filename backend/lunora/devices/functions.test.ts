@@ -1438,6 +1438,18 @@ describe("load warnings", () => {
         await expect(beat(deviceId)).resolves.toBeUndefined();
     });
 
+    it("is part of the person's export", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+
+        await beat(deviceId, await signLoad(deviceId, secret, { lowDisk: true }));
+
+        const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(gdpr.collectDevicesForExport, { userId: ownerId }))) as {
+            devices: { loadReportedAt?: number; loadWarnings?: Record<string, boolean> }[];
+        };
+
+        expect(exported.devices[0]).toMatchObject({ loadReportedAt: expect.any(Number), loadWarnings: { lowDisk: true } });
+    });
+
     it("ignores a report that is unsigned, stale or another device's, and still beats", async () => {
         const { deviceId, secret } = await pairedDevice(ownerId);
         const other = await pairedDevice(ownerId);

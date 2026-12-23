@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { LoadReading } from "./load";
-import { availableMemoryKb, createLoadMonitor, LOAD_STALE_MS } from "./load";
+import { availableMemoryKb, createDiskReader, createLoadMonitor, DISK_DEADLINE_MS, LOAD_STALE_MS } from "./load";
 
 const GIB = 1024 ** 3;
 const STEP_MS = 30_000;
@@ -81,6 +81,40 @@ describe("load warnings", () => {
 
         expect(monitor.current()).toStrictEqual({ highCpu: false, lowDisk: false, lowMemory: false });
         await expect(beat()).resolves.toStrictEqual({ highCpu: false, lowDisk: true, lowMemory: false });
+    });
+
+    it("drops a sample the clock has been set back behind", async () => {
+        const { beat, monitor, state } = fakeComputer();
+
+        state.diskFreeBytes = GIB;
+        await beat();
+        state.at -= 60 * 60_000;
+
+        expect(monitor.current()).toStrictEqual({ highCpu: false, lowDisk: false, lowMemory: false });
+
+        state.diskFreeBytes = 100 * GIB;
+
+        await expect(monitor.sample()).resolves.toMatchObject({ lowDisk: false });
+    });
+
+    it("answers without the disk while its read hangs, and starts no second one", async () => {
+        vi.useFakeTimers();
+
+        const free = vi.fn(async () => await new Promise<number>(() => {}));
+        const read = createDiskReader(free);
+
+        const first = read();
+
+        await vi.advanceTimersByTimeAsync(DISK_DEADLINE_MS);
+
+        const second = read();
+
+        await vi.advanceTimersByTimeAsync(DISK_DEADLINE_MS);
+
+        await expect(Promise.all([first, second])).resolves.toStrictEqual([undefined, undefined]);
+
+        expect(free).toHaveBeenCalledTimes(1);
+        vi.useRealTimers();
     });
 
     it("counts a second question just after a sample as the same sample", async () => {
