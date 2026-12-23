@@ -259,7 +259,7 @@ describe("the daily sweep", () => {
     it("erases what a project that is gone left behind", async () => {
         const { projectId } = await world(harness);
 
-        await seedNote(harness, projectId, {});
+        await seedNote(harness, projectId);
         await run(async (ctx) => await ctx.db.delete("projects", projectId));
         await sweep();
 
@@ -291,7 +291,6 @@ describe("the daily sweep", () => {
         const { projectId } = await world(harness);
         const beingReplaced = await seedNote(harness, projectId, { title: "being replaced" });
         const restored = await seedNote(harness, projectId, { title: "in force again" });
-
         const edited = await seedNote(harness, projectId, { title: "edited since", updatedAt: 2 });
 
         await seedNote(harness, projectId, { replacedVersion: 1, supersedesId: beingReplaced, title: "just written", updatedAt: Date.now() });

@@ -69,9 +69,9 @@ interface Page {
 const deleteGrantsOfGoneMembers = async (
     ctx: MutationCtx,
     grants: { _id: Id<"projectNoteGrants">; memberId: string; organizationId: string; userId: string }[],
-): Promise<number> => {
+): Promise<void> => {
     if (grants.length === 0) {
-        return 0;
+        return;
     }
 
     const { page } = await ctx.db.member.findMany({
@@ -89,8 +89,6 @@ const deleteGrantsOfGoneMembers = async (
     for (const grant of gone) {
         await ctx.db.delete("projectNoteGrants", grant._id);
     }
-
-    return gone.length;
 };
 
 /**
@@ -188,7 +186,7 @@ export const pruneProjectNoteGrants = internalMutation
                     where: { organizationId, status: "suggested" },
                 }),
             );
-            const { living, organizationOf } = await ofLivingProjects(ctx, notes.page as NoteRow[]);
+            const { living, organizationOf } = await ofLivingProjects(ctx, notes.page);
 
             await deleteSuggestionsOfGoneMembers(ctx, organizationId, suggestionsToCheck(living, organizationOf));
             next = notes;
@@ -217,7 +215,7 @@ const finishReplacements = async (ctx: MutationCtx, rows: NoteRow[]): Promise<vo
 
     const ids = candidates.flatMap((row) => [row._id, row.supersedesId!]);
     const { page } = await ctx.db.projectNotes.findMany({ consistency: "primary", limit: ids.length, where: { _id: { in: ids } } });
-    const current = new Map(storedRows(page).map((row) => [row._id as string, row as NoteRow]));
+    const current = new Map(storedRows(page).map((row) => [row._id as string, row]));
 
     for (const candidate of candidates) {
         const row = current.get(candidate._id as string);
@@ -237,7 +235,7 @@ const finishReplacements = async (ctx: MutationCtx, rows: NoteRow[]): Promise<vo
 
 const sweepNotesPage = async (ctx: MutationCtx, cursor: string | null): Promise<Page> => {
     const notes = storedPage(await ctx.db.projectNotes.findMany({ consistency: "primary", cursor, limit: SWEEP_NOTES_PAGE }));
-    const { living, organizationOf } = await ofLivingProjects(ctx, notes.page as NoteRow[]);
+    const { living, organizationOf } = await ofLivingProjects(ctx, notes.page);
     const suggestions = suggestionsToCheck(living, organizationOf);
     const organizationIds = new Set(suggestions.map((row) => row.organizationId));
 
@@ -254,7 +252,6 @@ const sweepNotesPage = async (ctx: MutationCtx, cursor: string | null): Promise<
 
 const sweepGrantsPage = async (ctx: MutationCtx, cursor: string | null): Promise<Page> => {
     const grants = storedPage(await ctx.db.projectNoteGrants.findMany({ consistency: "primary", cursor, limit: SWEEP_PAGE }));
-
     const { living } = await ofLivingProjects(ctx, grants.page);
 
     await deleteGrantsOfGoneMembers(ctx, living);
