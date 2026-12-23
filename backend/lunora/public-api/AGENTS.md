@@ -35,3 +35,6 @@
   for an id that is no run of the thread. `stopRun` takes `streamId` as a bounded string, never `v.id`, so an id that passes the route's path check but names no run answers 404, not a validation 500; one the path check refuses (`idParameter`) answers 400.
   Ended streams are purged after `STREAM_RETENTION_MS`, after which their id answers 404. A run that failed reads `error`
   (`runFailed`, set with its last chunk) though that chunk closed the stream as `done`. Outcome and `status` are the NAMED stream's: an approval pause ends it `done`, and the continuation (a new stream, same `runSeq`) is neither stopped nor reported by that id.
+- **Memory reads by key** (`GET /memories`, `search_memories`, `get_memory`) return rows only through
+  `memory/key-reads.ts`: the user's own current facts, never a bot's or project's, never from a locked chat; memory off
+  answers `forbidden`. Its search has a per-user limit (`memory/search`) on top of the per-key one.
