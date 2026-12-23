@@ -12,8 +12,7 @@ import * as z from "zod";
 
 import type { AgentProcess } from "../process";
 import type { SpawnPlan } from "../types";
-
-const FAKE_AGENT = fileURLToPath(new URL("fake-agent.mjs", import.meta.url));
+import { fakeAgentPlan } from "./fake-agent-plan";
 
 export interface AgentLogEntry {
     cancel?: unknown;
@@ -39,15 +38,7 @@ export class Scratch {
 
     /** A plan that runs the scripted agent; `env` is the variables the user "set" (the secrets), on top of `PATH` and the log. */
     public plan(env: Record<string, string> = {}, folder: string | null = this.work): SpawnPlan {
-        return {
-            args: [FAKE_AGENT],
-            command: process.execPath,
-            cwd: folder ?? this.dir,
-            env: { FAKE_AGENT_LOG: this.logFile, PATH: process.env.PATH ?? "", ...env },
-            firstParty: false,
-            scratch: false,
-            secretNames: Object.keys(env),
-        };
+        return fakeAgentPlan({ cwd: folder ?? this.dir, env, logFile: this.logFile, secretNames: Object.keys(env) });
     }
 
     public log(): AgentLogEntry[] {

@@ -51,6 +51,17 @@ desktop:
     - ".github/actions/**"
     - ".github/file-filters.yml"
 
+# The coding eval's fixtures and the code that checks them (`pnpm --filter @neore/desktop run eval:acp:verify`).
+eval:
+    - "evals/coding/**"
+    - "apps/desktop/src/acp/eval/**"
+    - "apps/desktop/vitest.eval.config.ts"
+    - "pnpm-lock.yaml"
+    - "pnpm-workspace.yaml"
+    - "package.json"
+    - ".github/workflows/test.yml"
+    - ".github/file-filters.yml"
+
 packages: &packages
     - "**/tsconfig*.json"
     - "pnpm-lock.yaml"

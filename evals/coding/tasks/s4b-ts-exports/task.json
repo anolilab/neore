@@ -1,0 +1,14 @@
+{
+  "id": "s4b-ts-exports",
+  "repo": "ts-tasks",
+  "prompts": [
+    "Write docs/exports.json: an object mapping every file in src/ (as `src/store.ts`) to the sorted list of names it declares with `export const`, `export function`, `export class`, `export interface` or `export type Name`. Re-exports such as `export { x } from \"./y.ts\"` do not count; a file with no such declaration maps to an empty list."
+  ],
+  "tags": [
+    "ts",
+    "s4b",
+    "parallel"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

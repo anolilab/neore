@@ -1,0 +1,14 @@
+{
+  "id": "s4a-py-search",
+  "repo": "py-inventory",
+  "prompts": [
+    "Prices shown to customers are rounded wrongly somewhere in this package: `0.125` shows as `$0.12` and `0.375` as `$0.37`, but they must round half up (`$0.13`, `$0.38`). Find where prices are formatted and fix it; whole prices such as `10` show as `$10.00`."
+  ],
+  "tags": [
+    "py",
+    "s4a",
+    "search"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

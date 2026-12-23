@@ -39,6 +39,7 @@ jobs:
             packages: "${{ steps.changes.outputs.packages }}"
             e2e: "${{ steps.changes.outputs.e2e }}"
             desktop: "${{ steps.changes.outputs.desktop }}"
+            eval: "${{ steps.changes.outputs.eval }}"
             timings-key: "${{ steps.timings.outputs.cache-matched-key }}"
         steps:
             - name: "Harden Runner"
@@ -1119,8 +1120,62 @@ jobs:
             - name: "Run the terminal end-to-end tests"
               run: "pnpm --filter @neore/desktop exec playwright test --grep terminal"
 
+    # The coding eval's checks (`evals/coding`): every task's check (Node, Python, cargo) must fail on the untouched copy and
+    # pass with the reference answer, on Linux and on Windows. No model, no key. `NEORE_REQUIRE_EVAL_TOOLS` turns a toolchain
+    # that does not run into a failure, so the job cannot go green while it skips the checks it names. The Windows row runs the
+    # checks only: the desktop starts no coding agent on Windows yet, so `eval:acp` itself is not run there.
+    eval-checks:
+        name: "Coding eval checks (${{ matrix.os }})"
+        if: "needs.files-changed.outputs.eval == 'true'"
+        needs: "files-changed"
+        runs-on: "${{ matrix.os }}"
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                os: ["ubuntu-24.04", "windows-latest"]
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: "Setup resources and environment"
+              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              with:
+                  enable-nx-cache: "false" # no Nx in this repo: the cache never hits
+                  node-version: "22"
+                  skip-playwright: "true"
+
+            - name: "Install Rust (stable)"
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+
+            - name: "Verify the coding eval's checks"
+              env:
+                  NEORE_REQUIRE_EVAL_TOOLS: "1"
+              run: "pnpm --filter @neore/desktop run eval:acp:verify"
+
     test-required-check:
-        needs: ["files-changed", "test", "storybook", "rust-worker", "e2e", "device-core", "desktop-package", "desktop-macos-check", "desktop-windows-check"]
+        needs:
+            [
+                "files-changed",
+                "test",
+                "storybook",
+                "rust-worker",
+                "e2e",
+                "device-core",
+                "desktop-package",
+                "desktop-macos-check",
+                "desktop-windows-check",
+                "eval-checks",
+            ]
         name: "Check Test Run"
         # `always()` and nothing else: a job skipped by its own `if:` reports
         # success to a ruleset, so gating this one on its needs' results made the
