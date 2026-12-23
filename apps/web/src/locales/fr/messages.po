@@ -25795,8 +25795,8 @@ msgid "Notes and decisions"
 msgstr "Notes et décisions"
 
 #: src/features/projects/components/project-team-notes.tsx
-msgid "Notes and decisions for everyone who works on this project. Chats do not read them yet."
-msgstr "Notes et décisions pour toutes les personnes qui travaillent sur ce projet. Les discussions ne les lisent pas encore."
+msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
+msgstr "Notes et décisions pour toutes les personnes qui travaillent sur ce projet. Les discussions de ce projet les lisent."
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"

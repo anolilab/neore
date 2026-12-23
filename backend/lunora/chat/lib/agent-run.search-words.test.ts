@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { countSearchWords } from "./agent-run";
+import { countSearchWords } from "./search-words";
 
 describe("countSearchWords", () => {
     it("counts space-separated words", () => {

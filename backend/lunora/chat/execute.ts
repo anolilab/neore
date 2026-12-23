@@ -371,7 +371,9 @@ export const runStreamingAgent = internalAction
 
                 // The one answer the quick check reads: at the first call from the tools below, and from the snapshot a pause leaves.
 
-                const untrustedContext = runContextPromise.then((context) => context.untrustedContext || injectsSkillText(skillRun));
+                // A resumed run goes on from what it wrote under its first prompt: team notes it was given then still count, gone or not.
+                const hadTeamNotes = savedSystemContext?.includes("team-notes") === true;
+                const untrustedContext = runContextPromise.then((context) => hadTeamNotes || context.untrustedContext || injectsSkillText(skillRun));
 
                 untrustedContext.catch(() => undefined);
 
@@ -1195,8 +1197,9 @@ export const runStreamingAgent = internalAction
                             memory: memoryToCarry({ botId: runContext.botId, extractMemory, prompt }),
                             model,
                             promptMessageId: messageId,
-                            // The project the listed `auto` files came from: the continuation reads that one's, not the thread's then.
-                            ...(instructions.length > 0 && appThread?.projectId && { projectId: appThread.projectId }),
+                            // The project the listed `auto` files and the team notes came from: the continuation reads that one's, not
+                            // the thread's then.
+                            ...((instructions.length > 0 || runContext.hasTeamNotes) && appThread?.projectId && { projectId: appThread.projectId }),
                             // The scopes the listed procedures came from: the continuation lists them anew there.
                             ...(proceduresBlock && { procedureScopes: runContext.procedureScopes }),
                             reasoningEffort: threadReasoningEffort,

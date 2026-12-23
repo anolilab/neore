@@ -85,7 +85,8 @@ export const vToolRunConfig = v.object({
     ),
     /**
      * The project whose `auto` rule files the paused run listed and offered `instruction_read` over: the continuation reads
-     * that project's files anew, with its access check, never the project the thread is in by then. Absent: no such tool.
+     * that project's files anew, with its access check, never the project the thread is in by then. Also the project of a team
+     * notes block in `instructions`, which the continuation checks against that project's notes. Absent: neither.
      */
     projectId: v.optional(v.string().max(MAX_LENGTH.id)),
     /**

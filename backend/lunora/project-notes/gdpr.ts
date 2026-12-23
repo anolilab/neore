@@ -12,7 +12,7 @@
  *   any time before leaving: retiring one pulls it from every reader, and erasing the account removes it.
  *
  * Budget: every call stays inside the Worker's 50 `.global()` statements, planned at 25 or fewer: a page read (1) and at most
- * {@link ERASE_PAGE} rows at 2 statements a write or delete, after at most four empty reads of earlier phases.
+ * {@link ERASE_PAGE} rows at 2 statements a write or delete, after at most five empty reads of earlier phases.
  */
 import { v } from "lunorash/server";
 
@@ -23,6 +23,7 @@ import type { BatchResult } from "../gdpr/batch";
 import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { DELETION_MARKER_TTL_MS } from "../projects/repositories";
+import { teamNotesCacheName } from "./cache";
 
 const noteLogger = logger.scope("project-notes");
 
@@ -77,6 +78,22 @@ const erasePage = async (ctx: MutationCtx, scope: Scope): Promise<BatchResult> =
     }
 
     const states = await ctx.db.projectNoteState.findMany({ consistency: "primary", limit: ERASE_PAGE, where: scope });
+
+    // A run's cached copies of the text go before the state rows that name their projects (`load.ts`).
+    if (states.page.length > 0) {
+        const cached = await ctx.db.actionCache.findMany({
+            limit: ERASE_PAGE,
+            where: { name: { in: states.page.map((row) => teamNotesCacheName(row.projectId)) } },
+        });
+
+        if (cached.page.length > 0) {
+            for (const row of cached.page) {
+                await ctx.db.delete("actionCache", row._id);
+            }
+
+            return { hasMore: true };
+        }
+    }
 
     for (const row of states.page) {
         await ctx.db.delete("projectNoteState", row._id);

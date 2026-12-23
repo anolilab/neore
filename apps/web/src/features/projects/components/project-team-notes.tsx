@@ -491,7 +491,7 @@ const ProjectTeamNotes: FC<{
         <section aria-labelledby={headingId} className="border-border/50 space-y-4 border-t pt-5">
             <div className="space-y-1">
                 {heading}
-                <p className="text-muted-foreground text-xs">{t`Notes and decisions for everyone who works on this project. Chats do not read them yet.`}</p>
+                <p className="text-muted-foreground text-xs">{t`Notes and decisions for everyone who works on this project. Chats in this project read them.`}</p>
             </div>
             {manage && settings && (
                 <TeamNoteSharing
