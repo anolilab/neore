@@ -2,6 +2,8 @@
  * The in-app toasts a chat run raises, and the settings that gate each one. A toast is shown unless its
  * setting is explicitly `false`: an absent setting (every account before the toggles existed) keeps the toast.
  */
+import type { PushEventSettings } from "@neore/backend/notifications/push-events";
+import { isPushEventOn } from "@neore/backend/notifications/push-events";
 
 /** A chat event that raises an in-app toast: the run failed, finished, or waits for the person's input or approval. */
 export type ChatToastEvent = "failed" | "finished" | "input";
@@ -96,3 +98,11 @@ export const waitingCalls = (messages: ReadonlyArray<ToastMessage>): WaitingCall
 
 /** The ids of the tool calls that wait for the person, see {@link waitingCalls}. */
 export const waitingApprovalIds = (messages: ReadonlyArray<ToastMessage>): string[] => waitingCalls(messages).map((call) => call.toolCallId);
+
+/**
+ * Whether the desktop shell's "reply ready" notice is wanted when a stream ends: a reply that failed is the person's "failed"
+ * alert switch, any other end their "finished" one (`backend/lunora/notifications/push-events.ts`). Settings that have not
+ * loaded count as on.
+ */
+export const replyAlertWanted = (settings: PushEventSettings | null | undefined, messages: ReadonlyArray<ToastMessage>): boolean =>
+    isPushEventOn(settings, lastReplyFailed(messages) ? "failed" : "finished");

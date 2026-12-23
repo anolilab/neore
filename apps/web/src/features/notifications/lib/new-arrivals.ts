@@ -1,3 +1,6 @@
+import type { PushEventSettings } from "@neore/backend/notifications/push-events";
+import { isPushEventOn, pushEventOf } from "@neore/backend/notifications/push-events";
+
 import { threadIdFromLink } from "@/features/chat/core/stores/thread-path";
 
 import type { NotificationType } from "./notification-labels";
@@ -12,6 +15,22 @@ export const findNewArrivals = <T extends { _id: string; read: boolean }>(seen: 
 
 /** The notification types that mean a run is blocked on the person: a tool to approve, a question, a secret to give. */
 const WAITING_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>(["ask_user", "secret_request", "tool_approval"]);
+
+/**
+ * The arrivals the person wants a system notification for: the three push switches (`push-events.ts`) apply to the desktop
+ * shell's alert as they do to a browser's or a phone's push, and a row of none of the three is always kept. Filter BEFORE
+ * {@link pickAlertArrival}: a switched-off newest row must not hide an older one that was wanted. Settings that have not
+ * loaded count as on, since a missed approval costs more than an alert the person turned off.
+ */
+export const wantedArrivals = <T extends { outcome?: "failure" | "success"; type: NotificationType; waitsForPerson?: boolean }>(
+    arrivals: ReadonlyArray<T>,
+    settings: PushEventSettings | null | undefined,
+): T[] =>
+    arrivals.filter((arrival) => {
+        const event = pushEventOf(arrival.type, arrival.outcome, arrival.waitsForPerson);
+
+        return event === undefined || isPushEventOn(settings, event);
+    });
 
 /**
  * The arrival the system notification is for: one that waits for the person's answer comes first, since that is the one

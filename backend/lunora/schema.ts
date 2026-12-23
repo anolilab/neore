@@ -5704,6 +5704,10 @@ export const schema = defineSchema({
         // The organization projects this person starts each new coding-agent thread in its own worktree for, keyed by project id; the value is the
         // organization the choice was made in, so it stops applying once the project is in another one (`acp/lib/worktree-option.ts`). At most 200, refused past that, never evicted.
         projectWorktrees: v.optional(v.record(v.string(), v.string())),
+        // Which events push to the phone, the desktop shell and the browser (`notifications/push-events.ts`). Absent = on.
+        pushFailedEnabled: v.optional(v.boolean()),
+        pushFinishedEnabled: v.optional(v.boolean()),
+        pushInputEnabled: v.optional(v.boolean()),
         // A reply paused by a provider's usage limit resumes by itself when the limit resets. Absent = on (`chat/lib/usage-limit-settings.ts`).
         resumeAfterUsageLimit: v.optional(v.boolean()),
         // A run whose worker died resumes from its last saved row, up to 3 times per reply (`chat/streaming/persistent/interrupted.ts`). Absent = on.

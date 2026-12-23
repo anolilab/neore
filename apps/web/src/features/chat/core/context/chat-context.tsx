@@ -32,12 +32,12 @@ import { openLoginPrompt } from "@/features/auth/stores/login-prompt-store";
 import { liftQueuePauseOnRefusal, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import useLocalModelTurn from "@/features/local-models/hooks/use-local-model-turn";
 import useChatRunToasts, { LOCAL_BROWSER_REPLY_RUN, THREAD_REPLY_RUN } from "@/features/notifications/hooks/use-chat-run-toasts";
+import useReplyReadyNotice from "@/features/notifications/hooks/use-reply-ready-notice";
 import type { UIMessage } from "@/lib/agent";
 import { trackEvent } from "@/lib/analytics";
 import type { AppError } from "@/lib/errors";
 import { providerLogger } from "@/lib/logger";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
-import { notifyNative, shouldNotifyReplyFinished } from "@/lib/native/bridge";
 
 import useHydratedMessages from "../hooks/use-hydrated-messages";
 import type { PendingAttachment } from "../stores/chat-ui-store";
@@ -656,6 +656,12 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const toastStopError = useStopErrorToast();
     const previousStreamIdRef = useRef<string | null>(null);
     const streamStartedAtRef = useRef<number | null>(null);
+    const announceReplyReady = useReplyReadyNotice({
+        copy: { body: t`Your answer in Neore has finished.`, title: t`Reply ready` },
+        messages,
+        settings: userSettings,
+        threadId,
+    });
 
     useEffect(() => {
         if (!previousStreamIdRef.current && activeStreamId) {
@@ -670,15 +676,14 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             // Desktop/mobile shell only (no-op in a browser): tell the user a long reply landed.
             const durationMs = streamStartedAtRef.current === null ? 0 : Date.now() - streamStartedAtRef.current;
 
-            if (shouldNotifyReplyFinished(durationMs, document.hidden)) {
-                void notifyNative({ body: t`Your answer in Neore has finished.`, path: threadId ? `/chat/${threadId}` : undefined, title: t`Reply ready` });
-            }
+            // The reply may not be written yet; the notice waits for it (`use-reply-ready-notice.ts`).
+            announceReplyReady(durationMs);
 
             streamStartedAtRef.current = null;
         }
 
         previousStreamIdRef.current = activeStreamId;
-    }, [activeStreamId, model, t, threadId]);
+    }, [activeStreamId, announceReplyReady, model]);
 
     // Consider streaming active if:
     // 1. Any message has status "streaming" (legacy/fallback), OR
