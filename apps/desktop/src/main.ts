@@ -218,6 +218,15 @@ const openInBrowser = async (url: string): Promise<void> => {
     }
 };
 
+/** Opens an agent's sign-in link. `openInBrowser` logs a failed open, and the link is the agent's word: a failure here says nothing of it. */
+const openSignInLink = async (url: string): Promise<void> => {
+    try {
+        await shell.openExternal(url);
+    } catch {
+        log("could not open the browser for an agent's sign-in");
+    }
+};
+
 /** Opens the grant page in the SYSTEM browser. A new call replaces any earlier flow. */
 const startBrowserSignIn = (): void => {
     const { pending, url } = beginSignIn(origin);
@@ -1491,6 +1500,12 @@ const registerIpc = (): void => {
         },
         onRunningWork: (running) => {
             state.runningWork = running;
+        },
+        // An agent's sign-in link, after the person clicked Open. Only `https`, and a failure is logged without the link.
+        openLink: (url) => {
+            if (URL.parse(url)?.protocol === "https:") {
+                openSignInLink(url);
+            }
         },
         terminal: state.terminals,
     });
