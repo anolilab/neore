@@ -63,6 +63,8 @@ const switchModule = await import("./switch");
 const { sessionOfThread } = await import("./lib/sessions");
 const { usageLimitOfferHandler } = await import("./usage-limit-offer");
 const { endStartingSession } = await import("./lib/calls");
+const { workStateOfSession } = await import("./lib/work-checkpoint");
+const acpGdpr = await import("./gdpr");
 
 registerModule(registry, "acp_calls", calls);
 registerModule(registry, "acp_ingest", await import("./ingest"));
@@ -2608,5 +2610,286 @@ describe("a cloud thread's task list on its way to a computer", () => {
         await switchTo(read, hostTarget(device, CLAUDE));
 
         expect((await rows("deviceCalls", { toolName: "acp_start" })).at(-1)?.taintedBy).toEqual(["web"]);
+    });
+});
+
+const planEvent = (...entries: [string, "completed" | "in_progress" | "pending"][]) => {
+    return {
+        entries: entries.map(([content, status]) => {
+            return { content, priority: "medium", status };
+        }),
+        kind: "plan",
+    };
+};
+
+const commandEvents = (id: string, title: string, code: number) => [
+    { id, kind: "tool", status: code === 0 ? "completed" : "failed", title, toolKind: "execute" },
+    { exit: { code }, id, kind: "tool_output", output: "PRINTED-BY-THE-COMMAND" },
+];
+
+const PLAN = planEvent(["Add the table", "completed"], ["Wire the query", "in_progress"], ["Add the page", "pending"]);
+
+/** A turn typed on the computer, posted as the desktop posts it. `end: null` leaves it unfinished. */
+const hostTurn = async (device: Device, threadId: string, events: Row[], end: "failed" | "finished" | "interrupted" | null = "finished") => {
+    const session = await run(async (ctx) => await sessionOfThread(ctx, threadId as never));
+    const turnId = crypto.randomUUID();
+    const post = {
+        deviceId: device.deviceId,
+        events: [{ kind: "turn_start", text: "carry on" }, ...events, { kind: "text", text: "ok" }, ...(end ? [{ kind: "turn_end", reason: end }] : [])],
+        firstSeq: 0,
+        sessionId: session!.hostSessionId,
+        threadId,
+        turnId,
+    };
+
+    await run(async (ctx) => await ctx.runMutation(applyHostEvents, post as never));
+
+    return { post, turnId };
+};
+
+const sessionRow = async (threadId: string, agentKey = "claude"): Promise<Row> =>
+    (await rows("acpSessions", { threadId })).findLast((session) => session.agentKey === agentKey) as Row;
+
+/** What the checkpoint of the thread's newest session says for the path the thread is on now. */
+const carriedState = async (threadId: string) =>
+    await run(async (ctx) => {
+        const thread = await ctx.db.get("threads", threadId);
+        const session = await sessionOfThread(ctx, threadId as never);
+        const [leaf] = (await ctx.db.messages.findMany({ where: { threadId } })).page.toSorted(
+            (a: Row, b: Row) => b.order - a.order || b.stepOrder - a.stepOrder,
+        );
+
+        return await workStateOfSession(ctx, thread, session!, leaf);
+    });
+
+const handoffOfFork = async (threadId: string | undefined): Promise<string> => (await dividers(threadId as string))[0]?.handoff ?? "";
+
+describe("the work a coding agent's last turn left", () => {
+    const CHECKS = [...commandEvents("t1", "`pnpm lint:types`", 0), ...commandEvents("t2", "`cd backend && pnpm test`", 1)];
+
+    it("is kept on the session in a closed shape at the turn's end, once, without any output", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const { post } = await hostTurn(device, threadId, [PLAN, ...CHECKS]);
+        const { checkpoint } = await sessionRow(threadId);
+
+        expect(checkpoint).toMatchObject({
+            entries: [
+                { status: "done", title: "Add the table" },
+                { status: "in_progress", title: "Wire the query" },
+                { status: "open", title: "Add the page" },
+            ],
+            lastChecks: [
+                { exit: 1, label: "pnpm test" },
+                { exit: 0, label: "pnpm lint:types" },
+            ],
+            summaryEpoch: 0,
+        });
+        expect(JSON.stringify(checkpoint)).not.toContain("PRINTED");
+
+        // The same post again, as a desktop whose answer was lost sends it: nothing is written twice.
+        await run(async (ctx) => await ctx.runMutation(applyHostEvents, post as never));
+        expect((await sessionRow(threadId)).checkpoint).toEqual(checkpoint);
+
+        // A report of the agent's state between turns leaves it alone.
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [{ at: Date.now(), kind: "session_state", usage: { size: 10, used: 1 } }],
+                    sessionId: "host-s1",
+                }),
+        );
+        expect((await sessionRow(threadId)).checkpoint).toEqual(checkpoint);
+    });
+
+    it("goes to the next coding agent with its first prompt, and leaves the session it came from", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN, ...CHECKS]);
+        await switchTo(threadId, hostTarget(device));
+
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+        expect((await lastStart()).sessionId).toBeDefined();
+        expect((await rows("deviceCalls", { toolName: "acp_start" })).at(-1)?.taintedBy).toContain("web");
+
+        await openStartedSession(device, threadId);
+        expect((await sendText(threadId, "carry on")).outcome).toBe("sent");
+
+        const [first] = await acpSends();
+
+        expect(first).toContain("WORK STATE, as the previous agent held it at");
+        expect(first).toContain("> marked done by the previous agent: Add the table");
+        expect(first).toContain("> in progress when it stopped (result unknown, verify before redoing): Wire the query");
+        expect(first).toContain("> open: Add the page");
+        expect(first).toContain("> run in a terminal in its last turn, newest first: `pnpm test` exited 1 | `pnpm lint:types` exited 0");
+        expect(first).not.toContain("PRINTED");
+        expect(jsonBytes(first ?? "")).toBeLessThanOrEqual(HOST_HANDOFF_MAX_BYTES);
+        expect((await dividers(threadId)).at(-1)?.handoff).toContain("WORK STATE");
+    });
+
+    it("goes to a model in the new chat's handoff, and the chat on the computer keeps it", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN], "failed");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+        const handoff = await handoffOfFork(forkedThreadId);
+
+        expect(handoff).toContain("> open: Add the page");
+        expect(handoff.indexOf("WORK STATE")).toBeLessThan(handoff.indexOf("THE TURNS, VERBATIM"));
+        expect((await sessionRow(threadId)).checkpoint).toBeDefined();
+    });
+
+    it("reaches an agent that reattaches its own session with what it missed", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await loadableHostThread(device);
+
+        await switchTo(threadId, hostTarget(device));
+        await openStartedSession(device, threadId);
+        await hostTurn(device, threadId, [PLAN]);
+        await switchTo(threadId, hostTarget(device, CLAUDE));
+
+        const divider = (await dividers(threadId)).at(-1) as Row;
+
+        expect(divider.mode).toBe("native");
+        expect(divider.catchUp).toContain("> open: Add the page");
+    });
+
+    it("is gone as soon as another turn begins, so a turn that never ends leaves none", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+
+        const { turnId } = await hostTurn(device, threadId, [planEvent(["Something newer", "in_progress"])], null);
+
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+
+        // The computer goes quiet and the turn is ended from here: what that turn had posted is not taken either.
+        const stream = (await rows("persistentStreams", { hostTurnId: turnId }))[0] as Row;
+
+        await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        expect(await handoffOfFork(forkedThreadId)).not.toContain("WORK STATE");
+    });
+
+    it("is gone when a prompt sent from the app begins a turn", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+        expect((await sendText(threadId, "one more thing")).outcome).toBe("sent");
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+    });
+
+    it("is not kept for a turn the computer lost, or for one with no plan and no command", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN], "interrupted");
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+
+        await hostTurn(device, threadId, [PLAN]);
+        await hostTurn(device, threadId, []);
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+    });
+
+    it.each([
+        [
+            "the context was cleared",
+            async (threadId: string) =>
+                await run(async (ctx) => await insertContextResetRow(ctx.db, { order: 50, threadId: threadId as never, userId: ownerId })),
+        ],
+        ["a reply was edited in place", async (threadId: string) => await run(async (ctx) => await ctx.db.patch("threads", threadId, { summaryEpoch: 1 }))],
+        [
+            "files were put back",
+            async (threadId: string) => {
+                const session = await sessionRow(threadId);
+
+                await run(async (ctx) => await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: true }));
+            },
+        ],
+        [
+            "the path moved past it",
+            async (threadId: string) => {
+                await converse(threadId, 12, 10, 100);
+            },
+        ],
+    ])("is not applied once %s", async (_name, change) => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+        expect((await carriedState(threadId))?.entries).toHaveLength(3);
+
+        await change(threadId);
+        expect(await carriedState(threadId)).toBeUndefined();
+    });
+
+    it("is not applied to a branch that does not hold its turn", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+
+        const elsewhere = (await rows("messages", { threadId })).find((message) => message.order === 0 && message.stepOrder === 1) as Row;
+
+        expect(
+            await run(
+                async (ctx) =>
+                    await workStateOfSession(ctx, await ctx.db.get("threads", threadId), (await sessionOfThread(ctx, threadId as never))!, elsewhere as never),
+            ),
+        ).toBeUndefined();
+    });
+
+    it("never carries a secret into the session row, the divider or the computer", async () => {
+        const key = ["sk", "-proj-", "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY".repeat(2)].join("");
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [planEvent([`Rotate ${key}`, "pending"]), ...commandEvents("t1", `vault write ${key}`, 0)]);
+        expect(JSON.stringify((await sessionRow(threadId)).checkpoint)).not.toContain("aB3dE5fG7hJ9");
+
+        await switchTo(threadId, hostTarget(device));
+
+        const handoff = (await dividers(threadId)).at(-1)?.handoff ?? "";
+
+        expect(handoff).toContain("> open: [withheld: looked like a secret]");
+        expect(handoff).toContain("`[withheld: looked like a secret]` exited 0");
+        expect(handoff).not.toContain("aB3dE5fG7hJ9");
+    });
+
+    it("stays inside the signed call with a long conversation and an oversize plan", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 0);
+
+        await converse(threadId, 30, 1000);
+        await hostTurn(device, threadId, [
+            planEvent(...Array.from({ length: 50 }, (_, index): [string, "pending"] => [`${String(index)} ${"é".repeat(490)}`, "pending"])),
+        ]);
+        await switchTo(threadId, hostTarget(device));
+
+        const handoff = (await dividers(threadId)).at(-1)?.handoff ?? "";
+
+        expect(handoff).toContain("WORK STATE");
+        expect(handoff).toContain("earlier turns are not included");
+        expect(jsonBytes(handoff)).toBeLessThanOrEqual(HOST_HANDOFF_MAX_BYTES);
+    });
+
+    it("is in the owner's export", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+
+        const exported = (await run(async (ctx) => await ctx.runQuery(acpGdpr.collectAcpSessionsForExport, { userId: ownerId }))) as { sessions: Row[] };
+
+        expect(exported.sessions[0]?.checkpoint?.entries).toHaveLength(3);
     });
 });

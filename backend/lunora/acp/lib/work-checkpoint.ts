@@ -1,0 +1,257 @@
+/**
+ * What a coding agent's last turn left of its work: its latest plan and the last commands it ran in a terminal, kept on
+ * the session (`acpSessions.checkpoint`) so a switch can carry it in its handoff (`agent/work-state.ts`). Not a file
+ * checkpoint (`checkpoint-rows.ts`).
+ *
+ * The turn bookkeeping is the field itself: every turn that begins drops it (`createHostStream`) and only the computer's
+ * own `turn_end` writes one. A turn that never ends that way (the computer crashed, the agent was killed, the turn was
+ * reaped, revoked or stopped from here) leaves none, so an earlier turn's state is never carried as current.
+ *
+ * Everything here is text a coding agent wrote: titles and commands go through `redactSecrets`, and output is never read.
+ */
+import type { Doc } from "../../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { leafRowOf } from "../../agent/agent-switch";
+import { walkPath } from "../../agent/branch-rows";
+import { isContextResetRow } from "../../agent/context-reset-shape";
+import {
+    cleanTitle,
+    MAX_ACTIVE_SHOWN,
+    MAX_CHECKS_SHOWN,
+    MAX_DONE_SHOWN,
+    oneLine,
+    WITHHELD_TITLE,
+    type WorkCheck,
+    type WorkEntry,
+    type WorkState,
+} from "../../agent/work-state";
+import { viewText } from "../../chat/lib/sensitive-terms";
+import { patchById } from "../../lib/patch";
+import { redactSecrets } from "../../lib/secret-redaction";
+import { newestHostStream } from "./host-streams";
+
+type Checkpoint = NonNullable<Doc<"acpSessions">["checkpoint"]>;
+type Chunk = Pick<Doc<"persistentChunks">, "event">;
+type ChunkEvent = NonNullable<Doc<"persistentChunks">["event"]>;
+
+/** The newest chunks of a turn that are read for its plan and commands. */
+const READ_CHUNKS = 200;
+
+/** Rows looked at for the checkpoint's own: nothing but a divider or two can follow the last turn. */
+const SCAN_ROWS = 20;
+
+/** The desktop cuts a tool call's title here, so a title this long may have lost the part that says what else it ran. */
+const TITLE_CUT_AT = 500;
+
+/** Longest one word of a command's short form may be; a longer one ends it, never cut. */
+const WORD_MAX_CHARACTERS = 40;
+
+const BACKTICKED = /^`([\s\S]*)`$/;
+// A leading `cd dir &&` changes where the command runs, not which command the exit code is of.
+const LEADING_CD = /^cd\s+[^\s;&|]+\s*&&\s*/;
+// The `&` of a redirection (`2>&1`, `&>log`) starts no second command.
+const REDIRECTION_AMPERSAND = />&|&>/g;
+const SEVERAL_COMMANDS = /[\n\r;|&]/;
+const ASSIGNMENT = /^[a-z_]\w*=/i;
+// An assignment, a redirection, a substitution or anything quoted.
+const SHELL_SYNTAX = /[="'`$<>(){}\\]/;
+const PATH_SEPARATOR = /[\\/]/;
+
+/** A flag or shell syntax: the short form stops before it. */
+const stopsTheForm = (word: string): boolean => word.startsWith("-") || word.startsWith("+") || SHELL_SYNTAX.test(word);
+
+/**
+ * A command's short form: the executable's name and at most two words after it, up to the first flag. `undefined` when
+ * the exit code could not be said to be that command's (a pipeline, a chain, a title that was cut), and the withheld line
+ * when the whole command holds something that looks like a secret.
+ */
+export const checkLabelOf = (title: string): string | undefined => {
+    if (title.length >= TITLE_CUT_AT) {
+        return undefined;
+    }
+
+    const command = viewText(title).trim().replace(BACKTICKED, "$1").trim();
+
+    // Before anything is cut: a secret cut short can stop matching.
+    if (redactSecrets(command) !== command) {
+        return WITHHELD_TITLE;
+    }
+
+    const single = command.replace(LEADING_CD, "").replaceAll(REDIRECTION_AMPERSAND, ">");
+
+    if (SEVERAL_COMMANDS.test(single)) {
+        return undefined;
+    }
+
+    const words = oneLine(single).split(" ");
+
+    while (words.length > 0 && ASSIGNMENT.test(words[0] as string)) {
+        words.shift();
+    }
+
+    const [first = "", ...rest] = words;
+    const form = [first.split(PATH_SEPARATOR).at(-1) ?? ""];
+
+    for (const word of rest) {
+        if (form.length > 2 || stopsTheForm(word) || word.length > WORD_MAX_CHARACTERS) {
+            break;
+        }
+
+        form.push(word);
+    }
+
+    const [executable = ""] = form;
+
+    return executable === "" || stopsTheForm(executable) || executable.length > WORD_MAX_CHARACTERS ? undefined : form.join(" ");
+};
+
+const STATUS_OF_PLAN = { completed: "done", in_progress: "in_progress", pending: "open" } as const;
+
+/** The plan in the closed shape, cut to what a handoff can show (in the plan's order) with the rest counted. */
+const tasksOfPlan = (plan: Extract<ChunkEvent, { kind: "plan" }>["entries"]): Pick<Checkpoint, "entries" | "omitted"> => {
+    const tasks: WorkEntry[] = plan.flatMap(({ content, status }) => {
+        const title = cleanTitle(content);
+
+        return title === undefined ? [] : [{ status: STATUS_OF_PLAN[status], title }];
+    });
+    const done = tasks.filter((task) => task.status === "done");
+    const unfinished = [...tasks.filter((task) => task.status === "in_progress"), ...tasks.filter((task) => task.status === "open")];
+    const kept = new Set([...done.slice(-MAX_DONE_SHOWN), ...unfinished.slice(0, MAX_ACTIVE_SHOWN)]);
+    const omitted = { done: Math.max(0, done.length - MAX_DONE_SHOWN), open: Math.max(0, unfinished.length - MAX_ACTIVE_SHOWN) };
+
+    return {
+        entries: tasks.filter((task) => kept.has(task)) as Checkpoint["entries"],
+        ...((omitted.done > 0 || omitted.open > 0) && { omitted }),
+    };
+};
+
+/**
+ * The newest plan and the newest terminal commands of a turn's chunks (newest first), or `undefined` when they hold
+ * neither. A command's newest report decides it: one run again and not finished, or ended by a signal, hides the older
+ * exit code of the same command.
+ */
+export const checkpointStateOf = (newestFirst: ReadonlyArray<Chunk>): Pick<Checkpoint, "entries" | "lastChecks" | "omitted"> | undefined => {
+    let plan: Extract<ChunkEvent, { kind: "plan" }>["entries"] | undefined;
+    // Keyed by call, in the order of each call's newest report.
+    const calls = new Map<string, { output?: Extract<ChunkEvent, { kind: "tool_output" }>; tool?: Extract<ChunkEvent, { kind: "tool" }> }>();
+    const callOf = (id: string) => {
+        const call = calls.get(id) ?? {};
+
+        calls.set(id, call);
+
+        return call;
+    };
+
+    for (const { event } of newestFirst) {
+        switch (event?.kind) {
+            case "plan": {
+                plan ??= event.entries;
+                break;
+            }
+            case "tool": {
+                callOf(event.id).tool ??= event;
+                break;
+            }
+            case "tool_output": {
+                callOf(event.id).output ??= event;
+                break;
+            }
+            default: {
+                break;
+            }
+        }
+    }
+
+    const lastChecks: WorkCheck[] = [];
+    const seen = new Set<string>();
+
+    for (const { output, tool } of calls.values()) {
+        if (lastChecks.length === MAX_CHECKS_SHOWN) {
+            break;
+        }
+
+        const label = tool && (output?.exit !== undefined || tool.toolKind === "execute") ? checkLabelOf(tool.title) : undefined;
+
+        if (label === undefined || seen.has(label)) {
+            continue;
+        }
+
+        seen.add(label);
+
+        if (output?.exit?.code !== undefined) {
+            lastChecks.push({ exit: output.exit.code, label });
+        }
+    }
+
+    const tasks = tasksOfPlan(plan ?? []);
+
+    return tasks.entries.length === 0 && lastChecks.length === 0 ? undefined : { ...tasks, lastChecks };
+};
+
+/**
+ * Writes the checkpoint of the turn the computer just ended. Nothing to write leaves the session without one, as the
+ * turn's start left it. A turn that ended as `interrupted` was lost by the computer, so what it posted may stop short of
+ * what the agent did: none. Nor while another turn is live on the thread.
+ */
+export const recordWorkCheckpoint = async (
+    ctx: MutationCtx,
+    args: {
+        reason: "cancelled" | "failed" | "finished" | "interrupted";
+        session: Doc<"acpSessions">;
+        stream: Doc<"persistentStreams">;
+        thread: Doc<"threads">;
+    },
+    now: number,
+): Promise<void> => {
+    const { reason, session, stream, thread } = args;
+
+    if (reason === "interrupted" || (await newestHostStream(ctx, thread._id, ["pending", "streaming"])) !== undefined) {
+        return;
+    }
+
+    const { page } = await ctx.db.persistentChunks.findMany({ limit: READ_CHUNKS, orderBy: [{ seq: "desc" }], where: { streamId: stream._id } });
+    const state = checkpointStateOf(page);
+    // Read again: the reply just saved is the path's newest row.
+    const current = state && (await ctx.db.get("threads", thread._id));
+    const leaf = current ? await leafRowOf(ctx, current) : null;
+
+    if (state && current && leaf) {
+        await patchById(ctx.db, "acpSessions", session._id, {
+            checkpoint: { ...state, capturedAt: now, leafMessageId: leaf._id as string, summaryEpoch: current.summaryEpoch ?? 0 },
+        });
+    }
+};
+
+/**
+ * The work state a switch from `session` carries, or `undefined` when the checkpoint no longer describes the path ending
+ * at `leaf`: another branch, a `/clear` after it, a reply edited in place since, or files put back from a file checkpoint
+ * (which can undo what the plan says is done).
+ */
+export const workStateOfSession = async (
+    ctx: Pick<QueryCtx, "db">,
+    thread: Doc<"threads">,
+    session: Doc<"acpSessions">,
+    leaf: Doc<"messages">,
+): Promise<WorkState | undefined> => {
+    const { checkpoint } = session;
+
+    if (!checkpoint || session.restoreNoticePending === true || checkpoint.summaryEpoch !== (thread.summaryEpoch ?? 0)) {
+        return undefined;
+    }
+
+    const { rows } = await walkPath(ctx, thread._id, leaf, { limit: SCAN_ROWS });
+
+    for (const row of rows) {
+        if (isContextResetRow(row)) {
+            return undefined;
+        }
+
+        if ((row._id as string) === checkpoint.leafMessageId) {
+            const { capturedAt, entries, lastChecks, omitted } = checkpoint;
+
+            return { capturedAt, entries, lastChecks, ...(omitted && { omitted }) };
+        }
+    }
+
+    return undefined;
+};

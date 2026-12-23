@@ -6,6 +6,8 @@
  */
 import { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS } from "../../../acp/lib/constants";
 import { markHostPermissionAlertsRead } from "../../../acp/lib/permission-alert";
+import { sessionOfThread } from "../../../acp/lib/sessions";
+import { dropWorkCheckpoint } from "../../../acp/lib/drop-work-checkpoint";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
@@ -67,6 +69,8 @@ export const createHostStream = async (
 
     await noteShardDue(ctx, expiresAt);
     await patchThread(ctx.db, threadId, { status: "running", updatedAt: now });
+    // Every host turn begins here. What the session held is about the turn before; only this turn's own end writes the next.
+    await dropWorkCheckpoint(ctx, await sessionOfThread(ctx, threadId as Id<"threads">));
 
     return streamId;
 };

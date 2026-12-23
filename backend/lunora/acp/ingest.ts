@@ -52,6 +52,7 @@ import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reatt
 import { pendingHandoffOf } from "./lib/pending-handoff";
 import { endStartingSession } from "./lib/calls";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
+import { recordWorkCheckpoint } from "./lib/work-checkpoint";
 import { recordFirstSignedUse } from "../devices/lib/state";
 import { notifyQuietly } from "../notifications/notify";
 import { HOST_PERMISSION_ALERT_GRACE_MS, hostPermissionKey, markHostPermissionAlertsRead } from "./lib/permission-alert";
@@ -661,6 +662,7 @@ const applyTurnPost = async (
                 { changes: end.summary?.files.length ? end.summary : undefined, error: end.error, reason: end.reason, usageLimit: end.usageLimit },
                 now,
             );
+            await recordWorkCheckpoint(ctx, { reason: end.reason, session, stream, thread }, now);
         }
 
         return { ended: true, next: seq, outcome: "applied" };

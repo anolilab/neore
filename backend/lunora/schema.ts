@@ -16,6 +16,7 @@ import { defineSchema, defineTable, v } from "lunorash/server";
 import {
     vAcpAgentState,
     vAcpOptionResult,
+    vAcpWorkCheckpoint,
     vAcpSessionStatus,
     vCheckpointStateRecord,
     vHostEndReason,
@@ -267,6 +268,9 @@ export const schema = defineSchema({
         // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
         awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
+        // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins
+        // and written only by that turn's own `turn_end`, so it is never older than the last turn. Not a file checkpoint (`acpCheckpoints`).
+        checkpoint: v.optional(vAcpWorkCheckpoint),
         // The account guidance the agent holds (`acp/lib/host-context-send.ts`): a stamp and a digest, never text. `contextDigest` is the SHA-256 of
         // what the agent was last handed and is set only at the first agent event of a turn that carried it (`ingest.ts`), never at `turn_start`,
         // so a send that failed before the agent saw it records nothing. `contextStamp` is what the set was read under, `contextSentAt` when it

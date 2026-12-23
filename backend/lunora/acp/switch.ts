@@ -77,6 +77,8 @@ import type { WorktreeAsk } from "./lib/worktree";
 import { worktreeOptionFor } from "./lib/worktree-option";
 import { readableProject } from "../projects/functions";
 import { liveHostStream } from "./lib/waiting-requests";
+import { dropWorkCheckpoint } from "./lib/drop-work-checkpoint";
+import { workStateOfSession } from "./lib/work-checkpoint";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 
 type Device = Doc<"devices">;
@@ -157,15 +159,18 @@ const currentAgent = async (ctx: MutationCtx, thread: Doc<"threads">, leaf: Doc<
 const OMITTED_HANDOFF = composeHandoff({ kind: "portable", omittedTurns: 0, tail: [] });
 
 /**
- * The section a handoff carries of a cloud thread's task list, or `undefined`. A computer's own plan is not read here, and a
- * host-run thread has no such list; a replay that did not reach the top gives none and is logged as such.
+ * The work-state section of a handoff, or `undefined`: what the last turn of a host-run thread's `session` left
+ * (`lib/work-checkpoint.ts`), else a cloud thread's task list. A replay that did not reach the top gives none and is logged
+ * as such.
  */
-const workStateFor = async (ctx: MutationCtx, thread: Doc<"threads">, leaf: Doc<"messages">, target: ResolvedTarget): Promise<string | undefined> => {
-    if (isHostRunThread(thread)) {
-        return undefined;
-    }
-
-    const { incomplete, state } = await workStateOfPath(ctx, thread._id, leaf);
+const workStateFor = async (
+    ctx: MutationCtx,
+    args: { leaf: Doc<"messages">; session: Session | undefined; target: ResolvedTarget; thread: Doc<"threads"> },
+): Promise<string | undefined> => {
+    const { leaf, session, target, thread } = args;
+    const { incomplete, state } = isHostRunThread(thread)
+        ? { incomplete: false, state: session && (await workStateOfSession(ctx, thread, session, leaf)) }
+        : await workStateOfPath(ctx, thread._id, leaf);
     const workState = renderWorkState(state, target.kind === "host" ? "host" : "cloud");
 
     ctx.log.event("acp.agent_switch_work_state", { incomplete, shown: workState !== undefined, threadId: thread._id });
@@ -184,7 +189,7 @@ const handoffFor = async (
     thread: Doc<"threads">,
     leaf: Doc<"messages">,
     target: ResolvedTarget,
-    options: { lenient?: boolean } = {},
+    options: { lenient?: boolean; session?: Session } = {},
 ): Promise<string> => {
     const source = await collectHandoffSource(ctx, thread._id, leaf);
 
@@ -211,7 +216,7 @@ const handoffFor = async (
             : refuse(HANDOFF_REFUSED_TOO_LARGE, "The conversation handed over is too long to hand on again. Send a message first.");
     }
 
-    const workState = await workStateFor(ctx, thread, leaf, target);
+    const workState = await workStateFor(ctx, { leaf, session: options.session, target, thread });
 
     try {
         return composeTailHandoff(source.turns, maxBytes, source.omittedEarlier, "portable", workState);
@@ -279,7 +284,7 @@ const receivedItsHandoff = async (
  */
 const nativePlanFor = async (
     ctx: MutationCtx,
-    args: { current: { agent: SwitchAgentRef }; leaf: Doc<"messages">; target: ResolvedTarget; thread: Doc<"threads">; to: SwitchAgentRef },
+    args: { current: { agent: SwitchAgentRef; session?: Session }; leaf: Doc<"messages">; target: ResolvedTarget; thread: Doc<"threads">; to: SwitchAgentRef },
 ): Promise<NativePlan | undefined> => {
     const { current, leaf, target, thread, to } = args;
 
@@ -328,8 +333,14 @@ const nativePlanFor = async (
         return { catchUp: "", nativeSessionId: saved.nativeSessionId };
     }
 
+    // What the agent being left had done and had open: the one that comes back saw none of it.
+    const workState = await workStateFor(ctx, { leaf, session: current.session, target, thread });
+
     try {
-        return { catchUp: composeTailHandoff(missed.turns, HOST_HANDOFF_MAX_BYTES, missed.omittedEarlier, "delta"), nativeSessionId: saved.nativeSessionId };
+        return {
+            catchUp: composeTailHandoff(missed.turns, HOST_HANDOFF_MAX_BYTES, missed.omittedEarlier, "delta", workState),
+            nativeSessionId: saved.nativeSessionId,
+        };
     } catch (error) {
         if (error instanceof HandoffTooLargeError) {
             return undefined;
@@ -564,7 +575,7 @@ export const commitHostSwitchHandler = async (ctx: MutationCtx, args: HostSwitch
     }
 
     const native = await nativePlanFor(ctx, { current, leaf, target, thread, to });
-    const handoff = await handoffFor(ctx, thread, leaf, target, { lenient: native !== undefined });
+    const handoff = await handoffFor(ctx, thread, leaf, target, { lenient: native !== undefined, session: current.session });
     const taintedBy = target.kind === "host" ? await takeoverTaint(ctx, { current, fromHost, leaf, thread }) : [];
     const result = await write(ctx, {
         clientId: args.clientId,
@@ -688,6 +699,9 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
             threadId: thread._id,
             userId,
         });
+
+        // The handoff above holds what it said; the session this switch leaves keeps none.
+        await dropWorkCheckpoint(ctx, current.session);
 
         if (current.session && current.session.status !== "ended") {
             await endSessionRow(ctx, current.session, now);
