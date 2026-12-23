@@ -7,7 +7,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import type { HooksView } from "../../acp/hooks/types";
 import type { RegistryListing } from "../../acp/registry";
-import type { SignInStatus } from "../../acp/sign-in";
+import type { SignInAttempt, SignInStatus } from "../../acp/sign-in";
 import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
 import type { InterruptedRestore, ResumeAction } from "../checkpoint-resume";
 import type { TooLargeFolder } from "../checkpoints-too-large";
@@ -52,6 +52,8 @@ const TRAILING_DASH = /-$/u;
 const CLICK_THROUGH_GUARD_MS = 800;
 
 const state: {
+    /** The agents' sign-ins (`start`), by key, as main last told: the link of a waiting one is shown, never kept anywhere else. */
+    attempts: Record<string, SignInAttempt>;
     /** When the page last looked at each folder this run (`hostFilesLast`), by folder id. */
     filesLast: Record<string, number>;
     guard?: ReturnType<typeof setTimeout>;
@@ -79,7 +81,7 @@ const state: {
     /** The folders whose latest turn was too large to copy (`checkpointsTooLarge`), by folder id. */
     tooLarge: Record<string, TooLargeFolder>;
     view: AcpView;
-} = { filesLast: {}, interrupted: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), tooLarge: {}, view: { agents: [], consents: [], envNames: [] } };
+} = { attempts: {}, filesLast: {}, interrupted: {}, listings: [], reports: {}, requests: [], searchSerial: 0, sessions: [], signature: "", signIn: {}, signInPending: new Map(), tooLarge: {}, view: { agents: [], consents: [], envNames: [] } };
 
 const showError = (error: unknown): void => {
     $("acp-error").textContent = String(error instanceof Error ? error.message : error).replace(IPC_PREFIX, "");
@@ -280,8 +282,130 @@ const agentConfig = (key: string): string => {
 
 const accountText = (key: string): string => {
     const pending = state.signInPending.get(key);
+    const attempt = state.attempts[key];
+
+    if (pending === undefined && attempt !== undefined && attempt.state !== "signed_in") {
+        return attemptText(attempt);
+    }
 
     return pending === undefined ? signInText(signInOf(key)) : SIGN_IN_PENDING[pending];
+};
+
+/** What the account line says of a sign-in that runs or has ended without success. */
+const attemptText = (attempt: SignInAttempt): string => {
+    switch (attempt.state) {
+        case "cancelled": {
+            return "sign-in cancelled";
+        }
+
+        case "failed": {
+            return attempt.error === undefined || attempt.error === "" ? "sign-in failed" : `sign-in failed: ${attempt.error}`;
+        }
+
+        case "starting": {
+            return "starting the sign-in…";
+        }
+
+        default: {
+            return "waiting for you to finish signing in in your browser";
+        }
+    }
+};
+
+const attemptRunning = (key: string): boolean => {
+    const attempt = state.attempts[key];
+
+    return attempt?.state === "starting" || attempt?.state === "waiting";
+};
+
+/** The row for a waiting sign-in: the host first, then the whole address as plain text, the agent's own words, and the actions. Nothing opens by itself. */
+const linkRows = (key: string): HTMLLIElement[] => {
+    const attempt = state.attempts[key];
+    const link = attempt?.link;
+
+    if (attempt === undefined || link === undefined) {
+        return [];
+    }
+
+    const row = document.createElement("li");
+    const text = document.createElement("span");
+    const host = document.createElement("strong");
+    const address = document.createElement("code");
+
+    host.textContent = link.host;
+    // The whole address as text only: never an anchor, so only the button below can open it.
+    address.textContent = link.url;
+    address.className = "sign-in-link";
+    text.setAttribute("role", "status");
+    text.append("↳ Finish signing in on ", host, ": ", address, attempt.message === undefined || attempt.message === "" ? "" : ` ${attempt.message}`);
+
+    const actions = document.createElement("span");
+
+    actions.className = "row";
+    actions.append(
+        button("Open in browser", `Open the sign-in page of ${agentLabel(key)} in your browser`, () => {
+            guarded(async () => {
+                await globalThis.neoreDevice.acpSignInOpen(key);
+            });
+        }),
+        button("Copy link", `Copy the sign-in link of ${agentLabel(key)}`, () => {
+            guarded(async () => {
+                // eslint-disable-next-line n/no-unsupported-features/node-builtins -- the window is a browser page
+                await navigator.clipboard.writeText(link.url);
+                $("acp-notice").textContent = "Link copied.";
+            });
+        }),
+    );
+    row.append(text, actions);
+
+    return [row];
+};
+
+const startSignIn = (key: string, methodId: string) =>
+    guarded(async () => {
+        if (signInBusy(key)) {
+            return;
+        }
+
+        const attempt = await globalThis.neoreDevice.acpSignInStart(key, methodId);
+
+        state.attempts[key] = attempt;
+        renderKeepingFocus(key);
+    });
+
+const cancelSignIn = (key: string) =>
+    guarded(async () => {
+        await globalThis.neoreDevice.acpSignInCancel(key);
+        await refreshAttempts();
+    });
+
+/**
+ * Reads main's sign-ins again. One that ended signed in hands its check to the row: no second check is made.
+ */
+const refreshAttempts = async (): Promise<void> => {
+    const list = await globalThis.neoreDevice.acpSignInAttempts();
+    const next = Object.fromEntries(list.map((attempt) => [attempt.agentKey, attempt]));
+
+    if (JSON.stringify(next) === JSON.stringify(state.attempts)) {
+        return;
+    }
+
+    for (const attempt of list) {
+        if (attempt.state === "signed_in" && attempt.status !== undefined) {
+            state.signIn[attempt.agentKey] = { config: agentConfig(attempt.agentKey), status: attempt.status };
+        }
+    }
+
+    state.attempts = next;
+    renderKeepingFocus(undefined);
+};
+
+/** Rebuilds the agent rows, and puts focus back on the control that had it: a button that went away hands it to the agent's own check. */
+const renderKeepingFocus = (key: string | undefined): void => {
+    const focused = focusedAgentControl();
+
+    renderAgents();
+    restoreAgentFocus(focused, key);
 };
 
 /** The agent's last sign-in answer, if it was given for the agent as it is configured now. */
@@ -333,26 +457,44 @@ const focusedAgentControl = (): string | undefined => {
  * Puts focus back on the control with `label` after the rows are rebuilt. A control that is hidden meanwhile (Sign out,
  * during a request) falls back to the agent's own check, so keyboard focus never drops to the page.
  */
-const restoreAgentFocus = (label: string | undefined, key: string): void => {
+const restoreAgentFocus = (label: string | undefined, key: string | undefined): void => {
     if (label === undefined) {
         return;
     }
 
     const controls = [...$("acp-agents").querySelectorAll("button")];
     const target = controls.find((control) => control.getAttribute("aria-label") === label)
-        ?? controls.find((control) => control.getAttribute("aria-label") === `Check whether ${agentLabel(key)} is signed in`);
+        ?? (key === undefined ? undefined : controls.find((control) => control.getAttribute("aria-label") === `Check whether ${agentLabel(key)} is signed in`));
 
     target?.focus();
 };
 
+/** What the account line offers to sign in: one button per method the agent offered, only for an agent that is not signed in, or Cancel while a sign-in runs. */
+const signInButtons = (key: string, label: string): HTMLElement[] => {
+    if (attemptRunning(key)) {
+        return [button("Cancel sign-in", `Cancel signing ${label} in`, () => cancelSignIn(key))];
+    }
+
+    const status = signInOf(key);
+
+    if (status === undefined || status.state === "signed_in" || state.signInPending.has(key)) {
+        return [];
+    }
+
+    return status.methods.map((method) => button(`Sign in: ${method.name}`, `Sign ${label} in with ${method.name}`, () => startSignIn(key, method.id)));
+};
+
 /** A sign-in request for `key` is running; its row says which, so a click meanwhile does nothing. */
-const signInBusy = (key: string): boolean => state.signInPending.has(key);
+const signInBusy = (key: string): boolean => state.signInPending.has(key) || attemptRunning(key);
 
 const checkSignIn = (key: string) =>
     guarded(async () => {
-        if (!signInBusy(key)) {
-            await askSignIn(key, "check", () => globalThis.neoreDevice.acpSignInStatus(key));
+        if (signInBusy(key)) {
+            return;
         }
+
+        await askSignIn(key, "check", () => globalThis.neoreDevice.acpSignInStatus(key));
+        delete state.attempts[key];
     });
 
 const signOut = (key: string) =>
@@ -372,6 +514,7 @@ const signOut = (key: string) =>
         // Checked again: a request could have started while this one's dialog was open.
         if (!signInBusy(key)) {
             await askSignIn(key, "signOut", () => globalThis.neoreDevice.acpSignOut(key));
+            delete state.attempts[key];
         }
     });
 
@@ -765,7 +908,9 @@ const renderAgents = (): void => {
                 accountItem(
                     agent.key,
                     ...!state.signInPending.has(agent.key) && canSignOut(signInOf(agent.key)) ? [button("Sign out", `Sign ${agent.label} out of its account`, () => signOut(agent.key))] : [],
+                    ...signInButtons(agent.key, agent.label),
                 ),
+                ...linkRows(agent.key),
                 ...view.consents
                     .filter((consent) => consent.agentKey === agent.key)
                     .map((consent) =>
@@ -1744,7 +1889,7 @@ export const initAcp = async (): Promise<void> => {
 
     globalThis.neoreDevice.onAcpChanged(async () => {
         try {
-            await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted(), refreshTooLarge()]);
+            await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted(), refreshTooLarge(), refreshAttempts()]);
         } catch (error) {
             showError(error);
         }
@@ -1754,7 +1899,7 @@ export const initAcp = async (): Promise<void> => {
         state.view = await globalThis.neoreDevice.acpView();
         state.filesLast = await globalThis.neoreDevice.hostFilesLast();
         renderAgents();
-        await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted(), refreshTooLarge()]);
+        await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted(), refreshTooLarge(), refreshAttempts()]);
     });
 
     // The window comes back to the front: "Last viewed from the app" may have moved while it was behind. Not through `guarded`, which

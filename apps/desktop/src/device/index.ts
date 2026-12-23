@@ -102,6 +102,7 @@ import {
     readSessionTitle,
     readSettingsUpdate,
     readSigned,
+    readSignInMethodId,
     readSshAlias,
     readWorktreeId,
 } from "./validate";
@@ -1636,7 +1637,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpProbe, (agentKey) => requireAcp().probe(readAgentKey(agentKey)));
 
     const requireSignIn = (): AgentSignIn => {
-        state.signIn ??= new AgentSignIn({ agents: requireAcp(), folder: path.join(app.getPath("userData"), "acp-sign-in") });
+        state.signIn ??= new AgentSignIn({
+            agents: requireAcp(),
+            folder: path.join(app.getPath("userData"), "acp-sign-in"),
+            onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            openLink: options.openLink,
+        });
 
         return state.signIn;
     };
@@ -1644,6 +1650,17 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpSignInStatus, (agentKey) => requireSignIn().status(readAgentKey(agentKey)));
 
     local(LOCAL_CHANNEL.acpSignOut, (agentKey) => requireSignIn().signOut(readAgentKey(agentKey)));
+
+    // The sign-in link is the agent's word: the window names an agent and a method, never a link, and main opens only the link it holds.
+    local(LOCAL_CHANNEL.acpSignInStart, (agentKey, methodId) => requireSignIn().start(readAgentKey(agentKey), readSignInMethodId(methodId)));
+
+    local(LOCAL_CHANNEL.acpSignInAttempts, () => requireSignIn().attemptsNow());
+
+    local(LOCAL_CHANNEL.acpSignInCancel, (agentKey) => requireSignIn().cancel(readAgentKey(agentKey)));
+
+    local(LOCAL_CHANNEL.acpSignInOpen, (agentKey) => {
+        requireSignIn().open(readAgentKey(agentKey));
+    });
 
     local(LOCAL_CHANNEL.acpReports, () => requireAcp().allReports());
 
@@ -1811,6 +1828,8 @@ export interface DeviceIpcOptions {
     onFolders?: (folders: LocalFolders) => void;
     /** Called once the core has loaded, with what a quit would stop right now, in words for the person (`quit-guard.ts`). */
     onRunningWork?: (running: () => string[]) => void;
+    /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
+    openLink?: (url: string) => void;
     /** Opens a terminal from the device window. Absent in tests that do not cover it. */
     terminal?: TerminalOpener;
 }

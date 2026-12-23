@@ -16,8 +16,11 @@
  * false: its commands would otherwise run here, not there.
  * - **Neore stores no credential for an agent.** A sign-in stays in the agent's own store on this computer. Whether an
  * agent is signed in is asked by opening a session (`sign-in.ts`), and a sign-out is the agent's own `logout`.
+ * - **`authenticate` and URL elicitation only on a sign-in connection.** A session connection never advertises
+ * `elicitation`, so an agent has no reason to send it there; only a connection opened to sign in does (`offers`).
  */
 import type {
+    AuthenticateRequest,
     InitializeRequest,
     InitializeResponse,
     ListSessionsRequest,
@@ -39,7 +42,9 @@ import type { AgentCapabilities } from "./types";
 export const PROTOCOL_VERSION = 1;
 
 export const METHOD = {
+    authenticate: "authenticate",
     cancel: "session/cancel",
+    createElicitation: "elicitation/create",
     forkSession: "session/fork",
     initialize: "initialize",
     listSessions: "session/list",
@@ -114,18 +119,82 @@ const displayName = (info: { name?: unknown; title?: unknown }): string => {
     return typeof info.name === "string" ? info.name : "";
 };
 
+/** A way to sign in that the agent runs itself (`authenticate`) and that asks the person for no secret. */
+export interface SignInMethod {
+    id: string;
+    name: string;
+}
+
+/** `_meta` keys an agent uses to say that a method takes a secret (a key, a gateway): Neore relays none, so such a method is never offered. */
+const SECRET_MARKER = /key|token|secret|password|gateway|credential/iu;
+const MAX_SIGN_IN_METHODS = 8;
+const MAX_METHOD_NAME = 80;
+
+/**
+ * The methods of the agent's `initialize` answer that can be offered: the agent signs in itself (`type` absent or `agent`) and the
+ * method names no secret. A `terminal` method, a type this host does not know, and a malformed entry are left out. Ids are
+ * unique and the list is capped, so an agent cannot fill the window.
+ */
+export const signInMethods = (authMethods: unknown): SignInMethod[] => {
+    if (!Array.isArray(authMethods)) {
+        return [];
+    }
+
+    const found: SignInMethod[] = [];
+
+    for (const method of authMethods as unknown[]) {
+        if (!isRecord(method) || typeof method.id !== "string" || method.id === "" || typeof method.name !== "string") {
+            continue;
+        }
+
+        if (method.type !== undefined && method.type !== "agent") {
+            continue;
+        }
+
+        // eslint-disable-next-line no-underscore-dangle -- `_meta` is the protocol's own extension field
+        const meta = isRecord(method._meta) ? method._meta : {};
+
+        if (Object.keys(meta).some((key) => SECRET_MARKER.test(key))) {
+            continue;
+        }
+
+        const { id } = method;
+
+        if (found.length < MAX_SIGN_IN_METHODS && found.every((known) => known.id !== id)) {
+            found.push({ id, name: method.name.slice(0, MAX_METHOD_NAME) });
+        }
+    }
+
+    return found;
+};
+
 export interface Handshake {
     agentName: string;
     agentVersion: string;
+    /** What the agent offered to sign in with (`signInMethods`); empty unless the connection offered `elicitationUrl`. */
+    authMethods: SignInMethod[];
     /** The agent advertised `agentCapabilities.auth.logout`: it can sign itself out. */
     canLogout: boolean;
     capabilities: AgentCapabilities;
     protocolVersion: number;
 }
 
-export const initialize = async (connection: JsonRpcConnection, appVersion: string, timeoutMs = STARTUP_TIMEOUT_MS, offers: { terminal?: boolean } = {}): Promise<Handshake> => {
+/**
+ * `elicitationUrl` is for a connection opened to sign in (`sign-in.ts`) and for no other: an agent then may ask this host to show
+ * a link. Without it an agent offers no method that needs one, so a session connection is never asked for a link.
+ */
+export const initialize = async (
+    connection: JsonRpcConnection,
+    appVersion: string,
+    timeoutMs = STARTUP_TIMEOUT_MS,
+    offers: { elicitationUrl?: boolean; terminal?: boolean } = {},
+): Promise<Handshake> => {
     const params: InitializeRequest = {
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: offers.terminal === true },
+        clientCapabilities: {
+            fs: { readTextFile: false, writeTextFile: false },
+            terminal: offers.terminal === true,
+            ...offers.elicitationUrl === true && { elicitation: { url: {} } },
+        },
         clientInfo: { name: "neore-desktop", title: "Neore", version: appVersion },
         protocolVersion: PROTOCOL_VERSION,
     };
@@ -155,6 +224,7 @@ export const initialize = async (connection: JsonRpcConnection, appVersion: stri
     return {
         agentName: displayName(info),
         agentVersion: typeof info.version === "string" ? info.version : "",
+        authMethods: offers.elicitationUrl === true ? signInMethods(response?.authMethods) : [],
         canLogout: isRecord(capabilities.auth) && isRecord(capabilities.auth.logout),
         capabilities,
         protocolVersion: version,
@@ -317,6 +387,30 @@ export const loadSession = async (connection: JsonRpcConnection, sessionId: stri
 
         throw error;
     }
+};
+
+/**
+ * `authenticate`: the agent signs itself in with one of the methods it listed, which the caller took from `Handshake.authMethods`. It
+ * answers when the login is over; a link to show comes meanwhile as `elicitation/create`. The wait is the caller's: a login takes
+ * as long as the person takes.
+ */
+export const authenticate = async (connection: JsonRpcConnection, methodId: string): Promise<void> => {
+    const params: AuthenticateRequest = { methodId };
+
+    await connection.request(METHOD.authenticate, params);
+};
+
+/**
+ * The link of an `elicitation/create` request, if it is a URL one the host can show: the mode is `url`, the link and its id are
+ * text. A form, an unknown mode and a malformed request give `undefined`, and the host answers them `decline`: a form is a field
+ * for a secret, and Neore carries none.
+ */
+export const urlElicitation = (params: unknown): { message: string; url: string } | undefined => {
+    if (!isRecord(params) || params.mode !== "url" || typeof params.url !== "string" || typeof params.elicitationId !== "string") {
+        return undefined;
+    }
+
+    return { message: typeof params.message === "string" ? params.message : "", url: params.url };
 };
 
 /** `logout`: the agent signs itself out of its own account. Call only when the handshake said `canLogout`. */

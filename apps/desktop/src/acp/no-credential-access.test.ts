@@ -67,3 +67,61 @@ describe("agent logins", () => {
         expect(found).toEqual([]);
     });
 });
+
+/**
+ * The sign-in link is the agent's word, and a login is finished by the person in their own browser or terminal
+ * (provider-sign-in.md, decision 5). These pin the shape of that flow in source, so a change that makes Neore read a login
+ * code, write to a login, or carry the link somewhere else fails here.
+ */
+const desktopFile = (name: string): string => readFileSync(join(REPO_ROOT, "apps/desktop/src", name), "utf8");
+const SIGN_IN_FILES = ["acp/sign-in.ts", "acp/sign-in-attempt.ts", "acp/sign-in-link.ts"];
+/** Writing to an agent's input, to a file, or to a log. */
+const WRITES = [/\.stdin\b/u, /\bwriteFile(?:Sync)?\b/u, /\bappendFile(?:Sync)?\b/u, /\bcreateWriteStream\b/u, /\bconsole\./u, /\blog\(/u, /\.write\(/u];
+const ELICITATION = /elicitation/iu;
+const GIVES_A_HANDLER = /\brequest: /u;
+const OPENS_AN_AGENT = /withAgent\(/u;
+const OPEN_LINK_CALL = /openLink\(/gu;
+const OPEN_SIGNATURE = /acpSignInOpen: \(agentKey: string\) =>/u;
+const START_SIGNATURE = /acpSignInStart: \(agentKey: string, methodId: string\) =>/u;
+
+const allSources = (): string[] => SCANNED_ROOTS.flatMap((root) => sourceFiles(join(REPO_ROOT, root)));
+
+describe("the agent sign-in flow", () => {
+    it("never writes to an agent's input, to a file, or to a log, in the files that hold the link", () => {
+        const found = SIGN_IN_FILES.flatMap((name) => WRITES.filter((pattern) => pattern.test(desktopFile(name))).map((pattern) => `${name}: ${String(pattern)}`));
+
+        expect(found).toStrictEqual([]);
+    });
+
+    it("is the only code that handles an elicitation", () => {
+        const found = allSources()
+            .filter((file) => ELICITATION.test(readFileSync(file, "utf8")))
+            .map((file) => relative(REPO_ROOT, file));
+
+        expect(found).toStrictEqual(["apps/desktop/src/acp/manager.ts", "apps/desktop/src/acp/protocol.ts", "apps/desktop/src/acp/sign-in.ts"]);
+    });
+
+    it("gives a request handler to a connection that opens an agent only from the sign-in code", () => {
+        // `withAgent` hands a request handler only to a caller that names one; sessions and the importer name none.
+        const callers = allSources()
+            .filter((file) => !file.endsWith("acp/manager.ts"))
+            .filter((file) => GIVES_A_HANDLER.test(readFileSync(file, "utf8")) && OPENS_AN_AGENT.test(readFileSync(file, "utf8")))
+            .map((file) => relative(REPO_ROOT, file));
+
+        expect(callers).toStrictEqual(["apps/desktop/src/acp/sign-in.ts"]);
+    });
+
+    it("opens a link only from the person's click, and only the one it holds", () => {
+        const text = desktopFile("acp/sign-in.ts");
+        const call = text.indexOf("openLink(");
+
+        // One call, inside `open`, which the window's Open button reaches by naming an agent.
+        expect(text.match(OPEN_LINK_CALL)).toHaveLength(1);
+        expect(call).toBeGreaterThan(text.indexOf("public open("));
+        expect(call).toBeLessThan(text.indexOf("public async signOut("));
+
+        // The window can name an agent and a method id, never an address.
+        expect(desktopFile("device/window/api.ts")).toMatch(OPEN_SIGNATURE);
+        expect(desktopFile("device/window/api.ts")).toMatch(START_SIGNATURE);
+    });
+});
