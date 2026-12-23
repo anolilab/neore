@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 
 import type { ToolPart } from "@neore/chat-ui/types";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import ToolApproval from "./tool-approval";
 
 // What `useQuery` answers, by query.
-const { queries } = vi.hoisted(() => {
+const { queries, refetch } = vi.hoisted(() => {
     const answers: Record<string, unknown> = {
         permissions: {
             builtIn: [
@@ -22,7 +22,7 @@ const { queries } = vi.hoisted(() => {
         ],
     };
 
-    return { queries: answers };
+    return { queries: answers, refetch: vi.fn() };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -48,7 +48,9 @@ vi.mock("@tanstack/react-query", () => {
             return { isPending: false, mutate: vi.fn() };
         },
         useQuery: ({ queryKey }: { queryKey?: string }) => {
-            return { data: queryKey === undefined ? undefined : queries[queryKey] };
+            const data = queryKey === undefined ? undefined : queries[queryKey];
+
+            return { data, isError: queryKey !== undefined && data === undefined, refetch };
         },
     };
 });
@@ -169,8 +171,23 @@ describe("tool approval card", () => {
 
         render(<ToolApproval part={part("tool-createAgent", input)} />);
 
-        expect(screen.getByText("Search the web for information").textContent).toContain("Runs without asking");
-        expect(screen.getByText("Generate images from text prompts").textContent).not.toContain("Runs without asking");
+        expect(screen.getByText("Search the web for information").textContent).toContain("May run without asking");
+        expect(screen.getByText("Generate images from text prompts").textContent).not.toContain("May run without asking");
+    });
+
+    it("says the tool details failed to load, retries them and holds Approve", () => {
+        const { tools } = queries;
+        const input = { additionalTools: ["webSearch"], description: "d", instructions: "Review the diff.", name: "n", slug: "s" };
+
+        delete queries.tools;
+        render(<ToolApproval part={part("tool-createAgent", input)} />);
+        queries.tools = tools;
+
+        expect(screen.getByRole("alert").textContent).toContain("could not be loaded");
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve createAgent once" }).disabled).toBe(true);
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Deny createAgent" }).disabled).toBe(false);
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        expect(refetch).toHaveBeenCalledTimes(1);
     });
 
     it("lists the memories a forget confirm deletes, and offers only Approve and Deny", () => {

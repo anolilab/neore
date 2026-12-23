@@ -22302,6 +22302,10 @@ msgstr "每次清理运行最多删除的用户数。"
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "面向复杂架构的最大推理深度"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "可能无需询问即运行"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
 msgstr "MCP"
@@ -31681,10 +31685,6 @@ msgstr "使用 {runModelName} 和此图像的 {0} 张参考图运行。"
 msgid "Runs with {runModelName}."
 msgstr "使用 {runModelName} 运行。"
 
-#: src/features/chat/thread/create-agent-details.tsx
-msgid "Runs without asking"
-msgstr "无需询问即运行"
-
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "你从聊天中启动的运行会显示在这里。"
@@ -37026,8 +37026,8 @@ msgid "The agent is not available."
 msgstr "智能体不可用。"
 
 #: src/features/chat/thread/create-agent-details.tsx
-msgid "The agent is private to you and switched on. You can edit or delete it under Skills."
-msgstr "该智能体仅你可用，且已启用。你可以在“技能”中编辑或删除它。"
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "该智能体仅你可用，初始为停用状态。请在“技能”中启用后使用，也可以在那里编辑或删除它。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
@@ -37471,6 +37471,10 @@ msgstr "桌面应用的菜单可能会在 Neore 收到之前先处理此组合�
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "桌面应用无法完成该操作，请重试。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "无法加载额外工具的详细信息。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -40477,6 +40481,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -43080,6 +43085,10 @@ msgstr "让想法<0/><1>化为行动。</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "你始终掌控"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "工具是否先询问，还取决于智能体运行时你的设置和聊天模式。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."

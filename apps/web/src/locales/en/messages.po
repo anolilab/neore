@@ -22305,6 +22305,10 @@ msgstr "Maximum number of users to delete per cleanup run."
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "Maximum reasoning depth for complex architectures"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "May run without asking"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
 msgstr "MCP"
@@ -31684,10 +31688,6 @@ msgstr "Runs with {runModelName} and {0} reference(s) from this image."
 msgid "Runs with {runModelName}."
 msgstr "Runs with {runModelName}."
 
-#: src/features/chat/thread/create-agent-details.tsx
-msgid "Runs without asking"
-msgstr "Runs without asking"
-
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "Runs you start from a chat appear here."
@@ -37029,8 +37029,8 @@ msgid "The agent is not available."
 msgstr "The agent is not available."
 
 #: src/features/chat/thread/create-agent-details.tsx
-msgid "The agent is private to you and switched on. You can edit or delete it under Skills."
-msgstr "The agent is private to you and switched on. You can edit or delete it under Skills."
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
@@ -37474,6 +37474,10 @@ msgstr "The desktop app's menu may take this key combination before Neore sees i
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "The desktop could not complete that. Try again."
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "The details of the extra tools could not be loaded."
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -40480,6 +40484,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -43083,6 +43088,10 @@ msgstr "Where thoughts<0/><1>become actions.</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "Where you stay in control"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."

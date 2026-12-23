@@ -22302,6 +22302,10 @@ msgstr "1 回のクリーンアップで削除するユーザーの最大数で�
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "複雑なアーキテクチャ向けの最大の推論深度"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "確認なしで実行される場合があります"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
 msgstr "MCP"
@@ -31681,10 +31685,6 @@ msgstr "{runModelName} とこの画像の参照画像 {0} 件で実行します�
 msgid "Runs with {runModelName}."
 msgstr "{runModelName} で実行します。"
 
-#: src/features/chat/thread/create-agent-details.tsx
-msgid "Runs without asking"
-msgstr "確認なしで実行されます"
-
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "チャットから開始した実行がここに表示されます。"
@@ -37026,8 +37026,8 @@ msgid "The agent is not available."
 msgstr "エージェントは利用できません。"
 
 #: src/features/chat/thread/create-agent-details.tsx
-msgid "The agent is private to you and switched on. You can edit or delete it under Skills."
-msgstr "このエージェントは自分だけが利用でき、有効になっています。「スキル」で編集または削除できます。"
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "このエージェントは自分だけが利用でき、最初は無効になっています。使うには「スキル」で有効にしてください。編集や削除もそこで行えます。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
@@ -37471,6 +37471,10 @@ msgstr "デスクトップアプリのメニューが、Neore に届く前にこ
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "デスクトップでその処理を完了できませんでした。もう一度お試しください。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "追加ツールの詳細を読み込めませんでした。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -40477,6 +40481,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -43080,6 +43085,10 @@ msgstr "思考が<0/><1>行動に変わる場所。</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "コントロールを保てる場面"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "ツールが事前に確認するかどうかは、エージェント実行時の設定とチャットのモードにも左右されます。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."

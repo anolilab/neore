@@ -7,6 +7,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { AgentInput } from "@neore/backend/agent-creation-input";
+import { Button } from "@neore/ui/components/button";
 import type { FC } from "react";
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
@@ -30,14 +31,22 @@ export const readCreateAgentInput = (input: unknown): AgentInput | null => {
     };
 };
 
-/** An extra tool as the card names it. `runsUnasked`: the person's own setting (or the default) lets it run with no approval. */
+/** An extra tool as the card names it. `mayRunUnasked`: the person's setting, its default or a timed allow lets it run unasked. */
 interface AgentTool {
     label: string;
+    mayRunUnasked: boolean;
     name: string;
-    runsUnasked: boolean;
 }
 
-const CreateAgentDetails: FC<{ agent: AgentInput; isOwner: boolean; tools: AgentTool[] }> = ({ agent, isOwner, tools }) => {
+interface CreateAgentDetailsProps {
+    agent: AgentInput;
+    isOwner: boolean;
+    /** Set when the extra tools' details failed to load: asks again. */
+    onRetry: (() => void) | undefined;
+    tools: AgentTool[];
+}
+
+const CreateAgentDetails: FC<CreateAgentDetailsProps> = ({ agent, isOwner, onRetry, tools }) => {
     const { t } = useLingui();
 
     if (!isOwner) {
@@ -75,7 +84,7 @@ const CreateAgentDetails: FC<{ agent: AgentInput; isOwner: boolean; tools: Agent
                                 {tools.map((tool) => (
                                     <li className="break-words" key={tool.name}>
                                         {tool.label}
-                                        {tool.runsUnasked && <span className="text-attention block text-xs font-medium">{t`Runs without asking`}</span>}
+                                        {tool.mayRunUnasked && <span className="text-attention block text-xs font-medium">{t`May run without asking`}</span>}
                                     </li>
                                 ))}
                             </ul>
@@ -83,6 +92,17 @@ const CreateAgentDetails: FC<{ agent: AgentInput; isOwner: boolean; tools: Agent
                     </>
                 )}
             </dl>
+            {onRetry && (
+                <div className="flex flex-wrap items-center gap-2" role="alert">
+                    <span className="text-destructive">{t`The details of the extra tools could not be loaded.`}</span>
+                    <Button onClick={onRetry} size="sm" type="button" variant="outline">
+                        {t`Try again`}
+                    </Button>
+                </div>
+            )}
+            {tools.length > 0 && (
+                <p className="text-muted-foreground text-xs">{t`Whether a tool asks first also depends on your settings and the chat's mode when the agent runs.`}</p>
+            )}
             <p className="text-muted-foreground">{t`Instructions`}</p>
             {/* Focusable so a keyboard user can scroll the whole text before approving it. */}
             <pre
@@ -94,7 +114,7 @@ const CreateAgentDetails: FC<{ agent: AgentInput; isOwner: boolean; tools: Agent
             >
                 {agent.instructions}
             </pre>
-            <p className="text-muted-foreground text-xs">{t`The agent is private to you and switched on. You can edit or delete it under Skills.`}</p>
+            <p className="text-muted-foreground text-xs">{t`The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too.`}</p>
         </div>
     );
 };

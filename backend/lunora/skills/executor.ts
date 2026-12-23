@@ -121,7 +121,7 @@ export const prepareSkillInvocation = async (
     // Every skill needs an enabled row — organization-shared ones included, which
     // a member opts into rather than out of.
     if (!userSkill?.enabled) {
-        throw new LunoraError("UNPROCESSABLE", `Skill '${skill.slug}' is not enabled. Enable it in Settings to use it.`);
+        throw new LunoraError("UNPROCESSABLE", `Skill '${skill.slug}' is not enabled. Turn it on under Skills to use it.`);
     }
 
     return fillSkillInvocation(skill, values);

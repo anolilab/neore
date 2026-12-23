@@ -4,6 +4,7 @@
  * (`chat/execute.ts`). Server-only: `redactPreferences` keeps the column out of every client view and the audit
  * history leaves it out.
  */
+import { withholdAgentProposals } from "./lib/private-tool-results";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -183,18 +184,21 @@ const readViewerEntries = async (context: Pick<QueryCtx, "db">, userId: string):
  * own terms are put back by `restoreOwnText` (an action that reads their shard). Every other masked row gets the label, unless the
  * viewer is its owner and holds the terms here. `viewer` is `null` for a reader with no person, or an impersonating session.
  */
-export const viewRowsFor = async <ROW extends { maskOwner?: string; message?: unknown; reasoning?: string; text?: string }>(
+export const viewRowsFor = async <ROW extends { maskOwner?: string; message?: unknown; reasoning?: string; text?: string; threadId?: string }>(
     context: Pick<QueryCtx, "db">,
     viewer: string | null,
     rows: ROW[],
 ): Promise<ROW[]> => {
-    if (rows.every((row) => row.maskOwner === undefined)) {
-        return rows;
+    // A proposed agent's text is cut for everyone but the thread's owner, masked or not.
+    const readable = await withholdAgentProposals(context, viewer, rows);
+
+    if (readable.every((row) => row.maskOwner === undefined)) {
+        return readable;
     }
 
     const own = viewer !== null && rows.some((row) => row.maskOwner === viewer) ? await readViewerEntries(context, viewer) : null;
 
-    return rows.flatMap((row) => {
+    return readable.flatMap((row) => {
         if (row.maskOwner !== undefined && row.maskOwner === viewer && own === null) {
             return [row];
         }

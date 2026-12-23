@@ -334,15 +334,21 @@ const CreateAgentApproval: FC<CreateAgentApprovalProps> = ({ agent, approvalId, 
     const { t } = useLingui();
     const crpc = useCRPC();
     const wantsTools = isOwner && (agent.additionalTools?.length ?? 0) > 0;
-    const { data: registry } = useQuery(crpc.skills.functions.getAvailableSkillTools.queryOptions(wantsTools ? {} : skipToken));
-    const { data: permissions } = useQuery(crpc.chat.tool_permissions.getToolPermissionSettings.queryOptions(wantsTools ? {} : skipToken));
+    const registryQuery = useQuery(crpc.skills.functions.getAvailableSkillTools.queryOptions(wantsTools ? {} : skipToken));
+    const permissionsQuery = useQuery(crpc.chat.tool_permissions.getToolPermissionSettings.queryOptions(wantsTools ? {} : skipToken));
+    const { data: registry } = registryQuery;
+    const { data: permissions } = permissionsQuery;
+    const failed = [registryQuery, permissionsQuery].filter((query) => query.isError);
     const tools = (agent.additionalTools ?? []).map((name) => {
         const builtIn = permissions?.builtIn.find((candidate) => candidate.name === name);
 
         return {
             label: registry?.find((candidate) => candidate.name === name)?.description ?? name,
             name,
-            runsUnasked: builtIn !== undefined && (permissions?.overrides[builtIn.key] ?? builtIn.defaultMode) === "auto",
+            // The setting, its default, or a timed allow in force. The organization's cap and the chat's mode are decided at run time.
+            mayRunUnasked:
+                builtIn !== undefined &&
+                ((permissions?.overrides[builtIn.key] ?? builtIn.defaultMode) === "auto" || Object.hasOwn(permissions?.grants ?? {}, builtIn.key)),
         };
     });
     // A chat no longer the owner's alone stores the call without its text (`private-tool-results.ts`): nothing to approve.
@@ -353,7 +359,14 @@ const CreateAgentApproval: FC<CreateAgentApprovalProps> = ({ agent, approvalId, 
             approvalId={approvalId}
             approveBlocked={approveBlocked}
             canAllowForAPeriod={false}
-            details={<CreateAgentDetails agent={agent} isOwner={isOwner} tools={tools} />}
+            details={
+                <CreateAgentDetails
+                    agent={agent}
+                    isOwner={isOwner}
+                    onRetry={failed.length > 0 ? () => failed.forEach((query) => query.refetch()) : undefined}
+                    tools={tools}
+                />
+            }
             heading={t`Create this agent?`}
             input={input}
             isOwner={isOwner}

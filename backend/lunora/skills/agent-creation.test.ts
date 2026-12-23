@@ -6,14 +6,17 @@ import { lunoraTest } from "@lunora/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
-import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
+import { withholdAgentProposals, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { applyToolPermissions, isAlwaysAllowRefused, resolveToolPermission, toolPermissionKey } from "../chat/lib/tool-permissions";
+import { ToolName } from "../chat/tools";
 import schema from "../schema";
 import { agentCreationOffered, createAgentTool, createSkillFromAgent } from "./agent-creation";
 import { agentInputProblem } from "./agent-creation-input";
+import { getEnabledSkillsForSystemPrompt, loadSkillForInvocation } from "./executor";
+import { getToolRegistry } from "./jit-tool-loader";
 
-const { users } = vi.hoisted(() => {
-    return { users: new Map<string, { isAnonymous?: boolean; plan?: string }>() };
+const { failures, users } = vi.hoisted(() => {
+    return { failures: { stats: false }, users: new Map<string, { isAnonymous?: boolean; plan?: string }>() };
 });
 
 vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
@@ -23,6 +26,26 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
             const user = users.get(userId);
 
             return user ? { _id: userId, ...user } : null;
+        },
+    };
+});
+
+// A create whose global rows were written before it threw, as when the stats insert fails.
+vi.mock("./create-skill", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("./create-skill")>();
+
+    return {
+        ...actual,
+        insertSkill: async (...args: Parameters<typeof actual.insertSkill>) => {
+            const skillId = await actual.insertSkill(...args);
+
+            if (failures.stats) {
+                failures.stats = false;
+
+                throw new Error("stats down");
+            }
+
+            return skillId;
         },
     };
 });
@@ -168,7 +191,7 @@ describe("agentCreationOffered", () => {
 });
 
 describe("createSkillFromAgent", () => {
-    it("creates a private, switched-on skill once, with exactly the approved text", async () => {
+    it("creates a private, switched-off skill once, with exactly the approved text", async () => {
         const args = proposal(await seedThread(A), { additionalTools: ["webSearch"] });
         const first = await create(args);
 
@@ -183,7 +206,7 @@ describe("createSkillFromAgent", () => {
 
         const enabled = await harness.run(async (ctx: any) => await ctx.db.userSkills.findFirst({ where: { skillId: first.skillId, userId: A } }));
 
-        expect(enabled.enabled).toBe(true);
+        expect(enabled.enabled).toBe(false);
     });
 
     it("refuses a chat that is not the caller's alone, and an anonymous account", async () => {
@@ -207,6 +230,30 @@ describe("createSkillFromAgent", () => {
         }
 
         await expect(create(proposal(threadId))).rejects.toThrow(FREE_LIMIT);
+    });
+});
+
+describe("an agent created from chat, while switched off", () => {
+    const seeded = async () => {
+        const threadId = await seedThread(A);
+
+        await create(proposal(threadId, { slug: "helper" }));
+
+        return threadId;
+    };
+
+    it("adds no skill text to a run, so the next agent can still be proposed", async () => {
+        const threadId = await seeded();
+
+        await expect(harness.run(async (ctx: any) => await getEnabledSkillsForSystemPrompt(ctx, A))).resolves.toEqual([]);
+        await expect(create(proposal(threadId))).resolves.toMatchObject({ status: "created" });
+    });
+
+    it("tells the person to turn it on when they type its slash command, and keeps its slug taken", async () => {
+        const threadId = await seeded();
+
+        await expect(harness.run(async (ctx: any) => await loadSkillForInvocation(ctx, A, "helper"))).rejects.toThrow("Turn it on under Skills");
+        await expect(create(proposal(threadId, { slug: "helper" }))).resolves.toMatchObject({ status: "refused" });
     });
 });
 
@@ -284,6 +331,58 @@ describe("a createAgent call in a chat that is no longer the person's alone", ()
         );
 
         expect((saved!.message.content[0] as { input: unknown }).input).toEqual({ description: "", instructions: "", name: "", slug: "" });
+    });
+});
+
+describe("a proposed agent's text", () => {
+    const rows = async (threadId: string, readerId: string | null) => {
+        const call = { input: proposal(threadId), toolCallId: "c", toolName: NAME, type: "tool-call" };
+
+        const [row] = await harness.run(
+            async (ctx: any) => await withholdAgentProposals(ctx, readerId, [{ message: { content: [call], role: "assistant" }, threadId }]),
+        );
+
+        return (row!.message.content[0] as { input: { instructions: string } }).input.instructions;
+    };
+
+    it("is read by the thread's owner alone, also when it was saved before the chat was shared", async () => {
+        const threadId = await seedThread(A);
+
+        await expect(rows(threadId, A)).resolves.not.toBe("");
+        await expect(rows(threadId, B)).resolves.toBe("");
+        await expect(rows(threadId, null)).resolves.toBe("");
+    });
+
+    it("does not survive in a refusal's reason once the chat is shared", async () => {
+        const threadId = await seedThread(A, { isPublic: true });
+        const output = { type: "json", value: { reason: "The slash command /secret-slug already runs a skill.", status: "refused" } };
+        const [saved] = await harness.run(
+            async (ctx: any) =>
+                await withholdPrivateToolResults(ctx, threadId as never, A, [
+                    { message: { content: [{ output, toolCallId: "c", toolName: NAME, type: "tool-result" }], role: "tool" } },
+                ]),
+        );
+
+        expect(JSON.stringify(saved)).not.toContain("secret-slug");
+    });
+});
+
+describe("createAgent's extra tool names", () => {
+    it("are all names a run can offer", () => {
+        const offered = new Set<string>(Object.values(ToolName));
+
+        expect(getToolRegistry().flatMap((tool) => (offered.has(tool.name) ? [] : [tool.name]))).toEqual([]);
+    });
+});
+
+describe("a create that fails half way", () => {
+    it("leaves no skill behind, so the same proposal can be tried again", async () => {
+        const threadId = await seedThread(A);
+
+        failures.stats = true;
+        await expect(create(proposal(threadId, { slug: "half" }))).rejects.toThrow("stats down");
+        await expect(skillsOf(A)).resolves.toHaveLength(0);
+        await expect(create(proposal(threadId, { slug: "half" }))).resolves.toMatchObject({ status: "created" });
     });
 });
 

@@ -22302,6 +22302,10 @@ msgstr "Maximale Anzahl von Benutzern, die pro Bereinigungslauf gelöscht werden
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "Maximale Reasoning-Tiefe für komplexe Architekturen"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "Läuft möglicherweise ohne Rückfrage"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
 msgstr "MCP"
@@ -31681,10 +31685,6 @@ msgstr "Läuft mit {runModelName} und {0} Referenz(en) dieses Bildes."
 msgid "Runs with {runModelName}."
 msgstr "Läuft mit {runModelName}."
 
-#: src/features/chat/thread/create-agent-details.tsx
-msgid "Runs without asking"
-msgstr "Läuft ohne Rückfrage"
-
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "Ausführungen, die du aus einem Chat startest, erscheinen hier."
@@ -37026,8 +37026,8 @@ msgid "The agent is not available."
 msgstr "Der Agent ist nicht verfügbar."
 
 #: src/features/chat/thread/create-agent-details.tsx
-msgid "The agent is private to you and switched on. You can edit or delete it under Skills."
-msgstr "Der Agent ist nur für dich sichtbar und aktiviert. Du kannst ihn unter „Skills“ bearbeiten oder löschen."
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "Der Agent ist nur für dich sichtbar und anfangs deaktiviert. Aktiviere ihn unter „Skills“, um ihn zu nutzen; dort kannst du ihn auch bearbeiten oder löschen."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
@@ -37471,6 +37471,10 @@ msgstr "Das Menü der Desktop-App könnte diese Tastenkombination übernehmen, b
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "Der Desktop konnte das nicht abschließen. Versuche es erneut."
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "Die Details zu den zusätzlichen Tools konnten nicht geladen werden."
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -40477,6 +40481,7 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -43080,6 +43085,10 @@ msgstr "Wo Gedanken<0/><1>zu Taten werden.</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "Wo du die Kontrolle behältst"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "Ob ein Tool vorher nachfragt, hängt auch von deinen Einstellungen und dem Modus des Chats ab, wenn der Agent läuft."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."
