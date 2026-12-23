@@ -6,7 +6,7 @@ import cn from "@neore/ui/utils/cn";
 import { useMemo, useSyncExternalStore } from "react";
 
 import LandingFooter from "@/features/marketing/components/landing-footer";
-import Navbar from "@/features/marketing/components/navbar-menu";
+import SiteHeader from "@/features/marketing/landing-chat/site-header";
 import { trackEvent } from "@/lib/analytics";
 
 import type { DesktopArch, DesktopPlatform } from "../lib/detect-platform";
@@ -61,7 +61,7 @@ const DownloadPage = () => {
 
     return (
         <div className="bg-brand-white text-brand-obsidian min-h-screen">
-            <Navbar theme="light" />
+            <SiteHeader />
 
             <main className="border-brand-silver container mx-auto border-x" data-nav-theme="light">
                 <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24 lg:px-10">

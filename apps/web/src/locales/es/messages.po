@@ -1588,6 +1588,10 @@ msgstr "{name} — Modelo de generación de vídeo con IA | Neore"
 msgid "{name} added to starred"
 msgstr "{name} añadido a destacados"
 
+#: src/features/marketing/landing-chat/models-answer.tsx
+msgid "{name} answers your next chat."
+msgstr "{name} responde en tu próximo chat."
+
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "{name} connected"
 msgstr "{name} conectado"
@@ -1639,6 +1643,14 @@ msgstr "{name} está instalado"
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} is offline. Open the desktop app on it and try again."
 msgstr "{name} está sin conexión. Abre la aplicación de escritorio en él y vuelve a intentarlo."
+
+#: src/features/marketing/landing-chat/models-answer.tsx
+msgid "{name} is picked for your next chat. It needs Pro or your own API key."
+msgstr "{name} está elegido para tu próximo chat. Requiere Pro o tu propia clave de API."
+
+#: src/features/marketing/landing-chat/models-answer.tsx
+msgid "{name} is picked for your next chat. It needs Pro."
+msgstr "{name} está elegido para tu próximo chat. Requiere Pro."
 
 #: ../../packages/chat-ui/src/chat/message-item.tsx
 #: src/features/chat/thread/streaming-placeholder.tsx
@@ -2100,7 +2112,7 @@ msgstr "1 día"
 msgid "1 hour"
 msgstr "1 hora"
 
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "1,000 messages a day"
 msgstr "1.000 mensajes al día"
 
@@ -2124,6 +2136,10 @@ msgstr "1. ¿Qué agentes?"
 msgid "1. Which assistant?"
 msgstr "1. ¿Qué asistente?"
 
+#: src/features/marketing/landing-chat/examples.tsx
+msgid "1<0/>March"
+msgstr "1 de<0/>marzo"
+
 #: src/features/marketing/data/models-data.ts
 msgid "10 seconds"
 msgstr "10 segundos"
@@ -2133,8 +2149,8 @@ msgid "10,000 to 5,000,000. Applies to cases that report no cost — your own AP
 msgstr "De 10.000 a 5.000.000. Se aplica a los casos que no informan de coste: tus propias claves de API o endpoints personalizados sin precios."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "10+ models — compare and pick the best"
-msgstr "Más de 10 modelos: compáralos y elige el mejor"
+#~ msgid "10+ models — compare and pick the best"
+#~ msgstr "Más de 10 modelos: compáralos y elige el mejor"
 
 #: src/features/marketing/data/models-data.ts
 msgid "1080p"
@@ -2169,8 +2185,16 @@ msgid "2. Servers from your computer"
 msgstr "2. Servidores de tu ordenador"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "20 free messages a day to start. No credit card required. Upgrade when you're ready, cancel anytime."
-msgstr "Empieza con 20 mensajes gratis al día. Sin tarjeta de crédito. Mejora tu plan cuando quieras y cancela en cualquier momento."
+#~ msgid "20 free messages a day to start. No credit card required. Upgrade when you're ready, cancel anytime."
+#~ msgstr "Empieza con 20 mensajes gratis al día. Sin tarjeta de crédito. Mejora tu plan cuando quieras y cancela en cualquier momento."
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "20 messages a day"
+msgstr "20 mensajes al día"
+
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "20 text messages a day on fast, low-cost models. Images, video and code execution have their own limits. Premium models need Pro or your own API key."
+msgstr "20 mensajes de texto al día con modelos rápidos y económicos. Las imágenes, el vídeo y la ejecución de código tienen sus propios límites. Los modelos premium requieren Pro o tu propia clave de API."
 
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "21:9 (Ultrawide)"
@@ -2235,20 +2259,20 @@ msgid "30 days"
 msgstr "30 días"
 
 #: src/features/marketing/components/landing-footer.tsx
-msgid "30+ AI models for chat, images, video, documents, and code. One workspace, one subscription — free to start."
-msgstr "Más de 30 modelos de IA para chat, imágenes, video, documentos y código. Un espacio de trabajo, una suscripción; empieza gratis."
+#~ msgid "30+ AI models for chat, images, video, documents, and code. One workspace, one subscription — free to start."
+#~ msgstr "Más de 30 modelos de IA para chat, imágenes, video, documentos y código. Un espacio de trabajo, una suscripción; empieza gratis."
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "30+ Models, One Thread"
 msgstr "Más de 30 modelos, una conversación"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "30+ models, one workspace, one price. Free to start — no credit card required."
-msgstr "Más de 30 modelos, un espacio de trabajo, un precio. Empieza gratis, sin tarjeta de crédito."
+#~ msgid "30+ models, one workspace, one price. Free to start — no credit card required."
+#~ msgstr "Más de 30 modelos, un espacio de trabajo, un precio. Empieza gratis, sin tarjeta de crédito."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "30+ models. Images, video, code, and documents. 20 free messages a day — no credit card, cancel anytime."
-msgstr "Más de 30 modelos. Imágenes, vídeo, código y documentos. 20 mensajes gratis al día: sin tarjeta de crédito, cancela cuando quieras."
+#~ msgid "30+ models. Images, video, code, and documents. 20 free messages a day — no credit card, cancel anytime."
+#~ msgstr "Más de 30 modelos. Imágenes, vídeo, código y documentos. 20 mensajes gratis al día: sin tarjeta de crédito, cancela cuando quieras."
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "300 DPI"
@@ -2347,6 +2371,10 @@ msgstr "El título de un {requestNoun} tiene como máximo {0} caracteres."
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 msgstr "Una ejecución en segundo plano nunca se detiene a esperarte. Las preguntas para ti se descartan, así que termina sola o falla."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "A bakery"
+msgstr "Una panadería"
 
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 msgid "A bot"
@@ -2480,12 +2508,16 @@ msgid "A description is at most {0} characters."
 msgstr "Una descripción tiene como máximo {0} caracteres."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "A document editor that thinks with you."
-msgstr "Un editor de documentos que piensa contigo."
+#~ msgid "A document editor that thinks with you."
+#~ msgstr "Un editor de documentos que piensa contigo."
 
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "A few questions first"
 msgstr "Primero, unas preguntas"
+
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "A few things people like to know before they start."
+msgstr "Algunas cosas que conviene saber antes de empezar."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "A file applied when files match needs at least one pattern."
@@ -2619,6 +2651,10 @@ msgstr "Una aplicación moderna de chat con IA compatible con Claude, GPT, Gemin
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
 msgstr "Llega un momento"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "a month"
+msgstr "al mes"
 
 #: src/features/chat/thread/create-agent-details.tsx
 msgid "A new agent is waiting for the chat owner to approve."
@@ -2773,6 +2809,10 @@ msgstr "El hilo de cada ejecución se guarda en este proyecto. Mover la tarea a 
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
 msgstr "Un sandbox que el bot conserva entre chats. Se pausa cuando está inactivo y no se factura mientras está en pausa."
 
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "a seat, a month"
+msgstr "por usuario, al mes"
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "A second folder of this worktree, ending in .undo, is beside it on your computer and holds work. Move that folder somewhere else, then try again."
 msgstr "Junto a este worktree hay en tu ordenador una segunda carpeta, terminada en .undo, que contiene trabajo. Mueve esa carpeta a otro lugar e inténtalo de nuevo."
@@ -2817,6 +2857,10 @@ msgstr "Una habilidad es un conjunto reutilizable de instrucciones que puedes ej
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "Una ranura que no puede iniciarse (sigue en marcha, espera revisión o está bloqueada) se muestra en la tarea y no se ejecuta después."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "A software team"
+msgstr "Un equipo de software"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A stateless chat cannot be shared with your organization."
@@ -2939,7 +2983,6 @@ msgid "A4 Flyer"
 msgstr "Folleto A4"
 
 #: src/features/marketing/components/gateway-footer.tsx
-#: src/features/marketing/components/landing-footer.tsx
 msgid "About"
 msgstr "Acerca de"
 
@@ -3764,8 +3807,8 @@ msgid "Advanced multimodal analysis capabilities"
 msgstr "Capacidades avanzadas de análisis multimodal"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Advanced multimodal reasoning"
-msgstr "Razonamiento multimodal avanzado"
+#~ msgid "Advanced multimodal reasoning"
+#~ msgstr "Razonamiento multimodal avanzado"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Advanced photorealism from Black Forest Labs"
@@ -3784,12 +3827,12 @@ msgid "Advanced reasoning with improved output quality"
 msgstr "Razonamiento avanzado con mejor calidad de salida"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Advanced video AI"
-msgstr "IA de video avanzada"
+#~ msgid "Advanced video AI"
+#~ msgstr "IA de video avanzada"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Advanced video generation"
-msgstr "Generación de video avanzada"
+#~ msgid "Advanced video generation"
+#~ msgstr "Generación de video avanzada"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Advanced vision and multi-step reasoning"
@@ -3976,8 +4019,8 @@ msgid "AI Generate"
 msgstr "Generar con IA"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "AI image generation"
-msgstr "Generación de imágenes con IA"
+#~ msgid "AI image generation"
+#~ msgstr "Generación de imágenes con IA"
 
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "AI Memory System"
@@ -4017,16 +4060,16 @@ msgid "AI updated this document"
 msgstr "La IA actualizó este documento"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "AI video creation"
-msgstr "Creación de video con IA"
+#~ msgid "AI video creation"
+#~ msgstr "Creación de video con IA"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "AI video editing"
-msgstr "Edición de video con IA"
+#~ msgid "AI video editing"
+#~ msgstr "Edición de video con IA"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "AI video generation"
-msgstr "Generación de video con IA"
+#~ msgid "AI video generation"
+#~ msgstr "Generación de video con IA"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "AI-assisted bug triage with full recording context"
@@ -4291,8 +4334,8 @@ msgid "All models"
 msgstr "Todos los modelos"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "All models & tools"
-msgstr "Todos los modelos y herramientas"
+#~ msgid "All models & tools"
+#~ msgstr "Todos los modelos y herramientas"
 
 #: src/features/auth/components/team/team-settings-dialog.tsx
 msgid "All models allowed (Enterprise)"
@@ -4317,6 +4360,10 @@ msgstr "Todas mis imágenes"
 #: src/features/workflow/components/canvas/connection-drop-menu.tsx
 msgid "All nodes"
 msgstr "Todos los nodos"
+
+#: src/features/marketing/landing-chat/models-answer.tsx
+msgid "All of these. Pick one for each chat, and switch when you want a second opinion. Set the filter to images or video, and the same chat makes those too. <0>Read about each model</0>"
+msgstr "Todos estos. Elige uno para cada chat y cambia cuando quieras una segunda opinión. Pon el filtro en imágenes o vídeo y el mismo chat también los crea. <0>Lee sobre cada modelo</0>"
 
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "All Organization"
@@ -4384,6 +4431,7 @@ msgstr "Todas las herramientas"
 msgid "All Types"
 msgstr "Todos los tipos"
 
+#: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "All use cases"
 msgstr "Todos los casos de uso"
@@ -4400,15 +4448,19 @@ msgstr "¿Permitir \"{tool}\" de {server}?"
 msgid "Allow \"{tool}\"?"
 msgstr "¿Permitir \"{tool}\"?"
 
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "Allow \"{TOOL}\"?"
+msgstr "¿Permitir \"{TOOL}\"?"
+
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Allow \"delete_files\" from the drafts server?"
 msgstr "¿Permitir «delete_files» desde el servidor de borradores?"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 msgid "Allow for 1 hour"
 msgstr "Permitir durante 1 hora"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 msgid "Allow for today"
 msgstr "Permitir durante hoy"
 
@@ -4487,12 +4539,12 @@ msgstr "También están viendo"
 msgid "Always"
 msgstr "Siempre"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Always allow"
 msgstr "Permitir siempre"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 msgid "Always allow {tool}"
 msgstr "Permitir siempre {tool}"
 
@@ -4584,6 +4636,10 @@ msgstr "Se muestra una revisión anterior mientras carga la más reciente…"
 msgid "An earlier revision is shown; the latest could not be loaded."
 msgstr "Se muestra una revisión anterior; no se pudo cargar la más reciente."
 
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "An editor next to your chat for documents and code. Changes are versioned, so you can always go back."
+msgstr "Un editor junto a tu chat para documentos y código. Los cambios se guardan por versiones, así que siempre puedes volver atrás."
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "An Encrypt Key is required: Feishu only signs events when one is set, and unsigned events are refused."
 msgstr "Se necesita una Encrypt Key: Feishu solo firma los eventos si hay una configurada, y los eventos sin firma se rechazan."
@@ -4611,6 +4667,10 @@ msgstr "Un evento no puede terminar antes de empezar."
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
 msgstr "Se eliminó un servidor excluido o cambió su dirección. Hasta que lo quites aquí, el bot no recibe ninguna herramienta de tus propios servidores."
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "An extension for Chrome and Firefox"
+msgstr "Una extensión para Chrome y Firefox"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "An IAM user's secret access key with bedrock:InvokeModel. Encrypted at rest and never shown again."
@@ -4876,6 +4936,10 @@ msgstr "Cualquiera con el enlace puede leer esta página. Los comentarios nunca 
 msgid "Anyone with the link can view this thread"
 msgstr "Cualquiera con el enlace puede ver esta conversación"
 
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "Anything else I should know?"
+msgstr "¿Algo más que deba saber?"
+
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "Anything that is not a plain lookup asks first"
@@ -4890,6 +4954,11 @@ msgstr "Licencia Apache 2.0 para un despliegue abierto"
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
 msgid "Aperture"
 msgstr "Apertura"
+
+#: src/features/marketing/components/landing-footer.tsx
+#: src/features/marketing/landing-chat/site-links.ts
+msgid "API"
+msgstr "API"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "API format"
@@ -5046,14 +5115,14 @@ msgid "Approvals in Neore: a tool you set to Ask stops before it runs, and you d
 msgstr "Aprobaciones en Neore: una herramienta que tengas en Preguntar se detiene antes de ejecutarse, y decides con la entrada exacta delante."
 
 #: src/features/auth/components/device-approval.tsx
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Approve"
 msgstr "Aprobar"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 msgid "Approve {tool} once"
 msgstr "Aprobar {tool} una vez"
 
@@ -5091,7 +5160,7 @@ msgstr "Aprueba la solicitud en la aplicación de escritorio de {name}."
 msgid "Approved"
 msgstr "Aprobado"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Approved — running tool"
 msgstr "Aprobado: ejecutando herramienta"
@@ -5133,6 +5202,10 @@ msgstr "Aprobando…"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Approximate size"
 msgstr "Tamaño aproximado"
+
+#: src/features/marketing/landing-chat/site-header.tsx
+msgid "Apps"
+msgstr "Aplicaciones"
 
 #: src/features/auth/lib/app-sign-in-refusal.ts
 msgid "Apps can't be signed in while impersonating. Sign in as yourself to connect one."
@@ -5381,8 +5454,12 @@ msgid "Arrow Up"
 msgstr "Flecha arriba"
 
 #: src/features/marketing/components/landing-footer.tsx
-msgid "Artificial Intelligence"
-msgstr "Inteligencia artificial"
+#~ msgid "Artificial Intelligence"
+#~ msgstr "Inteligencia artificial"
+
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Artificial intelligence + human creativity"
+msgstr "Inteligencia artificial + creatividad humana"
 
 #: src/features/marketing/data/models-data.ts
 #: src/features/workflow/templates/index.ts
@@ -5415,6 +5492,10 @@ msgstr "preguntar"
 msgid "Ask"
 msgstr "Preguntar"
 
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "Ask a question, <0>make images</0> and <1>video</1>, or <2>change code</2>. You pick who does it."
+msgstr "Haz una pregunta, <0>crea imágenes</0> y <1>vídeos</1>, o <2>cambia código</2>. Tú eliges quién lo hace."
+
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Ask a quick question…"
 msgstr "Haz una pregunta rápida…"
@@ -5440,8 +5521,12 @@ msgid "Ask anything to start a new chat…"
 msgstr "Pregunta lo que quieras para iniciar un chat…"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Ask GPT-5, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
-msgstr "Haz la misma pregunta a GPT-5, Claude y Gemini. Ejecuta el mismo prompt en FLUX, Imagen y Stable Diffusion. Quédate con el ganador, no con el predeterminado."
+#~ msgid "Ask GPT-5, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
+#~ msgstr "Haz la misma pregunta a GPT-5, Claude y Gemini. Ejecuta el mismo prompt en FLUX, Imagen y Stable Diffusion. Quédate con el ganador, no con el predeterminado."
+
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "Ask me again"
+msgstr "Pregúntame otra vez"
 
 #: src/features/chat/thread/composer.tsx
 msgid "Ask me anything..."
@@ -5458,6 +5543,10 @@ msgstr "Pedir al agente que trabaje en ella"
 #: src/features/chat/header/direct-commit.tsx
 msgid "Ask the agent to write the text"
 msgstr "Pedir al agente que escriba el texto"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Ask this in the chat"
+msgstr "Pedirlo en el chat"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
@@ -5800,8 +5889,8 @@ msgid "Automate agent execution on schedules, webhooks or events"
 msgstr "Automatiza la ejecución del agente con programaciones, webhooks o eventos"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Automated multi-step analysis with cited sources"
-msgstr "Análisis automatizado en varios pasos con fuentes citadas"
+#~ msgid "Automated multi-step analysis with cited sources"
+#~ msgstr "Análisis automatizado en varios pasos con fuentes citadas"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "automatic"
@@ -6166,8 +6255,8 @@ msgid "Belgium"
 msgstr "Bélgica"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Benefits"
-msgstr "Ventajas"
+#~ msgid "Benefits"
+#~ msgstr "Ventajas"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Bengali"
@@ -6180,6 +6269,10 @@ msgstr "Bengalí (Bangladés)"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Berlin"
 msgstr "Berlín"
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "Beside any page"
+msgstr "Junto a cualquier página"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Best balance of speed and capability in the 4.6 generation"
@@ -6553,6 +6646,10 @@ msgstr "Traer adelante"
 msgid "Bring in what another AI knows about you"
 msgstr "Trae lo que otra IA sabe sobre ti"
 
+#: src/features/marketing/landing-chat/memory-answer.tsx
+msgid "Bring them back"
+msgstr "Recuperarlos"
+
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Bring your own API keys for AI providers and tools. Manage encrypted keys in settings."
 msgstr "Usa tus propias claves de API para proveedores y herramientas de IA. Gestiona las claves cifradas en la configuración."
@@ -6591,6 +6688,7 @@ msgstr "Explora, bifurca y remezcla flujos de trabajo compartidos por la comunid
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/browser-live-view/browser-live-view.tsx
+#: src/features/marketing/landing-chat/site-links.ts
 msgid "Browser"
 msgstr "Navegador"
 
@@ -6690,8 +6788,8 @@ msgid "Built for <0>production.</0>"
 msgstr "Hecho para <0>producción.</0>"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Built for <0>real workflows.</0>"
-msgstr "Hecho para <0>flujos de trabajo reales.</0>"
+#~ msgid "Built for <0>real workflows.</0>"
+#~ msgstr "Hecho para <0>flujos de trabajo reales.</0>"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Built for expert developers and complex systems"
@@ -6936,12 +7034,17 @@ msgid "Can edit"
 msgstr "Puede editar"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Can I generate images and videos?"
-msgstr "¿Puedo generar imágenes y videos?"
+#~ msgid "Can I generate images and videos?"
+#~ msgstr "¿Puedo generar imágenes y videos?"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
+#: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Can I use my own API keys?"
 msgstr "¿Puedo usar mis propias claves de API?"
+
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Can it work while I am away?"
+msgstr "¿Puede trabajar mientras no estoy?"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Can manage"
@@ -7160,7 +7263,6 @@ msgid "Canny Edge"
 msgstr "Bordes Canny"
 
 #: src/features/chat/use-canvas-panel.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Canvas"
 msgstr "Lienzo"
 
@@ -7169,16 +7271,16 @@ msgid "Canvas & Artifacts"
 msgstr "Lienzo y artefactos"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Canvas editor"
-msgstr "Editor de lienzo"
+#~ msgid "Canvas editor"
+#~ msgstr "Editor de lienzo"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Canvas Editor"
-msgstr "Editor de lienzo"
+#~ msgid "Canvas Editor"
+#~ msgstr "Editor de lienzo"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Canvas opens a side-by-side editor next to your chat. Write long-form documents, edit code, and refine content with AI assistance. Changes are versioned so you can always go back."
-msgstr "El lienzo abre un editor junto a tu chat. Escribe documentos extensos, edita código y pule contenido con la ayuda de la IA. Los cambios se versionan, así que siempre puedes volver atrás."
+#~ msgid "Canvas opens a side-by-side editor next to your chat. Write long-form documents, edit code, and refine content with AI assistance. Changes are versioned so you can always go back."
+#~ msgstr "El lienzo abre un editor junto a tu chat. Escribe documentos extensos, edita código y pule contenido con la ayuda de la IA. Los cambios se versionan, así que siempre puedes volver atrás."
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Capabilities"
@@ -7441,8 +7543,8 @@ msgid "Character Consistency"
 msgstr "Coherencia de personajes"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Character performance"
-msgstr "Actuación de personajes"
+#~ msgid "Character performance"
+#~ msgstr "Actuación de personajes"
 
 #: src/features/workflow/templates/index.ts
 #: src/features/workflow/types/index.ts
@@ -7478,8 +7580,8 @@ msgid "Chat"
 msgstr "Chat"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Chat · Images · Video · Audio · Documents"
-msgstr "Chat · Imágenes · Video · Audio · Documentos"
+#~ msgid "Chat · Images · Video · Audio · Documents"
+#~ msgstr "Chat · Imágenes · Video · Audio · Documentos"
 
 #: src/features/chat/header/chat-header.tsx
 #: src/features/chat/header/thread-download-button.tsx
@@ -7571,8 +7673,12 @@ msgid "Chat with the AI from a Feishu or Lark custom app bot, in direct messages
 msgstr "Chatea con la IA desde un bot de app personalizada de Feishu o Lark, en mensajes directos o en grupos."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Chat, create, <0>and build.</0>"
-msgstr "Chatea, crea <0>y construye.</0>"
+#~ msgid "Chat, create, <0>and build.</0>"
+#~ msgstr "Chatea, crea <0>y construye.</0>"
+
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Chat, images, video, documents and code. One workspace, one subscription, and free to start."
+msgstr "Chat, imágenes, vídeo, documentos y código. Un espacio de trabajo, una suscripción y gratis para empezar."
 
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "Chat: {title}"
@@ -7583,12 +7689,12 @@ msgid "chatgpt"
 msgstr "chatgpt"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "ChatGPT ($20), Midjourney ($10–30), Runway ($15), Claude ($20) — that's $85+/month. Neore gives you all of them for $20."
-msgstr "ChatGPT (20 $), Midjourney (10–30 $), Runway (15 $), Claude (20 $): más de 85 $/mes. Neore te los da todos por 20 $."
+#~ msgid "ChatGPT ($20), Midjourney ($10–30), Runway ($15), Claude ($20) — that's $85+/month. Neore gives you all of them for $20."
+#~ msgstr "ChatGPT (20 $), Midjourney (10–30 $), Runway (15 $), Claude (20 $): más de 85 $/mes. Neore te los da todos por 20 $."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-5 plus Claude, Gemini, FLUX, Runway, and 25 more."
-msgstr "ChatGPT te da una sola familia de modelos. Neore te da más de 30 modelos de 12 proveedores: chat, generación de imágenes, creación de video, un editor de lienzo, ejecución de código e investigación profunda. Los mismos 20 $/mes, pero con GPT-5 además de Claude, Gemini, FLUX, Runway y 25 más."
+#~ msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 providers — chat, image generation, video creation, a canvas editor, code execution, and deep research. Same $20/month, but you get GPT-5 plus Claude, Gemini, FLUX, Runway, and 25 more."
+#~ msgstr "ChatGPT te da una sola familia de modelos. Neore te da más de 30 modelos de 12 proveedores: chat, generación de imágenes, creación de video, un editor de lienzo, ejecución de código e investigación profunda. Los mismos 20 $/mes, pero con GPT-5 además de Claude, Gemini, FLUX, Runway y 25 más."
 
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 #: src/features/sharing-history/components/history-filters.tsx
@@ -7930,8 +8036,8 @@ msgid "Cinematic (ultra-wide)"
 msgstr "Cinematográfico (ultrapanorámico)"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Cinematic AI video"
-msgstr "Video cinematográfico con IA"
+#~ msgid "Cinematic AI video"
+#~ msgstr "Video cinematográfico con IA"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cinematic depth and visual flair"
@@ -7950,8 +8056,8 @@ msgid "Cinematic texture and material quality"
 msgstr "Calidad cinematográfica de texturas y materiales"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Cinematic video AI"
-msgstr "IA de video cinematográfico"
+#~ msgid "Cinematic video AI"
+#~ msgstr "IA de video cinematográfico"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Cinematic video creation where precise, controlled camera movements are essential to the storytelling"
@@ -8008,6 +8114,14 @@ msgstr "Claude Code (agente de programación)"
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx
 msgid "Claude Code and other MCP clients can reach your account with this key. They only see the tools its permissions allow."
 msgstr "Claude Code y otros clientes MCP pueden acceder a tu cuenta con esta clave. Solo ven las herramientas que sus permisos permiten."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Claude Code or OpenAI Codex changes the code behind your website. You see every change before anything goes live."
+msgstr "Claude Code u OpenAI Codex cambia el código de tu web. Ves cada cambio antes de que se publique nada."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Claude Code or OpenAI Codex works in a folder on your computer, or in a cloud sandbox. On your computer, other agents that speak ACP work too. You read every changed line, and can open a pull request from it."
+msgstr "Claude Code u OpenAI Codex trabaja en una carpeta de tu ordenador o en un entorno aislado en la nube. En tu ordenador también funcionan otros agentes que hablan ACP. Lees cada línea cambiada y puedes abrir un pull request a partir de ella."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Claude Opus, Sonnet, Haiku — latest model family"
@@ -8210,6 +8324,10 @@ msgstr "CLIP Skip"
 msgid "clipboard"
 msgstr "portapapeles"
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Clips with their own sound"
+msgstr "Clips con sonido propio"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "clock"
 msgstr "reloj"
@@ -8269,6 +8387,7 @@ msgstr "Tu ordenador está clonando. Puede tardar un minuto."
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
@@ -8409,6 +8528,7 @@ msgstr "Los modelos de Cloudflare Workers AI se ejecutan donde Cloudflare tenga 
 #: src/features/chat/thread/composer-search-mode.tsx
 #: src/features/code/components/code-workspace.tsx
 #: src/features/layout/components/workspace-switch.tsx
+#: src/features/marketing/landing-chat/make-bands.tsx
 #: src/features/onboarding/components/onboarding-dialog.tsx
 #: src/features/workflow/components/nodes/code-node.tsx
 #: src/features/workflow/types/index.ts
@@ -8426,8 +8546,8 @@ msgid "Code block."
 msgstr "Bloque de código."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Code execution"
-msgstr "Ejecución de código"
+#~ msgid "Code execution"
+#~ msgstr "Ejecución de código"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Code execution and sandbox files"
@@ -8472,8 +8592,8 @@ msgid "Code review panel"
 msgstr "Panel de revisión de código"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Code Sandbox"
-msgstr "Sandbox de código"
+#~ msgid "Code Sandbox"
+#~ msgstr "Sandbox de código"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Code view"
@@ -8559,8 +8679,8 @@ msgid "Cohere's most capable command model"
 msgstr "El modelo Command más capaz de Cohere"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Collaborate with shared AI workflows."
-msgstr "Colabora con flujos de trabajo de IA compartidos."
+#~ msgid "Collaborate with shared AI workflows."
+#~ msgstr "Colabora con flujos de trabajo de IA compartidos."
 
 #: ../../packages/ui/src/components/ai-elements/reasoning.tsx
 #: ../../packages/ui/src/components/sidebar.tsx
@@ -8946,12 +9066,12 @@ msgid "Compare {name}"
 msgstr "Comparar {name}"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Compare before you commit"
-msgstr "Compara antes de decidirte"
+#~ msgid "Compare before you commit"
+#~ msgstr "Compara antes de decidirte"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Compare concepts across FLUX, Runway, and Stable Diffusion. Pick the best style, not the only option."
-msgstr "Compara conceptos en FLUX, Runway y Stable Diffusion. Elige el mejor estilo, no la única opción."
+#~ msgid "Compare concepts across FLUX, Runway, and Stable Diffusion. Pick the best style, not the only option."
+#~ msgstr "Compara conceptos en FLUX, Runway y Stable Diffusion. Elige el mejor estilo, no la única opción."
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Compare how different AI models explain quantum computing to a beginner."
@@ -9342,16 +9462,16 @@ msgid "Connect and add"
 msgstr "Conectar y añadir"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Connect any external tool or API"
-msgstr "Conecta cualquier herramienta o API externa"
+#~ msgid "Connect any external tool or API"
+#~ msgstr "Conecta cualquier herramienta o API externa"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Connect any OpenAI- or Anthropic-compatible server — Ollama, LM Studio, vLLM or a hosted proxy. Its models appear in the chat model picker."
 msgstr "Conecta cualquier servidor compatible con OpenAI o Anthropic: Ollama, LM Studio, vLLM o un proxy alojado. Sus modelos aparecen en el selector de modelos del chat."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Connect APIs, databases, and custom services through integrations. Your workspace grows with your needs."
-msgstr "Conecta API, bases de datos y servicios personalizados mediante integraciones. Tu espacio de trabajo crece con tus necesidades."
+#~ msgid "Connect APIs, databases, and custom services through integrations. Your workspace grows with your needs."
+#~ msgstr "Conecta API, bases de datos y servicios personalizados mediante integraciones. Tu espacio de trabajo crece con tus necesidades."
 
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Connect Discord"
@@ -9618,12 +9738,11 @@ msgid "Contact our Data Protection Officer for questions about your data rights"
 msgstr "Contacta con nuestro delegado de protección de datos si tienes preguntas sobre tus derechos"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Contact sales"
 msgstr "Contactar con ventas"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Contact support"
 msgstr "Contactar con soporte"
 
@@ -9650,8 +9769,8 @@ msgid "Content"
 msgstr "Contenido"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Content Creation"
-msgstr "Creación de contenido"
+#~ msgid "Content Creation"
+#~ msgstr "Creación de contenido"
 
 #: src/features/workflow/templates/index.ts
 msgid "Content Image"
@@ -9702,8 +9821,8 @@ msgid "Context recall"
 msgstr "Exhaustividad del contexto"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Context that never resets"
-msgstr "Un contexto que nunca se reinicia"
+#~ msgid "Context that never resets"
+#~ msgstr "Un contexto que nunca se reinicia"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread/context-usage-meter.tsx
@@ -9723,8 +9842,8 @@ msgid "Context-aware edits that preserve the original"
 msgstr "Ediciones contextuales que conservan el original"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Context-aware generation"
-msgstr "Generación contextual"
+#~ msgid "Context-aware generation"
+#~ msgstr "Generación contextual"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 #: src/features/auth/components/device-code-parts.tsx
@@ -11136,8 +11255,8 @@ msgid "Create Images and Videos"
 msgstr "Crea imágenes y videos"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Create images with FLUX, Imagen, and Stable Diffusion. Generate videos with Runway, Luma, and Kling. Compare outputs across providers — pick the best result, not the only result."
-msgstr "Crea imágenes con FLUX, Imagen y Stable Diffusion. Genera videos con Runway, Luma y Kling. Compara los resultados de distintos proveedores: elige el mejor resultado, no el único."
+#~ msgid "Create images with FLUX, Imagen, and Stable Diffusion. Generate videos with Runway, Luma, and Kling. Compare outputs across providers — pick the best result, not the only result."
+#~ msgstr "Crea imágenes con FLUX, Imagen y Stable Diffusion. Genera videos con Runway, Luma y Kling. Compara los resultados de distintos proveedores: elige el mejor resultado, no el único."
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Create Invite"
@@ -11292,12 +11411,12 @@ msgid "creative direction"
 msgstr "dirección creativa"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Creative Direction"
-msgstr "Dirección creativa"
+#~ msgid "Creative Direction"
+#~ msgstr "Dirección creativa"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Creative video AI"
-msgstr "IA de video creativa"
+#~ msgid "Creative video AI"
+#~ msgstr "IA de video creativa"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Creators who need a highly versatile model that handles diverse creative tasks across styles and subjects"
@@ -11455,7 +11574,6 @@ msgstr "Restringidos actualmente"
 #: src/features/canvas/components/design-preset-selector.tsx
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
@@ -11471,8 +11589,8 @@ msgid "Custom deployment for your org."
 msgstr "Despliegue personalizado para tu organización."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Custom deployment for your organization."
-msgstr "Despliegue personalizado para tu organización."
+#~ msgid "Custom deployment for your organization."
+#~ msgstr "Despliegue personalizado para tu organización."
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "Custom endpoints"
@@ -11488,8 +11606,8 @@ msgid "custom instructions"
 msgstr "instrucciones personalizadas"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Custom instructions"
-msgstr "Instrucciones personalizadas"
+#~ msgid "Custom instructions"
+#~ msgstr "Instrucciones personalizadas"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -11497,7 +11615,6 @@ msgid "Custom Instructions"
 msgstr "Instrucciones personalizadas"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Custom integrations"
 msgstr "Integraciones personalizadas"
 
@@ -11670,8 +11787,8 @@ msgid "Data"
 msgstr "Datos"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Data & Analysis"
-msgstr "Datos y análisis"
+#~ msgid "Data & Analysis"
+#~ msgstr "Datos y análisis"
 
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -11812,9 +11929,12 @@ msgid "Dedicated infrastructure"
 msgstr "Infraestructura dedicada"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Dedicated support"
 msgstr "Soporte dedicado"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Dedicated support and an SLA"
+msgstr "Soporte dedicado y un SLA"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Deep chain-of-thought on frontier-class model"
@@ -11833,8 +11953,12 @@ msgid "Deep reasoning tasks with Kimi K2.5's transparent thinking capability"
 msgstr "Tareas de razonamiento profundo con la capacidad de pensamiento transparente de Kimi K2.5"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Deep Research"
-msgstr "Investigación profunda"
+#~ msgid "Deep Research"
+#~ msgstr "Investigación profunda"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Deep research and higher limits"
+msgstr "Investigación profunda y límites más altos"
 
 #: src/features/chat/thread/composer-research-depth.tsx
 msgid "Deep research, many queries"
@@ -12442,7 +12566,7 @@ msgstr "Tareas exigentes en las que la máxima capacidad de IA y un razonamiento
 msgid "Denied"
 msgstr "Denegado"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 msgid "Denied — continuing without it"
 msgstr "Denegado: se continúa sin ella"
 
@@ -12463,12 +12587,12 @@ msgid "Density updated"
 msgstr "Densidad actualizada"
 
 #: src/features/auth/components/device-approval.tsx
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Deny"
 msgstr "Denegar"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 msgid "Deny {tool}"
 msgstr "Denegar {tool}"
 
@@ -12510,8 +12634,8 @@ msgid "Depth Map"
 msgstr "Mapa de profundidad"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Depth-aware generation"
-msgstr "Generación con percepción de profundidad"
+#~ msgid "Depth-aware generation"
+#~ msgstr "Generación con percepción de profundidad"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Desaturate"
@@ -12660,6 +12784,7 @@ msgid "Designing a system or a change that spans several parts."
 msgstr "Diseñar un sistema o un cambio que abarca varias partes."
 
 #: src/features/download/components/download-page.tsx
+#: src/features/marketing/landing-chat/site-links.ts
 msgid "Desktop"
 msgstr "Escritorio"
 
@@ -12724,8 +12849,8 @@ msgid "developer tools"
 msgstr "herramientas para desarrolladores"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Developer-friendly image AI"
-msgstr "IA de imagen pensada para desarrolladores"
+#~ msgid "Developer-friendly image AI"
+#~ msgstr "IA de imagen pensada para desarrolladores"
 
 #: src/features/marketing/components/gateway-footer.tsx
 msgid "Developers"
@@ -13065,6 +13190,7 @@ msgstr "Realismo documental, vívido"
 
 #: src/features/marketing/components/gateway-footer.tsx
 #: src/features/marketing/components/landing-footer.tsx
+#: src/features/marketing/landing-chat/site-header.tsx
 #: src/routes/docs/$.tsx
 #: src/routes/docs/index.tsx
 msgid "Documentation"
@@ -13167,6 +13293,7 @@ msgstr "descargar"
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/download/components/download-page.tsx
+#: src/features/marketing/components/landing-footer.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Download"
@@ -13328,8 +13455,8 @@ msgid "Draft ready — review the fields below before saving."
 msgstr "Borrador listo: revisa los campos de abajo antes de guardar."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Draft, edit, and refine long-form content in a side-by-side canvas. AI handles the first draft — you shape the final version."
-msgstr "Redacta, edita y pule contenido extenso en un lienzo lateral. La IA se encarga del primer borrador; tú das forma a la versión final."
+#~ msgid "Draft, edit, and refine long-form content in a side-by-side canvas. AI handles the first draft — you shape the final version."
+#~ msgstr "Redacta, edita y pule contenido extenso en un lienzo lateral. La IA se encarga del primer borrador; tú das forma a la versión final."
 
 #: src/features/develop/components/inbox-list.tsx
 msgid "Drafts"
@@ -13667,8 +13794,8 @@ msgid "Edge Detection"
 msgstr "Detección de bordes"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Edge-guided generation"
-msgstr "Generación guiada por bordes"
+#~ msgid "Edge-guided generation"
+#~ msgstr "Generación guiada por bordes"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/canvas/canvas-panel.tsx
@@ -13910,6 +14037,10 @@ msgstr "Edición"
 #: src/features/marketing/data/models-data.ts
 msgid "Editing and remixing existing images with natural-language prompt instructions, optimized for Krea workflows"
 msgstr "Editar y remezclar imágenes existentes con instrucciones en lenguaje natural, optimizado para los flujos de trabajo de Krea"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Editing your own picture"
+msgstr "Editar tu propia imagen"
 
 #: src/features/workflow/components/collab/collaborator-facepile.tsx
 msgid "Editing: {editingNodeId}"
@@ -14341,8 +14472,8 @@ msgid "Enhanced photorealism over Flux 1.x"
 msgstr "Fotorrealismo mejorado respecto a Flux 1.x"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Enhanced video AI"
-msgstr "IA de video mejorada"
+#~ msgid "Enhanced video AI"
+#~ msgstr "IA de video mejorada"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Enhanced vision and reasoning"
@@ -14670,7 +14801,7 @@ msgid "enterprise"
 msgstr "empresarial"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Enterprise"
 msgstr "Empresa"
 
@@ -14918,8 +15049,8 @@ msgid "Every hour at minute {minute}"
 msgstr "Cada hora, en el minuto {minute}"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Every leading AI model. One conversation."
-msgstr "Todos los modelos de IA líderes. Una sola conversación."
+#~ msgid "Every leading AI model. One conversation."
+#~ msgstr "Todos los modelos de IA líderes. Una sola conversación."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Every member can change what this skill tells the assistant, without review."
@@ -14933,9 +15064,13 @@ msgstr "Todos los miembros pueden leer este chat, pero no cambiarlo."
 msgid "Every Model"
 msgstr "Todos los modelos"
 
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Every model and tool"
+msgstr "Todos los modelos y herramientas"
+
 #: src/features/marketing/components/landing-page.tsx
-msgid "Every model and tool, 1,000 messages a day."
-msgstr "Todos los modelos y herramientas, 1.000 mensajes al día."
+#~ msgid "Every model and tool, 1,000 messages a day."
+#~ msgstr "Todos los modelos y herramientas, 1.000 mensajes al día."
 
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Every model returns to its default on or off setting."
@@ -14994,16 +15129,16 @@ msgid "Everyone answers"
 msgstr "Todos responden"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Everything built <0>in.</0>"
-msgstr "Todo <0>integrado.</0>"
+#~ msgid "Everything built <0>in.</0>"
+#~ msgstr "Todo <0>integrado.</0>"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Everything in Pro"
 msgstr "Todo lo de Pro"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Everything in Team"
 msgstr "Todo lo de Team"
 
@@ -15016,8 +15151,8 @@ msgid "Everything you need to know about Neore Gateway."
 msgstr "Todo lo que necesitas saber sobre Neore Gateway."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Everything you need to know about Neore."
-msgstr "Todo lo que necesitas saber sobre Neore."
+#~ msgid "Everything you need to know about Neore."
+#~ msgstr "Todo lo que necesitas saber sobre Neore."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
@@ -15026,6 +15161,10 @@ msgstr "Coincidencia exacta"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Examples for"
+msgstr "Ejemplos para"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx
 msgid "Examples:"
@@ -15323,8 +15462,8 @@ msgid "Explore all {modelCount}+ AI models on Neore — {textModelNames}, image 
 msgstr "Explora los más de {modelCount} modelos de IA de Neore — {textModelNames}, generación de imágenes, generación de vídeo y más. Una suscripción, todos los modelos."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Explore alternate ideas without losing context"
-msgstr "Explora ideas alternativas sin perder el contexto"
+#~ msgid "Explore alternate ideas without losing context"
+#~ msgstr "Explora ideas alternativas sin perder el contexto"
 
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Explore search modes, deep research, web search, academic search, and how to get the best results from each."
@@ -16369,10 +16508,7 @@ msgstr "Falso"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/components/gateway-navbar.tsx
-#: src/features/marketing/components/landing-footer.tsx
-#: src/features/marketing/components/landing-page.tsx
 #: src/features/marketing/components/model-detail-page.tsx
-#: src/features/marketing/components/navbar-menu.tsx
 msgid "FAQ"
 msgstr "Preguntas frecuentes"
 
@@ -16388,8 +16524,8 @@ msgid "Fast"
 msgstr "Rápido"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Fast and affordable AI"
-msgstr "IA rápida y asequible"
+#~ msgid "Fast and affordable AI"
+#~ msgstr "IA rápida y asequible"
 
 #: src/lib/model-descriptions.ts
 msgid "Fast and cheap model. Up to 12 seconds"
@@ -16428,8 +16564,8 @@ msgid "Fast generation with professional-quality output"
 msgstr "Generación rápida con resultados de calidad profesional"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Fast image generation"
-msgstr "Generación de imágenes rápida"
+#~ msgid "Fast image generation"
+#~ msgstr "Generación de imágenes rápida"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast inference at minimal cost"
@@ -16504,8 +16640,8 @@ msgid "Fast Seedance 2.0 iterations when speed matters more than maximum quality
 msgstr "Iteraciones rápidas con Seedance 2.0 cuando la velocidad importa más que la máxima calidad"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Fast video generation"
-msgstr "Generación de video rápida"
+#~ msgid "Fast video generation"
+#~ msgstr "Generación de video rápida"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast vision reasoning from Z.AI's latest flash model generation"
@@ -16571,13 +16707,13 @@ msgstr "Modelo rápido y económico con vistas previas en directo"
 msgid "Fast, low-cost Claude model with a 1M-token context"
 msgstr "Modelo Claude rápido y económico con un contexto de 1 M de tokens"
 
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Fast, low-cost models"
 msgstr "Modelos rápidos y económicos"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Fast, low-cost models. 20 messages a day."
-msgstr "Modelos rápidos y económicos. 20 mensajes al día."
+#~ msgid "Fast, low-cost models. 20 messages a day."
+#~ msgstr "Modelos rápidos y económicos. 20 mensajes al día."
 
 #: src/lib/model-descriptions.ts
 msgid "Fast, lower-quality model from Alibaba"
@@ -16683,8 +16819,6 @@ msgstr "Imagen destacada"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/components/gateway-navbar.tsx
 #: src/features/marketing/components/landing-footer.tsx
-#: src/features/marketing/components/landing-page.tsx
-#: src/features/marketing/components/navbar-menu.tsx
 msgid "Features"
 msgstr "Funciones"
 
@@ -16936,6 +17070,14 @@ msgstr "Prompt de relleno"
 #: src/features/prompts/components/variable-fill-dialog.tsx
 msgid "Fill Variables"
 msgstr "Rellenar variables"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Film a loaf coming out of the oven, five seconds."
+msgstr "Filma un pan que sale del horno, cinco segundos."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Film a phone where one tap turns into a green tick, five seconds."
+msgstr "Filma un teléfono en el que un toque se convierte en una marca verde, cinco segundos."
 
 #: src/features/marketing/data/models-data.ts
 msgid "film quality"
@@ -17308,6 +17450,10 @@ msgstr "Fuente actualizada"
 msgid "Font weight"
 msgstr "Grosor de fuente"
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Footer"
+msgstr "Pie de página"
+
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For {name}"
 msgstr "Para {name}"
@@ -17503,7 +17649,7 @@ msgstr "Francia"
 
 #: src/features/billing/components/personal-plan-card.tsx
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Free"
 msgstr "Gratis"
@@ -17534,6 +17680,10 @@ msgstr "Plan gratuito incluido. Sin tarjeta de crédito."
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "Plan gratuito para empezar. Escala a medida que creces. Los costes de los proveedores se repercuten a precio de coste: solo pagas por el gateway."
 
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "Free to start, with 20 messages a day. No credit card."
+msgstr "Gratis para empezar, con 20 mensajes al día. Sin tarjeta de crédito."
+
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 msgid "Freehand Draw"
 msgstr "Dibujo a mano alzada"
@@ -17561,7 +17711,6 @@ msgid "French (Switzerland)"
 msgstr "Francés (Suiza)"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Frequently asked <0>questions</0>."
 msgstr "Preguntas <0>frecuentes</0>."
 
@@ -17578,8 +17727,8 @@ msgid "From {title}"
 msgstr "De {title}"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "From prompt to production-ready visuals."
-msgstr "Del prompt a visuales listos para producción."
+#~ msgid "From prompt to production-ready visuals."
+#~ msgstr "Del prompt a visuales listos para producción."
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
@@ -18058,8 +18207,8 @@ msgid "Get a system notification when a task finishes or something needs your ap
 msgstr "Recibe una notificación del sistema cuando termine una tarea o algo necesite tu aprobación, incluso con la app cerrada."
 
 #: src/features/marketing/components/navbar-menu.tsx
-msgid "Get Access"
-msgstr "Obtener acceso"
+#~ msgid "Get Access"
+#~ msgstr "Obtener acceso"
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Get an email with a link to the result when a task or trigger run finishes with one."
@@ -18075,26 +18224,23 @@ msgid "Get API Key"
 msgstr "Obtener clave de API"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Get cited, multi-step analysis in minutes. Deep Research reads sources so you don't have to."
-msgstr "Obtén análisis de varios pasos con fuentes citadas en minutos. La investigación profunda lee las fuentes para que tú no tengas que hacerlo."
+#~ msgid "Get cited, multi-step analysis in minutes. Deep Research reads sources so you don't have to."
+#~ msgstr "Obtén análisis de varios pasos con fuentes citadas en minutos. La investigación profunda lee las fuentes para que tú no tengas que hacerlo."
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Get notified or block requests when usage thresholds are reached"
 msgstr "Recibe un aviso o bloquea solicitudes cuando se alcancen los umbrales de uso"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Get started"
 msgstr "Empezar"
 
 #: src/features/marketing/components/gateway-footer.tsx
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-footer.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Get Started"
 msgstr "Empezar"
 
-#: src/features/marketing/components/landing-page.tsx
 #: src/features/marketing/components/model-detail-page.tsx
 #: src/features/marketing/components/models-page.tsx
 msgid "Get started free"
@@ -18219,14 +18365,14 @@ msgid "Go Back"
 msgstr "Volver"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Go from brief to published content — draft in chat, refine in canvas, generate images — without switching tools."
-msgstr "Pasa del briefing al contenido publicado (redacta en el chat, pule en el lienzo, genera imágenes) sin cambiar de herramienta."
+#~ msgid "Go from brief to published content — draft in chat, refine in canvas, generate images — without switching tools."
+#~ msgstr "Pasa del briefing al contenido publicado (redacta en el chat, pule en el lienzo, genera imágenes) sin cambiar de herramienta."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Go from idea to finished output without switching tools. Text, images, video, and documents — one thread."
-msgstr "Pasa de la idea al resultado final sin cambiar de herramienta. Texto, imágenes, video y documentos: una sola conversación."
+#~ msgid "Go from idea to finished output without switching tools. Text, images, video, and documents — one thread."
+#~ msgstr "Pasa de la idea al resultado final sin cambiar de herramienta. Texto, imágenes, video y documentos: una sola conversación."
 
-#: src/features/marketing/components/navbar-menu.tsx
+#: src/features/marketing/landing-chat/header-parts.tsx
 msgid "Go to chat"
 msgstr "Ir al chat"
 
@@ -18588,8 +18734,8 @@ msgid "GPT-5 architecture in a faster, more affordable size"
 msgstr "La arquitectura de GPT-5 en un tamaño más rápido y asequible"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "GPT-5, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
-msgstr "GPT-5, Claude, Gemini, FLUX, Runway, Luma y 25 más: una sola suscripción sustituye más de 100 $/mes en herramientas separadas."
+#~ msgid "GPT-5, Claude, Gemini, FLUX, Runway, Luma, and 25 more — one subscription replaces $100+/month in separate tools."
+#~ msgstr "GPT-5, Claude, Gemini, FLUX, Runway, Luma y 25 más: una sola suscripción sustituye más de 100 $/mes en herramientas separadas."
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "Grade answers with an AI judge"
@@ -19075,8 +19221,8 @@ msgid "High-quality image generation using Google's proven AI capabilities for p
 msgstr "Generación de imágenes de alta calidad con las probadas capacidades de IA de Google para obtener resultados fotorrealistas"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "High-quality image synthesis"
-msgstr "Síntesis de imágenes de alta calidad"
+#~ msgid "High-quality image synthesis"
+#~ msgstr "Síntesis de imágenes de alta calidad"
 
 #: src/lib/model-descriptions.ts
 msgid "High-quality model with camera control"
@@ -19263,6 +19409,10 @@ msgstr "atajo de teclado"
 msgid "Hour"
 msgstr "Hora"
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Hour of the day"
+msgstr "Hora del día"
+
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Hours"
 msgstr "Horas"
@@ -19292,8 +19442,8 @@ msgid "How does smart routing work?"
 msgstr "¿Cómo funciona el enrutamiento inteligente?"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "How is Neore different from ChatGPT?"
-msgstr "¿En qué se diferencia Neore de ChatGPT?"
+#~ msgid "How is Neore different from ChatGPT?"
+#~ msgstr "¿En qué se diferencia Neore de ChatGPT?"
 
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "How it works"
@@ -19363,8 +19513,8 @@ msgid "Hue Rotate"
 msgstr "Rotar tono"
 
 #: src/features/marketing/components/landing-footer.tsx
-msgid "Human Creativity"
-msgstr "Creatividad humana"
+#~ msgid "Human Creativity"
+#~ msgstr "Creatividad humana"
 
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Human pose & skeleton"
@@ -19381,6 +19531,10 @@ msgstr "Húngaro (Hungría)"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Hungary"
 msgstr "Hungría"
+
+#: src/features/marketing/landing-chat/memory-answer.tsx
+msgid "I live in Berlin."
+msgstr "Vivo en Berlín."
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "I saved my {providerName} API key."
@@ -19428,8 +19582,8 @@ msgid "Idea"
 msgstr "Idea"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Idea to finished output, one thread"
-msgstr "De la idea al resultado final, en una sola conversación"
+#~ msgid "Idea to finished output, one thread"
+#~ msgstr "De la idea al resultado final, en una sola conversación"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Ideal for simple classification and extraction"
@@ -19513,7 +19667,6 @@ msgstr "imagen"
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
-#: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -19548,12 +19701,12 @@ msgid "Image {position} from {senderName}"
 msgstr "Imagen {position} de {senderName}"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Image & Video"
-msgstr "Imagen y video"
+#~ msgid "Image & Video"
+#~ msgstr "Imagen y video"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Image & video generation, small daily limits"
-msgstr "Generación de imágenes y vídeo con límites diarios reducidos"
+#~ msgid "Image & video generation, small daily limits"
+#~ msgstr "Generación de imágenes y vídeo con límites diarios reducidos"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Image and video management with transformations"
@@ -19579,14 +19732,12 @@ msgstr "Generación de imágenes"
 msgid "image generation"
 msgstr "generación de imágenes"
 
-#: src/features/marketing/components/landing-page.tsx
 #: src/features/marketing/components/models-page.tsx
 msgid "Image generation"
 msgstr "Generación de imágenes"
 
 #: ../../packages/chat-ui/src/model-picker/utils.ts
 #: src/features/chat/thread/media-gallery-view.tsx
-#: src/features/marketing/components/landing-page.tsx
 #: src/features/marketing/components/model-detail-page.tsx
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Image Generation"
@@ -19654,8 +19805,8 @@ msgid "Image URL or uploaded image required"
 msgstr "Se necesita una URL de imagen o una imagen subida"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Image variation & editing"
-msgstr "Variación y edición de imágenes"
+#~ msgid "Image variation & editing"
+#~ msgstr "Variación y edición de imágenes"
 
 #: src/features/workflow/components/nodes/style-ref-node.tsx
 msgid "Image whose artistic style will be applied"
@@ -19669,6 +19820,8 @@ msgstr "Imagen a imagen"
 msgid "images"
 msgstr "imágenes"
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+#: src/features/marketing/landing-chat/site-links.ts
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Images"
 msgstr "Imágenes"
@@ -19680,6 +19833,10 @@ msgstr "Imágenes (máximo {MAX_FEEDBACK_IMAGES})"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "images and video"
 msgstr "imágenes y vídeo"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Images and video, with small daily limits"
+msgstr "Imágenes y vídeo, con límites diarios pequeños"
 
 #: src/features/chat/header/chat-header.tsx
 #: src/features/chat/image-gallery/thread-image-gallery.tsx
@@ -19705,6 +19862,10 @@ msgstr "Imágenes a imagen"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Images to video"
 msgstr "Imágenes a video"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Images, video and code, in the same chat as your questions. Here is each one, for a bakery or for a software team."
+msgstr "Imágenes, vídeo y código, en el mismo chat que tus preguntas. Aquí ves cada uno, para una panadería o para un equipo de software."
 
 #: src/features/workflow/templates/index.ts
 msgid "img2img"
@@ -20055,6 +20216,14 @@ msgstr "En Configuración > Claves de API, añade el AppID, el AppSecret, el Tok
 msgid "In stock"
 msgstr "En stock"
 
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "In the browser"
+msgstr "En el navegador"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "In the cloud"
+msgstr "En la nube"
+
 #. placeholder {0}: limits.skills
 #. placeholder {1}: triggers.size
 #. placeholder {2}: limits.triggers
@@ -20075,6 +20244,14 @@ msgstr "En el panel de administración de la cuenta oficial de WeChat (mp.weixin
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "In this project"
 msgstr "En este proyecto"
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "In your messenger"
+msgstr "En tu mensajería"
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "In your own code"
+msgstr "En tu propio código"
 
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx
 msgid "Inactive chats will be archived after {days} days"
@@ -20360,7 +20537,6 @@ msgstr "Las instrucciones deben tener {INSTRUCTIONS_MAX} caracteres o menos"
 msgid "integrations"
 msgstr "integraciones"
 
-#: src/features/marketing/components/landing-page.tsx
 #: src/features/marketing/components/tutorials-page.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Integrations"
@@ -20571,6 +20747,10 @@ msgstr "Invocar una habilidad"
 msgid "Invoke Skill"
 msgstr "Invocar habilidad"
 
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "iOS and Android, still early"
+msgstr "iOS y Android, todavía en fase inicial"
+
 #: src/features/workflow/templates/index.ts
 msgid "ip-adapter"
 msgstr "ip-adapter"
@@ -20605,7 +20785,7 @@ msgstr "¿Es compatible con el SDK de OpenAI?"
 msgid "Is it true that drinking 8 glasses of water daily is necessary?"
 msgstr "¿Es cierto que hay que beber 8 vasos de agua al día?"
 
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/more-answer.tsx
 msgid "Is my data private?"
 msgstr "¿Mis datos son privados?"
 
@@ -20715,9 +20895,21 @@ msgstr "Puede que se haya movido o eliminado. Vuelve a cargar la carpeta."
 msgid "It may have expired, been revoked, or already been used. Ask for a new link."
 msgstr "Puede que haya caducado, se haya revocado o ya se haya usado. Pide un enlace nuevo."
 
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "It may use this tool for an hour. Then it asks again."
+msgstr "Puede usar esta herramienta durante una hora. Después vuelve a preguntar."
+
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "It may use this tool until the end of the day. Then it asks again."
+msgstr "Puede usar esta herramienta hasta el final del día. Después vuelve a preguntar."
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "It opened a different session than its own, so the conversation was handed over"
 msgstr "Abrió una sesión distinta de la suya, así que se transfirió la conversación"
+
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "It runs this once. Next time, it asks again."
+msgstr "Se ejecuta solo esta vez. La próxima vez vuelve a preguntar."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "It starts from the folder's last commit. Changes in the folder that are not committed, and files the repository ignores, are not in it."
@@ -20734,6 +20926,10 @@ msgstr "No se guardó. Vuelve a pegarlo y guarda."
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "It will be visible once approved by a moderator"
 msgstr "Será visible cuando un moderador lo apruebe"
+
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "It will not ask about this tool again. You can change that in the settings."
+msgstr "No volverá a preguntar por esta herramienta. Puedes cambiarlo en la configuración."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "It works in its own copy of the folder, so another thread in the same repository does not change its files. The branch is kept when the copy is removed."
@@ -20903,6 +21099,10 @@ msgstr "Kazajistán"
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx
 msgid "Keep accepting the old secret for 24 hours"
 msgstr "Seguir aceptando el secreto antiguo durante 24 horas"
+
+#: src/features/marketing/landing-chat/memory-answer.tsx
+msgid "Keep answers short, and show the code first."
+msgstr "Da respuestas cortas y muestra primero el código."
 
 #: src/features/admin/components/changed-by-admin-mark.tsx
 msgid "Keep as mine"
@@ -21663,6 +21863,10 @@ msgstr ""
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Let the bot use its computer"
 msgstr "Dejar que el bot use su ordenador"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Let’s talk"
+msgstr "Hablemos"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Level"
@@ -22493,7 +22697,8 @@ msgstr "Cerrar sesión"
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/app-sidebar.tsx
 #: src/features/marketing/components/gateway-navbar.tsx
-#: src/features/marketing/components/navbar-menu.tsx
+#: src/features/marketing/landing-chat/header-parts.tsx
+#: src/features/marketing/landing-chat/site-header.tsx
 msgid "Login"
 msgstr "Iniciar sesión"
 
@@ -22764,6 +22969,14 @@ msgstr "Equipos"
 msgid "macOS"
 msgstr "macOS"
 
+#: src/features/marketing/landing-chat/site-links.ts
+msgid "macOS, Windows and Linux"
+msgstr "macOS, Windows y Linux"
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "macOS, Windows and Linux. It can use the folders you share"
+msgstr "macOS, Windows y Linux. Puede usar las carpetas que compartas"
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Macro"
 msgstr "Macro"
@@ -22784,6 +22997,10 @@ msgstr "Enlace mágico"
 msgid "Magic link email sent"
 msgstr "Correo con enlace mágico enviado"
 
+#: src/features/marketing/landing-chat/site-header.tsx
+msgid "Main"
+msgstr "Principal"
+
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Main view"
 msgstr "Vista principal"
@@ -22803,6 +23020,14 @@ msgstr "Grandes mejoras en razonamiento y seguimiento de instrucciones"
 #: src/features/projects/components/project-repositories.tsx
 msgid "Make {name} the default repository"
 msgstr "Establecer {name} como repositorio predeterminado"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Make a picture for our 2.0 release: one big number on green."
+msgstr "Haz una imagen para nuestra versión 2.0: un número grande sobre verde."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Make a poster for our second bakery. It opens on 1 March. Yellow and black."
+msgstr "Haz un cartel para nuestra segunda panadería. Abre el 1 de marzo. Amarillo y negro."
 
 #: src/features/admin/components/user-cell.tsx
 msgid "Make Admin"
@@ -22971,6 +23196,14 @@ msgstr "Postgres gestionado con migraciones de esquema y copias de seguridad"
 msgid "Manual Edit"
 msgstr "Edición manual"
 
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "Many models.<0/>One chat."
+msgstr "Muchos modelos.<0/>Un chat."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Many quick tries"
+msgstr "Muchas pruebas rápidas"
+
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Marathi"
 msgstr "Maratí"
@@ -23009,8 +23242,8 @@ msgid "Market Cap"
 msgstr "Capitalización de mercado"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Market Research"
-msgstr "Investigación de mercado"
+#~ msgid "Market Research"
+#~ msgstr "Investigación de mercado"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Marketers and designers who need beautiful, aesthetic images with strong typography and text rendering"
@@ -23442,6 +23675,7 @@ msgid "Mentions only"
 msgstr "Solo menciones"
 
 #: ../../packages/ui/src/components/responsive-dropdown-menu.tsx
+#: src/features/marketing/landing-chat/site-header.tsx
 msgid "Menu"
 msgstr "Menú"
 
@@ -23554,8 +23788,8 @@ msgid "Message"
 msgstr "Mensaje"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Message Branching"
-msgstr "Ramificación de mensajes"
+#~ msgid "Message Branching"
+#~ msgstr "Ramificación de mensajes"
 
 #: ../../packages/chat-ui/src/chat/composer.tsx
 msgid "Message input"
@@ -23642,6 +23876,7 @@ msgid "Messaging apps"
 msgstr "Apps de mensajería"
 
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Messenger"
 msgstr "Mensajería"
@@ -23897,7 +24132,6 @@ msgid "Mixed to video"
 msgstr "Mixto a vídeo"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "mo"
 msgstr "mes"
 
@@ -24034,16 +24268,18 @@ msgstr "Modelo: OpenAI Whisper"
 #: src/features/chat/header/thread-stats-dialog.tsx
 #: src/features/evals/components/dataset-panel.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
-#: src/features/marketing/components/landing-footer.tsx
-#: src/features/marketing/components/landing-page.tsx
 #: src/features/marketing/components/model-detail-page.tsx
-#: src/features/marketing/components/navbar-menu.tsx
+#: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Models"
 msgstr "Modelos"
+
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Models by maker"
+msgstr "Modelos por creador"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Models enabled in your AWS account, in one region. Bedrock API key or IAM access keys."
@@ -24241,8 +24477,8 @@ msgid "Most affordable model in the Claude 4.x family"
 msgstr "El modelo más asequible de la familia Claude 4.x"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Most capable language model"
-msgstr "El modelo de lenguaje más capaz"
+#~ msgid "Most capable language model"
+#~ msgstr "El modelo de lenguaje más capaz"
 
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Most Forked"
@@ -24268,6 +24504,10 @@ msgstr "Más usados"
 #: src/lib/model-descriptions.ts
 msgid "Most versatile intelligent model"
 msgstr "El modelo inteligente más versátil"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Most video models need Pro. The free plan has fast ones, with a small daily limit."
+msgstr "La mayoría de los modelos de vídeo necesitan Pro. El plan gratuito tiene algunos rápidos, con un pequeño límite diario."
 
 #: src/features/marketing/data/models-data.ts
 msgid "motion fluidity"
@@ -24455,8 +24695,8 @@ msgid "MRR"
 msgstr "MRR"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Multi-Model Chat"
-msgstr "Chat multimodelo"
+#~ msgid "Multi-Model Chat"
+#~ msgstr "Chat multimodelo"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Multi-select"
@@ -24777,7 +25017,6 @@ msgid "Negative Prompt (optional)"
 msgstr "Prompt negativo (opcional)"
 
 #: src/features/marketing/components/gateway-footer.tsx
-#: src/features/marketing/components/landing-footer.tsx
 msgid "neore"
 msgstr "neore"
 
@@ -24787,7 +25026,6 @@ msgstr "Neore"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
-#: src/features/marketing/components/navbar-menu.tsx
 msgid "Neore - AI Text & Video & Audio & Image & Documents Generation Platform"
 msgstr "Neore - Plataforma de generación de texto, video, audio, imágenes y documentos con IA"
 
@@ -24856,9 +25094,13 @@ msgstr "Neore Gateway se ejecuta en Cloudflare Workers en más de 300 ubicacione
 msgid "Neore Gateway supports OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.5, Imagen, Veo), Anthropic (Claude 4), xAI (Grok 3), Groq (LLaMA, Mixtral), Mistral (Large, Codestral), and more via OpenRouter. New providers are added regularly."
 msgstr "Neore Gateway es compatible con OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2.5, Imagen, Veo), Anthropic (Claude 4), xAI (Grok 3), Groq (LLaMA, Mixtral), Mistral (Large, Codestral) y más a través de OpenRouter. Se añaden nuevos proveedores con regularidad."
 
+#: src/features/marketing/landing-chat/site-links.ts
+msgid "Neore in your own code"
+msgstr "Neore en tu propio código"
+
 #: src/features/marketing/components/landing-page.tsx
-msgid "Neore includes 30+ models: GPT-5, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
-msgstr "Neore incluye más de 30 modelos: GPT-5, Claude, Gemini y DeepSeek para chatear; FLUX, Imagen, Stable Diffusion y Recraft para imágenes; Runway, Luma, Kling y Pika para vídeo. Cambia entre cualquiera de ellos en mitad de una conversación."
+#~ msgid "Neore includes 30+ models: GPT-5, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
+#~ msgstr "Neore incluye más de 30 modelos: GPT-5, Claude, Gemini y DeepSeek para chatear; FLUX, Imagen, Stable Diffusion y Recraft para imágenes; Runway, Luma, Kling y Pika para vídeo. Cambia entre cualquiera de ellos en mitad de una conversación."
 
 #: src/features/download/components/download-page.tsx
 msgid "Neore is installed on this device."
@@ -24893,6 +25135,10 @@ msgstr "Versión de Neore no informada"
 #: src/features/develop/components/guide-tab.tsx
 msgid "Neore, from the diff"
 msgstr "Neore, a partir del diff"
+
+#: src/features/marketing/landing-chat/header-parts.tsx
+msgid "Neore, to the main page"
+msgstr "Neore, a la página principal"
 
 #. placeholder {0}: model.name
 #: src/features/marketing/components/model-detail-page.tsx
@@ -25274,8 +25520,8 @@ msgid "next-gen"
 msgstr "nueva generación"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Next-gen creative AI"
-msgstr "IA creativa de nueva generación"
+#~ msgid "Next-gen creative AI"
+#~ msgstr "IA creativa de nueva generación"
 
 #: src/lib/model-descriptions.ts
 msgid "Next-gen fast model preview from Google"
@@ -25294,8 +25540,8 @@ msgid "Next-gen frontier model preview from Google"
 msgstr "Vista previa del modelo de vanguardia de nueva generación de Google"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Next-gen image generation"
-msgstr "Generación de imágenes de nueva generación"
+#~ msgid "Next-gen image generation"
+#~ msgstr "Generación de imágenes de nueva generación"
 
 #: src/lib/model-descriptions.ts
 msgid "Next-gen model with improved dynamics and enhanced style adaptation"
@@ -26513,9 +26759,22 @@ msgstr "No se guarda, instala ni activa nada hasta que decidas guardar."
 msgid "Nothing is waiting on you."
 msgstr "Nada te está esperando."
 
+#: src/features/marketing/landing-chat/memory-answer.tsx
+msgid "Nothing left to remember."
+msgstr "No queda nada que recordar."
+
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
 msgstr "No se inicia nada nuevo: ni respuestas, ni tareas, ni rutinas, ni contestaciones de mensajería. Las respuestas en curso se detienen tras el paso actual cuando es posible. Las respuestas de chats de grupo, las posteriores a la aprobación de una herramienta o a un mensaje enviado dentro de ellas, tus respuestas en chats de otras personas y las tareas o rutinas ya en marcha terminan. Los resúmenes diarios, la reflexión de la memoria, las preguntas aparte y los mensajes a un agente de programación en tu equipo no se pausan."
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+#: src/features/marketing/landing-chat/site-links.ts
+msgid "Nothing to install"
+msgstr "Nada que instalar"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Nothing to start, and no credit card. Pro is $20 a month for every model."
+msgstr "Empezar no cuesta nada y no hace falta tarjeta de crédito. Pro cuesta $20 al mes con todos los modelos."
 
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
@@ -26803,12 +27062,28 @@ msgstr "En este ordenador"
 msgid "On WhatsApp a reply is sent only while the 24-hour service window from the contact's last message is open."
 msgstr "En WhatsApp, una respuesta solo se envía mientras esté abierta la ventana de servicio de 24 horas desde el último mensaje del contacto."
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "On your computer"
+msgstr "En tu ordenador"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "On your computer (macOS or Linux), you sign in to the agent itself. Neore never sees that login. In the cloud, each run is billed to your key. <0>How it works</0>"
+msgstr "En tu ordenador (macOS o Linux) inicias sesión en el propio agente. Neore nunca ve ese acceso. En la nube, cada ejecución se cobra a tu clave. <0>Cómo funciona</0>"
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "On your desktop"
+msgstr "En tu escritorio"
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "On your phone"
+msgstr "En tu teléfono"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "On-demand web scraping and data extraction recipes"
 msgstr "Recetas de scraping web y extracción de datos bajo demanda"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "On-premise option"
 msgstr "Opción on-premise"
 
@@ -26910,16 +27185,16 @@ msgid "One per line, matched by file name — for files not in your knowledge ba
 msgstr "Uno por línea, emparejado por nombre de archivo, para archivos que aún no están en tu base de conocimiento."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "One subscription, not six"
-msgstr "Una suscripción, no seis"
+#~ msgid "One subscription, not six"
+#~ msgstr "Una suscripción, no seis"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "One subscription. <0>Every model.</0>"
-msgstr "Una suscripción. <0>Todos los modelos.</0>"
+#~ msgid "One subscription. <0>Every model.</0>"
+#~ msgstr "Una suscripción. <0>Todos los modelos.</0>"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "One workspace for 30+ AI models. Chat, generate images, create videos, write documents, and run code — one account, one price."
-msgstr "Un espacio de trabajo para más de 30 modelos de IA. Chatea, genera imágenes, crea videos, escribe documentos y ejecuta código: una cuenta, un precio."
+#~ msgid "One workspace for 30+ AI models. Chat, generate images, create videos, write documents, and run code — one account, one price."
+#~ msgstr "Un espacio de trabajo para más de 30 modelos de IA. Chatea, genera imágenes, crea videos, escribe documentos y ejecuta código: una cuenta, un precio."
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "One workspace for chat, images, video, documents, and code. 30+ AI models, one subscription."
@@ -27283,8 +27558,8 @@ msgid "Open Home"
 msgstr "Abrir inicio"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Open image generation"
-msgstr "Generación de imágenes abierta"
+#~ msgid "Open image generation"
+#~ msgstr "Generación de imágenes abierta"
 
 #: src/features/slides/components/presentation-slide-card.tsx
 #: src/features/slides/components/presentation-viewer.tsx
@@ -27428,6 +27703,10 @@ msgstr "Abrir terminal"
 #: src/features/develop/components/guide-tab.tsx
 msgid "Open the agent's conversation"
 msgstr "Abrir la conversación del agente"
+
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Open the chat"
+msgstr "Abrir el chat"
 
 #. placeholder {0}: defaultShortcut("commandPalette")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -27584,8 +27863,8 @@ msgid "Open-source under permissive license (Apache 2.0)"
 msgstr "Código abierto con licencia permisiva (Apache 2.0)"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Open-source video AI"
-msgstr "IA de vídeo de código abierto"
+#~ msgid "Open-source video AI"
+#~ msgstr "IA de vídeo de código abierto"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Open-source with competitive closed-model quality"
@@ -28158,6 +28437,10 @@ msgstr "Otros modelos de texto"
 msgid "Other video models"
 msgstr "Otros modelos de video"
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Our checkout test has failed since yesterday. Find out why and fix it."
+msgstr "Nuestra prueba del pago falla desde ayer. Averigua por qué y arréglala."
+
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "Our privacy policy explains how we collect, use, and protect your personal data in accordance with GDPR and other applicable data protection laws."
 msgstr "Nuestra política de privacidad explica cómo recopilamos, usamos y protegemos tus datos personales de acuerdo con el RGPD y otras leyes de protección de datos aplicables."
@@ -28691,6 +28974,10 @@ msgstr "Se pausará tras el paso actual"
 msgid "Pay for what <0>you use.</0>"
 msgstr "Paga solo por <0>lo que usas.</0>"
 
+#: src/features/marketing/landing-chat/examples.tsx
+msgid "Pay in<0/>one step."
+msgstr "Paga en<0/>un paso."
+
 #: src/features/auth/components/organization/billing-settings-card.tsx
 #: src/features/billing/components/personal-plan-card.tsx
 msgid "Pay yearly"
@@ -28896,6 +29183,10 @@ msgstr "Fotográfico"
 msgid "photorealism"
 msgstr "fotorrealismo"
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Photos that look real"
+msgstr "Fotos que parecen reales"
+
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Pick a dataset"
 msgstr "Elige un conjunto de datos"
@@ -28992,6 +29283,10 @@ msgstr "Selector actualizado"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "picture"
 msgstr "imagen"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Pictures with words in them"
+msgstr "Imágenes con texto"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Pika Labs"
@@ -29125,7 +29420,6 @@ msgid "Planning"
 msgstr "Planificación"
 
 #: src/features/code/components/host-details.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Platform"
 msgstr "Plataforma"
 
@@ -29205,8 +29499,8 @@ msgid "Please verify your new email address"
 msgstr "Verifica tu nueva dirección de correo"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Plug in your own tools"
-msgstr "Conecta tus propias herramientas"
+#~ msgid "Plug in your own tools"
+#~ msgstr "Conecta tus propias herramientas"
 
 #: src/features/skills/components/skill-item.tsx
 msgid "Plugin"
@@ -29241,7 +29535,6 @@ msgid "Polished Hollywood look"
 msgstr "Estética pulida de Hollywood"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Popular"
 msgstr "Popular"
 
@@ -29712,8 +30005,7 @@ msgstr "Precio: de menor a mayor"
 #: src/features/marketing/components/gateway-landing-page.tsx
 #: src/features/marketing/components/gateway-navbar.tsx
 #: src/features/marketing/components/landing-footer.tsx
-#: src/features/marketing/components/landing-page.tsx
-#: src/features/marketing/components/navbar-menu.tsx
+#: src/features/marketing/landing-chat/site-header.tsx
 msgid "Pricing"
 msgstr "Precios"
 
@@ -29730,8 +30022,8 @@ msgid "Print Screen"
 msgstr "Print Screen"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Priority responses"
-msgstr "Respuestas prioritarias"
+#~ msgid "Priority responses"
+#~ msgstr "Respuestas prioritarias"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Priority support"
@@ -29775,14 +30067,14 @@ msgid "Private"
 msgstr "Privada"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Private by default"
-msgstr "Privado por defecto"
+#~ msgid "Private by default"
+#~ msgstr "Privado por defecto"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/billing/components/personal-plan-card.tsx
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/workflow/components/nodes/pro-badge.tsx
 msgid "Pro"
@@ -29938,8 +30230,8 @@ msgid "Professional image editors who need precise, prompt-driven photo editing 
 msgstr "Editores de imagen profesionales que necesitan una edición fotográfica precisa guiada por prompts con resultados de vanguardia"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Professional image generation"
-msgstr "Generación de imágenes profesional"
+#~ msgid "Professional image generation"
+#~ msgstr "Generación de imágenes profesional"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Professional productions that demand the absolute best AI video available — with audio and reference image support"
@@ -29954,8 +30246,8 @@ msgid "Professional software engineers who need a specialized coding model at op
 msgstr "Ingenieros de software profesionales que necesitan un modelo de programación especializado a precio de código abierto"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Professional video AI"
-msgstr "IA de vídeo profesional"
+#~ msgid "Professional video AI"
+#~ msgstr "IA de vídeo profesional"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Professional video creation demanding the latest and most capable model from Hailuo"
@@ -30432,6 +30724,10 @@ msgstr "Reúne varios agentes con sus propios roles en un mismo hilo. Un panel d
 msgid "Put the login in a header, not in the server URL"
 msgstr ""
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Put the opening hours of the new bakery on our website."
+msgstr "Pon el horario de la nueva panadería en nuestra web."
+
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this branch on {base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in gh confirms the pull request is still open on that base. Nothing is sent."
 msgstr "Coloca un prompt en el compositor para hacer rebase de esta rama sobre {base}, resolver conflictos y comprobar la compilación y las pruebas. Solo hace push cuando un gh con sesión iniciada confirma que la pull request sigue abierta sobre esa base. No se envía nada."
@@ -30456,6 +30752,10 @@ msgstr "Consulta las analíticas de uso y los costes"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Question"
 msgstr "Pregunta"
+
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Questions"
+msgstr "Preguntas"
 
 #: src/features/chat/host/host-questions.tsx
 msgid "Questions from the agent"
@@ -30781,6 +31081,10 @@ msgstr "Leer la guía"
 #: src/features/chat/move/move-dialog.tsx
 msgid "Read the list again"
 msgstr "Leer la lista de nuevo"
+
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Read the new support tickets and write a summary"
+msgstr "Lee los nuevos tickets de soporte y escribe un resumen"
 
 #: src/features/marketing/use-cases/use-cases-index-page.tsx
 msgid "Read the page"
@@ -32068,8 +32372,8 @@ msgid "Research the latest developments in renewable energy storage technology."
 msgstr "Investiga los últimos avances en tecnología de almacenamiento de energía renovable."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Research, code, create, and connect — without leaving the conversation."
-msgstr "Investiga, programa, crea y conecta sin salir de la conversación."
+#~ msgid "Research, code, create, and connect — without leaving the conversation."
+#~ msgstr "Investiga, programa, crea y conecta sin salir de la conversación."
 
 #: src/features/marketing/data/models-data.ts
 msgid "Researchers and early adopters exploring Google's most advanced next-generation AI"
@@ -32853,8 +33157,8 @@ msgid "Run progress"
 msgstr "Progreso de la ejecución"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Run Python, see charts and images instantly"
-msgstr "Ejecuta Python y ve gráficos e imágenes al instante"
+#~ msgid "Run Python, see charts and images instantly"
+#~ msgstr "Ejecuta Python y ve gráficos e imágenes al instante"
 
 #: src/features/workflow/components/nodes/video-frames-section.tsx
 msgid "Run the node first to pick a frame"
@@ -32988,8 +33292,8 @@ msgid "Runway flagship"
 msgstr "Modelo insignia de Runway"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Runway, Luma, Kling, and more in one place"
-msgstr "Runway, Luma, Kling y más en un solo lugar"
+#~ msgid "Runway, Luma, Kling, and more in one place"
+#~ msgstr "Runway, Luma, Kling y más en un solo lugar"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Runway's signature film aesthetic"
@@ -33779,8 +34083,8 @@ msgid "Searching…"
 msgstr "Buscando…"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "seat/mo"
-msgstr "puesto/mes"
+#~ msgid "seat/mo"
+#~ msgstr "puesto/mes"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "secret"
@@ -33823,16 +34127,21 @@ msgid "Security, performance and maintainability reviewers answer side by side; 
 msgstr "Revisores de seguridad, rendimiento y mantenibilidad responden en paralelo; el responsable de la revisión combina sus hallazgos."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "See all features"
-msgstr "Ver todas las funciones"
+#~ msgid "See all features"
+#~ msgstr "Ver todas las funciones"
+
+#: src/features/marketing/components/landing-footer.tsx
+#: src/features/marketing/landing-chat/site-header.tsx
+msgid "See every model"
+msgstr "Ver todos los modelos"
 
 #: src/routes/(public)/use-cases/index.tsx
 msgid "See how Neore runs scheduled routines, asks before risky actions, and answers from Telegram, WhatsApp, Slack and Discord."
 msgstr "Descubre cómo Neore ejecuta rutinas programadas, pide permiso antes de acciones arriesgadas y responde desde Telegram, WhatsApp, Slack y Discord."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "See how teams use Neore to replace their entire AI stack."
-msgstr "Descubre cómo los equipos usan Neore para sustituir todo su stack de IA."
+#~ msgid "See how teams use Neore to replace their entire AI stack."
+#~ msgstr "Descubre cómo los equipos usan Neore para sustituir todo su stack de IA."
 
 #: src/features/changelog/components/changelog-card.tsx
 msgid "See what's new →"
@@ -34485,6 +34794,10 @@ msgstr "Establece una contraseña para tu cuenta"
 msgid "Set a task once with a repeat schedule, and the agent runs it on time in the background. A second model checks each answer before it counts as done, and you get the result as a notification."
 msgstr "Programa una tarea una vez con un calendario de repetición, y el agente la ejecuta a su hora en segundo plano. Un segundo modelo revisa cada respuesta antes de darla por hecha, y recibes el resultado como notificación."
 
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "Set a tool to Ask, and the agent stops there. You see exactly what it will send, then you decide. Try it."
+msgstr "Pon una herramienta en Preguntar y el agente se detiene ahí. Ves exactamente lo que va a enviar y luego decides. Pruébalo."
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Set as the {header} header on your {serverName} MCP server"
 msgstr "Establecido como la cabecera {header} en tu servidor MCP {serverName}"
@@ -34586,6 +34899,10 @@ msgstr "Se omitió la configuración: el commit {shortId} no está aprobado para
 msgid "Several agents in one chat"
 msgstr "Varios agentes en un chat"
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Several image models are in the free plan, with a small daily limit. The others need Pro."
+msgstr "Varios modelos de imagen están en el plan gratuito, con un pequeño límite diario. Los demás necesitan Pro."
+
 #: src/features/chat/group/create-group-chat-button.tsx
 msgid "Several of your skills answer in one conversation. Mention one with @ to hear from it directly."
 msgstr "Varias de tus habilidades responden en una misma conversación. Menciona una con @ para que te responda directamente."
@@ -34642,8 +34959,8 @@ msgid "Share Thread"
 msgstr "Compartir conversación"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
-msgstr "Comparte conversaciones, ramifica debates y da a todo tu equipo acceso a todos los modelos con un solo plan."
+#~ msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
+#~ msgstr "Comparte conversaciones, ramifica debates y da a todo tu equipo acceso a todos los modelos con un solo plan."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Share with {organizationName}"
@@ -34685,6 +35002,10 @@ msgstr "Chat compartido"
 msgid "Shared chats"
 msgstr "Chats compartidos"
 
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Shared chats and team management"
+msgstr "Chats compartidos y gestión del equipo"
+
 #: src/features/chat/sharing/shared-thread-page.tsx
 #: src/routes/(public)/thread/$token.tsx
 msgid "Shared conversation"
@@ -34711,8 +35032,8 @@ msgid "Shared snapshot"
 msgstr "Instantánea compartida"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Shared threads"
-msgstr "Conversaciones compartidas"
+#~ msgid "Shared threads"
+#~ msgstr "Conversaciones compartidas"
 
 #: src/features/chat/thread-list/thread-participants.tsx
 msgid "Shared with {nameList}"
@@ -34984,7 +35305,7 @@ msgstr "Mostrar la hora"
 msgid "Show up to {rowLimit} rows ({byteCount} bytes)"
 msgstr "Mostrar hasta {rowLimit} filas ({byteCount} bytes)"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 msgid "Show what it will send"
 msgstr "Mostrar lo que enviará"
 
@@ -35089,7 +35410,7 @@ msgstr "Barra lateral derecha"
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/routes/auth/extension.tsx
 msgid "Sign in"
@@ -35208,7 +35529,6 @@ msgid "Sign out of {0}"
 msgstr "Cerrar sesión en {0}"
 
 #: src/features/auth/components/auth/auth-card.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Sign up"
 msgstr "Regístrate"
 
@@ -35221,6 +35541,14 @@ msgstr "Registrarse"
 #: src/components/settings/settings-modal.tsx
 msgid "Sign up and subscribe for $8/mo to unlock all features."
 msgstr "Regístrate y suscríbete por 8 $/mes para desbloquear todas las funciones."
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Sign up for Pro"
+msgstr "Suscribirse a Pro"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Sign up for Team"
+msgstr "Suscribirse a Team"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
@@ -35302,8 +35630,8 @@ msgid "Simple centered card"
 msgstr "Tarjeta centrada sencilla"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Simple, transparent <0>pricing</0>."
-msgstr "Precios <0>simples y transparentes</0>."
+#~ msgid "Simple, transparent <0>pricing</0>."
+#~ msgstr "Precios <0>simples y transparentes</0>."
 
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Simplify"
@@ -35530,7 +35858,6 @@ msgid "Skips a run when your workspace has had no new activity since the routine
 msgstr "Omite una ejecución cuando tu espacio de trabajo no ha tenido actividad nueva desde la última publicación de la rutina. Una ejecución omitida no crea ningún chat ni envía ninguna notificación."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "SLA guarantee"
 msgstr "Garantía de SLA"
 
@@ -35650,6 +35977,10 @@ msgstr "Enrutamiento inteligente, uso de modelos y estado de los proveedores"
 #: src/features/marketing/data/models-data.ts
 msgid "Smarter composition over o1"
 msgstr "Composición más inteligente que o1"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Smooth movement"
+msgstr "Movimiento fluido"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Smooth transitions"
@@ -36178,8 +36509,8 @@ msgid "SSH server via a paired computer: {viaName}"
 msgstr "Servidor SSH a través de un ordenador emparejado: {viaName}"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "SSO"
-msgstr "SSO"
+#~ msgid "SSO"
+#~ msgstr "SSO"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "SSO & team management"
@@ -36300,8 +36631,8 @@ msgid "Start a conversation to pin messages."
 msgstr "Empieza una conversación para fijar mensajes."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Start a conversation, generate images, write a document in canvas, run code — no tab-switching, no copy-pasting between apps."
-msgstr "Inicia una conversación, genera imágenes, escribe un documento en el lienzo, ejecuta código: sin cambiar de pestaña ni copiar y pegar entre aplicaciones."
+#~ msgid "Start a conversation, generate images, write a document in canvas, run code — no tab-switching, no copy-pasting between apps."
+#~ msgstr "Inicia una conversación, genera imágenes, escribe un documento en el lienzo, ejecuta código: sin cambiar de pestaña ni copiar y pegar entre aplicaciones."
 
 #: src/features/home/components/home-page.tsx
 msgid "Start a new chat"
@@ -36338,8 +36669,8 @@ msgid "Start chat"
 msgstr "Iniciar chat"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Start chatting free"
-msgstr "Empieza a chatear gratis"
+#~ msgid "Start chatting free"
+#~ msgstr "Empieza a chatear gratis"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Start editing cell"
@@ -36362,6 +36693,10 @@ msgstr "Empezar la prueba gratuita"
 msgid "Start free with 20 messages a day — no credit card required."
 msgstr "Empieza gratis con 20 mensajes al día, sin tarjeta de crédito."
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Start from a sentence, or from one photo that begins to move. The clip renders while you go on working in the chat."
+msgstr "Empieza con una frase, o con una foto que empieza a moverse. El clip se genera mientras sigues trabajando en el chat."
+
 #: src/features/chat/group/create-group-chat-button.tsx
 msgid "Start from a template"
 msgstr "Empezar desde una plantilla"
@@ -36373,6 +36708,10 @@ msgstr "Iniciar el modo de voz manos libres"
 #: src/features/admin/components/impersonate-user-dialog.tsx
 msgid "Start Impersonating"
 msgstr "Empezar a suplantar"
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "Start in the browser. It is in these places too."
+msgstr "Empieza en el navegador. También está en estos lugares."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Start LM Studio's server with CORS"
@@ -36668,8 +37007,8 @@ msgid "Stop Impersonating"
 msgstr "Dejar de suplantar"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Stop juggling subscriptions. One workspace, every model, one price."
-msgstr "Deja de hacer malabares con suscripciones. Un espacio de trabajo, todos los modelos, un precio."
+#~ msgid "Stop juggling subscriptions. One workspace, every model, one price."
+#~ msgstr "Deja de hacer malabares con suscripciones. Un espacio de trabajo, todos los modelos, un precio."
 
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Stop listening"
@@ -36680,8 +37019,8 @@ msgid "Stop managing six provider SDKs."
 msgstr "Deja de gestionar seis SDK de proveedores."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Stop paying for six AI tools."
-msgstr "Deja de pagar por seis herramientas de IA."
+#~ msgid "Stop paying for six AI tools."
+#~ msgstr "Deja de pagar por seis herramientas de IA."
 
 #: src/features/chat/thread/read-aloud-action.tsx
 msgid "Stop reading"
@@ -37103,8 +37442,8 @@ msgid "Style Transfer"
 msgstr "Transferencia de estilo"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Style-consistent generation"
-msgstr "Generación con estilo coherente"
+#~ msgid "Style-consistent generation"
+#~ msgstr "Generación con estilo coherente"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Style-consistent video generation guided by reference images to maintain visual coherence"
@@ -37407,8 +37746,8 @@ msgid "Summarize a document or URL..."
 msgstr "Resume un documento o una URL..."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Summarize any webpage in seconds"
-msgstr "Resume cualquier página web en segundos"
+#~ msgid "Summarize any webpage in seconds"
+#~ msgstr "Resume cualquier página web en segundos"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Summarize my email inbox every morning"
@@ -37535,8 +37874,8 @@ msgid "Switch AI model"
 msgstr "Cambiar de modelo de IA"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Switch between GPT-5, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
-msgstr "Cambia entre GPT-5, Claude, Gemini y DeepSeek en mitad de una conversación. Compara respuestas y elige la mejor, sin pestañas ni inicios de sesión adicionales."
+#~ msgid "Switch between GPT-5, Claude, Gemini, and DeepSeek mid-conversation. Compare answers, pick the best one — no extra tabs, no extra logins."
+#~ msgstr "Cambia entre GPT-5, Claude, Gemini y DeepSeek en mitad de una conversación. Compara respuestas y elige la mejor, sin pestañas ni inicios de sesión adicionales."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Switch between OpenAI, Google, Anthropic, and more with a single parameter. No SDK changes, no migration."
@@ -37761,7 +38100,6 @@ msgid "Talk to any model and make images and documents."
 msgstr "Habla con cualquier modelo y crea imágenes y documentos."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
 msgid "Talk to sales"
 msgstr "Habla con ventas"
 
@@ -37892,13 +38230,13 @@ msgid "Teal"
 msgstr "Verde azulado"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
-#: src/features/marketing/components/landing-page.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Team"
 msgstr "Equipo"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Team Alignment"
-msgstr "Alineación del equipo"
+#~ msgid "Team Alignment"
+#~ msgstr "Alineación del equipo"
 
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Team bundle"
@@ -37913,8 +38251,8 @@ msgid "Team deleted successfully"
 msgstr "Equipo eliminado correctamente"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Team management"
-msgstr "Gestión de equipos"
+#~ msgid "Team management"
+#~ msgstr "Gestión de equipos"
 
 #: src/features/auth/components/team/team-members-dialog.tsx
 msgid "Team Members"
@@ -37992,8 +38330,8 @@ msgid "Teams who want Z.AI's latest GLM capabilities with improved reasoning"
 msgstr "Equipos que quieren las capacidades GLM más recientes de Z.AI con razonamiento mejorado"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Technical Work"
-msgstr "Trabajo técnico"
+#~ msgid "Technical Work"
+#~ msgstr "Trabajo técnico"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "telegram"
@@ -38011,6 +38349,11 @@ msgstr "Telegram Webhook Secret"
 msgid "Telegram, WhatsApp, Slack and Discord — message your agent"
 msgstr "Telegram, WhatsApp, Slack y Discord: escribe a tu agente"
 
+#: src/features/marketing/landing-chat/places-answer.tsx
+#: src/features/marketing/landing-chat/site-links.ts
+msgid "Telegram, WhatsApp, Slack or Discord"
+msgstr "Telegram, WhatsApp, Slack o Discord"
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Telephoto"
 msgstr "Teleobjetivo"
@@ -38018,6 +38361,10 @@ msgstr "Teleobjetivo"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Telephoto, elegant distance"
 msgstr "Teleobjetivo, distancia elegante"
+
+#: src/features/marketing/landing-chat/memory-answer.tsx
+msgid "Tell it something once, and later chats know it. You can read, change and delete every memory, like these three. Memory is off until you turn it on."
+msgstr "Dile algo una vez y los próximos chats lo sabrán. Puedes leer, cambiar y eliminar cada recuerdo, como estos tres. La memoria está desactivada hasta que la actives."
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 msgid "Tell the AI how to word the titles it gives new conversations. This adds to the default title style."
@@ -38153,7 +38500,7 @@ msgstr "texto"
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer.tsx
-#: src/features/marketing/components/landing-footer.tsx
+#: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -39311,8 +39658,8 @@ msgid "The forwarded messages were shortened to fit."
 msgstr "Los mensajes reenviados se acortaron para que quepan."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "The free plan includes 20 text messages a day on a curated set of fast, low-cost models, image and video generation with small daily limits, canvas, code execution, and thread management. Premium models need Pro or your own API key. Pro and Team raise the limit to 1,000 messages a day on every model."
-msgstr "El plan gratuito incluye 20 mensajes de texto al día con una selección de modelos rápidos y económicos, generación de imágenes y vídeo con límites diarios reducidos, canvas, ejecución de código y gestión de hilos. Los modelos premium requieren Pro o tu propia clave de API. Pro y Team amplían el límite a 1.000 mensajes al día con todos los modelos."
+#~ msgid "The free plan includes 20 text messages a day on a curated set of fast, low-cost models, image and video generation with small daily limits, canvas, code execution, and thread management. Premium models need Pro or your own API key. Pro and Team raise the limit to 1,000 messages a day on every model."
+#~ msgstr "El plan gratuito incluye 20 mensajes de texto al día con una selección de modelos rápidos y económicos, generación de imágenes y vídeo con límites diarios reducidos, canvas, ejecución de código y gestión de hilos. Los modelos premium requieren Pro o tu propia clave de API. Pro y Team amplían el límite a 1.000 mensajes al día con todos los modelos."
 
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 msgid "The full system prompt to send to the model..."
@@ -39734,6 +40081,10 @@ msgstr "No se pudo adjuntar el texto pegado y no se insertó."
 msgid "The PDF could not be downloaded."
 msgstr "No se pudo descargar el PDF."
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "The pictures are drawn examples. Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
+msgstr "Las imágenes son ejemplos dibujados. Neore también escribe documentos y crea diapositivas, tablas y música. <0>Ver todas las herramientas</0>"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr ""
@@ -40094,6 +40445,10 @@ msgstr "El presupuesto de tokens debe ser un número entero de tokens."
 msgid "The Token you entered in the server configuration"
 msgstr "El Token que introdujiste en la configuración del servidor"
 
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "The tool does not run. The agent is told, and goes on without it."
+msgstr "La herramienta no se ejecuta. El agente lo sabe y sigue sin ella."
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "The trigger stops running and its execution history is removed. This cannot be undone."
 msgstr "El disparador deja de ejecutarse y se elimina su historial de ejecuciones. Esta acción no se puede deshacer."
@@ -40190,6 +40545,10 @@ msgstr "Se canceló el paso del worktree."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The worktree's path would be too long."
 msgstr "La ruta del worktree sería demasiado larga."
+
+#: src/features/marketing/landing-chat/examples.tsx
+msgid "The<0/>second<1/>oven."
+msgstr "El<0/>segundo<1/>horno."
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Theme for Mermaid diagrams in chat."
@@ -41673,8 +42032,8 @@ msgid "Thread made public"
 msgstr "Conversación hecha pública"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Thread management"
-msgstr "Gestión de conversaciones"
+#~ msgid "Thread management"
+#~ msgstr "Gestión de conversaciones"
 
 #: src/routes/(chat)/chat/index.tsx
 msgid "Thread not found or you don't have access to it"
@@ -41747,8 +42106,8 @@ msgid "Threads"
 msgstr "Conversaciones"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Threads keep your full history. Branch ideas, pin important chats, and pick up exactly where you left off."
-msgstr "Las conversaciones conservan todo tu historial. Ramifica ideas, fija los chats importantes y retoma exactamente donde lo dejaste."
+#~ msgid "Threads keep your full history. Branch ideas, pin important chats, and pick up exactly where you left off."
+#~ msgstr "Las conversaciones conservan todo tu historial. Ramifica ideas, fija los chats importantes y retoma exactamente donde lo dejaste."
 
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Threads working on this {requestNoun}"
@@ -41766,6 +42125,10 @@ msgstr "Umbral"
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 msgid "Threshold must be between 1 and 365 days"
 msgstr "El umbral debe estar entre 1 y 365 días"
+
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "Through the public API"
+msgstr "A través de la API pública"
 
 #: src/features/marketing/use-cases/visuals/routines-visual.tsx
 msgid "Thu"
@@ -41865,6 +42228,10 @@ msgstr "Por hacer"
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "Para instalar Neore en el iPhone o iPad, toca Compartir en Safari y después “Añadir a pantalla de inicio”."
 
+#: src/features/marketing/landing-chat/memory-answer.tsx
+msgid "today"
+msgstr "hoy"
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts
 #: src/features/pages/components/page-version-panel.tsx
@@ -41914,12 +42281,10 @@ msgid "Toggle left sidebar ({0})"
 msgstr "Mostrar/ocultar la barra lateral izquierda ({0})"
 
 #: src/features/marketing/components/gateway-navbar.tsx
-#: src/features/marketing/components/navbar-menu.tsx
 msgid "Toggle menu"
 msgstr "Abrir o cerrar el menú"
 
 #: src/features/marketing/components/gateway-navbar.tsx
-#: src/features/marketing/components/navbar-menu.tsx
 msgid "Toggle Menu"
 msgstr "Mostrar/ocultar menú"
 
@@ -42562,15 +42927,14 @@ msgstr "Prueba con otro término de búsqueda"
 msgid "Try free"
 msgstr "Prueba gratis"
 
-#: src/features/marketing/components/landing-page.tsx
 #: src/features/marketing/components/models-page.tsx
-#: src/features/marketing/components/navbar-menu.tsx
+#: src/features/marketing/landing-chat/header-parts.tsx
 msgid "Try it free"
 msgstr "Pruébalo gratis"
 
 #: src/features/marketing/components/landing-footer.tsx
-msgid "Try it Now"
-msgstr "Pruébalo ahora"
+#~ msgid "Try it Now"
+#~ msgstr "Pruébalo ahora"
 
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Try Neore"
@@ -43368,7 +43732,6 @@ msgid "Updates"
 msgstr "Novedades"
 
 #: src/features/billing/hooks/use-checkout.ts
-#: src/features/marketing/components/landing-page.tsx
 msgid "Upgrade"
 msgstr "Mejorar plan"
 
@@ -43382,12 +43745,17 @@ msgstr "Mejorar la organización a Team, mensual"
 
 #: src/features/billing/components/personal-plan-card.tsx
 #: src/features/layout/components/nav-user.tsx
+#: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Upgrade to Pro"
 msgstr "Mejorar a Pro"
 
 #: src/features/billing/components/personal-plan-card.tsx
 msgid "Upgrade to Pro, monthly"
 msgstr "Mejorar a Pro, mensual"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Upgrade to Team"
+msgstr "Mejorar a Team"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "upload"
@@ -43434,8 +43802,8 @@ msgid "Upload Avatar"
 msgstr "Subir avatar"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Upload CSVs, run Python analysis, and export charts — no Jupyter setup required."
-msgstr "Sube archivos CSV, ejecuta análisis en Python y exporta gráficos, sin configurar Jupyter."
+#~ msgid "Upload CSVs, run Python analysis, and export charts — no Jupyter setup required."
+#~ msgstr "Sube archivos CSV, ejecuta análisis en Python y exporta gráficos, sin configurar Jupyter."
 
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "Upload documents to your knowledge base and group them into collections. The AI searches them for relevant context and cites the passages it used."
@@ -43546,8 +43914,8 @@ msgid "URL contains a dangerous protocol (javascript:, data:, vbscript:, or file
 msgstr "La URL contiene un protocolo peligroso (javascript:, data:, vbscript: o file:)"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "URL Retrieval"
-msgstr "Recuperación de URL"
+#~ msgid "URL Retrieval"
+#~ msgstr "Recuperación de URL"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Uruguay"
@@ -43569,12 +43937,16 @@ msgid "Usage & Cost"
 msgstr "Uso y coste"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Usage analytics"
-msgstr "Analíticas de uso"
+#~ msgid "Usage analytics"
+#~ msgstr "Analíticas de uso"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Usage Analytics"
 msgstr "Analíticas de uso"
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "Usage analytics and SSO"
+msgstr "Análisis de uso y SSO"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Usage by project"
@@ -43630,14 +44002,16 @@ msgstr "Usa al menos {MIN_PASSCODE_LENGTH} caracteres."
 msgid "Use browser automation to navigate websites, extract data, take screenshots, and interact with web pages."
 msgstr "Usa la automatización del navegador para navegar por sitios web, extraer datos, hacer capturas de pantalla e interactuar con páginas web."
 
+#: src/features/marketing/components/landing-footer.tsx
+#: src/features/marketing/landing-chat/site-header.tsx
 #: src/features/marketing/use-cases/use-cases-index-page.tsx
 msgid "Use cases"
 msgstr "Casos de uso"
 
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/components/landing-page.tsx
-msgid "Use Cases"
-msgstr "Casos de uso"
+#~ msgid "Use Cases"
+#~ msgstr "Casos de uso"
 
 #: src/routes/(public)/use-cases/index.tsx
 msgid "Use cases — what Neore does"
@@ -43977,8 +44351,8 @@ msgid "vector"
 msgstr "vectorial"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Vector & design AI"
-msgstr "IA vectorial y de diseño"
+#~ msgid "Vector & design AI"
+#~ msgstr "IA vectorial y de diseño"
 
 #: src/features/marketing/data/models-data.ts
 msgid "vector art"
@@ -44171,7 +44545,8 @@ msgstr "vídeo"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
-#: src/features/marketing/components/landing-footer.tsx
+#: src/features/marketing/landing-chat/make-bands.tsx
+#: src/features/marketing/landing-chat/site-links.ts
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -44195,8 +44570,8 @@ msgid "Video can be at most {0} MB and audio at most {1} MB."
 msgstr "El vídeo puede pesar como máximo {0} MB y el audio {1} MB."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Video Creation"
-msgstr "Creación de vídeo"
+#~ msgid "Video Creation"
+#~ msgstr "Creación de vídeo"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Video creators who need expressive motion with flexible visual style adaptation and next-gen quality"
@@ -44211,7 +44586,6 @@ msgstr "Descripción del vídeo"
 msgid "video generation"
 msgstr "generación de vídeo"
 
-#: src/features/marketing/components/landing-page.tsx
 #: src/features/marketing/components/models-page.tsx
 msgid "Video generation"
 msgstr "Generación de video"
@@ -44302,8 +44676,8 @@ msgid "View a summary of the personal data we process about you (GDPR Article 15
 msgstr "Consulta un resumen de los datos personales que tratamos sobre ti (artículo 15 del RGPD: derecho de acceso)"
 
 #: src/features/marketing/components/landing-footer.tsx
-msgid "View all →"
-msgstr "Ver todo →"
+#~ msgid "View all →"
+#~ msgstr "Ver todo →"
 
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "View and manage active sessions. Revoking sessions will force the user to sign in again."
@@ -44649,7 +45023,7 @@ msgstr "Esperando al propietario ({seconds} s):"
 msgid "Waiting for the owner to answer"
 msgstr "Esperando la respuesta del propietario"
 
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 msgid "Waiting for the owner to approve"
 msgstr "Esperando la aprobación del propietario"
 
@@ -44695,7 +45069,7 @@ msgstr "Esperando tu respuesta en {0}"
 
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
-#: src/features/chat/thread/tool-approval.tsx
+#: src/features/chat/thread/tool-approval-view.tsx
 #: src/features/home/components/home-page.tsx
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
@@ -44756,9 +45130,17 @@ msgstr "No pudimos confirmar tu sesión a tiempo. La ejecución no se inició; i
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
 msgstr "No pudimos confirmar tu sesión a tiempo. Tu mensaje sigue en el editor. Intenta enviarlo de nuevo."
 
+#: src/features/marketing/landing-chat/memory-answer.tsx
+msgid "We launch the new billing page in January."
+msgstr "Lanzamos la nueva página de facturación en enero."
+
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "We never train on your conversations or on what you create. You can export everything at any time."
+msgstr "Nunca entrenamos con tus conversaciones ni con lo que creas. Puedes exportarlo todo en cualquier momento."
+
 #: src/features/marketing/components/landing-page.tsx
-msgid "We never train on your data. GDPR compliant. Full export anytime. Your conversations and creations stay yours."
-msgstr "Nunca entrenamos con tus datos. Conforme con el RGPD. Exportación completa en cualquier momento. Tus conversaciones y creaciones siguen siendo tuyas."
+#~ msgid "We never train on your data. GDPR compliant. Full export anytime. Your conversations and creations stay yours."
+#~ msgstr "Nunca entrenamos con tus datos. Conforme con el RGPD. Exportación completa en cualquier momento. Tus conversaciones y creaciones siguen siendo tuyas."
 
 #: src/components/error-component.tsx
 msgid "We're sorry, but the website has encountered an unexpected issue"
@@ -44955,9 +45337,17 @@ msgstr "¿Cuáles son las apps de productividad mejor valoradas en 2025?"
 msgid "What blocks {name}"
 msgstr "Qué bloquea {name}"
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "What can it make?"
+msgstr "¿Qué puede crear?"
+
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or thread changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
 msgstr ""
+
+#: src/features/marketing/landing-chat/pricing-answer.tsx
+msgid "What does it cost?"
+msgstr "¿Cuánto cuesta?"
 
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "What happened?"
@@ -44978,6 +45368,10 @@ msgstr "Lo que aprendí ({0})"
 msgid "What is {0} best for?"
 msgstr "¿Para qué es mejor {0}?"
 
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "What is in the free plan?"
+msgstr "¿Qué incluye el plan gratuito?"
+
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "What is it about?"
 msgstr "¿De qué trata?"
@@ -44987,12 +45381,20 @@ msgid "What is Neore Gateway?"
 msgstr "¿Qué es Neore Gateway?"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "What is the Canvas feature?"
-msgstr "¿Qué es la función Canvas?"
+#~ msgid "What is the Canvas feature?"
+#~ msgstr "¿Qué es la función Canvas?"
+
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "What is the canvas?"
+msgstr "¿Qué es el lienzo?"
 
 #: src/features/evals/components/dataset-form-dialog.tsx
 msgid "What it evaluates"
 msgstr "Qué evalúa"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "What it runs on"
+msgstr "Con qué funciona"
 
 #: src/features/home/components/home-page.tsx
 msgid "What needs you, what's running, and where you left off."
@@ -45083,8 +45485,8 @@ msgid "What would you like to improve? (optional)"
 msgstr "¿Qué te gustaría mejorar? (opcional)"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "What's included in the free plan?"
-msgstr "¿Qué incluye el plan gratuito?"
+#~ msgid "What's included in the free plan?"
+#~ msgstr "¿Qué incluye el plan gratuito?"
 
 #: src/features/changelog/components/changelog-panel.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
@@ -45194,6 +45596,10 @@ msgstr "Cuándo usarlo: {0}"
 msgid "Where a sub-agent or side chat opens"
 msgstr "Dónde se abre un subagente o un chat lateral"
 
+#: src/features/marketing/landing-chat/places-answer.tsx
+msgid "Where can I use it?"
+msgstr "¿Dónde puedo usarlo?"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Where each run goes"
 msgstr "Dónde va cada ejecución"
@@ -45223,8 +45629,8 @@ msgid "Where this device is offered"
 msgstr "Dónde se ofrece este dispositivo"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Where thoughts<0/><1>become actions.</1>"
-msgstr "Donde las ideas<0/><1>se convierten en acciones.</1>"
+#~ msgid "Where thoughts<0/><1>become actions.</1>"
+#~ msgstr "Donde las ideas<0/><1>se convierten en acciones.</1>"
 
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
@@ -45247,8 +45653,16 @@ msgid "Whether this check is still open could not be checked."
 msgstr "No se pudo comprobar si esta verificación sigue abierta."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Which AI models are included?"
-msgstr "¿Qué modelos de IA se incluyen?"
+#~ msgid "Which AI models are included?"
+#~ msgstr "¿Qué modelos de IA se incluyen?"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Which model for what"
+msgstr "Qué modelo para qué"
+
+#: src/features/marketing/landing-chat/models-answer.tsx
+msgid "Which models can I use?"
+msgstr "¿Qué modelos puedo usar?"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Which providers are supported?"
@@ -45293,8 +45707,8 @@ msgid "Why {0}"
 msgstr "Por qué {0}"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Why <0>Neore.</0>"
-msgstr "Por qué <0>Neore.</0>"
+#~ msgid "Why <0>Neore.</0>"
+#~ msgstr "Por qué <0>Neore.</0>"
 
 #: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -45340,6 +45754,14 @@ msgstr "Se añadirá desactivado"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Will be saved as your {provider} API key"
 msgstr "Se guardará como tu clave de API de {provider}"
+
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "Will it do things without asking me?"
+msgstr "¿Hará cosas sin preguntarme?"
+
+#: src/features/marketing/landing-chat/memory-answer.tsx
+msgid "Will it remember me?"
+msgstr "¿Se acordará de mí?"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "Window"
@@ -45523,16 +45945,16 @@ msgid "Write a video description for a product launch"
 msgstr "Escribe la descripción de un video para el lanzamiento de un producto"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Write code with AI, run it in the sandbox, and document results — all in one thread."
-msgstr "Escribe código con IA, ejecútalo en el sandbox y documenta los resultados, todo en una misma conversación."
+#~ msgid "Write code with AI, run it in the sandbox, and document results — all in one thread."
+#~ msgstr "Escribe código con IA, ejecútalo en el sandbox y documenta los resultados, todo en una misma conversación."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Write it again"
 msgstr "Vuelve a escribirla"
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Write long-form content alongside chat"
-msgstr "Escribe contenido extenso junto al chat"
+#~ msgid "Write long-form content alongside chat"
+#~ msgstr "Escribe contenido extenso junto al chat"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Write long-form content in a side-by-side canvas editor. Go from chat to finished document without switching tools."
@@ -45575,6 +45997,10 @@ msgstr "Escribe el texto de un commit y de un pull request para los cambios que 
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Write the text."
 msgstr "Escribe el texto."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."
+msgstr "Escribe lo que quieres ver. O añade hasta cuatro imágenes tuyas y di qué cambiar: recortar algo, ampliarla o darle otro estilo."
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Write, or type '/' for commands…"
@@ -45693,17 +46119,25 @@ msgstr "Amarillo"
 msgid "Yes"
 msgstr "Sí"
 
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "Yes. Add keys for AI providers, search tools and messenger bots in the settings."
+msgstr "Sí. Añade claves para proveedores de IA, herramientas de búsqueda y bots de mensajería en la configuración."
+
 #: src/features/marketing/components/landing-page.tsx
-msgid "Yes. Generate images with 10+ models including FLUX, Imagen 4, and Stable Diffusion. Create videos with Runway, Luma, Kling, Hailuo, and more. All from within a chat thread — compare results across providers instantly."
-msgstr "Sí. Genera imágenes con más de 10 modelos, como FLUX, Imagen 4 y Stable Diffusion. Crea vídeos con Runway, Luma, Kling, Hailuo y más. Todo desde una conversación de chat: compara al instante los resultados de distintos proveedores."
+#~ msgid "Yes. Generate images with 10+ models including FLUX, Imagen 4, and Stable Diffusion. Create videos with Runway, Luma, Kling, Hailuo, and more. All from within a chat thread — compare results across providers instantly."
+#~ msgstr "Sí. Genera imágenes con más de 10 modelos, como FLUX, Imagen 4 y Stable Diffusion. Crea vídeos con Runway, Luma, Kling, Hailuo y más. Todo desde una conversación de chat: compara al instante los resultados de distintos proveedores."
+
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "Yes. Give it a task and an hour. The agent starts a new chat then, does the work and leaves the result in your list."
+msgstr "Sí. Dale una tarea y una hora. El agente inicia entonces un chat nuevo, hace el trabajo y deja el resultado en tu lista."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Yes. Neore Gateway uses an OpenAI-compatible API format. If your application already uses the OpenAI SDK, you only need to change the base URL and API key. No code changes to your prompts, tools, or streaming logic."
 msgstr "Sí. Neore Gateway usa un formato de API compatible con OpenAI. Si tu aplicación ya usa el SDK de OpenAI, solo tienes que cambiar la URL base y la clave de API. Sin cambios en el código de tus prompts, herramientas ni lógica de streaming."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Yes. We never train on your conversations or generated content. All data is encrypted, GDPR-compliant, and exportable at any time. You own everything you create."
-msgstr "Sí. Nunca entrenamos con tus conversaciones ni con el contenido generado. Todos los datos están cifrados, cumplen el RGPD y se pueden exportar en cualquier momento. Todo lo que creas es tuyo."
+#~ msgid "Yes. We never train on your conversations or generated content. All data is encrypted, GDPR-compliant, and exportable at any time. You own everything you create."
+#~ msgstr "Sí. Nunca entrenamos con tus conversaciones ni con el contenido generado. Todos los datos están cifrados, cumplen el RGPD y se pueden exportar en cualquier momento. Todo lo que creas es tuyo."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Yes. You can bring your own API keys for any supported provider. Keys are encrypted at rest, never logged, and passed directly to the provider. This lets you use your own billing relationship while still benefiting from routing, analytics, and fallback."
@@ -46074,8 +46508,8 @@ msgid "Your account and all associated data are being deleted. This cannot be ca
 msgstr "Tu cuenta y todos los datos asociados se están eliminando. No se puede cancelar."
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Your AI workspace <0>starts here.</0>"
-msgstr "Tu espacio de trabajo de IA <0>empieza aquí.</0>"
+#~ msgid "Your AI workspace <0>starts here.</0>"
+#~ msgstr "Tu espacio de trabajo de IA <0>empieza aquí.</0>"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Your answer"
@@ -46097,6 +46531,10 @@ msgstr "Tu respuesta se ha movido al cuadro de mensaje."
 #: src/features/chat/thread/ask-user-questions.tsx
 msgid "Your answer:"
 msgstr "Tu respuesta:"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Your Anthropic or OpenAI key"
+msgstr "Tu clave de Anthropic u OpenAI"
 
 #: src/features/auth/components/settings/api-key/api-key-display-dialog.tsx
 msgid "Your API key has been created successfully. Make sure to copy it now as you won't be able to see it again."
@@ -46159,6 +46597,10 @@ msgstr "Tus chats y los bots que elegiste"
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Your choice for this project could not be loaded."
 msgstr "No se pudo cargar tu selección para este proyecto."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Your Claude or ChatGPT plan"
+msgstr "Tu plan de Claude o ChatGPT"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
@@ -46247,8 +46689,8 @@ msgid "Your connectors and MCP tools set to \"Auto\""
 msgstr "Tus conectores y herramientas MCP en \"Auto\""
 
 #: src/features/marketing/components/landing-page.tsx
-msgid "Your conversations stay private"
-msgstr "Tus conversaciones siguen siendo privadas"
+#~ msgid "Your conversations stay private"
+#~ msgstr "Tus conversaciones siguen siendo privadas"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
 msgid "Your current anonymous session will be converted to a permanent account."
@@ -46603,6 +47045,10 @@ msgstr ""
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Your timezone (IANA timezone identifier)."
 msgstr "Tu zona horaria (identificador de zona horaria IANA)."
+
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "Your turn"
+msgstr "Te toca"
 
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Your unique username for your account"

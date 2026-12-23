@@ -167,8 +167,9 @@ There are two registers, and they do not mix:
 
 If you are unsure which one you are in, you are in the app.
 
-Sources: the tokens live in `packages/ui/src/global.css`. The brand page is `docs/brand/index.html`. When this
-file and `global.css` disagree, `global.css` is what ships: fix one of them.
+Sources: the tokens live in `packages/ui/src/global.css`. The brand page is `docs/brand/index.html`. The main
+page is `apps/web/src/features/marketing/landing-chat/`, in Storybook as `Pages/Landing`. When this file and `global.css`
+disagree, `global.css` is what ships: fix one of them.
 
 ## Colors
 
@@ -244,7 +245,7 @@ Motion answers something the person did. Nothing loops and nothing slides in whi
 ## Components
 
 - **Primary button:** ink on paper, or paper on ink. One per view. On hover the fill lightens and the label keeps its contrast.
-- **Secondary button:** no fill, with a hairline edge.
+- **Secondary button:** no fill, with a hairline edge. On brand pages (size `xl`) the edge is at least 3:1.
 - **Link:** the text colour with an underline. Without the underline nobody can see it is a link.
 - **Focus:** a 2px ring in ink or paper, never a colour. A filled control has a gap between its fill and the ring.
 - **Selected row:** a step of grey and ink text, not a colour.

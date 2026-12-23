@@ -4,11 +4,11 @@ import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
 
 import LandingFooter from "../components/landing-footer";
-import Navbar from "../components/navbar-menu";
+import SiteHeader from "../landing-chat/site-header";
 
 const ImpressumPage: FC = () => (
     <div className="bg-brand-white text-brand-obsidian min-h-screen">
-        <Navbar theme="light" />
+        <SiteHeader />
 
         <main className="border-brand-silver container mx-auto border-x" data-nav-theme="light">
             <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24 lg:px-10">

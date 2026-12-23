@@ -109,6 +109,8 @@ const ComposerAudioSettings = lazy(() => import("./composer-audio-settings"));
 interface ComposerProps {
     /** Plays the entrance animation when the composer mounts. The split view turns it off so moving focus does not replay it. */
     animateEntrance?: boolean;
+    /** Takes focus when it mounts. Off where the composer is only a part of a page: focus would scroll the page to it. */
+    autoFocus?: boolean;
     className?: string;
     /** Compact mode - hides bottom toolbar for minimal appearance (used by sticky bar) */
     compact?: boolean;
@@ -242,6 +244,7 @@ const useCyclingPlaceholder = (): string => {
  * Internal composer input that's wrapped by slash commands.
  */
 const ComposerInputWrapper: FC<{
+    autoFocus: boolean;
     compact?: boolean;
     disabled?: boolean;
     /** Whether the improve-prompt button may show here: text and image mode, where its panel is mounted. */
@@ -255,12 +258,24 @@ const ComposerInputWrapper: FC<{
     placeholder?: string;
     /** Whether the suggested next prompt may show here: text chats only. */
     suggestPrompt?: boolean;
-}> = ({ compact, disabled, improvePrompt = true, improveStyle, inputRef, onOpenDraw, onSubmit, onSubmitOverride, placeholder, suggestPrompt = true }) => {
+}> = ({
+    autoFocus,
+    compact,
+    disabled,
+    improvePrompt = true,
+    improveStyle,
+    inputRef,
+    onOpenDraw,
+    onSubmit,
+    onSubmitOverride,
+    placeholder,
+    suggestPrompt = true,
+}) => {
     const cyclingPlaceholder = useCyclingPlaceholder();
 
     return (
         <ComposerInput
-            autoFocus
+            autoFocus={autoFocus}
             compact={compact}
             data-composer-input
             disabled={disabled}
@@ -282,6 +297,7 @@ const PHONE_QUERY = "(width < 40rem)";
 
 const Composer: FC<ComposerProps> = ({
     animateEntrance = true,
+    autoFocus = true,
     className,
     compact = false,
     initialMessage,
@@ -848,6 +864,7 @@ const Composer: FC<ComposerProps> = ({
                     touchToolbar
                 >
                     <ComposerInputWrapper
+                        autoFocus={autoFocus}
                         compact={compact}
                         // The thread composer stays editable while a turn streams —
                         // submitting then QUEUES (see ComposerPromptQueue). The

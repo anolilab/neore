@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { ArrowLeft } from "lucide-react";
 
 import LandingFooter from "../components/landing-footer";
-import Navbar from "../components/navbar-menu";
+import SiteHeader from "../landing-chat/site-header";
 import type { UseCase } from "./use-case-data";
 import { USE_CASE_VISUALS } from "./use-case-visuals";
 import { VisualPlayback } from "./visuals/visual-playback";
@@ -14,7 +14,7 @@ export const UseCasePage = ({ useCase }: { useCase: UseCase }) => {
 
     return (
         <div className="dark min-h-screen overflow-x-hidden bg-black text-white">
-            <Navbar />
+            <SiteHeader />
 
             <main className="mx-auto max-w-6xl px-4 pt-32 pb-20 sm:px-6 lg:px-8">
                 <a className="inline-flex items-center gap-2 text-sm text-white/50 transition-colors hover:text-white" href="/use-cases">

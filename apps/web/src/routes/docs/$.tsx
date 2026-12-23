@@ -37,9 +37,9 @@ const DocumentPageComponent = () => {
     return (
         <DocsLayout
             containerProps={{
-                // Offset the sticky marketing navbar (h-14 = 3.5rem + 1px border-b)
+                // Offset the sticky marketing navbar (h-16 = 4rem)
                 // so the fumadocs layout doesn't overflow and block page-level scrolling.
-                style: { "--fd-docs-height": "calc(100dvh - 3.5rem - 1px)" } as CSSProperties,
+                style: { "--fd-docs-height": "calc(100dvh - 4rem)" } as CSSProperties,
             }}
             nav={{ title: t`Documentation` }}
             themeSwitch={{ enabled: false }}
