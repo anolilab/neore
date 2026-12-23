@@ -33,6 +33,9 @@ fs.writeFileSync(file, JSON.stringify(doc, null, 4));
 # Neore's own agent carries one proxy tag for the whole invocation, so the proxy's per-run cap would stop the invocation at that amount (it did, at 3 dollars,
 # in one polyglot run). Its per-run cap is the harness's (EVAL_ACP_RUN_MAX_COST_USD): lift the proxy's, and run it apart from the third-party agents.
 case "$ids" in
+    *neore*claude-code* | *neore*opencode* | *claude-code*neore* | *opencode*neore*) echo "run.sh: run Neore's own agent apart from the third-party agents (its proxy cap is lifted)" >&2; exit 2 ;;
+esac
+case "$ids" in
     *neore*) export H2H_RUN_MAX_USD="${H2H_RUN_MAX_USD:-${H2H_TOTAL_MAX_USD:-45}}" ;;
 esac
 

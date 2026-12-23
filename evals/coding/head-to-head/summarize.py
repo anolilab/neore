@@ -108,9 +108,6 @@ def load_neore_segments(folder, arm="neore"):
     return rows
 
 
-load_neore_polyglot = load_neore_segments
-
-
 def mean(xs):
     return sum(xs) / len(xs) if xs else float("nan")
 
@@ -227,6 +224,19 @@ def extras(label, rows):
     )
 
 
+def first_complete(sets, repeats=2):
+    """Rows of several invocations of one agent, each task taken from the first invocation that has all `repeats` of its runs."""
+    taken = {}
+    for rows in sets:
+        mine = defaultdict(list)
+        for r in rows:
+            mine[r["task"]].append(r)
+        for task, got in mine.items():
+            if task not in taken and len(got) >= repeats:
+                taken[task] = got
+    return [r for task in sorted(taken) for r in taken[task]]
+
+
 def language(task):
     return task.split("-")[1] if task.startswith("polyglot-") else "pilot"
 
@@ -261,10 +271,8 @@ def second(argv):
     opencode20, _ = load_third(argv[1], "opencode")
     neore_none = load_neore_pilot(argv[2])
     neore_s3a20 = load_neore_segments(argv[3], "neore-s3a")
-    # Neore's polyglot invocation was stopped by a proxy cap that did not apply to it: its clean runs (tasks before the cut) are kept, and the rest come from the rerun.
-    first, rest = argv[4].split(",")
-    cut = "polyglot-py-tree-building"
-    neore_pg = [r for r in load_neore_segments(first, "neore-s3a") if r["task"] < cut] + load_neore_segments(rest, "neore-s3a")
+    # Neore's polyglot runs come from several invocations (one stopped early); a task is taken whole from the first folder that ran every repeat of it.
+    neore_pg = first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[4].split(",")])
     claude_pg = load_third(argv[5], "claude-code")[0]
     opencode_pg = [] if argv[6] == "none" else load_third(argv[6], "opencode")[0]
     # Only tasks an agent finished in every repeat are paired with another's; a task cut short by the account's usage limit is left out of the pairing.
@@ -326,7 +334,7 @@ def main():
     else:
         claude, _ = load_third(sys.argv[2], "claude-code")
         opencode, _ = load_third(sys.argv[3], "opencode")
-        neore = load_neore_polyglot(sys.argv[4])
+        neore = load_neore_segments(sys.argv[4])
     named = {"neore": neore, "claude-code": claude, "opencode": opencode}
     if len(sys.argv) > 5:
         json.dump([{**r, "agent": a} for a, rows in named.items() for r in rows], open(sys.argv[5], "w"), indent=1)
