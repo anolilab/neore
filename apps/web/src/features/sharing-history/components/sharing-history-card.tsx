@@ -35,7 +35,7 @@ const SharingHistoryCard = ({ className, classNames }: SettingsCardProperties) =
         <SettingsCard
             className={className}
             classNames={classNames}
-            description={t`Who shared, unshared or changed access, kept for 24 months.`}
+            description={t`Who shared, unshared or changed access, kept for 12 months.`}
             isPending={isPending}
             title={t`Sharing history`}
         >

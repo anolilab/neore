@@ -43960,8 +43960,8 @@ msgid "Who changed access to this chat."
 msgstr "Quién cambió el acceso a este chat."
 
 #: src/features/sharing-history/components/sharing-history-card.tsx
-msgid "Who shared, unshared or changed access, kept for 24 months."
-msgstr "Quién compartió, dejó de compartir o cambió el acceso; se conserva 24 meses."
+msgid "Who shared, unshared or changed access, kept for 12 months."
+msgstr "Quién compartió, dejó de compartir o cambió el acceso; se conserva 12 meses."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"

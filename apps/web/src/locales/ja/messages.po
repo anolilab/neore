@@ -43960,8 +43960,8 @@ msgid "Who changed access to this chat."
 msgstr "このチャットのアクセス権を変更した人。"
 
 #: src/features/sharing-history/components/sharing-history-card.tsx
-msgid "Who shared, unshared or changed access, kept for 24 months."
-msgstr "共有、共有の解除、アクセス権の変更を行った人を24か月間保存します。"
+msgid "Who shared, unshared or changed access, kept for 12 months."
+msgstr "共有、共有の解除、アクセス権の変更を行った人を12か月間保存します。"
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"
