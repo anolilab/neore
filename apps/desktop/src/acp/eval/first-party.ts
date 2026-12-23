@@ -42,6 +42,11 @@ export const isNetworkTier = (value: string): value is NetworkTier => (NETWORK_T
 export interface FirstPartyRoute {
     /** The provider's own address; absent means the provider's default. */
     baseUrl?: string;
+    /**
+     * US dollars per million tokens a provider's cache serves (`readPerMillion`) and takes (`writePerMillion`). Eval-side only, never sent to the
+     * agent: the agent then prices cached tokens at the input rate and calls its cost approximate, and the eval takes the difference off (`cacheCorrection`).
+     */
+    cachePrice?: { readPerMillion: number; writePerMillion: number };
     keyEnv?: string;
     model: string;
     /** US dollars per million tokens: how the agent computes the cost it reports. */
@@ -321,7 +326,14 @@ export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.Pr
         return facts;
     };
 
+    const { cachePrice } = route;
+
     return {
+        ...(cachePrice !== undefined && {
+            // The agent priced every cached token at the input rate: the cache served costs `read`, the cache taken costs `write`.
+            cacheCorrection: (cache: { creation: number; read: number }): number =>
+                (cache.read * (route.price.inputPerMillion - cachePrice.readPerMillion) - cache.creation * (cachePrice.writePerMillion - route.price.inputPerMillion)) / 1_000_000,
+        }),
         close: async () => {
             // The core's settings file holds the key the eval set: it goes with the run. A folder that will not go stays guarded, to be tried again at exit.
             if (dataDirectory !== undefined && removeQuietly(dataDirectory, options.removeFolder)) {

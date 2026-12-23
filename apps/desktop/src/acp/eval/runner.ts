@@ -73,8 +73,19 @@ export interface AgentFacts {
     label: string;
 }
 
+/** Tokens a provider's prompt cache took (`creation`) and served (`read`), summed over a run. */
+export interface CacheTokens {
+    creation: number;
+    read: number;
+}
+
 /** What is being compared: a third-party agent, or one configuration of the agent under test. */
 export interface EvalArm {
+    /**
+     * Dollars to take off a cost the agent called approximate (it priced cached tokens at the input rate), given the cache tokens of the run so far:
+     * the exact cost is what the agent reported minus this. Absent: no correction is known.
+     */
+    cacheCorrection?: (cache: CacheTokens) => number;
     /** Runs once the eval is over, whatever its outcome: removes what the arm made for the whole eval. */
     close?: () => Promise<void> | void;
     /** What the baseline file records of this agent; for an arm with a `prepare` it is complete only once that has run. */
@@ -90,10 +101,16 @@ export interface EvalArm {
 export interface RunRecord {
     approvals: number;
     arm: string;
+    /** Cache tokens the agent reported over the run (only while it priced them at the input rate: `neore/cacheTokens`). */
+    cacheTokens?: CacheTokens;
     /** Why the run could not be judged: its check could not run (a missing toolchain) or this machine failed. The agent's work was not judged. */
     checkError?: string;
     /** True when the agent said it priced cached tokens at the input rate, so the dollar cost is approximate (`neore/costApproximate` in a usage update's `_meta`). */
     costApproximate?: true;
+    /** True when the run was cancelled because its cost passed `EvalConfig.runMaxCostUsd`; it is judged by its check as any other. */
+    costCapped?: true;
+    /** The agent's cost with the arm's cache correction applied (`EvalArm.cacheCorrection`); the budget reads it before `costUsd`. */
+    costExactUsd?: number;
     /** Dollars, as the agent reported (cumulative for the session); `undefined` when it reported none or not in dollars. */
     costUsd?: number;
     /** The check's tail when it failed, or what went wrong before the check could run. */
@@ -150,6 +167,8 @@ export interface EvalConfig {
     requireCost: boolean;
     /** Runs per task per arm (the plan's rule 6 says five). */
     runs: number;
+    /** Dollars one run may spend: past it the session is cancelled and the run is marked `costCapped`. Read from the exact cost when the arm can correct it. */
+    runMaxCostUsd?: number;
     seed?: number;
     spawner?: Spawner;
     startupTimeoutMs?: number;
@@ -240,8 +259,9 @@ interface TurnEnd {
 /** An observer that counts what the run needs and wakes the waiter when a turn (or the session) ends. */
 const recorder = () => {
     const tools = new Set<string>();
-    const state = { cost: undefined as number | undefined, costApproximate: false, peak: 0, tokens: 0 };
+    const state = { cache: { creation: 0, read: 0 } as CacheTokens, capped: false, cost: undefined as number | undefined, costApproximate: false, peak: 0, tokens: 0 };
     let waiter: ((end: TurnEnd) => void) | undefined;
+    let spendWatcher: (() => void) | undefined;
     const wake = (end: TurnEnd): void => {
         const current = waiter;
 
@@ -267,6 +287,7 @@ const recorder = () => {
 
             if (usage.cost !== undefined && usage.cost.currency === "USD") {
                 state.cost = usage.cost.amount;
+                spendWatcher?.();
             }
         },
         text: () => {},
@@ -288,12 +309,19 @@ const recorder = () => {
                 waiter = resolve;
             }),
         observer,
+        /** Called whenever the cost or the cache tokens of the run change. */
+        onSpend: (watcher: () => void): void => {
+            spendWatcher = watcher;
+        },
         state,
         toolCalls: () => tools.size,
     };
 };
 
 type Recorder = ReturnType<typeof recorder>;
+
+/** What the run has cost so far: the agent's figure with the arm's cache correction taken off; `undefined` while the agent has reported none. */
+const spentOf = (seen: Recorder, arm: EvalArm): number | undefined => (seen.state.cost === undefined ? undefined : seen.state.cost - (arm.cacheCorrection?.(seen.state.cache) ?? 0));
 
 /** The marker the agent adds to a usage update when it priced cached tokens at the input rate (`device-core/src/agent/acp/turn.rs`). */
 const COST_APPROXIMATE = "neore/costApproximate";
@@ -335,6 +363,51 @@ export const watchApproximateCost = (agent: Pick<AgentProcess, "stdout">, found:
     });
 };
 
+const CACHE_TOKENS = "neore/cacheTokens";
+
+/** The cache tokens one line of the agent's output reports, when it is a usage update that carries them (`neore/cacheTokens`); anything else gives `undefined`. */
+export const cacheTokensOf = (line: string): CacheTokens | undefined => {
+    if (!line.includes(CACHE_TOKENS)) {
+        return undefined;
+    }
+
+    try {
+        const frame = JSON.parse(line) as { method?: unknown; params?: { update?: Record<string, unknown> } };
+        const update = frame.params?.update;
+        const meta = update?.["_meta"] as Record<string, unknown> | undefined;
+        const counts = meta?.[CACHE_TOKENS] as Partial<CacheTokens> | undefined;
+
+        if (frame.method === "session/update" && update?.sessionUpdate === "usage_update" && typeof counts?.read === "number" && typeof counts.creation === "number") {
+            return { creation: counts.creation, read: counts.read };
+        }
+    } catch {
+        // Not a frame: it carries no cache tokens.
+    }
+
+    return undefined;
+};
+
+/** Reads the agent's output beside the session, line by line, and calls `found` with the cache tokens of every usage update that carries them. It consumes nothing the session needs. */
+export const watchCacheTokens = (agent: Pick<AgentProcess, "stdout">, found: (cache: CacheTokens) => void): void => {
+    let held = "";
+
+    agent.stdout.on("data", (chunk: Buffer | string) => {
+        held += chunk.toString();
+
+        const lines = held.split("\n");
+
+        held = (lines.pop() ?? "").slice(0, MAX_WATCHED_LINE);
+
+        for (const line of lines) {
+            const cache = cacheTokensOf(line);
+
+            if (cache !== undefined) {
+                found(cache);
+            }
+        }
+    });
+};
+
 const sleepFor = (ms: number): { cancel: () => void; done: Promise<"timeout"> } => {
     let timer: NodeJS.Timeout | undefined;
     const done = new Promise<"timeout">((resolve) => {
@@ -366,6 +439,8 @@ const awaitTurn = async (session: AgentSession, seen: Recorder, prompt: string, 
 };
 
 interface Played {
+    /** The run's cost passed `EvalConfig.runMaxCostUsd`: the session was cancelled and the prompts after it were not sent. */
+    costCapped?: true;
     error?: string;
     /** The agent's loop guard (arm `s6`) ended a turn of the run, as its typed reason says. */
     loopStopped?: true;
@@ -378,7 +453,7 @@ const playPrompts = async (session: AgentSession, seen: Recorder, task: EvalTask
     let prompts = 0;
     let loopStopped = false;
     const done = (): Played => {
-        return { prompts, timedOut: false, ...(loopStopped && { loopStopped: true as const }) };
+        return { prompts, timedOut: false, ...(loopStopped && { loopStopped: true as const }), ...(seen.state.capped && { costCapped: true as const }) };
     };
 
     for (const prompt of task.prompts) {
@@ -386,6 +461,11 @@ const playPrompts = async (session: AgentSession, seen: Recorder, task: EvalTask
 
         // eslint-disable-next-line no-await-in-loop -- the prompts of a task are one conversation: each waits for the last
         const outcome = await awaitTurn(session, seen, prompt, limitMs);
+
+        // The cost cap cancelled the session: what the agent left is judged by the check, and no further prompt is sent.
+        if (seen.state.capped) {
+            return done();
+        }
 
         if (outcome === "timeout") {
             session.cancel();
@@ -410,11 +490,14 @@ const playPrompts = async (session: AgentSession, seen: Recorder, task: EvalTask
 };
 
 /** What the run cost and used, read from the observer and the gate once the prompts are over. */
-const measured = (seen: Recorder, gate: ReturnType<typeof evalGate>, prompts: number, started: number): Partial<RunRecord> => {
+const measured = (seen: Recorder, arm: EvalArm, gate: ReturnType<typeof evalGate>, prompts: number, started: number): Partial<RunRecord> => {
     const toolCalls = seen.toolCalls();
+    const exact = arm.cacheCorrection === undefined ? undefined : spentOf(seen, arm);
 
     return {
         approvals: gate.counts.approvals,
+        ...(seen.state.cache.read + seen.state.cache.creation > 0 && { cacheTokens: { ...seen.state.cache } }),
+        ...(exact !== undefined && { costExactUsd: exact }),
         ...(seen.state.cost !== undefined && { costUsd: seen.state.cost }),
         ...(seen.state.costApproximate && { costApproximate: true as const }),
         peakContextTokens: seen.state.peak,
@@ -477,14 +560,32 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
         });
 
         await session.start();
+
+        const { runMaxCostUsd } = config;
+        const live = session;
+        const guardCost = (): void => {
+            const spent = spentOf(seen, arm);
+
+            if (runMaxCostUsd !== undefined && !seen.state.capped && spent !== undefined && spent > runMaxCostUsd) {
+                seen.state.capped = true;
+                live.cancel();
+            }
+        };
+
+        seen.onSpend(guardCost);
         // After the session reads its own stream (it sets its encoding and listener at start): a second reader of the same frames, for the one marker the session's observer does not carry.
         watchApproximateCost(agent, () => {
             seen.state.costApproximate = true;
         });
+        watchCacheTokens(agent, (cache) => {
+            seen.state.cache.creation += cache.creation;
+            seen.state.cache.read += cache.read;
+            guardCost();
+        });
 
         const played = await playPrompts(session, seen, task, config.promptTimeoutMs ?? 600_000);
 
-        record = { ...record, ...played, ...measured(seen, gate, played.prompts, started) };
+        record = { ...record, ...played, ...measured(seen, arm, gate, played.prompts, started) };
     } catch (error) {
         record = { ...record, error: error instanceof Error ? error.message : String(error) };
     } finally {
@@ -568,7 +669,7 @@ export const isContextOverflow = (error: string | undefined): boolean => turnFai
 export const stopAfter = (record: RunRecord, before: Progress, config: EvalConfig, records: RunRecord[]): { progress: Progress; stop?: EvalStopError } => {
     const failed = (record.error !== undefined && !isContextOverflow(record.error)) || record.checkError !== undefined;
     const inARow = failed ? (before.errorsInARow[record.arm] ?? 0) + 1 : 0;
-    const progress = { errorsInARow: { ...before.errorsInARow, [record.arm]: inARow }, spent: before.spent + (record.costUsd ?? 0) };
+    const progress = { errorsInARow: { ...before.errorsInARow, [record.arm]: inARow }, spent: before.spent + (record.costExactUsd ?? record.costUsd ?? 0) };
     const { maxCostUsd } = config.budget;
 
     if (inARow >= (config.consecutiveErrorLimit ?? 3)) {
