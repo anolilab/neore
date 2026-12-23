@@ -41,7 +41,8 @@ export const validateSlug = (slug: string): { errors: string[]; valid: boolean }
 export const ensureSlugUnique = async (context: { db: QueryContext["db"] }, userId: string, slug: string, excludeSkillId?: string): Promise<void> => {
     // A uniqueness DECISION over `userId`'s skills — an org admin editing another
     // member's skill checks the OWNER's slugs, which row-level security hides.
-    const existing = await systemDb(context).skills.findFirst({ where: { slug, userId } });
+    // On the primary: the index is not unique, so a replica behind a moment-old create would let a second row take the slug.
+    const existing = await systemDb(context).skills.findFirst({ consistency: "primary", where: { slug, userId } });
 
     if (existing && existing._id !== excludeSkillId) {
         throw new LunoraError("CONFLICT", `A skill with slug '${slug}' already exists`);

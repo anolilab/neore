@@ -79,7 +79,14 @@ export interface PluginLink {
  * Creates a skill and its bookkeeping rows (stats, the owner's enabled row, the first history entry). Shared by
  * the public `createSkill` and the plugin wrapper, so both create a row the same way.
  */
-export const insertSkill = async (ctx: MutationContext, owner: SkillOwner, args: SkillRowArgs, plugin?: PluginLink): Promise<Id<"skills">> => {
+export const insertSkill = async (
+    ctx: MutationContext,
+    owner: SkillOwner,
+    args: SkillRowArgs,
+    plugin?: PluginLink,
+    /** Told the new row's id as soon as it is written, for a caller that removes it when a later write fails. */
+    onInserted?: (skillId: Id<"skills">) => void,
+): Promise<Id<"skills">> => {
     const { category, config, description, enabled, icon, instructions, name, organizationId, slug, source, tags, variables, version, visibility } = args;
     const { userId } = owner;
 
@@ -135,6 +142,8 @@ export const insertSkill = async (ctx: MutationContext, owner: SkillOwner, args:
     });
 
     const skillId = insertedSkillId as Id<"skills">;
+
+    onInserted?.(skillId);
 
     await ctx.db.insert("skillStats", {
         skillId,

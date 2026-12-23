@@ -15,6 +15,7 @@
     "exports": {
         "./acp/clone-repo": "./lunora/acp/lib/clone-repo.ts",
         "./agent": "./lunora/agent/client/index.ts",
+        "./agent-creation-input": "./lunora/skills/agent-creation-input.ts",
         "./agent/agent-switch-logic": "./lunora/agent/agent-switch-logic.ts",
         "./agent/agent-switch-shape": "./lunora/agent/agent-switch-shape.ts",
         "./agent/context-reset-shape": "./lunora/agent/context-reset-shape.ts",
