@@ -205,7 +205,16 @@ export const deleteUserGuides = internalMutation
 /** Links per export step: each row is small, so a page is generous and a long history still takes few steps. */
 const PULL_REQUEST_LINKS_EXPORT_PAGE = 100;
 
-const vWatchWakeReason = v.union(v.literal("checks"), v.literal("conflict"), v.literal("review"));
+const vWatchWakeReason = v.union(
+    v.literal("approval"),
+    v.literal("base"),
+    v.literal("checks"),
+    v.literal("conflict"),
+    v.literal("merged"),
+    v.literal("passed"),
+    v.literal("review"),
+    v.literal("settled"),
+);
 
 /**
  * The user's links between threads and the pull requests they work on. `title` is a copy of the thread's title when
@@ -237,12 +246,19 @@ export const collectPullRequestThreadsForExport = internalQuery
                     url: v.string(),
                     watch: v.optional(
                         v.object({
+                            approvals: v.optional(v.string()),
+                            baseHeadSha: v.optional(v.string()),
+                            baseKey: v.optional(v.string()),
                             baselined: v.optional(v.boolean()),
                             checksHeadSha: v.optional(v.string()),
                             conflictHeadSha: v.optional(v.string()),
+                            extended: v.optional(v.boolean()),
                             headSha: v.optional(v.string()),
                             lastWakeAt: v.optional(v.number()),
+                            merged: v.optional(v.boolean()),
+                            passedHeadSha: v.optional(v.string()),
                             reviewId: v.optional(v.string()),
+                            settledHeadSha: v.optional(v.string()),
                             startedAt: v.number(),
                             stoppedAt: v.optional(v.number()),
                             wakes: v.optional(v.number()),

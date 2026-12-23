@@ -1320,6 +1320,20 @@ const protectionPatterns = async (request: HostRequest, ref: PullRequestRef, bra
 
 const baseSchema = z.object({ base: z.object({ ref: z.string() }) });
 
+const refSchema = z.object({ object: z.object({ sha: z.string() }) });
+
+/** The commit a branch points at now; `undefined` for a name that cannot go in a path. */
+const getBranchSha = async (request: HostRequest, repo: string, branch: string): Promise<string | undefined> => {
+    const path = branchPath(branch);
+    const parts = splitGithubRepo(repo);
+
+    if (path === undefined || !parts) {
+        return undefined;
+    }
+
+    return parse(refSchema, await readJson(await request(`/repos/${parts.owner}/${parts.name}/git/ref/heads/${path}`))).object.sha;
+};
+
 /** What the base branch's rules require; a source that cannot be read leaves `complete` false. */
 const requiredChecksOf = async (request: HostRequest, ref: PullRequestRef): Promise<RequiredChecks> => {
     const pull = await readable(async () => parse(baseSchema, await readJson(await request(`${repoPath(ref)}/pulls/${ref.number}`))));
@@ -1949,6 +1963,7 @@ export const githubDriver: HostDriver = {
     createPullRequest,
     editPullRequest,
     findOpenPullRequest,
+    getBranchSha,
     getMergeStatus,
     getPullRequest,
     headers: { Accept: "application/vnd.github+json", "User-Agent": "neore-chat", "X-GitHub-Api-Version": "2022-11-28" },

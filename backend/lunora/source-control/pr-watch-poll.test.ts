@@ -135,7 +135,13 @@ describe("checksOf", () => {
             total: 3,
         };
 
-        expect(checksOf(summary)).toEqual({ failing: [], status: "passing" });
+        expect(checksOf(summary)).toEqual({ failing: [], settled: false, status: "passing" });
+    });
+
+    it("is not settled while a required check has not reported", () => {
+        const summary = { checks: [check("build", "failure")], required: { complete: true, patterns: ["build", "lint"] }, total: 1 };
+
+        expect(checksOf(summary)).toMatchObject({ settled: false, status: "failing" });
     });
 
     it("is pending while a required check is still running", () => {
@@ -494,6 +500,7 @@ describe("observeWatched", () => {
             return { authorLogin: "bob", id: `r${String(120 - index)}` };
         });
         const driver = {
+            getBranchSha: vi.fn().mockResolvedValue("tip-1"),
             getPullRequest: vi.fn().mockResolvedValue(detail("open")),
             listChecks: vi.fn().mockResolvedValue({ checks: [], required: { complete: true, patterns: [] }, total: 0 }),
             listReviews: vi.fn().mockResolvedValue({ items, total: 120 }),
@@ -516,6 +523,7 @@ describe("observeWatched", () => {
     ) => {
         return {
             driver: {
+                getBranchSha: vi.fn().mockResolvedValue("tip-1"),
                 getPullRequest: vi.fn().mockResolvedValue(detail("open")),
                 listChecks: vi.fn().mockResolvedValue({ checks: [], required: { complete: true, patterns: [] }, total: 0 }),
                 listReviews: vi.fn().mockResolvedValue({ items, total }),
@@ -652,6 +660,7 @@ describe("observeWatched", () => {
         };
         const stubs = {
             driver: {
+                getBranchSha: vi.fn().mockResolvedValue("tip-1"),
                 getPullRequest: vi.fn().mockResolvedValue({ headSha: "sha-2", mergeState: "clean", state: "open" }),
                 listChecks: vi.fn().mockResolvedValue(failing),
                 listReviews: vi.fn().mockResolvedValue({
@@ -691,6 +700,7 @@ describe("observeWatched", () => {
         const linkId = await seedWatch({ watch: { baselined: true, headSha: "sha-1", reviewId: "5", startedAt: STARTED_AT } });
         const stubs = {
             driver: {
+                getBranchSha: vi.fn().mockResolvedValue("tip-1"),
                 getPullRequest: vi.fn().mockResolvedValue({ headSha: "sha-1", mergeState: "clean", state: "open" }),
                 listChecks: vi.fn().mockResolvedValue({ checks: [], required: { complete: true, patterns: [] }, total: 0 }),
                 listReviews: vi.fn().mockResolvedValue({
@@ -716,6 +726,7 @@ describe("observeWatched", () => {
     it("lets a refusal of the pull request read itself go up, to be counted as a failure", async () => {
         const stubs = {
             driver: {
+                getBranchSha: vi.fn().mockResolvedValue("tip-1"),
                 getPullRequest: vi.fn().mockRejectedValue(new HostApiError("forbidden", 403)),
                 listChecks: vi.fn(),
                 listReviews: vi.fn(),
@@ -729,6 +740,7 @@ describe("observeWatched", () => {
     it("lets a 401 on the login lookup go up, so the token is renewed", async () => {
         const stubs = {
             driver: {
+                getBranchSha: vi.fn().mockResolvedValue("tip-1"),
                 getPullRequest: vi.fn().mockResolvedValue(detail("open")),
                 listChecks: vi.fn().mockResolvedValue({ checks: [], required: { complete: true, patterns: [] }, total: 0 }),
                 listReviews: vi.fn().mockResolvedValue({ items: [], total: 0 }),
@@ -775,6 +787,7 @@ describe("observeWatched", () => {
     it("reads the login once for a watch that goes on", async () => {
         const login = vi.fn().mockResolvedValue("me");
         const driver = {
+            getBranchSha: vi.fn().mockResolvedValue("tip-1"),
             getPullRequest: vi.fn().mockResolvedValue(detail("open")),
             listChecks: vi.fn().mockResolvedValue({ checks: [], required: { complete: true, patterns: [] }, total: 0 }),
             listReviews: vi.fn().mockResolvedValue({ items: [{ authorLogin: "bob", id: "r1" }], total: 1 }),
@@ -782,7 +795,13 @@ describe("observeWatched", () => {
         const { observation: observed } = await observeWatched(request, TARGET, { driver: driver as never, login });
 
         expect(login).toHaveBeenCalledOnce();
-        expect(observed).toMatchObject({ checks: "passing", mergeable: "clean", reviews: [{ authorLogin: "bob", id: "r1" }], watcherLogin: "me" });
+        expect(observed).toMatchObject({
+            baseKey: expect.stringContaining("@tip-1"),
+            checks: "passing",
+            mergeable: "clean",
+            reviews: [{ authorLogin: "bob", id: "r1" }],
+            watcherLogin: "me",
+        });
     });
 });
 
@@ -917,12 +936,26 @@ describe("a watch's failure streak when its pull request closes", () => {
             watchReadFailure: { at: 7, attempts: 3, status: "host_error" },
         });
 
-        await record(linkId, { observation: observation({ state: "merged" }) });
+        await record(linkId, { observation: observation({ state: "closed" }) });
 
         const row = await rowOf(linkId);
 
         expect(row.watchActive).toBe(false);
         expect(row.watchReadFailure).toEqual({ at: 7, attempts: 0, status: "host_error" });
+    });
+});
+
+describe("a watched pull request that is merged", () => {
+    it("keeps the watch with the merge pending until it was delivered", async () => {
+        const linkId = await seedWatch({ watch: { baselined: true, headSha: "sha-1", startedAt: STARTED_AT } });
+
+        await record(linkId, { observation: observation({ state: "merged" }) });
+
+        const row = await rowOf(linkId);
+
+        expect(row.watchActive).toBe(true);
+        expect(row.watch).toMatchObject({ merged: true });
+        expect(row.watchPending).toEqual(["merged"]);
     });
 });
 

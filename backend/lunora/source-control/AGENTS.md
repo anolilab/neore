@@ -49,7 +49,7 @@
   the person, and it merges only the head the approved call names.
 
 - **PR watch wake** (`pr-watch-poll.ts` records, `pr-watch-wake.ts` delivers) — the poller only records owed reasons in
-  `watchPending`. `startWatchWake` is an ACTION: it calls `claimWatchWake` (the lease `watchWakeLeaseUntil`, longer than a queue job
+  `watchPending`. A new trigger needs its key in the `watch` object (schema, `gdpr.ts`), its reason in `watchPending`, a marker in `markersOf`, and a silent baseline for watches already running (`extended`). The base tip is one extra request per poll (`pull.base.sha` does not follow the branch); a merge keeps the watch until its wake is delivered. `startWatchWake` is an ACTION: it calls `claimWatchWake` (the lease `watchWakeLeaseUntil`, longer than a queue job
   may run), and only after that commits enqueues `runWatchWake` on the jobs queue under a claim-once id; a failed enqueue releases the
   lease. In the job, `beginWatchWake` re-checks the lease (its own, still in the future), the watch, the thread (owner, lock, deletion,
   no reply streaming, still the owner's alone) and charges the round to the daily limits in the same transaction that records the
