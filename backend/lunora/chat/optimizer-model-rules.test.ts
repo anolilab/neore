@@ -25,6 +25,16 @@ const { generateObject, generateText, getAgent, registry, sessionFrom } = vi.hoi
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
+// The test identity has no sign-in session to place: its space is the personal one.
+vi.mock("./lib/session-organization", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        readSessionOrganization: async () => {
+            return { kind: "personal" };
+        },
+    };
+});
+
 vi.mock("ai", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("ai")>()), generateText };
 });

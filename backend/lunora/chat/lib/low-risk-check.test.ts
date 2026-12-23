@@ -24,6 +24,9 @@ vi.mock("@neore/ai/providers", async () => {
 vi.mock("./policy-space", async (importOriginal) => {
     return {
         ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
         threadPolicySpace: async () => {
             return { organizationId: null };
         },

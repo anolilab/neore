@@ -70,7 +70,8 @@ import {
     MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE,
     ModelFilterRulesUnavailableError,
 } from "./lib/model-filter-rules";
-import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError, threadPolicySpace } from "./lib/policy-space";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "./lib/policy-space";
+import { sessionPolicySpace } from "./lib/session-space";
 import {
     ASIDE_AGENT_NAME,
     ASIDE_CONTEXT_CHARS,
@@ -359,7 +360,7 @@ export const askAside = authAction
         const thread = await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId });
         // The thread's owner's content goes to the model with the caller's question: both users' filters apply, and so does the
         // organization's model list of the thread's space. An unreadable read answers like a refusal, not an internal error.
-        const space = await threadPolicySpace(ctx, threadId, ctx.user.activeOrganization?.id ?? null).catch((error: unknown) => {
+        const space = await sessionPolicySpace(ctx, userId, threadId, true).catch((error: unknown) => {
             throw error instanceof OrganizationModelPolicyError ? new LunoraError("BAD_REQUEST", ORGANIZATION_MODEL_POLICY_MESSAGE) : error;
         });
         const modelFilterRules = await loadSharedModelFilterRules(ctx, userId, thread?.userId, space).catch((error: unknown) => {
@@ -405,7 +406,7 @@ export const askAside = authAction
             timezone = prefs.timezone;
         } else {
             // The thread's messages are the owner's, so the owner's filters pick the model for a collaborator's question too; the call is metered to, and graded by the plan of, the caller.
-            model = await getUtilityModelForUser(ctx, gateway, { filterUserId: thread?.userId, organizationId: space.organizationId, threadId, userId });
+            model = await getUtilityModelForUser(ctx, gateway, { filterUserId: thread?.userId, space, threadId, userId });
         }
 
         // Charged only now that the call is certain to be made: a refusal above, or a failure while the model was

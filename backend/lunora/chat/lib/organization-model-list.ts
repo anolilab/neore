@@ -13,15 +13,17 @@ export const ORGANIZATION_MODEL_NOT_LISTED_MESSAGE = "Your organization's policy
  * gateway's chat filter (image, video, music, speech and transcription). Only the organization's list is judged here, never the
  * person's own filters, which these calls have never been held to. A policy that cannot be read refuses too.
  *
- * `threadId` is the chat the call is for (the workflow sentinel `"workflow"` or none: no chat), `organizationId` the space the call
+ * `space` is the call's space when the caller already holds it. `threadId` is the chat the call is for (the workflow sentinel `"workflow"` or none: no chat), `organizationId` the space the call
  * started in, for a call with no chat of its own.
  */
 export const assertOrganizationAllowsModel = async (
     ctx: Pick<ActionCtx, "runQuery">,
-    call: { modelId: string; organizationId?: string | null; threadId?: string; userId: string },
+    call: { modelId: string; organizationId?: string | null; space?: PolicySpace; threadId?: string; userId: string },
 ): Promise<void> => {
     const hasChat = call.threadId !== undefined && call.threadId !== "workflow";
-    const space: PolicySpace = hasChat ? await threadPolicySpace(ctx, call.threadId!, call.organizationId) : { organizationId: call.organizationId ?? null };
+    // A caller that already holds the call's space (a session action) passes it; the others name the chat and the starting organization.
+    const space: PolicySpace =
+        call.space ?? (hasChat ? await threadPolicySpace(ctx, call.threadId!, call.organizationId) : { organizationId: call.organizationId ?? null });
     const list = await readOrganizationModelList(ctx, space, call.userId);
 
     if (list.kind === "none") {

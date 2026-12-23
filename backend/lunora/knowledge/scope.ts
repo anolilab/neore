@@ -50,6 +50,11 @@ export const planRetrievalScope = (
     collections: ReadonlyArray<CollectionAccessRow>,
     userId: string,
     memberOrganizationIds: ReadonlySet<string>,
+    /**
+     * Organizations whose shared collections this run may not search: the run is not in their space and their model list (or a policy
+     * that cannot be read) holds that their content goes only to the models they list. Another owner's collection of one is dropped.
+     */
+    withheldOrganizationIds: ReadonlySet<string>,
 ): RetrievalPlan => {
     const byId = new Map(collections.map((collection) => [collection._id, collection]));
     const fileIds = [...new Set([...links.threadFileIds, ...links.projectFileIds])];
@@ -62,6 +67,10 @@ export const planRetrievalScope = (
         const collection = byId.get(collectionId);
 
         if (!collection || !canReadCollection(collection, userId, memberOrganizationIds)) {
+            continue;
+        }
+
+        if (collection.userId !== userId && !!collection.organizationId && withheldOrganizationIds.has(collection.organizationId)) {
             continue;
         }
 

@@ -14,7 +14,6 @@ import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { resolveGithubToken } from "../connectors/lib/github-token";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
-import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
@@ -64,6 +63,8 @@ export const runCloudGuide = internalAction
         guideId: v.id("pullRequestGuides"),
         /** Set by `runJobOnce`: the claim key. */
         jobId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** The organization the request came from (`generateGuide`): its model list holds for the job's model. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.null())
@@ -103,7 +104,10 @@ export const runCloudGuide = internalAction
                 model: await withUserSensitiveTerms(
                     ctx,
                     userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId, PERSONAL_SPACE), userId }),
+                    await getUtilityModel(gatewayFetch(ctx), {
+                        rules: await loadModelFilterRules(ctx, userId, { organizationId: args.organizationId ?? null }),
+                        userId,
+                    }),
                 ),
                 prompt,
                 schema: guideOutputSchema,

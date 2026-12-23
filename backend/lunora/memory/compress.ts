@@ -16,7 +16,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { patchThread } from "../agent/table-writes";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
-import { threadPolicySpace } from "../chat/lib/policy-space";
+import { jobPolicySpace } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
@@ -255,7 +255,7 @@ export const compressThreadMemories = internalAction
                 ctx,
                 args.userId,
                 await getUtilityModel(gatewayFetch(ctx), {
-                    rules: await loadModelFilterRules(ctx, args.userId, await threadPolicySpace(ctx, args.threadId)),
+                    rules: await loadModelFilterRules(ctx, args.userId, await jobPolicySpace(ctx, args.threadId, {})),
                     threadId: args.threadId,
                     userId: args.userId,
                 }),

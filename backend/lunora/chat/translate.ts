@@ -16,7 +16,9 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { authAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch } from "../lib/services";
+import { MAX_LENGTH } from "../lib/validators";
 import { getUtilityModelForUser } from "./lib/model-filter-rules";
+import { sessionPolicySpace } from "./lib/session-space";
 import {
     MAX_LANGUAGE_TAG_LENGTH,
     MAX_MESSAGE_ID_LENGTH,
@@ -45,6 +47,8 @@ export const translateMessage = authAction
         targetLanguage: v.string().check((value) => value.length <= MAX_LANGUAGE_TAG_LENGTH, { message: "Unsupported target language" }),
         /** What the message shows. The trimmed text is checked against the same bound. */
         text: v.string().check((value) => value.length <= MAX_TRANSLATE_CHARS * 2, { message: "Text is too long to translate" }),
+        /** The chat the message is in, so its organization's model list applies. Honoured only for a chat the caller owns. */
+        threadId: v.optional(v.string().max(MAX_LENGTH.id)),
     })
     .output(v.object({ cached: v.boolean(), targetLanguage: v.string(), translation: v.string() }))
     .action(async ({ args, ctx }) => {
@@ -77,7 +81,10 @@ export const translateMessage = authAction
                     },
                     translate: async ({ prompt, system }) => {
                         // The model is resolved first: a user whose filters allow none is refused before anything is charged.
-                        const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { organizationId: ctx.user.activeOrganization?.id ?? null, userId });
+                        const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), {
+                            space: await sessionPolicySpace(ctx, userId, args.threadId),
+                            userId,
+                        });
 
                         // Only a cache miss reaches here, so only a model call is charged.
                         const charge = await chargeDailyLimit(ctx, { _id: userId, isAnonymous: false, plan: plan ?? null, role: role ?? null }, "Text");

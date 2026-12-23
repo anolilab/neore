@@ -9,7 +9,14 @@ import { hostOrganizationRefusalCode } from "../../acp/lib/organization-cap";
 import { ORGANIZATION_ENDPOINT_MESSAGE } from "./custom-providers";
 import { resolveBackgroundModel } from "./background-model";
 import { getUtilityModelForUser, loadModelFilterRules, loadSharedModelFilterRules, organizationModelListApplies } from "./model-filter-rules";
-import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError, spaceOfSession, spaceOfThread, threadPolicySpace } from "./policy-space";
+import {
+    jobPolicySpace,
+    ORGANIZATION_MODEL_POLICY_MESSAGE,
+    OrganizationModelPolicyError,
+    spaceOfSession,
+    spaceOfThread,
+    threadPolicySpace,
+} from "./policy-space";
 import { assertOrganizationAllowsModel, ORGANIZATION_MODEL_NOT_LISTED_MESSAGE } from "./organization-model-list";
 import { resolveRunModel } from "./agent-run";
 import { toUserFacingError } from "./user-facing-error";
@@ -234,8 +241,48 @@ describe("background and utility models", () => {
 
     it("answers a refused policy to a person as a BAD_REQUEST naming the organization's policy", async () => {
         await expect(
-            getUtilityModelForUser(ctxOf({ kind: "refused" }).ctx, async () => new Response("{}"), { organizationId: ORG, userId: "member" }),
+            getUtilityModelForUser(ctxOf({ kind: "refused" }).ctx, async () => new Response("{}"), { space: { organizationId: ORG }, userId: "member" }),
         ).rejects.toMatchObject({ code: "BAD_REQUEST", message: ORGANIZATION_MODEL_POLICY_MESSAGE });
+    });
+});
+
+describe("a collaborator's side question or page edit", () => {
+    it("is judged by the content owner's membership when the call's space names the owner", async () => {
+        const { ctx, orgReads } = ctxOf({ allowed: [MINI], kind: "list" });
+
+        await getUtilityModelForUser(ctx, async () => new Response("{}"), {
+            filterUserId: "owner",
+            space: { organizationId: ORG, policyUserId: "owner" },
+            userId: "collaborator",
+        });
+
+        expect(orgReads).toEqual([{ organizationId: ORG, policyUserId: "owner" }]);
+    });
+});
+
+describe("a job on the sender's shard, for a chat on another", () => {
+    it("uses the space the run handed over, and reads no chat the shard does not hold", async () => {
+        const { ctx, runQuery } = ctxOf({ kind: "none" }, {}, null);
+
+        await expect(jobPolicySpace(ctx, "t1", { organizationId: ORG, policyUserId: "owner" })).resolves.toEqual({
+            organizationId: ORG,
+            policyUserId: "owner",
+        });
+        expect(runQuery).not.toHaveBeenCalled();
+    });
+
+    it("is personal for a chat this shard does not hold, when no space came with the job (a collaborator's chat, no policy)", async () => {
+        await expect(jobPolicySpace(ctxOf({ kind: "none" }, {}, null).ctx, "t1", {})).resolves.toEqual({ organizationId: null });
+    });
+
+    it("takes the space of a chat this shard holds, and refuses only a read that fails", async () => {
+        await expect(jobPolicySpace(ctxOf({ kind: "none" }, {}, { organizationId: ORG, userId: "owner" }).ctx, "t1", {})).resolves.toEqual({
+            organizationId: ORG,
+            policyUserId: "owner",
+        });
+        await expect(jobPolicySpace({ runQuery: vi.fn().mockRejectedValue(new Error("down")) } as never, "t1", {})).rejects.toBeInstanceOf(
+            OrganizationModelPolicyError,
+        );
     });
 });
 

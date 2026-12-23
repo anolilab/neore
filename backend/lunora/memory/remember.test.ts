@@ -44,6 +44,9 @@ const { embedMany, generateText, getUtilityModel, registry } = vi.hoisted(() => 
 vi.mock("../chat/lib/policy-space", async (importOriginal) => {
     return {
         ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
         threadPolicySpace: async () => {
             return { organizationId: null };
         },

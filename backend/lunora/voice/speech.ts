@@ -23,6 +23,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { isPlatformAdmin } from "../chat/lib/daily-limit";
 import { assertOrganizationAllowsModel } from "../chat/lib/organization-model-list";
+import { sessionPolicySpace } from "../chat/lib/session-space";
 import { mediaMaskFor } from "../chat/lib/sensitive-terms-read";
 import { authAction, rateLimit } from "../lib/crpc";
 import { bytesToBase64 } from "../lib/crypto";
@@ -85,8 +86,7 @@ export const synthesizeSpeech = authAction
         // The speech model reaches its provider without the gateway's chat filter: an organization's model list names it or refuses it.
         await assertOrganizationAllowsModel(ctx, {
             modelId: DEFAULT_SPEECH_MODEL,
-            organizationId: ctx.user.activeOrganization?.id ?? null,
-            ...(thread?.userId === userId && { threadId: args.threadId }),
+            space: await sessionPolicySpace(ctx, userId, thread?.userId === userId ? args.threadId : undefined),
             userId,
         });
         const spoken = mediaMask?.mask(text) ?? text;

@@ -33,6 +33,9 @@ const { createGatewayEmbeddingModel, embedMany, generateText, registry, searchVe
 vi.mock("../chat/lib/policy-space", async (importOriginal) => {
     return {
         ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
         threadPolicySpace: async () => {
             return { organizationId: null };
         },

@@ -241,7 +241,7 @@ export const importFacts = async (
                 ? async (existingMemory) => {
                       spent += 1;
                       // No allowed model: the rest of the save does not ask again.
-                      model ??= await getUtilityModelForUser(ctx, gatewayFetch(ctx), { organizationId: null, userId: args.userId }).catch((error: unknown) => {
+                      model ??= await getUtilityModelForUser(ctx, gatewayFetch(ctx), { space: PERSONAL_SPACE, userId: args.userId }).catch((error: unknown) => {
                           modelUnavailable = true;
                           throw error;
                       });
@@ -399,7 +399,7 @@ export const labelImportedText = async (ctx: ActionCtx, userId: string, text: st
  * dropped by `keptLabelTypes`, for a paste and a file alike. One model call; fails closed when no model is allowed.
  */
 const askImportLabels = async (ctx: ActionCtx, userId: string, lines: ReadonlyArray<string>): Promise<ReadonlyArray<ImportLabel>> => {
-    const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { organizationId: null, userId });
+    const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { space: PERSONAL_SPACE, userId });
     const { output } = await generateText({
         // One short label per kept line, at most `IMPORT_MAX_FACTS` of them.
         maxOutputTokens: LABEL_MAX_OUTPUT_TOKENS,

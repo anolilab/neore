@@ -50,6 +50,9 @@ const { registeredOnly, registry } = vi.hoisted(() => {
 vi.mock("../lib/policy-space", async (importOriginal) => {
     return {
         ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
         threadPolicySpace: async () => {
             return { organizationId: null };
         },

@@ -19,6 +19,7 @@ import type { Id } from "../_generated/dataModel";
 import { type ActionCtx, internalQuery } from "../_generated/server";
 import { authAction, rateLimit } from "../lib/crpc";
 import { getUtilityModelForUser } from "../chat/lib/model-filter-rules";
+import { sessionPolicySpace } from "../chat/lib/session-space";
 import { gatewayFetch } from "../lib/services";
 import { requirePageAccess } from "./access";
 import { MAX_LENGTH } from "../lib/validators";
@@ -70,7 +71,8 @@ export const proposePageEdit = authAction
 
 /** The action's body. Exported so a test can drive it without the gateway. */
 export const proposePageEditHandler = async (
-    ctx: Parameters<typeof gatewayFetch>[0] & Pick<ActionCtx, "log" | "runQuery"> & { user: { activeOrganization?: { id: string } | null; userId: string } },
+    ctx: Parameters<typeof gatewayFetch>[0] &
+        Pick<ActionCtx, "auth" | "log" | "runQuery"> & { user: { activeOrganization?: { id: string } | null; userId: string } },
     args: { instruction: string; pageId: Id<"pages"> },
 ): Promise<{ proposedMarkdown: string }> => {
     const instruction = args.instruction.trim();
@@ -94,7 +96,7 @@ export const proposePageEditHandler = async (
     const model = await getUtilityModelForUser(
         ctx,
         gatewayFetch(ctx),
-        { filterUserId: page.ownerId, organizationId: ctx.user.activeOrganization?.id ?? null, userId: ctx.user.userId },
+        { filterUserId: page.ownerId, space: await sessionPolicySpace(ctx, ctx.user.userId), userId: ctx.user.userId },
         DEFAULT_PROMPT_IMPROVEMENT_MODEL,
     );
     const result = await generateText({

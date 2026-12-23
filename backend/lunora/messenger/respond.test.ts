@@ -18,6 +18,9 @@ import { MESSENGER_MEDIA_MODEL, MESSENGER_TOOL_REPLY_MAX_STEPS, MESSENGER_TOOL_S
 vi.mock("../chat/lib/policy-space", async (importOriginal) => {
     return {
         ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
         threadPolicySpace: async () => {
             return { organizationId: null };
         },

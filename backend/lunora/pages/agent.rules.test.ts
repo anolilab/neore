@@ -8,6 +8,15 @@ import { proposePageEditHandler } from "./agent";
 
 const generateText = vi.hoisted(() => vi.fn());
 
+// The test identity has no sign-in session to place: its space is the personal one.
+vi.mock("../chat/lib/session-organization", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        readSessionOrganization: async () => {
+            return { kind: "personal" };
+        },
+    };
+});
 vi.mock("ai", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("ai")>()), generateText };
 });

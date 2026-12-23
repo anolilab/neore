@@ -194,7 +194,7 @@ describe("the plan carried by the rules", () => {
 
 describe("getUtilityModelForUser", () => {
     it("answers an unreadable rules read as a BAD_REQUEST with its own message", async () => {
-        await expect(getUtilityModelForUser(ctxOf(failing), async () => new Response("{}"), { organizationId: null, userId: "u1" })).rejects.toMatchObject({
+        await expect(getUtilityModelForUser(ctxOf(failing), async () => new Response("{}"), { space: PERSONAL, userId: "u1" })).rejects.toMatchObject({
             code: "BAD_REQUEST",
             message: MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE,
         });
@@ -205,7 +205,7 @@ describe("getUtilityModelForUser", () => {
             getUtilityModelForUser(
                 ctxOf(() => prefs({ modelFilterRules: { allowedModels: ["no/such-model"] } })),
                 async () => new Response("{}"),
-                { organizationId: null, userId: "u1" },
+                { space: PERSONAL, userId: "u1" },
             ),
         ).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("None of the background models") });
     });
@@ -222,7 +222,7 @@ describe("getUtilityModelForUser for a collaborator on the owner's thread", () =
         });
         const model = await getUtilityModelForUser({ runQuery } as never, async () => new Response("{}"), {
             filterUserId: "owner",
-            organizationId: null,
+            space: PERSONAL,
             userId: "collaborator",
         });
 
@@ -256,10 +256,10 @@ describe("getUtilityModelForUser for a collaborator on the owner's thread", () =
     it("does not use a model the caller forbids although the owner allows it", async () => {
         const owner = { allowedModels: ["openai/gpt-4.1-mini", "anthropic/claude-haiku-4.5"] };
         const gateway = async () => new Response("{}");
-        const alone = await getUtilityModelForUser(withRules({ owner }), gateway, { filterUserId: "owner", organizationId: null, userId: "collaborator" });
+        const alone = await getUtilityModelForUser(withRules({ owner }), gateway, { filterUserId: "owner", space: PERSONAL, userId: "collaborator" });
         const model = await getUtilityModelForUser(withRules({ collaborator: { blockedModels: ["openai/gpt-4.1-mini"] }, owner }), gateway, {
             filterUserId: "owner",
-            organizationId: null,
+            space: PERSONAL,
             userId: "collaborator",
         });
 
@@ -272,7 +272,7 @@ describe("getUtilityModelForUser for a collaborator on the owner's thread", () =
             getUtilityModelForUser(
                 withRules({ collaborator: { allowedModels: ["openai/gpt-4.1-mini"] }, owner: { allowedModels: ["anthropic/claude-haiku-4.5"] } }),
                 async () => new Response("{}"),
-                { filterUserId: "owner", organizationId: null, userId: "collaborator" },
+                { filterUserId: "owner", space: PERSONAL, userId: "collaborator" },
             ),
         ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     });

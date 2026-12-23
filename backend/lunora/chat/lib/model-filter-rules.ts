@@ -209,17 +209,17 @@ export const loadSharedModelFilterRules = async (
 export const getUtilityModelForUser = async (
     ctx: Pick<ActionCtx, "runQuery">,
     gateway: ServiceFetch,
-    context: { filterUserId?: string; organizationId: string | null; threadId?: string; userId: string },
+    context: { filterUserId?: string; space: PolicySpace; threadId?: string; userId: string },
     preferred?: string,
 ): ReturnType<typeof getUtilityModel> => {
     try {
-        const { filterUserId, organizationId, ...who } = context;
+        const { filterUserId, space, ...who } = context;
 
         // The model carries the person's own text (their sensitive terms are masked; `filterUserId` only shares the rules).
         return await withUserSensitiveTerms(
             ctx,
             who.userId,
-            await getUtilityModel(gateway, { ...who, rules: await loadSharedModelFilterRules(ctx, who.userId, filterUserId, { organizationId }) }, preferred),
+            await getUtilityModel(gateway, { ...who, rules: await loadSharedModelFilterRules(ctx, who.userId, filterUserId, space) }, preferred),
         );
     } catch (error) {
         if (error instanceof OrganizationModelPolicyError) {

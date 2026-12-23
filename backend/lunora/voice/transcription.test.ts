@@ -33,6 +33,15 @@ const { activeOrganization, binding, providerKeys, registry, sessionFrom, users 
     };
 });
 
+// The test identity has no sign-in session to place: its space is the personal one.
+vi.mock("../chat/lib/session-organization", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        readSessionOrganization: async () => {
+            return { kind: "personal" };
+        },
+    };
+});
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 

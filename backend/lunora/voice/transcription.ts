@@ -20,6 +20,7 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { isPlatformAdmin } from "../chat/lib/daily-limit";
 import { assertOrganizationAllowsModel } from "../chat/lib/organization-model-list";
+import { sessionPolicySpace } from "../chat/lib/session-space";
 import { authAction, rateLimit } from "../lib/crpc";
 import { assertOk, fetchWithDeadline } from "../lib/fetch-timeout";
 import { logger } from "../lib/logger";
@@ -76,7 +77,7 @@ export const transcribeClip = authAction
         // refuses it, before anything is charged.
         await assertOrganizationAllowsModel(ctx, {
             modelId: resolveWorkflowModel("transcription", undefined),
-            organizationId: ctx.user.activeOrganization?.id ?? null,
+            space: await sessionPolicySpace(ctx, userId),
             userId,
         });
 

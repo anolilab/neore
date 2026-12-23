@@ -17,6 +17,7 @@ import z from "zod/v4";
 import getAgent from "../chat/lib/get-agent";
 import { callModelFor } from "../chat/lib/sensitive-terms-read";
 import { loadOptimizerModel } from "../chat/lib/optimizer-model-rules";
+import { sessionPolicySpace } from "../chat/lib/session-space";
 import { authAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch } from "../lib/services";
 import { buildSkillGeneratorPrompt, MAX_GOAL_LENGTH, normalizeSkillDraft } from "./generate-prompt";
@@ -85,9 +86,12 @@ export const generateSkillDraft = authAction
 
         // `getAgent` wraps the model in the LLM gateway (and refuses to run without
         // one), so this call is metered and attributed like every other.
-        const { model, modelFilterRules } = await loadOptimizerModel(ctx, ctx.user.userId, DEFAULT_PROMPT_IMPROVEMENT_MODEL, {
-            organizationId: ctx.user.activeOrganization?.id ?? null,
-        });
+        const { model, modelFilterRules } = await loadOptimizerModel(
+            ctx,
+            ctx.user.userId,
+            DEFAULT_PROMPT_IMPROVEMENT_MODEL,
+            await sessionPolicySpace(ctx, ctx.user.userId),
+        );
         const agent = await getAgent(model, { gateway: gatewayFetch(ctx), modelFilterRules, userId: ctx.user.userId });
 
         const tools = getToolRegistry();

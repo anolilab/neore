@@ -43,7 +43,8 @@ import {
 } from "./gate";
 import { withoutQuotedLines } from "../chat/lib/attached-text";
 import { loadModelFilterRules, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
-import { OrganizationModelPolicyError, PERSONAL_SPACE, threadPolicySpace } from "../chat/lib/policy-space";
+import type { PolicySpace } from "../chat/lib/policy-space";
+import { jobPolicySpace, OrganizationModelPolicyError, PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { lowReasoningUtilityOptions } from "../chat/lib/reasoning-options";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { runAfterOnShard } from "../lib/shard-scheduler";
@@ -226,11 +227,12 @@ interface GateArgs {
 }
 
 /**
- * The space of an extraction: its chat's, whose organization's model list also covers the model that reads the turn. An extraction
- * with no chat (a pasted fact, an import) works on the person's own memory.
+ * The space of an extraction: its chat's, whose organization's model list also covers the model that reads the turn. The job runs on the
+ * sender's shard, which may not hold the chat (a collaborator's turn in the owner's), so the space the run resolved comes with it
+ * (`organizationId`, `policyUserId`). An extraction with no chat (a pasted fact, an import) works on the person's own memory.
  */
-const extractionSpace = async (ctx: ActionContext, threadId: Id<"threads"> | undefined) =>
-    threadId === undefined ? PERSONAL_SPACE : await threadPolicySpace(ctx, threadId);
+const extractionSpace = async (ctx: ActionContext, args: { organizationId?: string; policyUserId?: string; threadId?: Id<"threads"> }): Promise<PolicySpace> =>
+    args.threadId === undefined ? PERSONAL_SPACE : await jobPolicySpace(ctx, args.threadId, args);
 
 /**
  * Stage 2: one small structured yes/no call. Fails OPEN — a classifier outage
@@ -321,7 +323,7 @@ const runExtractionGate = async (ctx: ActionContext, args: GateArgs): Promise<Ga
                   gatewayFetch(ctx),
                   args,
                   heuristic.assistantQuestion,
-                  async () => await loadModelFilterRules(ctx, args.userId, await extractionSpace(ctx, args.threadId)),
+                  async () => await loadModelFilterRules(ctx, args.userId, await extractionSpace(ctx, args)),
               )
             : heuristic;
 
@@ -536,7 +538,7 @@ export const extractMemories = internalAction
         let rules: ModelFilterRules;
 
         try {
-            rules = await loadModelFilterRules(ctx, args.userId, await extractionSpace(ctx, args.threadId));
+            rules = await loadModelFilterRules(ctx, args.userId, await extractionSpace(ctx, args));
             model = await withUserSensitiveTerms(
                 ctx,
                 args.userId,
