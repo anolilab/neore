@@ -775,8 +775,11 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         (
             media: { messageId: string; streamingConfig: { contentType: string; imageSize?: string; model: string }; threadId: string },
             onRefused?: () => void,
-            turn: number = turnRef.current,
+            turnArg?: number,
         ) => {
+            // A default parameter reading a ref is not lowerable by the compiler: resolve it here.
+            const turn = turnArg ?? turnRef.current;
+
             // The run has no stream to end `isRegenerating`: it ends with its placeholder row (below), unless a newer turn has started
             // since the send began, which then owns the pending state.
             if (turn === turnRef.current) {
@@ -797,7 +800,9 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                 },
                 controller.signal,
             ).finally(() => {
-                if (kickoffsRef.current.get(media.messageId)?.controller === controller) {
+                const own = kickoffsRef.current.get(media.messageId);
+
+                if (own !== undefined && own.controller === controller) {
                     kickoffsRef.current.delete(media.messageId);
                 }
             });
@@ -941,7 +946,11 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         // waiting on it, and a failure of either is handled on its own.
         let mediaStop: Promise<void> | undefined;
 
-        if (threadId && stopsMediaRun({ composerMode: useModelStore.getState().getComposerMode(threadId), messages: messagesRef.current })) {
+        // Read apart: the compiler cannot reorder a call and a ref read inside one object literal.
+        const composerMode = threadId ? useModelStore.getState().getComposerMode(threadId) : undefined;
+        const currentMessages = messagesRef.current;
+
+        if (threadId && composerMode !== undefined && stopsMediaRun({ composerMode, messages: currentMessages })) {
             if (target === "none") {
                 trackEvent("stream_cancelled", { model });
             }
