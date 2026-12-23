@@ -29413,6 +29413,10 @@ msgstr "Pushed {0} as {1}."
 msgid "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
 msgstr "Put several agents with their own roles in one thread. A review panel can check a change from security and performance angles, and a debate can argue both sides before a synthesis."
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Put the login in a header, not in the server URL"
+msgstr "Put the login in a header, not in the server URL"
+
 #: src/features/develop/components/thread-pull-request-catch-up.tsx
 msgid "Puts a prompt in the composer to rebase this branch on {base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in gh confirms the pull request is still open on that base. Nothing is sent."
 msgstr "Puts a prompt in the composer to rebase this branch on {base}, resolve conflicts, and check the build and tests. It pushes only when a signed-in gh confirms the pull request is still open on that base. Nothing is sent."

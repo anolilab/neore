@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { assertSafeMcpUrl, closeMCPClientsThenSettle, getMCPTools, mcpRuntimeToolName, PROGRESS_FINISH_DEADLINE_MS } from "./mcp-tools";
+import { assertSafeMcpUrl, closeMCPClientsThenSettle, getMCPTools, mcpRuntimeToolName, PROGRESS_FINISH_DEADLINE_MS, testMCPServer } from "./mcp-tools";
 import type { MCPServerConfig } from "./mcp-tools";
 
 // One fake client per server URL; `tools()` returns that server's tools.
@@ -264,5 +264,20 @@ describe("assertSafeMcpUrl", () => {
 
     it("still refuses a private address first", () => {
         expect(() => assertSafeMcpUrl("https://user:secret@127.0.0.1/mcp")).toThrow("private/reserved address"); // secret-scanner:allow
+    });
+});
+
+describe("testMCPServer", () => {
+    it("names why an address with a login is not connected, not just that it failed", async () => {
+        const result = await testMCPServer(server("saved", "https://user:secret@docs.example/mcp")); // secret-scanner:allow
+
+        expect(result).toMatchObject({ ok: false, tools: [] });
+        expect(result.error).toContain("put credentials in a header");
+    });
+
+    it("still connects to an address with no login", async () => {
+        const result = await testMCPServer(server("c", "https://c.example/mcp"));
+
+        expect(result).toMatchObject({ ok: true, tools: ["run"] });
     });
 });
