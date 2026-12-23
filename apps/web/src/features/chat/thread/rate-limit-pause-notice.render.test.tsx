@@ -80,7 +80,15 @@ const LIMIT_RESETS = /limit resets/;
 const WAITING_FOR_YOU = /Waiting for you/;
 
 const mount = (
-    overrides: { awaitsPerson?: boolean; canControl?: boolean; isRetrying?: boolean; provider?: string; resetUnreported?: boolean; retryInMs?: number } = {},
+    overrides: {
+        awaitsPerson?: boolean;
+        canControl?: boolean;
+        isRetrying?: boolean;
+        mayResume?: boolean;
+        provider?: string;
+        resetUnreported?: boolean;
+        retryInMs?: number;
+    } = {},
 ) => {
     const onRetryNow = vi.fn();
     const onStop = vi.fn();
@@ -95,6 +103,7 @@ const mount = (
             pause={{
                 ...(overrides.awaitsPerson !== undefined && { awaitsPerson: overrides.awaitsPerson }),
                 ...(overrides.resetUnreported === true && { resetUnreported: true }),
+                ...(overrides.mayResume !== undefined && { mayResume: overrides.mayResume }),
                 provider: "provider" in overrides ? overrides.provider : "anthropic",
                 reason: "rate_limit",
                 retryAt: START + (overrides.retryInMs ?? 42_000),
@@ -119,6 +128,13 @@ describe("rate limit pause notice", () => {
 
     afterEach(() => {
         vi.useRealTimers();
+    });
+
+    it("tells a viewer who may not resume neither to resume nor that their message is queued", () => {
+        mount({ awaitsPerson: true, mayResume: false });
+
+        expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+        expect(screen.getByRole("status").textContent).not.toContain("is queued");
     });
 
     it("says who limited the run and counts down to the retry time", () => {

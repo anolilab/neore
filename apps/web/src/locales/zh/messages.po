@@ -10053,6 +10053,10 @@ msgstr "无法打开拉取请求。"
 msgid "Could not pair this computer. Try again."
 msgstr "无法配对此计算机。请重试。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Could not pause the reply. Please try again."
+msgstr "无法暂停回复。请重试。"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Could not post the comment"
 msgstr "无法发布评论"
@@ -20061,6 +20065,10 @@ msgstr "保留文件"
 msgid "Keep full history"
 msgstr "保留完整历史"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Keep going"
+msgstr "继续运行"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "Keep it"
 msgstr "保留"
@@ -27445,6 +27453,7 @@ msgstr "路径"
 
 #: ../../packages/ui/src/components/file-renderers/audio-waveform-player.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
+#: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Pause"
 msgstr "暂停"
@@ -27460,6 +27469,10 @@ msgstr "暂停的回复将在上限重置后继续"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will wait for you to resume them"
 msgstr "暂停的回复将等待你手动继续"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Pausing after the current step"
+msgstr "将在当前步骤后暂停"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Pay for what <0>you use.</0>"
@@ -30526,6 +30539,10 @@ msgstr "回复"
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
 msgstr "回复完成"
+
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "Reply paused"
+msgstr "回复已暂停"
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
@@ -37779,6 +37796,10 @@ msgstr "操作系统钥匙串"
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "所有者在此聊天中有一个待处理的请求，只有所有者能够回应。你的消息仍保留在输入框中。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "The owner's reply is running. Only they can pause it."
+msgstr "所有者的回复正在运行。只有所有者可以暂停。"
+
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "The owner's reply is running. Only they can stop it."
 msgstr "所有者的回复正在生成。只有所有者可以停止它。"
@@ -39110,6 +39131,10 @@ msgstr ""
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This removes the model files from your computer. You can pull it again later."
 msgstr "这会从你的电脑中删除模型文件。你以后可以重新拉取。"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "This reply cannot be paused. You can stop it instead."
+msgstr "此回复无法暂停。你可以改为停止它。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository is already listed."

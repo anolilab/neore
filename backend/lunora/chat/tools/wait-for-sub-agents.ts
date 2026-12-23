@@ -9,6 +9,7 @@
  */
 import z from "zod/v4";
 
+import type { Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
@@ -37,7 +38,7 @@ export interface WaitedRun {
     status: string;
 }
 
-type WaitStatus = "busy" | "done" | "needs_approval" | "no_time_left" | "stopped" | "timed_out";
+type WaitStatus = "busy" | "done" | "needs_approval" | "no_time_left" | "paused" | "stopped" | "timed_out";
 
 export type WaitForSubAgentsOutput =
     | { error: string; status: "failed" }
@@ -63,6 +64,7 @@ const NOTES: Record<Exclude<WaitStatus, "stopped">, string> = {
     needs_approval:
         "A sub-agent is waiting for the user to approve a tool call. Tell the user to answer it on its card; the results you do not have yet are posted to this conversation when those sub-agents finish.",
     no_time_left: `This reply has no waiting time left. Do not call this tool again in this reply. ${POSTED_LATER}`,
+    paused: "The user paused this reply, so the wait ended early. If you still need the missing results when you go on, wait for them again.",
     timed_out: `Some sub-agents are still working. ${POSTED_LATER}`,
 };
 
@@ -93,7 +95,12 @@ const inWaitingPlace = async <T>(userId: string, ttlMs: number, wait: () => Prom
     }
 };
 
-const poll = async (read: () => Promise<WaitedRun[]>, endsAt: number, signal?: AbortSignal): Promise<{ rows: WaitedRun[]; status: WaitStatus }> => {
+const poll = async (
+    read: () => Promise<WaitedRun[]>,
+    isPauseRequested: () => Promise<boolean>,
+    endsAt: number,
+    signal?: AbortSignal,
+): Promise<{ rows: WaitedRun[]; status: WaitStatus }> => {
     for (;;) {
         const rows = await read();
         const settled = settledStatus(rows);
@@ -101,6 +108,11 @@ const poll = async (read: () => Promise<WaitedRun[]>, endsAt: number, signal?: A
 
         if (settled !== null || left <= 0) {
             return { rows, status: settled ?? "timed_out" };
+        }
+
+        // The reply stops at the end of this step: waiting on would only delay that and hold the waiting place.
+        if (await isPauseRequested()) {
+            return { rows, status: "paused" };
         }
 
         if (!(await waitUnlessStopped(Math.min(WAIT_FOR_SUB_AGENTS_POLL_MS, left), signal))) {
@@ -125,6 +137,12 @@ It also returns as soon as a sub-agent needs the user's approval.`,
             const args = { parentThreadId: context.threadId, runIds: [...new Set(input.runIds)], userId: context.userId };
             const endsAt = Math.min(Date.now() + (input.timeoutSeconds ?? WAIT_FOR_SUB_AGENTS_DEFAULT_SECONDS) * 1000, budgetEndsAt);
             const read = async (): Promise<WaitedRun[]> => await context.runQuery(internal.sub_agents.waits.readWaitedRuns, args);
+            // The reply key of a reply that can be paused is its stream; any other key reads as no pause.
+            const isPauseRequested = async (): Promise<boolean> =>
+                context.replyKey !== undefined &&
+                (await context
+                    .runQuery(internal.chat.streaming.persistent.library.isPauseRequested, { streamId: context.replyKey as Id<"persistentStreams"> })
+                    .catch(() => false));
             // Nothing to wait for takes no place: what has ended is returned at once.
             let rows = await read();
             let status: WaitStatus | null = settledStatus(rows);
@@ -134,7 +152,9 @@ It also returns as soon as a sub-agent needs the user's approval.`,
             }
 
             if (status === null) {
-                const waited = await inWaitingPlace(context.userId, endsAt - Date.now() + PLACE_SLACK_MS, async () => poll(read, endsAt, options.abortSignal));
+                const waited = await inWaitingPlace(context.userId, endsAt - Date.now() + PLACE_SLACK_MS, async () =>
+                    poll(read, isPauseRequested, endsAt, options.abortSignal),
+                );
 
                 status = waited?.status ?? "busy";
                 rows = waited?.rows ?? rows;

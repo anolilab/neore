@@ -42,6 +42,7 @@ import { resolveLeafRow } from "../agent/branch-rows";
 import { addMessagesHandler, getMaxMessage } from "../agent/messages";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { isThreadStreaming } from "../agent/thread-streaming";
+import { type EndedPause, isRunHeld, isSentByReply, isThreadHeld } from "../chat/lib/held-run";
 import { clearAwaitingInput, insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { hostOrganizationRefusal } from "../acp/lib/organization-cap";
 import { sessionOfThread } from "../acp/lib/sessions";
@@ -1135,6 +1136,11 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
         return null;
     }
 
+    // The person paused the reply that delegated this: it waits its turn, and `releaseHeldRuns` starts it again.
+    if (await isRunHeld(ctx, run)) {
+        return null;
+    }
+
     // A worker's thread exists already, so the link `linkChildThread` makes for a one-shot run is not made again.
     const worker = run.mode === "worker" && run.childThreadId ? await ctx.db.get("threads", run.childThreadId as Id<"threads">) : null;
 
@@ -1190,6 +1196,66 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
     }
 
     return run;
+};
+
+/** Queued runs of one lead looked at per release; a lead's fan-out cap keeps real counts far below. */
+const HELD_RUNS_RELEASED = 50;
+
+/**
+ * The queued runs `stream`'s pause held and nothing holds now: none unless it was the thread owner's reply. Newest first, so
+ * cancelling never moves a worker's line on to a run that is about to be cancelled too.
+ */
+const runsHeldBy = async (ctx: Pick<MutationCtx, "db">, stream: EndedPause): Promise<RunDoc[]> => {
+    const thread = await ctx.db.get("threads", stream.threadId as Id<"threads">);
+
+    if (thread?.userId !== stream.userId) {
+        return [];
+    }
+
+    const queued = await ctx.db
+        .query("subAgentRuns")
+        .withIndex("by_parentThreadId_and_status", (q) => q.eq("parentThreadId", stream.threadId).eq("status", "queued"))
+        .order("desc")
+        .take(HELD_RUNS_RELEASED);
+    const held: RunDoc[] = [];
+
+    for (const run of queued) {
+        if (isSentByReply(run, stream._creationTime) && !(await isRunHeld(ctx, run))) {
+            held.push(run);
+        }
+    }
+
+    return held;
+};
+
+/**
+ * A held pause was resumed or superseded: its queued runs are put on the queue again and held results posted, in the
+ * transaction that cleared the hold, so no reaper finds a released run without its new window.
+ */
+export const releaseHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Promise<void> => {
+    const held = await runsHeldBy(ctx, stream);
+
+    for (const run of held) {
+        // The wait was not the run's: the reaper scheduled before the pause finds it not yet due.
+        if (run.mode !== "worker") {
+            await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
+        }
+
+        await startQueuedRun(ctx, run);
+    }
+
+    await releaseHeldResults(ctx, stream.threadId);
+};
+
+/** A held pause expired or its owner stopped the reply: the queued runs it held are ended, and held results posted. */
+export const cancelHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Promise<void> => {
+    const held = await runsHeldBy(ctx, stream);
+
+    for (const run of held) {
+        await cancelSubAgentRun(ctx, run._id);
+    }
+
+    await releaseHeldResults(ctx, stream.threadId);
 };
 
 /** `queued` → `running`; `null` when the run is gone or already claimed. */
@@ -1580,6 +1646,14 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
     // end posts it (`finishRun`). Nor does any parent that waits on a request its owner can still answer: the answer posts
     // it (`resumeClaimedRun`). This check, backing off, covers an end or an expiry that did not.
     if ((await oneShotRunGoesOn(ctx, run.parentThreadId)) || (parent !== null && (await waitsOnOpenRequest(ctx, parent, ctx.now)))) {
+        await schedulePostCheck(ctx, run, heldPostDelayMs(waits), { attempt, failures, waits: waits + 1 });
+
+        return false;
+    }
+
+    // A paused lead takes no result however long it stays paused: the post waits, without spending its attempts. Ahead of the
+    // wait's own check below, which would count a paused reply as live and spend one at every look.
+    if (await isThreadHeld(ctx, run.parentThreadId)) {
         await schedulePostCheck(ctx, run, heldPostDelayMs(waits), { attempt, failures, waits: waits + 1 });
 
         return false;
@@ -2191,6 +2265,11 @@ export const reapSubAgentRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
 
     // A reaper of an earlier claim of a worker run that was put back and claimed again: the newer claim has its own.
     if (claimedAt !== undefined && run?.startedAt !== claimedAt) {
+        return;
+    }
+
+    // A run held by its lead's pause has not started: its clock starts when the pause ends (`releaseHeldRuns` queues a new reaper).
+    if (run?.status === "queued" && (await isRunHeld(ctx, run))) {
         return;
     }
 

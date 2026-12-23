@@ -131,6 +131,21 @@ describe("a waited result", () => {
         await expect(posted()).resolves.toBe(1);
     });
 
+    it("is neither delivered nor posted while the lead is paused, and settles when the pause ends", async () => {
+        const runId = await takeInto({ status: "done" });
+        const paused = await insertStream({ pauseHeld: true, status: "streaming" });
+
+        // Held: the look at the reply that took it waits for the pause, however many looks have passed.
+        await expect(post(runId, SUB_AGENT_POST_MAX_ATTEMPTS)).resolves.toBe(false);
+        await expect(run(runId)).resolves.not.toHaveProperty("resultTakenAt");
+        await expect(posted()).resolves.toBe(0);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", paused, { pauseHeld: null, status: "done" }));
+
+        await expect(post(runId)).resolves.toBe(false);
+        await expect(run(runId)).resolves.toHaveProperty("resultTakenAt");
+    });
+
     it("is neither posted nor delivered while that reply is live, however often it was checked", async () => {
         const runId = await takeInto({ status: "streaming" });
 
@@ -261,6 +276,30 @@ describe("waitForSubAgents", () => {
     it("says so when the reply has no waiting time left, without taking a place", async () => {
         await expect(wait(readings([running, other]), { budgetMs: 0 })).resolves.toMatchObject({ status: "no_time_left" });
         expect(places.call).not.toHaveBeenCalled();
+    });
+
+    it("ends a wait in flight when the person asks the reply to pause, hands over what ended, and gives its place back", async () => {
+        // No pause asked at the first look, one asked by the second.
+        let pauseChecks = 0;
+        const runQuery = vi.fn(async (_reference: unknown, args: Record<string, unknown>) => {
+            if (!("streamId" in args)) {
+                return [running, other];
+            }
+
+            pauseChecks += 1;
+
+            return pauseChecks > 1;
+        });
+        const tool = waitForSubAgentsTool(Date.now() + 60_000) as any;
+
+        tool.ctx = { replyKey: "stream-1", runQuery, threadId: "t1", userId: "u1" };
+
+        const result = tool.execute({ runIds: ["r1", "r2"], timeoutSeconds: 60 }, { messages: [], toolCallId: "wait-1" });
+
+        await vi.advanceTimersByTimeAsync(5000);
+
+        await expect(result).resolves.toMatchObject({ runs: [{ runId: "r1" }, { handedOver: true, runId: "r2" }], status: "paused" });
+        expect(places.call).toHaveBeenCalledTimes(2);
     });
 
     it("gives its place back when the wait fails", async () => {

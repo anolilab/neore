@@ -24743,6 +24743,19 @@
           "unique": false,
           "literal": "\"interrupted\""
         },
+        "pauseHeld": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
+        "pauseRequestedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "pauseResetUnreported": {
           "kind": "literal",
           "nullable": false,
@@ -31521,6 +31534,12 @@
           "unique": false
         },
         "reapAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "releasedAt": {
           "kind": "number",
           "nullable": false,
           "optional": true,

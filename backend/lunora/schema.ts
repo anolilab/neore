@@ -2892,6 +2892,11 @@ export const schema = defineSchema({
         ),
         // The rows a run paused on, one per pause (`rate-limit-pause.ts#planPause`): a step is paused on once, a run three times.
         pausedSteps: v.optional(v.array(v.string())),
+        // The person paused the run (`chat/run-pause.ts`): set and cleared with `pause`, beside `pauseAwaitsPerson`, so no resume is queued.
+        // Sub-agent runs of the chat that have not started, and their results, wait while it stands (`chat/lib/held-run.ts`).
+        pauseHeld: v.optional(v.literal(true)),
+        // The person asked the running reply to pause: the run stops at its next step boundary (`holdRunForPerson`).
+        pauseRequestedAt: v.optional(v.number()),
         // The provider gave no reset time, so the pause's `retryAt` is the default wait, not a reset (`pauseRunForRateLimit`).
         pauseResetUnreported: v.optional(v.literal(true)),
         // The snooze a rate-limit pause put on its chat (`pauseRunForRateLimit`): the reset time it set, and the value it replaced
@@ -4108,6 +4113,8 @@ export const schema = defineSchema({
         // A one-shot run's reaper deadline once it waited on an approval (`awaiting`): the approval's expiry while it
         // waits, a fresh run window once it resumes. Unset = the window from `createdAt`.
         reapAt: v.optional(v.number()),
+        // When the lead's pause released this queued run (`releaseHeldRuns`): its reaper window starts again from here.
+        releasedAt: v.optional(v.number()),
         result: v.optional(v.string()),
         // When the result was written to the parent thread, in the same transaction as the message.
         // The post waits while the parent is still streaming (`sub-agents/functions.ts:postRunResult`).

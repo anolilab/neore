@@ -88,9 +88,16 @@ export const COMPLETION_MESSAGE_IDS_MAX = 50;
 /**
  * Whether a one-shot run's reaper may end it now. A run that waited on an approval carries its own deadline
  * (`reapAt`), and an earlier reaper (the admission's, or one from before a resume) finds it not yet due. Without one,
- * the reaper scheduled at admission ends it, as it always did.
+ * the reaper scheduled at admission ends it, as it always did. A run released from its lead's pause (`releasedAt`) is due a
+ * full window after the release, so the admission's reaper leaves it alone.
  */
-export const oneShotReapDue = (run: { reapAt?: number }, now: number): boolean => run.reapAt === undefined || now >= run.reapAt;
+export const oneShotReapDue = (run: { reapAt?: number; releasedAt?: number }, now: number): boolean => {
+    if (run.reapAt !== undefined) {
+        return now >= run.reapAt;
+    }
+
+    return run.releasedAt === undefined || now >= run.releasedAt + SUB_AGENT_STALE_MS;
+};
 
 /**
  * How long a running worker may go without a new message in its thread before the thread shows

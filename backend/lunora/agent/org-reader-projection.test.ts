@@ -320,6 +320,7 @@ const seed = async (): Promise<Ids> =>
             expiresAt: Date.now() + 60_000,
             messageId: "m-1",
             status: "streaming",
+            streamingConfig: { contentType: "text", model: "test-model" },
             threadId,
             userId: OWNER,
         } as never);

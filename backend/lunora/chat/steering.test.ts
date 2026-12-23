@@ -348,7 +348,7 @@ describe("deliverSteers and withdrawSteer", () => {
 
         const active = await as(OWNER).query(getActiveStreamForThread as never, { threadId } as never);
 
-        expect(active).toStrictEqual({ deliveredSteerIds: [first.steerId, second.steerId], streamId });
+        expect(active).toStrictEqual({ deliveredSteerIds: [first.steerId, second.steerId], pausable: false, streamId });
     });
 
     it("gives each delivered message the time it was sent, not the time the run took it", async () => {

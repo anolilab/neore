@@ -36,7 +36,9 @@
   non-headless run with a thread; bounded per call and per run and by `wait-slots.ts` (root-shard claims: one
   waiting reply per user, 5 overall), ended early by a Stop or a run waiting on a person. A saved wait answer records
   the reply that took each result (`resultTakenBy`); the post check marks it delivered (`resultTakenAt`) only when
-  that reply ends well, and posts it when it was stopped or failed. Never enqueue a job a waiter depends on onto
+  that reply ends well, and posts it when it was stopped or failed. A person's pause (`chat/run-pause.ts`) ends a wait in flight
+  (`paused`); while the lead is held, the post check waits BEFORE it looks at that reply, or a paused reply reads as live
+  and spends an attempt at every look. Never enqueue a job a waiter depends on onto
   `jobs`. [reference](../../../docs/agents/sub-agents.md).
 - **A one-shot run can wait on an approval request** (`awaiting`, `markRunAwaiting`): it keeps its fan-out slot,
   and its deadline (`reapAt`) is the request's own expiry, when its reaper (`reapRun`, `oneShotReapDue`) fails it with
