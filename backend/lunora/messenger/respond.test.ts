@@ -192,6 +192,9 @@ const ctx = () =>
                 case "auth_functions:getUserRunPlanQuery": {
                     return null;
                 }
+                case "chat_pause_scope:pauseScopeForSend": {
+                    return { ownThread: true };
+                }
                 case "memory_functions:getUserTimeZone": {
                     return null;
                 }

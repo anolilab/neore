@@ -39,6 +39,7 @@ import { readOrganizationPermissionCap } from "../auth/lib/permission-cap-read";
 import { canReadSkill } from "../skills/access";
 import { vSkillConfig } from "../skills/validators";
 import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
+import { pauseScopeOf } from "../chat/lib/pause-scope";
 import type { TaskRunNoticeReason, TaskSkipReason, TaskStatus } from "./logic";
 import {
     canTransition,
@@ -115,6 +116,36 @@ export const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, origin: T
 };
 
 /**
+ * A pause ended: queued tasks whose round waited are queued again (`claimRound` ignores a repeat), and blocked tasks whose
+ * dependencies finished meanwhile start. Skipped schedule slots stay skipped.
+ */
+export const releaseHeldTasks = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    if ((await pauseScopeOf(ctx, { userId })) !== undefined) {
+        return;
+    }
+
+    const tasks = await loadUserTasks(ctx, userId);
+    const statusById = statusMap(tasks);
+
+    for (const task of tasks) {
+        if ((task.status === "queued" || task.status === "running") && task.activeCycle !== undefined) {
+            const runs = await ctx.db
+                .query("taskRuns")
+                .withIndex("by_cycle_and_round", (q) => q.eq("cycle", task.activeCycle!))
+                .take(20);
+
+            if (runs.every((run) => run.status !== "running")) {
+                // The wait was not silence: the stale sweep counts from now.
+                await patchById(ctx.db, "tasks", task._id, { updatedAt: ctx.now });
+                await enqueueJob(internal.tasks.execute.runTaskRound, { cycle: task.activeCycle, origin: "manual", round: runs.length, taskId: task._id });
+            }
+        } else if (task.status === "blocked" && task.dependsOn.length > 0 && task.dependsOn.every((id) => statusById.get(id) === "done")) {
+            await queueCycle(ctx, task, "dependency", ctx.now);
+        }
+    }
+};
+
+/**
  * Asks `task` to run: queued when its dependencies are done, `blocked` until
  * they are otherwise. Returns the status it landed in, or `undefined` when the
  * task is not in a state that may start.
@@ -159,7 +190,8 @@ export const promoteDependents = async (ctx: MutationCtx, completed: Doc<"tasks"
     const unblocked = new Set(findUnblockedDependents(completed._id as string, tasks, statusById));
 
     for (const task of tasks) {
-        if (unblocked.has(task._id as string)) {
+        // A paused owner's dependents stay blocked and start when the pause ends (`releaseHeldTasks`).
+        if (unblocked.has(task._id as string) && (await pauseScopeOf(ctx, { userId: task.userId })) === undefined) {
             await queueCycle(ctx, task, "dependency", now);
         } else if (task.status === "blocked" && task.dependsOn.includes(completed._id)) {
             // Still waiting on another dependency, but this one moved: progress, so the stuck clock restarts.
@@ -426,6 +458,11 @@ export const claimRound = internalMutation
         if (await isAccountDeletionUnderway(ctx, task.userId)) {
             await patchById(ctx.db, "tasks", task._id, { activeCycle: undefined, status: "todo", updatedAt: ctx.now });
 
+            return null;
+        }
+
+        // Paused: the round is not claimed or charged, and `releaseHeldTasks` queues it again.
+        if ((await pauseScopeOf(ctx, { userId: task.userId })) !== undefined) {
             return null;
         }
 
@@ -993,7 +1030,10 @@ export const checkDueTasks = internalMutation
                 .take(SWEEP_BATCH);
 
             for (const task of stale) {
-                await failStaleTask(task, STALE_MESSAGE[status]);
+                // A round that waits out a pause is not dead.
+                if ((await pauseScopeOf(ctx, { userId: task.userId })) === undefined) {
+                    await failStaleTask(task, STALE_MESSAGE[status]);
+                }
             }
         }
 
@@ -1016,7 +1056,8 @@ export const checkDueTasks = internalMutation
             }
 
             let task = dueTask;
-            const stale = staleRoundMessage(task, now);
+            const paused = (await pauseScopeOf(ctx, { userId: task.userId })) !== undefined;
+            const stale = paused ? undefined : staleRoundMessage(task, now);
 
             // A dead round the bounded batch above did not reach: failed here, so its slot is the catch-up
             // rather than a slot skipped as "still running".
@@ -1039,7 +1080,8 @@ export const checkDueTasks = internalMutation
 
                 return at === undefined ? {} : { lastSkippedAt: at, lastSkipReason: reason };
             };
-            const skipped = recurrenceSkipReason(task.status);
+            // A slot that falls in a pause is recorded like any other skip and never run later.
+            const skipped = paused ? "paused" : recurrenceSkipReason(task.status);
 
             if (skipped) {
                 await ctx.db.patch("tasks", task._id, { ...advance, ...skipRecord(skipped) });

@@ -275,6 +275,13 @@ export const respondToInbound = async (ctx: ActionCtx, args: RespondArgs): Promi
     const { platform } = delivery;
 
     try {
+        // Paused (the bot, or everything of the owner's): no reply, like a paused connection. The message is saved already.
+        const paused = await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { threadId, userId });
+
+        if (paused?.scope !== undefined) {
+            return;
+        }
+
         // Decrypt the user's messenger bot tokens (BYOK)
         const messengerKeys = await ctx.runQuery(internal.auth.functions.getDecryptedMessengerKeysQuery, {
             userId,

@@ -18,6 +18,7 @@ import type { ActionCtx as ActionContext } from "../_generated/server";
 import { backupFilterRejection } from "../chat/lib/backup-model";
 import { GatewayLanguageModel } from "../chat/lib/gateway-language-model";
 import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
+import { throwPaused } from "../chat/lib/pause-scope";
 import { authAction, internalAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { callModelFor } from "../chat/lib/sensitive-terms-read";
@@ -1080,6 +1081,12 @@ export const executeWorkflow = authAction
         }),
     )
     .action(async ({ args: input, ctx: context }) => {
+        const pause = await context.runQuery(internal.chat.pause_scope.pauseScopeForSend, { userId: context.user.userId });
+
+        if (pause?.scope !== undefined) {
+            throwPaused(pause.scope);
+        }
+
         const { projectId, variables } = input;
         const { userId } = context.user;
 

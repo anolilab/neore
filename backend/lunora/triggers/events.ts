@@ -25,6 +25,7 @@ import { grantOwnerForThread } from "../agent/sharing";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { STREAM_TTL_MS } from "../chat/streaming/persistent/library";
 import { readGmailInbox } from "../connectors/gmail-feed";
+import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { claimOnce } from "../lib/claim-once";
 import { callOnShard } from "../lib/cross-shard";
 import { enqueueJob } from "../lib/job-queue";
@@ -327,6 +328,14 @@ export const dispatchDueEventTriggers = internalMutation
                     nextTriggerAt: undefined,
                     updatedAt: now,
                 });
+
+                continue;
+            }
+
+            // Paused: not checked. Its baseline stays, so the first check after the pause reports the change once.
+            if ((await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId })) !== undefined) {
+                await ctx.db.patch("triggers", trigger._id, { nextTriggerAt: now + EVENT_CHECK_LEASE_MS });
+                await noteShardDue(ctx, now + EVENT_CHECK_LEASE_MS, trigger.userId);
 
                 continue;
             }

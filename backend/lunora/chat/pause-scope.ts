@@ -1,0 +1,180 @@
+/**
+ * Pause and resume one bot, or everything of the caller's. Pausing holds the replies that are running
+ * (`run-pause.ts`, marked `pauseScoped`); resuming releases those, never one the person paused by itself, and starts
+ * the work that waited: queued tasks and sub-agent runs. Skipped schedule slots are not run.
+ */
+import { LunoraError, v } from "lunorash/server";
+
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { internalQuery } from "../_generated/server";
+import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { patchRow } from "../lib/patch";
+import { MAX_LENGTH } from "../lib/validators";
+import { releaseScopeHeldRuns } from "../sub-agents/functions";
+import { loadTaskAccount } from "../tasks/account";
+import { releaseHeldTasks } from "../tasks/internal";
+import { everythingPausedAt, type PauseScope, pauseScopeOf, pauseScopeOfThread } from "./lib/pause-scope";
+import { pauseThreadReplies } from "./run-pause";
+import { resumePausedRuns } from "./streaming/persistent/library";
+
+const requireAccount = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    const account = await loadTaskAccount(ctx, userId);
+
+    if (account?.isAnonymous === true) {
+        throw new LunoraError("FORBIDDEN", "Pausing needs an account.");
+    }
+};
+
+/** Live replies read in one call: far past what one person has at once. */
+const LIVE_READ = 100;
+
+const liveStreams = async (ctx: MutationCtx) => {
+    const { page } = await ctx.db.persistentStreams.findMany({ limit: LIVE_READ, where: { status: { in: ["pending", "streaming"] } } });
+
+    return page;
+};
+
+/**
+ * Holds the live replies the pause covers and nothing holds yet. Only those in the caller's own chats are here (their shard):
+ * a pause of everything takes their own runs, a bot's pause whoever's turn runs in their chats with it.
+ */
+const holdReplies = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    const streams = await liveStreams(ctx);
+
+    for (const stream of streams) {
+        // A wait only the person can end starts nothing by itself, and resuming it here would undo their setting.
+        if (stream.pauseHeld === true || stream.pauseRequestedAt !== undefined || (stream.pause !== undefined && stream.pauseAwaitsPerson === true)) {
+            continue;
+        }
+
+        const thread = await ctx.db.get("threads", stream.threadId as Id<"threads">);
+
+        if (thread?.userId !== userId || (await pauseScopeOfThread(ctx, stream.threadId, stream.userId)) === undefined) {
+            continue;
+        }
+
+        const result = await pauseThreadReplies(ctx, thread, [stream]);
+
+        if (result === "paused" || result === "requested") {
+            const current = await ctx.db.get("persistentStreams", stream._id);
+
+            if (current !== null) {
+                await patchRow(ctx.db, "persistentStreams", current, { pauseScoped: true });
+            }
+        }
+    }
+};
+
+/** Releases what no remaining pause covers, in the transaction that lifts the pause. Each step is safe to repeat. */
+const releasePausedWork = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    const streams = await liveStreams(ctx);
+
+    for (const stream of streams) {
+        if (stream.pauseScoped !== true || (await pauseScopeOfThread(ctx, stream.threadId, stream.userId)) !== undefined) {
+            continue;
+        }
+
+        await patchRow(ctx.db, "persistentStreams", stream, { pauseRequestedAt: undefined, pauseScoped: undefined });
+
+        if (stream.pauseHeld === true) {
+            await resumePausedRuns(ctx, { resumedBy: stream.userId, streamId: stream._id, threadId: stream.threadId });
+        }
+    }
+
+    await releaseScopeHeldRuns(ctx, userId);
+    await releaseHeldTasks(ctx, userId);
+};
+
+/**
+ * Pausing keeps the time of the first pause. A resume names the pause it saw (`since`): one that lands after the person
+ * resumed and paused again does nothing.
+ */
+const vPauseChange = { paused: v.boolean(), since: v.optional(v.number()) };
+
+export const setEverythingPaused = authMutation
+    .use(rateLimit("chat/stream"))
+    .input({ ...vPauseChange })
+    .output(v.object({ applied: v.boolean() }))
+    .mutation(async ({ args: { paused, since }, ctx }) => {
+        const { userId } = ctx.user;
+
+        // A guest has no lasting work to hold, and their preferences do not move to the account they sign up for, which would
+        // leave a moved reply marked paused with nothing to resume.
+        if (paused) {
+            await requireAccount(ctx, userId);
+        }
+
+        const preferences = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", userId))
+            .first();
+        const current = preferences?.pausedAllAt;
+
+        if (!paused && since !== current) {
+            return { applied: false };
+        }
+
+        if (preferences === null) {
+            await ctx.db.insert("aiUserPreferences", { ...(paused && { pausedAllAt: ctx.now }), userId });
+        } else {
+            await patchRow(ctx.db, "aiUserPreferences", preferences, { pausedAllAt: paused ? (current ?? ctx.now) : undefined });
+        }
+
+        await (paused ? holdReplies(ctx, userId) : releasePausedWork(ctx, userId));
+        ctx.log.event("chat.set_everything_paused", { paused });
+
+        return { applied: true };
+    });
+
+export const setBotPaused = authMutation
+    .use(rateLimit("chat/stream"))
+    .input({ botId: v.id("bots"), ...vPauseChange })
+    .output(v.object({ applied: v.boolean() }))
+    .mutation(async ({ args: { botId, paused, since }, ctx }) => {
+        const { userId } = ctx.user;
+
+        if (paused) {
+            await requireAccount(ctx, userId);
+        }
+
+        const bot = await ctx.db.get("bots", botId);
+
+        if (!bot || bot.userId !== userId) {
+            throw new LunoraError("NOT_FOUND", "Bot not found");
+        }
+
+        if (!paused && since !== bot.pausedAt) {
+            return { applied: false };
+        }
+
+        await patchRow(ctx.db, "bots", bot, { pausedAt: paused ? (bot.pausedAt ?? ctx.now) : undefined });
+        await (paused ? holdReplies(ctx, userId) : releasePausedWork(ctx, userId));
+        ctx.log.event("chat.set_bot_paused", { paused });
+
+        return { applied: true };
+    });
+
+/** What the signed-in person has paused, and since when: everything, and the bot of the chat they are in. */
+export const getPauseState = authQuery
+    .input({ botId: v.optional(v.string().max(MAX_LENGTH.id)) })
+    .output(v.object({ botSince: v.optional(v.number()), everythingSince: v.optional(v.number()) }))
+    .query(async ({ args: { botId }, ctx }) => {
+        const { userId } = ctx.user;
+        const everythingSince = await everythingPausedAt(ctx, userId);
+        const bot = botId === undefined ? null : await ctx.db.get("bots", botId as Id<"bots">);
+        const botSince = bot?.userId === userId ? bot.pausedAt : undefined;
+
+        return { ...(botSince !== undefined && { botSince }), ...(everythingSince !== undefined && { everythingSince }) };
+    });
+
+/** For the HTTP routes: what holds a send of `userId`'s into `threadId`, or into a new chat with `botId`, on this shard. */
+export const pauseScopeForSend = internalQuery
+    .input({ botId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.optional(v.string().max(MAX_LENGTH.id)), userId: v.string() })
+    .output(v.object({ ownThread: v.boolean(), scope: v.optional(v.union(v.literal("all"), v.literal("bot"))) }))
+    .query(async ({ args: { botId, threadId, userId }, ctx }): Promise<{ ownThread: boolean; scope?: PauseScope }> => {
+        const thread = threadId === undefined ? null : await ctx.db.get("threads", threadId as Id<"threads">);
+        const scope = threadId === undefined || thread === null ? await pauseScopeOf(ctx, { botId, userId }) : await pauseScopeOfThread(ctx, threadId, userId);
+
+        return { ownThread: thread === null || thread.userId === userId, ...(scope !== undefined && { scope }) };
+    });

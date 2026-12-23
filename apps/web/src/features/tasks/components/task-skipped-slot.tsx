@@ -12,6 +12,7 @@ const TaskSkippedSlot = ({ at, reason }: { at: number; reason: SkipReason }) => 
     const reasons: Record<SkipReason, string> = {
         awaiting_review: t`skipped: waiting for your review`,
         blocked: t`skipped: waiting on its dependencies`,
+        paused: t`skipped: paused`,
         still_running: t`skipped: still running`,
     };
 

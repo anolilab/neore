@@ -99,6 +99,7 @@ const MAX_SCHEDULED_ARGS_BYTES = 1024 * 1024 - 64 * 1024;
  */
 type WebhookTrigger = Pick<
     Doc<"triggers">,
+    | "botId"
     | "enabled"
     | "filters"
     | "inputTemplate"
@@ -265,6 +266,16 @@ const handleTriggerWebhook = async (context: HttpActionCtx, request: Request, tr
         }
 
         // A delivery seen before is a replay: answer 200 (the sender did deliver it once) and run nothing.
+        // Paused: refused before the delivery is taken, with a retriable status, so the sender's redelivery runs it later.
+        const paused = await context.runQuery(internal.chat.pause_scope.pauseScopeForSend, {
+            ...(trigger.botId && { botId: trigger.botId }),
+            userId: trigger.userId,
+        });
+
+        if (paused?.scope !== undefined) {
+            return Response.json({ error: "Paused" }, { headers: { "Content-Type": "application/json", "Retry-After": "900" }, status: 503 });
+        }
+
         const taken = await takeReplayGuard(context, { delivery, rawBody, scheme, trigger, triggerId });
 
         if (taken === null) {

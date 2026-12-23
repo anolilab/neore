@@ -11,6 +11,7 @@ import { authMutation, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { HELD_PAUSE_TTL_MS } from "./lib/held-run";
+import { pauseScopeOfThread, throwPaused } from "./lib/pause-scope";
 import { protectedOwnerFor } from "./lib/owner-run-guard";
 import { mayStopPartWay } from "./lib/pausable";
 import { threadGateOutcome, throwUnlessGranted } from "./lib/thread-gate";
@@ -132,6 +133,13 @@ export const cancelPauseRun = authMutation
         const streams = named(await liveStreams(ctx, threadId), streamId);
 
         await protectedOwnerFor(ctx, { callerId: userId, streams, threadId });
+
+        // A pause of the bot or of everything is lifted there, never one reply at a time.
+        const scope = await pauseScopeOfThread(ctx, threadId, userId);
+
+        if (scope !== undefined) {
+            throwPaused(scope);
+        }
 
         for (const stream of streams) {
             if (stream.pauseRequestedAt !== undefined) {

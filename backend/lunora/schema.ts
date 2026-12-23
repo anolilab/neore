@@ -425,6 +425,8 @@ export const schema = defineSchema({
             }),
         ),
         modelOverrides: v.optional(v.any()),
+        // The person paused everything of theirs (`chat/pause-scope.ts`). Server-written only: `auth/fields.ts` omits it.
+        pausedAllAt: v.optional(v.number()),
         providerApiKeys: v.optional(v.any()),
         searchIncludeSourcesByDefault: v.optional(v.boolean()),
         searchProvider: v.optional(v.string()),
@@ -553,6 +555,8 @@ export const schema = defineSchema({
         instructionsByImpersonator: v.optional(v.literal(true)),
         model: v.string(),
         name: v.string(),
+        // The person paused the bot: nothing new starts for it (`chat/lib/pause-scope.ts`).
+        pausedAt: v.optional(v.number()),
         // The mode a new chat with this bot starts in (`chat/lib/thread-permission-mode.ts`); absent = the default. A run
         // nobody watches takes it only when it asks more (`unattendedMode` in `chat/lib/tool-permissions.ts`).
         permissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
@@ -2899,6 +2903,8 @@ export const schema = defineSchema({
         pauseRequestedAt: v.optional(v.number()),
         // The provider gave no reset time, so the pause's `retryAt` is the default wait, not a reset (`pauseRunForRateLimit`).
         pauseResetUnreported: v.optional(v.literal(true)),
+        // The pause was made by pausing a bot or everything (`chat/pause-scope.ts`), so resuming that releases it.
+        pauseScoped: v.optional(v.literal(true)),
         // The snooze a rate-limit pause put on its chat (`pauseRunForRateLimit`): the reset time it set, and the value it replaced
         // (absent if none), so lifting it restores the owner's own snooze.
         pauseSnooze: v.optional(v.object({ previousUntil: v.optional(v.number()), until: v.number() })),

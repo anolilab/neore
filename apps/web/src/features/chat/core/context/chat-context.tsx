@@ -773,6 +773,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                             t`We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab.`,
                         localTextOnly: () => t`Local models are text only. Remove the attachments to send.`,
                         ownerRequestOpen: () => t`The owner has a request open in this chat that only they can answer. Your message is still in the composer.`,
+                        paused: () => t`This is paused, so nothing new starts. Your message is still in the composer.`,
                         sessionNotReady: () =>
                             t`We could not confirm your session in time. Your message is still in the composer. Please try sending it again.`,
                     },

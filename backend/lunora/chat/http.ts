@@ -13,6 +13,7 @@ import { ATTACH_WINDOW_EXPIRED_MESSAGE, attachCountWithinCap, attachWindowOpen, 
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
+import { pausedSendRefusal } from "./lib/pause-gate-http";
 import { assertPaidModel } from "./lib/enabled-model";
 import { OWNER_REQUEST_OPEN_CODE } from "./lib/owner-guard-codes";
 import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
@@ -1186,6 +1187,13 @@ const runChatStartOnShard = async (
         threadSwitched = ownThread?.activeAgent !== undefined;
     }
 
+    // Nothing new starts for a paused bot or person. A resend of a saved send is still answered as a duplicate.
+    const pausedRefusal = resend ? undefined : await pausedSendRefusal(context, { botId: threadBotId, threadId: validThreadId, userId });
+
+    if (pausedRefusal) {
+        return pausedRefusal;
+    }
+
     // A chat whose bot was deleted is a plain chat again, so the bot rules apply only to a bot that still exists.
     const bot = threadBotId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId: threadBotId, userId }) : null;
 
@@ -2162,6 +2170,12 @@ const editMessageAttached = async (
             return hostRunThreadResponse();
         }
 
+        const pausedRefusal = await pausedSendRefusal(context, { threadId, userId });
+
+        if (pausedRefusal) {
+            return pausedRefusal;
+        }
+
         // The edit's files are checked on the caller's own shard too: this route runs on the thread owner's (`onThreadShard`).
         // The claim is held from here until the outer handler answers.
         const fileAttach = await beginFileAttach(context, { fileIds, threadId, unlockProof, userId });
@@ -2593,6 +2607,13 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     // The reply would come from a cloud model, in a thread the desktop owns.
     if (access.hostRun) {
         return hostRunThreadResponse();
+    }
+
+    // After the access gate, so a stranger learns nothing about what the owner paused.
+    const pausedRefusal = await pausedSendRefusal(context, { threadId, userId: authenticatedUserId });
+
+    if (pausedRefusal) {
+        return pausedRefusal;
     }
 
     // Every reference must be the caller's own row, under its own URL, in a chat the caller may read here, checked on the caller's

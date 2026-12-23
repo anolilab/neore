@@ -242,6 +242,11 @@ const ctx = () =>
                 return [];
             }
 
+            // Nothing is paused here; answered before the recorded reads, which these cases assert.
+            if (name === "pauseScopeForSend") {
+                return { ownThread: true };
+            }
+
             state.queries.push(name);
 
             if (name === "getTriggerInternal") {
@@ -1210,5 +1215,24 @@ describe("a routine that checks first", () => {
             expect(state.judgePrompts[0]).toContain("Only act on overdue invoices.");
             expect(state.runs).toHaveLength(1);
         });
+    });
+});
+
+describe("a run queued before its owner paused", () => {
+    it("is looked at again later instead of running or being dropped", async () => {
+        const base = ctx() as any;
+        const paused = {
+            ...base,
+            runQuery: async (ref: unknown, args: unknown) => {
+                const answer = await base.runQuery(ref, args);
+
+                return answer?.ownThread === true ? { ...answer, scope: "all" } : answer;
+            },
+        };
+
+        await (executeTrigger as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(paused, { triggerId: "trigger-1" });
+
+        expect(state.scheduled).toMatchObject([{ args: { triggerId: "trigger-1" }, name: "executeTrigger" }]);
+        expect(state.queries).not.toContain("getBotForRun");
     });
 });

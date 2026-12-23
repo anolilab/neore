@@ -1247,6 +1247,32 @@ export const releaseHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Pro
     await releaseHeldResults(ctx, stream.threadId);
 };
 
+/** Queued runs of one person read when their pause of a bot, or of everything, ends. */
+const SCOPE_RUNS_RELEASED = 500;
+
+/**
+ * A pause of a bot or of everything ended: the person's queued runs that nothing else holds are put on the queue again, in the
+ * transaction that lifted the pause. A run already on the queue is claimed once, so a second job is a no-op.
+ */
+export const releaseScopeHeldRuns = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    const queued = await ctx.db
+        .query("subAgentRuns")
+        .withIndex("by_user_and_status", (q) => q.eq("userId", userId).eq("status", "queued"))
+        .take(SCOPE_RUNS_RELEASED);
+
+    for (const run of queued) {
+        if (await isRunHeld(ctx, run)) {
+            continue;
+        }
+
+        if (run.mode !== "worker") {
+            await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
+        }
+
+        await startQueuedRun(ctx, run);
+    }
+};
+
 /** A held pause expired or its owner stopped the reply: the queued runs it held are ended, and held results posted. */
 export const cancelHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Promise<void> => {
     const held = await runsHeldBy(ctx, stream);

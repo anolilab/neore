@@ -6,6 +6,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { pauseScopeOfThread } from "./pause-scope";
 
 /** A thread has one or two live replies; the bound is for a runaway one. */
 const LIVE_READ = 10;
@@ -39,10 +40,15 @@ export const isThreadHeld = async (ctx: Pick<QueryCtx, "db">, threadId: string):
 export const isSentByReply = (run: Pick<Doc<"subAgentRuns">, "createdAt" | "dispatchedBy">, since: number): boolean =>
     run.dispatchedBy !== "user" && run.createdAt >= since;
 
+/** Held by the reply that sent it, or by a pause of its owner's (their bot, or everything), which holds every queued run it covers. */
 export const isRunHeld = async (
     ctx: Pick<QueryCtx, "db">,
     run: Pick<Doc<"subAgentRuns">, "createdAt" | "dispatchedBy" | "parentThreadId">,
 ): Promise<boolean> => {
+    if ((await pauseScopeOfThread(ctx, run.parentThreadId)) !== undefined) {
+        return true;
+    }
+
     const since = await heldSince(ctx, run.parentThreadId);
 
     return since !== undefined && isSentByReply(run, since);

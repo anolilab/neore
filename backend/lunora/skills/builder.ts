@@ -28,6 +28,7 @@ import { internalQuery } from "../_generated/server";
 import { patchTemporaryThread } from "../agent/table-writes";
 import { getEnabledSearchModes } from "../chat/lib/tool-builder";
 import { fetchCachedRegistryPage } from "../chat/mcp-registry";
+import { throwPaused } from "../chat/lib/pause-scope";
 import { authAction, authMutation, rateLimit } from "../lib/crpc";
 import { logger } from "../lib/logger";
 import type { ActionCtx } from "../_generated/server";
@@ -300,6 +301,12 @@ export const runBuilderTurn = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
+        const pause = await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { userId: ctx.user.userId });
+
+        if (pause?.scope !== undefined) {
+            throwPaused(pause.scope);
+        }
+
         const goal = requireText(args.goal, "The goal", 10, MAX_GOAL_LENGTH);
         const answers = (args.answers ?? []).slice(0, MAX_CLARIFYING_QUESTIONS).map((item) => {
             return { answer: item.answer.trim().slice(0, MAX_ANSWER_LENGTH), question: item.question.trim().slice(0, MAX_ANSWER_LENGTH) };

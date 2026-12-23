@@ -53,6 +53,9 @@ const RELEASE_LOST_NOTE =
 /** A run error only the owner's settings can cure; it repeats until they do, so it counts toward pausing the trigger. */
 export const isUserFixableRunError = (error: unknown): error is AgentRunError => error instanceof AgentRunError && USER_FIXABLE_RUN_ERRORS.has(error.kind);
 
+/** How often a run held by a pause looks whether it may start. */
+const PAUSED_RUN_RECHECK_MS = 5 * 60 * 1000;
+
 export const executeTrigger = internalAction
     .input({
         // The webhook delivery's replay claim, given back if admission refuses the delivery. A manual run has none.
@@ -75,7 +78,9 @@ export const executeTrigger = internalAction
         // A webhook delivery's prompt, rendered in `http.ts` from the Input Template, its headers and its query.
         webhookPrompt: v.optional(v.string().max(MAX_LENGTH.text)),
     })
-    .action(async ({ args: { claim, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, sensitive, triggerId, webhookPrompt }, ctx }) => {
+    .action(async ({ args, ctx }) => {
+        const { claim, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, sensitive, triggerId, webhookPrompt } = args;
+
         /**
          * Gives a permanent claim back (admission refusals do their own, inside their transaction). A release
          * that fails is NOT dropped: the claim lasts years, so a lost release would refuse every redelivery of
@@ -235,6 +240,18 @@ export const executeTrigger = internalAction
         }
 
         const { userId } = trigger;
+
+        // A run already queued when the pause landed waits for it to end: it is looked at again, never dropped. Slots and
+        // deliveries that fall inside the pause are not queued at all (`schedule.ts`, `events.ts`, `http.ts`).
+        const held = await beforeRun(
+            async () => await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { ...(trigger.botId && { botId: trigger.botId }), userId }),
+        );
+
+        if (held?.scope !== undefined) {
+            await ctx.scheduler.runAfter(PAUSED_RUN_RECHECK_MS, internal.triggers.execute.executeTrigger, args);
+
+            return;
+        }
 
         // A bot routine runs on the bot's model, with the bot's instructions ahead of the routine's own.
         const { botId } = trigger;

@@ -39,6 +39,7 @@
         "./chat/low-risk-trust": "./lunora/chat/lib/low-risk-trust.ts",
         "./chat/permission-mode": "./lunora/chat/lib/thread-permission-mode.ts",
         "./chat/owner-guard-codes": "./lunora/chat/lib/owner-guard-codes.ts",
+        "./chat/paused-code": "./lunora/chat/lib/paused-code.ts",
         "./chat/pins/pinnable": "./lunora/chat/pins/pinnable.ts",
         "./chat/send-pay-tools": "./lunora/chat/lib/send-pay-tools.ts",
         "./chat/shared-chat-copy-codes": "./lunora/chat/lib/shared-chat-copy-codes.ts",

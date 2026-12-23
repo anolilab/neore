@@ -30,6 +30,7 @@ const { ROUTES } = await import("../public-api/routes");
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "agent_threads", await import("../agent/threads"));
 registerModule(registry, "chat_functions", await import("./functions"));
+registerModule(registry, "chat_pause_scope", await import("./pause-scope"));
 registerModule(registry, "agent_messages", await import("../agent/messages"));
 registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
 registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-housekeeping"));

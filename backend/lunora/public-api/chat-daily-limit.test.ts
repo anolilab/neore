@@ -73,6 +73,7 @@ registerModule(registry, "auth_functions", await import("../auth/functions"));
 registerModule(registry, "chat_daily_charge", await import("../chat/daily-charge"));
 registerModule(registry, "source_control_pr_watch_wake_lease", await import("../source-control/pr-watch-wake-lease"));
 registerModule(registry, "chat_functions", await import("../chat/functions"));
+registerModule(registry, "chat_pause_scope", await import("../chat/pause-scope"));
 registerModule(registry, "chat_start_claim", await import("../chat/start-claim"));
 registerModule(registry, "chat_streaming", await import("../chat/streaming"));
 registerModule(registry, "chat_streaming_persistent_library", await import("../chat/streaming/persistent/library"));

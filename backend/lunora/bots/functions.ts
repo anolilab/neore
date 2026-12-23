@@ -42,6 +42,7 @@ const vBot = v.object({
     instructionsByImpersonator: v.optional(v.literal(true)),
     model: v.string(),
     name: v.string(),
+    pausedAt: v.optional(v.number()),
     permissionMode: v.optional(vPermissionMode),
     skillSelection: v.optional(vSkillSelection),
     toolSelection: v.optional(vToolSelection),

@@ -17,6 +17,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { throwPaused } from "../chat/lib/pause-scope";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
@@ -1400,6 +1401,15 @@ export const testRunTrigger = authAction
 
         if (!trigger || trigger.userId !== userId) {
             throw new LunoraError("NOT_FOUND", "Trigger not found");
+        }
+
+        const paused = await context.runQuery(internal.chat.pause_scope.pauseScopeForSend, {
+            ...(trigger.botId && { botId: trigger.botId }),
+            userId,
+        });
+
+        if (paused?.scope !== undefined) {
+            throwPaused(paused.scope);
         }
 
         const wasEnabled = trigger.enabled === true;

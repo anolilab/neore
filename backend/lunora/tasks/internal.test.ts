@@ -537,6 +537,25 @@ describe("checkDueTasks missed and overlapping slots", () => {
     });
 });
 
+describe("a paused owner", () => {
+    const pauseEverything = async () =>
+        await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: USER }));
+
+    it("skips a due slot for good, and claims and charges no queued round", async () => {
+        const slot = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+        const due = await insertTask({ cronExpression: "0 * * * *", nextRunAt: slot, recurring: true, status: "todo" });
+        const queued = await insertTask({ activeCycle: "c1", status: "queued" });
+
+        await pauseEverything();
+        await runInternal(checkDueTasks, {});
+
+        await expect(getTask(due)).resolves.toMatchObject({ lastSkippedAt: slot, lastSkipReason: "paused", status: "todo" });
+        await expect(claim(queued, 0)).resolves.toBeNull();
+        await expect(statusOf(queued)).resolves.toBe("queued");
+        expect(roundJobs()).toHaveLength(0);
+    });
+});
+
 describe("a failed run", () => {
     it("shows failed, keeps no earlier result as its own, and notifies a failure", async () => {
         const taskId = await insertTask({ activeCycle: "c1", resultSummary: "Yesterday's summary", status: "queued" });
