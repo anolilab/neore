@@ -1521,14 +1521,14 @@ export const declareRunTeammateState = async (
 
 export const createRunSteering = (
     ctx: Partial<Pick<ActionCtx, "runQuery">> & Pick<ActionCtx, "runMutation">,
-    // `latch`: passed by a run that holds itself to the owner once it takes a teammate's message, which only such a run is
-    // offered; `runEpoch` is the one it holds the stream under.
-    run: { latch?: RunLatch; runEpoch?: number; streamId: string; threadId: string; userId: string },
+    // `latch`: the run's own, told to each delivery, so what is steered into a latched reply is marked even where the
+    // stream row does not say. `takesTeammates`: only such a run is offered a teammate's message, under its `runEpoch`.
+    run: { latch?: RunLatch; runEpoch?: number; streamId: string; takesTeammates?: boolean; threadId: string; userId: string },
 ): { delivered: () => boolean; steered: () => SteeredText[]; steeredBefore: () => boolean; takeSteer: TakeSteer } => {
     let restartsDue = 0;
     let deliveries = 0;
     const steered: SteeredText[] = [];
-    const { latch } = run;
+    const { latch, takesTeammates } = run;
 
     return {
         /** Whether any steer reached the reply, a teammate's included, which `steered` leaves out. */
@@ -1548,7 +1548,8 @@ export const createRunSteering = (
                 const delivered = await ctx.runMutation(internal.chat.steering.deliverSteers, {
                     pendingMessageId,
                     streamId: run.streamId as Id<"persistentStreams">,
-                    ...(latch && { teammate: { runEpoch: run.runEpoch ?? 0 } }),
+                    ...(latch?.teammate && { latched: true }),
+                    ...(takesTeammates && { teammate: { runEpoch: run.runEpoch ?? 0 } }),
                     threadId: run.threadId as Id<"threads">,
                     userId: run.userId,
                 });
@@ -1575,7 +1576,7 @@ export const createRunSteering = (
                 streamLogger.warn("[AgentRun] Steer delivery failed:", error);
 
                 // The delivery may have committed with only its answer lost: the stream says, and unreadable counts as taken.
-                if (latch && !latch.teammate) {
+                if (takesTeammates && latch && !latch.teammate) {
                     try {
                         latch.teammate =
                             (await ctx.runQuery?.(internal.chat.teammate_steering.isStreamLatched, { streamId: run.streamId as Id<"persistentStreams"> })) !==
@@ -2282,7 +2283,8 @@ export const resumeApprovedRun = async (
             config.startedBy === userId &&
             config.dispatchOrigin !== "outside_agent" &&
             config.impersonated === false;
-        const steering = options.steerable === true ? createRunSteering(ctx, { ...(opensToTeammates && { latch }), streamId, threadId, userId }) : undefined;
+        const steering =
+            options.steerable === true ? createRunSteering(ctx, { latch, streamId, takesTeammates: opensToTeammates, threadId, userId }) : undefined;
 
         await declareRunTeammateState(ctx, { latched: latch.teammate, open: opensToTeammates, runEpoch: 0, streamId });
         const runOptions = {

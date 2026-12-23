@@ -57,6 +57,8 @@ describe(latchTools, () => {
         "messageWorker",
         "delegateToCodingAgent",
         "requestSecret",
+        "saveSecretAsProviderKey",
+        "setMcpServerSecret",
         "signInWithSavedLogin",
         "createAgent",
         "scheduleFollowUp",
@@ -91,7 +93,7 @@ describe("a run that takes a teammate's message", () => {
     it("closes the latch, keeps the text out of what is mined and still counts the delivery", async () => {
         const latch = { teammate: false };
         const runMutation = vi.fn(async () => delivery);
-        const steering = createRunSteering({ runMutation } as never, { ...run, latch });
+        const steering = createRunSteering({ runMutation } as never, { ...run, latch, takesTeammates: true });
 
         await steering.takeSteer({ pendingMessageId: "pending" });
 
@@ -120,7 +122,7 @@ describe("a run that takes a teammate's message", () => {
                 }),
                 runQuery: vi.fn(read),
             } as never,
-            { ...run, latch },
+            { ...run, latch, takesTeammates: true },
         );
 
         await expect(steering.takeSteer({ pendingMessageId: "pending" })).resolves.toBeNull();
@@ -130,8 +132,17 @@ describe("a run that takes a teammate's message", () => {
     it("offers no teammate take for a run that was not declared open", async () => {
         const runMutation = vi.fn(async () => null);
 
-        await createRunSteering({ runMutation } as never, run).takeSteer({ pendingMessageId: "pending" });
+        await createRunSteering({ runMutation } as never, { ...run, latch: { teammate: false } }).takeSteer({ pendingMessageId: "pending" });
 
         expect(runMutation).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ teammate: expect.anything() }));
+        expect(runMutation).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ latched: expect.anything() }));
+    });
+
+    it("tells a delivery that the run is already latched, open or not", async () => {
+        const runMutation = vi.fn(async () => null);
+
+        await createRunSteering({ runMutation } as never, { ...run, latch: { teammate: true } }).takeSteer({ pendingMessageId: "pending" });
+
+        expect(runMutation).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ latched: true }));
     });
 });

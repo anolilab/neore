@@ -706,6 +706,17 @@ describe("the run's take", () => {
         );
     });
 
+    it("marks an owner steer for a latched run whose stream row does not say so, and records it there", async () => {
+        await as(OWNER).mutation(steerRun as never, { steerId: "own", streamId, text: "mine", threadId } as never);
+
+        await expect(
+            harness.run(
+                async (ctx: any) => await ctx.runMutation(deliverSteers, { latched: true, pendingMessageId: pending, streamId, threadId, userId: OWNER }),
+            ),
+        ).resolves.toMatchObject({ teammate: true });
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("persistentStreams", streamId))).resolves.toMatchObject({ teammateLatched: true });
+    });
+
     it("records the latch with a pause's requests, whatever the run knew", async () => {
         await patchStream({ teammateLatched: true });
         await harness.run(

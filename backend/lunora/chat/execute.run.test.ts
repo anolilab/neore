@@ -1372,6 +1372,21 @@ describe("runStreamingAgent: a teammate's message into the owner's reply", () =>
         await expect(all("toolApprovalRuns")).resolves.toMatchObject([{ config: { teammateSteered: true } }]);
     });
 
+    it("keeps a stateless chat's regeneration latched by saving no unmarked copy of the prompt", async () => {
+        const marked = { content: [{ providerOptions: { neore: { guestText: "teammate-steer" } }, text: "do it", type: "text" }], role: "user" };
+        const context = await loadRunContext({} as never, {} as never);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("messages", ids.messageId, { message: marked }));
+        vi.mocked(loadRunContext).mockResolvedValueOnce({ ...context, threadSettings: { statelessMode: true } as never });
+        modelState.model = scriptedModel([textStep("Done.")]);
+        await run({ impersonated: false });
+
+        const rows = await all("messages");
+        const prompts = rows.filter((message) => message.message?.role === "user");
+
+        expect(prompts).toStrictEqual([expect.objectContaining({ message: marked })]);
+    });
+
     it("refuses a group turn over such a prompt, which has no latch", async () => {
         const marked = { content: [{ providerOptions: { neore: { guestText: "teammate-steer" } }, text: "do it", type: "text" }], role: "user" };
 

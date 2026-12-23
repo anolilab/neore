@@ -712,7 +712,8 @@ export const runStreamingAgent = internalAction
                 });
                 // A resumed run continues stored rows, so it keeps the stateful mode it registered with: a thread switched to
                 // stateless meanwhile would otherwise send the original prompt alone and restart the reply.
-                const threadStatelessMode = resumedFrom === undefined ? (appThread?.statelessMode ?? statelessMode) : false;
+                // Nor is a latched run: stateless saves its prompt anew as the run user's own, without the guest mark that keeps it latched.
+                const threadStatelessMode = resumedFrom === undefined && !latch.teammate ? (appThread?.statelessMode ?? statelessMode) : false;
 
                 // Reasoning provider options and, for auto-continue, step compression.
                 const streamTextArgs: any = buildRunStreamArgs({
@@ -794,7 +795,7 @@ export const runStreamingAgent = internalAction
                 // acting as them; a job that does not say is not known to be theirs), with rows to deliver into.
                 const opensToTeammates =
                     TEAMMATE_STEERING && !threadStatelessMode && userId === thread.userId && origin !== "outside_agent" && impersonated === false;
-                const steering = createRunSteering(ctx, { ...(opensToTeammates && { latch }), runEpoch, streamId, threadId, userId });
+                const steering = createRunSteering(ctx, { latch, runEpoch, streamId, takesTeammates: opensToTeammates, threadId, userId });
 
                 // The job's own arguments: what a pause or an interrupted run's resume re-enters the job with.
                 const runArgs = {

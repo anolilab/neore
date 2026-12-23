@@ -9,7 +9,7 @@ import type { ToolSet } from "ai";
 
 import { TEAMMATE_STEERING } from "../../env";
 import { MESSAGE_WORKER_TOOL_NAME, SUB_AGENT_TOOL_NAME } from "../../sub-agents/logic";
-import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
+import { REQUEST_SECRET_TOOL_NAME, SAVE_SECRET_AS_PROVIDER_KEY_TOOL_NAME, SET_MCP_SERVER_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import { BUILTIN_TOOLS_PRIVATE_CHAT_ONLY } from "./person-tools";
 import { PULL_REQUEST_TOOLS } from "./tool-builder";
 
@@ -22,7 +22,15 @@ export interface RunLatch {
  * what is the owner's alone; and what spends the owner's secrets, saved logins or repository access.
  */
 export const isRefusedWhenLatched = (name: string): boolean =>
-    ["delegateToCodingAgent", MESSAGE_WORKER_TOOL_NAME, REQUEST_SECRET_TOOL_NAME, "signInWithSavedLogin", SUB_AGENT_TOOL_NAME].includes(name) ||
+    [
+        "delegateToCodingAgent",
+        MESSAGE_WORKER_TOOL_NAME,
+        REQUEST_SECRET_TOOL_NAME,
+        SAVE_SECRET_AS_PROVIDER_KEY_TOOL_NAME,
+        SET_MCP_SERVER_SECRET_TOOL_NAME,
+        "signInWithSavedLogin",
+        SUB_AGENT_TOOL_NAME,
+    ].includes(name) ||
     (BUILTIN_TOOLS_PRIVATE_CHAT_ONLY as ReadonlyArray<string>).includes(name) ||
     // Read at the call, not at load: the registry imports the tools, which import the run code that imports this.
     PULL_REQUEST_TOOLS.includes(name);

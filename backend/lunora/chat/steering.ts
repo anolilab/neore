@@ -178,6 +178,8 @@ export const withdrawSteer = authMutation
  */
 export const deliverSteers = internalMutation
     .input({
+        /** The run already holds a teammate's text (`lib/run-latch.ts`). */
+        latched: v.optional(v.boolean()),
         pendingMessageId: v.string().max(MAX_LENGTH.id),
         streamId: v.id("persistentStreams"),
         /** Passed only by a run that latches on a teammate's message (`lib/run-latch.ts`), with the epoch it holds the stream under. */
@@ -199,7 +201,7 @@ export const deliverSteers = internalMutation
             }),
         ),
     )
-    .mutation(async ({ args: { pendingMessageId, streamId, teammate, threadId, userId }, ctx }) => {
+    .mutation(async ({ args: { latched: runLatched, pendingMessageId, streamId, teammate, threadId, userId }, ctx }) => {
         const stream = await ctx.db.persistentStreams.findFirst({ where: { _id: streamId } });
 
         // A reply asked to pause takes no steer at this step: it stays queued, and the run can still stop here.
@@ -226,14 +228,17 @@ export const deliverSteers = internalMutation
         const notTypedIds = new Set((stream.notTypedSteers ?? []).filter((entry) => hasNotTypedMarks(entry.notTyped)).map((entry) => entry.id));
         const notTyped = mergeNotTypedMarks(...(stream.notTypedSteers ?? []).filter((entry) => taken.ids.includes(entry.id)).map((entry) => entry.notTyped));
         // Steered in after a teammate's message: a run that later answers this row starts latched too.
-        const latched = stream.teammateLatched === true;
+        const latched = runLatched === true || stream.teammateLatched === true;
         const row = await insertSteerRow(ctx, { latched, notTyped, pendingMessageId, text: taken.text, threadId, userId });
 
         if (!row) {
             return null;
         }
 
-        await patchRow(ctx.db, "persistentStreams", stream, { steers: taken.deliver(row.messageId, pendingMessageId) });
+        await patchRow(ctx.db, "persistentStreams", stream, {
+            steers: taken.deliver(row.messageId, pendingMessageId),
+            ...(latched && { teammateLatched: true as const }),
+        });
 
         return {
             messageId: row.messageId,
