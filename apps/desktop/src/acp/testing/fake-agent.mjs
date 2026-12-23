@@ -513,6 +513,25 @@ const handle = async (message) => {
             return send({ id: message.id, error: { code: -32002, message: "Resource not found" } });
         }
 
+        // FAKE_AGENT_LOAD_REFUSES_MODEL: Neore's own agent offers no model of the session's provider, and refuses before it replays anything. "1" names
+        // the provider `anthropic`, "bad" a provider name that is not the shape of one, "none" no provider (the test environment's values are scrubbed
+        // from what the host shows, so the name is not passed in it). The message quotes a planted secret, which no part of the app may show.
+        if (process.env.FAKE_AGENT_LOAD_REFUSES_MODEL !== undefined) {
+            const providers = { 1: "anthropic", bad: "x y; rm -rf /", none: null };
+
+            // The real agent prints to its standard error as it starts: none of it may end up in the refusal the app shows.
+            process.stderr.write("planted-stderr-line\n");
+
+            return send({
+                id: message.id,
+                error: {
+                    code: -32603,
+                    message: "no model of the saved provider is offered (sk-test-planted)",
+                    data: { reason: "model_unavailable", provider: providers[process.env.FAKE_AGENT_LOAD_REFUSES_MODEL] ?? null },
+                },
+            });
+        }
+
         state.sessionId = message.params.sessionId;
         for (const [kind, text] of history) {
             update(state.sessionId, { sessionUpdate: kind, content: { type: "text", text } });
@@ -545,6 +564,20 @@ const handle = async (message) => {
             update(state.sessionId, {
                 sessionUpdate: "config_option_update",
                 configOptions: [{ category: "model", currentValue: "fast", id: "model", name: "Model", options: [{ name: "Fast", value: "fast" }], type: "select" }],
+            });
+        }
+
+        // FAKE_AGENT_LOAD_MODEL_CHANGED="from,to": Neore's own agent found the saved model gone and took the first one of its provider: the answer's
+        // model option already shows `to`, and `_meta` says what changed.
+        if (process.env.FAKE_AGENT_LOAD_MODEL_CHANGED !== undefined) {
+            const [from, to] = process.env.FAKE_AGENT_LOAD_MODEL_CHANGED.split(",");
+
+            return send({
+                id: message.id,
+                result: {
+                    configOptions: [{ category: "model", currentValue: to, id: "model", name: "Model", options: [{ name: to, value: to }], type: "select" }],
+                    _meta: { "neore/modelChanged": { from, to } },
+                },
             });
         }
 

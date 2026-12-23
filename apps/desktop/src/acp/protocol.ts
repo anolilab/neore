@@ -36,6 +36,7 @@ import type { ForkSessionRequest } from "@agentclientprotocol/sdk/unstable";
 import { frameContext } from "./context-frame";
 import type { JsonRpcConnection } from "./jsonrpc";
 import { RpcError } from "./rpc-error";
+import { modelUnavailableOf } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
 import type { AgentCapabilities } from "./types";
 
@@ -399,7 +400,8 @@ export const loadSession = async (connection: JsonRpcConnection, sessionId: stri
             throw new AgentSignedOutError("the agent needs you to sign in first. Sign in with the agent's own login command on this computer, then import again");
         }
 
-        throw error;
+        // The agent will not resume the session on another provider's model: its own words are not kept, and no caller opens a fresh session for it.
+        throw modelUnavailableOf(error) ?? error;
     }
 };
 

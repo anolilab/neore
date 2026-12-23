@@ -692,7 +692,13 @@ impl Agent {
             Ok(models) => models,
             Err((code, message)) => return self.out.send(error_frame(id, code, &message)),
         };
-        let (model, models, changed) = self.saved_model(restored.model.as_deref(), models);
+        // Before the session exists: a refusal replays nothing and writes nothing to the record.
+        let (model, models, changed) = match self.saved_model(restored.model.as_deref(), models) {
+            Ok(chosen) => chosen,
+            Err((message, data)) => {
+                return self.out.send(error_frame_with(id, -32603, &message, data));
+            }
+        };
         let mut session = Session::new(cwd, self.session_context(cwd), models, Saving::On);
 
         session.model = model;
@@ -730,21 +736,26 @@ impl Agent {
         self.out.send(json!({ "id": id, "result": result }));
     }
 
-    /// The model a loaded session runs: the one it was saved with while its provider is set up and its list did not arrive
-    /// (the list is a convenience that may be slow or down), else the first of the list, and then the load's answer says so.
-    /// The conversation is never sent to a provider the person did not pick for it.
+    /// The model a loaded session runs: the one it was saved with while it is offered, or while its provider is set up and its
+    /// list did not arrive (the list is a convenience that may be slow or down). A model that is not offered any more gives way
+    /// to the first model of the SAME provider (every model's value is `<provider>:<id>`, so the record already tells which), and
+    /// the load's answer says so. When that provider offers none (it is not set up now, its list is empty, or the saved value
+    /// names no provider) the load is refused instead: the conversation is never sent to a provider the person did not pick for
+    /// it. The refusal is returned before the session exists, so nothing is replayed and nothing is written to the record.
     fn saved_model(
         &self,
         saved: Option<&str>,
         models: Arc<Vec<ModelEntry>>,
-    ) -> (String, Arc<Vec<ModelEntry>>, Option<String>) {
-        let first = models[0].value.clone();
+    ) -> Result<SavedModel, (String, Value)> {
         let Some(saved) = saved else {
-            return (first, models, None);
+            // A record with no model: the session starts as a new one does.
+            let first = models[0].value.clone();
+
+            return Ok((first, models, None));
         };
 
         if models.iter().any(|entry| entry.value == saved) {
-            return (saved.to_owned(), models, None);
+            return Ok((saved.to_owned(), models, None));
         }
 
         let provider = saved.split_once(':').map(|(name, _)| name);
@@ -753,21 +764,33 @@ impl Agent {
                 && !self.listed.contains(name)
         });
 
-        if !unlisted {
-            return (first, models, Some(saved.to_owned()));
+        if unlisted {
+            let mut kept = vec![ModelEntry {
+                value: saved.to_owned(),
+                name: saved.to_owned(),
+                context: None,
+                price: None,
+                cache_price: None,
+            }];
+
+            kept.extend(models.iter().cloned());
+
+            return Ok((saved.to_owned(), Arc::new(kept), None));
         }
 
-        let mut kept = vec![ModelEntry {
-            value: saved.to_owned(),
-            name: saved.to_owned(),
-            context: None,
-            price: None,
-            cache_price: None,
-        }];
+        let own = provider.and_then(|name| {
+            models.iter().find(|entry| {
+                entry
+                    .value
+                    .split_once(':')
+                    .is_some_and(|(prefix, _)| prefix == name)
+            })
+        });
 
-        kept.extend(models.iter().cloned());
-
-        (saved.to_owned(), Arc::new(kept), None)
+        match own {
+            Some(entry) => Ok((entry.value.clone(), models.clone(), Some(saved.to_owned()))),
+            None => Err(model_unavailable(provider)),
+        }
     }
 
     /// The conversation as updates, in order: the person's words, the model's text, each call with its outcome.
@@ -833,6 +856,33 @@ impl Agent {
             }
         }
     }
+}
+
+/// What a load runs on: the model, the list to offer (the saved model is put first when it is kept without a list), and the model the
+/// session was saved with when it was replaced.
+type SavedModel = (String, Arc<Vec<ModelEntry>>, Option<String>);
+
+/// The refusal of a load whose provider offers no model: the words, and `data` (`reason`, and the provider's name when it has the
+/// shape of one) for a host that tells this refusal from the others without reading the words.
+fn model_unavailable(provider: Option<&str>) -> (String, Value) {
+    let name = provider.filter(|name| {
+        (1..=40).contains(&name.len())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    });
+    let message = match name {
+        Some(name) => format!(
+            "no model of {name} is offered, so this saved session was not resumed on another provider's model"
+        ),
+        None => "the saved session's model names no provider that is set up, so it was not resumed on another provider's model"
+            .to_owned(),
+    };
+
+    (
+        message,
+        json!({ "reason": "model_unavailable", "provider": name }),
+    )
 }
 
 #[cfg(test)]
