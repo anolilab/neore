@@ -136,7 +136,7 @@ afterEach(() => {
 
 describe("channelRefusal", () => {
     it("refuses an approve of a card-only tool from the push action, and nothing else", () => {
-        for (const tool of ["forget", "scheduleFollowUp"]) {
+        for (const tool of ["forget", "mergePullRequest", "scheduleFollowUp"]) {
             for (const decision of ["approve", "always", "hour", "today"]) {
                 expect(channelRefusal("push-action", decision, tool)).toMatch(PHONE_REFUSAL);
             }

@@ -193,6 +193,8 @@ export interface MergeStatus {
     autoMergeEnabled: boolean;
     /** The methods the repository's settings allow. */
     methods: MergeMethod[];
+    /** The stack the pull request is in, read with it; `null` when it is in none, `unreadable` when its listing cannot be trusted. */
+    stack: PullRequestStack | "unreadable" | null;
     state: MergeState;
 }
 
@@ -205,6 +207,52 @@ export interface MergeRequest {
 export interface MergedPullRequest {
     sha: string | null;
 }
+
+/** One pull request of a stack, as the host lists it. Its title is untrusted text. */
+export interface StackMember {
+    draft: boolean;
+    headSha: string;
+    number: number;
+    state: "closed" | "merged" | "open";
+    title: string;
+}
+
+/**
+ * A stack of pull requests, each based on the one below it. Merging one lands every open one below it too. `members` runs from the
+ * bottom up and holds every member, merged ones included; the driver has checked that the order is the host's chain of branches and
+ * that it listed as many as the host says the stack has.
+ */
+export interface PullRequestStack {
+    /** The branch the bottom of the stack merges into, and the commit it stood at on this read. */
+    baseBranch: string;
+    baseSha: string;
+    members: StackMember[];
+    number: number;
+}
+
+/** A pull request and the head commit a person confirmed for it. */
+export interface ConfirmedHead {
+    headSha: string;
+    number: number;
+}
+
+/** What a person confirmed for a stack merge: the stack, its base, and every pull request that lands, from the bottom up. */
+export interface ConfirmedStack {
+    baseBranch: string;
+    baseSha: string;
+    pullRequests: ConfirmedHead[];
+    stackNumber: number;
+}
+
+/**
+ * Where a merge that runs on the host in the background stands. `pending`: accepted, not merged yet. `enqueued`: in a merge queue,
+ * which is final for this request and does not mean merged. `failed` carries the host's reason, untrusted text.
+ */
+export type BackgroundMerge =
+    | { reason: string | null; state: "failed" }
+    | { sha: string | null; state: "merged" }
+    | { state: "enqueued" }
+    | { state: "pending"; uuid: string };
 
 /** Longest title the host accepts once trimmed. */
 export const PULL_REQUEST_TITLE_MAX_CHARS = 256;

@@ -72,6 +72,7 @@
         "./skills/slug-pick": "./lunora/skills/slug-pick.ts",
         "./source-control/capabilities": "./lunora/source-control/capabilities.ts",
         "./source-control/guide-logic": "./lunora/source-control/guide-logic.ts",
+        "./source-control/stack-merge": "./lunora/source-control/stack-merge.ts",
         "./source-control/types": "./lunora/source-control/types.ts",
         "./stored-row": "./lunora/lib/stored-row.ts",
         "./triggers/cron": "./lunora/triggers/cron.ts",

@@ -351,6 +351,7 @@ describe("reading a linked pull request's reviews and review threads", () => {
             listThreads: async () => {
                 return { endCursor: null, hasMore: false, items: [], total: 0 };
             },
+            readStack: async () => null,
         };
         const read = await readPullRequestForAgent({ ...dependencies(), driver }, {});
 
@@ -590,6 +591,113 @@ describe("merging a linked pull request", () => {
 
         expect(await mergeForAgent(dependencies(), {}, SHA, undefined)).toStrictEqual({ sha: "d".repeat(40), status: "ok" });
         expect(seen.filter((call) => call.method === "PUT")).toHaveLength(1);
+    });
+});
+
+describe("merging a linked pull request that is in a stack", () => {
+    const BASE = "0".repeat(40);
+    const LOWER = "6".repeat(40);
+    const stacked = {
+        ...pull,
+        base: { ref: "feat/lower", sha: "e".repeat(40) },
+        mergeable_state: "clean",
+        stack: { base: { ref: "main", sha: BASE }, number: 9, size: 2 },
+    };
+    const members = [
+        { base: { ref: "main" }, draft: false, head: { ref: "feat/lower", sha: LOWER }, merged_at: null, number: 6, state: "open", title: "Lower" },
+        { base: { ref: "feat/lower" }, draft: false, head: { ref: "feat/sum", sha: SHA }, merged_at: null, number: 7, state: "open", title: "Add sum" },
+    ];
+    const approved = {
+        baseBranch: "main",
+        baseSha: BASE,
+        pullRequests: [
+            { headSha: LOWER, number: 6 },
+            { headSha: SHA, number: 7 },
+        ],
+        stackNumber: 9,
+    };
+    const routes = (stackMembers: unknown[] = members) => {
+        return {
+            [`GET ${API}/pulls/7`]: () => Response.json(stacked),
+            [`GET ${API}/stacks/9`]: () => Response.json({ base: { ref: "main" }, number: 9, pull_requests: stackMembers }),
+            [`GET ${API}`]: () => Response.json({ allow_squash_merge: true }),
+            [`PUT ${API}/pulls/7/merge-async`]: () => Response.json({ details: { expected_head_sha: SHA, uuid: "abc-1" }, status: "pending" }, { status: 202 }),
+            [`PUT ${API}/pulls/7/merge`]: () => Response.json({ merged: true, sha: "d".repeat(40) }),
+        };
+    };
+    const puts = (seen: Seen[]) => seen.filter((call) => call.method === "PUT").map((call) => new URL(call.url).pathname);
+
+    it("merges nothing for a call without the list, and hands back the list the person must approve", async () => {
+        const seen = stubHost(routes());
+
+        expect(await mergeForAgent(dependencies(), {}, SHA, undefined)).toMatchObject({
+            stack: { members: [{ number: 6, title: "Lower" }, { number: 7 }], merge: approved },
+            status: "stack_needs_list",
+        });
+        expect(puts(seen)).toEqual([]);
+    });
+
+    it("merges exactly the approved list, in the background, and says it is not merged yet", async () => {
+        const seen = stubHost(routes());
+
+        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, approved)).toEqual({ status: "merge_pending" });
+        expect(puts(seen)).toEqual(["/repos/octo/hello/pulls/7/merge-async"]);
+    });
+
+    it("refuses, with nothing sent, when a pull request below moved since the person approved", async () => {
+        const seen = stubHost(routes([{ ...members[0], head: { ref: "feat/lower", sha: "9".repeat(40) } }, members[1]]));
+
+        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, approved)).toEqual({ change: "head_moved", status: "stack_changed" });
+        expect(puts(seen)).toEqual([]);
+    });
+
+    it("refuses, with nothing sent, a list that leaves out a pull request that would land", async () => {
+        const seen = stubHost(routes());
+
+        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, { ...approved, pullRequests: approved.pullRequests.slice(1) })).toEqual({
+            change: "membership",
+            status: "stack_changed",
+        });
+        expect(puts(seen)).toEqual([]);
+    });
+
+    it("refuses a list approved for a pull request that is in no stack", async () => {
+        const seen = stubHost({
+            [`GET ${API}/pulls/7`]: () => Response.json({ ...pull, mergeable_state: "clean" }),
+            [`GET ${API}`]: () => Response.json({ allow_squash_merge: true }),
+        });
+
+        expect(await mergeForAgent(dependencies(), {}, SHA, undefined, approved)).toEqual({ status: "not_stacked" });
+        expect(puts(seen)).toEqual([]);
+    });
+
+    it("shows the stack in a read, with the list a merge would land", async () => {
+        stubHost({
+            ...routes(),
+            [`GET ${API}/pulls/7/comments`]: () => Response.json([]),
+            [`GET ${API}/pulls/7/reviews`]: () => Response.json([]),
+            "POST https://api.github.com/graphql": () =>
+                Response.json({
+                    data: { repository: { pullRequest: { reviewThreads: { nodes: [], pageInfo: { endCursor: null, hasNextPage: false }, totalCount: 0 } } } },
+                }),
+        });
+
+        expect(await readPullRequestForAgent(dependencies(), {})).toMatchObject({ stack: { merge: approved }, status: "ok" });
+    });
+
+    it("still reads the pull request when the host cannot list its stack, and says the stack cannot be merged from here", async () => {
+        stubHost({
+            ...routes(),
+            [`GET ${API}/pulls/7/comments`]: () => Response.json([]),
+            [`GET ${API}/pulls/7/reviews`]: () => Response.json([]),
+            [`GET ${API}/stacks/9`]: () => Response.json({ message: "Server Error" }, { status: 502 }),
+            "POST https://api.github.com/graphql": () =>
+                Response.json({
+                    data: { repository: { pullRequest: { reviewThreads: { nodes: [], pageInfo: { endCursor: null, hasNextPage: false }, totalCount: 0 } } } },
+                }),
+        });
+
+        expect(await readPullRequestForAgent(dependencies(), {})).toMatchObject({ stack: { merge: { refused: "unreadable" } }, status: "ok" });
     });
 });
 

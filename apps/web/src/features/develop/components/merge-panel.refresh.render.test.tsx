@@ -40,6 +40,7 @@ vi.mock("@neore/backend/api", () => {
                     rerunCheck: "rerunCheck",
                     setAutoMerge: "setAutoMerge",
                 },
+                stack_merge_functions: { getStackMergeResult: "getStackMergeResult", mergeStack: "mergeStack" },
             },
         },
     };
