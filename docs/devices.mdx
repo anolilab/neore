@@ -99,6 +99,67 @@ A coding agent runs on a paired computer, not in the web app. Install one in the
 
 The coding setup checklist at the top of that page tracks the three steps: pair a computer, add an SSH server, and install a coding agent. A step completes by itself once your devices show it, and you can skip a step and resume it later.
 
+### Sign in with your Claude or ChatGPT plan
+
+On your own computer, Claude and Codex can use the plan you already
+have. You sign in to the agent itself, not to Neore: the login stays in
+the agent's own storage on that computer, and Neore never reads or
+stores it. Coding agents run on macOS and Linux; Windows is not
+supported yet.
+
+First install the agent. In the desktop app, open
+**Settings → Chat → Devices → Shared folders and local servers…** and
+find **Agent registry** under **Coding agents**. Search for `Claude` or
+`Codex` and click **Install…**. Codex also needs Node.js on the computer.
+
+**Claude**
+
+Claude signs in from a terminal, with Claude Code's own command:
+
+1. [Install Claude Code](https://code.claude.com/docs/en/setup) if you
+   do not have it yet
+2. Run `claude auth login` in a terminal and finish in your browser with
+   the account that has your plan
+3. Back in the desktop app, click **Check sign-in** next to the agent.
+   Its **Account** line changes to **signed in**
+
+**Codex**
+
+1. Click **Check sign-in** next to the agent. If it is not signed in,
+   sign-in buttons appear
+2. Click **Sign in: ChatGPT** and finish in the browser window that opens
+3. The **Account** line changes to **signed in**
+
+If no browser opens, click **Cancel sign-in**, then choose
+**Sign in: ChatGPT (device code)**. It shows a link and a one-time code,
+and you may have to allow device code login in your ChatGPT security
+settings first. With the Codex command-line tool installed, you can also
+run `codex login` in a terminal.
+
+Once the agent is signed in, click **Approve a folder…** and then
+**Start**.
+
+**What it costs**
+
+- Work on your computer counts toward the limits of your Claude or
+  ChatGPT plan. Neore charges no credits for it. When the plan's limit is
+  reached, the agent stops. You can wait until the limit resets, or
+  continue the chat with another agent or a cloud model, which is billed
+  to that account.
+- Your provider decides which plans include this use, so check its terms.
+- If you add `ANTHROPIC_API_KEY` under **Environment variables** in the
+  same window, Claude uses that key instead of your plan, and Anthropic
+  bills the key.
+- [Cloud runs](/docs/coding-agents) cannot use a plan. They need your own
+  Anthropic or OpenAI API key.
+
+**Signing out**
+
+Click **Check sign-in**, then **Sign out**. If the button does not
+appear, use `claude auth logout` or `codex logout` in a terminal. The
+agent shares its login with its command-line tool, so signing out in one
+place signs you out in both.
+
 ## Approving actions
 
 Every action the assistant wants to take on your computer opens the
@@ -327,6 +388,11 @@ or write something in the home folder
   folders and toolchain folders. Share the folder the command needs.
   To keep a package manager's cache between runs, point it at a
   shared folder in your environment.
+
+**Issue:** The chat says a coding agent is signed out
+- **Solution:** Sign in again on that computer, as described in
+  [Sign in with your Claude or ChatGPT plan](#sign-in-with-your-claude-or-chatgpt-plan),
+  then start a new session.
 
 **Issue:** The assistant says the device is busy
 - **Solution:** Answer or deny the requests waiting in the approval
