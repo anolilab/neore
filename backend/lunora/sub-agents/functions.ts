@@ -2646,7 +2646,7 @@ const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: Pendin
     const shown = cutAt(input, SUB_AGENT_APPROVAL_INPUT_MAX);
 
     return {
-        alwaysRefused: isAlwaysAllowRefused(row.config.toolPermissionKeys?.[request.toolName] ?? ""),
+        alwaysRefused: isAlwaysAllowRefused((request.toolName && row.config.toolPermissionKeys?.[request.toolName]) || ""),
         approvalId: row.approvalId,
         childThreadId: row.threadId as Id<"threads">,
         input: shown,

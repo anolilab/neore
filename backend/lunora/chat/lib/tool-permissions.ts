@@ -323,18 +323,9 @@ export const resolveToolPermissionWithGrant = (
     // headless, the origin clamp) reads the clamped mode. A headless run takes only a bot's `supervised` (`unattendedMode`).
     const headlessMode = options.unattendedMode === "supervised" ? "supervised" : undefined;
     const modeForDefault = options.headless ? headlessMode : options.threadMode;
-    let chosen = clampToolPermission(
-        isToolPermissionMode(override)
-            ? override
-            : threadModeDefault(
-                  // A third-party tool that sends or pays asks by default, whatever its server's hints say.
-                  sendsOrPays ? "ask" : defaultToolPermission(descriptor.source, descriptor.annotations, builtinName),
-                  descriptor,
-                  builtinName,
-                  modeForDefault,
-              ),
-        cap,
-    );
+    // A third-party tool that sends or pays asks by default, whatever its server's hints say.
+    const fallback = sendsOrPays ? "ask" : defaultToolPermission(descriptor.source, descriptor.annotations, builtinName);
+    let chosen = clampToolPermission(isToolPermissionMode(override) ? override : threadModeDefault(fallback, descriptor, builtinName, modeForDefault), cap);
     let timedUntil: number | undefined;
 
     // Before the origin clamp below, so an outside agent's grant-lifted tool is still `ask`. A grant lifts to `auto`, so it needs `auto` under the cap.

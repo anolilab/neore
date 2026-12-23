@@ -65,13 +65,14 @@ const CATALOGUE_SEND_TOOLS: ReadonlySet<string> = new Set([
     // GitHub: each submits a review on a pull request.
     "create_pull_request_review",
     "pull_request_review_write",
-    "submit_pending_pull_request_review",
     // Slack: sends the message later.
     "slack_schedule_message",
+    "submit_pending_pull_request_review",
 ]);
 
 const CAMEL_BOUNDARY_RE = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g;
 const NON_LETTER_RE = /[^a-z]+/i;
+const CHECK_OUT_RE = /\bcheck out\b/;
 
 /** `getPost`, `get-post` and `get.post` alike give `["get", "post"]`; `check_out` is one word, `checkout`. */
 const wordsOf = (name: string): string[] =>
@@ -81,7 +82,7 @@ const wordsOf = (name: string): string[] =>
         .filter(Boolean)
         .map((word) => word.toLowerCase())
         .join(" ")
-        .replace(/\bcheck out\b/, "checkout")
+        .replace(CHECK_OUT_RE, "checkout")
         .split(" ");
 
 export const isSendOrPayTool = (toolName: string): boolean => {
@@ -106,8 +107,8 @@ export const isSendOrPayTool = (toolName: string): boolean => {
 };
 
 /**
- * {@link isSendOrPayTool} for a stored permission key, `mcp:<server>:<tool>` or `connector:<slug>:<tool>`. A server name
- * may hold a colon, so both readings of where the tool name starts are tried. Any other key is `false`.
+ * Whether a stored permission key, `mcp:<server>:<tool>` or `connector:<slug>:<tool>`, names a tool that sends or pays.
+ * A server name may hold a colon, so both readings of where the tool name starts are tried. Any other key is `false`.
  */
 export const isSendOrPayKey = (key: string): boolean => {
     const [source, , ...rest] = key.split(":");
