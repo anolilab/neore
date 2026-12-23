@@ -238,10 +238,12 @@ describe("createSkillFromAgent never shadows a skill", () => {
 });
 
 describe("createSkillFromAgent judges what the run read", () => {
-    const result = (toolName: string) => ({
-        content: [{ output: { type: "text", value: "x" }, toolCallId: "r", toolName, type: "tool-result" }],
-        role: "tool",
-    });
+    const result = (toolName: string) => {
+        return {
+            content: [{ output: { type: "text", value: "x" }, toolCallId: "r", toolName, type: "tool-result" }],
+            role: "tool",
+        };
+    };
 
     it.each(["webSearch", "knowledgeSearch", "mcp_docs__search", "device_abc_read"])("refuses after a %s result", async (toolName) => {
         await expect(create(proposal(await seedThread(A)), [result(toolName)])).resolves.toMatchObject({ status: "refused" });
