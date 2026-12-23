@@ -1,0 +1,198 @@
+//! What the model may call. S1a registers none; the next slice registers the file and shell tools, and the tests here
+//! register their own.
+
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+use serde_json::Value;
+
+use super::provider::ToolSpec;
+
+pub trait Tool: Send + Sync {
+    fn spec(&self) -> ToolSpec;
+
+    /// The ACP tool kind: `read`, `edit`, `execute`, `fetch`, `search`, `other`, …
+    fn kind(&self) -> &'static str {
+        "other"
+    }
+
+    /// What the person is shown for this call.
+    fn title(&self, _input: &Value) -> String {
+        self.spec().name
+    }
+
+    /// Whether this call is asked about first, as an ACP permission request. A tool that answers `false` runs at once.
+    fn needs_permission(&self, _input: &Value) -> bool {
+        true
+    }
+
+    /// Runs the call, on a thread of its own. `cancel` is set when the turn is cancelled.
+    fn run(&self, input: Value, cancel: &AtomicBool) -> Result<String, String>;
+
+    /// Ends everything this tool started (its process tree), called first on a cancel, before anything else is done.
+    fn cancel_all(&self) {}
+}
+
+pub type Tools = Vec<Arc<dyn Tool>>;
+
+/// The tool a model named. Models change the case of a name, so the match ignores it; an exact match wins.
+pub fn find<'a>(tools: &'a Tools, name: &str) -> Option<&'a Arc<dyn Tool>> {
+    let named = |wanted: &dyn Fn(&str) -> bool| tools.iter().find(|tool| wanted(&tool.spec().name));
+
+    named(&|candidate| candidate == name)
+        .or_else(|| named(&|candidate| candidate.eq_ignore_ascii_case(name.trim())))
+}
+
+/// The arguments a model wrote, read as JSON; a few slips are repaired once: a code fence, a trailing comma, a raw
+/// newline inside a string, and a reply that stops before its brackets close. `None` when it still is not JSON.
+/// Nothing is invented: only characters are added that close what the text had already opened.
+pub fn repair_json(raw: &str) -> Option<Value> {
+    let trimmed = raw.trim();
+    let trimmed = trimmed
+        .strip_prefix("```json")
+        .or_else(|| trimmed.strip_prefix("```"))
+        .unwrap_or(trimmed);
+    let trimmed = trimmed.strip_suffix("```").unwrap_or(trimmed).trim();
+
+    // A tool that takes no arguments is often called with an empty string.
+    if trimmed.is_empty() {
+        return Some(Value::Object(Default::default()));
+    }
+
+    let mut out = String::with_capacity(trimmed.len() + 8);
+    let mut open: Vec<char> = Vec::new();
+    let mut in_string = false;
+    let mut escaped = false;
+
+    for c in trimmed.chars() {
+        if in_string {
+            match c {
+                _ if escaped => {
+                    escaped = false;
+                    out.push(c);
+                }
+                '\\' => {
+                    escaped = true;
+                    out.push(c);
+                }
+                '"' => {
+                    in_string = false;
+                    out.push(c);
+                }
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                _ => out.push(c),
+            }
+
+            continue;
+        }
+
+        match c {
+            '"' => {
+                in_string = true;
+                out.push(c);
+            }
+            '{' | '[' => {
+                open.push(if c == '{' { '}' } else { ']' });
+                out.push(c);
+            }
+            '}' | ']' => {
+                drop_trailing_comma(&mut out);
+
+                if open.last() == Some(&c) {
+                    open.pop();
+                    out.push(c);
+                }
+            }
+            _ => out.push(c),
+        }
+    }
+
+    if in_string {
+        if escaped {
+            out.pop();
+        }
+
+        out.push('"');
+    }
+
+    drop_trailing_comma(&mut out);
+
+    // A key with no value yet.
+    if out.ends_with(':') {
+        out.push_str("null");
+    }
+
+    while let Some(closer) = open.pop() {
+        out.push(closer);
+    }
+
+    serde_json::from_str(&out).ok()
+}
+
+fn drop_trailing_comma(out: &mut String) {
+    let kept = out.trim_end().len();
+
+    out.truncate(kept);
+
+    if out.ends_with(',') {
+        out.pop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn small_slips_are_repaired_and_nothing_else_is() {
+        assert_eq!(repair_json(r#"{"a": 1,}"#), Some(json!({ "a": 1 })));
+        assert_eq!(
+            repair_json("```json\n{\"a\": [1, 2,]}\n```"),
+            Some(json!({ "a": [1, 2] }))
+        );
+        assert_eq!(
+            repair_json("{\"a\": \"line one\nline two\"}"),
+            Some(json!({ "a": "line one\nline two" }))
+        );
+        assert_eq!(
+            repair_json(r#"{"a": {"b": "cut"#),
+            Some(json!({ "a": { "b": "cut" } }))
+        );
+        assert_eq!(
+            repair_json(r#"{"a": 1, "b":"#),
+            Some(json!({ "a": 1, "b": null }))
+        );
+        assert_eq!(repair_json(""), Some(json!({})));
+        assert_eq!(repair_json("not json at all"), None);
+        assert_eq!(repair_json("{'a': 1}"), None);
+    }
+
+    #[test]
+    fn a_tool_is_found_by_its_name_in_any_case() {
+        struct Named;
+
+        impl Tool for Named {
+            fn spec(&self) -> ToolSpec {
+                ToolSpec {
+                    name: "read_file".into(),
+                    description: String::new(),
+                    schema: json!({}),
+                }
+            }
+
+            fn run(&self, _: Value, _: &AtomicBool) -> Result<String, String> {
+                Ok(String::new())
+            }
+        }
+
+        let tools: Tools = vec![Arc::new(Named)];
+
+        assert!(find(&tools, "read_file").is_some());
+        assert!(find(&tools, "READ_FILE ").is_some());
+        assert!(find(&tools, "write_file").is_none());
+    }
+}

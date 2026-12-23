@@ -1,0 +1,252 @@
+//! A model provider that is a local HTTP server: it answers the requests it is sent from a script, and keeps what it saw.
+#![allow(dead_code)]
+
+use std::collections::VecDeque;
+use std::io::Write;
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use device_core::agent::{Anthropic, Config, Limits};
+use serde_json::{json, Value};
+
+use crate::http_mock::read_request;
+
+pub const KEY: &str = "sk-test-secret-key";
+
+pub enum Reply {
+    /// A whole event stream, then the connection closes.
+    Sse(String),
+    Error(u16, &'static str),
+    /// The head of a stream, then silence.
+    Stall(String),
+    /// A chunked stream that loses its connection in the middle of the body: one chunk, never the closing one.
+    Cut(String),
+    /// A keep-alive every 40 ms, for as long as the test runs.
+    Drip,
+    /// The request is taken and never answered.
+    Silent,
+    /// A stream that opens an event and never ends its line; the count is what the server managed to write.
+    Endless(Arc<AtomicU64>),
+    After(Duration, Box<Reply>),
+}
+
+pub struct Mock {
+    pub url: String,
+    pub posts: Arc<Mutex<Vec<Value>>>,
+    pub stop: Arc<AtomicBool>,
+}
+
+impl Drop for Mock {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+pub fn respond(mut stream: TcpStream, reply: Reply, stop: &AtomicBool) {
+    let head = |status: &str| {
+        format!("HTTP/1.1 {status}\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n")
+    };
+
+    match reply {
+        Reply::Sse(body) => {
+            let _ = stream.write_all(format!("{}{body}", head("200 OK")).as_bytes());
+        }
+        Reply::Error(status, body) => {
+            let _ = stream.write_all(
+                format!(
+                    "HTTP/1.1 {status} Error\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .as_bytes(),
+            );
+        }
+        Reply::Cut(body) => {
+            let _ = stream.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n{:x}\r\n{body}\r\n",
+                    body.len()
+                )
+                .as_bytes(),
+            );
+        }
+        Reply::Stall(first) => {
+            let _ = stream.write_all(format!("{}{first}", head("200 OK")).as_bytes());
+            let _ = stream.flush();
+
+            while !stop.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        Reply::Drip => {
+            let _ = stream.write_all(head("200 OK").as_bytes());
+
+            while !stop.load(Ordering::SeqCst) {
+                if stream
+                    .write_all(b"event: ping\ndata: {\"type\":\"ping\"}\n\n")
+                    .is_err()
+                {
+                    break;
+                }
+
+                std::thread::sleep(Duration::from_millis(40));
+            }
+        }
+        Reply::Silent => {
+            while !stop.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        Reply::Endless(sent) => {
+            let _ = stream.write_all(format!("{}data: ", head("200 OK")).as_bytes());
+
+            let chunk = vec![b'a'; 1 << 20];
+
+            // Until the agent stops reading and closes the connection: the write then fails.
+            while !stop.load(Ordering::SeqCst) && stream.write_all(&chunk).is_ok() {
+                sent.fetch_add(chunk.len() as u64, Ordering::SeqCst);
+            }
+        }
+        Reply::After(pause, next) => {
+            std::thread::sleep(pause);
+            respond(stream, *next, stop);
+        }
+    }
+}
+
+impl Mock {
+    /// POSTs are answered in order; a GET of a model list is answered with one model.
+    pub fn start(replies: Vec<Reply>) -> Mock {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let posts = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let replies = Arc::new(Mutex::new(replies.into_iter().collect::<VecDeque<_>>()));
+        let (seen, halt) = (Arc::clone(&posts), Arc::clone(&stop));
+
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (seen, replies, halt) =
+                    (Arc::clone(&seen), Arc::clone(&replies), Arc::clone(&halt));
+
+                std::thread::spawn(move || {
+                    let request = read_request(&stream);
+
+                    if request.first_line.starts_with("GET") {
+                        let list = r#"{"data":[{"id":"m1","display_name":"Model One","name":"Model One","max_input_tokens":100000}]}"#;
+
+                        respond(stream, Reply::Error(200, list), &halt);
+
+                        return;
+                    }
+
+                    seen.lock().unwrap().push(request.body);
+
+                    let reply = replies.lock().unwrap().pop_front().unwrap_or(Reply::Error(
+                        500,
+                        r#"{"error":{"message":"the script is exhausted"}}"#,
+                    ));
+
+                    respond(stream, reply, &halt);
+                });
+            }
+        });
+
+        Mock { url, posts, stop }
+    }
+
+    pub fn posts(&self) -> Vec<Value> {
+        self.posts.lock().unwrap().clone()
+    }
+}
+
+pub fn event(name: &str, data: Value) -> String {
+    format!("event: {name}\ndata: {data}\n\n")
+}
+
+/// An Anthropic reply of text.
+pub fn a_text(text: &str, stop: &str) -> Reply {
+    Reply::Sse(
+        event(
+            "message_start",
+            json!({ "type": "message_start", "message": { "usage": { "input_tokens": 10 } } }),
+        ) + &event(
+            "content_block_start",
+            json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } }),
+        ) + &event(
+            "content_block_delta",
+            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": text } }),
+        ) + &event(
+            "content_block_stop",
+            json!({ "type": "content_block_stop", "index": 0 }),
+        ) + &event(
+            "message_delta",
+            json!({ "type": "message_delta", "delta": { "stop_reason": stop }, "usage": { "output_tokens": 5 } }),
+        ) + &event("message_stop", json!({ "type": "message_stop" })),
+    )
+}
+
+/// An Anthropic reply of one tool call whose arguments arrive in two pieces.
+pub fn a_tool(id: &str, name: &str, args: &str, stop: &str) -> Reply {
+    let (head, tail) = args.split_at(args.len() / 2);
+
+    Reply::Sse(
+        event(
+            "message_start",
+            json!({ "type": "message_start", "message": { "usage": { "input_tokens": 10 } } }),
+        ) + &event(
+            "content_block_start",
+            json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "tool_use", "id": id, "name": name } }),
+        ) + &event(
+            "content_block_delta",
+            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "input_json_delta", "partial_json": head } }),
+        ) + &event(
+            "content_block_delta",
+            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "input_json_delta", "partial_json": tail } }),
+        ) + &event(
+            "content_block_stop",
+            json!({ "type": "content_block_stop", "index": 0 }),
+        ) + &event(
+            "message_delta",
+            json!({ "type": "message_delta", "delta": { "stop_reason": stop }, "usage": { "output_tokens": 5 } }),
+        ) + &event("message_stop", json!({ "type": "message_stop" })),
+    )
+}
+
+/// An Anthropic reply that says nothing.
+pub fn a_nothing() -> Reply {
+    Reply::Sse(
+        event(
+            "message_start",
+            json!({ "type": "message_start", "message": { "usage": { "input_tokens": 10 } } }),
+        ) + &event(
+            "message_delta",
+            json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" }, "usage": { "output_tokens": 0 } }),
+        ),
+    )
+}
+
+pub fn the_start_of_a_reply() -> String {
+    event(
+        "message_start",
+        json!({ "type": "message_start", "message": { "usage": { "input_tokens": 10 } } }),
+    )
+}
+
+pub fn limits() -> Limits {
+    Limits {
+        connect: Duration::from_secs(2),
+        read: Duration::from_secs(10),
+        total: Duration::from_secs(30),
+    }
+}
+
+pub fn config(mock: &Mock) -> Config {
+    let mut config = Config::new(vec![Arc::new(
+        Anthropic::new(&mock.url, KEY.into(), limits()).unwrap(),
+    )]);
+
+    config.backoff = Duration::from_millis(5);
+    config
+}

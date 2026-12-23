@@ -11,6 +11,8 @@
 
 // The host holds no pairing, so it must link no keyring (and on Linux no libdbus): every build here passes
 // `--no-default-features`, and refuses to continue if the crate's dependency tree for the target still has one.
+// It is built with the `agent` feature (`neore-host agent`, the first-party coding agent), and the tree checked is
+// the one that feature builds: a check of another graph would say nothing about the binary that ships.
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -59,11 +61,11 @@ const build = (triple) => {
         fail(`${triple} is not a host target (${TARGETS.join(", ")})`);
     }
 
-    const common = ["--manifest-path", manifestPath, "--no-default-features", "--target", triple];
+    const common = ["--manifest-path", manifestPath, "--no-default-features", "--features", "agent", "--target", triple];
     const linked = forbiddenDependencies(cargo(["tree", ...common, "-e", "normal", "--prefix", "none"]));
 
     if (linked.length > 0) {
-        fail(`neore-host for ${triple} would link ${linked.join(", ")}; it must build with --no-default-features`);
+        fail(`neore-host for ${triple} would link ${linked.join(", ")}; it must build with --no-default-features --features agent`);
     }
 
     cargo(["build", ...common, "--release", "--locked", "--bin", "neore-host"]);

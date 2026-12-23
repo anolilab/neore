@@ -33,6 +33,19 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
+    // Neore's own coding agent (`device_core::agent`): ACP on stdout and stdin, diagnostics on stderr, and nothing
+    // may follow the subcommand. A build without the feature has no such subcommand and prints the usual usage.
+    #[cfg(feature = "agent")]
+    if std::env::args().nth(1).as_deref() == Some("agent") {
+        if std::env::args().len() == 2 {
+            return device_core::agent::main();
+        }
+
+        eprintln!("usage: neore-host agent (the model and its key come from the environment)");
+
+        return ExitCode::from(2);
+    }
+
     // A machine that pairs itself by code (`pair`, `run`, `unpair`): a build with the `headless` feature only.
     #[cfg(feature = "headless")]
     {
