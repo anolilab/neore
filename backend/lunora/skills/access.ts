@@ -39,15 +39,20 @@ export const skillVisibility = (skill: Pick<SkillAccessTarget, "visibility">): S
 const isSharedWithOrganization = (skill: SkillAccessTarget, subject: SkillAccessSubject): boolean =>
     skillVisibility(skill) === "organization" && !!subject.organizationId && skill.organizationId === subject.organizationId;
 
-export type SkillAccessLevel = "edit" | "view";
+const SKILL_ACCESS_LEVELS = ["edit", "suggest", "view"] as const;
+
+export type SkillAccessLevel = (typeof SKILL_ACCESS_LEVELS)[number];
 
 /**
  * The level the owner set for the other members, or `null` when there is none: an absent or `none` value, or a skill that is not
  * shared with its organization, behaves as a skill without levels. `view` changes nothing for a member (they read); it says so
- * explicitly.
+ * explicitly. `suggest` lets a member who cannot write it offer a change (`canSuggestSkill`).
  */
-export const skillAccessLevel = (skill: Pick<SkillAccessTarget, "orgAccess" | "visibility">): SkillAccessLevel | null =>
-    skillVisibility(skill) === "organization" && (skill.orgAccess === "edit" || skill.orgAccess === "view") ? skill.orgAccess : null;
+export const skillAccessLevel = (skill: Pick<SkillAccessTarget, "orgAccess" | "visibility">): SkillAccessLevel | null => {
+    const level = SKILL_ACCESS_LEVELS.find((known) => known === skill.orgAccess);
+
+    return skillVisibility(skill) === "organization" && level !== undefined ? level : null;
+};
 
 /** Owner, a member of the organization it is shared with, or anyone when public. */
 export const canReadSkill = (skill: SkillAccessTarget, subject: SkillAccessSubject): boolean =>
@@ -67,6 +72,10 @@ const isSkillEditorRole = (role: string | null | undefined): boolean => !!role &
 export const canWriteSkill = (skill: SkillAccessTarget, subject: SkillAccessSubject): boolean =>
     skill.userId === subject.userId ||
     (isSharedWithOrganization(skill, subject) && (isSkillEditorRole(subject.organizationRole) || skillAccessLevel(skill) === "edit"));
+
+/** At level `suggest`: a member of the skill's organization who cannot write it offers a change, which someone who can decides. */
+export const canSuggestSkill = (skill: SkillAccessTarget, subject: SkillAccessSubject): boolean =>
+    isSharedWithOrganization(skill, subject) && skillAccessLevel(skill) === "suggest" && !canWriteSkill(skill, subject);
 
 interface ToolSet {
     additionalTools?: ReadonlyArray<string>;
@@ -109,8 +118,11 @@ const meaningOf = (value: unknown): unknown => {
     return entries.length === 0 ? undefined : Object.fromEntries(entries);
 };
 
+/** A stored value of a skill in one spelling, for comparing and hashing. */
+export const canonicalSkillValue = (value: unknown): string => JSON.stringify(meaningOf(value)) ?? "";
+
 /** Whether two stored values of a skill say the same, however they were written. */
-export const sameSkillValue = (a: unknown, b: unknown): boolean => JSON.stringify(meaningOf(a)) === JSON.stringify(meaningOf(b));
+export const sameSkillValue = (a: unknown, b: unknown): boolean => canonicalSkillValue(a) === canonicalSkillValue(b);
 
 /** Deleting and re-scoping a skill are the owner's alone. */
 export const isSkillOwner = (skill: SkillAccessTarget, subject: SkillAccessSubject): boolean => skill.userId === subject.userId;

@@ -290,6 +290,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.chat.snapshots.sweepOrphanSnapshotSlots,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 55 },
     },
+    // Suggestions nobody decided, suggested text past its keep time and headers past retention (`content-proposals/jobs.ts`).
+    {
+        name: "sweepContentProposals",
+        ref: internal.content_proposals.jobs.sweepContentProposals,
+        schedule: { hourUTC: 5, kind: "daily", minuteUTC: 20 },
+    },
     // Sharing-history rows past their 12 months (`sharing-history/retention.ts`); a daily pass in pages.
     {
         name: "sweepExpiredSharingEvents",

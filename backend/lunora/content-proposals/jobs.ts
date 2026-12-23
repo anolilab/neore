@@ -1,0 +1,128 @@
+/**
+ * The work on the suggestion queue nobody asks for: voiding an item's pending suggestions when it stops taking them, the daily sweep
+ * (expiry, text past its keep time, headers past retention) and a deleted organization's rows. Each call handles one page of one
+ * kind of work, so it stays inside the Worker's D1 statement budget, and schedules itself again while there may be more.
+ */
+import { v } from "lunorash/server";
+
+import { internal } from "../_generated/internal";
+import { internalMutation } from "../_generated/server";
+import { enqueueJob } from "../lib/job-queue";
+import { logger } from "../lib/logger";
+import { ROOT_SHARD_KEY } from "../lib/shard-context";
+import { MAX_LENGTH } from "../lib/validators";
+import { SYSTEM_ACTOR } from "../sharing-history/events";
+import { HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
+import { DECIDED_STATUSES, deleteProposalBody, recordProposalEvent, settleProposal } from "./rows";
+
+const proposalsLogger = logger.scope("content-proposals");
+
+export const VOID_PAGE = 6;
+export const EXPIRE_PAGE = 4;
+export const BODY_PAGE = 6;
+export const RETENTION_PAGE = 8;
+export const ORGANIZATION_ERASE_PAGE = 8;
+
+/** Voids the suggestions pending on an item since before `before`: it no longer takes them. */
+export const voidItemProposals = internalMutation
+    .input({ before: v.number(), itemId: v.string().max(MAX_LENGTH.id), kind: v.union(v.literal("skill"), v.literal("ruleFile")) })
+    .output(v.null())
+    .mutation(async ({ args: { before, itemId, kind }, ctx }) => {
+        const { page } = await ctx.db.contentProposals.findMany({
+            consistency: "primary",
+            limit: VOID_PAGE,
+            where: { createdAt: { lte: before }, itemId, kind, status: "pending" },
+        });
+
+        for (const proposal of page) {
+            await settleProposal(ctx, proposal._id, { decidedBy: SYSTEM_ACTOR, status: "void" });
+        }
+
+        if (page.length >= VOID_PAGE) {
+            await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.voidItemProposals, { before, itemId, kind });
+        }
+
+        return null;
+    });
+
+export const sweepContentProposals = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const again = async (): Promise<null> => {
+            await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.sweepContentProposals, {});
+
+            return null;
+        };
+        const { page: overdue } = await ctx.db.contentProposals.findMany({
+            consistency: "primary",
+            limit: EXPIRE_PAGE,
+            where: { createdAt: { lt: ctx.now - PENDING_TTL_MS }, status: "pending" },
+        });
+
+        for (const proposal of overdue) {
+            if (await settleProposal(ctx, proposal._id, { decidedBy: SYSTEM_ACTOR, status: "expired" })) {
+                await recordProposalEvent(ctx, proposal, { actorId: SYSTEM_ACTOR, id: proposal._id, kind: "proposal.expired" });
+            }
+        }
+
+        if (overdue.length > 0) {
+            return await again();
+        }
+
+        const { page: due } = await ctx.db.contentProposals.findMany({
+            consistency: "primary",
+            limit: BODY_PAGE,
+            where: { bodyDeleteAt: { gt: 0, lte: ctx.now } },
+        });
+
+        for (const proposal of due) {
+            await deleteProposalBody(ctx, proposal._id);
+            await ctx.db.patch("contentProposals", proposal._id, { bodyDeleteAt: 0 });
+        }
+
+        if (due.length > 0) {
+            return await again();
+        }
+
+        const { page: old } = await ctx.db.contentProposals.findMany({
+            consistency: "primary",
+            limit: RETENTION_PAGE,
+            where: { createdAt: { lt: ctx.now - HEADER_RETENTION_MS }, status: { in: DECIDED_STATUSES } },
+        });
+
+        for (const proposal of old) {
+            await deleteProposalBody(ctx, proposal._id);
+            await ctx.db.delete("contentProposals", proposal._id);
+        }
+
+        return old.length > 0 ? await again() : null;
+    });
+
+/** A deleted organization's suggestions, a page a call. Safe to run twice. */
+export const eraseProposalsOfOrganization = internalMutation
+    .input({ organizationId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { organizationId }, ctx }) => {
+        const { page } = await ctx.db.contentProposals.findMany({ consistency: "primary", limit: ORGANIZATION_ERASE_PAGE, where: { organizationId } });
+
+        for (const proposal of page) {
+            await deleteProposalBody(ctx, proposal._id);
+            await ctx.db.delete("contentProposals", proposal._id);
+        }
+
+        if (page.length >= ORGANIZATION_ERASE_PAGE) {
+            await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.eraseProposalsOfOrganization, { organizationId });
+        }
+
+        return null;
+    });
+
+/** Queues {@link eraseProposalsOfOrganization} from better-auth's delete route. Never throws. */
+export const queueOrganizationProposalsErase = async (organizationId: string): Promise<void> => {
+    try {
+        await enqueueJob(internal.content_proposals.jobs.eraseProposalsOfOrganization, { organizationId }, { shardKey: ROOT_SHARD_KEY });
+    } catch (error) {
+        proposalsLogger.error("Queueing a deleted organization's suggestion removal failed", { error, organizationId });
+    }
+};

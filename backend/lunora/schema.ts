@@ -1103,6 +1103,61 @@ export const schema = defineSchema({
         }),
 
     /**
+     * The text of one suggestion, apart from its header so lists never read it. Written once. It names no one itself: whose it is, its
+     * header says, and it is erased and moved with it.
+     */
+    contentProposalBodies: defineTable({
+        /** JSON of the suggested change. */
+        body: v.string(),
+        proposalId: v.id("contentProposals"),
+    })
+        .global()
+        .index("by_proposal", ["proposalId"], { unique: true }),
+    /**
+     * One suggested change to a shared skill or rule file (`content-proposals/`): the header of the queue, with no text a person wrote.
+     * `.global()`: the suggester and the person who decides are on different shards.
+     */
+    contentProposals: defineTable({
+        /** The revision the suggestion was written against: a skill's version and content hash, or a rule file's hash. */
+        baseRevision: v.string(),
+        bodyBytes: v.number(),
+        /** When the suggested text is to be deleted; `0` once it is gone. */
+        bodyDeleteAt: v.optional(v.number()),
+        /** SHA-256 of the content the suggestion would leave behind, so an accept that already happened is recognised. */
+        contentHash: v.string(),
+        createdAt: v.number(),
+        decidedAt: v.optional(v.number()),
+        /** Who decided: a user id, `system`, or `deleted-user` once the account is erased. */
+        decidedBy: v.optional(v.string()),
+        /** The skill's id, or the project's. */
+        itemId: v.string(),
+        /** The rule file within the project; absent for a skill. */
+        itemRef: v.optional(v.string()),
+        kind: v.union(v.literal("skill"), v.literal("ruleFile")),
+        op: v.union(v.literal("replace"), v.literal("add"), v.literal("remove")),
+        organizationId: v.string(),
+        /** The item's owner when the suggestion was written. */
+        ownerId: v.string(),
+        proposerId: v.string(),
+        status: v.union(
+            v.literal("pending"),
+            v.literal("accepted"),
+            v.literal("rejected"),
+            v.literal("withdrawn"),
+            v.literal("stale"),
+            v.literal("expired"),
+            v.literal("void"),
+        ),
+    })
+        .global()
+        .index("by_item_and_status", ["kind", "itemId", "status"])
+        .index("by_proposer_and_status", ["proposerId", "status"])
+        .index("by_owner_and_status", ["ownerId", "status"])
+        .index("by_status_and_created", ["status", "createdAt"])
+        .index("by_body_delete", ["bodyDeleteAt"])
+        .index("by_organization", ["organizationId"])
+        .index("by_decider", ["decidedBy"]),
+    /**
      * The slot each periodic cron job last ran for (`lib/cron-schedule.ts`,
      * `crons.ts:cronTick`). One row per job name; claiming a slot is what makes
      * a duplicate or late tick run a job at most once per slot. Root shard, like
@@ -1218,6 +1273,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId_codeId", ["userId", "codeId"])
         .index("by_revokedAt", ["revokedAt"]),
+
     // A paired install of the desktop shell (`devices/`, `apps/desktop`). The
     // secret signs calls and verifies results; it is removed on revoke, so a
     // revoked row can sign nothing. `manifest` is the device's verified tools.
@@ -1265,6 +1321,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId", ["userId"])
         .index("by_alertPending", ["alertPending"]),
+
     // Ported 1:1 from the audit-history component schema. Read by
     // GDPR (`listUserActivity`, `getDocumentAtTime`) and the canvas version
     // history, so it is a real table rather than a write-only log.
@@ -2378,7 +2435,6 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_userId", ["userId"]),
-
     messages: defineTable({
         agentName: v.optional(v.string()),
         // On a row made by a fork (`agent/messages.ts#cloneMessageBatch`): the id of the source row it copies. A batch skips a source row
@@ -2464,7 +2520,6 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
-
     // A deleted connection whose settings are not all cleared yet (`messenger/delivery-clearing.ts`): the row is gone, so this is
     // what the housekeeping sweep finds to finish the job. Removed with the last setting; erased with the account.
     messengerClearings: defineTable({
@@ -2523,6 +2578,7 @@ export const schema = defineSchema({
         .index("by_platform_and_chatId", ["platform", "platformChatId"])
         .index("by_platform_and_userId", ["platform", "platformUserId"])
         .index("by_status", ["status"]),
+
     nodeExecutions: defineTable({
         completedAt: v.optional(v.number()),
         error: v.optional(v.string()),
@@ -2535,6 +2591,7 @@ export const schema = defineSchema({
         status: v.union(v.literal("pending"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("skipped")),
         usage: v.optional(v.object({ completionTokens: v.number(), promptTokens: v.number(), totalTokens: v.number() })),
     }).index("by_execution_and_node", ["executionId", "nodeId"]),
+
     // The notification inbox (`notifications/`): one row per event for its
     // user, written only through `notify()`. `title` is the SUBJECT (a task's
     // title); the UI words what happened from `type` + `outcome`. Pruned after
@@ -3653,7 +3710,6 @@ export const schema = defineSchema({
         // the live leases and not by how many links the thread has.
         .index("by_user_thread_and_wakeLease", ["userId", "threadId", "watchWakeLeaseUntil"])
         .index("by_user_and_watchActive", ["userId", "watchActive"]),
-
     // A phone's Expo push token (`notifications/native-push.ts`): one row per token, owned by the account signed in on
     // that phone. Global (D1) and keyed by `token`, so a second account signing in on the same phone moves the row in
     // one write instead of reaching into the first account's shard. Web Push subscriptions live in `@lunora/notify`'s
@@ -3699,6 +3755,7 @@ export const schema = defineSchema({
         .index("key", ["key"])
         // `auth/rate-limit-sweep.ts` deletes rows past every limiter window.
         .index("by_lastRequest", ["lastRequest"]),
+
     /**
      * Backing table for `@lunora/ratelimit`'s `createDbStore`.
      *
@@ -4126,7 +4183,7 @@ export const schema = defineSchema({
          * What the other members of the organization a skill is shared with may do, set by its owner (`skills/access.ts`). Absent or
          * `none` = no level: the owner and the organization's admins edit. Cleared by writing `none`, never `null` or a removal.
          */
-        orgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("edit"))),
+        orgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"), v.literal("edit"))),
         organizationId: v.optional(v.string()),
         pluginInstallId: v.optional(v.string()),
         pluginMarker: v.optional(v.string()),

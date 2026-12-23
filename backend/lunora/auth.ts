@@ -39,6 +39,7 @@ import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing
 import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueOrganizationSharingEventsErase } from "./sharing-history/gdpr";
 import { queueNotePrune } from "./project-notes/sweep";
+import { queueOrganizationProposalsErase } from "./content-proposals/jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
 import { queueOrganizationRepoErase } from "./projects/gdpr";
 import { organizationOfMemberChange, queueSeatSync } from "./billing/seats";
@@ -811,6 +812,7 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                     await queueOrganizationShareErase(deletedOrganizationId);
                     await queueOrganizationSharingEventsErase(deletedOrganizationId);
                     await queueNotePrune(deletedOrganizationId);
+                    await queueOrganizationProposalsErase(deletedOrganizationId);
                 } else if (organizationId) {
                     await queueSeatSync(organizationId);
                     await queueOrganizationSharePrune(organizationId);

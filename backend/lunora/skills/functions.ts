@@ -11,8 +11,8 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { ActionCache } from "../lib/action-cache";
 import { authAction, authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { omit } from "../lib/collections";
-import { recordSharingEvent, type SharingEventInput, viaAdminOf } from "../sharing-history/record";
-import { canReadSkill, canWriteSkill, changesSkillTools, isSkillOwner, sameSkillValue, skillAccessLevel, skillVisibility } from "./access";
+import { recordSharingEventAfterWrite, viaAdminOf } from "../sharing-history/record";
+import { canReadSkill, canSuggestSkill, canWriteSkill, changesSkillTools, isSkillOwner, sameSkillValue, skillAccessLevel, skillVisibility } from "./access";
 import { getSkillsCacheGeneration, invalidateSkillsCache, SKILLS_CACHE_NAME } from "./cache";
 import { FREE_SKILL_LIMIT } from "./constants";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
@@ -46,19 +46,6 @@ const assertSkillReadable = async (
     }
 
     return skill;
-};
-
-/**
- * One row of the sharing history for a skill write that has already happened. A skill write spans D1 rows and this shard's own
- * (revisions, the installation), which only the shard rolls back: failing here would leave half of it, so a failed row is dropped
- * (`recordSharingEvent` logs it). The history can miss an event; it never records one that did not happen.
- */
-const recordSkillEvent = async (context: MutationContext, input: SharingEventInput): Promise<void> => {
-    try {
-        await recordSharingEvent(context, input);
-    } catch {
-        // Logged as `sharing.event_write_failed`.
-    }
 };
 
 /**
@@ -188,6 +175,8 @@ export const calculateSkills = internalAction
                 ...(isSkillOwner(skill, { userId }) ? skill : omit(skill, PLUGIN_ONLY_FIELDS)),
                 // Owner, or an admin of the organization it is shared with.
                 canEdit: canWriteSkill(skill, { organizationId, organizationRole, userId }),
+                // At level `suggest`, for a member who cannot edit it.
+                canSuggest: canSuggestSkill(skill, { organizationId, organizationRole, userId }),
                 // No `userSkills` row: off, own skill or not. The chat run reads the
                 // same rows, and sharing a skill never puts it into a prompt unasked.
                 enabled: enabledStateMap.get(skill._id) === true,
@@ -390,7 +379,7 @@ export const createSkill = authMutation
         const organizationId = args.organizationId || activeOrganizationId;
 
         if (args.visibility === "organization" && organizationId) {
-            await recordSkillEvent(ctx, {
+            await recordSharingEventAfterWrite(ctx, {
                 actorId: userId,
                 itemId: skillId,
                 itemKind: "skill",
@@ -568,7 +557,18 @@ export const updateSkill = authMutation
             const isShared = skillVisibility({ visibility: visibility ?? existing.visibility }) === "organization";
 
             if (existing.organizationId && wasShared !== isShared) {
-                await recordSkillEvent(ctx, { ...event, kind: isShared ? "skill.shared" : "skill.unshared" });
+                await recordSharingEventAfterWrite(ctx, { ...event, kind: isShared ? "skill.shared" : "skill.unshared" });
+
+                // A skill that left the organization takes no suggestion any more.
+                if (!isShared) {
+                    await runAfterWithRetry(
+                        ctx.scheduler,
+                        0,
+                        internal.content_proposals.jobs.voidItemProposals,
+                        { before: now, itemId: existing._id, kind: "skill" },
+                        CLEANUP_RETRY,
+                    );
+                }
             }
 
             // By what the values say: a save that only rewrites a config's key order, or `[]` for none, edits nothing.
@@ -586,7 +586,7 @@ export const updateSkill = authMutation
             ].some(([next, previous]) => next !== undefined && !sameSkillValue(next, previous));
 
             if (!isOwner && hasEdit) {
-                await recordSkillEvent(ctx, { ...event, kind: "skill.edited_by_other" });
+                await recordSharingEventAfterWrite(ctx, { ...event, kind: "skill.edited_by_other" });
             }
 
             // Invalidate cache — the owner's too, when an organization admin edited it.
@@ -610,7 +610,7 @@ export const setSkillOrgAccess = authMutation
     .use(refuseImpersonated("A skill's access level cannot be changed while impersonating"))
     .use(rateLimit("skills/update"))
     .input({
-        access: v.union(v.literal("none"), v.literal("view"), v.literal("edit")),
+        access: v.union(v.literal("none"), v.literal("view"), v.literal("suggest"), v.literal("edit")),
         skillId: v.id("skills"),
     })
     .output(v.null())
@@ -649,7 +649,7 @@ export const setSkillOrgAccess = authMutation
         }
 
         await invalidateSkillsCache(ctx, userId);
-        await recordSkillEvent(ctx, {
+        await recordSharingEventAfterWrite(ctx, {
             actorId: userId,
             itemId: existing._id,
             itemKind: "skill",
@@ -794,8 +794,17 @@ export const deleteSkill = authMutation
 
         const deletedFileCount = await deleteSkillRows(ctx, skillId, userId);
 
+        // Suggestions may be pending from a time it was shared, so whatever it is now.
+        await runAfterWithRetry(
+            ctx.scheduler,
+            0,
+            internal.content_proposals.jobs.voidItemProposals,
+            { before: ctx.now, itemId: skillId, kind: "skill" },
+            CLEANUP_RETRY,
+        );
+
         if (skillVisibility(existing) === "organization" && existing.organizationId) {
-            await recordSkillEvent(ctx, {
+            await recordSharingEventAfterWrite(ctx, {
                 actorId: userId,
                 itemId: skillId,
                 itemKind: "skill",

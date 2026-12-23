@@ -44,12 +44,14 @@ vi.mock("../sharing-history/record", async (importOriginal) => {
 
     return {
         ...original,
-        recordSharingEvent: async (...args: Parameters<typeof original.recordSharingEvent>) => {
-            if (history.fails) {
-                throw new Error("the history write failed");
-            }
+        recordSharingEventAfterWrite: async (
+            ctx: Parameters<typeof original.recordSharingEvent>[0],
+            input: Parameters<typeof original.recordSharingEvent>[1],
+        ) => {
+            // A time the column refuses, so the real insert fails.
+            const failing = { ...ctx, now: "not a time" } as never;
 
-            await original.recordSharingEvent(...args);
+            await original.recordSharingEventAfterWrite(history.fails ? failing : ctx, input);
         },
     };
 });
