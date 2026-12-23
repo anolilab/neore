@@ -59,11 +59,5 @@ export const runRefusal = (context: ToolContext): string | undefined => {
     }
 
     // The system prompt is read too: the excerpts and instructions in it reach the model without being a message.
-    const promptProblem = promptRefusal(context.runTurn.systemContext);
-
-    if (promptProblem !== undefined) {
-        return promptProblem;
-    }
-
-    return undefined;
+    return promptRefusal(context.runTurn.systemContext);
 };

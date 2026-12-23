@@ -31,7 +31,7 @@ export const readCreateAgentInput = (input: unknown): AgentInput | null => {
 };
 
 /** An extra tool as the card names it. `runsUnasked`: the person's own setting (or the default) lets it run with no approval. */
-export interface AgentTool {
+interface AgentTool {
     label: string;
     name: string;
     runsUnasked: boolean;
