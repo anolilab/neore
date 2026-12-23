@@ -48,7 +48,7 @@ catalogs:
     "@requesty/ai-sdk": 3.6.4
     # Held at 7.0.139: 7.0.140 and later (gateway 4.0.113+) make the backend's agent
     # types exceed what tsc can represent (TS2590 in lunora/agent/client and
-    # chat/lib/get-agent.ts). Re-checked 2026-12-22 with 7.1.16 (same errors) and 2026-11-21: 7.0.165 and 7.0.177, each with
+    # chat/lib/get-agent.ts). Re-checked 2026-12-22 with 7.1.16 and 7.1.17 plus their @ai-sdk/* set (14 TS2590) and 2026-11-21: 7.0.165 and 7.0.177, each with
     # its own exact @ai-sdk/* set, still fail with 13 TS2590. The whole @ai-sdk/* set
     # moves with it: each provider release depends on exactly one
     # provider/provider-utils (5.0.59 here), and a
@@ -345,7 +345,7 @@ catalogs:
     "@visulima/health-check": 6.0.0
     creem: 2.5.0
     cookie-es: 3.1.1
-    hono: 4.13.24
+    hono: 5.0.4
   state:
     zustand: 5.1.0
   style:
@@ -652,7 +652,7 @@ overrides:
   "@effect/platform-node>@effect/platform-node-shared": 4.0.5
   # One copy, in step with the `server` catalog: `@lunora/*` pins hono exactly, and
   # `@visulima/pail`'s middleware typed against another copy fails `app.use` (TS2769).
-  hono: 4.13.24
+  hono: 5.0.4
   # GHSA-238p-pmpm-9mq7 (prototype pollution bypassing trust). Mermaid and the math
   # plugins pin katex 0.16.x; the catalog only covers the direct dependency.
   katex@<0.18.2: ">=0.18.2"

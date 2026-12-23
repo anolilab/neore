@@ -16,6 +16,7 @@
  * of starting one; see `lib/dispatched-request.ts`.
  */
 import { createMiddleware } from "hono/factory";
+import { routePath } from "hono/route";
 
 import type { HonoEnv } from "../env.js";
 import { dispatchedFrom } from "../lib/dispatched-request.js";
@@ -75,7 +76,7 @@ export const telemetryMiddleware = createMiddleware<HonoEnv>(async (c, next) => 
         // label combination to `gateway.requests_total`, blowing up metric
         // cardinality on the backend. `routePath` defaults to `/` when no
         // route matched, which is harmless.
-        const route = c.req.routePath || "/";
+        const route = routePath(c, -1) || "/";
 
         telemetry.endSpan(rootSpan, {
             attributes: { "http.route": route, "http.status_code": status },
