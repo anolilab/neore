@@ -49,7 +49,16 @@ import { createReadinessGate } from "../utils/readiness-gate";
 import { markTurnEnded } from "../utils/turn-ended";
 import { runEditMessage, runReloadMessage } from "./branch-actions";
 import type { ChangedSettings, StreamingMessage } from "./chat-action-shared";
-import { hasStoppableMediaRun, hasStoppableRunForPrompt, MEDIA_PLACEHOLDER_WAIT_MS, stopsMediaRun, stopTarget, toAppError } from "./chat-action-shared";
+import {
+    hasSettledReplyForPrompt,
+    hasStoppableMediaRun,
+    hasStoppableRunForPrompt,
+    MEDIA_PLACEHOLDER_WAIT_MS,
+    replyIdsOfPrompt,
+    stopsMediaRun,
+    stopTarget,
+    toAppError,
+} from "./chat-action-shared";
 import ChatContextProviders from "./chat-context-providers";
 import type {
     ChatActionsContextValue,
@@ -609,7 +618,11 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     // Without the reset, a regenerate after a short reply the live query never saw
     // fell back to the PREVIOUS send's stream id and replayed that reply.
     const turnRef = useRef(0);
-    const [mediaWait, setMediaWait] = useState<{ seen: boolean; turn: number } | null>(null);
+    // The media run this client is waiting on: its chat and prompt, the model the send used (so the skeleton names it before any server row),
+    // the replies the prompt already had (an earlier run's, never this one's), and whether its pending row was seen.
+    const [mediaWait, setMediaWait] = useState<{ known: string[]; messageId: string; model: string; seen: boolean; threadId: string; turn: number } | null>(
+        null,
+    );
     // The media kick-off requests in flight, one per run (keyed by the run's prompt, so a second kick-off never replaces the first), and the Stops
     // pressed while they were (`kickOffMedia`, `cancelStream`): the server ignores a stop recorded before it took a run's request, so Stop aborts
     // the request and keeps the press for THAT run, in THAT chat, to stop it if the request had landed after all. The provider outlives a thread
@@ -742,13 +755,22 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             return;
         }
 
+        // A reply of this run's prompt that is already settled ends it, whether or not its pending row was ever seen: a job that fails in a second
+        // hands this tab only the finished row (success, failed or stopped).
+        if (hasSettledReplyForPrompt(messages, mediaWait.messageId, mediaWait.known)) {
+            setMediaWait(null);
+            setIsRegenerating(false);
+
+            return;
+        }
+
         if (mediaPlaceholderPending && !mediaWait.seen) {
-            setMediaWait({ seen: true, turn: mediaWait.turn });
+            setMediaWait({ ...mediaWait, seen: true });
         } else if (!mediaPlaceholderPending && mediaWait.seen) {
             setMediaWait(null);
             setIsRegenerating(false);
         }
-    }, [mediaPlaceholderPending, mediaWait]);
+    }, [mediaPlaceholderPending, mediaWait, messages]);
 
     useEffect(() => {
         if (mediaWait === null || mediaWait.seen) {
@@ -775,15 +797,22 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         (
             media: { messageId: string; streamingConfig: { contentType: string; imageSize?: string; model: string }; threadId: string },
             onRefused?: () => void,
-            turnArg?: number,
+            turnArgument?: number,
         ) => {
             // A default parameter reading a ref is not lowerable by the compiler: resolve it here.
-            const turn = turnArg ?? turnRef.current;
+            const turn = turnArgument ?? turnRef.current;
 
             // The run has no stream to end `isRegenerating`: it ends with its placeholder row (below), unless a newer turn has started
             // since the send began, which then owns the pending state.
             if (turn === turnRef.current) {
-                setMediaWait({ seen: false, turn });
+                setMediaWait({
+                    known: replyIdsOfPrompt(messagesRef.current, media.messageId),
+                    messageId: media.messageId,
+                    model: media.streamingConfig.model,
+                    seen: false,
+                    threadId: media.threadId,
+                    turn,
+                });
             }
 
             const controller = new AbortController();
@@ -1153,7 +1182,12 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     }, [messages, messagesStatus, isMessagesReady, isEmpty, loadMore]);
 
     const signedInUserId = sessionData?.user?.id;
-    const isMediaRunStoppable = useMemo(() => hasStoppableMediaRun(messages, signedInUserId), [messages, signedInUserId]);
+    // A media run of THIS chat is pending from the client's side: its kick-off is in flight or its server row has not settled. It has no
+    // placeholder (and no author mark) yet, so Stop must not wait for one: pressed now, it aborts the kick-off or stops the run once it exists.
+    const isMediaRunPending = mediaWait !== null && mediaWait.threadId === threadId;
+    const mediaRunModel = isMediaRunPending ? mediaWait.model : undefined;
+    const hasOwnStoppableRun = useMemo(() => hasStoppableMediaRun(messages, signedInUserId), [messages, signedInUserId]);
+    const isMediaRunStoppable = hasOwnStoppableRun || isMediaRunPending;
 
     // A new chat in this provider owns neither the kick-offs nor the Stops of the one before.
     useEffect(() => {
@@ -1189,6 +1223,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             isLocalModel: localTarget !== undefined,
             isLocalStreaming,
             isMediaRunStoppable,
+            mediaRunModel,
             isStreaming,
             isThreadStreaming,
             isPausable,
@@ -1204,6 +1239,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         isThreadStreaming,
         isLocalStreaming,
         isMediaRunStoppable,
+        mediaRunModel,
         localTarget,
         streamingMessageId,
         activeStreamId,

@@ -107,7 +107,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     const models = useFeatureFlaggedModels();
     const modelsMap = useMemo(() => new Map(models.map((m) => [m.id, m])), [models]);
     const { messages } = useChatMessages();
-    const { isStreaming } = useChatIsStreaming();
+    const { isStreaming, mediaRunModel } = useChatIsStreaming();
     // The chat's own error banner (`ChatError`, shown under this view): a failed run it already tells is not told a second time here.
     const { error: chatError, regenerate } = useChatError();
     const { isNewThread, thread, threadId } = useChatThread();
@@ -465,7 +465,9 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
 
     const editedPromptHasSecret = looksLikeSecret(newPrompt);
     const originalPromptHasSecret = looksLikeSecret(selectedItem?.prompt ?? "");
-    const pendingModelName = pendingModel ? (modelsMap.get(pendingModel)?.name ?? pendingModel) : undefined;
+    // The model the skeleton names: the placeholder row's, and until it arrives the one this send used, so it reads the same before and after.
+    const skeletonModel = pendingModel ?? mediaRunModel;
+    const pendingModelName = skeletonModel ? (modelsMap.get(skeletonModel)?.name ?? skeletonModel) : undefined;
     // One cell per image the run asked for, one for a video. The run's own count comes from its placeholder; until that row
     // arrives, from the composer's count as the run began, so a later change of the setting never redraws a running run.
     const composerCount = Math.max(1, imageSettings.numImages ?? 1);

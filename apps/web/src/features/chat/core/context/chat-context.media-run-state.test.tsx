@@ -254,6 +254,61 @@ describe("a media run's pending state follows its placeholder row", () => {
         expect(screen.getByTestId("state").dataset.stoppable).toBe("false");
     });
 
+    describe("a run that settles before this tab ever saw its pending row (the job failed in a second)", () => {
+        const prompt = (id: string) => {
+            return { id, parts: [{ text: "draw a cat", type: "text" }], role: "user", status: "success" };
+        };
+        const reply = (id: string, status: "failed" | "success", text = "done") => {
+            return { id, parts: [{ text, type: "text" }], role: "assistant", status };
+        };
+
+        it.each([
+            ["failed", reply("r1", "failed", "*Image generation failed: boom*")],
+            ["success", { id: "r1", parts: [{ mediaType: "image/png", type: "file", url: "https://x.test/a.png" }], role: "assistant", status: "success" }],
+            [
+                "stopped",
+                { ...reply("r1", "success", "Stopped"), parts: [{ providerMetadata: { neoreMedia: { stopped: true } }, text: "Stopped", type: "text" }] },
+            ],
+        ])("ends pending when the first row for the run's prompt is already %s", async (_name, row) => {
+            const view = await sendMediaRun();
+
+            expect(streaming()).toBe("true");
+
+            harness.messages = [prompt("m1"), row];
+            view.rerender(tree());
+
+            expect(streaming()).toBe("false");
+            expect(screen.getByTestId("state").dataset.stoppable).toBe("false");
+        });
+
+        it("is not ended by a settled reply of an OLDER prompt: only the run's own prompt counts", async () => {
+            const view = await sendMediaRun();
+
+            harness.messages = [prompt("m0"), reply("old", "success"), prompt("m1")];
+            view.rerender(tree());
+
+            expect(streaming()).toBe("true");
+
+            harness.messages = [prompt("m0"), reply("old", "success"), prompt("m1"), reply("r1", "failed", "*failed*")];
+            view.rerender(tree());
+
+            expect(streaming()).toBe("false");
+        });
+
+        it("is not ended by a reply the prompt already had before the run was kicked off (a regenerate's earlier reply)", async () => {
+            harness.messages = [prompt("m1"), reply("earlier", "success")];
+
+            const view = await sendMediaRun();
+
+            expect(streaming()).toBe("true");
+
+            harness.messages = [prompt("m1"), reply("earlier", "success"), reply("r1", "failed", "*failed*")];
+            view.rerender(tree());
+
+            expect(streaming()).toBe("false");
+        });
+    });
+
     it("ends pending for a run whose job never made a placeholder, once the wait is over", async () => {
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
         await sendMediaRun();
@@ -267,13 +322,14 @@ describe("a media run's pending state follows its placeholder row", () => {
         expect(streaming()).toBe("false");
     });
 
-    it("offers no Stop for a placeholder that is not the person's own run", async () => {
-        const view = await sendMediaRun();
-
+    it("offers no Stop for a placeholder that is not the person's own run, when this tab sent nothing", async () => {
         harness.messages = [
             { ...placeholder, parts: [{ providerMetadata: { neoreMedia: { runBy: "someone-else" } }, text: "__IMAGE_GENERATING__", type: "text" }] },
         ];
-        view.rerender(tree());
+        render(tree());
+        await act(async () => {
+            useModelStore.setState({ threadModes: new Map([["thread-1", "image"]]) });
+        });
 
         expect(screen.getByTestId("state").dataset.stoppable).toBe("false");
     });

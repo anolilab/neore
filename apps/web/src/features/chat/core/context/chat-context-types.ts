@@ -114,6 +114,8 @@ export interface ChatStreamingContextValue {
      * holds the composer; this one is for what belongs to the displayed thread alone.
      */
     isThreadStreaming: boolean;
+    /** The model of the media run this client has just sent in THIS thread, until its row settles: so the skeleton names it before any server row. */
+    mediaRunModel?: string;
     /** The run is waiting out a provider's rate limit and resumes by itself (`getActiveStreamForThread`). */
     pause?: RateLimitPause | null;
     /** The person asked the reply to pause and it has not reached a step boundary yet. */

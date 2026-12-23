@@ -74,6 +74,8 @@ const harness = vi.hoisted(() => {
         /** The chat's own error banner, when it shows one. */
         chatError: undefined as Error | undefined,
         isStreaming: false,
+        /** The model of the run this tab has just sent, until its row settles. */
+        mediaRunModel: undefined as string | undefined,
         messages: [] as unknown[],
         /** The chat's permission mode is being saved: the composer is locked meanwhile. */
         modeSaving: false,
@@ -113,7 +115,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
             return { error: harness.chatError, regenerate: harness.regenerate };
         },
         useChatIsStreaming: () => {
-            return { isStreaming: harness.isStreaming };
+            return { isStreaming: harness.isStreaming, mediaRunModel: harness.mediaRunModel };
         },
         useChatMessages: () => {
             return { messages: harness.messages };
@@ -242,6 +244,7 @@ beforeEach(() => {
     harness.offline = false;
     harness.secretGuard = false;
     harness.chatError = undefined;
+    harness.mediaRunModel = undefined;
     harness.modeSaving = false;
     harness.regenerate.mockClear();
     harness.threadId = undefined;
@@ -630,6 +633,21 @@ describe("MediaGalleryView", () => {
             view.rerender(<MediaGalleryView />);
 
             expect(screen.getAllByTestId("pending-cell")).toHaveLength(2);
+        });
+
+        it("names the model the send used on the skeleton before any server row exists, and the placeholder's own once it does", () => {
+            harness.messages = [...finished, running[2]];
+            harness.isStreaming = true;
+            harness.mediaRunModel = "img-model";
+
+            const view = render(<MediaGalleryView />);
+
+            expect(screen.getByText("Img Model")).toBeTruthy();
+
+            harness.messages = stamped(2);
+            view.rerender(<MediaGalleryView />);
+
+            expect(screen.getAllByText("Img Model")).toHaveLength(1);
         });
 
         it("brings the pending cells into view once when the generation starts, not on later updates", () => {

@@ -136,7 +136,7 @@ const holder: { cancel?: () => Promise<void>; error?: unknown; send?: (text: str
 const Probe = () => {
     const { cancelStream, sendMessage } = useChatActions();
     const { error } = useChatError();
-    const { isStreaming } = useChatIsStreaming();
+    const { isMediaRunStoppable, isStreaming } = useChatIsStreaming();
 
     useEffect(() => {
         holder.send = sendMessage;
@@ -144,7 +144,11 @@ const Probe = () => {
         holder.error = error;
     }, [cancelStream, error, sendMessage]);
 
-    return <p data-testid="state">{String(isStreaming)}</p>;
+    return (
+        <p data-stoppable={String(isMediaRunStoppable)} data-testid="state">
+            {String(isStreaming)}
+        </p>
+    );
 };
 
 const client = new QueryClient();
@@ -358,6 +362,60 @@ describe("Stop while the media kick-off is in flight", () => {
         view.rerender(tree());
 
         await waitFor(() => expect(stopCalls()).toHaveLength(2));
+    });
+});
+
+const stoppable = (): string => screen.getByTestId("state").dataset.stoppable ?? "";
+
+describe("the composer's Stop while a media run is pending from this tab's side", () => {
+    it("shows Stop from the send, while the kick-off request is still in flight and no server row exists", async () => {
+        await startKickoff();
+
+        expect(stoppable()).toBe("true");
+    });
+
+    it("takes the existing path when pressed: the held request is aborted and Send is back", async () => {
+        await startKickoff();
+        await cancel();
+        await waitFor(() => expect(kickoff.aborted).toEqual(["m1"]));
+
+        expect(stoppable()).toBe("false");
+        expect(stopCalls()).toHaveLength(1);
+    });
+
+    it("still shows Stop once the request landed and the placeholder arrived, and stops the run", async () => {
+        const view = await startKickoff();
+
+        await act(async () => {
+            kickoff.answers[0]?.();
+        });
+        harness.messages = [prompt("m1"), placeholder("u1")];
+        view.rerender(tree());
+
+        expect(stoppable()).toBe("true");
+
+        await cancel();
+
+        expect(kickoff.aborted).toEqual([]);
+        expect(stopCalls()).toHaveLength(1);
+    });
+
+    it("shows Send when there is no kick-off and no placeholder", async () => {
+        render(tree());
+        await setModes();
+
+        expect(stoppable()).toBe("false");
+    });
+
+    it("does not show Stop in another chat for a kick-off of the chat the person left", async () => {
+        const view = await startKickoff();
+
+        view.rerender(tree("thread-2"));
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(stoppable()).toBe("false");
     });
 });
 
