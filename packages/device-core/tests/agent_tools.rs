@@ -518,10 +518,10 @@ fn env_run_through_bash_prints_no_secret_with_a_sandbox_and_without() {
             "env ran (unsandboxed: {unsandboxed}): {printed}"
         );
 
-        for (name, value) in secrets {
+        for (position, (name, value)) in secrets.iter().enumerate() {
             assert!(
                 !printed.contains(name) && !printed.contains(value),
-                "{name} reached a tool (unsandboxed: {unsandboxed}); its output is {} bytes",
+                "planted variable {position} reached a tool (unsandboxed: {unsandboxed}); its output is {} bytes",
                 printed.len()
             );
         }

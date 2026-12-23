@@ -246,6 +246,16 @@ const OUTLINE_FOUND = /^\S+: \d+ lines, [A-Za-z/]+, [1-9]\d* declaration\(s\)/u;
 const PLAN_SHOWN = /^plan updated: \d+ of [1-9]\d* done, \d+ in progress, \d+ pending$/u;
 /** What a read of the first process answers when it worked (`process.rs`). */
 const PROCESS_READ = /^process p1 is running: bytes \d+\.\.\d+ of \d+\n/u;
+
+/** What the process tool says of the first process, in any of its answers. */
+const PROCESS_TOUCHED = /^(?:started process|process|stopped) p?1/u;
+
+/**
+ * What a stop answers for a background process it ended (`process.rs#stop_process`): where a process is ended by a signal, that signal
+ * ("was ended by SIGTERM"); on Windows there are no signals, so the process has only the exit code the kill left, or "ended" when the system
+ * gave none.
+ */
+const PROCESS_STOPPED = process.platform === "win32" ? /^stopped p1: it (?:exited with code -?\d+|ended); /u : /^stopped p1: it was ended by /u;
 const ARM_TOOLS = [PATCH_TOOL, SEARCH_TOOL, FIND_TOOL, OUTLINE_TOOL, PLAN_TOOL];
 
 /** The agent as it is and with `arm` on, each behind its own scripted model, run on `tasks` once: what each model was asked, and the turns. */
@@ -348,9 +358,21 @@ describe("the s4b arm against the real agent", () => {
             // The process ran for real, not a refusal: started, read, stopped.
             const results = run.on.flatMap((request) => request.toolResults);
 
-            expect(results.some((result) => result.startsWith("started process p1 "))).toBe(true);
-            expect(results.some((result) => PROCESS_READ.test(result))).toBe(true);
-            expect(results.some((result) => result.startsWith("stopped p1: it was ended by "))).toBe(true);
+            // Each failure shows what the process tool answered, since which wording a stop gets depends on the platform.
+            const answered = `the process tool answered: ${JSON.stringify(results.filter((result) => PROCESS_TOUCHED.test(result)))}`;
+
+            expect(
+                results.some((result) => result.startsWith("started process p1 ")),
+                answered,
+            ).toBe(true);
+            expect(
+                results.some((result) => PROCESS_READ.test(result)),
+                answered,
+            ).toBe(true);
+            expect(
+                results.some((result) => PROCESS_STOPPED.test(result)),
+                answered,
+            ).toBe(true);
 
             // The model made several calls in one reply (a request that follows such a reply holds all their results, so its step jumps
             // by more than one), on the arm and never without it. That the agent ran them together is pinned in device-core's
