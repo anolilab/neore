@@ -70,7 +70,7 @@ export const createHostStream = async (
     await noteShardDue(ctx, expiresAt);
     await patchThread(ctx.db, threadId, { status: "running", updatedAt: now });
     // Every host turn begins here. What the session held is about the turn before; only this turn's own end writes the next.
-    await dropWorkCheckpoint(ctx, await sessionOfThread(ctx, threadId as Id<"threads">));
+    await dropWorkCheckpoint(ctx, await sessionOfThread(ctx, threadId));
 
     return streamId;
 };

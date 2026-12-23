@@ -23,7 +23,6 @@ import {
     oneLine,
     WITHHELD_TITLE,
     type WorkCheck,
-    type WorkEntry,
     type WorkState,
 } from "../../agent/work-state";
 import { viewText } from "../../chat/lib/sensitive-terms";
@@ -92,7 +91,7 @@ export const checkLabelOf = (title: string): string | undefined => {
 
     const words = oneLine(single).split(" ");
 
-    while (words.length > 0 && ASSIGNMENT.test(words[0] as string)) {
+    while (ASSIGNMENT.test(words[0] ?? "")) {
         words.shift();
     }
 
@@ -116,7 +115,7 @@ const STATUS_OF_PLAN = { completed: "done", in_progress: "in_progress", pending:
 
 /** The plan in the closed shape, cut to what a handoff can show (in the plan's order) with the rest counted. */
 const tasksOfPlan = (plan: Extract<ChunkEvent, { kind: "plan" }>["entries"]): Pick<Checkpoint, "entries" | "omitted"> => {
-    const tasks: WorkEntry[] = plan.flatMap(({ content, status }) => {
+    const tasks: Checkpoint["entries"] = plan.flatMap(({ content, status }) => {
         const title = cleanTitle(content);
 
         return title === undefined ? [] : [{ status: STATUS_OF_PLAN[status], title }];
@@ -127,7 +126,7 @@ const tasksOfPlan = (plan: Extract<ChunkEvent, { kind: "plan" }>["entries"]): Pi
     const omitted = { done: Math.max(0, done.length - MAX_DONE_SHOWN), open: Math.max(0, unfinished.length - MAX_ACTIVE_SHOWN) };
 
     return {
-        entries: tasks.filter((task) => kept.has(task)) as Checkpoint["entries"],
+        entries: tasks.filter((task) => kept.has(task)),
         ...((omitted.done > 0 || omitted.open > 0) && { omitted }),
     };
 };
@@ -177,14 +176,20 @@ export const checkpointStateOf = (newestFirst: ReadonlyArray<Chunk>): Pick<Check
             break;
         }
 
-        const label = tool && (output?.exit !== undefined || tool.toolKind === "execute") ? checkLabelOf(tool.title) : undefined;
-
-        // By the whole command, not its short form: two commands that shorten alike are not one.
-        if (tool === undefined || label === undefined || seen.has(commandOf(tool.title))) {
+        // A call that ran no command has no check.
+        if (tool === undefined || (output?.exit === undefined && tool.toolKind !== "execute")) {
             continue;
         }
 
-        seen.add(commandOf(tool.title));
+        // By the whole command, not its short form: two commands that shorten alike are not one.
+        const command = commandOf(tool.title);
+        const label = checkLabelOf(tool.title);
+
+        if (label === undefined || seen.has(command)) {
+            continue;
+        }
+
+        seen.add(command);
 
         if (output?.exit?.code !== undefined) {
             lastChecks.push({ exit: output.exit.code, label });

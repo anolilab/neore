@@ -593,7 +593,7 @@ describe("the list of paths", () => {
         return { callId, device, messageId, threadId };
     };
 
-    it("drop the work a switch would carry once files are to be put back, and not for a dry run", async () => {
+    it("drops the work a switch would carry once files are to be put back, and not for a dry run", async () => {
         const { callId, device, messageId, threadId } = await planned();
 
         await answerPlan(device, callId);

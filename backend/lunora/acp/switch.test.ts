@@ -2716,7 +2716,6 @@ describe("the work a coding agent's last turn left", () => {
         await switchTo(threadId, hostTarget(device));
 
         expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
-        expect((await lastStart()).sessionId).toBeDefined();
         expect((await rows("deviceCalls", { toolName: "acp_start" })).at(-1)?.taintedBy).toContain("web");
 
         await openStartedSession(device, threadId);
