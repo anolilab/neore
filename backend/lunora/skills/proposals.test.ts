@@ -239,7 +239,17 @@ describe("reading", () => {
         expect(await listed(ADMIN)).toStrictEqual([theirs, mine]);
         expect(await listed(MEMBER)).toStrictEqual([mine]);
         expect(await listed(OWNER, {})).toStrictEqual([theirs, mine]);
+        // The session says admin, the membership row is what counts.
+        const membership = await run(async (ctx) => await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: ADMIN }));
+
         expect(await listed(ADMIN, {})).toStrictEqual([]);
+        await run(async (ctx) => await ctx.db.patch("member", membership, { role: "member,admin" }));
+        expect(await listed(ADMIN, {})).toStrictEqual([theirs, mine]);
+        await run(async (ctx) => await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: MEMBER }));
+        expect(await listed(MEMBER, {})).toStrictEqual([]);
+        // An owner of another organization is no admin of this one.
+        await run(async (ctx) => await ctx.db.insert("member", { createdAt: 0, organizationId: "org-2", role: "owner", userId: OUTSIDER }));
+        expect(await listed(OUTSIDER, {})).toStrictEqual([]);
         await expect(listed(OUTSIDER)).rejects.toThrow("Skill not found");
 
         await expect(read(OWNER, getSkillProposal, { proposalId: theirs })).resolves.toMatchObject({
@@ -251,6 +261,10 @@ describe("reading", () => {
         await expect(read(OTHER, getSkillProposal, { proposalId: theirs })).resolves.toMatchObject({ canDecide: false, isMine: true });
         await expect(read(MEMBER, getSkillProposal, { proposalId: theirs })).rejects.toThrow("Suggestion not found");
         await expect(read(OUTSIDER, getSkillProposal, { proposalId: theirs })).rejects.toThrow("Suggestion not found");
+
+        // A decided one leaves the inbox.
+        await decide(OWNER, theirs, "reject");
+        expect(await listed(ADMIN, {})).toStrictEqual([mine]);
     });
 });
 

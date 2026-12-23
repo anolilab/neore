@@ -39,7 +39,7 @@ interface SkillItemProps {
     /** Opens the skill's suggestions. */
     onSuggestions: (skill: ListedSkill) => void;
     onUninstall: (skill: ListedSkill) => void;
-    /** Suggestions waiting on this skill of the caller's. */
+    /** Suggestions on this skill waiting on the caller. */
     pendingSuggestions?: number;
     skill: ListedSkill;
 }

@@ -3,7 +3,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
-/** What waits on the caller's own skills. Not live (`NEVER_LIVE`): suggestions are written from other people's shards. */
+/** What waits on the caller: on their own skills, and for an organization's admin on its shared ones. Not live (`NEVER_LIVE`): suggestions are written from other people's shards. */
 export const useSkillProposalInbox = (enabled: boolean) => {
     const crpc = useCRPC();
 

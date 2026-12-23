@@ -81,7 +81,8 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
     const refreshProposals = useRefreshSkillProposals();
     const pendingBySkill = new Map<string, number>();
 
-    const waiting = inbox ?? [];
+    // Not the caller's own: an admin who suggested a change before being one has nothing to decide there.
+    const waiting = (inbox ?? []).filter((proposal) => proposal.canDecide);
 
     for (const proposal of waiting) {
         pendingBySkill.set(proposal.skillId, (pendingBySkill.get(proposal.skillId) ?? 0) + 1);

@@ -9,7 +9,8 @@
   writes `none`, and a level is set only while the row still reads shared. The editor takes `edit` back before it saves content.
 - At `orgAccess: "suggest"` a member who cannot write the skill offers a change (`proposals.ts`; the queue's rules are
   `content-proposals/AGENTS.md`). A suggestion carries instructions, variables and config, never tools. A skill that leaves the
-  organization or is deleted queues the void of what is pending.
+  organization or is deleted queues the void of what is pending. The inbox (`listSkillProposals` with no skill) holds
+  what waits on the caller's own skills and, for an admin of the active organization, on its shared ones.
 - Every `updateSkill` write is one `patchIf` on the `currentVersion` and `updatedAt` read (on the primary), metadata-only saves
   included; `baseUpdatedAt` refuses a form opened on an older row, so the editor opens on `getSkill`, not the listed row. The
   revision is inserted first: a refusal rolls back the shard, never D1. A lost race is CONFLICT.

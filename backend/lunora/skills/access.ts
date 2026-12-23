@@ -62,7 +62,7 @@ export const canReadSkill = (skill: SkillAccessTarget, subject: SkillAccessSubje
 const SKILL_EDITOR_ROLES: ReadonlySet<string> = new Set(["admin", "owner"]);
 
 /** Whether a role grants editing; better-auth stores several roles as one comma-separated string. */
-const isSkillEditorRole = (role: string | null | undefined): boolean => !!role && role.split(",").some((part) => SKILL_EDITOR_ROLES.has(part.trim()));
+export const isSkillEditorRole = (role: string | null | undefined): boolean => !!role && role.split(",").some((part) => SKILL_EDITOR_ROLES.has(part.trim()));
 
 /**
  * Owner, an admin/owner of the organization it is shared with, or at level `edit`

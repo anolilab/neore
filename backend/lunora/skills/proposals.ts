@@ -11,6 +11,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { readUserProfiles } from "../chat/lib/thread-participants";
 import { BODY_KEEP_MS, MAX_PROPOSAL_BODY_BYTES, PENDING_PER_ITEM, PENDING_PER_PERSON, PENDING_TTL_MS } from "../content-proposals/limits";
 import {
@@ -28,7 +29,7 @@ import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/c
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
 import { viaAdminOf } from "../sharing-history/record";
-import { canReadSkill, canSuggestSkill, canWriteSkill, changesSkillTools, sameSkillValue, skillAccessLevel } from "./access";
+import { canReadSkill, canSuggestSkill, canWriteSkill, changesSkillTools, isSkillEditorRole, sameSkillValue, skillAccessLevel } from "./access";
 import { invalidateSkillsCache } from "./cache";
 import { contentHashOf, revisionOf, type SuggestedContent, suggestionApplied, versionOf } from "./proposal-content";
 import { vSkillConfigInput } from "./validators";
@@ -37,6 +38,8 @@ const IMPERSONATING = "Suggestions cannot be made or decided while impersonating
 
 /** Suggestions one list answers. */
 const LIST_LIMIT = PENDING_PER_PERSON;
+/** An organization admin's inbox spans every shared skill, so it reads further than one person's or one skill's list. */
+const INBOX_LIMIT = 200;
 
 type Skill = Doc<"skills">;
 
@@ -210,9 +213,38 @@ export const createSkillProposal = authMutation
         return id;
     });
 
+const findPending = async (ctx: Pick<QueryCtx, "db">, where: object, limit: number): Promise<Proposal[]> => {
+    const { page } = await ctx.db.contentProposals.findMany({ consistency: "primary", limit, orderBy: [{ createdAt: "desc" }], where: where as never });
+
+    return page;
+};
+
 /**
- * With a skill: what is pending on it for someone who may decide, else the caller's own suggestions for it. Without one: everything
- * pending on the caller's own skills. Headers only, never the suggested text.
+ * The pending suggestions the caller may have to decide, across skills: on their own, and as an admin of the active organization on
+ * its shared skills. Two reads, so a busy organization never pushes the caller's own out of the page. The membership is read again on
+ * the primary, so a replica never shows a demoted admin the queue. A skill just unshared keeps its headers until the void job runs.
+ */
+const readInbox = async (ctx: QueryCtx, subject: ReturnType<typeof subjectOf>): Promise<Proposal[]> => {
+    const { organizationId, organizationRole, userId } = subject;
+    const own = await findPending(ctx, { kind: "skill", ownerId: userId, status: "pending" }, INBOX_LIMIT);
+    const member =
+        organizationId !== undefined && isSkillEditorRole(organizationRole)
+            ? await getMemberByOrganizationAndUser(ctx, organizationId, userId, "primary")
+            : null;
+
+    if (!member || !isSkillEditorRole(member.role)) {
+        return own;
+    }
+
+    const shared = await findPending(ctx, { kind: "skill", organizationId, status: "pending" }, INBOX_LIMIT);
+    const byId = new Map([...own, ...shared].map((row) => [row._id, row]));
+
+    return [...byId.values()].toSorted((a, b) => b.createdAt - a.createdAt);
+};
+
+/**
+ * With a skill: what is pending on it for someone who may decide, else the caller's own suggestions for it. Without one: the caller's
+ * inbox (`readInbox`). Headers only, never the suggested text.
  */
 export const listSkillProposals = authQuery
     .input({ skillId: v.optional(v.id("skills")) })
@@ -240,24 +272,21 @@ export const listSkillProposals = authQuery
     )
     .query(async ({ args: { skillId }, ctx }) => {
         const { userId } = ctx.user;
-        let where: object;
+        const subject = subjectOf(ctx.user);
         let approver = true;
+        let page: Proposal[];
 
         if (skillId === undefined) {
-            where = { kind: "skill", ownerId: userId, status: "pending" };
+            page = await readInbox(ctx, subject);
         } else {
-            const subject = subjectOf(ctx.user);
-
             approver = canWriteSkill(await readableSkill(ctx, skillId, subject), subject);
-            where = approver ? { itemId: skillId, kind: "skill", status: "pending" } : { itemId: skillId, kind: "skill", proposerId: userId };
+            page = await findPending(
+                ctx,
+                approver ? { itemId: skillId, kind: "skill", status: "pending" } : { itemId: skillId, kind: "skill", proposerId: userId },
+                LIST_LIMIT,
+            );
         }
 
-        const { page } = await ctx.db.contentProposals.findMany({
-            consistency: "primary",
-            limit: LIST_LIMIT,
-            orderBy: [{ createdAt: "desc" }],
-            where: where as never,
-        });
         const profiles = await readUserProfiles(ctx, [
             ...new Set(page.map((row) => row.proposerId).filter((id) => id !== userId && id !== DELETED_USER_MARKER)),
         ]);
