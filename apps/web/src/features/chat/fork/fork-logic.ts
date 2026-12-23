@@ -1,3 +1,5 @@
+import { stripHiddenText } from "@neore/ai/utils";
+
 /** The reply a `/fork` continues from: the last one that finished, as the message list shows it. */
 export interface ForkTarget {
     id: string;
@@ -5,13 +7,19 @@ export interface ForkTarget {
     index: number;
 }
 
+/**
+ * The text as it is sent: hidden characters go, as they do when a message is sent or queued (`cleanPromptText`). A draft that reads
+ * `/fork` only after they go is `/fork`: it must not pass for a message that is cleaned into the command later.
+ */
+const sentText = (text: string): string => stripHiddenText(text).text;
+
 /** Whether a draft is `/fork` and nothing else. */
-export const isForkCommand = (text: string): boolean => text.trim().toLowerCase() === "/fork";
+export const isForkCommand = (text: string): boolean => sentText(text).trim().toLowerCase() === "/fork";
 
 const FORK_WORD = /^\/fork(?:\s|$)/iu;
 
 /** Whether a draft starts with the `/fork` command, with or without text after it. */
-export const isForkAttempt = (text: string): boolean => FORK_WORD.test(text.trimStart());
+export const isForkAttempt = (text: string): boolean => FORK_WORD.test(sentText(text).trimStart());
 
 /** Whether a draft is `/fork` followed by text: the command takes none, so it runs nothing and the text stays. */
 export const isForkWithText = (text: string): boolean => isForkAttempt(text) && !isForkCommand(text);

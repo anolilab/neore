@@ -46,6 +46,11 @@ describe(composerSubmitIntent, () => {
         expect(composerSubmitIntent({ ...THREAD, isThreadComposer: false, text, threadId: undefined })).toBe("fork");
     });
 
+    it("runs a fork command hidden behind invisible characters as the command: they are cleaned later, so it would be sent as /fork", () => {
+        expect(composerSubmitIntent({ ...THREAD, text: "\u{200B}/fork" })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, isStreaming: true, text: "/fo\u{200B}rk" })).toBe("fork");
+    });
+
     it("sends a word that only starts like the fork command as a message", () => {
         expect(composerSubmitIntent({ ...THREAD, text: "/forked" })).toBe("send");
         expect(composerSubmitIntent({ ...THREAD, text: "fork this" })).toBe("send");

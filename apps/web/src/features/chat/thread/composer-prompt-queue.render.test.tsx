@@ -965,6 +965,22 @@ describe("composer prompt queue", () => {
         expect((screen.getByLabelText("Edit queued message 1") as HTMLTextAreaElement).value).toBe("/fork");
     });
 
+    it("refuses a queued message edited into /fork behind invisible characters, which are cleaned when it is saved", () => {
+        const { enqueue, setPaused } = usePromptQueueStore.getState();
+
+        enqueue(chat.threadId, { attachments: [], text: "one" });
+        setPaused(chat.threadId, true);
+        render(<ComposerPromptQueue />);
+
+        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "\u{200B}/fork" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+        expect(toast.showInfo).toHaveBeenCalledWith("/fork cannot be queued. Remove it from the message to save your edit.", expect.anything());
+        expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text)).toEqual(["one"]);
+        expect((screen.getByLabelText("Edit queued message 1") as HTMLTextAreaElement).value).toBe("\u{200B}/fork");
+    });
+
     it("saves a model and search mode picked in the editor, sends them with that message, and drops them on Cancel", async () => {
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 

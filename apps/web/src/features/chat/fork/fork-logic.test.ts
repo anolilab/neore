@@ -20,6 +20,19 @@ describe("the /fork command", () => {
         expect(isForkWithText(text)).toBe(true);
     });
 
+    it.each(["\u{200B}/fork", "/fo\u{200B}rk", "/fork\u{200B}", "\u{FEFF}  /FORK \u{200D}"])(
+        "reads %j, with hidden characters in it, as the bare command: they are cleaned before it is sent",
+        (text: string) => {
+            expect(isForkCommand(text)).toBe(true);
+            expect(isForkAttempt(text)).toBe(true);
+            expect(isForkWithText(text)).toBe(false);
+        },
+    );
+
+    it("reads hidden characters before text as the command with text", () => {
+        expect(isForkWithText("\u{200B}/fork try again")).toBe(true);
+    });
+
     it.each(["fork", "/forked", "/forking the road", "please /fork", "/for", ""])("does not read %j as the command", (text: string) => {
         expect(isForkAttempt(text)).toBe(false);
         expect(isForkCommand(text)).toBe(false);
