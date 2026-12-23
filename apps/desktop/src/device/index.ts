@@ -1045,6 +1045,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             work.push("A task sent to this computer is still running.");
         }
 
+        if ((state.core?.runningShellJobs() ?? 0) > 0) {
+            work.push("A shell command is still running in the background.");
+        }
+
         if (inFlight.installs > 0) {
             work.push("A coding agent is being installed.");
         }
@@ -1200,6 +1204,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         } finally {
             inFlight.calls -= 1;
         }
+    });
+
+    // Stopping is all it does, so the page needs no more than the trusted sender every relay channel checks.
+    relay(DEVICE_CHANNEL.stopShellJobs, async () => {
+        await requireCore().stopShellJobs();
     });
 
     relay(DEVICE_CHANNEL.openSettings, () => {

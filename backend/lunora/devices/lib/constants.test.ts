@@ -11,10 +11,19 @@ import {
     MIN_FILES_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
+    NO_SUCH_JOB_ERROR,
 } from "./constants";
 import { isCheckpointCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
+
+describe("background command errors", () => {
+    it("matches the sentence the computer answers with, so the job is forgotten only for that one", () => {
+        const jobs = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/jobs.rs"), "utf8");
+
+        expect(jobs).toContain(`"${NO_SUCH_JOB_ERROR}"`);
+    });
+});
 
 describe("device protocol floor", () => {
     it("is at or below the protocol the desktop reports to the backend, so no current build is called outdated", () => {

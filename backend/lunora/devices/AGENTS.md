@@ -10,7 +10,11 @@
   (`features/devices/components/device-tool-call.tsx`, picked by the
   `device_<tag>__<tool>` runtime name, `@neore/chat-ui/utils/device-tool-name`)
   subscribes to `getDeviceCallByToolCall` ONLY while the tool part is in
-  flight; a finished call reads its outcome from the tool output's `status`.
+  flight (or left a command in the background); a finished call reads its outcome from the tool output's `status`.
+- **Background commands** (`lib/jobs.ts`): a signed result's `job` sets `deviceCalls.jobId`/`jobExpiresAt` (0 once ended). A person's Stop of a
+  run (`stopActiveForThread`) signs `shell_job_stop {all}` for each computer with a job or an open `shell_run`; a computer is asked only if its
+  manifest advertises that tool. These stops skip the open-call budget (`usesActionBudget`); `all` is refused from a model. A job is forgotten only
+  when a stop or read succeeds and says it ended, or answers `NO_SUCH_JOB_ERROR`. Every device envelope says `shellJobs: true`.
 - **A machine paired by code** (`registerHeadlessDevice`) is found again by
   `pairedByCode`, because the auth route puts the code back after any answer
   that may be lost. Whether a code may still pair lives on the owner's shard

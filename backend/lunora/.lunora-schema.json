@@ -7867,6 +7867,18 @@
           "optional": false,
           "unique": false
         },
+        "jobExpiresAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "jobId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "manifestIssuedAt": {
           "kind": "number",
           "nullable": false,
@@ -8062,6 +8074,20 @@
           "fields": [
             "status",
             "deadline"
+          ],
+          "unique": false
+        },
+        "by_threadId_jobExpiresAt": {
+          "fields": [
+            "threadId",
+            "jobExpiresAt"
+          ],
+          "unique": false
+        },
+        "by_threadId_status": {
+          "fields": [
+            "threadId",
+            "status"
           ],
           "unique": false
         },

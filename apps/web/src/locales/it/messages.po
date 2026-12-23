@@ -1096,6 +1096,10 @@ msgstr "{days} g"
 msgid "{days}d ago"
 msgstr "{days} g fa"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached, so nothing was stopped."
+msgstr "{device} non è raggiungibile, quindi non è stato arrestato nulla."
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "{done} di {total} voci elaborate"
@@ -34962,6 +34966,10 @@ msgstr "Connessione al server ancora in corso..."
 msgid "still running"
 msgstr "ancora in esecuzione"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}"
+msgstr "Ancora in esecuzione in background su {device}"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "Informazioni su azioni e valute"
@@ -35009,6 +35017,10 @@ msgstr "Interrompi e svuota la coda"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Stop browser session"
 msgstr "Interrompi la sessione del browser"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stop command"
+msgstr "Arresta comando"
 
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-input-area.tsx
@@ -35102,6 +35114,10 @@ msgstr "Interrotto: hai inviato un nuovo messaggio"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "Interrotto."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stopping the background command…"
+msgstr "Arresto del comando in background…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -37124,6 +37140,10 @@ msgstr "Impossibile avviare l'agente di coding."
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The collection \"{name}\" will be removed. Its chats are not deleted."
 msgstr "La raccolta “{name}” verrà rimossa. Le sue chat non vengono eliminate."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command could not be stopped. Try again."
+msgstr "Impossibile arrestare il comando. Riprova."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."

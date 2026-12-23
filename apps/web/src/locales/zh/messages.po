@@ -1096,6 +1096,10 @@ msgstr "{days}天"
 msgid "{days}d ago"
 msgstr "{days} 天前"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached, so nothing was stopped."
+msgstr "无法连接到 {device}，因此未停止任何内容。"
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "已处理 {done} / {total} 条"
@@ -34962,6 +34966,10 @@ msgstr "仍在连接服务器..."
 msgid "still running"
 msgstr "仍在运行"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}"
+msgstr "仍在 {device} 上于后台运行"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "股票和汇率信息"
@@ -35009,6 +35017,10 @@ msgstr "停止并清空队列"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Stop browser session"
 msgstr "停止浏览器会话"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stop command"
+msgstr "停止命令"
 
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-input-area.tsx
@@ -35102,6 +35114,10 @@ msgstr "已停止：你发送了新消息"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "已停止。"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stopping the background command…"
+msgstr "正在停止后台命令…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -37124,6 +37140,10 @@ msgstr "编程智能体无法启动。"
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The collection \"{name}\" will be removed. Its chats are not deleted."
 msgstr "集合“{name}”将被删除，其中的对话不会被删除。"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command could not be stopped. Try again."
+msgstr "无法停止该命令。请重试。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
