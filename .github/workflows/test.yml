@@ -961,8 +961,8 @@ jobs:
                   echo "$listed confinement tests are built, $written are written"
                   if [ "$written" -eq 0 ] || [ "$listed" -ne "$written" ]; then exit 1; fi
 
-            # The binary these tests launch is built by the steps above. A clean Windows 10 or 11 has no Visual C++ runtime
-            # (the guests measured in `docs/agents/windows-confinement.md`), so it must import none (`.cargo/config.toml`).
+            # The binary these tests launch is built by the steps above. A clean Windows 10 or 11 has no Visual C++ runtime,
+            # so it must import none (`.cargo/config.toml`).
             # This is the only arm64 Windows build of the host. Runs on the runner's own Node.
             - name: "Check the Windows host binary imports no C runtime DLL"
               timeout-minutes: 5

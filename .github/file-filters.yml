@@ -62,6 +62,8 @@ eval:
     - "packages/device-core/**"
     - "packages/device-core-node/**"
     - "apps/desktop/scripts/host-bundle.mjs"
+    - "apps/desktop/scripts/pe-imports.mjs"
+    - ".cargo/**"
     - "apps/desktop/src/acp/process.ts"
     - "apps/desktop/src/acp/agent-platform.ts"
     - "apps/desktop/src/acp/types.ts"

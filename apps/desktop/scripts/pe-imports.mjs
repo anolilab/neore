@@ -1,10 +1,8 @@
 // What a Windows executable or DLL imports, read from its PE headers with nothing but the standard library, so the same
 // check runs on a build machine with no Windows toolchain and on a CI runner. No side effects: scripts and tests import it.
-//
-//   node scripts/pe-imports.mjs <file>...   print each file's imports and exit 1 if one needs a runtime a clean Windows lacks
+// `scripts/host-bundle.mjs` runs the check (`build`, and `imports <exe>` for a binary a CI job built itself).
 
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 /** The names of the DLLs a PE file imports: the NT headers' import directory. Throws when the bytes are not a PE file. */
 export const peImports = (file) => {
@@ -83,32 +81,3 @@ export const checkStaticRuntime = (path) => {
 
     return imports.filter((name) => RUNTIME_IMPORT.test(name));
 };
-
-if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
-    const files = process.argv.slice(2);
-
-    if (files.length === 0) {
-        console.error("usage: pe-imports.mjs <file>...");
-        process.exit(2);
-    }
-
-    let failed = false;
-
-    for (const file of files) {
-        try {
-            const found = checkStaticRuntime(file);
-
-            if (found.length > 0) {
-                console.error(`${file} imports ${found.join(", ")}, which a clean Windows install does not have (link the C runtime statically)`);
-                failed = true;
-            } else {
-                console.log(`${file} imports no C runtime DLL`);
-            }
-        } catch (error) {
-            console.error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
-            failed = true;
-        }
-    }
-
-    process.exit(failed ? 1 : 0);
-}
