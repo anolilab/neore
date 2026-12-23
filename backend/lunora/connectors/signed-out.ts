@@ -25,7 +25,12 @@ const signedOutConnectorsOf = async (ctx: Pick<QueryCtx, "db">, userId: string):
         .query("userConnectors")
         .withIndex("by_user_and_definition", (q) => q.eq("userId", userId))
         .collect();
-    const unusable = rows.filter((row) => row.status === "expired" || row.status === "error");
+    const now = Date.now();
+    // `error` is a failed attempt a run retries, and its token may well still work: it needs the person only once the token is past
+    // its end. `expired` is the provider's refusal, or an access token with no refresh token behind it.
+    const unusable = rows.filter(
+        (row) => row.status === "expired" || (row.status === "error" && row.tokenExpiresAt !== undefined && row.tokenExpiresAt <= now),
+    );
     const found = await Promise.all(
         unusable.map(async (row): Promise<ConnectorStatePart | null> => {
             const definition = await ctx.db.connectorDefinitions.findFirst({ where: { _id: row.connectorDefinitionId } });

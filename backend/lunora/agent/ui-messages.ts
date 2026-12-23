@@ -64,9 +64,9 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     agentName?: string;
     /** Set when this message has alternatives (regenerated / edited) — see `branch-tree.ts`. */
     branch?: MessageBranch;
-    /** Gateway cost of the whole assistant turn, summed across its steps. */
     /** Connectors the person signed in to that this reply's run could not use (`connector-state-shape.ts`); the thread offers to sign in again. */
     connectorStates?: ConnectorStatePart[];
+    /** Gateway cost of the whole assistant turn, summed across its steps. */
     cost?: MessageCost;
     error?: string;
     /** A host-run turn's changed files and, when kept, its patch (`acp/lib/changes.ts`); older builds ignore it. */

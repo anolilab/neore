@@ -22,10 +22,11 @@ interface ConnectorStateCardProps {
 const ConnectorStateCard: FC<ConnectorStateCardProps> = ({ parts, replyUserId }) => {
     const { t } = useLingui();
     const { data: session } = useAuthSession();
-    const { connectors, isLoaded } = useSignedOutConnectors();
+    const { connectors, enabled, isLoaded } = useSignedOutConnectors({ freshOnMount: true });
     const { signIn, startingSlug } = useConnectorSignIn();
 
-    if (replyUserId === undefined || session?.user?.id !== replyUserId) {
+    // Off for the person (the rollout flag), the cards a reply already carries are hidden too.
+    if (!enabled || replyUserId === undefined || session?.user?.id !== replyUserId) {
         return null;
     }
 

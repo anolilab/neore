@@ -385,12 +385,13 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             .then(async (read) => {
                 const picked = read?.selection;
                 const keep = picked ? (slug: string) => selectionMayKeepServer(picked, connectorServerKey(slug)) : undefined;
-                // Asked beside the servers: a rollout flag, off unless it is on for the person (a failed answer reads as off).
-                const reporting = options.reportSignedOutConnectors === true ? isFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG, userId) : Promise.resolve(false);
                 const built = await getConnectorMcpServers(ctx, userId, keep);
 
-                // Read after the servers are built, so a grant this run just found dead is already marked.
-                return { servers: built, signedOut: (await reporting) ? await readSignedOutConnectors(ctx, userId, built, keep) : [] };
+                // Read after the servers are built, so a grant this run just found dead is already marked. The rollout flag is asked
+                // only when there is something to report: a person with every connector usable never waits for it.
+                const signedOut = options.reportSignedOutConnectors === true ? await readSignedOutConnectors(ctx, userId, built, keep) : [];
+
+                return { servers: built, signedOut: signedOut.length > 0 && (await isFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG, userId)) ? signedOut : [] };
             })
             .catch((error: unknown) => {
                 toolsLogger.warn("[TOOLS] Connector servers unavailable:", error);

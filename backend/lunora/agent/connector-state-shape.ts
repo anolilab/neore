@@ -92,6 +92,19 @@ export const withoutConnectorStates = <T>(providerMetadata: T): T => {
     return { ...providerMetadata, neore: rest };
 };
 
+/**
+ * Rows as `viewerId` reads them: the note is about the connectors of the person the reply was written for, so every other reader
+ * gets the row without it. A row that carries none is returned as it is.
+ */
+export const rowsForViewer = <ROW extends { providerMetadata?: unknown; userId?: string }>(rows: ReadonlyArray<ROW>, viewerId: string | null): ROW[] =>
+    rows.map((row) => {
+        if ((row.userId !== undefined && row.userId === viewerId) || readConnectorStates(row.providerMetadata).length === 0) {
+            return row;
+        }
+
+        return { ...row, providerMetadata: withoutConnectorStates(row.providerMetadata) };
+    });
+
 /** The one fixed line a run tells the model for a connector it dropped. The name comes from the catalogue row, cleaned. */
 export const connectorSystemLine = (part: ConnectorStatePart): string =>
     part.kind === "signed_out"

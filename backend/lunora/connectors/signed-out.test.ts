@@ -53,7 +53,12 @@ const definition = async (slug: string, name: string, extra: { requiresOAuth?: b
             }),
     );
 
-const grant = async (definitionId: string, userId: string, status: "connected" | "disconnected" | "error" | "expired"): Promise<void> => {
+const grant = async (
+    definitionId: string,
+    userId: string,
+    status: "connected" | "disconnected" | "error" | "expired",
+    tokenExpiresAt?: number,
+): Promise<void> => {
     await harness.run(async (context: any) => {
         await context.db.insert("userConnectors", {
             connectedAt: 1,
@@ -63,6 +68,7 @@ const grant = async (definitionId: string, userId: string, status: "connected" |
             oauthClient,
             scopes: [],
             status,
+            ...(tokenExpiresAt !== undefined && { tokenExpiresAt }),
             userId,
         });
     });
@@ -73,7 +79,7 @@ describe("listSignedOutConnectors", () => {
         const [notion, linear] = await Promise.all([definition("notion", "Notion"), definition("linear", "Linear")]);
 
         await grant(notion, "alice", "expired");
-        await grant(linear, "alice", "error");
+        await grant(linear, "alice", "error", Date.now() - 60_000);
 
         const listed = await listFor("alice");
 
@@ -82,6 +88,15 @@ describe("listSignedOutConnectors", () => {
             { kind: "signed_out", name: "Notion", slug: "notion" },
         ]);
         expect(JSON.stringify(listed)).not.toContain("secret detail");
+    });
+
+    it("leaves out a failing connector whose token is still good: the next run retries it and may well use it", async () => {
+        const [fresh, unknown] = await Promise.all([definition("a", "A"), definition("b", "B")]);
+
+        await grant(fresh, "alice", "error", Date.now() + 3_600_000);
+        await grant(unknown, "alice", "error");
+
+        await expect(listFor("alice")).resolves.toStrictEqual([]);
     });
 
     it("leaves out a connected grant, one the person disconnected, a retired connector and one that signs in without OAuth", async () => {

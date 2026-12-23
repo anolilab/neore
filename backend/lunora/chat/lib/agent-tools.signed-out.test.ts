@@ -29,11 +29,17 @@ vi.mock("./mcp-tools", () => {
 });
 
 const flag = vi.hoisted(() => {
-    return { on: true };
+    return { asked: 0, on: true };
 });
 
 vi.mock("../../lib/feature-flag", () => {
-    return { isFeatureFlagEnabled: async () => flag.on };
+    return {
+        isFeatureFlagEnabled: async () => {
+            flag.asked += 1;
+
+            return flag.on;
+        },
+    };
 });
 
 /** The servers `getConnectorMcpServers` built: a connector that revived by a refresh is one of them. */
@@ -87,6 +93,7 @@ const base = { model: "m", organizationId: null, searchMode: "chat" as const, us
 
 beforeEach(() => {
     built = [];
+    flag.asked = 0;
     flag.on = true;
     listed = [NOTION, LINEAR];
     listReads = 0;
@@ -112,6 +119,7 @@ describe("the connectors a run could not use", () => {
 
         expect(result).not.toHaveProperty("signedOutConnectors");
         expect(listReads).toBe(0);
+        expect(flag.asked).toBe(0);
     });
 
     it("reports nothing while the rollout flag is off for the person", async () => {
@@ -120,15 +128,16 @@ describe("the connectors a run could not use", () => {
         const result = await buildAgentTools(ctx(), { ...base, reportSignedOutConnectors: true });
 
         expect(result).not.toHaveProperty("signedOutConnectors");
-        expect(listReads).toBe(0);
+        expect(flag.asked).toBe(1);
     });
 
-    it("reports nothing when every connector is usable", async () => {
+    it("reports nothing when every connector is usable, and never waits for the rollout flag then", async () => {
         listed = [];
 
         const result = await buildAgentTools(ctx(), { ...base, reportSignedOutConnectors: true });
 
         expect(result).not.toHaveProperty("signedOutConnectors");
+        expect(flag.asked).toBe(0);
     });
 
     it("builds the run all the same when the read fails", async () => {

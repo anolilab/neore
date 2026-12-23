@@ -11,6 +11,7 @@ import { callOnShard } from "../lib/cross-shard";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
+import { rowsForViewer } from "../agent/connector-state-shape";
 import { orgReaderMessageRow, orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
 import { isAgentProposal, withholdAgentProposals, withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
 import {
@@ -1029,18 +1030,21 @@ export const getThreadMessages = authQuery
             unlockProof,
         });
 
+        // The note about a connector to sign in to again is for the person the reply was written for (`rowsForViewer`).
+        const own = { ...messages, page: rowsForViewer(messages.page, userId) };
+
         // A divider's computer ids and handoff are the owner's alone (`agentSwitchForWire`). An organization reader is also sent no author
         // id, provider configuration, usage or cost (`org-reader-projection.ts`).
         if (thread?.userId === userId) {
-            return messages;
+            return own;
         }
 
         const organization = access?.kind === "full" && access.via === "organization";
 
-        const readable = await withholdAgentProposals(context, userId, messages.page);
+        const readable = await withholdAgentProposals(context, userId, own.page);
 
         return {
-            ...messages,
+            ...own,
             page: readable.map((message) => (organization ? orgReaderMessageRow(withoutSwitchIds(message)) : withoutSwitchIds(message))),
         };
     });
@@ -1120,7 +1124,7 @@ export const getThreadUIMessages = liteAuthQuery
         // with `restoreOwnText`, since their terms are on their own shard.
         const rawMessages = {
             ...listedMessages,
-            page: await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page),
+            page: rowsForViewer(await viewRowsFor(context, context.user.impersonatedBy ? null : userId, listedMessages.page), userId),
         };
 
         // Transform to UIMessages (same as listUIMessages but without runQuery overhead)

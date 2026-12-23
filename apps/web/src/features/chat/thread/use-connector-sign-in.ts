@@ -18,17 +18,25 @@ export interface SignedOutConnector {
 /**
  * The person's connectors that need signing in again. A plain read after first paint (the chat draws without it), not a live
  * one: the sign-in leaves the page and comes back to it. Nothing at all unless the rollout flag is on for the person.
+ *
+ * `freshOnMount` is for a card under a reply, whose run may have just signed a connector out: the list another component
+ * read a moment ago is out of date, so it is read again, and `isLoaded` holds only for that newer answer.
  */
-export const useSignedOutConnectors = (): { connectors: SignedOutConnector[]; isLoaded: boolean } => {
+export const useSignedOutConnectors = ({ freshOnMount = false }: { freshOnMount?: boolean } = {}): {
+    connectors: SignedOutConnector[];
+    enabled: boolean;
+    isLoaded: boolean;
+} => {
     const crpc = useCRPC();
     const enabled = useFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG) === true;
     const afterFirstPaint = useAfterFirstPaint();
-    const { data } = useQuery({
+    const { data, isFetchedAfterMount } = useQuery({
         ...crpc.connectors.signed_out.listMySignedOutConnectors.queryOptions({}, { live: false }),
         enabled: enabled && afterFirstPaint,
+        ...(freshOnMount && { refetchOnMount: "always" as const }),
     });
 
-    return { connectors: data ?? [], isLoaded: data !== undefined };
+    return { connectors: data ?? [], enabled, isLoaded: freshOnMount ? isFetchedAfterMount : data !== undefined };
 };
 
 /** Starts the sign-in of a catalogue connector and leaves for the provider; the callback page comes back to this chat. */

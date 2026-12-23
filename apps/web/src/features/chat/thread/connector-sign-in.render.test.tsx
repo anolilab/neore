@@ -183,6 +183,41 @@ describe("the card under a reply", () => {
         expect(screen.queryByRole("button")).toBeNull();
     });
 
+    it("reads the list again when it appears, so a connector the run has just signed out is not shown as signed in from an older read", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+
+        // The composer's notice read the list while the connector was still usable, and the run signed it out since.
+        const view = render(
+            <QueryClientProvider client={client}>
+                <ConnectorSignInNotice />
+            </QueryClientProvider>,
+        );
+
+        await waitFor(() => {
+            expect(backend.reads).toBe(1);
+        });
+        view.unmount();
+        backend.connectors = [NOTION];
+
+        render(
+            <QueryClientProvider client={client}>
+                <ConnectorStateCard parts={[NOTION]} replyUserId="user-a" />
+            </QueryClientProvider>,
+        );
+
+        expect(await screen.findByRole("button", { name: "Sign in to Notion" })).toBeTruthy();
+        expect(screen.queryByText("Notion is signed in again")).toBeNull();
+    });
+
+    it("is hidden while the rollout flag is off for the person, though the reply carries the note", async () => {
+        backend.connectors = [NOTION];
+        backend.flag = false;
+
+        const { container } = render(withClient(<ConnectorStateCard parts={[NOTION]} replyUserId="user-a" />));
+
+        expect(container.textContent).toBe("");
+    });
+
     it("is shown to nobody but the person the reply was written for", async () => {
         backend.connectors = [NOTION];
 
