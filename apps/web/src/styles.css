@@ -98,11 +98,11 @@
     @apply flex flex-col items-center self-stretch bg-inherit;
 }
 
-/* Cycling placeholder fade transition */
-.tiptap.is-editor-empty .is-empty::before {
+/* The hint fades when the mode, and so the hint, changes */
+.tiptap .is-editor-empty::before {
     transition: opacity 180ms ease-in-out;
 }
-.placeholder-changing .tiptap.is-editor-empty .is-empty::before {
+.placeholder-changing .tiptap .is-editor-empty::before {
     opacity: 0;
 }
 

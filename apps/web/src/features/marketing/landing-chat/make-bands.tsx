@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import Answer from "./answer";
 import { BESIDE_BEAM } from "./column";
 import { BakeryPoster, CheckoutChange, CheckoutClip, HoursChange, LoafClip, ReleasePicture } from "./examples";
+import { hasResult, Result } from "./results";
 import useMakeInChat from "./use-make-in-chat";
 
 export type Kind = "code" | "images" | "video";
@@ -233,7 +234,9 @@ const MakeBands: FC<MakeBandsProps> = ({ onOpen, open }) => {
                                             <p className="mt-3">{needs}</p>
                                         </div>
                                     </div>
-                                    <div className={cn("shrink-0", kind !== "code" && "xl:-mt-40", pictureSize)}>{picture}</div>
+                                    <div className={cn("shrink-0", kind !== "code" && "xl:-mt-40", pictureSize)}>
+                                        {hasResult(`${who}-${kind}`) ? <Result name={`${who}-${kind}`} request={ask} /> : picture}
+                                    </div>
                                 </div>
                             </CollapsibleContent>
                         </Collapsible>
@@ -241,8 +244,9 @@ const MakeBands: FC<MakeBandsProps> = ({ onOpen, open }) => {
                 })}
             </div>
             <p className={cn(BESIDE_BEAM, "max-w-none pt-6 pb-20 text-pretty md:pb-14")}>
+                {hasResult(`${who}-${open}`) ? t`Neore made this from the request beside it.` : t`The picture is a drawn example.`}{" "}
                 <Trans>
-                    The pictures are drawn examples. Neore also writes documents and makes slides, tables and music.{" "}
+                    Neore also writes documents and makes slides, tables and music.{" "}
                     <Link className="text-primary-text" params={{ _splat: "tools" }} to="/docs/$">
                         See every tool
                     </Link>

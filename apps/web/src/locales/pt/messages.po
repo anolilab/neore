@@ -1495,6 +1495,10 @@ msgstr "{label}, {count}"
 msgid "{left} more"
 msgstr "mais {left}"
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "{local} your time today"
+msgstr "Hoje, {local} no seu horário"
+
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, one {Solicite no máximo # revisor por vez.} other {Solicite no máximo # revisores por vez.}}"
@@ -2608,6 +2612,10 @@ msgstr "Há uma chave salva. Deixe em branco para mantê-la. Alterar o endpoint,
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Uma ferramenta integrada da lista já não existe. Remova-a antes de salvar."
 
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "A loaf coming out of the oven"
+msgstr "Um pão saindo do forno"
+
 #: src/features/chat/host/host-clone.tsx
 msgid "A locked chat cannot clone a repository."
 msgstr "Um chat bloqueado não pode clonar um repositório."
@@ -2973,6 +2981,10 @@ msgstr "Já existe uma pasta de worktree com este nome."
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "A worktree for each thread"
 msgstr "Um worktree para cada thread"
+
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "A yellow poster for our bakery"
+msgstr "Um cartaz amarelo para a nossa padaria"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "A-Z"
@@ -4362,8 +4374,8 @@ msgid "All nodes"
 msgstr "Todos os nós"
 
 #: src/features/marketing/landing-chat/models-answer.tsx
-msgid "All of these. Pick one for each chat, and switch when you want a second opinion. Set the filter to images or video, and the same chat makes those too. <0>Read about each model</0>"
-msgstr "Todos estes. Escolha um para cada chat e troque quando quiser uma segunda opinião. Coloque o filtro em imagens ou vídeo, e o mesmo chat também os cria. <0>Leia sobre cada modelo</0>"
+#~ msgid "All of these. Pick one for each chat, and switch when you want a second opinion. Set the filter to images or video, and the same chat makes those too. <0>Read about each model</0>"
+#~ msgstr "Todos estes. Escolha um para cada chat e troque quando quiser uma segunda opinião. Coloque o filtro em imagens ou vídeo, e o mesmo chat também os cria. <0>Leia sobre cada modelo</0>"
 
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "All Organization"
@@ -4441,6 +4453,7 @@ msgid "All Users"
 msgstr "Todos os usuários"
 
 #: src/features/chat/thread/tool-approval.tsx
+#: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Allow \"{tool}\" from {server}?"
 msgstr "Permitir \"{tool}\" de {server}?"
 
@@ -4449,8 +4462,8 @@ msgid "Allow \"{tool}\"?"
 msgstr "Permitir \"{tool}\"?"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
-msgid "Allow \"{TOOL}\"?"
-msgstr "Permitir \"{TOOL}\"?"
+#~ msgid "Allow \"{TOOL}\"?"
+#~ msgstr "Permitir \"{TOOL}\"?"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Allow \"delete_files\" from the drafts server?"
@@ -6650,6 +6663,10 @@ msgstr "Traga o que outra IA sabe sobre você"
 msgid "Bring them back"
 msgstr "Trazer de volta"
 
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "Bring this email on the first day and get a free loaf."
+msgstr "Traga este e-mail no primeiro dia e ganhe um pão grátis."
+
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Bring your own API keys for AI providers and tools. Manage encrypted keys in settings."
 msgstr "Use suas próprias chaves de API para provedores de IA e ferramentas. Gerencie as chaves criptografadas nas configurações."
@@ -8319,6 +8336,10 @@ msgstr "clipe"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "CLIP Skip"
 msgstr "CLIP Skip"
+
+#: src/features/marketing/landing-chat/results.tsx
+msgid "Clip: {request}"
+msgstr "Clipe: {request}"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "clipboard"
@@ -11880,8 +11901,8 @@ msgid "Debates for {0} rounds."
 msgstr "Debate por {0} rodadas."
 
 #: src/features/chat/thread/composer.tsx
-msgid "Debug an error or review my code..."
-msgstr "Depure um erro ou revise meu código..."
+#~ msgid "Debug an error or review my code..."
+#~ msgstr "Depure um erro ou revise meu código..."
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Decided on"
@@ -12657,6 +12678,10 @@ msgstr "Descreva como a imagem deve ser animada"
 msgid "Describe how to transform the image..."
 msgstr "Descreva como transformar a imagem..."
 
+#: src/features/chat/thread/composer.tsx
+msgid "Describe the clip you want..."
+msgstr "Descreva o clipe que você quer..."
+
 #: src/features/workflow/components/nodes/image-node.tsx
 msgid "Describe the image to generate..."
 msgstr "Descreva a imagem a ser gerada..."
@@ -12664,6 +12689,10 @@ msgstr "Descreva a imagem a ser gerada..."
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Describe the image you want to create..."
 msgstr "Descreva a imagem que você quer criar..."
+
+#: src/features/chat/thread/composer.tsx
+msgid "Describe the image you want..."
+msgstr "Descreva a imagem que você quer..."
 
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
@@ -13447,8 +13476,8 @@ msgid "Draft a cover letter for a software engineering position"
 msgstr "Escreva uma carta de apresentação para uma vaga de engenharia de software"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Draft an email, report, or essay..."
-msgstr "Escreva um e-mail, relatório ou redação..."
+#~ msgid "Draft an email, report, or essay..."
+#~ msgstr "Escreva um e-mail, relatório ou redação..."
 
 #: src/features/skills/components/skill-generate-panel.tsx
 msgid "Draft ready — review the fields below before saving."
@@ -15026,6 +15055,7 @@ msgstr "Cada chat e execução agendada deste bot recebe apenas estas ferramenta
 msgid "Every chat, unless its project sets the role."
 msgstr "Todas as conversas, a menos que o projeto defina a função."
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every day at {time} UTC"
 msgstr "Todos os dias às {time} UTC"
@@ -15450,8 +15480,8 @@ msgid "Expiring soon"
 msgstr "Expira em breve"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Explain a concept in simple terms..."
-msgstr "Explique um conceito em termos simples..."
+#~ msgid "Explain a concept in simple terms..."
+#~ msgstr "Explique um conceito em termos simples..."
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Explain the causes and effects of climate change"
@@ -18027,8 +18057,8 @@ msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "Gere uma imagem de um cantinho de leitura aconchegante com luz quente e plantas."
 
 #: src/features/chat/thread/composer.tsx
-msgid "Generate an image or video..."
-msgstr "Gere uma imagem ou vídeo..."
+#~ msgid "Generate an image or video..."
+#~ msgstr "Gere uma imagem ou vídeo..."
 
 #: src/features/workflow/components/nodes/video-model-options.tsx
 msgid "Generate audio"
@@ -18524,6 +18554,10 @@ msgstr "Bom equilíbrio entre qualidade visual e velocidade"
 #: src/features/marketing/data/models-data.ts
 msgid "Good coding quality at reduced cost"
 msgstr "Boa qualidade de código a um custo reduzido"
+
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "Good morning, we are open"
+msgstr "Bom dia, estamos abertos"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good performance for simple to medium complexity tasks"
@@ -20928,8 +20962,8 @@ msgid "It will be visible once approved by a moderator"
 msgstr "Ela ficará visível assim que for aprovada por um moderador"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
-msgid "It will not ask about this tool again. You can change that in the settings."
-msgstr "Ele não vai mais perguntar sobre esta ferramenta. Você pode mudar isso nas configurações."
+#~ msgid "It will not ask about this tool again. You can change that in the settings."
+#~ msgstr "Ele não vai mais perguntar sobre esta ferramenta. Você pode mudar isso nas configurações."
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "It works in its own copy of the folder, so another thread in the same repository does not change its files. The branch is kept when the copy is removed."
@@ -25042,6 +25076,10 @@ msgstr "Neore {0}"
 msgid "Neore agent"
 msgstr "Agente do Neore"
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
+msgstr "O Neore também escreve documentos e cria slides, tabelas e música. <0>Ver todas as ferramentas</0>"
+
 #: src/features/chat/thread/composer.tsx
 msgid "Neore can make mistakes. Check important information."
 msgstr "O Neore pode cometer erros. Confira as informações importantes."
@@ -25106,9 +25144,17 @@ msgstr "Neore no seu próprio código"
 msgid "Neore is installed on this device."
 msgstr "O Neore está instalado neste dispositivo."
 
+#: src/features/marketing/landing-chat/made-by.tsx
+msgid "Neore is made by Anolilab in Regensburg, Germany. You can <0>read its source code</0> on GitHub."
+msgstr "O Neore é feito pela Anolilab em Regensburg, Alemanha. Você pode <0>ler o código-fonte</0> no GitHub."
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "O Neore mantém isto atualizado e avisa você quando alguém pedir sua revisão."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Neore made this from the request beside it."
+msgstr "O Neore fez isto a partir do pedido ao lado."
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -28445,6 +28491,10 @@ msgstr "Nosso teste de pagamento falha desde ontem. Descubra o motivo e corrija.
 msgid "Our privacy policy explains how we collect, use, and protect your personal data in accordance with GDPR and other applicable data protection laws."
 msgstr "Nossa política de privacidade explica como coletamos, usamos e protegemos seus dados pessoais de acordo com o RGPD e outras leis de proteção de dados aplicáveis."
 
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "Our second bakery opens on 1 March"
+msgstr "Nossa segunda padaria abre em 1º de março"
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Out of date"
@@ -29404,12 +29454,16 @@ msgid "Plan"
 msgstr "Plano"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Plan a project or brainstorm ideas..."
-msgstr "Planeje um projeto ou crie ideias..."
+#~ msgid "Plan a project or brainstorm ideas..."
+#~ msgstr "Planeje um projeto ou crie ideias..."
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Plan my week"
 msgstr "Planejar minha semana"
+
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "Plan two days in Lisbon"
+msgstr "Planeje dois dias em Lisboa"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "planner"
@@ -32364,8 +32418,8 @@ msgid "Research a topic"
 msgstr "Pesquisar um tema"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Research a topic in depth..."
-msgstr "Pesquise um tema a fundo..."
+#~ msgid "Research a topic in depth..."
+#~ msgstr "Pesquise um tema a fundo..."
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Research the latest developments in renewable energy storage technology."
@@ -34131,6 +34185,7 @@ msgstr "Revisores de segurança, desempenho e manutenibilidade respondem lado a 
 #~ msgstr "Ver todos os recursos"
 
 #: src/features/marketing/components/landing-footer.tsx
+#: src/features/marketing/landing-chat/models-list.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "See every model"
 msgstr "Ver todos os modelos"
@@ -35173,6 +35228,10 @@ msgstr "Mostrar todas as tarefas"
 msgid "Show attached content"
 msgstr "Mostrar conteúdo anexado"
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Show every maker"
+msgstr "Mostrar todos os criadores"
+
 #: src/features/chat/host/host-quote-chips.tsx
 msgid "Show file"
 msgstr "Mostrar arquivo"
@@ -35539,8 +35598,12 @@ msgid "Sign Up"
 msgstr "Cadastrar-se"
 
 #: src/components/settings/settings-modal.tsx
-msgid "Sign up and subscribe for $8/mo to unlock all features."
-msgstr "Cadastre-se e assine por US$ 8/mês para desbloquear todos os recursos."
+#~ msgid "Sign up and subscribe for $8/mo to unlock all features."
+#~ msgstr "Cadastre-se e assine por US$ 8/mês para desbloquear todos os recursos."
+
+#: src/components/settings/settings-modal.tsx
+msgid "Sign up and subscribe to unlock all features."
+msgstr "Cadastre-se e assine para desbloquear todos os recursos."
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Sign up for Pro"
@@ -37512,8 +37575,12 @@ msgid "Submitting…"
 msgstr "Enviando…"
 
 #: src/components/model-picker/model-picker.tsx
-msgid "Subscribe for $8/mo to unlock all models."
-msgstr "Assine por US$ 8/mês para desbloquear todos os modelos."
+#~ msgid "Subscribe for $8/mo to unlock all models."
+#~ msgstr "Assine por US$ 8/mês para desbloquear todos os modelos."
+
+#: src/components/model-picker/model-picker.tsx
+msgid "Subscribe to unlock all models."
+msgstr "Assine para desbloquear todos os modelos."
 
 #: src/features/marketing/data/models-data.ts
 msgid "Substantially improved reasoning, vision, and instruction following"
@@ -37742,8 +37809,8 @@ msgid "Summarise my notes in three bullets."
 msgstr "Resuma minhas anotações em três tópicos."
 
 #: src/features/chat/thread/composer.tsx
-msgid "Summarize a document or URL..."
-msgstr "Resuma um documento ou URL..."
+#~ msgid "Summarize a document or URL..."
+#~ msgstr "Resuma um documento ou URL..."
 
 #: src/features/marketing/components/landing-page.tsx
 #~ msgid "Summarize any webpage in seconds"
@@ -40082,8 +40149,12 @@ msgid "The PDF could not be downloaded."
 msgstr "Não foi possível baixar o PDF."
 
 #: src/features/marketing/landing-chat/make-bands.tsx
-msgid "The pictures are drawn examples. Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
-msgstr "As imagens são exemplos desenhados. O Neore também escreve documentos e cria slides, tabelas e música. <0>Ver todas as ferramentas</0>"
+msgid "The picture is a drawn example."
+msgstr "A imagem é um exemplo desenhado."
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+#~ msgid "The pictures are drawn examples. Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
+#~ msgstr "As imagens são exemplos desenhados. O Neore também escreve documentos e cria slides, tabelas e música. <0>Ver todas as ferramentas</0>"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
@@ -40606,6 +40677,10 @@ msgstr "Havia alterações demais para mover."
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "There's a problem with your internet connection or our servers."
 msgstr "Há um problema com sua conexão com a internet ou com nossos servidores."
+
+#: src/features/marketing/landing-chat/models-answer.tsx
+msgid "These and more. Pick one for each chat, and switch when you want a second opinion. The same chat makes images and video too. <0>Read about each model</0>"
+msgstr "Estes e outros. Escolha um para cada chat e troque quando quiser uma segunda opinião. O mesmo chat também cria imagens e vídeo. <0>Leia sobre cada modelo</0>"
 
 #: src/features/chat/host/host-questions.tsx
 msgid "These answers are too long to send together. Shorten them."
@@ -42702,8 +42777,8 @@ msgid "Translate"
 msgstr "Traduzir"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Translate text to another language..."
-msgstr "Traduza um texto para outro idioma..."
+#~ msgid "Translate text to another language..."
+#~ msgstr "Traduza um texto para outro idioma..."
 
 #: src/features/chat/translation/message-translation.tsx
 msgid "Translating…"
@@ -45689,6 +45764,10 @@ msgstr "Quem pode abri-lo"
 msgid "Who changed access to this chat."
 msgstr "Quem alterou o acesso a esta conversa."
 
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "Who makes Neore?"
+msgstr "Quem faz o Neore?"
+
 #: src/features/sharing-history/components/sharing-history-card.tsx
 msgid "Who shared, unshared or changed access, kept for 12 months."
 msgstr "Quem compartilhou, parou de compartilhar ou alterou o acesso; mantido por 12 meses."
@@ -45961,8 +46040,8 @@ msgid "Write long-form content in a side-by-side canvas editor. Go from chat to 
 msgstr "Escreva textos longos em um editor de canvas lado a lado. Vá do chat ao documento final sem trocar de ferramenta."
 
 #: src/features/chat/thread/composer.tsx
-msgid "Write some code for me..."
-msgstr "Escreva um código para mim..."
+#~ msgid "Write some code for me..."
+#~ msgstr "Escreva um código para mim..."
 
 #: src/features/develop/components/comment-composer.tsx
 msgid "Write some text first: the button stays off while the box is empty."
@@ -45997,6 +46076,10 @@ msgstr "Escreva o texto de um commit e de um pull request para as mudanças que 
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Write the text."
 msgstr "Escreva o texto."
+
+#: src/features/chat/thread/composer.tsx
+msgid "Write what the voice should say..."
+msgstr "Escreva o que a voz deve dizer..."
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."

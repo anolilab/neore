@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
+import cn from "@neore/ui/utils/cn";
 import { Check, Clock, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useId } from "react";
@@ -27,6 +28,8 @@ export interface ToolApprovalViewProps {
     onRespond: (decision: ToolApprovalDecision) => void;
     /** The MCP server the tool comes from, when the heading does not name it. */
     server?: string | null;
+    /** `large` where the card stands on a public page: text to read, and buttons a finger can hit. */
+    size?: "default" | "large";
     /** The answer that was given, or `null` while the request waits. */
     submitted: ToolApprovalDecision | null;
     tool: string;
@@ -45,11 +48,15 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     onceOnly = false,
     onRespond,
     server,
+    size = "default",
     submitted,
     tool,
 }) => {
     const { t } = useLingui();
     const headingId = useId();
+    const isLarge = size === "large";
+    const buttonSize = isLarge ? "xl" : "sm";
+    const quiet = cn("text-muted-foreground", isLarge ? "text-base" : "text-xs");
 
     let statusText = isOwner ? t`Waiting for your approval` : t`Waiting for the owner to approve`;
 
@@ -68,15 +75,15 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
     }
 
     return (
-        <div aria-labelledby={headingId} className="surface-flat mb-4 rounded-xl p-3" role="group">
+        <div aria-labelledby={headingId} className={cn("surface-flat rounded-xl", isLarge ? "p-5 sm:p-6" : "mb-4 p-3")} role="group">
             <div className="flex items-start gap-2">
-                <ShieldAlert aria-hidden="true" className="text-attention mt-0.5 size-4 shrink-0" />
+                <ShieldAlert aria-hidden="true" className={cn("text-attention mt-0.5 shrink-0", isLarge ? "size-6" : "size-4")} />
                 <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium" id={headingId}>
+                    <p className={cn("font-medium", isLarge ? "text-lg" : "text-sm")} id={headingId}>
                         {heading}
                     </p>
-                    {server && <p className="text-muted-foreground text-xs">{server}</p>}
-                    <p className="text-muted-foreground text-xs" role="status">
+                    {server && <p className={quiet}>{server}</p>}
+                    <p className={quiet} role="status">
                         {statusText}
                     </p>
                 </div>
@@ -93,29 +100,29 @@ export const ToolApprovalView: FC<ToolApprovalViewProps> = ({
 
             {isOwner && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                    <Button aria-label={t`Approve ${tool} once`} disabled={disabled || approveBlocked} onClick={() => onRespond("approve")} size="sm">
+                    <Button aria-label={t`Approve ${tool} once`} disabled={disabled || approveBlocked} onClick={() => onRespond("approve")} size={buttonSize}>
                         <Check aria-hidden="true" />
                         {t`Approve`}
                     </Button>
-                    <Button aria-label={t`Deny ${tool}`} disabled={disabled} onClick={() => onRespond("deny")} size="sm" variant="outline">
+                    <Button aria-label={t`Deny ${tool}`} disabled={disabled} onClick={() => onRespond("deny")} size={buttonSize} variant="outline">
                         <X aria-hidden="true" />
                         {t`Deny`}
                     </Button>
                     {canAlwaysAllow && !onceOnly && (
-                        <Button aria-label={t`Always allow ${tool}`} disabled={disabled} onClick={() => onRespond("always")} size="sm" variant="ghost">
+                        <Button aria-label={t`Always allow ${tool}`} disabled={disabled} onClick={() => onRespond("always")} size={buttonSize} variant="ghost">
                             <ShieldCheck aria-hidden="true" />
                             {t`Always allow`}
                         </Button>
                     )}
                     {canAllowForAPeriod && !onceOnly && (
                         <>
-                            <Button disabled={disabled} onClick={() => onRespond("hour")} size="sm" variant="ghost">
+                            <Button disabled={disabled} onClick={() => onRespond("hour")} size={buttonSize} variant="ghost">
                                 <Clock aria-hidden="true" />
                                 {t`Allow for 1 hour`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}
                                 <span className="sr-only">, {tool}</span>
                             </Button>
-                            <Button disabled={disabled} onClick={() => onRespond("today")} size="sm" variant="ghost">
+                            <Button disabled={disabled} onClick={() => onRespond("today")} size={buttonSize} variant="ghost">
                                 <Clock aria-hidden="true" />
                                 {t`Allow for today`}
                                 {/* The name starts with the visible text and ends with the tool, which the card names above. */}

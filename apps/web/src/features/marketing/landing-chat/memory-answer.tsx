@@ -12,6 +12,10 @@ import { focusSection } from "./use-jump";
 /** 10:00 UTC: the same day from Honolulu to Auckland, so the server and the browser write the same date. */
 const LEARNED = Date.UTC(2026, 10, 3, 10);
 
+/** The settings' own rows are small print: here, text to read and buttons for a finger. No CSS `zoom`: it puts the type menu in the wrong place. */
+const LARGER =
+    "[&_[class*='text-[10px]']]:text-[0.8125rem] lg:[&_[class*='text-[10px]']]:text-xs [&_button]:min-h-8 [&_button]:min-w-8 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11 [&_li>p]:text-lg [&_svg]:size-4";
+
 const MemoryAnswer: FC = () => {
     const { t } = useLingui();
     const samples = (): MemoryItemData[] => {
@@ -42,7 +46,7 @@ const MemoryAnswer: FC = () => {
         >
             <div className="surface-flat rounded-xl px-5 py-2 sm:px-6">
                 {memories.length > 0 ? (
-                    <ul>
+                    <ul className={LARGER}>
                         {memories.map((memory) => (
                             <MemoryItem
                                 busy={false}

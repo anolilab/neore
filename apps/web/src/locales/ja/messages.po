@@ -1495,6 +1495,10 @@ msgstr "{label}、{count}"
 msgid "{left} more"
 msgstr "他 {left} 件"
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
+msgid "{local} your time today"
+msgstr "今日は現地時刻で {local}"
+
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, other {一度にリクエストできるレビュアーは最大 # 人です。}}"
@@ -2608,6 +2612,10 @@ msgstr "キーは保存済みです。そのままにするには空欄のまま
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "一覧の組み込みツールの一つはもう存在しません。保存する前に削除してください。"
 
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "A loaf coming out of the oven"
+msgstr "オーブンから出てくるパン"
+
 #: src/features/chat/host/host-clone.tsx
 msgid "A locked chat cannot clone a repository."
 msgstr "ロックされたチャットではリポジトリをクローンできません。"
@@ -2973,6 +2981,10 @@ msgstr "この名前のワークツリーのフォルダーはすでにありま
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "A worktree for each thread"
 msgstr "スレッドごとのワークツリー"
+
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "A yellow poster for our bakery"
+msgstr "ベーカリーの黄色いポスター"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "A-Z"
@@ -4362,8 +4374,8 @@ msgid "All nodes"
 msgstr "すべてのノード"
 
 #: src/features/marketing/landing-chat/models-answer.tsx
-msgid "All of these. Pick one for each chat, and switch when you want a second opinion. Set the filter to images or video, and the same chat makes those too. <0>Read about each model</0>"
-msgstr "ここにあるすべてです。チャットごとに 1 つ選び、別の意見が欲しいときに切り替えられます。フィルターを画像や動画にすると、同じチャットで作成できます。<0>各モデルについて読む</0>"
+#~ msgid "All of these. Pick one for each chat, and switch when you want a second opinion. Set the filter to images or video, and the same chat makes those too. <0>Read about each model</0>"
+#~ msgstr "ここにあるすべてです。チャットごとに 1 つ選び、別の意見が欲しいときに切り替えられます。フィルターを画像や動画にすると、同じチャットで作成できます。<0>各モデルについて読む</0>"
 
 #: src/features/auth/components/team/team-switcher.tsx
 msgid "All Organization"
@@ -4441,6 +4453,7 @@ msgid "All Users"
 msgstr "すべてのユーザー"
 
 #: src/features/chat/thread/tool-approval.tsx
+#: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Allow \"{tool}\" from {server}?"
 msgstr "{server} の「{tool}」を許可しますか？"
 
@@ -4449,8 +4462,8 @@ msgid "Allow \"{tool}\"?"
 msgstr "「{tool}」を許可しますか？"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
-msgid "Allow \"{TOOL}\"?"
-msgstr "\"{TOOL}\" を許可しますか？"
+#~ msgid "Allow \"{TOOL}\"?"
+#~ msgstr "\"{TOOL}\" を許可しますか？"
 
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx
 msgid "Allow \"delete_files\" from the drafts server?"
@@ -6650,6 +6663,10 @@ msgstr "別の AI があなたについて知っていることを取り込む"
 msgid "Bring them back"
 msgstr "元に戻す"
 
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "Bring this email on the first day and get a free loaf."
+msgstr "初日にこのメールをお持ちいただくと、パンを 1 つ差し上げます。"
+
 #: src/features/marketing/components/tutorials-page.tsx
 msgid "Bring your own API keys for AI providers and tools. Manage encrypted keys in settings."
 msgstr "AI プロバイダーやツールにご自身の API キーを使用できます。暗号化されたキーを設定で管理します。"
@@ -8319,6 +8336,10 @@ msgstr "クリップ"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "CLIP Skip"
 msgstr "CLIP Skip"
+
+#: src/features/marketing/landing-chat/results.tsx
+msgid "Clip: {request}"
+msgstr "クリップ: {request}"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "clipboard"
@@ -11880,8 +11901,8 @@ msgid "Debates for {0} rounds."
 msgstr "{0} ラウンドにわたって討論します。"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Debug an error or review my code..."
-msgstr "エラーのデバッグやコードレビューなど..."
+#~ msgid "Debug an error or review my code..."
+#~ msgstr "エラーのデバッグやコードレビューなど..."
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Decided on"
@@ -12657,6 +12678,10 @@ msgstr "画像をどのように動かすかを説明してください"
 msgid "Describe how to transform the image..."
 msgstr "画像をどのように変換するかを説明してください..."
 
+#: src/features/chat/thread/composer.tsx
+msgid "Describe the clip you want..."
+msgstr "作りたいクリップを説明してください..."
+
 #: src/features/workflow/components/nodes/image-node.tsx
 msgid "Describe the image to generate..."
 msgstr "生成する画像を説明してください..."
@@ -12664,6 +12689,10 @@ msgstr "生成する画像を説明してください..."
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "Describe the image you want to create..."
 msgstr "作成したい画像を説明してください..."
+
+#: src/features/chat/thread/composer.tsx
+msgid "Describe the image you want..."
+msgstr "作りたい画像を説明してください..."
 
 #: src/features/workflow/components/nodes/image-to-video-node.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
@@ -13447,8 +13476,8 @@ msgid "Draft a cover letter for a software engineering position"
 msgstr "ソフトウェアエンジニア職のカバーレターを作成する"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Draft an email, report, or essay..."
-msgstr "メール、レポート、エッセイなどの下書き..."
+#~ msgid "Draft an email, report, or essay..."
+#~ msgstr "メール、レポート、エッセイなどの下書き..."
 
 #: src/features/skills/components/skill-generate-panel.tsx
 msgid "Draft ready — review the fields below before saving."
@@ -15026,6 +15055,7 @@ msgstr "このボットのすべてのチャットとスケジュール実行は
 msgid "Every chat, unless its project sets the role."
 msgstr "プロジェクトでロールが設定されていない限り、すべてのチャット。"
 
+#: src/features/marketing/landing-chat/schedule-answer.tsx
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every day at {time} UTC"
 msgstr "毎日 {time} UTC"
@@ -15450,8 +15480,8 @@ msgid "Expiring soon"
 msgstr "まもなく期限切れ"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Explain a concept in simple terms..."
-msgstr "概念をわかりやすく説明して..."
+#~ msgid "Explain a concept in simple terms..."
+#~ msgstr "概念をわかりやすく説明して..."
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Explain the causes and effects of climate change"
@@ -18027,8 +18057,8 @@ msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "暖かい照明と植物に囲まれた居心地のよい読書スペースの画像を生成して。"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Generate an image or video..."
-msgstr "画像または動画を生成..."
+#~ msgid "Generate an image or video..."
+#~ msgstr "画像または動画を生成..."
 
 #: src/features/workflow/components/nodes/video-model-options.tsx
 msgid "Generate audio"
@@ -18524,6 +18554,10 @@ msgstr "映像品質と速度のバランスが良い"
 #: src/features/marketing/data/models-data.ts
 msgid "Good coding quality at reduced cost"
 msgstr "低コストで良好なコーディング品質"
+
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "Good morning, we are open"
+msgstr "おはようございます、営業中です"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Good performance for simple to medium complexity tasks"
@@ -20928,8 +20962,8 @@ msgid "It will be visible once approved by a moderator"
 msgstr "モデレーターの承認後に表示されます"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
-msgid "It will not ask about this tool again. You can change that in the settings."
-msgstr "このツールについては今後確認しません。設定で変更できます。"
+#~ msgid "It will not ask about this tool again. You can change that in the settings."
+#~ msgstr "このツールについては今後確認しません。設定で変更できます。"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "It works in its own copy of the folder, so another thread in the same repository does not change its files. The branch is kept when the copy is removed."
@@ -25042,6 +25076,10 @@ msgstr "Neore {0}"
 msgid "Neore agent"
 msgstr "Neore エージェント"
 
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
+msgstr "Neore は文書、スライド、表、音楽も作れます。<0>すべてのツールを見る</0>"
+
 #: src/features/chat/thread/composer.tsx
 msgid "Neore can make mistakes. Check important information."
 msgstr "Neore は間違えることがあります。重要な情報は確認してください。"
@@ -25106,9 +25144,17 @@ msgstr "自分のコードで Neore を"
 msgid "Neore is installed on this device."
 msgstr "Neore はこのデバイスにインストールされています。"
 
+#: src/features/marketing/landing-chat/made-by.tsx
+msgid "Neore is made by Anolilab in Regensburg, Germany. You can <0>read its source code</0> on GitHub."
+msgstr "Neore は、ドイツのレーゲンスブルクにある Anolilab が開発しています。<0>ソースコード</0>は GitHub で読めます。"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore はこれらを最新の状態に保ち、誰かがあなたにレビューを依頼したときにお知らせします。"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+msgid "Neore made this from the request beside it."
+msgstr "これは、横にある依頼から Neore が作成したものです。"
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -28445,6 +28491,10 @@ msgstr "昨日から決済のテストが失敗しています。原因を調べ
 msgid "Our privacy policy explains how we collect, use, and protect your personal data in accordance with GDPR and other applicable data protection laws."
 msgstr "プライバシーポリシーでは、GDPR およびその他の適用されるデータ保護法に従って、個人データをどのように収集、使用、保護するかを説明しています。"
 
+#: src/features/marketing/landing-chat/approval-answer.tsx
+msgid "Our second bakery opens on 1 March"
+msgstr "2 号店が 3 月 1 日にオープンします"
+
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Out of date"
@@ -29404,12 +29454,16 @@ msgid "Plan"
 msgstr "プラン"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Plan a project or brainstorm ideas..."
-msgstr "プロジェクトの計画やアイデア出しなど..."
+#~ msgid "Plan a project or brainstorm ideas..."
+#~ msgstr "プロジェクトの計画やアイデア出しなど..."
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx
 msgid "Plan my week"
 msgstr "今週の予定を立てる"
+
+#: src/features/marketing/landing-chat/landing-chat-page.tsx
+msgid "Plan two days in Lisbon"
+msgstr "リスボンでの 2 日間を計画して"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "planner"
@@ -32364,8 +32418,8 @@ msgid "Research a topic"
 msgstr "トピックをリサーチ"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Research a topic in depth..."
-msgstr "トピックを深くリサーチ..."
+#~ msgid "Research a topic in depth..."
+#~ msgstr "トピックを深くリサーチ..."
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Research the latest developments in renewable energy storage technology."
@@ -34131,6 +34185,7 @@ msgstr "セキュリティ、パフォーマンス、保守性のレビュアー
 #~ msgstr "すべての機能を見る"
 
 #: src/features/marketing/components/landing-footer.tsx
+#: src/features/marketing/landing-chat/models-list.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "See every model"
 msgstr "すべてのモデルを見る"
@@ -35173,6 +35228,10 @@ msgstr "すべてのタスクを表示"
 msgid "Show attached content"
 msgstr "添付コンテンツを表示"
 
+#: src/features/marketing/components/landing-footer.tsx
+msgid "Show every maker"
+msgstr "すべての開発元を表示"
+
 #: src/features/chat/host/host-quote-chips.tsx
 msgid "Show file"
 msgstr "ファイルを表示"
@@ -35539,8 +35598,12 @@ msgid "Sign Up"
 msgstr "サインアップ"
 
 #: src/components/settings/settings-modal.tsx
-msgid "Sign up and subscribe for $8/mo to unlock all features."
-msgstr "サインアップして月額 $8 で登録すると、すべての機能を利用できます。"
+#~ msgid "Sign up and subscribe for $8/mo to unlock all features."
+#~ msgstr "サインアップして月額 $8 で登録すると、すべての機能を利用できます。"
+
+#: src/components/settings/settings-modal.tsx
+msgid "Sign up and subscribe to unlock all features."
+msgstr "サインアップして登録すると、すべての機能を利用できます。"
 
 #: src/features/marketing/landing-chat/pricing-answer.tsx
 msgid "Sign up for Pro"
@@ -37512,8 +37575,12 @@ msgid "Submitting…"
 msgstr "送信中…"
 
 #: src/components/model-picker/model-picker.tsx
-msgid "Subscribe for $8/mo to unlock all models."
-msgstr "月額 $8 で登録すると、すべてのモデルを利用できます。"
+#~ msgid "Subscribe for $8/mo to unlock all models."
+#~ msgstr "月額 $8 で登録すると、すべてのモデルを利用できます。"
+
+#: src/components/model-picker/model-picker.tsx
+msgid "Subscribe to unlock all models."
+msgstr "登録すると、すべてのモデルを利用できます。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Substantially improved reasoning, vision, and instruction following"
@@ -37742,8 +37809,8 @@ msgid "Summarise my notes in three bullets."
 msgstr "私のメモを 3 つの箇条書きで要約してください。"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Summarize a document or URL..."
-msgstr "ドキュメントや URL を要約..."
+#~ msgid "Summarize a document or URL..."
+#~ msgstr "ドキュメントや URL を要約..."
 
 #: src/features/marketing/components/landing-page.tsx
 #~ msgid "Summarize any webpage in seconds"
@@ -40082,8 +40149,12 @@ msgid "The PDF could not be downloaded."
 msgstr "PDF をダウンロードできませんでした。"
 
 #: src/features/marketing/landing-chat/make-bands.tsx
-msgid "The pictures are drawn examples. Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
-msgstr "ここの絵は手で描いた例です。Neore は文書、スライド、表、音楽も作れます。<0>すべてのツールを見る</0>"
+msgid "The picture is a drawn example."
+msgstr "画像は描画した例です。"
+
+#: src/features/marketing/landing-chat/make-bands.tsx
+#~ msgid "The pictures are drawn examples. Neore also writes documents and makes slides, tables and music. <0>See every tool</0>"
+#~ msgstr "ここの絵は手で描いた例です。Neore は文書、スライド、表、音楽も作れます。<0>すべてのツールを見る</0>"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
@@ -40606,6 +40677,10 @@ msgstr "移動する変更が多すぎました。"
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "There's a problem with your internet connection or our servers."
 msgstr "インターネット接続または当社のサーバーに問題があります。"
+
+#: src/features/marketing/landing-chat/models-answer.tsx
+msgid "These and more. Pick one for each chat, and switch when you want a second opinion. The same chat makes images and video too. <0>Read about each model</0>"
+msgstr "このほかにもあります。チャットごとに 1 つ選び、別の意見が欲しいときは切り替えられます。同じチャットで画像や動画も作れます。<0>各モデルについて読む</0>"
 
 #: src/features/chat/host/host-questions.tsx
 msgid "These answers are too long to send together. Shorten them."
@@ -42702,8 +42777,8 @@ msgid "Translate"
 msgstr "翻訳"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Translate text to another language..."
-msgstr "テキストを別の言語に翻訳..."
+#~ msgid "Translate text to another language..."
+#~ msgstr "テキストを別の言語に翻訳..."
 
 #: src/features/chat/translation/message-translation.tsx
 msgid "Translating…"
@@ -45689,6 +45764,10 @@ msgstr "開ける人"
 msgid "Who changed access to this chat."
 msgstr "このチャットのアクセス権を変更した人。"
 
+#: src/features/marketing/landing-chat/more-answer.tsx
+msgid "Who makes Neore?"
+msgstr "Neore は誰が作っていますか？"
+
 #: src/features/sharing-history/components/sharing-history-card.tsx
 msgid "Who shared, unshared or changed access, kept for 12 months."
 msgstr "共有、共有の解除、アクセス権の変更を行った人を12か月間保存します。"
@@ -45961,8 +46040,8 @@ msgid "Write long-form content in a side-by-side canvas editor. Go from chat to 
 msgstr "横並びのキャンバスエディターで長文コンテンツを作成できます。ツールを切り替えずに、チャットから完成したドキュメントまで。"
 
 #: src/features/chat/thread/composer.tsx
-msgid "Write some code for me..."
-msgstr "コードを書いて..."
+#~ msgid "Write some code for me..."
+#~ msgstr "コードを書いて..."
 
 #: src/features/develop/components/comment-composer.tsx
 msgid "Write some text first: the button stays off while the box is empty."
@@ -45997,6 +46076,10 @@ msgstr "このチャットで行った変更について、コミットとプル
 #: src/features/projects/lib/team-note-messages.ts
 msgid "Write the text."
 msgstr "本文を入力してください。"
+
+#: src/features/chat/thread/composer.tsx
+msgid "Write what the voice should say..."
+msgstr "音声に読ませる文を書いてください..."
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Write what you want to see. Or add up to four pictures of your own and say what to change: cut something out, make it larger, give it another style."
