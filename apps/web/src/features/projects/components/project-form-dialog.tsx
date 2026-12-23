@@ -34,6 +34,7 @@ import { ReasoningEffortSelector } from "@/features/chat/model-settings/reasonin
 import ProjectKnowledgeCollections from "@/features/knowledge/components/project-knowledge-collections";
 import ProjectRepositories from "@/features/projects/components/project-repositories";
 import ProjectRuleFiles from "@/features/projects/components/project-rule-files";
+import ProjectTeamNotes from "@/features/projects/components/project-team-notes";
 import ProjectUsageSummary from "@/features/projects/components/project-usage-summary";
 import ProjectWorktreeOption from "@/features/projects/components/project-worktree-option";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
@@ -50,6 +51,7 @@ interface ProjectFormDialogProps {
         defaultReasoningEffort?: number;
         description?: string;
         icon?: string;
+        organizationId?: string;
         title: string;
     } | null;
     onClose: () => void;
@@ -101,9 +103,13 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
     const ruleFilesDirty = useRef(false);
     // Whether a rule-file save is on its way: it lands whatever happens here, so closing never offers to drop it.
     const ruleFilesSaving = useRef(false);
+    // Whether a team note is being written: closing would drop it too.
+    const teamNoteDirty = useRef(false);
     // Asking whether to drop those changes, after a close (Cancel, Escape, outside click, the close button) while they are open.
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
-    // How many project saves were refused for those changes: the rule files section says why beside its Save, and focuses it.
+    // Whether that question is about a team note alone, so it is worded for one.
+    const [discardingNote, setDiscardingNote] = useState(false);
+    // How many project saves were refused for those changes: the section holding them says why, and focuses its Save.
     const [blockedSaves, setBlockedSaves] = useState(0);
     const [wasOpen, setWasOpen] = useState(open);
 
@@ -123,7 +129,8 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
             return;
         }
 
-        if (editingProject && ruleFilesDirty.current) {
+        if (editingProject && (ruleFilesDirty.current || teamNoteDirty.current)) {
+            setDiscardingNote(!ruleFilesDirty.current);
             setConfirmingDiscard(true);
 
             return;
@@ -141,7 +148,7 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
                 return;
             }
 
-            if (editingProject && ruleFilesDirty.current) {
+            if (editingProject && (ruleFilesDirty.current || teamNoteDirty.current)) {
                 setBlockedSaves((count) => count + 1);
 
                 return;
@@ -471,6 +478,17 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
                                     projectId={editingProject._id}
                                 />
                             )}
+                            {editingProject?.organizationId && (
+                                <ProjectTeamNotes
+                                    blockedSaveRequest={blockedSaves}
+                                    key={`team-notes-${editingProject._id}`}
+                                    onDirtyChange={(dirty: boolean) => {
+                                        teamNoteDirty.current = dirty;
+                                    }}
+                                    organizationId={editingProject.organizationId}
+                                    projectId={editingProject._id}
+                                />
+                            )}
                             {editingProject && <ProjectKnowledgeCollections projectId={editingProject._id} />}
                             {editingProject && <ProjectUsageSummary projectId={editingProject._id} />}
                             {/* Keyed: a draft typed for one project never stays for the next one edited. */}
@@ -508,14 +526,19 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
                 <AlertDialog onOpenChange={setConfirmingDiscard} open={confirmingDiscard}>
                     <AlertDialogContent>
                         <AlertDialogHeader>
-                            <AlertDialogTitle>{t`Discard rule file changes?`}</AlertDialogTitle>
-                            <AlertDialogDescription>{t`Your changes to this project's rule files are not saved. Closing drops them.`}</AlertDialogDescription>
+                            <AlertDialogTitle>{discardingNote ? t`Discard your team note?` : t`Discard rule file changes?`}</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                {discardingNote
+                                    ? t`The note you are writing is not saved. Closing drops it.`
+                                    : t`Your changes to this project's rule files are not saved. Closing drops them.`}
+                            </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                             <AlertDialogCancel>{t`Keep editing`}</AlertDialogCancel>
                             <AlertDialogAction
                                 onClick={() => {
                                     ruleFilesDirty.current = false;
+                                    teamNoteDirty.current = false;
                                     setConfirmingDiscard(false);
                                     onClose();
                                 }}
