@@ -18,6 +18,8 @@ const harness = vi.hoisted(() => {
         /** The `composer-secret-attach` flag; the guard's own flag is `flag`. */
         attachFlag: false as boolean | undefined,
         flag: true as boolean | undefined,
+        /** While set, a save fails with it. */
+        fail: null as Error | null,
         /** While set, a save does not answer until it resolves. */
         hold: null as Promise<void> | null,
         /** What the attach dialog sent to `saveComposerSecret`. */
@@ -151,6 +153,10 @@ vi.mock("@/lib/lunora/crpc", () => {
                 mutationFn: async (variables: unknown) => {
                     harness.saves.push(variables);
                     await harness.hold;
+
+                    if (harness.fail) {
+                        throw harness.fail;
+                    }
                 },
                 queryFn: args === skipToken ? skipToken : async () => null,
                 queryKey: ["secret-guard-test"],
@@ -275,12 +281,31 @@ const randomLike = (length: number): string => {
 const SECRET = ["sk", "-", randomLike(40)].join("");
 const SECRET_DRAFT = `use ${SECRET} for staging`;
 
-const renderComposer = () =>
-    render(
-        <QueryClientProvider client={new QueryClient()}>
+/** The client of the composer last rendered, to look at what its mutation cache keeps. */
+const rendered = { client: new QueryClient() };
+
+const renderComposer = () => {
+    rendered.client = new QueryClient();
+
+    return render(
+        <QueryClientProvider client={rendered.client}>
             <ComposerInput />
         </QueryClientProvider>,
     );
+};
+
+/** Text, every attribute and every field's value on the page: more than a person reads. */
+const everythingOnPage = (): unknown[] => {
+    /* eslint-disable testing-library/no-node-access -- the scan has to reach every element, which no query does */
+    const elements = [...document.body.querySelectorAll("*")];
+
+    return [
+        document.body.textContent,
+        ...elements.flatMap((element) => element.getAttributeNames().map((name) => element.getAttribute(name))),
+        ...elements.map((element) => (element as HTMLInputElement).value),
+    ];
+    /* eslint-enable testing-library/no-node-access */
+};
 
 const pressSend = () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -419,6 +444,7 @@ describe("ComposerInput with the attach flag on", () => {
     afterEach(() => {
         harness.attachFlag = false;
         harness.hold = null;
+        harness.fail = null;
         useChatUIStore.getState().clearComposer();
         useChatUIStore.getState().setIsSubmitting(false);
         vi.clearAllMocks();
@@ -515,6 +541,42 @@ describe("ComposerInput with the attach flag on", () => {
         fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
 
         await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_AFTER_TEXT), { timeout: SLOW });
+    });
+
+    it("leaves the value nowhere after a failed save: not in the field, the draft, the page, the call's cache, a toast or the console", async () => {
+        const spies = [vi.spyOn(console, "error"), vi.spyOn(console, "warn"), vi.spyOn(console, "log"), vi.spyOn(console, "info")];
+
+        harness.fail = new Error("The secret could not be stored");
+        useChatUIStore.getState().setComposerText("");
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: SECRET } });
+        fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "openai" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        const alert = await screen.findByRole("alert", undefined, { timeout: SLOW });
+
+        expect(alert.textContent).not.toContain(SECRET);
+        expect(harness.saves).toHaveLength(1);
+        // The field was emptied when the value went, and the draft was never given it.
+        expect((screen.getByLabelText("Secret") as HTMLInputElement).value).toBe("");
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(JSON.stringify(everythingOnPage())).not.toContain(SECRET);
+        expect(
+            JSON.stringify(
+                rendered.client
+                    .getMutationCache()
+                    .getAll()
+                    .map((mutation) => mutation.state.variables),
+            ),
+        ).not.toContain(SECRET);
+        expect(JSON.stringify([harness.showError.mock.calls, harness.showInfo.mock.calls])).not.toContain(SECRET);
+
+        for (const spy of spies) {
+            expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET);
+        }
+
+        harness.fail = null;
     });
 
     it("keeps the dialog open while a save is in flight, so its success can still clean the draft", async () => {

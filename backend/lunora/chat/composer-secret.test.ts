@@ -78,6 +78,7 @@ const OWNER = "user-owner";
 const OTHER = "user-other";
 const FILES_URL = "https://files.example.com/mcp";
 const KEY = ["sk", "-", "proj", "-", "0123456789abcdefghijklmnop"].join("");
+const AMBIGUOUS = /more than one/iu;
 const FORBIDDEN = /FORBIDDEN|impersonating/iu;
 
 let harness: ReturnType<typeof lunoraTest>;
@@ -86,8 +87,23 @@ const rows = async (table: string) => await harness.run(async (ctx: any) => awai
 
 const preferencesOf = async (userId: string) => ((await rows("aiUserPreferences")) as Record<string, any>[]).find((row) => row.userId === userId);
 
-const save = async (userId: string, args: Record<string, unknown>) =>
-    await harness.withIdentity({ userId } as never).mutation(saveComposerSecret as never, args as never);
+/** Each person's live sign-in, so the caller reads as the owner's own (`callerSessionNotOwn`, as `answerSecretRequest` reads it). */
+const sessions = new Map<string, string>();
+
+const signIn = async (userId: string, extra: Record<string, unknown> = {}) => {
+    const sessionId = (await harness.run(
+        async (ctx: any) =>
+            await ctx.db.insert("session", { createdAt: 1, expiresAt: Number.MAX_SAFE_INTEGER, token: `token-${userId}`, updatedAt: 1, userId, ...extra }),
+    )) as string;
+
+    sessions.set(userId, sessionId);
+
+    return sessionId;
+};
+
+const as = (userId: string) => harness.withIdentity({ sessionId: sessions.get(userId), userId } as never);
+
+const save = async (userId: string, args: Record<string, unknown>) => await as(userId).mutation(saveComposerSecret as never, args as never);
 
 const addServer = async (userId: string, url = FILES_URL, extra: Record<string, unknown> = {}) =>
     await harness.run(
@@ -99,10 +115,13 @@ beforeAll(async () => {
     registerModule(registry, "chat_composer_secret", await import("./composer-secret"));
 }, 60_000);
 
-beforeEach(() => {
+beforeEach(async () => {
     queued.length = 0;
     session.impersonatedBy = undefined;
+    sessions.clear();
     harness = lunoraTest(schema as never);
+    await signIn(OWNER);
+    await signIn(OTHER);
 });
 
 afterEach(() => {
@@ -137,9 +156,7 @@ describe("saveComposerSecret as a provider key", () => {
     });
 
     it("writes the entry shape a Settings save writes", async () => {
-        await harness
-            .withIdentity({ userId: OWNER } as never)
-            .mutation(updateAIUserPreferences as never, { providerApiKeys: { anthropic: { enabled: true, key: KEY } } } as never);
+        await as(OWNER).mutation(updateAIUserPreferences as never, { providerApiKeys: { anthropic: { enabled: true, key: KEY } } } as never);
         await save(OWNER, { use: { kind: "provider_key", provider: "openai" }, value: KEY });
 
         const stored = (await preferencesOf(OWNER))!.providerApiKeys as Record<string, Record<string, unknown>>;
@@ -201,6 +218,43 @@ describe("saveComposerSecret as an MCP header", () => {
         expect((await preferencesOf(OWNER))!.mcpSecretHeaders ?? []).toHaveLength(0);
     });
 
+    it("refuses a changed address with nothing saved, logged or left in the server's own headers", async () => {
+        const spies = [vi.spyOn(console, "info"), vi.spyOn(console, "log"), vi.spyOn(console, "warn"), vi.spyOn(console, "error")];
+
+        await addServer(OWNER, FILES_URL, { headers: [{ key: "X-Keep", value: "1" }] });
+        // The dialog showed the old address; the server was edited to another one before the save.
+        await expect(save(OWNER, args({ expectedUrl: "https://old.example.com/mcp" }))).rejects.toMatchObject({ data: { code: "SECRET_SERVER_MOVED" } });
+
+        const preferences = (await preferencesOf(OWNER))!;
+
+        expect(preferences.mcpSecretHeaders ?? []).toHaveLength(0);
+        expect(preferences.mcpServers[0].headers).toStrictEqual([{ key: "X-Keep", value: "1" }]);
+
+        for (const spy of spies) {
+            expect(JSON.stringify(spy.mock.calls)).not.toContain(KEY);
+        }
+    });
+
+    it("refuses a name two saved servers share, even when the address names one of them, and saves nothing", async () => {
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("aiUserPreferences", {
+                    mcpServers: [
+                        { enabled: true, name: "Files", protocol: "http", url: FILES_URL },
+                        { enabled: true, name: "Files", protocol: "http", url: "https://other.example.com/mcp" },
+                    ],
+                    userId: OWNER,
+                }),
+        );
+
+        await expect(save(OWNER, args())).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringMatching(AMBIGUOUS) });
+
+        const preferences = (await preferencesOf(OWNER))!;
+
+        expect(preferences.mcpSecretHeaders ?? []).toHaveLength(0);
+        expect(JSON.stringify(preferences.mcpServers)).not.toContain("Authorization");
+    });
+
     it("refuses a server the caller has not saved, even when another person has one of that name", async () => {
         await addServer(OTHER);
 
@@ -221,6 +275,55 @@ describe("saveComposerSecret refusals and secrecy", () => {
         session.impersonatedBy = "admin-1";
 
         await expect(save(OWNER, { use: { kind: "provider_key", provider: "openai" }, value: KEY })).rejects.toThrow(FORBIDDEN);
+        expect(await rows("aiUserPreferences")).toHaveLength(0);
+    });
+
+    it.each([
+        [
+            "a session an admin impersonates",
+            async () => {
+                return { sessionId: await signIn(OWNER, { impersonatedBy: "admin-1" }) };
+            },
+        ],
+        [
+            "a browser extension's grant",
+            async () => {
+                return { grantSessionId: await signIn(OWNER, { clientGrant: "extension" }) };
+            },
+        ],
+        [
+            "a sign-in whose session row is gone (an ended impersonation's token)",
+            async () => {
+                const sessionId = sessions.get(OWNER);
+
+                await harness.run(async (ctx: any) => await ctx.db.delete("session", sessionId));
+
+                return { sessionId };
+            },
+        ],
+    ])("refuses %s as strictly as a requested secret's answer does, and stores nothing", async (_name, arrange) => {
+        await addServer(OWNER);
+
+        const caller = harness.withIdentity({ ...(await arrange()), userId: OWNER } as never);
+        const call = async (args: Record<string, unknown>) => await caller.mutation(saveComposerSecret as never, args as never);
+
+        await expect(call({ use: { kind: "provider_key", provider: "openai" }, value: KEY })).rejects.toThrow(FORBIDDEN);
+        await expect(call({ expectedUrl: FILES_URL, use: { header: "Authorization", kind: "mcp_header", server: "Files" }, value: KEY })).rejects.toThrow(
+            FORBIDDEN,
+        );
+
+        const preferences = (await preferencesOf(OWNER))!;
+
+        expect(preferences.mcpSecretHeaders ?? []).toHaveLength(0);
+        expect(preferences.providerApiKeys ?? {}).toStrictEqual({});
+    });
+
+    it("refuses a caller who names no sign-in at all", async () => {
+        await expect(
+            harness
+                .withIdentity({ userId: OWNER } as never)
+                .mutation(saveComposerSecret as never, { use: { kind: "provider_key", provider: "openai" }, value: KEY } as never),
+        ).rejects.toThrow(FORBIDDEN);
         expect(await rows("aiUserPreferences")).toHaveLength(0);
     });
 
@@ -254,16 +357,6 @@ describe("saveComposerSecret refusals and secrecy", () => {
         expect(JSON.stringify((await preferencesOf(OWNER))!.mcpServers)).not.toContain(KEY);
         expect(JSON.stringify(await rows("documentHistory"))).not.toContain(KEY);
         expect(JSON.stringify(await rows("requestedSecrets"))).not.toContain(KEY);
-    });
-
-    it("refuses an admin acting as the person on the header path too", async () => {
-        session.impersonatedBy = "admin-1";
-        await addServer(OWNER);
-
-        await expect(
-            save(OWNER, { expectedUrl: FILES_URL, use: { header: "Authorization", kind: "mcp_header", server: "Files" }, value: KEY }),
-        ).rejects.toThrow(FORBIDDEN);
-        expect((await preferencesOf(OWNER))!.mcpSecretHeaders ?? []).toHaveLength(0);
     });
 
     it("is registered with `value` as a sensitive argument, so the request log holds a mask in its place", () => {

@@ -11,6 +11,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
+import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { rateLimitGuard } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
@@ -38,8 +39,10 @@ export const saveComposerSecret = authMutation
         ),
     )
     .mutation(async ({ args: { expectedUrl, use: requested, value: raw }, ctx }) => {
-        if (ctx.user.impersonatedBy) {
-            throw new LunoraError("FORBIDDEN", "A secret cannot be saved while impersonating");
+        // As strictly as `answerSecretRequest` reads who answers: only the owner's own live sign-in (or their desktop or phone app's) may
+        // store a credential; an admin acting as them, an ended impersonation's token and a browser extension's grant may not.
+        if (await callerSessionNotOwn(ctx)) {
+            throw new LunoraError("FORBIDDEN", "A secret can only be saved from your own sign-in, not while impersonating or from an extension");
         }
 
         const problem = invalidSecretUse(requested);
