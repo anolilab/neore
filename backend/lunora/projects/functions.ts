@@ -9,7 +9,6 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { requireOwnedThread } from "../agent/thread-read-access";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
-import { markRuleFilesSaved, markRuleFilesSaving } from "../agent/table-writes";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { authMutation, authQuery, internalMutation, internalQuery, rateLimit } from "../lib/crpc";
 import { isUniqueViolation, throwForbidden } from "../lib/error-helpers";
@@ -21,9 +20,8 @@ import { MAX_LENGTH } from "../lib/validators";
 import { roleConfigRefusal } from "../sub-agents/role-settings";
 import { withRole } from "../sub-agents/roles";
 import { vSubAgentRoleConfig, vSubAgentRoleName } from "../sub-agents/validators";
-import { eraseProjectRepositories, eraseProjectRuleFiles } from "./gdpr";
+import { eraseProjectRepositories } from "./gdpr";
 import {
-    DELETION_MARKER_TTL_MS,
     DEFAULT_COUNTER_URL,
     DELETION_MARKER_URL,
     isRepoRow,
@@ -37,18 +35,9 @@ import { mayEditProject } from "./edit-access";
 import { forViewer, resolveProjectLocation } from "./machine-location";
 import { projectRowsReadBytes } from "./project-row";
 import { MAX_RULE_FILE_LENGTH, MAX_RULE_FILES, MAX_RULE_ID_LENGTH } from "./rule-file-limits";
-import { readProjectRuleFiles, ruleFileRow, ruleFilesOf, writeProjectRuleFiles } from "./rule-file-rows";
-import {
-    contextFingerprint,
-    isLegacyContextFile,
-    normalizeRuleFiles,
-    projectRuleFiles,
-    renderRuleFiles,
-    type RuleFile,
-    ruleFilesRevision,
-    type RunInstruction,
-    selectRuleFiles,
-} from "./rule-files";
+import { readProjectRuleFiles } from "./rule-file-rows";
+import { commitRuleFiles, deleteUnderway } from "./rule-file-save";
+import { isLegacyContextFile, renderRuleFiles, type RuleFile, ruleFilesRevision, type RunInstruction, selectRuleFiles } from "./rule-files";
 import { type StoredRow, storedPage, storedRow } from "../lib/stored-row";
 
 /** Patterns one file may carry into `setProjectRuleFiles`: past `MAX_RULE_GLOBS`, so `normalizeRuleFiles` names it. */
@@ -480,59 +469,16 @@ export const setProjectRuleFiles = authMutation
             throw new LunoraError("NOT_FOUND", "Project not found");
         }
 
-        // A delete under way (its marker, `underDeleteMarker`) takes the rule files with it: no new text for it to miss.
-        if (await deleteUnderway(context, projectId)) {
-            throw new LunoraError("NOT_FOUND", "Project not found");
-        }
+        return await commitRuleFiles(context, project, {
+            keepContext,
+            prepare: (current) => {
+                if (revision !== ruleFilesRevision(current)) {
+                    throw new LunoraError("CONFLICT", "The rule files were changed meanwhile. Reload them and save again.");
+                }
 
-        const row = await ruleFileRow(context, projectId, { primary: true });
-        const current = ruleFilesOf(project, row);
-
-        if (revision !== ruleFilesRevision(current)) {
-            throw new LunoraError("CONFLICT", "The rule files were changed meanwhile. Reload them and save again.");
-        }
-
-        // A `context` still on the project that the list does not carry yet reads as the list's first file under its own
-        // id. Kept, a file sent under that id is that file again, left out of the list, unless it was changed. A changed
-        // one is saved as an ordinary file, held to its limits, and the `context` cleared, so a change is never reported
-        // saved while the old text stays.
-        const legacy = keepContext ? current.find((file) => isLegacyContextFile(file)) : undefined;
-        const sent = legacy && ruleFiles.find((file) => file.id === legacy.id);
-        const kept = legacy && (!sent || ruleFilesRevision([sent]) === ruleFilesRevision([legacy])) ? legacy.id : undefined;
-        // A kept `context` is still one of the project's files, so it counts toward the limit.
-        const normalized = kept
-            ? normalizeRuleFiles(
-                  ruleFiles.filter((file) => file.id !== kept),
-                  { alongside: 1, stored: current },
-              )
-            : normalizeRuleFiles(ruleFiles, { stored: current });
-        // The `context` text this save carries into the list, marked carried in the same write, so one the clear below
-        // fails to remove is not read a second time.
-        const carried = kept ? undefined : project.context;
-
-        // The project reads as changed before the rules are written, and again (one millisecond on, so the mark differs) after: see `markRuleFilesSaving`.
-        await markRuleFilesSaving(context.db, projectId, context.now);
-        await writeProjectRuleFiles(context, project, row, { carriedContext: carried ? contextFingerprint(carried) : "", files: normalized });
-
-        // Deleted since the check above: its delete may have erased the rule files before this write, so this one goes.
-        if (!(await context.db.projects.findFirst({ consistency: "primary", where: { _id: projectId } }))) {
-            await eraseProjectRuleFiles(context, projectId);
-
-            throw new LunoraError("NOT_FOUND", "Project not found");
-        }
-
-        // The list carries the context from now on.
-        await markRuleFilesSaved(context.db, projectId, context.now + 1, { clearContext: carried });
-
-        context.log.event("projects.set_rule_files", {
-            autoFiles: normalized.filter((file) => file.mode === "auto").length,
-            globFiles: normalized.filter((file) => file.mode === "glob").length,
-            projectId,
-            ruleFiles: normalized.length,
+                return ruleFiles;
+            },
         });
-
-        // The revision of the list as written, for the editor's next save: never one read back from a lagging replica.
-        return { files: normalized, revision: ruleFilesRevision(projectRuleFiles({ context: kept ? project.context : undefined, ruleFiles: normalized })) };
     });
 
 export const getProject = authQuery
@@ -851,13 +797,6 @@ const repoRows = async (
     );
 
     return page.filter((row) => isRepoRow(row));
-};
-
-/** Whether a delete of the project is in progress: its marker (`deleteProject`) was written within the TTL. */
-const deleteUnderway = async (context: MutationCtx, projectId: Id<"projects">): Promise<boolean> => {
-    const marker = storedRow(await context.db.projectRepositories.findFirst({ consistency: "primary", where: { projectId, url: DELETION_MARKER_URL } }));
-
-    return marker?.deletingAt !== undefined && marker.deletingAt > context.now - DELETION_MARKER_TTL_MS;
 };
 
 /**
