@@ -74,21 +74,15 @@ const isSlugResolved = async (ctx: QueryCtx, userId: string, slug: string): Prom
     return false;
 };
 
-/** Removes the `.global()` rows of a create that threw. The slug resolved to nothing before it, so an own skill holding it now is that one. */
-const removeHalfMadeSkill = async (ctx: MutationCtx, userId: string, slug: string): Promise<void> => {
-    const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { slug, userId } });
-
-    if (!skill) {
-        return;
-    }
-
-    const stats = await ctx.db.skillStats.findFirst({ consistency: "primary", where: { skillId: skill._id } });
+/** Removes the `.global()` rows of the skill a create that threw had already written; the shard's rows roll back with the mutation. */
+const removeHalfMadeSkill = async (ctx: MutationCtx, skillId: Id<"skills">): Promise<void> => {
+    const stats = await ctx.db.skillStats.findFirst({ consistency: "primary", where: { skillId } });
 
     if (stats) {
         await ctx.db.delete("skillStats", stats._id);
     }
 
-    await ctx.db.delete("skills", skill._id);
+    await ctx.db.delete("skills", skillId);
 };
 
 const vCreateResult = v.object({
@@ -167,29 +161,40 @@ export const createSkillFromAgent = internalMutation
         await rateLimitGuard({ ...ctx, rateLimitKey: "skills/create", user: { plan: isPremium ? "premium" : null, userId } } as never);
 
         const { additionalTools, category, ...fields } = input;
-        const skillId = await insertSkill(
-            ctx,
-            { ...(thread.organizationId && { activeOrganizationId: thread.organizationId }), isPremium, userId },
-            {
-                ...fields,
-                category: category ?? "general",
-                // Off until the person turns it on: the model wrote it, so it reaches no prompt and runs for no `/<slug>` before that.
-                enabled: false,
-                ...(additionalTools && additionalTools.length > 0 && { config: { additionalTools } }),
-                source: { type: "editor" },
-                tags: fields.tags ?? [],
-            },
-        ).catch(async (error: unknown) => {
-            // The `.global()` rows survive the rollback: a half-made skill would hold its slug and block every retry.
-            await removeHalfMadeSkill(ctx, userId, input.slug);
+        let insertedId: Id<"skills"> | undefined;
+
+        try {
+            const skillId = await insertSkill(
+                ctx,
+                { ...(thread.organizationId && { activeOrganizationId: thread.organizationId }), isPremium, userId },
+                {
+                    ...fields,
+                    category: category ?? "general",
+                    // Off until the person turns it on: the model wrote it, so it reaches no prompt and runs for no `/<slug>` before that.
+                    enabled: false,
+                    ...(additionalTools && additionalTools.length > 0 && { config: { additionalTools } }),
+                    source: { type: "editor" },
+                    tags: fields.tags ?? [],
+                },
+                undefined,
+                (id) => {
+                    insertedId = id;
+                },
+            );
+
+            // In the transaction that inserted: a throw above takes nothing, a redelivery finds the claim.
+            await claimOnce(ctx, CLAIM_SCOPE, claimKey, CLAIM_TTL_MS, userId);
+
+            return { skillId: skillId as string, status: "created" as const };
+        } catch (error) {
+            // The `.global()` rows survive the rollback: a half-made skill would hold its slug and block every retry. Only the row
+            // this call wrote is removed, never one found by its slug, which the person may have had already.
+            if (insertedId !== undefined) {
+                await removeHalfMadeSkill(ctx, insertedId);
+            }
 
             throw error;
-        });
-
-        // In the transaction that inserted: a throw above takes nothing, a redelivery finds the claim.
-        await claimOnce(ctx, CLAIM_SCOPE, claimKey, CLAIM_TTL_MS, userId);
-
-        return { skillId: skillId as string, status: "created" as const };
+        }
     });
 
 const inputSchema = z

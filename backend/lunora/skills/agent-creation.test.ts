@@ -15,8 +15,12 @@ import { agentInputProblem } from "./agent-creation-input";
 import { getEnabledSkillsForSystemPrompt, loadSkillForInvocation } from "./executor";
 import { getToolRegistry } from "./jit-tool-loader";
 
-const { failures, users } = vi.hoisted(() => {
-    return { failures: { stats: false }, users: new Map<string, { isAnonymous?: boolean; plan?: string }>() };
+const { failures, users, written } = vi.hoisted(() => {
+    return {
+        failures: { next: undefined as "claim" | "conflict" | "stats" | undefined, twin: false },
+        users: new Map<string, { isAnonymous?: boolean; plan?: string }>(),
+        written: { deleted: [] as [string, string][], skillId: "", twinId: undefined as string | undefined },
+    };
 });
 
 vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
@@ -30,18 +34,35 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
     };
 });
 
-// A create whose global rows were written before it threw, as when the stats insert fails.
 vi.mock("./create-skill", async (importOriginal) => {
     const actual = await importOriginal<typeof import("./create-skill")>();
 
     return {
         ...actual,
-        insertSkill: async (...args: Parameters<typeof actual.insertSkill>) => {
-            const skillId = await actual.insertSkill(...args);
+        insertSkill: async (...[ctx, owner, args, plugin, onInserted]: Parameters<typeof actual.insertSkill>) => {
+            const remove = ctx.db.delete.bind(ctx.db);
+            const seed = async (): Promise<string> =>
+                await ctx.db.insert("skills", { description: "d", instructions: "i", name: "n", slug: args.slug, userId: owner.userId } as never);
 
-            if (failures.stats) {
-                failures.stats = false;
+            ctx.db.delete = (async (table: never, id: never) => {
+                written.deleted.push([table, id]);
+                await remove(table, id);
+            }) as typeof ctx.db.delete;
 
+            if (failures.next === "conflict") {
+                await seed();
+            }
+
+            const skillId = await actual.insertSkill(ctx, owner, args, plugin, (id) => {
+                written.skillId = id;
+                onInserted?.(id);
+            });
+
+            if (failures.twin) {
+                written.twinId = await seed();
+            }
+
+            if (failures.next === "stats") {
                 throw new Error("stats down");
             }
 
@@ -50,9 +71,25 @@ vi.mock("./create-skill", async (importOriginal) => {
     };
 });
 
+vi.mock("../lib/claim-once", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../lib/claim-once")>();
+
+    return {
+        ...actual,
+        claimOnce: async (...args: Parameters<typeof actual.claimOnce>) => {
+            if (failures.next === "claim") {
+                throw new Error("claim down");
+            }
+
+            return await actual.claimOnce(...args);
+        },
+    };
+});
+
 const NAME = "createAgent";
 const A = "user-a";
 const B = "user-b";
+const CONFLICT = /already exists/;
 const FREE_LIMIT = /limited to 5/;
 const descriptor = { key: toolPermissionKey("builtin", NAME), source: "builtin" as const };
 
@@ -65,6 +102,8 @@ beforeEach(() => {
     users.set(A, {});
     users.set(B, {});
     proposals.clear();
+    Object.assign(failures, { next: undefined, twin: false });
+    Object.assign(written, { deleted: [], skillId: "", twinId: undefined });
 });
 
 const seedThread = async (userId: string, fields: Record<string, unknown> = {}): Promise<string> =>
@@ -375,14 +414,39 @@ describe("createAgent's extra tool names", () => {
     });
 });
 
-describe("a create that fails half way", () => {
-    it("leaves no skill behind, so the same proposal can be tried again", async () => {
+// The harness takes back every write of a mutation that threw, `.global()` ones included, which production does not. So the
+// cleanup is judged by the rows it asks to delete.
+describe("a create that fails", () => {
+    const createFailing = async (failure: "claim" | "conflict" | "stats"): Promise<string> => {
         const threadId = await seedThread(A);
 
-        failures.stats = true;
-        await expect(create(proposal(threadId, { slug: "half" }))).rejects.toThrow("stats down");
-        await expect(skillsOf(A)).resolves.toHaveLength(0);
-        await expect(create(proposal(threadId, { slug: "half" }))).resolves.toMatchObject({ status: "created" });
+        failures.next = failure;
+        await expect(create(proposal(threadId, { slug: "half" }))).rejects.toThrow(failure === "conflict" ? CONFLICT : `${failure} down`);
+
+        return threadId;
+    };
+
+    it.each(["stats", "claim"] as const)("removes the rows it wrote when the %s write fails", async (failure) => {
+        await createFailing(failure);
+
+        expect(written.deleted).toContainEqual(["skills", written.skillId]);
+        expect(written.deleted.map(([table]) => table)).toEqual(["skillStats", "skills"]);
+    });
+
+    it("deletes nothing when it wrote nothing, so a skill that already had the slug survives", async () => {
+        // The person's skill appears only once the guards have run, as one a lagging read missed would.
+        await createFailing("conflict");
+
+        expect(written.deleted).toEqual([]);
+    });
+
+    it("leaves another skill with the same slug alone when its own write fails later", async () => {
+        failures.twin = true;
+        await createFailing("stats");
+
+        expect(written.twinId).toBeDefined();
+        expect(written.deleted).toContainEqual(["skills", written.skillId]);
+        expect(written.deleted).not.toContainEqual(["skills", written.twinId]);
     });
 });
 
