@@ -18,7 +18,6 @@ import { withServerUrl } from "./lib/request-secret-claim";
 import { preferencesOf, writeMcpHeader, writeProviderKey } from "./lib/secret-consumers";
 import { invalidSecretUse, secretValueMax } from "./lib/secret-requests";
 import { SECRET_HEADER_VALUE_FORBIDDEN_RE, SECRET_HEADER_VALUE_MAX } from "./tools/request-secret-constants";
-import type { SecretUse } from "./tools/request-secret-constants";
 
 export const saveComposerSecret = authMutation
     .use(rateLimit("chat/stream"))
@@ -71,11 +70,11 @@ export const saveComposerSecret = authMutation
             throw new LunoraError("BAD_REQUEST", "A header value cannot contain a line break, a control character or a character above U+00FF");
         }
 
-        const use = (await withServerUrl(ctx, userId, requested as SecretUse, expectedUrl)) as Extract<SecretUse, { kind: "mcp_header" }>;
+        const use = await withServerUrl(ctx, userId, requested, expectedUrl);
         const existing = await preferencesOf(ctx, userId);
 
-        if (!existing || use.url === undefined) {
-            throw new LunoraError("BAD_REQUEST", `There is no saved MCP server named "${use.server}"; add it in Settings first`);
+        if (!existing || use.kind !== "mcp_header" || use.url === undefined) {
+            throw new LunoraError("BAD_REQUEST", `There is no saved MCP server named "${requested.server}"; add it in Settings first`);
         }
 
         await writeMcpHeader(ctx, existing, { header: use.header, organizationId, server: use.server, url: use.url, userId, value });

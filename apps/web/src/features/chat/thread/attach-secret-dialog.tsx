@@ -32,8 +32,8 @@ interface AttachSecretDialogProps {
     /** What the value field starts with: the flagged text of the draft, or nothing for a deliberate attach. */
     initialValue: string;
     onOpenChange: (open: boolean) => void;
-    /** Called once the secret is saved, with the plain line that stands for it in the message. */
-    onSaved: (chip: string) => void;
+    /** Called once the secret is saved, with the plain line that stands for it in the message and the value that was saved (to take out of the draft). */
+    onSaved: (chip: string, value: string) => void;
 }
 
 const AttachSecretDialog = ({ initialValue, onOpenChange, onSaved }: AttachSecretDialogProps) => {
@@ -51,7 +51,7 @@ const AttachSecretDialog = ({ initialValue, onOpenChange, onSaved }: AttachSecre
     const [isShown, setIsShown] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const isMcp = destination === MCP;
-    const { mutate, isPending } = useMutation({
+    const { isPending, mutate, reset } = useMutation({
         ...crpc.chat.composer_secret.saveComposerSecret.mutationOptions(),
         gcTime: 0,
         networkMode: "always",
@@ -94,6 +94,9 @@ const AttachSecretDialog = ({ initialValue, onOpenChange, onSaved }: AttachSecre
             },
             {
                 onError: (failure) => {
+                    // The failed call's variables hold the value; the dialog stays open, so drop them now.
+                    reset();
+
                     const code = (failure as { data?: { code?: string } }).data?.code;
 
                     if (code === "SECRET_SERVER_MOVED") {
@@ -103,13 +106,14 @@ const AttachSecretDialog = ({ initialValue, onOpenChange, onSaved }: AttachSecre
                         setError(t`The secret could not be saved. Type it again and retry.`);
                     }
                 },
-                onSuccess: () => onSaved(chip),
+                onSuccess: () => onSaved(chip, trimmed),
             },
         );
     };
 
     return (
-        <Dialog onOpenChange={onOpenChange} open>
+        // A save in flight keeps the dialog: its success is what takes the value out of the draft, and it only runs while this is mounted.
+        <Dialog onOpenChange={(isOpen) => !isPending && onOpenChange(isOpen)} open>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>{t`Attach a secret`}</DialogTitle>
@@ -185,7 +189,7 @@ const AttachSecretDialog = ({ initialValue, onOpenChange, onSaved }: AttachSecre
                         </p>
                     )}
                     <DialogFooter>
-                        <Button onClick={() => onOpenChange(false)} type="button" variant="ghost">
+                        <Button disabled={isPending} onClick={() => onOpenChange(false)} type="button" variant="ghost">
                             {t`Cancel`}
                         </Button>
                         <Button disabled={!canSave} type="submit">

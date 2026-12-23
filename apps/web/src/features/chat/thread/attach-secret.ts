@@ -29,10 +29,18 @@ export const offeredSecret = (flagged: string, isSecret: (word: string) => boole
     return offered.length > SECRET_HEADER_VALUE_MAX ? "" : offered;
 };
 
-/** `draft` with every copy of `secret` replaced by `chip`; with no copy left (or none named), the chip goes after the draft. */
-export const withSecretChip = (draft: string, secret: string, chip: string): string => {
-    if (secret.length > 0 && draft.includes(secret)) {
-        return draft.split(secret).join(chip);
+/** `draft` with every copy of each of `secrets` replaced by `chip`; with none left in it, the chip goes after the draft. */
+export const withSecretChip = (draft: string, secrets: ReadonlyArray<string>, chip: string): string => {
+    const present = secrets.filter((secret) => secret.length > 0 && draft.includes(secret));
+
+    if (present.length > 0) {
+        let text = draft;
+
+        for (const secret of present) {
+            text = text.split(secret).join(chip);
+        }
+
+        return text;
     }
 
     if (draft.length === 0) {

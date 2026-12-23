@@ -18,6 +18,8 @@ const harness = vi.hoisted(() => {
         /** The `composer-secret-attach` flag; the guard's own flag is `flag`. */
         attachFlag: false as boolean | undefined,
         flag: true as boolean | undefined,
+        /** While set, a save does not answer until it resolves. */
+        hold: null as Promise<void> | null,
         /** What the attach dialog sent to `saveComposerSecret`. */
         saves: [] as unknown[],
         followUpSteer: false,
@@ -148,6 +150,7 @@ vi.mock("@/lib/lunora/crpc", () => {
             return {
                 mutationFn: async (variables: unknown) => {
                     harness.saves.push(variables);
+                    await harness.hold;
                 },
                 queryFn: args === skipToken ? skipToken : async () => null,
                 queryKey: ["secret-guard-test"],
@@ -248,6 +251,8 @@ for (const path of [
 
 const { default: ComposerInput } = await import("./composer-input");
 
+/** The dialog is a lazy chunk: its first load can be slow on a busy machine. */
+const SLOW = 5000;
 const SAVED_IN_DRAFT = /^use I saved my .* API key\. for staging$/u;
 const SAVED_ALONE = /^I saved my .* API key\.$/u;
 
@@ -412,6 +417,7 @@ describe("ComposerInput with the attach flag on", () => {
 
     afterEach(() => {
         harness.attachFlag = false;
+        harness.hold = null;
         useChatUIStore.getState().clearComposer();
         useChatUIStore.getState().setIsSubmitting(false);
         vi.clearAllMocks();
@@ -423,7 +429,7 @@ describe("ComposerInput with the attach flag on", () => {
         pressSend();
         fireEvent.click(screen.getByRole("button", { name: "Save it" }));
 
-        return await screen.findByLabelText("Secret");
+        return await screen.findByLabelText("Secret", undefined, { timeout: SLOW });
     };
 
     it("opens the dialog from Save it with the flagged value in a masked field and the provider chosen", async () => {
@@ -441,7 +447,7 @@ describe("ComposerInput with the attach flag on", () => {
         await openFromNotice();
         fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
 
-        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_IN_DRAFT));
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_IN_DRAFT), { timeout: SLOW });
         expect(harness.saves).toStrictEqual([{ use: { kind: "provider_key", provider: "openai" }, value: SECRET }]);
         expect(screen.queryByLabelText("Secret")).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
@@ -458,7 +464,7 @@ describe("ComposerInput with the attach flag on", () => {
         renderComposer();
         fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
 
-        const typed = (await screen.findByLabelText("Secret")) as HTMLInputElement;
+        const typed = (await screen.findByLabelText("Secret", undefined, { timeout: SLOW })) as HTMLInputElement;
 
         expect(typed.type).toBe("password");
         expect(typed.value).toBe("");
@@ -466,10 +472,10 @@ describe("ComposerInput with the attach flag on", () => {
 
         fireEvent.change(typed, { target: { value: SECRET } });
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-        await waitFor(() => expect(screen.queryByLabelText("Secret")).toBeNull());
+        await waitFor(() => expect(screen.queryByLabelText("Secret")).toBeNull(), { timeout: SLOW });
         fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
 
-        expect(((await screen.findByLabelText("Secret")) as HTMLInputElement).value).toBe("");
+        expect(((await screen.findByLabelText("Secret", undefined, { timeout: SLOW })) as HTMLInputElement).value).toBe("");
         expect(harness.saves).toHaveLength(0);
         expect(useChatUIStore.getState().composerText).toBe("here you go");
     });
@@ -478,13 +484,47 @@ describe("ComposerInput with the attach flag on", () => {
         useChatUIStore.getState().setComposerText("");
         renderComposer();
         fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
-        fireEvent.change(await screen.findByLabelText("Secret"), { target: { value: SECRET } });
+        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: SECRET } });
         fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "anthropic" } });
         fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
 
-        await waitFor(() => expect(harness.saves).toHaveLength(1));
+        await waitFor(() => expect(harness.saves).toHaveLength(1), { timeout: SLOW });
         expect(useChatUIStore.getState().composerText).toMatch(SAVED_ALONE);
         expect(useChatUIStore.getState().composerText).not.toContain(SECRET);
+    });
+
+    it("takes the secret out of a draft that already holds it, even when it is typed again in the dialog from the menu", async () => {
+        useChatUIStore.getState().setComposerText(SECRET_DRAFT);
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: SECRET } });
+        fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "openai" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_IN_DRAFT), { timeout: SLOW });
+        expect(useChatUIStore.getState().composerText).not.toContain(SECRET);
+    });
+
+    it("keeps the dialog open while a save is in flight, so its success can still clean the draft", async () => {
+        let release: () => void = () => undefined;
+
+        // The web `lib` target predates `Promise.withResolvers`.
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        harness.hold = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        await openFromNotice();
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        await waitFor(() => expect(harness.saves).toHaveLength(1), { timeout: SLOW });
+        expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(true);
+        fireEvent.keyDown(screen.getByLabelText("Secret"), { key: "Escape" });
+        expect(screen.getByLabelText("Secret")).not.toBeNull();
+
+        release();
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_IN_DRAFT), { timeout: SLOW });
+        expect(useChatUIStore.getState().composerText).not.toContain(SECRET);
+        harness.hold = null;
     });
 
     it("offers nothing with the attach flag off, and Save it still opens the key settings", () => {

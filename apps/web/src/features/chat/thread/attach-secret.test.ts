@@ -34,12 +34,13 @@ describe("offeredSecret", () => {
 
 describe("withSecretChip", () => {
     it("replaces every copy of the value, taking no replacement pattern from the chip", () => {
-        expect(withSecretChip("a KEY b KEY", "KEY", "$& saved")).toBe("a $& saved b $& saved");
+        expect(withSecretChip("a KEY b KEY", ["KEY"], "$& saved")).toBe("a $& saved b $& saved");
+        expect(withSecretChip("a KEY b OTHER", ["", "KEY", "OTHER"], "saved")).toBe("a saved b saved");
     });
 
     it("adds the chip after a draft the value has left", () => {
-        expect(withSecretChip("hello", "gone", "saved")).toBe("hello saved");
-        expect(withSecretChip("hello ", "", "saved")).toBe("hello saved");
-        expect(withSecretChip("", "", "saved")).toBe("saved");
+        expect(withSecretChip("hello", ["gone"], "saved")).toBe("hello saved");
+        expect(withSecretChip("hello ", [""], "saved")).toBe("hello saved");
+        expect(withSecretChip("", [], "saved")).toBe("saved");
     });
 });

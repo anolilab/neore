@@ -27,10 +27,11 @@ export const useComposerSecretAttach = ({ flaggedText, setText }: ComposerSecret
     const openEmpty = useCallback((): void => setOpen({ secret: "" }), []);
     const close = useCallback((): void => setOpen(null), []);
 
-    // The draft is read when the save lands, not when the dialog opened: the person may have kept typing.
+    // The draft is read when the save lands, not when the dialog opened: the person may have kept typing. Both the text the dialog
+    // started with and the value that was saved leave it (they differ when the person edited the field or pasted it again).
     const saved = useCallback(
-        (chip: string): void => {
-            setText(withSecretChip(useChatUIStore.getState().composerText, open?.secret ?? "", chip));
+        (chip: string, value: string): void => {
+            setText(withSecretChip(useChatUIStore.getState().composerText, [open?.secret ?? "", value], chip));
             setOpen(null);
         },
         [open, setText],
