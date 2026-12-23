@@ -122,4 +122,25 @@ describe("POST /hosts/send for a signed-in owner", () => {
         expect(unnamed.status).toBe(401);
         expect(runMutation).not.toHaveBeenCalled();
     });
+
+    it("marks the prompt with what only the server knows, beside the draft's own source", async () => {
+        const runMutation = vi.fn(async () => {
+            return { outcome: "busy" as const };
+        });
+        const send = async (placed: Record<string, unknown>, draftFrom?: string) =>
+            await hostSendHttpAction(
+                contextOf(runMutation, { organizationId: null, ...placed }),
+                post({ draftFrom, requestId: "req-1", text: "fix it", threadId: "thread-1" }),
+            );
+
+        await send({ extension: true });
+        await send({ impersonating: true }, "assistantText");
+        await send({});
+
+        expect(runMutation.mock.calls.map((call) => (call as unknown as [unknown, Record<string, unknown>])[1].notTyped)).toEqual([
+            { draft: "extension" },
+            { draft: "assistantText", impersonated: true },
+            {},
+        ]);
+    });
 });

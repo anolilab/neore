@@ -1121,6 +1121,10 @@ const STATUS_TEXT: Record<SessionSnapshot["status"], string> = {
     starting: "Starting…",
 };
 
+/** Why a turn stopped, with the reset time a usage limit came with. */
+const stoppedText = (reason: string, resetAt: number | undefined): string =>
+    `Stopped: ${reason.replaceAll("_", " ")}${resetAt === undefined || reason !== "usage_limit" ? "" : `, resets ${new Date(resetAt).toLocaleString()}`}`;
+
 const renderTranscript = (snapshot: SessionSnapshot): void => {
     const box = $("acp-transcript");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
@@ -1163,7 +1167,7 @@ const renderTranscript = (snapshot: SessionSnapshot): void => {
             const note = document.createElement("p");
 
             note.className = "muted";
-            note.textContent = `Stopped: ${turn.stopReason.replaceAll("_", " ")}`;
+            note.textContent = stoppedText(turn.stopReason, turn.resetAt);
             nodes.push(note);
         }
     }

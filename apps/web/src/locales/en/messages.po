@@ -942,6 +942,10 @@ msgstr "{activeCount} of {0} MCP servers active"
 msgid "{address}: {reason}"
 msgstr "{address}: {reason}"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentLabel} in {folderLabel} on {computer}"
+msgstr "{agentLabel} in {folderLabel} on {computer}"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} on {repo}"
@@ -949,6 +953,10 @@ msgstr "{agentLabel} on {repo}"
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+msgstr "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -7295,6 +7303,10 @@ msgstr "Choose a .txt file with one memory per line, or a .json file with a list
 msgid "Choose a .txt or .json file."
 msgstr "Choose a .txt or .json file."
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Choose a cloud model…"
+msgstr "Choose a cloud model…"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "Choose a model"
@@ -10228,6 +10240,10 @@ msgstr "Could not send the change."
 msgid "Could not send the message."
 msgstr "Could not send the message."
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not send the message. Please try again."
+msgstr "Could not send the message. Please try again."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not send your answer."
 msgstr "Could not send your answer."
@@ -10295,6 +10311,10 @@ msgstr "Could not stop the sub-agent."
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Could not stop the worker."
 msgstr "Could not stop the worker."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not switch the agent. Please try again."
+msgstr "Could not switch the agent. Please try again."
 
 #: src/features/chat/model-settings/use-model-combobox.ts
 msgid "Could not switch the model. Please try again."
@@ -31391,6 +31411,10 @@ msgstr "Run history"
 msgid "Run History"
 msgstr "Run History"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Run it again"
+msgstr "Run it again"
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Run progress"
 msgstr "Run progress"
@@ -35050,6 +35074,14 @@ msgstr "Stopped"
 msgid "Stopped at budget"
 msgstr "Stopped at budget"
 
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit."
+msgstr "Stopped at the agent's usage limit."
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit. It resets {time}."
+msgstr "Stopped at the agent's usage limit. It resets {time}."
+
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped by you"
 msgstr "Stopped by you"
@@ -35746,6 +35778,10 @@ msgstr "Swirly bokeh, vintage"
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
 msgstr "Switch Account"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Switch agent"
+msgstr "Switch agent"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch AI model"
@@ -38020,6 +38056,10 @@ msgstr "The skill could not be imported."
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "The stopped message has not been run on this agent."
+msgstr "The stopped message has not been run on this agent."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"

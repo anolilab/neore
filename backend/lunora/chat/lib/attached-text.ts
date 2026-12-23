@@ -328,7 +328,7 @@ const isAppWrittenPart = (part: ContentPart): boolean => {
 };
 
 /** Whether a stored user message carries text the app wrote (`appWrittenTextPart`). */
-const messageCarriesAppWrittenText = (message: MessageLike | undefined): boolean => {
+export const messageCarriesAppWrittenText = (message: MessageLike | undefined): boolean => {
     if (message?.role !== "user" || !Array.isArray(message.content)) {
         return false;
     }

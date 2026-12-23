@@ -25,6 +25,7 @@ import {
     isChildEvent,
     isTranscriptFull,
     type HostReplyReason,
+    type HostUsageLimit,
     hostResultText,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
@@ -140,6 +141,7 @@ const saveHostReply = async (
     reason: HostReplyReason,
     error: string | undefined,
     changes: HostChanges | undefined,
+    usageLimit: HostUsageLimit | undefined,
 ): Promise<string> => {
     const threadId = stream.threadId as Id<"threads">;
     const thread = await ctx.db.get("threads", threadId);
@@ -158,7 +160,7 @@ const saveHostReply = async (
     }
 
     const session = await sessionOfThread(ctx, threadId);
-    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, reason, transcript });
+    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, reason, transcript, usageLimit });
 
     if (!reply) {
         return hostResultText(transcript, false);
@@ -231,14 +233,14 @@ export const settleWorkerRun = async (ctx: MutationCtx, stream: Stream, outcome:
 export const endHostTurn = async (
     ctx: MutationCtx,
     stream: Stream,
-    end: { changes?: HostChanges; error?: string; idle?: boolean; reason: HostReplyReason },
+    end: { changes?: HostChanges; error?: string; idle?: boolean; reason: HostReplyReason; usageLimit?: HostUsageLimit },
     now: number,
 ): Promise<boolean> => {
     if (!isLiveStream(stream)) {
         return false;
     }
 
-    const text = await saveHostReply(ctx, stream, end.reason, end.error, end.changes);
+    const text = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit);
 
     await withdrawPermissionAnswers(ctx, stream, now);
 
@@ -270,7 +272,7 @@ export const endHostTurn = async (
 export const finishHostTurn = async (
     ctx: MutationCtx,
     stream: Stream,
-    end: { changes?: HostChanges; error?: string; reason: HostReplyReason },
+    end: { changes?: HostChanges; error?: string; reason: HostReplyReason; usageLimit?: HostUsageLimit },
     now: number,
 ): Promise<boolean> => await endHostTurn(ctx, stream, { ...end, idle: true }, now);
 

@@ -18,6 +18,7 @@ import type { Infer } from "lunorash/server";
 
 import type { HostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
+import { readUsageLimit } from "../acp/lib/usage-limit";
 import { omit, pick } from "../lib/collections";
 import { agentSwitchForWire, agentSwitchOf } from "./agent-switch-logic";
 import { contextResetOf } from "./context-reset-shape";
@@ -82,6 +83,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     stepOrder: number;
     text: string;
     usage?: MessageUsage;
+    /** A host reply that stopped on its account's usage limit, with the reset time if the agent gave one. */
+    usageLimit?: { resetAt?: number };
     userId?: string;
 } & AIUIMessage<METADATA, DATA_PARTS, TOOLS>;
 
@@ -453,6 +456,18 @@ const hostChangesOf = (group: ReadonlyArray<MessageDoc>): { hostChanges?: HostCh
     return {};
 };
 
+const usageLimitOf = (group: ReadonlyArray<MessageDoc>): { usageLimit?: { resetAt?: number } } => {
+    for (const row of group) {
+        const usageLimit = readUsageLimit(row.providerMetadata);
+
+        if (usageLimit) {
+            return { usageLimit };
+        }
+    }
+
+    return {};
+};
+
 /** A reply the browser streamed from the user's own model server: `providerMetadata.neore.runtime` is set by `chat/lib/local-turn.ts`. */
 const localReplyOf = (group: ReadonlyArray<MessageDoc>): { localReply?: true } => {
     const isLocal = group.some((row) => (row.providerMetadata as { neore?: { runtime?: unknown } } | undefined)?.neore?.runtime === "local-browser");
@@ -482,6 +497,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...(firstMessage.replyId && { replyId: firstMessage.replyId }),
         ...memoryUsageOf(group),
         ...hostChangesOf(group),
+        ...usageLimitOf(group),
         ...localReplyOf(group),
         stepOrder: firstMessage.stepOrder,
         userId: firstMessage.userId,

@@ -943,6 +943,10 @@ msgstr "{0} 個中 {activeCount} 個の MCP サーバーが有効"
 msgid "{address}: {reason}"
 msgstr "{address}: {reason}"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentLabel} in {folderLabel} on {computer}"
+msgstr "{computer} の {folderLabel} の {agentLabel}"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} の {agentLabel}"
@@ -950,6 +954,10 @@ msgstr "{repo} の {agentLabel}"
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} は {computerName} でサインアウトしています。そのコンピューターで Neore を開き、「デバイス」からサインインしてください。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+msgstr "{agentName} は使用量の上限に達しました。別のエージェントまたはクラウドモデルで続行できます。料金はそのアカウントに請求されます。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -7296,6 +7304,10 @@ msgstr "1 行に 1 件のメモリを書いた .txt ファイル、またはメ�
 msgid "Choose a .txt or .json file."
 msgstr ".txt または .json ファイルを選んでください。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Choose a cloud model…"
+msgstr "クラウドモデルを選択…"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "モデルを選択"
@@ -10225,6 +10237,10 @@ msgstr "変更を送信できませんでした。"
 msgid "Could not send the message."
 msgstr "メッセージを送信できませんでした。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not send the message. Please try again."
+msgstr "メッセージを送信できませんでした。もう一度お試しください。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not send your answer."
 msgstr "回答を送信できませんでした。"
@@ -10292,6 +10308,10 @@ msgstr "サブエージェントを停止できませんでした。"
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Could not stop the worker."
 msgstr "ワーカーを停止できませんでした。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not switch the agent. Please try again."
+msgstr "エージェントを切り替えられませんでした。もう一度お試しください。"
 
 #: src/features/chat/model-settings/use-model-combobox.ts
 msgid "Could not switch the model. Please try again."
@@ -31388,6 +31408,10 @@ msgstr "実行履歴"
 msgid "Run History"
 msgstr "実行履歴"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Run it again"
+msgstr "もう一度実行"
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Run progress"
 msgstr "実行の進捗"
@@ -35047,6 +35071,14 @@ msgstr "停止しました"
 msgid "Stopped at budget"
 msgstr "予算に達したため停止"
 
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit."
+msgstr "エージェントの使用量の上限で停止しました。"
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit. It resets {time}."
+msgstr "エージェントの使用量の上限で停止しました。{time} にリセットされます。"
+
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped by you"
 msgstr "ユーザーが停止しました"
@@ -35743,6 +35775,10 @@ msgstr "渦巻くボケ、ヴィンテージ"
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
 msgstr "アカウントを切り替え"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Switch agent"
+msgstr "エージェントを切り替える"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch AI model"
@@ -38017,6 +38053,10 @@ msgstr "スキルをインポートできませんでした。"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "このボットのチャットが一覧に表示し、スラッシュコマンドで実行できるスキルと、新しいチャットが始まるプロジェクトです。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "The stopped message has not been run on this agent."
+msgstr "停止したメッセージは、このエージェントではまだ実行されていません。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"

@@ -943,6 +943,10 @@ msgstr "{activeCount} de {0} servidores MCP ativos"
 msgid "{address}: {reason}"
 msgstr "{address}: {reason}"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentLabel} in {folderLabel} on {computer}"
+msgstr "{agentLabel} em {folderLabel} em {computer}"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} em {repo}"
@@ -950,6 +954,10 @@ msgstr "{agentLabel} em {repo}"
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} está desconectado em {computerName}. Abre o Neore nesse computador e inicia sessão em Dispositivos."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+msgstr "{agentName} atingiu o limite de utilização. Pode continuar com outro agente ou com um modelo na nuvem; essa conta é faturada."
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -7296,6 +7304,10 @@ msgstr "Escolha um arquivo .txt com uma memória por linha, ou um arquivo .json 
 msgid "Choose a .txt or .json file."
 msgstr "Escolha um arquivo .txt ou .json."
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Choose a cloud model…"
+msgstr "Escolher um modelo na nuvem…"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "Escolha um modelo"
@@ -10225,6 +10237,10 @@ msgstr "Não foi possível enviar a alteração."
 msgid "Could not send the message."
 msgstr "Não foi possível enviar a mensagem."
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not send the message. Please try again."
+msgstr "Não foi possível enviar a mensagem. Tente novamente."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not send your answer."
 msgstr "Não foi possível enviar sua resposta."
@@ -10292,6 +10308,10 @@ msgstr "Não foi possível interromper o subagente."
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Could not stop the worker."
 msgstr "Não foi possível interromper o worker."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not switch the agent. Please try again."
+msgstr "Não foi possível mudar de agente. Tente novamente."
 
 #: src/features/chat/model-settings/use-model-combobox.ts
 msgid "Could not switch the model. Please try again."
@@ -31388,6 +31408,10 @@ msgstr "Histórico de execuções"
 msgid "Run History"
 msgstr "Histórico de execuções"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Run it again"
+msgstr "Executar novamente"
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Run progress"
 msgstr "Progresso da execução"
@@ -35047,6 +35071,14 @@ msgstr "Interrompido"
 msgid "Stopped at budget"
 msgstr "Parou no limite do orçamento"
 
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit."
+msgstr "Parado no limite de utilização do agente."
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit. It resets {time}."
+msgstr "Parado no limite de utilização do agente. É reposto a {time}."
+
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped by you"
 msgstr "Interrompido por você"
@@ -35743,6 +35775,10 @@ msgstr "Bokeh em espiral, vintage"
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
 msgstr "Trocar de conta"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Switch agent"
+msgstr "Mudar de agente"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch AI model"
@@ -38017,6 +38053,10 @@ msgstr "Não foi possível importar a habilidade."
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "As habilidades que os chats deste bot listam e podem executar com um comando de barra, e o projeto em que seus novos chats começam."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "The stopped message has not been run on this agent."
+msgstr "A mensagem interrompida não foi executada neste agente."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
