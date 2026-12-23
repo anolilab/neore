@@ -17,6 +17,8 @@ describe("the suggestion a form sends", () => {
 
         expect(unchanged).not.toHaveProperty("instructions");
         expect(unchanged).not.toHaveProperty("note");
+        expect(unchanged.baseVersion).toBe(1);
+        expect(toSuggestionArgs(getSkillFormDefaults(skill), { ...skill, currentVersion: 4 }).baseVersion).toBe(4);
         expect(unchanged.config).toStrictEqual({ additionalTools: ["webSearch"], searchMode: "web" });
 
         const changed = toSuggestionArgs({ ...getSkillFormDefaults(skill), instructions: "Be long.", note: " why " }, skill);

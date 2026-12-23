@@ -648,6 +648,17 @@ export const setSkillOrgAccess = authMutation
             throw new LunoraError("CONFLICT", "The access level changed while you were saving it. Try again.");
         }
 
+        // It stops taking suggestions: what is pending goes too.
+        if (previous === "suggest") {
+            await runAfterWithRetry(
+                ctx.scheduler,
+                0,
+                internal.content_proposals.jobs.voidItemProposals,
+                { before: ctx.now, itemId: existing._id, kind: "skill" },
+                CLEANUP_RETRY,
+            );
+        }
+
         await invalidateSkillsCache(ctx, userId);
         await recordSharingEventAfterWrite(ctx, {
             actorId: userId,

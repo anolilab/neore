@@ -17,11 +17,13 @@ export interface SkillSuggestionContent {
 }
 
 /** The suggest form's values as `createSkillProposal` arguments: the instructions only when the words differ. */
-export const toSuggestionArgs = (values: SkillFormValues, skill: EditableSkill): SkillSuggestionContent => {
+export const toSuggestionArgs = (values: SkillFormValues, skill: EditableSkill): SkillSuggestionContent & { baseVersion: number } => {
     const payload = toSkillPayload(values, skill.config);
     const note = values.note.trim();
 
     return {
+        // The version the form started from: the server refuses one that has moved.
+        baseVersion: skill.currentVersion || 1,
         config: payload.config,
         ...(payload.instructions !== skill.instructions.trim() && { instructions: payload.instructions }),
         ...(note && { note }),

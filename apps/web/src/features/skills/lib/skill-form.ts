@@ -54,6 +54,7 @@ export interface SkillFormValues {
 export interface EditableSkill {
     category?: string;
     config?: { additionalTools?: string[]; disabledTools?: string[]; preferredModel?: string; reasoningEffort?: number; searchMode?: string; voice?: string };
+    currentVersion?: number;
     description: string;
     instructions: string;
     name: string;

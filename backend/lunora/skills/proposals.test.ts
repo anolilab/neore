@@ -101,7 +101,8 @@ const skill = async (fields: Record<string, unknown> = {}): Promise<string> =>
     );
 
 const NEW_TEXT: Record<string, unknown> = { instructions: "v2" };
-const suggest = async (skillId: string, userId = MEMBER, args = NEW_TEXT): Promise<string> => await call(userId, createSkillProposal, { skillId, ...args });
+const suggest = async (skillId: string, userId = MEMBER, args = NEW_TEXT): Promise<string> =>
+    await call(userId, createSkillProposal, { baseVersion: 1, skillId, ...args });
 const decide = async (userId: string, proposalId: string, decision: string): Promise<string> => {
     const { status } = await call(userId, decideSkillProposal, { decision, proposalId });
 
@@ -177,6 +178,22 @@ describe("offering a suggestion", () => {
 
         await expect(suggest(skillId)).rejects.toThrow("impersonating");
         expect(await rows("contentProposals")).toStrictEqual([]);
+    });
+
+    it("refuses a text written against an older version, and leaves one being applied alone", async () => {
+        const skillId = await skill();
+
+        await call(OWNER, updateSkill, { instructions: "owner's", skillId });
+
+        await expect(suggest(skillId)).rejects.toThrow("changed while you were writing");
+
+        const other = await skill({ slug: "other" });
+        const id = await suggest(other);
+
+        await run(async (ctx) => await ctx.db.patch("contentProposals", id, { claimedAt: Date.now() }));
+
+        await expect(suggest(other, MEMBER, { instructions: "v3" })).rejects.toThrow("being applied");
+        expect(await stored("contentProposals", id)).toMatchObject({ status: "pending" });
     });
 
     it("keeps one pending per person per item, and caps an item and a person", async () => {
@@ -414,6 +431,16 @@ describe("a skill that stops taking suggestions", () => {
 
         expect(await stored("contentProposals", other)).toMatchObject({ status: "void" });
         expect(await rows("contentProposalBodies")).toStrictEqual([]);
+    });
+
+    it("takes no decision once the owner lowers the level", async () => {
+        const skillId = await skill();
+        const id = await suggest(skillId);
+
+        await call(OWNER, setSkillOrgAccess, { access: "view", skillId });
+
+        await expect(decide(OWNER, id, "accept")).resolves.toBe("void");
+        expect(await stored("skills", skillId)).toMatchObject({ currentVersion: 1 });
     });
 
     it("voids what was pending when it is deleted", async () => {
