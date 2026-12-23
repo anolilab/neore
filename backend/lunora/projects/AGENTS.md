@@ -17,8 +17,9 @@
   `eraseProjectsForUser` (`RULE_FILE_ROWS_PER_PAGE` per step, drained by the workflow), then by owner
   (`eraseProjectRuleFilesForUser`, orphans included) once no project is left; never in an earlier step, which a
   deletion stopped before the projects would leave live projects without their rules.
-- A save refuses while the project's delete is under way (`deleteUnderway`, as the repository mutations do), and
-  erases its own row when the project is gone after its write.
+- A save refuses while a delete is under way (`deleteUnderway`), and erases its own row when the project is gone after its write.
+- At `ruleFileOrgAccess: "suggest"` members offer one-file changes (`rule-file-proposals.ts`, `content-proposals/AGENTS.md`); the
+  owner decides, and an accept is the owner's save (`commitRuleFiles`). The base hashes that one file; legacy `context` takes none.
 - Changing them follows `updateProject` exactly: the owner only (`mayEditProject` in `edit-access.ts`, through
   `projectWithEditableSettings`), decided in the transaction that writes. Never widen one alone. `updateProject`
   re-checks the owner in its writing mutation (`settingsEditorId`).
@@ -58,10 +59,8 @@
   name, and a save refuses a name opening it (`isRuleTitleReserved`) unless the file has it saved already: one saved
   before the check keeps it, the rest of the list still saves, and it is read by its id only (listed as
   `id:<its id>`, `listedName`).
-- Never a `defineMigration` on `projectRuleFiles`: a shard's data migration has no `.global()` store (`adminWriter` in
-  `_generated/shard.ts`), so it fails there. Keep a new field optional, so every stored row still fits.
-- Glob matching is `matchesGlob`, never a `RegExp` built from a pattern: one constant-cost step per (pattern, path)
-  position, spent from a per-run budget (`GLOB_MATCH_STEPS_PER_RUN`); past it nothing more matches.
+- Never a `defineMigration` on `projectRuleFiles` (no `.global()` store in a shard migration). Keep a new field optional.
+- Glob matching is `matchesGlob`, never a `RegExp` from a pattern: it spends a per-run budget (`GLOB_MATCH_STEPS_PER_RUN`).
 - Size: `normalizeRuleFiles` caps the list at `MAX_RULE_FILES_BYTES` of stored JSON, which keeps the rule-file row
   under D1's 2 MB; the project row is not grown by a save.
 - The save limits live in `rule-file-limits.ts` (imports nothing; the editor imports it as

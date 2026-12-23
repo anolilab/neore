@@ -102,6 +102,24 @@ export const eraseSharingEventsOfOrganization = internalMutation
         return null;
     });
 
+/** A deleted project's history: a page a call, rescheduled while a full page was read. Safe to run twice. */
+export const eraseSharingEventsOfProject = internalMutation
+    .input({ projectId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { projectId }, ctx }) => {
+        const { page } = await ctx.db.sharingEvents.findMany({ consistency: "primary", limit: ORGANIZATION_ERASE_PAGE, where: { projectId } });
+
+        for (const row of page) {
+            await ctx.db.delete("sharingEvents", row._id);
+        }
+
+        if (page.length >= ORGANIZATION_ERASE_PAGE) {
+            await ctx.scheduler.runAfter(0, internal.sharing_history.gdpr.eraseSharingEventsOfProject, { projectId });
+        }
+
+        return null;
+    });
+
 /** Queues {@link eraseSharingEventsOfOrganization} from better-auth's delete route. Never throws: the 12-month sweep is the backstop. */
 export const queueOrganizationSharingEventsErase = async (organizationId: string): Promise<void> => {
     try {

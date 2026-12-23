@@ -10,7 +10,8 @@ import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries"
 import { requireOwnedThread } from "../agent/thread-read-access";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
-import { authMutation, authQuery, internalMutation, internalQuery, rateLimit } from "../lib/crpc";
+import { authMutation, authQuery, internalMutation, internalQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
+import { recordSharingEventAfterWrite } from "../sharing-history/record";
 import { isUniqueViolation, throwForbidden } from "../lib/error-helpers";
 import { IDS_PER_READ, inBatches } from "../lib/id-batches";
 import { enqueueJob } from "../lib/job-queue";
@@ -377,7 +378,11 @@ export const listProjectRuleFiles = authQuery
         v.union(
             v.null(),
             v.object({
+                /** What the owner lets the other members of the organization do; `view` when nothing was set. */
+                access: v.union(v.literal("view"), v.literal("suggest")),
                 canEdit: v.boolean(),
+                /** May offer a change the owner decides. */
+                canSuggest: v.boolean(),
                 files: v.array(
                     v.object({
                         content: v.string(),
@@ -406,8 +411,14 @@ export const listProjectRuleFiles = authQuery
         // deleted from it, and the next save clears it.
         const legacy = files.find((file) => isLegacyContextFile(file));
 
+        const canEdit = mayEditProject(project, userId);
+        const access = project.ruleFileOrgAccess === "suggest" ? ("suggest" as const) : ("view" as const);
+
         return {
-            canEdit: mayEditProject(project, userId),
+            access,
+            canEdit,
+            // `readableProject` admitted a caller who is not the owner through their membership of the project's organization.
+            canSuggest: !canEdit && access === "suggest" && !!project.organizationId && !!project.userId,
             files,
             ...(legacy && { legacyContextId: legacy.id }),
             revision: ruleFilesRevision(files),
@@ -479,6 +490,57 @@ export const setProjectRuleFiles = authMutation
                 return ruleFiles;
             },
         });
+    });
+
+/**
+ * Sets what the other members of the project's organization may do with its rule files. The owner alone; `none` clears the level.
+ * Changing the files stays the owner's at every level.
+ */
+export const setRuleFileOrgAccess = authMutation
+    .use(refuseImpersonated("The rule files' access level cannot be changed while impersonating"))
+    .use(rateLimit("projects/update"))
+    .input({ access: v.union(v.literal("none"), v.literal("view"), v.literal("suggest")), projectId: v.id("projects") })
+    .output(v.null())
+    .mutation(async ({ args: { access, projectId }, ctx: context }) => {
+        const { userId } = context.user;
+        const project = await projectWithEditableSettings(context, projectId, userId, { primary: true });
+
+        if (!project) {
+            throw new LunoraError("NOT_FOUND", "Project not found");
+        }
+
+        if (!project.organizationId) {
+            throw new LunoraError("BAD_REQUEST", "Only a project of an organization has an access level");
+        }
+
+        const previous = project.ruleFileOrgAccess ?? "none";
+
+        if (previous === access) {
+            return null;
+        }
+
+        const { applied } = await context.db.patchIf("projects", projectId, {
+            patch: { ruleFileOrgAccess: access },
+            where: { ruleFileOrgAccess: project.ruleFileOrgAccess ?? null },
+        });
+
+        if (!applied) {
+            throw new LunoraError("CONFLICT", "The access level changed while you were saving it. Try again.");
+        }
+
+        await recordSharingEventAfterWrite(context, {
+            actorId: userId,
+            itemId: projectId,
+            itemKind: "ruleFile",
+            kind: "ruleFile.access_changed",
+            levelFrom: previous,
+            levelTo: access,
+            organizationId: project.organizationId,
+            ownerId: userId,
+            projectId,
+        });
+
+        return null;
     });
 
 export const getProject = authQuery

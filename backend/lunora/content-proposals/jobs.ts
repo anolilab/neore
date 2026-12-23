@@ -15,6 +15,8 @@ import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
+import { ruleFileSuggestionApplied } from "../projects/rule-file-proposal-content";
+import { readProjectRuleFiles } from "../projects/rule-file-rows";
 import { suggestionApplied, takesSuggestion } from "../skills/proposal-content";
 import { BODY_KEEP_MS, CLAIM_TTL_MS, HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
 import { DECIDED_STATUSES, deleteProposalBody, isClaimed, type Proposal, recordProposalEvent, settleProposal } from "./rows";
@@ -27,6 +29,19 @@ export const BODY_PAGE = 6;
 export const RETENTION_PAGE = 8;
 export const ORGANIZATION_ERASE_PAGE = 8;
 
+/** Whether the item holds what a claimed suggestion asked for. */
+const itemHolds = async (ctx: Pick<MutationCtx, "db">, proposal: Proposal): Promise<boolean> => {
+    if (proposal.kind === "skill") {
+        const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } });
+
+        return skill !== null && (await suggestionApplied(skill, proposal));
+    }
+
+    const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } });
+
+    return project !== null && (await ruleFileSuggestionApplied(await readProjectRuleFiles(ctx as MutationCtx, project, { primary: true }), proposal));
+};
+
 /**
  * Ends a pending suggestion nobody decided, as `status`; one an accept wrote and never marked is marked accepted instead. `false`
  * while an accept holds it: a later run takes it.
@@ -36,11 +51,8 @@ const endUndecided = async (ctx: Pick<MutationCtx, "db" | "now">, proposal: Prop
         return false;
     }
 
-    const skill =
-        proposal.claimedAt > 0 && proposal.kind === "skill"
-            ? await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } })
-            : null;
-    const accepted = skill !== null && (await suggestionApplied(skill, proposal));
+    // Only a claimed one can have been written.
+    const accepted = proposal.claimedAt > 0 && (await itemHolds(ctx, proposal));
     const settled = await settleProposal(ctx, proposal, {
         decidedBy: SYSTEM_ACTOR,
         ...(accepted ? { keepBodyFor: BODY_KEEP_MS, status: "accepted" as const } : { status }),
@@ -172,6 +184,29 @@ export const voidUntakenProposals = internalMutation
 
         if (!isDone && continueCursor !== null) {
             await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.voidUntakenProposals, { cursor: continueCursor });
+        }
+
+        return null;
+    });
+
+/** A deleted project's rule-file suggestions, a page a call. Safe to run twice. */
+export const eraseProposalsOfProject = internalMutation
+    .input({ projectId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { projectId }, ctx }) => {
+        const { page } = await ctx.db.contentProposals.findMany({
+            consistency: "primary",
+            limit: ORGANIZATION_ERASE_PAGE,
+            where: { itemId: projectId, kind: "ruleFile" },
+        });
+
+        for (const proposal of page) {
+            await deleteProposalBody(ctx, proposal._id);
+            await ctx.db.delete("contentProposals", proposal._id);
+        }
+
+        if (page.length >= ORGANIZATION_ERASE_PAGE) {
+            await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.eraseProposalsOfProject, { projectId });
         }
 
         return null;

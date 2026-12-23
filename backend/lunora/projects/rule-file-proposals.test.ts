@@ -1,0 +1,365 @@
+/**
+ * Suggested changes to a project's rule files: the owner sets the level and decides, a member offers, a suggestion is bound to one
+ * file, and an accept goes through the owner's own save.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { eraseProposalsOfProject, sweepContentProposals } from "../content-proposals/jobs";
+import { CLAIM_TTL_MS, PENDING_TTL_MS } from "../content-proposals/limits";
+import { compareStrings } from "../lib/collections";
+import schema from "../schema";
+import { eraseSharingEventsOfProject } from "../sharing-history/gdpr";
+import { listProjectRuleFiles, setProjectRuleFiles, setRuleFileOrgAccess } from "./functions";
+import { DELETION_MARKER_URL } from "./repositories";
+import { createRuleFileProposal, decideRuleFileProposal, getRuleFileProposal, listRuleFileProposals } from "./rule-file-proposals";
+
+const { impersonation, organizations, sessionFrom } = vi.hoisted(() => {
+    const memberOf = new Map<string, { id: string; role: string }>();
+    const acting: { by: string | undefined } = { by: undefined };
+
+    return {
+        impersonation: acting,
+        organizations: memberOf,
+        sessionFrom: async (context: { auth: { userId?: string | null } }) => {
+            const { userId } = context.auth;
+
+            return userId
+                ? { activeOrganization: memberOf.get(userId) ?? null, id: userId, impersonatedBy: acting.by, isAdmin: false, plan: "premium", userId }
+                : null;
+        },
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+vi.mock("../lib/rate-limiter", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
+});
+
+const NOW = 1_900_000_000_000;
+const OWNER = "user-owner";
+const MEMBER = "user-member";
+const OTHER = "user-other";
+const ADMIN = "user-admin";
+const OUTSIDER = "user-outsider";
+const ORG = "org-1";
+
+const STYLE = { content: "Use tabs.", id: "style", mode: "always" as const, title: "Style" };
+const TESTS = { content: "Write tests.", id: "tests", mode: "always" as const, title: "Tests" };
+
+let harness: ReturnType<typeof lunoraTest>;
+
+const run = async <T>(body: (ctx: any) => Promise<T>): Promise<T> => await harness.run(body as never);
+const as = (userId: string) => harness.withIdentity({ userId } as never);
+const call = async (userId: string, procedure: unknown, args: Record<string, unknown>): Promise<any> => {
+    vi.setSystemTime(Date.now() + 1000);
+
+    return await as(userId).mutation(procedure as never, args as never);
+};
+const read = async (userId: string, procedure: unknown, args: Record<string, unknown>): Promise<any> =>
+    await as(userId).query(procedure as never, args as never);
+const internal = async (procedure: unknown, args: Record<string, unknown> = {}): Promise<any> =>
+    await run(async (ctx) => await ctx.runMutation(procedure, args));
+const stored = async (table: string, id: string): Promise<any> => await run(async (ctx) => await ctx.db.get(table, id));
+const rows = async (table: "contentProposalBodies" | "contentProposals" | "sharingEvents"): Promise<any[]> =>
+    await run(async (ctx) => {
+        const { page } = await ctx.db[table].findMany({});
+
+        return page;
+    });
+
+const files = async (projectId: string): Promise<any[]> => {
+    const list = await read(OWNER, listProjectRuleFiles, { projectId });
+
+    return list.files;
+};
+
+const save = async (projectId: string, ruleFiles: object[]): Promise<void> => {
+    const { revision } = await read(OWNER, listProjectRuleFiles, { projectId });
+
+    await call(OWNER, setProjectRuleFiles, { projectId, revision, ruleFiles });
+};
+
+/** A project of the organization with two rule files, taking suggestions. */
+const project = async (fields: Record<string, unknown> = {}): Promise<string> => {
+    const projectId = await run(
+        async (ctx) => await ctx.db.insert("projects", { createdAt: NOW, organizationId: ORG, title: "P", updatedAt: NOW, userId: OWNER, ...fields }),
+    );
+
+    await save(projectId, [STYLE, TESTS]);
+    await call(OWNER, setRuleFileOrgAccess, { access: "suggest", projectId });
+
+    return projectId;
+};
+
+const replace = async (projectId: string, content: string, userId = MEMBER, file = STYLE): Promise<string> =>
+    await call(userId, createRuleFileProposal, { file: { ...file, content }, fileId: file.id, op: "replace", projectId });
+
+const decide = async (userId: string, proposalId: string, decision: string): Promise<string> => {
+    const { status } = await call(userId, decideRuleFileProposal, { decision, proposalId });
+
+    return status;
+};
+
+beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    impersonation.by = undefined;
+    organizations.clear();
+    harness = lunoraTest(schema as never);
+
+    for (const [userId, role] of [
+        [OWNER, "member"],
+        [MEMBER, "member"],
+        [OTHER, "member"],
+        [ADMIN, "admin"],
+    ] as const) {
+        organizations.set(userId, { id: ORG, role });
+        await run(async (ctx) => await ctx.db.insert("member", { createdAt: NOW, organizationId: ORG, role, userId }));
+    }
+
+    organizations.set(OUTSIDER, { id: "org-2", role: "owner" });
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    harness.close();
+});
+
+describe("the level", () => {
+    it("is the owner's alone, of an organization project, and records each change once", async () => {
+        const projectId = await project();
+        const personal = await run(async (ctx) => await ctx.db.insert("projects", { createdAt: NOW, title: "Mine", updatedAt: NOW, userId: OWNER }));
+
+        for (const userId of [MEMBER, ADMIN, OUTSIDER]) {
+            await expect(call(userId, setRuleFileOrgAccess, { access: "view", projectId })).rejects.toThrow("Project not found");
+        }
+
+        await expect(call(OWNER, setRuleFileOrgAccess, { access: "suggest", projectId: personal })).rejects.toThrow("Only a project of an organization");
+
+        await call(OWNER, setRuleFileOrgAccess, { access: "suggest", projectId });
+        await call(OWNER, setRuleFileOrgAccess, { access: "none", projectId });
+
+        expect(await stored("projects", projectId)).toMatchObject({ ruleFileOrgAccess: "none" });
+
+        const events = await rows("sharingEvents");
+
+        expect(events.map((event) => [event.kind, event.levelFrom, event.levelTo, event.projectId])).toStrictEqual([
+            ["ruleFile.access_changed", "none", "suggest", projectId],
+            ["ruleFile.access_changed", "suggest", "none", projectId],
+        ]);
+
+        impersonation.by = "user-support";
+
+        await expect(call(OWNER, setRuleFileOrgAccess, { access: "view", projectId })).rejects.toThrow("impersonating");
+    });
+
+    it("tells a member what they may do with the files, and never lets them save", async () => {
+        const projectId = await project();
+
+        await expect(read(MEMBER, listProjectRuleFiles, { projectId })).resolves.toMatchObject({ access: "suggest", canEdit: false, canSuggest: true });
+        await expect(read(OWNER, listProjectRuleFiles, { projectId })).resolves.toMatchObject({ canEdit: true, canSuggest: false });
+        await expect(call(MEMBER, setProjectRuleFiles, { projectId, revision: "x", ruleFiles: [] })).rejects.toThrow("Project not found");
+    });
+});
+
+describe("offering a suggestion", () => {
+    it("is for a member of the project's organization at level suggest", async () => {
+        const projectId = await project();
+
+        await expect(replace(projectId, "x", OWNER)).rejects.toThrow("does not take rule-file suggestions");
+        await expect(replace(projectId, "x", OUTSIDER)).rejects.toThrow("Project not found");
+        await call(OWNER, setRuleFileOrgAccess, { access: "view", projectId });
+        await expect(replace(projectId, "x")).rejects.toThrow("does not take rule-file suggestions");
+    });
+
+    it("refuses a change of nothing, a file that is not there, one that already is, and a limit the save would refuse", async () => {
+        const projectId = await project();
+
+        await expect(replace(projectId, STYLE.content)).rejects.toThrow("changes nothing");
+        await expect(replace(projectId, "x", MEMBER, { ...STYLE, id: "gone" })).rejects.toThrow("changed meanwhile");
+        await expect(call(MEMBER, createRuleFileProposal, { file: STYLE, fileId: "style", op: "add", projectId })).rejects.toThrow("changed meanwhile");
+        await expect(
+            call(MEMBER, createRuleFileProposal, { file: { ...STYLE, globs: [], mode: "glob" }, fileId: "style", op: "replace", projectId }),
+        ).rejects.toThrow();
+        expect(await rows("contentProposals")).toStrictEqual([]);
+    });
+
+    it("never reaches the legacy text the owner has not saved into the list", async () => {
+        const projectId = await run(
+            async (ctx) =>
+                await ctx.db.insert("projects", {
+                    context: "Old instructions.",
+                    createdAt: NOW,
+                    organizationId: ORG,
+                    ruleFileOrgAccess: "suggest",
+                    title: "Old",
+                    updatedAt: NOW,
+                    userId: OWNER,
+                }),
+        );
+
+        await expect(call(MEMBER, createRuleFileProposal, { fileId: "context", op: "remove", projectId })).rejects.toThrow("once the owner has saved");
+
+        // Another file beside it can be suggested, and accepting it leaves the legacy text where it is.
+        const id = await call(MEMBER, createRuleFileProposal, { file: TESTS, fileId: "tests", op: "add", projectId });
+
+        await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
+        expect(await stored("projects", projectId)).toMatchObject({ context: "Old instructions." });
+        expect((await files(projectId)).map((file) => file.id)).toStrictEqual(["context", "tests"]);
+    });
+});
+
+describe("deciding", () => {
+    it("is the owner's alone; a member sees only their own", async () => {
+        const projectId = await project();
+        const mine = await replace(projectId, "mine");
+        const theirs = await replace(projectId, "theirs", OTHER);
+        const listed = async (userId: string) => {
+            const page = await read(userId, listRuleFileProposals, { projectId });
+
+            return page.map((row: any) => row.id);
+        };
+
+        expect(await listed(OWNER)).toStrictEqual([theirs, mine]);
+        expect(await listed(MEMBER)).toStrictEqual([mine]);
+        expect(await listed(ADMIN)).toStrictEqual([]);
+        await expect(listed(OUTSIDER)).rejects.toThrow("Project not found");
+        await expect(read(MEMBER, getRuleFileProposal, { proposalId: theirs })).rejects.toThrow("Suggestion not found");
+        await expect(read(ADMIN, getRuleFileProposal, { proposalId: theirs })).rejects.toThrow("Suggestion not found");
+        await expect(read(OWNER, getRuleFileProposal, { proposalId: theirs })).resolves.toMatchObject({
+            canDecide: true,
+            current: { content: STYLE.content },
+            stale: false,
+            suggestion: { file: { content: "theirs" } },
+        });
+        await expect(decide(ADMIN, mine, "accept")).rejects.toThrow("Suggestion not found");
+        await expect(decide(MEMBER, mine, "accept")).rejects.toThrow("Only the project's owner");
+    });
+
+    it("applies an accepted change through the save, keeping the order", async () => {
+        const projectId = await project();
+        const id = await replace(projectId, "Use spaces.");
+
+        await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
+        expect((await files(projectId)).map((file) => [file.id, file.content])).toStrictEqual([
+            ["style", "Use spaces."],
+            ["tests", TESTS.content],
+        ]);
+        await expect(decide(OWNER, id, "accept")).rejects.toThrow("already decided");
+    });
+
+    it("adds and removes a file", async () => {
+        const projectId = await project();
+        const added = await call(MEMBER, createRuleFileProposal, { file: { ...STYLE, id: "new", title: "New" }, fileId: "new", op: "add", projectId });
+        const removed = await call(MEMBER, createRuleFileProposal, { fileId: "tests", op: "remove", projectId });
+
+        await expect(decide(OWNER, added, "accept")).resolves.toBe("accepted");
+        await expect(decide(OWNER, removed, "accept")).resolves.toBe("accepted");
+        expect((await files(projectId)).map((file) => file.id)).toStrictEqual(["style", "new"]);
+    });
+
+    it("is not stale for a change to another file, and is for a change to the same one", async () => {
+        const projectId = await project();
+        const id = await replace(projectId, "Use spaces.");
+
+        await save(projectId, [STYLE, { ...TESTS, content: "More tests." }]);
+
+        await expect(read(OWNER, getRuleFileProposal, { proposalId: id })).resolves.toMatchObject({ stale: false });
+        await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
+        expect((await files(projectId))[1]).toMatchObject({ content: "More tests." });
+
+        const second = await replace(projectId, "Use two spaces.");
+
+        await save(projectId, [{ ...STYLE, content: "The owner's." }, TESTS]);
+
+        await expect(decide(OWNER, second, "accept")).resolves.toBe("stale");
+        expect((await files(projectId))[0]).toMatchObject({ content: "The owner's." });
+    });
+
+    it("answers stale for an added file whose id has since been taken", async () => {
+        const projectId = await project();
+        const id = await call(MEMBER, createRuleFileProposal, { file: { ...STYLE, id: "new", title: "New" }, fileId: "new", op: "add", projectId });
+
+        await save(projectId, [STYLE, TESTS, { ...TESTS, id: "new", title: "Taken" }]);
+
+        await expect(decide(OWNER, id, "accept")).resolves.toBe("stale");
+    });
+
+    it("refuses while the project is being deleted, and keeps the suggestion decidable", async () => {
+        const projectId = await project();
+        const id = await replace(projectId, "Use spaces.");
+
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("projectRepositories", {
+                    createdAt: Date.now(),
+                    deletingAt: Date.now(),
+                    projectId,
+                    url: DELETION_MARKER_URL,
+                    userId: OWNER,
+                }),
+        );
+
+        await expect(decide(OWNER, id, "accept")).rejects.toThrow("Project not found");
+        expect(await stored("contentProposals", id)).toMatchObject({ claimedAt: 0, status: "pending" });
+    });
+
+    it.each(["accept", "reject", "withdraw"])("finishes an accept that wrote the file and stopped, whatever is asked next: %s", async (decision) => {
+        const projectId = await project();
+        const id = await replace(projectId, "Use spaces.");
+
+        await run(async (ctx) => await ctx.db.patch("contentProposals", id, { claimedAt: Date.now() }));
+        await save(projectId, [{ ...STYLE, content: "Use spaces." }, TESTS]);
+        vi.setSystemTime(Date.now() + CLAIM_TTL_MS + 1000);
+
+        await expect(decide(decision === "withdraw" ? MEMBER : OWNER, id, decision)).resolves.toBe("accepted");
+        expect(await stored("contentProposals", id)).toMatchObject({ status: "accepted" });
+    });
+
+    it("voids a suggestion when the project moved to another organization", async () => {
+        const projectId = await project();
+        const id = await replace(projectId, "Use spaces.");
+
+        await run(async (ctx) => await ctx.db.patch("projects", projectId, { organizationId: "org-2" }));
+
+        await expect(decide(OWNER, id, "accept")).resolves.toBe("void");
+    });
+
+    it("expires a suggestion nobody decided", async () => {
+        const projectId = await project();
+        const id = await replace(projectId, "Use spaces.");
+
+        vi.setSystemTime(Date.now() + PENDING_TTL_MS + 1000);
+        await internal(sweepContentProposals);
+
+        expect(await stored("contentProposals", id)).toMatchObject({ status: "expired" });
+    });
+});
+
+describe("deleting a project", () => {
+    it("removes its suggestions, their text and its history rows", async () => {
+        const projectId = await project();
+        const other = await project();
+
+        await replace(projectId, "a");
+        await replace(other, "b");
+        await internal(eraseProposalsOfProject, { projectId });
+        await internal(eraseSharingEventsOfProject, { projectId });
+
+        const proposals = await rows("contentProposals");
+        const events = await rows("sharingEvents");
+
+        expect(proposals.map((proposal) => proposal.itemId)).toStrictEqual([other]);
+        expect(await rows("contentProposalBodies")).toHaveLength(1);
+        expect([...new Set(events.map((event) => event.projectId))].toSorted(compareStrings)).toStrictEqual([other]);
+    });
+});
