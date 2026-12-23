@@ -143,6 +143,23 @@ describe(useBlockedCreators, () => {
         expect(server.rules).toEqual({ blockedCreators: ["meta"], blockedProviders: ["groq"], requireZDR: true });
     });
 
+    it("is not loaded while the session read has not named the account, though the preferences have loaded", async () => {
+        server.rules = { requireZDR: true };
+        server.userId = undefined;
+
+        const { rerender, result } = renderHook(() => useUpdateModelFilterRules(), { wrapper: wrapperFor(newClient()) });
+
+        await waitFor(() => {
+            expect(result.current.rules).toEqual({ requireZDR: true });
+        });
+        expect(result.current.isLoaded).toBe(false);
+
+        server.userId = "account-a";
+        rerender();
+
+        expect(result.current.isLoaded).toBe(true);
+    });
+
     it("hiding a lab that is already hidden does not repeat it", () => {
         expect(withCreatorHidden(["meta"], "meta")).toEqual(["meta"]);
         expect(withCreatorHidden(["meta"], "openai")).toEqual(["meta", "openai"]);

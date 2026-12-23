@@ -1425,6 +1425,10 @@ msgstr "{modelCount, plural, one {Zapytaj # model o cokolwiek...} few {Zapytaj #
 msgid "{months}mo ago"
 msgstr "{months} mies. temu"
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+msgstr "{more, plural, one {Nie pokazano jeszcze # narzędzia.} few {Nie pokazano jeszcze # narzędzi.} many {Nie pokazano jeszcze # narzędzi.} other {Nie pokazano jeszcze # narzędzia.}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, one {# inny} few {# inne} many {# innych} other {# innego}}"
@@ -14328,11 +14332,6 @@ msgstr "Każde żądanie musi być podpisane. Wyślij <0>X-Neore-Timestamp</0> (
 msgid "Every Sunday at midnight"
 msgstr "W każdą niedzielę o północy"
 
-#: src/features/chat/thread/composer-permission-mode.tsx
-#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
-msgid "Every tool runs without asking, except those that need your answer"
-msgstr "Każde narzędzie działa bez pytania, z wyjątkiem tych, które wymagają Twojej odpowiedzi"
-
 #: src/features/marketing/data/models-data.ts
 msgid "everyday"
 msgstr "codzienny"
@@ -25326,6 +25325,10 @@ msgstr "Nie zatwierdzono na tym komputerze."
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
 msgstr "Nie dołączono:"
+
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
+msgstr "Niedostępne w tym uruchomieniu: {list}. Te narzędzia mogą wysyłać lub płacić, więc wymagają Twojej zgody, a nie było nikogo, kto mógłby ją dać."
 
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -40146,6 +40149,11 @@ msgstr "Narzędzia działają według własnych ustawień; szybkie sprawdzenie m
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Tools run without asking"
 msgstr "Narzędzia działają bez pytania"
+
+#: src/features/chat/thread/composer-permission-mode.tsx
+#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
+msgid "Tools run without asking, except those that need your answer and connected tools that send or pay"
+msgstr "Narzędzia działają bez pytania, z wyjątkiem tych, które wymagają Twojej odpowiedzi, oraz podłączonych narzędzi, które wysyłają lub płacą"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."

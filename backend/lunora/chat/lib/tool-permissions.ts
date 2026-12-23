@@ -265,7 +265,7 @@ export interface ResolvedToolPermission {
  *
  * - `supervised`: a tool that would run asks, unless it is a built-in read-only lookup. A third-party tool's read-only hint is
  *   the server's own word, so it asks too.
- * - `full`: a tool that would ask runs, unless it waits for a person.
+ * - `full`: a tool that would ask runs, unless it waits for a person or is an MCP or connector tool that sends or pays.
  * - `auto` / absent: the default unchanged.
  * Device tools are approved on the device itself and keep their default in every mode. Only built-ins are classed read-only
  * by name; a third-party tool that defaults to `auto` already declared itself read-only.
@@ -283,7 +283,7 @@ const threadModeDefault = (
     if (threadMode === "full") {
         const needsPerson = builtinName !== undefined && BUILTIN_TOOLS_NEEDING_A_PERSON.has(builtinName);
 
-        return chosen === "ask" && !needsPerson ? "auto" : chosen;
+        return chosen === "ask" && !needsPerson && !isSendOrPayKey(descriptor.key) ? "auto" : chosen;
     }
 
     if (chosen !== "auto") {
@@ -491,10 +491,12 @@ export const applyToolPermissions = (
     describe: (runtimeName: string) => ToolDescriptor | undefined,
     overrides: ToolPermissionOverrides | null | undefined,
     options: ToolPermissionOptions = {},
-): { removed: string[]; requiresApproval: string[]; tools: ToolSet } => {
+): { removed: string[]; requiresApproval: string[]; tools: ToolSet; unattendedSendOrPay: string[] } => {
     const result: ToolSet = {};
     const removed: string[] = [];
     const requiresApproval: string[] = [];
+    // Headless only: tools that send or pay, removed because nobody is there to approve them (not because they are off).
+    const unattendedSendOrPay: string[] = [];
 
     for (const [name, tool] of Object.entries(tools)) {
         const descriptor = describe(name) ?? { key: toolPermissionKey("builtin", name), source: "builtin" as const };
@@ -502,6 +504,11 @@ export const applyToolPermissions = (
 
         if (mode === "off") {
             removed.push(name);
+
+            if (options.headless && isSendOrPayKey(descriptor.key) && resolveToolPermission(descriptor, overrides, { ...options, headless: false }) !== "off") {
+                unattendedSendOrPay.push(name);
+            }
+
             continue;
         }
 
@@ -540,5 +547,5 @@ export const applyToolPermissions = (
         result[name] = tool;
     }
 
-    return { removed, requiresApproval, tools: result };
+    return { removed, requiresApproval, tools: result, unattendedSendOrPay };
 };

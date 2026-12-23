@@ -10,7 +10,7 @@ import ModelFilterSettings from "./model-filter-settings";
 const MODEL_ID_PLACEHOLDER = /model id/iu;
 
 const state = vi.hoisted(() => {
-    return { error: vi.fn(), saved: {} as { blockedModels?: string[] }, saveRules: vi.fn() };
+    return { error: vi.fn(), loaded: true, saved: {} as { blockedModels?: string[] }, saveRules: vi.fn() };
 });
 
 vi.mock("@lingui/core/macro", () => {
@@ -43,7 +43,7 @@ vi.mock("@/hooks/use-model-filter-rules", () => {
             return { blockedCreators: [], isPending: false, setBlockedCreators: vi.fn() };
         },
         useUpdateModelFilterRules: () => {
-            return { rules: state.saved, updateRules: state.saveRules };
+            return { isLoaded: state.loaded, rules: state.saved, updateRules: state.saveRules };
         },
         withoutCreator: (current: string[]) => current,
     };
@@ -53,6 +53,7 @@ afterEach(() => {
     cleanup();
     state.error.mockClear();
     state.saveRules.mockReset();
+    state.loaded = true;
 });
 
 /** The rules an edit leaves, applied to what was saved. */
@@ -86,6 +87,17 @@ describe("blocked models on the filter settings screen", () => {
         fireEvent.click(screen.getByRole("button", { name: "Block" }));
 
         expect(state.error).toHaveBeenCalledWith("Model already blocked");
+        expect(state.saveRules).not.toHaveBeenCalled();
+    });
+
+    it("keeps the switches off until an edit can be saved", () => {
+        state.saved = {};
+        state.loaded = false;
+
+        render(<ModelFilterSettings />);
+        fireEvent.click(screen.getByRole("switch", { name: "Zero Data Retention (ZDR)" }));
+
+        expect(screen.getByRole("switch", { name: "Zero Data Retention (ZDR)" }).getAttribute("aria-disabled")).toBe("true");
         expect(state.saveRules).not.toHaveBeenCalled();
     });
 });

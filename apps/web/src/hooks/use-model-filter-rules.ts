@@ -316,7 +316,8 @@ export const useUpdateModelFilterRules = () => {
         [crpc, mutateAsync, queryClient, userId],
     );
 
-    return { isLoaded, isPending, rules, updateRules };
+    // An edit needs both: the rules to build on, and the account to save it for. Controls stay off until then.
+    return { isLoaded: isLoaded && userId !== undefined, isPending, rules, updateRules };
 };
 
 /**

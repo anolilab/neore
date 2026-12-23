@@ -24,6 +24,11 @@ export const vTaskRunOrigin = v.union(v.literal("manual"), v.literal("dependency
 
 export const vTaskRunStatus = v.union(v.literal("running"), v.literal("passed"), v.literal("failed"), v.literal("error"), v.literal("cancelled"));
 
+/** Tools a run went without because nobody was there to approve them: the first names, and how many more. */
+export const vUnavailableTools = v.object({ more: v.number(), names: v.array(v.string()) });
+
+export const MAX_UNAVAILABLE_TOOLS_LISTED = 50;
+
 /** A suggested task waits (`pending`), became a task (`accepted`), or was turned down (`dismissed`). */
 export const vTaskSuggestionStatus = v.union(v.literal("pending"), v.literal("accepted"), v.literal("dismissed"));
 

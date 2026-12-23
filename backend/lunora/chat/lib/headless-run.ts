@@ -202,6 +202,11 @@ export interface HeadlessRunOptions {
     /** Called with the new thread's id before generation starts, so a failure can still point at it. */
     onThread?: (threadId: string) => Promise<void> | void;
     /**
+     * Called once, before generation, when tools that send or pay were left out because nobody can approve them
+     * (`server: tool` names). A failure is logged, never the run's.
+     */
+    onToolsUnavailable?: (tools: string[]) => Promise<void>;
+    /**
      * The organization whose policy caps this run's tools (`org-policy.md` §6a); `null` for the personal space. Required,
      * so each caller states the space its run belongs to.
      */
@@ -404,7 +409,15 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               permissionKeys: NO_PERMISSION_KEYS,
               requiresApproval: [],
               tools: {},
+              unattendedSendOrPay: [],
           };
+
+    if (toolResult.unattendedSendOrPay?.length) {
+        await options.onToolsUnavailable?.(toolResult.unattendedSendOrPay)?.catch((error: unknown) => {
+            console.warn("[headless-run] could not record the tools the run went without", error);
+        });
+    }
+
     const toolAllowlist =
         options.toolAllowlist && options.toolAllowlistKeepsMcp
             ? [...options.toolAllowlist, ...Object.keys(toolResult.mcpLabels), FIND_TOOLS]

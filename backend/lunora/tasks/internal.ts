@@ -63,7 +63,7 @@ import {
     STUCK_RETRY_MS,
     stuckNoticeDue,
 } from "./logic";
-import { vTaskRunNoticeReason, vTaskRunOrigin, vVerdict } from "./validators";
+import { MAX_UNAVAILABLE_TOOLS_LISTED, vTaskRunNoticeReason, vTaskRunOrigin, vVerdict } from "./validators";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { projectRunContext, writableProject } from "../projects/functions";
 import { readProjectRuleFiles } from "../projects/rule-file-rows";
@@ -717,6 +717,22 @@ export const recordRunNotice = internalMutation
 
         if (task?.activeCycle === args.cycle) {
             await ctx.db.patch("tasks", args.taskId, { lastRunNotice: { at: ctx.now, reason: args.reason } });
+        }
+
+        return null;
+    });
+
+/** Notes on the run which tools it went without. Only a running round: a late action never edits a finished one. */
+export const recordUnavailableTools = internalMutation
+    .input({ runId: v.id("taskRuns"), tools: v.array(v.string()) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const run = await ctx.db.get("taskRuns", args.runId);
+
+        if (run?.status === "running") {
+            const names = args.tools.slice(0, MAX_UNAVAILABLE_TOOLS_LISTED);
+
+            await ctx.db.patch("taskRuns", run._id, { unavailableTools: { more: args.tools.length - names.length, names } });
         }
 
         return null;

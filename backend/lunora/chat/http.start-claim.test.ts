@@ -589,6 +589,21 @@ describe("/chat/start with clientMessageId", () => {
         expect(duplicate).toMatchObject({ json: { duplicate: true, messageId: done.json.messageId }, status: 200 });
     });
 
+    it("refuses `regenerate` on a resend before its claim, so it cannot resume a run past the pause check of someone else's chat", async () => {
+        state.streamFails = true;
+        await expect(send({ clientMessageId: "unstarted", threadId })).rejects.toThrow("the stream could not be made");
+        // The chat is now another account's, as to a collaborator, and that owner has paused.
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { userId: "someone-else" }));
+        await run(async (ctx) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: 1, userId: "someone-else" }));
+        vi.setSystemTime(Date.now() + CHAT_START_LEASE_MS);
+
+        const resumed = await send({ clientMessageId: "unstarted", parentId: "k57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r", regenerate: true, threadId });
+
+        expect(resumed).toEqual({ json: { error: "Invalid clientMessageId" }, status: 400 });
+        expect(await countRows("persistentStreams")).toBe(0);
+        expect(await countRows("messages")).toBe(1);
+    });
+
     it("answers a resend of a saved send with its first ids after the claim window, and saves nothing again", async () => {
         const first = await send({ clientMessageId: "old-send", threadId });
 
