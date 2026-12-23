@@ -25,7 +25,7 @@ interface RunPauseControlViewProps {
     requested: boolean;
 }
 
-export const RunPauseControlView: FC<RunPauseControlViewProps> = ({ className, isPending, onCancel, onPause, requested }) => (
+const RunPauseControlView: FC<RunPauseControlViewProps> = ({ className, isPending, onCancel, onPause, requested }) => (
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2", className)}>
         <p className="text-muted-foreground text-xs" role="status">
             {requested ? <Trans>Pausing after the current step</Trans> : null}

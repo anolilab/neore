@@ -99,9 +99,9 @@ export interface ChatStreamingContextValue {
     activeStreamId: string | null;
     /** Gateway URL for edge streaming */
     gatewayUrl: string | null;
-    /** The model runs on a `local-browser` endpoint: the browser streams it and the backend saves text only. */
     /** The live reply is a coding agent's turn on a paired computer. */
     isHostStream?: boolean;
+    /** The model runs on a `local-browser` endpoint: the browser streams it and the backend saves text only. */
     isLocalModel: boolean;
     /** The running turn is the browser's own `local-browser` stream (not the picked model's). */
     isLocalStreaming: boolean;

@@ -371,6 +371,7 @@ export const NOT_USER_REFERENCE_FIELDS: Readonly<Record<string, string>> = {
     lastUserMessageAt: "a time",
     maskOwner:
         "the person whose sensitive terms masked the row: the guest's own preferences are not carried, so it keeps naming the guest and the row stays masked",
+    pauseRequestedAt: "a time",
     pauseResetUnreported: "a flag: the provider gave no reset time for a rate-limit pause",
     platformUserId: "the person's id on a messenger platform",
     platformUsername: "the person's name on a messenger platform",

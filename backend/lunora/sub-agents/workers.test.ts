@@ -670,13 +670,13 @@ describe("the dispatch policy", () => {
 });
 
 describe("a paused lead", () => {
-    const holdLead = async (held: boolean) =>
+    const holdLead = async () =>
         await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("persistentStreams", {
                     expiresAt: Date.now() + 60_000,
                     messageId: "prompt",
-                    ...(held && { pauseHeld: true }),
+                    pauseHeld: true,
                     status: "pending",
                     streamingConfig: { contentType: "text", model: "test-model" },
                     threadId: leadId,
@@ -686,7 +686,7 @@ describe("a paused lead", () => {
 
     it("holds a queued worker run, uncharged, until the pause ends", async () => {
         const { run } = await create();
-        const streamId = await holdLead(true);
+        const streamId = await holdLead();
 
         expect(await claim(run._id)).toBeNull();
         await expect(runs()).resolves.toMatchObject([{ status: "queued" }]);
