@@ -1,7 +1,9 @@
 # PROJECT NOTES — AGENT NOTES
 
 Notes and decisions the members of an organization project share, with a level per member that the project owner sets. This
-folder stores them, decides access and erases them; nothing here puts a note in a run yet (no prompt, no agent tool, no page).
+folder stores them, decides access and erases them; nothing here puts a note in a run yet (no prompt, no agent tool). The page
+is `apps/web/src/features/projects/components/project-team-notes.tsx`, a section of the Edit Project dialog of an organization
+project; its two list queries are `NEVER_LIVE`.
 
 ## INVARIANTS
 
@@ -58,5 +60,5 @@ folder stores them, decides access and erases them; nothing here puts a note in 
 
 ## STILL TO BUILD
 
-Reading notes into a run, a page, the agent's proposals, the grant prune on member removal, and the orphan sweep
-(a deleted organization's rows). Until then the switch has no way to be turned on from the app, and a row that exists is erasable.
+Reading notes into a run, the agent's proposals, the grant prune on member removal, and the orphan sweep (a deleted
+organization's rows).
