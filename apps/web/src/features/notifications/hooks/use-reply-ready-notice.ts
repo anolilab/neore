@@ -17,43 +17,70 @@ interface ReplyReadyNoticeInput {
     threadId: string | undefined;
 }
 
+/** The notice a stream's end owes: the chat it belongs to and that chat's messages as last seen, so a switch to another chat cannot change either. */
+interface PendingNotice {
+    messages: ReadonlyArray<ToastMessage>;
+    threadId: string | undefined;
+}
+
 /**
  * The desktop shell's "reply ready" notice for a stream that ended. Whether it is wanted depends on how the reply ended
  * (`replyAlertWanted`: failed or finished), and a stream can end before its reply is written to the thread, so a reply that
  * is still `streaming` is waited for (up to {@link SETTLE_MS}) instead of being judged by the turn before it.
  *
+ * The notice belongs to the chat that was open when the stream ended. The provider is not remounted on a chat switch, so
+ * a switch (or an unmount) while it waits raises it at once for that chat, judged by that chat's messages as last seen,
+ * never by the chat that replaced it. A chat that had no id yet takes the id it is given.
+ *
  * Returns `announce(durationMs)`, which the caller invokes when a stream ends.
  */
 const useReplyReadyNotice = ({ copy, messages, settings, threadId }: ReplyReadyNoticeInput): ((durationMs: number) => void) => {
     const latest = useRef({ copy, messages, settings, threadId });
-    const pending = useRef(false);
+    const pending = useRef<PendingNotice | undefined>(undefined);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+    // Raises the pending notice once: it is cleared first, so a timer, a switch and an unmount cannot each raise it.
     const fire = useCallback((): void => {
         clearTimeout(timer.current);
 
-        if (!pending.current) {
+        const notice = pending.current;
+
+        if (!notice) {
             return;
         }
 
-        pending.current = false;
+        pending.current = undefined;
 
-        const { copy: words, messages: thread, settings: chosen, threadId: id } = latest.current;
+        const { copy: words, settings: chosen } = latest.current;
 
-        if (replyAlertWanted(chosen, thread)) {
-            void notifyNative({ body: words.body, path: id ? `/chat/${id}` : undefined, title: words.title });
+        if (replyAlertWanted(chosen, notice.messages)) {
+            void notifyNative({ body: words.body, path: notice.threadId ? `/chat/${notice.threadId}` : undefined, title: words.title });
         }
     }, []);
 
     useEffect(() => {
         latest.current = { copy, messages, settings, threadId };
 
-        if (pending.current && replySettled(messages)) {
+        const notice = pending.current;
+
+        if (!notice) {
+            return;
+        }
+
+        if (notice.threadId !== undefined && notice.threadId !== threadId) {
+            fire();
+
+            return;
+        }
+
+        pending.current = { messages, threadId: notice.threadId ?? threadId };
+
+        if (replySettled(messages)) {
             fire();
         }
     });
 
-    useEffect(() => () => clearTimeout(timer.current), []);
+    useEffect(() => fire, [fire]);
 
     return useCallback(
         (durationMs: number): void => {
@@ -61,7 +88,8 @@ const useReplyReadyNotice = ({ copy, messages, settings, threadId }: ReplyReadyN
                 return;
             }
 
-            pending.current = true;
+            fire();
+            pending.current = { messages: latest.current.messages, threadId: latest.current.threadId };
 
             if (replySettled(latest.current.messages)) {
                 fire();
@@ -69,7 +97,6 @@ const useReplyReadyNotice = ({ copy, messages, settings, threadId }: ReplyReadyN
                 return;
             }
 
-            clearTimeout(timer.current);
             timer.current = setTimeout(fire, SETTLE_MS);
         },
         [fire],
