@@ -20,11 +20,11 @@ export const sessionPolicySpace = async (
     const session = sessionOrganizationArgs(await readSessionOrganization(ctx, userId));
 
     if (threadId !== undefined) {
-        const space = await threadPolicySpace(ctx, threadId, session.organizationId ?? null, undefined, session.sessionOrganizationUnknown === true).catch(
-            () => undefined,
-        );
+        // A chat that cannot be read is refused (`OrganizationModelPolicyError`), never answered with the session's space: that would let a failed
+        // read turn the chat's own organization into the one the person happens to work in.
+        const space = await threadPolicySpace(ctx, threadId, session.organizationId ?? null, undefined, session.sessionOrganizationUnknown === true);
 
-        if (space && (admitted || space.policyUserId === userId)) {
+        if (admitted || space.policyUserId === userId) {
             return space;
         }
     }

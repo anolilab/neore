@@ -520,6 +520,8 @@ export const startSetupFix = authMutation
             prompt: args.prompt,
             repoUrl: run.repoUrl,
             setupFixOf: run._id,
+            // The fix belongs to the failed run's task too: its organization's model list holds for it as for the run it repairs.
+            ...(run.taskId !== undefined && { taskId: run.taskId }),
             ...(run.threadId !== undefined && { threadId: run.threadId }),
             userId: ctx.user.userId,
         });

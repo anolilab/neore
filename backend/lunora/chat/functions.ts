@@ -5749,9 +5749,13 @@ export const streamAsync = internalAction
         model: v.string(),
         /** The edited prompt's not-typed marks (`lib/not-typed-text.ts`): a stateless reply saves its prompt again, marked. */
         notTyped: v.optional(vNotTypedMarks),
+        /** The organization the edit's sign-in is in (the route reads it from the session, never the body): the space of a chat with none of its own. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         parentId: v.optional(v.string()),
         prompt: v.optional(v.string()),
         reasoningEffort: v.optional(v.number()),
+        /** The sign-in's space could not be confirmed: no organization's model list can be ruled out. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         statelessMode: v.optional(v.boolean()),
         threadId: v.string(),
     })
@@ -5799,7 +5803,7 @@ export const streamAsync = internalAction
 
         // This reply is the run: the user's filters and the organization's model list hold for it like for any other (the gateway
         // refuses a model they exclude), and a model of the user's own endpoint is outside such a list.
-        const modelFilterRules = await loadModelFilterRules(context, userId, spaceOfThread(thread));
+        const modelFilterRules = await loadModelFilterRules(context, userId, spaceOfThread(thread, args.organizationId, args.sessionOrganizationUnknown));
 
         if (parseCustomModelId(model as string) !== null && organizationModelListApplies(modelFilterRules)) {
             throw new LunoraError("FORBIDDEN", ORGANIZATION_ENDPOINT_MESSAGE);
@@ -6137,6 +6141,8 @@ export const generateImage = internalAction
         negativePrompt: v.optional(v.string()),
         numImages: v.optional(v.number()),
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
+        /** The organization the run started in, read by the server: only its model list is judged by it, never billing or the plan gate. */
+        policyOrganizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
         /** The prompt this is a reply to. Set by `/chat/media`, so a regenerate becomes a sibling reply (`agent/branch-tree.ts`). */
         promptMessageId: v.optional(v.id("messages")),
@@ -6172,6 +6178,7 @@ export const generateImage = internalAction
                 negativePrompt,
                 numImages: numberImages = 1,
                 organizationId,
+                policyOrganizationId,
                 prompt,
                 promptMessageId,
                 referenceCheckedAt,
@@ -6204,7 +6211,12 @@ export const generateImage = internalAction
             // Before getAgentForUser: an unknown or hidden id would otherwise fall back to the chat model.
             const modelDefinition = requireEnabledModel(model, { mode: "image" }, "image generation");
 
-            await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
+            await assertOrganizationAllowsModel(context, {
+                modelId: modelDefinition.id,
+                organizationId: policyOrganizationId ?? organizationId,
+                threadId,
+                userId,
+            });
 
             await assertPaidModel(context, userId, modelDefinition);
 
@@ -6476,6 +6488,8 @@ export const generateAudio = internalAction
         jobId: v.optional(v.string()),
         model: v.string(),
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
+        /** The organization the run started in, read by the server: only its model list is judged by it, never billing or the plan gate. */
+        policyOrganizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
         /** The prompt this is a reply to. Set by `/chat/media`, so a regenerate becomes a sibling reply (`agent/branch-tree.ts`). */
         promptMessageId: v.optional(v.id("messages")),
@@ -6495,9 +6509,9 @@ export const generateAudio = internalAction
             prompt: v.string(),
         }),
     )
-    .action(async ({ args: { jobId, model, organizationId, prompt, promptMessageId, threadId, userId, voice }, ctx: context }) => {
+    .action(async ({ args: { jobId, model, organizationId, policyOrganizationId, prompt, promptMessageId, threadId, userId, voice }, ctx: context }) => {
         requireEnabledModel(model, WORKFLOW_KIND_ACCEPTS.tts, "text-to-speech");
-        await assertOrganizationAllowsModel(context, { modelId: model, organizationId, threadId, userId });
+        await assertOrganizationAllowsModel(context, { modelId: model, organizationId: policyOrganizationId ?? organizationId, threadId, userId });
         const agent = await getAgentForUser(context, userId, model);
         const { languageModel } = agent.options;
 
@@ -6645,6 +6659,8 @@ export const generateVideo = internalAction
         model: v.string(),
         /** The workflow run's account: its active organization, or `null` for a personal run. Omitted: any organization (`gateVideoPlan`). */
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
+        /** The organization the run started in, read by the server: only its model list is judged by it, never billing or the plan gate. */
+        policyOrganizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         prompt: v.string(),
         /** The prompt this is a reply to. Set by `/chat/media`, so a regenerate becomes a sibling reply (`agent/branch-tree.ts`). */
         promptMessageId: v.optional(v.id("messages")),
@@ -6680,6 +6696,7 @@ export const generateVideo = internalAction
             jobId,
             model,
             organizationId,
+            policyOrganizationId,
             prompt,
             promptMessageId,
             referenceAudioUrls,
@@ -6690,7 +6707,7 @@ export const generateVideo = internalAction
         } = args;
         const modelDefinition = requireEnabledModel(model, { mode: "video" }, "video generation");
 
-        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
+        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId: policyOrganizationId ?? organizationId, threadId, userId });
 
         if (!TEXT_TO_VIDEO_PROVIDERS.includes(modelDefinition.provider)) {
             throw new LunoraError("BAD_REQUEST", `Video generation not supported for provider: ${modelDefinition.provider}`);

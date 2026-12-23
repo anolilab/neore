@@ -109,6 +109,23 @@ describe("runEvalCase when the model filter rules cannot be read", () => {
     });
 });
 
+describe("runEvalCase when the organization's policy refuses the judge's model", () => {
+    it("says so, not that the judge could not be reached", async () => {
+        const { OrganizationModelPolicyError } = await import("../chat/lib/policy-space");
+
+        loadModelFilterRules.mockRejectedValue(new OrganizationModelPolicyError());
+        runHeadlessAgent.mockResolvedValue({ text: "x marks the spot", threadId: "t1", totalTokens: 10 });
+        const runId = await seed(true);
+
+        await harness.action(async (ctx: any) => await ctx.runAction(runEvalCase, { index: 0, runId }));
+
+        const result = await resultOf();
+
+        expect(result).toContain("organization");
+        expect(result).not.toContain("judge model could not be reached");
+    });
+});
+
 const EVAL_SOURCE = /^eval:/u;
 
 describe("an eval case's agent run", () => {

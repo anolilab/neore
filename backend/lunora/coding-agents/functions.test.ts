@@ -1078,6 +1078,52 @@ describe("setup fix", () => {
         expect(claim).toMatchObject({ fixesSetupStep: "repo-setup" });
     });
 
+    it("holds a task's setup fix to its organization's model list, which the failed run's task still names", async () => {
+        const result = await harness.run(async (ctx: any) => {
+            const userId = await ctx.db.insert("user", { createdAt: 1, email: "dana@example.com", emailVerified: true, name: "Dana Tester", updatedAt: 1 });
+
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "org-1", role: "member", userId });
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ models: { allowed: ["openai/gpt-4.1-mini"] }, schemaVersion: 1 }),
+                organizationId: "org-1",
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: 1,
+            });
+            await ctx.db.insert("aiUserPreferences", { providerApiKeys: { anthropic: { enabled: true, encryptedKey: "x" } }, userId });
+
+            const taskId = await ctx.db.insert("tasks", {
+                createdAt: 1,
+                instructions: "i",
+                organizationId: "org-1",
+                status: "failed",
+                title: "t",
+                updatedAt: 1,
+                userId,
+            });
+            const runId = await ctx.db.insert("codingAgentRuns", {
+                agent: "claude_code",
+                createdAt: 1,
+                log: "",
+                openPr: false,
+                prompt: "Fix it",
+                repoUrl: "https://github.com/a/b.git",
+                setupFailure: { logTail: "pnpm: not found", step: "repo-setup" },
+                status: "failed",
+                taskId,
+                updatedAt: 1,
+                userId,
+            });
+
+            return { runId, userId };
+        });
+        const outcome = await harness
+            .withIdentity({ userId: result.userId } as never)
+            .mutation(startSetupFix as never, { prompt: "Fix", runId: result.runId } as never);
+
+        expect(outcome).toStrictEqual({ error: CODING_AGENT_MODEL_LIST_MESSAGE });
+    });
+
     it("answers NOT_FOUND for another user's run", async () => {
         const runId = await insertFailedRun({ userId: "user-b" });
 

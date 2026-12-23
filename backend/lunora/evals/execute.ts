@@ -29,6 +29,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "../chat/lib/policy-space";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { sumMessageCosts } from "../agent/message-cost";
@@ -327,12 +328,15 @@ const evaluateCase = async (ctx: ActionCtx, claim: Claim, onThread: (threadId: s
     } catch (error) {
         console.warn("[Evals] Judge failed:", error);
 
+        // An organization whose policy cannot be applied refuses the judge's model: said as such, not as an unreachable model.
+        const refused = error instanceof OrganizationModelPolicyError;
+
         // The answer exists; only its grade is missing. Inventing a score would
         // make the run look worse (or better) than it is.
         return {
             answer,
             ...spend.fields,
-            error: "The judge model could not be reached, so this case was not scored.",
+            error: refused ? ORGANIZATION_MODEL_POLICY_MESSAGE : "The judge model could not be reached, so this case was not scored.",
             kind: "error",
             latencyMs,
             threadId: run.threadId,

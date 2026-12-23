@@ -1189,6 +1189,8 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
             try {
                 await ctx.scheduler.runAfter(0, internal.memory.compress.maybeCompressThreadMemories, {
                     botId: args.botId,
+                    ...(args.organizationId && { organizationId: args.organizationId }),
+                    ...(args.policyUserId && { policyUserId: args.policyUserId }),
                     threadId: args.threadId,
                     userId: args.userId,
                 });

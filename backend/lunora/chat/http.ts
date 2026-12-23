@@ -2384,6 +2384,8 @@ const editMessageAttached = async (
                 model: model as string,
                 parentId: editedMessageId, // Use the edited message as parent
                 ...(hasNotTypedMarks(notTyped) && { notTyped }),
+                // From the sign-in, never from the body: the space of a chat with none of its own, whose model list holds for the reply.
+                ...sessionOrganizationArgs(await readSessionOrganization(context, userId)),
                 prompt: editedTextContent,
                 reasoningEffort: appThread?.reasoningEffort,
                 statelessMode: appThread?.statelessMode,
@@ -2652,6 +2654,9 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     // Get prompt from message convenience field
     const prompt = message.text || "";
 
+    // The organization the sign-in is in, read by the server: the media model is held to its model list on a chat with none of its own.
+    const policyOrganizationId = sessionOrganizationArgs(await readSessionOrganization(context, authenticatedUserId)).organizationId;
+
     // Claimed once on the jobs queue (`lib/job-queue.ts`); if a delivery dies
     // mid-run, its pending row is failed rather than left spinning.
     const mediaJobOptions = {
@@ -2681,6 +2686,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                 referenceImages,
                 seed,
                 threadId,
+                ...(policyOrganizationId && { policyOrganizationId }),
                 userId: authenticatedUserId,
                 // Note: quality and style are provider-specific and would need to be handled
                 // in the generateImage function based on the provider being used
@@ -2708,6 +2714,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                 prompt,
                 // A reply to this prompt: a regenerate lands beside the earlier reply.
                 promptMessageId: messageId as Id<"messages">,
+                ...(policyOrganizationId && { policyOrganizationId }),
                 threadId,
                 userId: authenticatedUserId,
             },
@@ -2737,6 +2744,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                 prompt,
                 // A reply to this prompt: a regenerate lands beside the earlier reply.
                 promptMessageId: messageId as Id<"messages">,
+                ...(policyOrganizationId && { policyOrganizationId }),
                 threadId,
                 userId: authenticatedUserId,
             },

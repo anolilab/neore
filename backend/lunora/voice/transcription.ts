@@ -14,7 +14,7 @@
  * - the gateway reports the cost of the seconds the provider measured, which is
  *   deducted from the user's credits; on the user's own OpenAI key it is billed `byok`.
  */
-import { resolveWorkflowModel } from "@neore/ai/models";
+import { VOICE_TRANSCRIPTION_MODEL } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -76,7 +76,7 @@ export const transcribeClip = authAction
         // The transcription model reaches its provider without the gateway's chat filter: an organization's model list names it or
         // refuses it, before anything is charged.
         await assertOrganizationAllowsModel(ctx, {
-            modelId: resolveWorkflowModel("transcription", undefined),
+            modelId: VOICE_TRANSCRIPTION_MODEL,
             space: await sessionPolicySpace(ctx, userId),
             userId,
         });

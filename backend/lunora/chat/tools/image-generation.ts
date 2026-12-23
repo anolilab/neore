@@ -68,6 +68,8 @@ Use 'auto' to automatically match input image's aspect ratio. Premium users can 
                 model,
                 negativePrompt: input.negativePrompt,
                 numImages: numberImages,
+                // The run's space (set by the server): an unfiled chat is held to the organization the run started in.
+                ...(context.organizationId && { policyOrganizationId: context.organizationId }),
                 prompt,
                 referenceImages: input.referenceImages,
                 seed: input.seed,

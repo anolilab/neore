@@ -12,6 +12,8 @@ import type { FC, ReactNode } from "react";
 import { useId, useMemo } from "react";
 import { Streamdown } from "streamdown";
 
+import { useChatThreadIdentity } from "@/features/chat/core/context/chat-context";
+import { isValidThreadId } from "@/features/chat/core/hooks/use-validated-thread";
 import type { UIMessage } from "@/lib/agent";
 import { createLunoraActionQueryOptions, useLunora } from "@/lib/lunora/crpc";
 
@@ -46,7 +48,7 @@ const TranslatedText: FC<{ language: string; text: string }> = ({ language, text
     );
 };
 
-const TranslationPanel: FC<{ entry: TranslationEntry; messageId: string; text: string }> = ({ entry, messageId, text }) => {
+const TranslationPanel: FC<{ entry: TranslationEntry; messageId: string; text: string; threadId?: string }> = ({ entry, messageId, text, threadId }) => {
     const { i18n, t } = useLingui();
     const client = useLunora();
     const bodyId = useId();
@@ -57,7 +59,13 @@ const TranslationPanel: FC<{ entry: TranslationEntry; messageId: string; text: s
 
     const options = useMemo(() => translationLanguageOptions(i18n.locale), [i18n.locale]);
     const { data, error, isFetching, refetch } = useQuery({
-        ...createLunoraActionQueryOptions(client, api.chat.translate.translateMessage, { messageId, targetLanguage: entry.language, text }),
+        ...createLunoraActionQueryOptions(client, api.chat.translate.translateMessage, {
+            messageId,
+            targetLanguage: entry.language,
+            text,
+            // The chat the message is in, so its organization's model list holds for the translation (the server honours only a chat the caller owns).
+            ...(threadId && { threadId }),
+        }),
         enabled: text.trim().length > 0,
         gcTime: TRANSLATION_GC_TIME,
         retry: false,
@@ -144,12 +152,15 @@ const TranslationPanel: FC<{ entry: TranslationEntry; messageId: string; text: s
 /** The translation shown under a message once "Translate" was pressed. Renders nothing otherwise. */
 const MessageTranslation: FC<{ message: UIMessage }> = ({ message }) => {
     const entry = useTranslationStore((state) => state.entries[message.id]);
+    const { threadId } = useChatThreadIdentity();
 
     if (!entry) {
         return null;
     }
 
-    return <TranslationPanel entry={entry} messageId={message.id} text={getVisibleUserText(message)} />;
+    return (
+        <TranslationPanel entry={entry} messageId={message.id} text={getVisibleUserText(message)} threadId={isValidThreadId(threadId) ? threadId : undefined} />
+    );
 };
 
 export default MessageTranslation;

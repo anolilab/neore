@@ -94,22 +94,23 @@ export const threadPolicySpace = async (
 
 /**
  * The space of a job that runs on a person's OWN shard for a chat that may live on another (a collaborator's memory job: the chat is
- * the owner's, on the owner's shard). `given` is the space the run resolved and handed the job (`organizationId`, and `policyUserId`
- * the chat's owner): it is used as it is. Without one, a chat found on this shard decides, and a chat not found here belongs to
- * another shard and, with no space handed over, was personal. Only a read that fails is refused.
+ * the owner's, on the owner's shard). A chat found on this shard decides, as for any run: its own organization first, and `given` (the
+ * organization the run STARTED in, which only fills a chat with none) after it. A chat that is not here is on another shard, so the
+ * space the run resolved and handed the job (`given`: `organizationId`, and `policyUserId` the chat's owner) is used as it is, and with
+ * none the chat was personal. Only a read that fails is refused.
  */
 export const jobPolicySpace = async (
     ctx: Pick<ActionCtx, "runQuery">,
     threadId: string,
     given: { organizationId?: string | null; policyUserId?: string },
 ): Promise<PolicySpace> => {
-    if (given.organizationId) {
-        return { organizationId: given.organizationId, ...(given.policyUserId && { policyUserId: given.policyUserId }) };
-    }
-
     const thread = await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> }).catch(() => {
         throw new OrganizationModelPolicyError();
     });
 
-    return thread ? spaceOfThread(thread) : { organizationId: null };
+    if (thread) {
+        return spaceOfThread(thread, given.organizationId);
+    }
+
+    return { organizationId: given.organizationId ?? null, ...(given.organizationId && given.policyUserId && { policyUserId: given.policyUserId }) };
 };

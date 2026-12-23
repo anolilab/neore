@@ -191,7 +191,7 @@ export const captureLearnedProcedure = internalAction
                 ctx,
                 args.userId,
                 await getUtilityModel(gatewayFetch(ctx), {
-                    rules: await loadModelFilterRules(ctx, args.userId, await threadPolicySpace(ctx, args.threadId)),
+                    rules: await loadModelFilterRules(ctx, args.userId, await threadPolicySpace(ctx, args.threadId, args.organizationId)),
                     threadId: args.threadId,
                     userId: args.userId,
                 }),

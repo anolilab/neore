@@ -247,7 +247,7 @@ export const closeStaleGoalRound = internalMutation
  */
 export const claimGoalRound = internalMutation
     .input({ goalId: v.id("threadGoals"), round: v.number() })
-    .output(v.union(v.object({ text: v.string(), threadId: v.id("threads"), userId: v.string() }), v.null()))
+    .output(v.union(v.object({ organizationId: v.optional(v.string()), text: v.string(), threadId: v.id("threads"), userId: v.string() }), v.null()))
     .mutation(async ({ args, ctx }) => {
         const goal = await ctx.db.get("threadGoals", args.goalId);
 
@@ -257,7 +257,12 @@ export const claimGoalRound = internalMutation
 
         await ctx.db.patch("threadGoals", goal._id, { claimedRound: args.round, updatedAt: ctx.now });
 
-        return { text: goal.text, threadId: goal.threadId, userId: goal.userId };
+        return {
+            ...(goal.organizationId !== undefined && { organizationId: goal.organizationId }),
+            text: goal.text,
+            threadId: goal.threadId,
+            userId: goal.userId,
+        };
     });
 
 /**

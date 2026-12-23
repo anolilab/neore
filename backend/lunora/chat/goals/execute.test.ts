@@ -50,13 +50,17 @@ vi.mock("../../lib/services", async (importOriginal) => {
 
 // The user's model filters are not what this suite drives: none are set.
 // The thread's space is not what these tests are about: a personal one, so no organization's model list is read.
+const policySpaceCalls = vi.hoisted(() => [] as unknown[][]);
+
 vi.mock("../lib/policy-space", async (importOriginal) => {
     return {
         ...(await importOriginal<Record<string, unknown>>()),
         jobPolicySpace: async () => {
             return { organizationId: null };
         },
-        threadPolicySpace: async () => {
+        threadPolicySpace: async (...args: unknown[]) => {
+            policySpaceCalls.push(args.slice(1));
+
             return { organizationId: null };
         },
     };
@@ -177,6 +181,15 @@ const runs = (): { args: Record<string, any> }[] =>
         });
 
 describe("reviewGoalRound", () => {
+    it("holds the reviewer to the organization the goal started in, for a chat with none of its own", async () => {
+        policySpaceCalls.length = 0;
+        await harness.run(async (ctx: any) => await ctx.db.patch("threadGoals", goalId as never, { organizationId: "org-1" }));
+
+        await review();
+
+        expect(policySpaceCalls).toContainEqual([threadId, "org-1"]);
+    });
+
     it("stops when the reviewer says the goal is met", async () => {
         modelState.reply = '{"met": true, "reason": "The report is written."}';
 

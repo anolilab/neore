@@ -57,4 +57,13 @@ describe("sessionPolicySpace", () => {
 
         expect(space).toMatchObject({ organizationId: null, organizationUnknown: true });
     });
+
+    it("refuses a chat that cannot be read, never answering with the session's space instead", async () => {
+        await expect(sessionPolicySpace(ctxOf({ sessionId: "s1" }, { organizationId: "org-1" }, null), "user", "t1")).rejects.toMatchObject({
+            name: "OrganizationModelPolicyError",
+        });
+        await expect(sessionPolicySpace(ctxOf({ sessionId: "s1" }, { organizationId: "org-1" }, null), "collaborator", "t1", true)).rejects.toMatchObject({
+            name: "OrganizationModelPolicyError",
+        });
+    });
 });

@@ -38,13 +38,17 @@ vi.mock("ai", async (importOriginal) => {
 });
 // The user's model filters are not what this suite drives: none are set.
 // The thread's space is not what these tests are about: a personal one, so no organization's model list is read.
+const policySpaceCalls = vi.hoisted(() => [] as unknown[][]);
+
 vi.mock("../chat/lib/policy-space", async (importOriginal) => {
     return {
         ...(await importOriginal<Record<string, unknown>>()),
         jobPolicySpace: async () => {
             return { organizationId: null };
         },
-        threadPolicySpace: async () => {
+        threadPolicySpace: async (...args: unknown[]) => {
+            policySpaceCalls.push(args.slice(1));
+
             return { organizationId: null };
         },
     };
@@ -222,6 +226,14 @@ describe("making a summary", () => {
 
         expect(generateText).toHaveBeenCalledOnce();
         expect(stored.map((row) => row.summary)).toContain("The user is planning a trip.");
+    });
+
+    it("holds the summary's model to the organization the run started in, for a chat with none of its own", async () => {
+        await seedThread(ROWS);
+        policySpaceCalls.length = 0;
+        await harness.action(async (ctx: any) => await ctx.runAction(runThreadSummary, { afterMessageId: rowIds.at(-1)!, organizationId: "org-1", threadId }));
+
+        expect(policySpaceCalls).toContainEqual([threadId, "org-1"]);
     });
 
     it("summarises the rows falling out of the window once the thread has been idle, and stores one row", async () => {

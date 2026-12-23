@@ -34,7 +34,7 @@ import { buildAgentTools, type ProcedureOffer } from "./agent-tools";
 import { offerLoadedToolsEachStep } from "./tool-discovery";
 import { answerFilesMessage, filesTheModelReads, loadAskUserFiles, modelReads, withAnswerFiles } from "./ask-user-files";
 import { loadModelFilterRules, organizationModelListApplies } from "./model-filter-rules";
-import { threadPolicySpace } from "./policy-space";
+import { OrganizationModelPolicyError, threadPolicySpace } from "./policy-space";
 import { BUILTIN_TOOLS_NEEDING_A_PERSON, PROCEDURE_READ_TOOL } from "./person-tools";
 import { backupCanServe, backupCapabilities, backupFilterRejection, eligibleBackupModels, supportsBackupFallback } from "./backup-model";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "./paid-model";
@@ -144,7 +144,7 @@ export const continuationFailureMessage = (error: unknown): string => {
         return "This tool request is no longer pending.";
     }
 
-    if (isAgentRunError(error, "left-organization") || isAgentRunError(error, "organization-policy")) {
+    if (isAgentRunError(error, "left-organization") || isAgentRunError(error, "organization-policy") || error instanceof OrganizationModelPolicyError) {
         return error.message;
     }
 

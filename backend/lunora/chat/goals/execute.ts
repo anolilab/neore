@@ -125,7 +125,7 @@ export const reviewGoalRound = internalAction
                 gateway: gatewayFetch(ctx),
                 goal: goal.text,
                 round,
-                rules: await loadModelFilterRules(ctx, goal.userId, await threadPolicySpace(ctx, goal.threadId)),
+                rules: await loadModelFilterRules(ctx, goal.userId, await threadPolicySpace(ctx, goal.threadId, goal.organizationId)),
                 threadId: goal.threadId,
                 transcript: read.transcript,
                 userId: goal.userId,
