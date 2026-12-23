@@ -37,17 +37,56 @@ export const Chat: Story = {
     },
 };
 
+/** Without the model service the page lists models from the built-in catalogue, never an empty picker. */
+export const ModelServiceDown: Story = {
+    parameters: {
+        msw: { handlers: { gateway: gatewayModelsHandler("error"), lunora: lunoraHandlers(...userFixtures(), ...shellFixtures(), ...chatFixtures()) } },
+    },
+    play: async ({ canvas }) => {
+        const models = within(await canvas.findByRole("region", { name: "Which models can I use?" }, PAGE_WAIT));
+
+        await expect(models.getByRole("link", { name: "Veo 3.1" })).toBeVisible();
+        await expect(models.queryByText("No models found.")).toBeNull();
+    },
+};
+
+/** The empty message box says what to write, and changes with the mode. */
+export const Hint: Story = {
+    beforeEach: () => () => {
+        useModelStore.setState(useModelStore.getInitialState());
+    },
+    play: async ({ canvas, canvasElement }) => {
+        const hint = () => {
+            const line = canvasElement.querySelector(":scope #hero .is-editor-empty");
+
+            return line && getComputedStyle(line, "::before").content;
+        };
+
+        await waitFor(() => expect(hint()).toBe('"Plan two days in Lisbon"'), PAGE_WAIT);
+
+        const [image] = await canvas.findAllByRole("button", { name: "Image" });
+
+        if (image) {
+            await userEvent.click(image);
+        }
+
+        await waitFor(() => expect(hint()).toBe('"A yellow poster for our bakery"'));
+    },
+};
+
 /** Every part answers: the approval can be given and asked again, the hour moves, a memory can go and come back. */
 export const PartsWork: Story = {
     play: async ({ canvas }) => {
-        await userEvent.click(await canvas.findByRole("button", { name: "Approve searchDocs once" }, PAGE_WAIT));
+        await userEvent.click(await canvas.findByRole("button", { name: "Approve send_email once" }, PAGE_WAIT));
+        // It sends, so it is never allowed for good.
+        await expect(canvas.queryByRole("button", { name: "Always allow send_email" })).toBeNull();
         await expect(await canvas.findByText("It runs this once. Next time, it asks again.")).toBeVisible();
         await userEvent.click(canvas.getByRole("button", { name: "Ask me again" }));
-        await expect(canvas.getByRole("button", { name: "Deny searchDocs" })).toBeEnabled();
+        await expect(canvas.getByRole("button", { name: "Deny send_email" })).toBeEnabled();
 
         canvas.getByRole("slider", { name: "Hour of the day" }).focus();
         await userEvent.keyboard("{End}");
-        await expect(await canvas.findByText("Every day at 23:00 UTC")).toBeVisible();
+        await expect(await canvas.findByText("23:00 your time today")).toBeVisible();
 
         const memories = within(canvas.getByRole("region", { name: "Will it remember me?" }));
 
@@ -118,6 +157,14 @@ export const Footer: Story = {
         const footer = await canvas.findByRole("contentinfo", {}, PAGE_WAIT);
 
         footer.scrollIntoView({ block: "start" });
+
+        // On a phone the makers are behind a button.
+        const all = within(footer).queryByRole("button", { name: "Show every maker" });
+
+        if (all) {
+            await userEvent.click(all);
+        }
+
         await userEvent.click(within(footer).getByRole("button", { name: "Mistral" }));
         await waitFor(() => expect(within(footer).getByRole("link", { name: "Mistral Large 3" })).toBeVisible());
     },

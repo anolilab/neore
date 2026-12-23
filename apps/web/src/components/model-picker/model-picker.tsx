@@ -1166,7 +1166,7 @@ const ModelPicker: FC<ModelPickerProps> = ({
                                 {t`Guest accounts use free models only.`}{" "}
                                 {canSignUp ? (
                                     <a className="font-semibold underline underline-offset-2" href={signUpHref}>
-                                        {t`Subscribe for $8/mo to unlock all models.`}
+                                        {t`Subscribe to unlock all models.`}
                                     </a>
                                 ) : (
                                     <a className="font-semibold underline underline-offset-2" href="/auth/sign-in">
