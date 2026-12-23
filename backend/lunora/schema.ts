@@ -269,7 +269,8 @@ export const schema = defineSchema({
         awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
         // The agent's plan and last terminal commands at the end of the latest turn (`acp/lib/work-checkpoint.ts`). Dropped when a turn begins
-        // and written only when that turn ends (its `turn_end`, or a Stop from here), so it is never older than the thread's last turn. Not a file checkpoint (`acpCheckpoints`).
+        // and written only when that turn ends (its `turn_end`, or a Stop from here), so it is never older than the thread's last turn. Not a
+        // file checkpoint (`acpCheckpoints`).
         checkpoint: v.optional(vAcpWorkCheckpoint),
         // The account guidance the agent holds (`acp/lib/host-context-send.ts`): a stamp and a digest, never text. `contextDigest` is the SHA-256 of
         // what the agent was last handed and is set only at the first agent event of a turn that carried it (`ingest.ts`), never at `turn_start`,

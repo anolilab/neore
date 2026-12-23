@@ -5,11 +5,10 @@
  *
  * The turn bookkeeping is the field itself: every turn that begins drops it (`createHostStream`) and only that turn's end
  * writes one: the computer's `turn_end`, or a Stop from here while the computer is online (`finish.ts`), taken back if
- * the computer never takes the cancel (`calls.ts`). A turn
- * that never ends that way (the computer crashed or went out of reach, the agent was killed, the turn was reaped or
- * revoked) leaves none, so an earlier turn's state is never carried as current. A restore of
- * the folder's files drops it too, when it is asked for and when it ends (`checkpoints.ts`, `restore-end.ts`): it can
- * undo what the plan says is done.
+ * the computer never takes the cancel (`calls.ts`). A turn that never ends that way (the computer crashed or went out of
+ * reach, the agent was killed, the turn was reaped or revoked) leaves none, so an earlier turn's state is never carried
+ * as current. A restore of the folder's files drops it too, when it is asked for and when it ends (`checkpoints.ts`,
+ * `restore-end.ts`): it can undo what the plan says is done.
  *
  * Everything here is text a coding agent wrote: titles and commands go through `redactSecrets` and `holdsBareSecret`, and
  * output is never read.
@@ -258,9 +257,14 @@ const writeWorkCheckpoint = async (
  */
 export const dropUnstoppedWork = async (ctx: MutationCtx, turnId: string): Promise<void> => {
     const stream = await ctx.db.persistentStreams.findFirst({ where: { hostTurnId: turnId } });
-    const session = stream && (await sessionOfThread(ctx, stream.threadId as Id<"threads">));
 
-    if (session && session.checkpoint?.promptMessageId === stream?.messageId) {
+    if (!stream) {
+        return;
+    }
+
+    const session = await sessionOfThread(ctx, stream.threadId as Id<"threads">);
+
+    if (session?.checkpoint?.promptMessageId === stream.messageId) {
         await dropWorkCheckpoint(ctx, session);
     }
 };

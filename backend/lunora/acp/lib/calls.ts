@@ -30,8 +30,8 @@ import { markReattachFailed } from "./reattach";
 import { onRestoreEnded } from "./restore-end";
 import { endSessionRow } from "./sessions";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } from "./start";
-import { markWorktreeFailed } from "./worktree";
 import { dropUnstoppedWork } from "./work-checkpoint";
+import { markWorktreeFailed } from "./worktree";
 
 type Call = Doc<"deviceCalls">;
 

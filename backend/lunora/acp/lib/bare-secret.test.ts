@@ -3,11 +3,10 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { WITHHELD_TITLE } from "../../agent/work-state";
 import { redactSecrets } from "../../lib/secret-redaction";
 import { holdsBareSecret } from "./bare-secret";
 import { checkLabelOf } from "./work-checkpoint";
-
-const WITHHELD = "[withheld: looked like a secret]";
 
 // Built from parts so this file holds no literal that looks like a credential.
 const PASSWORD = ["hunt", "er2"].join("");
@@ -126,7 +125,7 @@ describe("checkLabelOf with a bare secret", () => {
         `FOO=${PASSWORD} make deploy`,
         `publish ${SHORT_TOKEN}`,
     ])("withholds %s whole", (command) => {
-        expect(checkLabelOf(command)).toBe(WITHHELD);
+        expect(checkLabelOf(command)).toBe(WITHHELD_TITLE);
     });
 
     it.each([

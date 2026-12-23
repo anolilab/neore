@@ -102,11 +102,12 @@ const isRandomToken = (run: string): boolean => {
     }
 
     const parts = run.split(TOKEN_PARTS);
-    const joined = parts.join("");
 
     if (parts.some((part) => part.length >= LONG_PART && LETTER.test(part) && (part.match(DIGIT_GROUPS)?.length ?? 0) >= MANY_DIGIT_GROUPS)) {
         return true;
     }
+
+    const joined = parts.join("");
 
     // `us-east-1a-x86-v2` switches often too, but in parts too short to be a token's.
     return (
