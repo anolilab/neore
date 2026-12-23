@@ -54,6 +54,7 @@ import { agentSwitchOf, withoutSwitchIds } from "./agent-switch-logic";
 import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows";
 import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount } from "./files";
+import { isStoppedMedia } from "../chat/lib/media-run-stamp";
 import { orgReaderMessageRow } from "./org-reader-projection";
 import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
@@ -381,6 +382,13 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
             const pendingMessage = await context.db.get("messages", pendingMessageId);
 
             assert(pendingMessage, `Pending msg ${pendingMessageId} not found`);
+
+            // A media run its person stopped keeps its Stopped reply: a result that arrives after Stop (`chat/media-stop.ts`) is dropped,
+            // never written over it. Its files were never attached, so none are given back or taken here.
+            if (isStoppedMedia(pendingMessage.providerMetadata)) {
+                toReturn.push(pendingMessage);
+                continue;
+            }
 
             if (pendingMessage.status === "failed") {
                 isFail = true;

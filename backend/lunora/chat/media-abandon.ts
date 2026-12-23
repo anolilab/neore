@@ -8,13 +8,25 @@
  * key as `jobId`, and the generate actions stamp it on the pending row they
  * create ({@link mediaJobStamp}, in `providerMetadata`). Only a pending row
  * carrying that key is failed. None means the delivery died before creating
- * one — nothing is spinning, so nothing is done.
+ * one — nothing is spinning, so nothing is spun down.
+ *
+ * The run's charge is given back here too (`chat/media-refund.ts`), whether or
+ * not a row was found, when the job never marked the provider called: a
+ * delivery that died before its provider call, or a message the queue gave up
+ * on (`queues.ts`, the dead-letter consumer, which calls this with the job's
+ * id) paid for nothing. The receipt travels in this handler's own args, kept on
+ * the claim row, never on a message row. A job that did call the provider
+ * keeps its charge, and a stop, the job itself and this handler give it back
+ * once in total.
  */
 import { v } from "lunorash/server";
 
+import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
+import { MAX_LENGTH } from "../lib/validators";
+import { vChargeReceipt } from "./lib/charge-receipt";
 
 /** The `providerMetadata` namespace the job stamp lives under. */
 const JOB_STAMP_NAMESPACE = "neoreJob";
@@ -30,12 +42,20 @@ export const stampedJobId = (providerMetadata: unknown): unknown =>
 
 export const failAbandonedMediaJob = internalMutation
     .input({
+        /** What `/chat/media` charged for the run, and whose: given back unless the job called the provider. Absent: nothing was charged. */
+        charge: v.optional(vChargeReceipt),
         /** The job's claim key — its `jobId` (added by `reapLapsedClaims`). */
         claimKey: v.string(),
         threadId: v.id("threads"),
+        userId: v.optional(v.string().max(MAX_LENGTH.id)),
     })
     .output(v.boolean())
-    .mutation(async ({ args: { claimKey, threadId }, ctx }) => {
+    .mutation(async ({ args: { charge, claimKey, threadId, userId }, ctx }) => {
+        // The charge goes back whatever happens to the row below: a dead delivery's units are not the row's to settle.
+        if (charge !== undefined && userId !== undefined) {
+            await ctx.scheduler.runAfter(0, internal.chat.media_refund.refundLapsedMediaRun, { charge, jobId: claimKey, userId });
+        }
+
         // A locked chat takes no placeholder text.
         const thread = await ctx.db.get("threads", threadId);
 

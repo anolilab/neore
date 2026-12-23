@@ -18,7 +18,6 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { ReturnOf } from "@lunora/react";
 import { ANONYMOUS_FREE_MODEL } from "@neore/ai/constants";
-import type { ImageSize } from "@neore/ai/models";
 import type { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
@@ -56,6 +55,8 @@ import { getValidThreadId } from "@/features/chat/core/utils/thread-id";
 import ComposerGoal, { PhonePinnedGoal } from "@/features/chat/goal/composer-goal";
 import HostComposer from "@/features/chat/host/host-composer";
 import PromptImprovementPanel from "@/features/chat/prompt-improvement/components/prompt-improvement-panel";
+import { improverForMode } from "@/features/chat/prompt-improvement/lib/improver-mode";
+import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
@@ -77,6 +78,7 @@ import ComposerResearchDepth from "./composer-research-depth";
 import ComposerSearchMode from "./composer-search-mode";
 import ComposerSearchSuggestions from "./composer-search-suggestions";
 import ComposerStatusLine from "./composer-status-line";
+import { clampAspectRatio } from "./image-aspect-ratios";
 import ThreadWelcomeSuggestions from "./thread-welcome-suggestions";
 
 // Shared animation config
@@ -242,6 +244,10 @@ const useCyclingPlaceholder = (): string => {
 const ComposerInputWrapper: FC<{
     compact?: boolean;
     disabled?: boolean;
+    /** Whether the improve-prompt button may show here: text and image mode, where its panel is mounted. */
+    improvePrompt?: boolean;
+    /** The style the improver uses here, in place of the person's chosen one (image mode). */
+    improveStyle?: UserOptimizerStyle;
     inputRef?: RefObject<ComposerInputRef | null>;
     onOpenDraw?: () => void;
     onSubmit: () => void;
@@ -249,7 +255,7 @@ const ComposerInputWrapper: FC<{
     placeholder?: string;
     /** Whether the suggested next prompt may show here: text chats only. */
     suggestPrompt?: boolean;
-}> = ({ compact, disabled, inputRef, onOpenDraw, onSubmit, onSubmitOverride, placeholder, suggestPrompt = true }) => {
+}> = ({ compact, disabled, improvePrompt = true, improveStyle, inputRef, onOpenDraw, onSubmit, onSubmitOverride, placeholder, suggestPrompt = true }) => {
     const cyclingPlaceholder = useCyclingPlaceholder();
 
     return (
@@ -258,6 +264,8 @@ const ComposerInputWrapper: FC<{
             compact={compact}
             data-composer-input
             disabled={disabled}
+            improvePrompt={improvePrompt}
+            improveStyle={improveStyle}
             maxRows={5}
             onOpenDraw={onOpenDraw}
             onSubmit={onSubmit}
@@ -448,9 +456,10 @@ const Composer: FC<ComposerProps> = ({
         }
 
         const current = useModelStore.getState().imageSettings.aspectRatio;
+        const kept = clampAspectRatio(modelAspectRatios, current);
 
-        if (!modelAspectRatios.includes(current)) {
-            useModelStore.getState().setImageSettings({ aspectRatio: modelAspectRatios[0] as ImageSize });
+        if (kept !== current) {
+            useModelStore.getState().setImageSettings({ aspectRatio: kept });
         }
     }, [modelAspectRatios]);
 
@@ -584,6 +593,9 @@ const Composer: FC<ComposerProps> = ({
         return <HostComposer className={className} threadId={thread._id} />;
     }
 
+    // The improver's part in this mode (text, image) or none (video, audio).
+    const improver = improverForMode(composerMode);
+
     const renderModeSettings = () => {
         if (composerMode === "image") {
             return (
@@ -680,6 +692,18 @@ const Composer: FC<ComposerProps> = ({
 
                             {/* Prompt improvement panel */}
                             <PromptImprovementPanel className="-mb-2 pb-3" />
+                        </m.div>
+                    )}
+                    {/* Image mode improves a picture prompt (the image style): video and audio have no improver */}
+                    {improver.style !== undefined && !isDrawOpen && (
+                        <m.div
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: 20 }}
+                            initial={prefersReducedMotion ? undefined : { opacity: 0, y: 20 }}
+                            key="image-improvement"
+                            transition={SLIDE_TRANSITION}
+                        >
+                            <PromptImprovementPanel className="-mb-2 pb-3" styleOverride={improver.style} />
                         </m.div>
                     )}
                 </AnimatePresence>
@@ -829,6 +853,8 @@ const Composer: FC<ComposerProps> = ({
                         // submitting then QUEUES (see ComposerPromptQueue). The
                         // comparison fan-out has no queue, so it still locks.
                         disabled={(isSSEStreaming && !!onSubmitOverride) || modeSaving}
+                        improvePrompt={improver.enabled}
+                        improveStyle={improver.style}
                         inputRef={composerInputRef}
                         onOpenDraw={compact ? undefined : () => setIsDrawOpen(true)}
                         onSubmit={() => {}}

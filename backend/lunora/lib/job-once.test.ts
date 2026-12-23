@@ -10,7 +10,7 @@ import { internal } from "../_generated/internal";
 import schema from "../schema";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { claimKey, completeKey, releaseKey } from "./claim-once";
-import { JOB_LEASE_MS, runJobOnce } from "./job-once";
+import { JOB_LEASE_MS, JOB_SCOPE, lapseUnclaimedJob, runJobOnce } from "./job-once";
 import { enqueueJob } from "./job-queue";
 
 const NOW = 1_800_000_000_000;
@@ -147,5 +147,43 @@ describe("runJobOnce", () => {
 
         await deliver(late.ctx);
         expect(late.ran).toHaveLength(0);
+    });
+});
+
+describe("lapseUnclaimedJob (the dead-letter consumer's lapse)", () => {
+    const onLapse = { args: JSON.stringify({ threadId: "t1", userId: "u1" }), target: "chat_media_abandon:failAbandonedMediaJob" };
+    const lapse = async (jobId = "job-1"): Promise<boolean> =>
+        await harness.run(async (inner: any) => await inner.runMutation(lapseUnclaimedJob, { jobId, onLapse, userId: "u1" }));
+    const scheduledFor = (jobId: string) => harness.scheduler.list().filter((job: any) => job.args?.claimKey === jobId);
+
+    it("runs the job's own lapse handler, with the job's id as its claim key, when no delivery ever claimed it", async () => {
+        await expect(lapse()).resolves.toBe(true);
+
+        const [job] = scheduledFor("job-1");
+
+        expect(job?.args).toEqual({ claimKey: "job-1", threadId: "t1", userId: "u1" });
+    });
+
+    it("leaves a job a delivery holds to the lease reaper: nothing is failed or refunded under a job that may still be running", async () => {
+        // A delivery claimed it and is still running.
+        const claimed = await harness.run(
+            async (inner: any) => await inner.runMutation(claimKey, { key: "job-1", leaseMs: JOB_LEASE_MS, scope: JOB_SCOPE, ttlMs: 60_000, userId: "u1" }),
+        );
+
+        expect(claimed).toBe(true);
+        await expect(lapse()).resolves.toBe(false);
+        expect(scheduledFor("job-1")).toEqual([]);
+    });
+
+    it("takes the claim, so a delivery that arrives later runs nothing, and a second lapse does nothing", async () => {
+        await expect(lapse()).resolves.toBe(true);
+        await expect(lapse()).resolves.toBe(false);
+
+        const { ctx, ran } = actionContext();
+
+        await deliver(ctx);
+
+        expect(ran).toEqual([]);
+        expect(scheduledFor("job-1")).toHaveLength(1);
     });
 });

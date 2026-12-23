@@ -789,7 +789,7 @@ msgstr "Ukończone zadania: {0} z {1}"
 msgid "{0} of {MAX_PARALLEL} selected"
 msgstr "Wybrano {0} z {MAX_PARALLEL}"
 
-#. placeholder {0}: referenceImageIds.length
+#. placeholder {0}: attachedReferences.length
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} of {MAX_REFERENCE_IMAGES} references selected"
 msgstr "Wybrane odniesienia: {0} z {MAX_REFERENCE_IMAGES}"
@@ -820,6 +820,11 @@ msgstr "{0} na {1}, w {2}"
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "{0} pinned"
 msgstr "Przypięte: {0}"
+
+#. placeholder {0}: leftOut.count
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "{0} reference(s) of this image are not available here and are left out."
+msgstr "Odniesienia tego obrazu ({0}) nie są tu dostępne i zostaną pominięte."
 
 #. placeholder {0}: String(data.regressed)
 #. placeholder {1}: String(data.improved)
@@ -1387,11 +1392,11 @@ msgstr "{metricLabel} > {threshold} na godzinę"
 msgid "{metricLabel} > {threshold} per month"
 msgstr "{metricLabel} > {threshold} miesięcznie"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m"
 msgstr "{mins} min"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m {secs}s"
 msgstr "{mins} min {secs} s"
 
@@ -1642,7 +1647,7 @@ msgstr "{rowsNeeded, plural, one {Potrzebujemy # dodatkowego wiersza, aby wklei�
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
 msgstr "{seconds} s"
 
@@ -4307,7 +4312,7 @@ msgid "anime"
 msgstr "anime"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Anime"
 msgstr "Anime"
 
@@ -5081,7 +5086,7 @@ msgstr "Pyta przed odpięciem przypiętego czatu. Wyłączone: odpięcie następ
 msgid "Aspect ratio"
 msgstr "Proporcje"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Aspect Ratio"
 msgstr "Proporcje"
@@ -5275,7 +5280,8 @@ msgstr "auto"
 #: src/features/chat/thread/composer-model-selector.tsx
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -6884,6 +6890,14 @@ msgstr "Zmień hasło"
 msgid "Change the pinned goal: {0}"
 msgstr "Zmień przypięty cel: {0}"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Change the prompt and settings, then run it or use it in the composer"
+msgstr "Zmień prompt i ustawienia, a potem uruchom go lub użyj w polu tekstowym"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Change the prompt and settings, then use them in the composer"
+#~ msgstr "Zmień prompt i ustawienia, a następnie użyj ich w polu tekstowym"
+
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
 msgstr "Zmień ton"
@@ -7421,14 +7435,13 @@ msgstr "Cinema Studio"
 msgid "cinematic"
 msgstr "filmowy"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Cinematic"
 msgstr "Filmowy"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Cinematic (ultra-wide)"
 msgstr "Filmowy (ultraszeroki)"
 
@@ -10943,8 +10956,8 @@ msgid "Customize"
 msgstr "Dostosuj"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "Customize and regenerate"
-msgstr "Dostosuj i wygeneruj ponownie"
+#~ msgid "Customize and regenerate"
+#~ msgstr "Dostosuj i wygeneruj ponownie"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
@@ -12188,7 +12201,7 @@ msgstr "Diffy nie są dostępne z tego hosta."
 msgid "Digital"
 msgstr "Cyfrowy"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Digital Art"
 msgstr "Sztuka cyfrowa"
 
@@ -12791,7 +12804,7 @@ msgstr "Duplikuj zaznaczone ({selectedNonGroupCount})"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Duration"
 msgstr "Czas trwania"
@@ -13060,6 +13073,10 @@ msgstr "Edytuj {0}"
 #: src/features/tasks/components/task-card.tsx
 msgid "Edit {title}"
 msgstr "Edytuj {title}"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Edit and run"
+msgstr "Edytuj i uruchom"
 
 #: src/features/evals/components/case-form-dialog.tsx
 msgid "Edit case"
@@ -17164,7 +17181,6 @@ msgstr "Wymyśl pomysły na opowiadanie"
 msgid "Generate image"
 msgstr "Wygeneruj obraz"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Image"
 msgstr "Wygeneruj obraz"
@@ -17193,7 +17209,6 @@ msgstr "Wymyśl unikalne pomysły na biznes na 2025 rok"
 msgid "Generate video"
 msgstr "Wygeneruj wideo"
 
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/workflow/templates/index.ts
 msgid "Generate Video"
 msgstr "Wygeneruj wideo"
@@ -17276,6 +17291,10 @@ msgstr "Generowanie…"
 msgid "generation"
 msgstr "generowanie"
 
+#: src/features/chat/thread/run-failed-notice.tsx
+msgid "Generation failed"
+msgstr "Generowanie nie powiodło się"
+
 #: src/features/workflow/components/nodes/image-node.tsx
 msgid "Generation Prompt"
 msgstr "Prompt generowania"
@@ -17284,6 +17303,10 @@ msgstr "Prompt generowania"
 #: src/features/workflow/components/nodes/style-ref-node.tsx
 msgid "Generation Prompt (optional)"
 msgstr "Prompt generowania (opcjonalnie)"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Generation stopped"
+msgstr "Generowanie zatrzymane"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Georgia"
@@ -18721,6 +18744,7 @@ msgstr "ilustracja"
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/image-gallery/thread-image-gallery.tsx
 #: src/features/chat/pins/document-pin-body.tsx
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 #: src/features/chat/sidebar/usage-card.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
@@ -18802,9 +18826,17 @@ msgstr "Generowanie obrazów"
 msgid "Image Generation"
 msgstr "Generowanie obrazów"
 
+#: src/features/chat/thread/run-failed-notice.tsx
+msgid "Image generation failed"
+msgstr "Generowanie obrazu nie powiodło się"
+
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Image generation model"
 msgstr "Model do generowania obrazów"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Image generation stopped"
+msgstr "Generowanie obrazu zatrzymane"
 
 #: src/features/chat/pins/pinned-image-preview.tsx
 msgid "Image pinned"
@@ -19139,7 +19171,7 @@ msgstr "Ulepsz"
 msgid "Improve layout"
 msgstr "Popraw układ"
 
-#. placeholder {0}: styleLabels.user[style].label
+#. placeholder {0}: styleLabels.user[styleOverride ?? style].label
 #: src/features/chat/prompt-improvement/components/composer-prompt-improvement-button.tsx
 msgid "Improve prompt with AI ({0})"
 msgstr "Ulepsz prompt z AI ({0})"
@@ -20302,32 +20334,31 @@ msgstr "Wylądował"
 msgid "Landscape"
 msgstr "Poziomo"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (2x wide)"
 msgstr "Poziomo (2x szeroki)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (photo)"
 msgstr "Poziomo (zdjęcie)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (standard)"
 msgstr "Poziomo (standard)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (ultra-wide)"
 msgstr "Poziomo (ultraszeroki)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (wide)"
 msgstr "Poziomo (szeroki)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Landscape (widescreen)"
 msgstr "Poziomo (panoramiczny)"
 
@@ -22163,8 +22194,8 @@ msgstr "ogromny"
 msgid "Massive 235B MoE model from Alibaba"
 msgstr "Ogromny model MoE 235B od Alibaba"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Match input"
 msgstr "Dopasuj do wejścia"
 
@@ -23668,7 +23699,7 @@ msgid "Native text-to-video at frontier quality"
 msgstr "Natywna zamiana tekstu na wideo w czołowej jakości"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Natural"
 msgstr "Naturalny"
 
@@ -27694,7 +27725,7 @@ msgstr "Phone number ID z WhatsApp > API Setup"
 msgid "Photo"
 msgstr "Zdjęcie"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Photographic"
 msgstr "Fotograficzny"
 
@@ -28050,33 +28081,32 @@ msgstr "Port"
 msgid "Portrait"
 msgstr "Pionowo"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (2x tall)"
 msgstr "Pionowo (2x wysoki)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (mobile)"
 msgstr "Pionowo (mobilny)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (photo)"
 msgstr "Pionowo (zdjęcie)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (standard)"
 msgstr "Pionowo (standard)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (tall)"
 msgstr "Pionowo (wysoki)"
 
-#: src/features/chat/thread/composer-image-settings.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
 msgid "Portrait (ultra-tall)"
 msgstr "Pionowo (ultrawysoki)"
 
@@ -28702,7 +28732,7 @@ msgstr "profesjonalny"
 msgid "Professional"
 msgstr "Profesjonalny"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Professional Camera Controls"
 msgstr "Profesjonalne sterowanie kamerą"
 
@@ -29209,7 +29239,7 @@ msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a
 msgstr "Wstawia do kompozytora prompt, który w lokalnej kopii robi rebase gałęzi tego forka na {base}, rozwiązuje konflikty oraz sprawdza build i testy. Nie jest wykonywany push. Nic nie zostaje wysłane."
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Quality"
 msgstr "Jakość"
 
@@ -31019,6 +31049,7 @@ msgstr "ponów"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/run-failed-notice.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -31233,6 +31264,10 @@ msgstr "Unieważnienie linku usunie {waitingCount, plural, one {# oczekującą w
 msgid "Revoking..."
 msgstr "Unieważnianie..."
 
+#: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
+msgid "Rewrites the prompt for an image model: subject, setting, light, camera, mood and style."
+msgstr "Przepisuje prompt dla modelu obrazów: motyw, otoczenie, światło, kamera, nastrój i styl."
+
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 msgid "Rewrites your system prompt using a structured template (role, rules, workflows). The model treats your input as evidence to optimize, not as a task to execute."
 msgstr "Przepisuje twój prompt systemowy według ustrukturyzowanego szablonu (rola, zasady, przepływy pracy). Model traktuje twoje dane wejściowe jako materiał do optymalizacji, a nie zadanie do wykonania."
@@ -31433,6 +31468,7 @@ msgstr "Uruchom „{0}”"
 msgid "Run a skill, or a model with a system prompt, on each case."
 msgstr "Uruchom umiejętność lub model z promptem systemowym na każdym przypadku."
 
+#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Run again"
 msgstr "Uruchom ponownie"
@@ -31543,6 +31579,10 @@ msgstr "Wykonywanie..."
 msgid "Runs ({0})"
 msgstr "Przebiegi ({0})"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs after the current reply."
+msgstr "Uruchomi się po bieżącej odpowiedzi."
+
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "Uruchamia się przy każdej wiadomości wysłanej tutaj, z maksymalnie {maxRounds} rundami recenzji każda, dopóki jej nie usuniesz."
@@ -31579,6 +31619,20 @@ msgstr "Uruchamia się raz, a potem sam się wyłącza. Dla powtarzającego się
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Runs when a webhook is received, on {0}. You get a new signing secret and URL for it."
 msgstr "Uruchamia się po odebraniu webhooka, na {0}. Dostajesz do niego nowy sekret podpisu i adres URL."
+
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from the composer."
+msgstr "Uruchomi się z {runModelName} i {0} odniesieniami z pola tekstowego."
+
+#. placeholder {0}: runReferences.length
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName} and {0} reference(s) from this image."
+msgstr "Uruchomi się z {runModelName} i {0} odniesieniami z tego obrazu."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs with {runModelName}."
+msgstr "Uruchomi się z {runModelName}."
 
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
@@ -34580,9 +34634,9 @@ msgid "sql"
 msgstr "sql"
 
 #: src/features/canvas/components/design-preset-selector.tsx
-#: src/features/chat/thread/composer-image-settings.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/image-aspect-ratios.ts
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Square"
 msgstr "Kwadrat"
 
@@ -34649,7 +34703,7 @@ msgid "Stable, consistent frame output"
 msgstr "Stabilne, spójne klatki"
 
 #: src/features/appearance/components/appearance-controls.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Standard"
 msgstr "Standard"
@@ -35123,6 +35177,7 @@ msgstr "Zatrzymaj czytanie"
 msgid "Stop watching {0}"
 msgstr "Przestań obserwować {0}"
 
+#: ../../packages/chat-ui/src/chat/message-content.tsx
 #: src/features/chat/goal/goal-notes.tsx
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 #: src/features/sub-agents/components/sub-agents-panel.tsx
@@ -35503,7 +35558,7 @@ msgid "style"
 msgstr "styl"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Style"
 msgstr "Styl"
@@ -38936,6 +38991,10 @@ msgstr "Ten obraz został oznaczony do przeglądu"
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "Serwer tego obrazu nie pozwala na edycję. Prześlij go ponownie lub wygeneruj nowy obraz, aby móc go edytować."
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This image's model is no longer available: the chat's model is used."
+msgstr "Model tego obrazu nie jest już dostępny: użyty zostanie model czatu."
+
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "This invitation has expired"
 msgstr "To zaproszenie wygasło"
@@ -39166,6 +39225,10 @@ msgstr "Ten projekt należy do innej organizacji: używają go tylko czaty z tym
 msgid "This project's chats. Anything it does not set uses your default."
 msgstr "Czaty tego projektu. To, czego nie ustawia, korzysta z twojej wartości domyślnej."
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This prompt looks like it contains a secret. Remove it to run."
+msgstr "Ten prompt wygląda na zawierający sekret. Usuń go, aby uruchomić."
+
 #: src/features/chat/sidebar/thread-sidebar.tsx
 msgid "This prompt will be used for every message alongside the conversation history."
 msgstr "Ten prompt będzie używany przy każdej wiadomości razem z historią rozmowy."
@@ -39230,6 +39293,10 @@ msgstr "Ta recenzja jest zbyt długa, aby ją zachować: mieści co najwyżej 10
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "This run is no longer available."
 msgstr "Ten przebieg nie jest już dostępny."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "This runs after the current generation finishes."
+#~ msgstr "Uruchomi się po zakończeniu bieżącego generowania."
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
@@ -41444,6 +41511,10 @@ msgstr "Użyj pięciu pól cron, np. „0 9 * * 1” dla poniedziałków o 09:00
 msgid "Use in Chat"
 msgstr "Użyj w czacie"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Use in composer"
+msgstr "Użyj w polu tekstowym"
+
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Temp Chat"
 msgstr "Użyj w czacie tymczasowym"
@@ -42276,7 +42347,7 @@ msgid "Vitesse"
 msgstr "Vitesse"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Vivid"
 msgstr "Żywy"
 
@@ -42338,6 +42409,10 @@ msgstr "Odczekaj po uruchomieniu (minuty)"
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Wait for the agent to be ready, then try again."
 msgstr "Poczekaj, aż agent będzie gotowy, i spróbuj ponownie."
+
+#: src/features/chat/thread/media-gallery-view.tsx
+#~ msgid "Wait for the current generation to finish."
+#~ msgstr "Poczekaj, aż bieżące generowanie się zakończy."
 
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
@@ -42472,6 +42547,10 @@ msgstr "Nie udało się sprawdzić, czy jesteś zalogowany. Spróbuj ponownie za
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab."
 msgstr "Nie udało się na czas potwierdzić Twojej sesji. Wiadomość gościa nie została wysłana; wyślij ją ponownie z karty Goście."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "We could not confirm your session in time. The run was not started; try again."
+msgstr "Nie udało się potwierdzić Twojej sesji na czas. Uruchomienie nie nastąpiło; spróbuj ponownie."
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "We could not confirm your session in time. Your message is still in the composer. Please try sending it again."
@@ -43432,6 +43511,10 @@ msgstr "Jesteś offline. Połącz się ponownie i spróbuj jeszcze raz."
 #: src/features/develop/components/new-comment-card.tsx
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "Jesteś offline. Ten komentarz zostanie zachowany tylko do ponownego załadowania strony."
+
+#: src/features/chat/thread/use-tile-run.ts
+msgid "You are offline. Try again once you are back online."
+msgstr "Jesteś offline. Spróbuj ponownie, gdy wrócisz do sieci."
 
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "You are offline. Try again when the connection returns."

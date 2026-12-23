@@ -344,7 +344,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                     >
                         {composerMode !== "text" && (
                             <div className="flex w-full flex-1 flex-col">
-                                <MediaGalleryView className="flex-1 pb-6" maxWidth={maxWidth} />
+                                <MediaGalleryView className="flex-1 pb-6" composerActive={composerActive} maxWidth={maxWidth} />
                             </div>
                         )}
                         {composerMode === "text" && showMessageList && (

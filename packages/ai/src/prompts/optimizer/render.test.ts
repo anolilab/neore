@@ -127,6 +127,13 @@ describe("optimizer/type guards", () => {
         }
     });
 
+    it("isUserOptimizerStyle accepts the image style, and no other made-up one", () => {
+        expect(isUserOptimizerStyle("image")).toBe(true);
+        expect(isUserOptimizerStyle("images")).toBe(false);
+        expect(isUserOptimizerStyle("Image")).toBe(false);
+        expect(isSystemOptimizerStyle("image")).toBe(false);
+    });
+
     it("isUserOptimizerStyle rejects system styles and garbage", () => {
         expect(isUserOptimizerStyle("general")).toBe(false);
         expect(isUserOptimizerStyle("nonsense")).toBe(false);
@@ -152,6 +159,19 @@ describe("optimizer/build helpers", () => {
         expect(style).toBe("basic");
         expect(systemPrompt).toContain("User Prompt General Optimization Expert");
         expect(userPrompt).toContain('"originalPrompt": "Write a haiku about cats"');
+    });
+
+    it("buildUserOptimizerPrompt writes an image prompt for the image style: the parts of a picture, no meta text, the text as evidence", () => {
+        const { style, systemPrompt, userPrompt } = buildUserOptimizerPrompt("image", 'a red kite over the sea, "dusk"');
+
+        expect(style).toBe("image");
+
+        for (const part of ["Subject", "Setting", "Light", "Camera", "Mood", "Style", "No meta text"]) {
+            expect(systemPrompt).toContain(part);
+        }
+
+        expect(userPrompt).toContain(String.raw`"originalPrompt": "a red kite over the sea, \"dusk\""`);
+        expect(userPrompt).not.toContain("{{");
     });
 
     it("buildUserOptimizerPrompt appends improvementInstructions when provided", () => {

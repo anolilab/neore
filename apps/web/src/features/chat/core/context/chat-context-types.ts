@@ -103,6 +103,8 @@ export interface ChatStreamingContextValue {
     isLocalModel: boolean;
     /** The running turn is the browser's own `local-browser` stream (not the picked model's). */
     isLocalStreaming: boolean;
+    /** A media run of the signed-in person is pending and Stop can end it: it has no stream, so `activeStreamId` says nothing of it. */
+    isMediaRunStoppable: boolean;
     /** The live reply is of a kind that can be paused. */
     isPausable?: boolean;
     isStreaming: boolean;
@@ -112,6 +114,8 @@ export interface ChatStreamingContextValue {
      * holds the composer; this one is for what belongs to the displayed thread alone.
      */
     isThreadStreaming: boolean;
+    /** The model of the media run this client has just sent in THIS thread, until its row settles: so the skeleton names it before any server row. */
+    mediaRunModel?: string;
     /** The run is waiting out a provider's rate limit and resumes by itself (`getActiveStreamForThread`). */
     pause?: RateLimitPause | null;
     /** The person asked the reply to pause and it has not reached a step boundary yet. */

@@ -28,6 +28,7 @@ import { defineQueue } from "@lunora/queue";
 import type { QueueMessage } from "@lunora/queue";
 
 import { withTransportRetry } from "./lib/job-dispatch";
+import { LAPSE_UNCLAIMED_JOB_REF, RUN_JOB_ONCE_REF } from "./lib/job-once-refs";
 import { JOB_DISPATCH_TIMEOUT_MS } from "./lib/job-queue-config";
 
 /** One job: the function to dispatch, its args, and the shard it runs on (`__root__` when unset). */
@@ -89,14 +90,63 @@ export const subAgents = defineQueue<JobMessage>({
     retryDelay: 5,
 });
 
-/** The DLQ, consumed only to log what gave up, then acked. */
+/**
+ * What to run for a dead-lettered `runJobOnce` message (`lib/job-once.ts`): `lapseUnclaimedJob` with the job's id and its `onLapse`, which
+ * takes the job's claim first and runs the lapse handler only when no delivery ever claimed the job. A job the queue gave up on before ANY
+ * delivery claimed it has no lease, so the reaper never sees it and its media charge (`chat/media-refund.ts`) would stay spent for nothing.
+ * `undefined` for any other message.
+ */
+export const lapseOfDeadJob = (body: JobMessage | undefined): { args: Record<string, unknown>; target: string } | undefined => {
+    if (body?.functionPath !== RUN_JOB_ONCE_REF) {
+        return undefined;
+    }
+
+    const { jobId, onLapse, userId } = body.args as { jobId?: unknown; onLapse?: { args?: unknown; target?: unknown }; userId?: unknown };
+
+    if (typeof jobId !== "string" || typeof onLapse?.target !== "string") {
+        return undefined;
+    }
+
+    return {
+        args: {
+            jobId,
+            onLapse: { ...(typeof onLapse.args === "string" && { args: onLapse.args }), target: onLapse.target },
+            ...(typeof userId === "string" && { userId }),
+        },
+        target: LAPSE_UNCLAIMED_JOB_REF,
+    };
+};
+
+/**
+ * The DLQ: logs what gave up and runs the lapse of a once-job no delivery claimed (`lapseOfDeadJob`), then acks. A lapse whose dispatch fails
+ * is retried, not acked: nothing else would ever see that job (it has no lease for the reaper), so its refund and failed reply would be lost.
+ * A replay is safe (`lapseUnclaimedJob` takes the job's claim, so it runs once). After `maxRetries` it is dropped, with the error logged.
+ */
 export const jobsDeadLetters = defineQueue<JobMessage>({
-    handler: (_ctx, batch) => {
+    handler: async (_ctx, batch) => {
         for (const message of batch.messages) {
             console.error(`[jobs] dead-lettered ${message.body?.functionPath ?? "<unknown>"} (message ${message.id})`);
+
+            const lapse = lapseOfDeadJob(message.body);
+
+            if (lapse) {
+                try {
+                    await message.run({ __lunoraRef: lapse.target }, lapse.args, {
+                        timeoutMs: JOB_DISPATCH_TIMEOUT_MS,
+                        ...(message.body.shardKey !== undefined && { shardKey: message.body.shardKey }),
+                    });
+                } catch (error) {
+                    console.error(`[jobs] the lapse handler of a dead-lettered job failed (message ${message.id}); trying again:`, error);
+                    message.retry();
+
+                    continue;
+                }
+            }
+
             message.ack();
         }
     },
-    maxRetries: 0,
+    maxRetries: 3,
     name: "neore-backend-jobs-dlq",
+    retryDelay: 30,
 });
