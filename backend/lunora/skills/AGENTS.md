@@ -47,6 +47,10 @@
   account in an interactive run in a chat that is its own alone. The card shows all that is stored, so input that would be
   cleaned on save is refused (`agent-creation-input.ts`); a new input field goes on the card too. It writes through
   `insertSkill`, never a direct insert.
+  It is judged like a follow-up: `chat/lib/run-refusal.ts` (text in the system prompt, ANY enabled skill included, so it
+  works only in a chat with no skills on) and `chat/history-refusal.ts` (web, MCP, device and knowledge results, text the
+  person did not type, other authors, summaries). It refuses a slug `findSkillBySlug` resolves in any of the person's
+  organizations, brings no `BUILTIN_TOOLS_PRIVATE_CHAT_ONLY` tool as an extra tool, and is itself private-chat-only.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in

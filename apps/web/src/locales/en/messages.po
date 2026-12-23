@@ -31684,6 +31684,10 @@ msgstr "Runs with {runModelName} and {0} reference(s) from this image."
 msgid "Runs with {runModelName}."
 msgstr "Runs with {runModelName}."
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Runs without asking"
+msgstr "Runs without asking"
+
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "Runs you start from a chat appear here."

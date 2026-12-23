@@ -17,6 +17,7 @@
  */
 
 import { Plural, useLingui } from "@lingui/react/macro";
+import type { AgentInput } from "@neore/backend/agent-creation-input";
 import { isSendOrPayTool } from "@neore/backend/chat/send-pay-tools";
 import type { Id } from "@neore/backend/dataModel";
 import type { FollowUpInput } from "@neore/backend/follow-up-input";
@@ -26,7 +27,7 @@ import type { ToolPart } from "@neore/chat-ui/types";
 import { resolveDeviceToolName } from "@neore/chat-ui/utils/device-tool-name";
 import { resolveMcpToolName } from "@neore/chat-ui/utils/mcp-tool-name";
 import { Button } from "@neore/ui/components/button";
-import { useMutation } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Clock, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
 import { useEffect, useId, useState } from "react";
@@ -315,6 +316,54 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
     );
 };
 
+interface CreateAgentApprovalProps {
+    agent: AgentInput;
+    approvalId: string | undefined;
+    input: unknown;
+    isOwner: boolean;
+    threadId: string | undefined;
+    tool: string;
+}
+
+/**
+ * The card of a proposed agent. Its extra tools are named as the skill editor names them, and those the person's settings run
+ * without asking are flagged, so Approve waits until both are known. A new agent's text reaches later prompts: all of it is shown,
+ * and it is approved or denied once, never allowed ahead.
+ */
+const CreateAgentApproval: FC<CreateAgentApprovalProps> = ({ agent, approvalId, input, isOwner, threadId, tool }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const wantsTools = isOwner && (agent.additionalTools?.length ?? 0) > 0;
+    const { data: registry } = useQuery(crpc.skills.functions.getAvailableSkillTools.queryOptions(wantsTools ? {} : skipToken));
+    const { data: permissions } = useQuery(crpc.chat.tool_permissions.getToolPermissionSettings.queryOptions(wantsTools ? {} : skipToken));
+    const tools = (agent.additionalTools ?? []).map((name) => {
+        const builtIn = permissions?.builtIn.find((candidate) => candidate.name === name);
+
+        return {
+            label: registry?.find((candidate) => candidate.name === name)?.description ?? name,
+            name,
+            runsUnasked: builtIn !== undefined && (permissions?.overrides[builtIn.key] ?? builtIn.defaultMode) === "auto",
+        };
+    });
+    // A chat no longer the owner's alone stores the call without its text (`private-tool-results.ts`): nothing to approve.
+    const approveBlocked = agent.instructions === "" || (wantsTools && (registry === undefined || permissions === undefined));
+
+    return (
+        <ToolApprovalCard
+            approvalId={approvalId}
+            approveBlocked={approveBlocked}
+            canAllowForAPeriod={false}
+            details={<CreateAgentDetails agent={agent} isOwner={isOwner} tools={tools} />}
+            heading={t`Create this agent?`}
+            input={input}
+            isOwner={isOwner}
+            onceOnly
+            threadId={threadId}
+            tool={tool}
+        />
+    );
+};
+
 const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     const { t } = useLingui();
     const { thread, threadId } = useChatThread();
@@ -369,23 +418,10 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
         return <FollowUpApproval approvalId={part.approval?.id} followUp={followUp} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
     }
 
-    // A new agent's text reaches later prompts: all of it is shown, and it is approved or denied once, never allowed ahead.
     const agent = !mcp && tool === "createAgent" ? readCreateAgentInput(part.input) : null;
 
     if (agent !== null) {
-        return (
-            <ToolApprovalCard
-                approvalId={part.approval?.id}
-                canAllowForAPeriod={false}
-                details={<CreateAgentDetails agent={agent} isOwner={isOwner} />}
-                heading={t`Create this agent?`}
-                input={part.input}
-                isOwner={isOwner}
-                onceOnly
-                threadId={threadId}
-                tool={tool}
-            />
-        );
+        return <CreateAgentApproval agent={agent} approvalId={part.approval?.id} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
     }
 
     return (

@@ -31681,6 +31681,10 @@ msgstr "Uruchomi się z {runModelName} i {0} odniesieniami z tego obrazu."
 msgid "Runs with {runModelName}."
 msgstr "Uruchomi się z {runModelName}."
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Runs without asking"
+msgstr "Działa bez pytania"
+
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "Uruchomienia, które zaczniesz z czatu, pojawią się tutaj."

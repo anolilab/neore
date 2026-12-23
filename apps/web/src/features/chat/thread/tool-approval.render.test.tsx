@@ -6,6 +6,25 @@ import { describe, expect, it, vi } from "vitest";
 
 import ToolApproval from "./tool-approval";
 
+// What `useQuery` answers, by query.
+const { queries } = vi.hoisted(() => {
+    const answers: Record<string, unknown> = {
+        permissions: {
+            builtIn: [
+                { defaultMode: "auto", key: "builtin:webSearch", name: "webSearch" },
+                { defaultMode: "ask", key: "builtin:imageGeneration", name: "imageGeneration" },
+            ],
+            overrides: {},
+        },
+        tools: [
+            { description: "Search the web for information", name: "webSearch" },
+            { description: "Generate images from text prompts", name: "imageGeneration" },
+        ],
+    };
+
+    return { queries: answers };
+});
+
 vi.mock("@lingui/react/macro", () => {
     return {
         Plural: ({ other, value }: { other: string; value: number }) => `${String(value)}${other.slice(1)}`,
@@ -24,8 +43,12 @@ vi.mock("@lingui/react/macro", () => {
 });
 vi.mock("@tanstack/react-query", () => {
     return {
+        skipToken: Symbol("skip"),
         useMutation: () => {
             return { isPending: false, mutate: vi.fn() };
+        },
+        useQuery: ({ queryKey }: { queryKey?: string }) => {
+            return { data: queryKey === undefined ? undefined : queries[queryKey] };
         },
     };
 });
@@ -63,9 +86,17 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
 vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {
+            const query = (queryKey: string) => {
+                return {
+                    queryOptions: (args: unknown) => (typeof args === "symbol" ? {} : { queryKey }),
+                };
+            };
+
             return {
+                skills: { functions: { getAvailableSkillTools: query("tools") } },
                 chat: {
                     tool_permissions: {
+                        getToolPermissionSettings: query("permissions"),
                         respondToToolApproval: {
                             mutationOptions: () => {
                                 return {};
@@ -125,6 +156,21 @@ describe("tool approval card", () => {
         expect(screen.getByRole("button", { name: ALWAYS_ALLOW })).toBeTruthy();
         expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
         expect(screen.queryByRole("button", { name: FOR_TODAY })).toBeNull();
+    });
+
+    it("names a new agent's extra tools and flags only those that run without asking", () => {
+        const input = {
+            additionalTools: ["webSearch", "imageGeneration"],
+            description: "Reviews diffs",
+            instructions: "Review the diff I paste.",
+            name: "Code reviewer",
+            slug: "code-reviewer",
+        };
+
+        render(<ToolApproval part={part("tool-createAgent", input)} />);
+
+        expect(screen.getByText("Search the web for information").textContent).toContain("Runs without asking");
+        expect(screen.getByText("Generate images from text prompts").textContent).not.toContain("Runs without asking");
     });
 
     it("lists the memories a forget confirm deletes, and offers only Approve and Deny", () => {

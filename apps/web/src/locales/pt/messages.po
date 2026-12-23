@@ -31681,6 +31681,10 @@ msgstr "Executa com {runModelName} e {0} referência(s) desta imagem."
 msgid "Runs with {runModelName}."
 msgstr "Executa com {runModelName}."
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Runs without asking"
+msgstr "Executa sem perguntar"
+
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "As execuções que você inicia em um chat aparecem aqui."

@@ -22,7 +22,15 @@ export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["createA
  * stores the tool's own refusal in its place (`private-tool-results.ts`). A new such tool joins by its name here and its
  * refusal there.
  */
-export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = ["forget", "procedure_read", "remember", "scheduleFollowUp", "searchMemory", "searchPastChats"] as const;
+export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = [
+    "createAgent",
+    "forget",
+    "procedure_read",
+    "remember",
+    "scheduleFollowUp",
+    "searchMemory",
+    "searchPastChats",
+] as const;
 
 /**
  * The tool that reads one of the owner's learned procedures a run lists (`chat/tools/procedure-read.ts`). It exists only in a run

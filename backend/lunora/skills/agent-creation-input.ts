@@ -5,6 +5,7 @@
  */
 import { stripHiddenText } from "@neore/ai/utils";
 
+import { BUILTIN_TOOLS_PRIVATE_CHAT_ONLY } from "../chat/lib/person-tools";
 import { containsSecret } from "../lib/secret-redaction";
 import { getToolRegistry } from "./jit-tool-loader";
 import { validateSlug } from "./validators";
@@ -66,7 +67,9 @@ const listProblem = (input: AgentInput): string | undefined => {
         return `At most ${String(AGENT_INPUT_LIMITS.tags)} tags and ${String(AGENT_INPUT_LIMITS.additionalTools)} extra tools`;
     }
 
-    const known = new Set(getToolRegistry().map((tool) => tool.name));
+    // The tools of the owner's own chat are never an agent's to bring: each run offers them by its own check, or not at all.
+    const ownerChatOnly: ReadonlySet<string> = new Set(BUILTIN_TOOLS_PRIVATE_CHAT_ONLY);
+    const known = new Set(getToolRegistry().flatMap((tool) => (ownerChatOnly.has(tool.name) ? [] : [tool.name])));
     const unknown = tools.find((tool) => !known.has(tool));
 
     if (unknown !== undefined) {

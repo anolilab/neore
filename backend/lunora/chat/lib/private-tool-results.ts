@@ -35,6 +35,17 @@ const PROCEDURE_ID_SHAPE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 const listed = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
 const RULES: Record<PrivateTool, Rule> = {
+    // The call's input is the text of the owner's agent: it is stored empty. The result holds an id, never text, so it stays.
+    createAgent: {
+        chat: "requested",
+        holdsPrivateText: () => false,
+        input: () => {
+            return { description: "", instructions: "", name: "", slug: "" };
+        },
+        refusal: () => {
+            return { reason: "The chat is no longer the person's alone.", status: "refused" };
+        },
+    },
     // What a confirmed call deleted stays told as a count, as the tool tells a refusal that came after the delete. A
     // confirm's input names each memory by id and the text the user was shown: only the ids stay.
     forget: {
@@ -210,7 +221,9 @@ export const withholdPrivateReplay = (messages: ReadonlyArray<unknown>, readable
                   content: modelContentOf(message).map((part) => {
                       const saved = part as SavedPart;
                       const rule = ruleOf(part);
-                      const allowed = saved.toolName === "scheduleFollowUp" ? readable.chat : readable.chat && readable.memory;
+                      // Neither call holds memory text: memory being off leaves it.
+                      const allowed =
+                          saved.toolName === "createAgent" || saved.toolName === "scheduleFollowUp" ? readable.chat : readable.chat && readable.memory;
 
                       if (!rule || allowed) {
                           return part;

@@ -31681,6 +31681,10 @@ msgstr "使用 {runModelName} 和此图像的 {0} 张参考图运行。"
 msgid "Runs with {runModelName}."
 msgstr "使用 {runModelName} 运行。"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Runs without asking"
+msgstr "无需询问即运行"
+
 #: src/features/code/components/code-shell.tsx
 msgid "Runs you start from a chat appear here."
 msgstr "你从聊天中启动的运行会显示在这里。"

@@ -6,6 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { APPROVED_IN_THE_CHAT } from "../chat/lib/approved-in-the-chat";
+import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { applyToolPermissions, isAlwaysAllowRefused, resolveToolPermission, toolPermissionKey } from "../chat/lib/tool-permissions";
 import schema from "../schema";
 import { agentCreationOffered, createAgentTool, createSkillFromAgent } from "./agent-creation";
@@ -29,7 +30,6 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
 const NAME = "createAgent";
 const A = "user-a";
 const B = "user-b";
-const TAKEN_SLUG = /taken|exists|use/i;
 const FREE_LIMIT = /limited to 5/;
 const descriptor = { key: toolPermissionKey("builtin", NAME), source: "builtin" as const };
 
@@ -41,6 +41,7 @@ beforeEach(() => {
     users.clear();
     users.set(A, {});
     users.set(B, {});
+    proposals.clear();
 });
 
 const seedThread = async (userId: string, fields: Record<string, unknown> = {}): Promise<string> =>
@@ -61,7 +62,44 @@ const proposal = (threadId: string, overrides: Record<string, unknown> = {}) => 
     };
 };
 
-const create = async (args: Record<string, unknown>): Promise<any> => await harness.run(async (ctx: any) => await ctx.runMutation(createSkillFromAgent, args));
+/** The proposals saved as rows: the write judges the chat from the call's row and the run's prompt. */
+const proposals = new Map<string, string>();
+
+/** Saves the person's prompt, anything the run read, and the assistant's call; answers the prompt's id. */
+const saveProposal = async (threadId: string, toolCallId: string, read: unknown[] = []): Promise<string> => {
+    const known = proposals.get(`${threadId}:${toolCallId}`);
+
+    if (known !== undefined) {
+        return known;
+    }
+
+    const promptId: string = await harness.run(async (ctx: any) => {
+        const rows: unknown[] = await ctx.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", threadId))
+            .collect();
+        const order = rows.length + 1;
+        const call = { content: [{ input: {}, toolCallId, toolName: NAME, type: "tool-call" }], role: "assistant" };
+        const messages = [{ content: [{ text: "make me an agent", type: "text" }], role: "user" }, ...read, call];
+        const ids: string[] = [];
+
+        for (const [stepOrder, message] of messages.entries()) {
+            ids.push(await ctx.db.insert("messages", { message, order, status: "success", stepOrder, threadId, tool: stepOrder > 0 }));
+        }
+
+        return ids[0] as string;
+    });
+
+    proposals.set(`${threadId}:${toolCallId}`, promptId);
+
+    return promptId;
+};
+
+const create = async (args: ReturnType<typeof proposal>, read?: unknown[]): Promise<any> => {
+    const promptMessageId = await saveProposal(args.threadId, args.toolCallId, read);
+
+    return await harness.run(async (ctx: any) => await ctx.runMutation(createSkillFromAgent, { ...args, promptMessageId }));
+};
 const skillsOf = async (userId: string): Promise<any[]> =>
     await harness.run(async (ctx: any) => {
         const { page } = await ctx.db.skills.findMany({ limit: 50, where: { userId } });
@@ -101,6 +139,8 @@ describe("agentInputProblem", () => {
         ["a secret", { instructions: "Use sk-proj-abcdefghijklmnopqrstuvwxyz0123456789ABCD for calls" }],
         ["a multi-line description", { description: "a\nb" }],
         ["an unknown tool", { additionalTools: ["rootShell"] }],
+        ["an owner-chat tool", { additionalTools: [NAME] }],
+        ["a memory write tool", { additionalTools: ["remember"] }],
         ["too long instructions", { instructions: "x".repeat(10_001) }],
     ])("refuses %s", (_label, override) => {
         expect(agentInputProblem({ ...input, ...override })).toBeDefined();
@@ -160,7 +200,7 @@ describe("createSkillFromAgent", () => {
         const threadId = await seedThread(A);
 
         await create(proposal(threadId, { slug: "taken" }));
-        await expect(create(proposal(threadId, { slug: "taken" }))).rejects.toThrow(TAKEN_SLUG);
+        await expect(create(proposal(threadId, { slug: "taken" }))).resolves.toMatchObject({ status: "refused" });
 
         for (let index = 0; index < 4; index += 1) {
             await create(proposal(threadId));
@@ -170,8 +210,83 @@ describe("createSkillFromAgent", () => {
     });
 });
 
+describe("createSkillFromAgent never shadows a skill", () => {
+    const seedSkill = async (fields: Record<string, unknown>): Promise<string> =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("skills", { currentVersion: 1, description: "d", instructions: "i", name: "n", slug: "review", userId: B, ...fields }),
+        );
+    const createReview = async (): Promise<string> => {
+        const { status } = await create(proposal(await seedThread(A), { slug: "review" }));
+
+        return status;
+    };
+
+    it("refuses the slug of an installed skill", async () => {
+        const skillId = await seedSkill({ visibility: "public" });
+
+        await harness.run(async (ctx: any) => await ctx.db.insert("userSkills", { addedAt: 1, enabled: true, skillId, userId: A }));
+        await expect(createReview()).resolves.toBe("refused");
+    });
+
+    it("refuses the slug of a skill shared with any of the person's organizations, from a personal chat too", async () => {
+        await seedSkill({ organizationId: "org-1", visibility: "organization" });
+        await harness.run(async (ctx: any) => await ctx.db.insert("member", { createdAt: 1, organizationId: "org-1", role: "member", userId: A }));
+        await expect(createReview()).resolves.toBe("refused");
+        await expect(skillsOf(A)).resolves.toHaveLength(0);
+    });
+});
+
+describe("createSkillFromAgent judges what the run read", () => {
+    const result = (toolName: string) => ({
+        content: [{ output: { type: "text", value: "x" }, toolCallId: "r", toolName, type: "tool-result" }],
+        role: "tool",
+    });
+
+    it.each(["webSearch", "knowledgeSearch", "mcp_docs__search", "device_abc_read"])("refuses after a %s result", async (toolName) => {
+        await expect(create(proposal(await seedThread(A)), [result(toolName)])).resolves.toMatchObject({ status: "refused" });
+        await expect(skillsOf(A)).resolves.toHaveLength(0);
+    });
+
+    it("refuses after words another person wrote, and when the proposal cannot be read", async () => {
+        const threadId = await seedThread(A);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("messages", {
+                message: { content: "hi", role: "user" },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                threadId,
+                tool: false,
+                userId: B,
+            });
+        });
+        await expect(create(proposal(threadId))).resolves.toMatchObject({ status: "refused" });
+
+        const other = await seedThread(A);
+        const promptMessageId = await saveProposal(other, "seen");
+
+        await expect(
+            harness.run(async (ctx: any) => await ctx.runMutation(createSkillFromAgent, { ...proposal(other), promptMessageId })),
+        ).resolves.toMatchObject({ status: "refused" });
+    });
+});
+
+describe("a createAgent call in a chat that is no longer the person's alone", () => {
+    it("is stored without the agent's text", async () => {
+        const threadId = await seedThread(A, { isPublic: true });
+        const call = { input: proposal(threadId), toolCallId: "c", toolName: NAME, type: "tool-call" };
+        const [saved] = await harness.run(
+            async (ctx: any) => await withholdPrivateToolResults(ctx, threadId as never, A, [{ message: { content: [call], role: "assistant" } }]),
+        );
+
+        expect((saved!.message.content[0] as { input: unknown }).input).toEqual({ description: "", instructions: "", name: "", slug: "" });
+    });
+});
+
 describe("createAgent execute", () => {
-    const context = { runTurn: { impersonated: false }, startedBy: A, threadId: "thread", userId: A };
+    const context = { runTurn: { impersonated: false, systemContext: [] }, startedBy: A, threadId: "thread", userId: A };
     const run = async (overrides: Record<string, unknown>) => {
         const runMutation = vi.fn();
         const output = await createAgentTool.execute!.call(
@@ -185,7 +300,9 @@ describe("createAgent execute", () => {
 
     it.each([
         ["a headless run", { headless: true }],
-        ["an impersonated session", { runTurn: { impersonated: true } }],
+        ["an impersonated session", { runTurn: { impersonated: true, systemContext: [] } }],
+        ["knowledge excerpts in the prompt", { runTurn: { impersonated: false, systemContext: ["knowledge"] } }],
+        ["skill text in the prompt", { runTurn: { impersonated: false, systemContext: ["skills"] } }],
         ["a turn someone else started", { startedBy: B }],
     ])("refuses %s without writing", async (_label, overrides) => {
         const { output, runMutation } = await run(overrides);

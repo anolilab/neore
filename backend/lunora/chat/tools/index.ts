@@ -444,7 +444,6 @@ export const getSearchTools = () => {
         [ToolName.AcademicSearch]: academicSearchTool,
         [ToolName.CodeSearch]: codeSearchTool,
         [ToolName.CompanySearch]: companySearchTool,
-        [ToolName.CreateAgent]: createAgentTool,
         [ToolName.GithubSearch]: githubSearchTool,
         [ToolName.PeopleSearch]: peopleSearchTool,
         [ToolName.RedditSearch]: redditSearchTool,

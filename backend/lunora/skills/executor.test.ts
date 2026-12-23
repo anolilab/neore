@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { QueryCtx as QueryContext } from "../_generated/server";
-import { findSkillBySlug, getEnabledSkillsForSystemPrompt, loadSkillForInvocation, loadTestDriveDraft } from "./executor";
+import { getEnabledSkillsForSystemPrompt, loadSkillForInvocation, loadTestDriveDraft } from "./executor";
+import { findSkillBySlug } from "./find-by-slug";
 
 interface SkillRow {
     _id: string;

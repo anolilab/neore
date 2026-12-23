@@ -30,14 +30,20 @@ export const readCreateAgentInput = (input: unknown): AgentInput | null => {
     };
 };
 
-const CreateAgentDetails: FC<{ agent: AgentInput; isOwner: boolean }> = ({ agent, isOwner }) => {
+/** An extra tool as the card names it. `runsUnasked`: the person's own setting (or the default) lets it run with no approval. */
+export interface AgentTool {
+    label: string;
+    name: string;
+    runsUnasked: boolean;
+}
+
+const CreateAgentDetails: FC<{ agent: AgentInput; isOwner: boolean; tools: AgentTool[] }> = ({ agent, isOwner, tools }) => {
     const { t } = useLingui();
 
     if (!isOwner) {
         return <p className="text-muted-foreground mt-2 text-sm">{t`A new agent is waiting for the chat owner to approve.`}</p>;
     }
 
-    const tools = agent.additionalTools?.join(", ");
     const tags = agent.tags?.join(", ");
 
     return (
@@ -61,10 +67,19 @@ const CreateAgentDetails: FC<{ agent: AgentInput; isOwner: boolean }> = ({ agent
                         <dd className="break-words">{tags}</dd>
                     </>
                 )}
-                {tools && (
+                {tools.length > 0 && (
                     <>
                         <dt className="text-muted-foreground">{t`Extra tools`}</dt>
-                        <dd className="break-words">{tools}</dd>
+                        <dd>
+                            <ul className="space-y-1">
+                                {tools.map((tool) => (
+                                    <li className="break-words" key={tool.name}>
+                                        {tool.label}
+                                        {tool.runsUnasked && <span className="text-attention block text-xs font-medium">{t`Runs without asking`}</span>}
+                                    </li>
+                                ))}
+                            </ul>
+                        </dd>
                     </>
                 )}
             </dl>

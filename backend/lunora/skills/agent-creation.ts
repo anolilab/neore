@@ -4,6 +4,9 @@
  *
  * - `needsApproval: true` is hard-coded: no "always allow", timed allow, thread mode or quick check skips the card.
  * - It is offered only in an interactive run in a chat that is the owner's alone (`buildAgentTools`), never to a run nobody is at.
+ * - Text someone else may have written, in the system prompt (`chat/lib/run-refusal.ts`) or in what the run read
+ *   (`chat/history-refusal.ts`), refuses the call, as it does a follow-up.
+ * - The write never takes a slash command that already runs a skill.
  * - The write re-checks the account, the chat and the text, and creates through `insertSkill`, the same path as the editor (slug
  *   rules, free-plan limit, bookkeeping rows), under the `skills/create` rate limit.
  */
@@ -17,17 +20,19 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import type { QueryCtx } from "../_generated/server";
 import type { ToolCtx as ToolContext } from "../agent/client";
 import { createTool } from "../agent/client";
-import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { getMemberByOrganizationAndUser, getMembersByUserId } from "../auth/lib/better-auth-queries";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { readHistoryRefusal } from "../chat/history-refusal";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
+import { runRefusal } from "../chat/lib/run-refusal";
 import toonEncodeOutput from "../chat/tools/toon-encode";
 import { claimOnce, hasClaim } from "../lib/claim-once";
 import { rateLimitGuard } from "../lib/rate-limiter";
-import { servesUser } from "../lib/shard-context";
 import { loadTaskAccount } from "../tasks/account";
 import type { AgentInput } from "./agent-creation-input";
 import { AGENT_INPUT_LIMITS, agentInputProblem } from "./agent-creation-input";
 import { insertSkill } from "./create-skill";
+import { findSkillBySlug } from "./find-by-slug";
 
 /** The claim on one tool call: a redelivered approval finds it and creates nothing more. */
 const CLAIM_SCOPE = "agent-create-skill";
@@ -53,6 +58,22 @@ export const agentCreationOffered = internalQuery
         return (await chatRefusal(ctx, await ctx.db.get("threads", threadId), userId, ctx.now)) === undefined;
     });
 
+/**
+ * Whether `/<slug>` already runs a skill for `userId` in any space they work in: their own, one they installed, or one shared with
+ * one of their organizations. A new skill of theirs would take its place.
+ */
+const isSlugResolved = async (ctx: QueryCtx, userId: string, slug: string): Promise<boolean> => {
+    const memberships = await getMembersByUserId(ctx, userId);
+
+    for (const organizationId of [undefined, ...memberships.map((member) => member.organizationId)]) {
+        if (await findSkillBySlug(ctx, userId, slug, organizationId)) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
 const vCreateResult = v.object({
     reason: v.optional(v.string()),
     skillId: v.optional(v.string()),
@@ -73,6 +94,8 @@ export const createSkillFromAgent = internalMutation
         description: v.string(),
         instructions: v.string(),
         name: v.string(),
+        // The run's own prompt: where the model's window ended (`chat/follow-up-history.ts`).
+        promptMessageId: v.id("messages"),
         slug: v.string(),
         tags: v.optional(v.array(v.string())),
         threadId: v.id("threads"),
@@ -81,7 +104,7 @@ export const createSkillFromAgent = internalMutation
     })
     .output(vCreateResult)
     .mutation(async ({ args, ctx }) => {
-        const { threadId, toolCallId, userId, ...input } = args;
+        const { promptMessageId, threadId, toolCallId, userId, ...input } = args;
         const claimKey = `${userId}:${threadId}:${toolCallId}`;
 
         if (await hasClaim(ctx, CLAIM_SCOPE, claimKey)) {
@@ -110,6 +133,16 @@ export const createSkillFromAgent = internalMutation
 
         if (thread.organizationId && !(await getMemberByOrganizationAndUser(ctx, thread.organizationId, userId, "primary"))) {
             return refused(LEFT_ORGANIZATION_MESSAGE);
+        }
+
+        const historyRefusal = await readHistoryRefusal(ctx, thread, userId, toolCallId, promptMessageId);
+
+        if (historyRefusal !== undefined) {
+            return refused(historyRefusal);
+        }
+
+        if (await isSlugResolved(ctx, userId, input.slug)) {
+            return refused(`The slash command /${input.slug} already runs a skill. Choose another slug.`);
         }
 
         const isPremium = account.isAdmin || account.tier === "premium";
@@ -168,20 +201,6 @@ const NOTES: Record<CreateAgentResult["status"], string> = {
     refused: "Nothing was created. Tell the user why, in plain words.",
 };
 
-/** Why the run itself may not create anything, or `undefined`. */
-const runRefusal = (context: ToolContext): string | undefined => {
-    if (context.headless === true || !context.userId || !context.threadId) {
-        return "An agent can be created only in a chat the person is in.";
-    }
-
-    // Impersonating, or a turn the owner did not start (or one that recorded none).
-    if (context.runTurn === undefined || context.runTurn.impersonated || context.startedBy !== context.userId || !servesUser(context.userId)) {
-        return "An agent can be created only by the chat owner, in their own session.";
-    }
-
-    return undefined;
-};
-
 export const createAgentTool = createTool<AgentInput, CreateAgentResult, ToolContext>({
     description: DESCRIPTION,
     execute: async (context, input, options) => {
@@ -194,6 +213,7 @@ export const createAgentTool = createTool<AgentInput, CreateAgentResult, ToolCon
         try {
             return await context.runMutation(internal.skills.agent_creation.createSkillFromAgent, {
                 ...input,
+                promptMessageId: context.runTurn?.promptMessageId as Id<"messages">,
                 threadId: context.threadId as Id<"threads">,
                 toolCallId: options.toolCallId,
                 userId: context.userId as string,
