@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../../_generated/internal";
+import { callOnShard } from "../../lib/cross-shard";
 import { afterRun } from "./agent-run";
 import { recoverFinishedReply } from "./recover-finished-reply";
 
@@ -18,10 +19,10 @@ const PROMPT_ROW = { _creationTime: 1, _id: "prompt-row", message: { content: "p
 const REPLY_ROW = { _creationTime: 2, _id: "reply-row", message: { content: "Here is a plan", role: "assistant" } };
 const STEER_ROW = { _creationTime: 3, _id: "steer-row", message: { content: "use the train\n\nand keep it short", role: "user" } };
 
-const contextWith = (steerRows: ReadonlyArray<unknown>) => {
+const contextWith = (steerRows: ReadonlyArray<unknown>, thread: Record<string, unknown> | null = null) => {
     const runQuery = vi.fn(async (_ref: unknown, args: { messageIds?: string[]; threadId?: string }) => {
         if (args.threadId !== undefined) {
-            return null;
+            return thread;
         }
 
         const ids = args.messageIds ?? [];
@@ -54,12 +55,18 @@ describe("recoverFinishedReply steers", () => {
         vi.mocked(afterRun).mockClear();
     });
 
-    it("mines nothing of a reply that held a teammate's message", async () => {
+    it.each([
+        [true, false],
+        [false, true],
+    ])("mines a recovered reply for memory only when it held no teammate's message (held: %s)", async (teammateLatched, extractMemory) => {
         expect.assertions(1);
 
-        await recoverFinishedReply(contextWith([STEER_ROW]) as never, { ...reply, steerRowIds: ["steer-row"], teammateLatched: true });
+        // Memory on and an unlocked chat, so nothing but the latch decides.
+        vi.mocked(callOnShard).mockResolvedValueOnce({ memoryEnabled: true });
 
-        expect(vi.mocked(afterRun).mock.calls[0]?.[1]).toMatchObject({ extractMemory: false });
+        await recoverFinishedReply(contextWith([STEER_ROW], {}) as never, { ...reply, steerRowIds: ["steer-row"], teammateLatched });
+
+        expect(vi.mocked(afterRun).mock.calls[0]?.[1]).toMatchObject({ extractMemory });
     });
 
     it("hands the after-run work the steers the run took, with their text and row", async () => {

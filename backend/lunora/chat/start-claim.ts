@@ -446,15 +446,26 @@ export const eraseStartClaimsOfUser = internalMutation
         await Promise.all(rows.map((row) => ctx.db.delete("idempotencyClaims", row._id)));
 
         // What they still have waiting on a live reply here. Entries of ended replies hold no text and go with the stream.
-        const live = await ctx.db.persistentStreams.findMany({ limit: ERASE_CLAIMS_BATCH, where: { status: { in: ["pending", "streaming"] } } });
+        // Every page in this call: the sweep drops the route once no claim is left, and nothing would come back for the rest.
+        let cursor: string | undefined;
 
-        for (const stream of live.page) {
-            const steers = withoutSender(stream.steers as SteerEntry[] | undefined, userId);
+        do {
+            const live = await ctx.db.persistentStreams.findMany({
+                cursor,
+                limit: ERASE_CLAIMS_BATCH,
+                where: { status: { in: ["pending", "streaming"] } },
+            });
 
-            if (steers) {
-                await patchRow(ctx.db, "persistentStreams", stream, { steers });
+            for (const stream of live.page) {
+                const steers = withoutSender(stream.steers as SteerEntry[] | undefined, userId);
+
+                if (steers) {
+                    await patchRow(ctx.db, "persistentStreams", stream, { steers });
+                }
             }
-        }
+
+            cursor = live.isDone ? undefined : (live.continueCursor ?? undefined);
+        } while (cursor !== undefined);
 
         return { hasMore: rows.length === ERASE_CLAIMS_BATCH };
     });

@@ -383,4 +383,5 @@ Later turns read the row as history, as they read a teammate's ordinary message.
 erasure removes their waiting entries from its live replies; ids on ended replies go when the stream is purged. A message
 still waiting is in the data export of both (`gdpr/steps.ts#collectHeldMessages`): the owner's as they are shown it, the
 sender's read by the same route with their own terms put back. A build from before the held states keeps `held` on an
-entry it strips, so roll back no further than the first build that knows them.
+entry it strips, so roll back no further than the first build that knows them. That build does not latch: while a latched
+reply waits on an approval, or its messages may be regenerated, roll back no further than the first build that does.

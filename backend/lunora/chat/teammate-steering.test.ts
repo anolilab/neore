@@ -810,4 +810,25 @@ describe("the sender's account erasure", () => {
             expect.objectContaining({ ownerId: OWNER, userId: WRITER }),
         );
     });
+
+    it("reaches a waiting entry past the first page of the shard's live replies", async () => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 200; index += 1) {
+                await ctx.db.insert("persistentStreams", {
+                    expiresAt: Date.now() + 60_000,
+                    messageId: `other-${String(index)}`,
+                    status: "streaming",
+                    streamingConfig: { contentType: "text", model: "test-model" },
+                    threadId,
+                    userId: OWNER,
+                });
+            }
+        });
+        streamId = await insertStream();
+        await propose("mine");
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: WRITER }));
+
+        await expect(entries()).resolves.toStrictEqual([]);
+    });
 });
