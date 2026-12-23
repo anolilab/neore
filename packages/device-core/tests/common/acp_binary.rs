@@ -26,7 +26,8 @@ pub struct Run {
 
 #[derive(Default)]
 pub struct Start<'a> {
-    /// `--policy <json>`; `None` starts the agent with no policy.
+    /// `--policy <json>`; `None` passes no `--policy` (the agent then refuses to start, unless `start_with` gives it a
+    /// launch of its own).
     pub policy: Option<Value>,
     /// The first line of standard input.
     pub first_line: Option<String>,
@@ -43,14 +44,33 @@ fn windows_environment() -> Vec<(&'static str, std::ffi::OsString)> {
         .collect()
 }
 
+/// `--policy <json>` when the start has a policy, else nothing.
+fn policy_args(start: &Start) -> Vec<String> {
+    start
+        .policy
+        .iter()
+        .flat_map(|policy| ["--policy".to_owned(), policy.to_string()])
+        .collect()
+}
+
 impl Run {
     pub fn start(start: Start) -> Run {
-        Run::start_with(start, false)
+        Run::start_with(&policy_args(&start), start, None)
     }
 
-    /// [`Run::start`]; on Windows `own_group` makes the agent the leader of its own process group, so a Ctrl+Break event
-    /// can be sent to it alone.
-    pub fn start_with(start: Start, own_group: bool) -> Run {
+    /// [`Run::start`]; on Windows the agent is the leader of its own process group, so a Ctrl+Break event can be sent to it
+    /// alone.
+    pub fn start_own_group(start: Start) -> Run {
+        Run::launch(&policy_args(&start), start, None, true)
+    }
+
+    /// A start from a person's own launch: the arguments after `agent` as given (`start.policy` is not used), in the
+    /// directory `dir` (the test's own when `None`).
+    pub fn start_with(args: &[String], start: Start, dir: Option<&Path>) -> Run {
+        Run::launch(args, start, dir, false)
+    }
+
+    fn launch(args: &[String], start: Start, dir: Option<&Path>, own_group: bool) -> Run {
         let mut command = Command::new(env!("CARGO_BIN_EXE_neore-host"));
         // Removed with the run.
         static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -59,10 +79,10 @@ impl Run {
             RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
         ));
 
-        command.arg("agent");
+        command.arg("agent").args(args);
 
-        if let Some(policy) = &start.policy {
-            command.arg("--policy").arg(policy.to_string());
+        if let Some(dir) = dir {
+            command.current_dir(dir);
         }
 
         command

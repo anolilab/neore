@@ -194,13 +194,9 @@ const HOME_TOOLCHAINS: &[&str] = &[
 ];
 
 pub fn home() -> Option<PathBuf> {
-    #[cfg(windows)]
-    let home = std::env::var_os("USERPROFILE");
-    #[cfg(not(windows))]
-    let home = std::env::var_os("HOME");
-
-    home.map(PathBuf::from)
-        .filter(|path| path.is_absolute() && path.parent().is_some())
+    crate::config_dir::home(crate::config_dir::Platform::current(), |name| {
+        std::env::var_os(name)
+    })
 }
 
 impl Policy {

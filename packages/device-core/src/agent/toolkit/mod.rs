@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use super::acp::ContextFn;
+use super::acp::{ContextFn, CwdCheckFn};
 use super::arms::Arms;
 use super::context::session_context;
 use super::locks::Footprint;
@@ -260,9 +260,7 @@ impl Toolkit {
                 return String::new();
             };
 
-            std::fs::canonicalize(cwd)
-                .ok()
-                .filter(|cwd| active.roots.iter().any(|root| cwd.starts_with(root)))
+            kit.admit(cwd)
                 .map(|cwd| {
                     session_context(&cwd, &active.roots)
                         + &kit
@@ -283,8 +281,13 @@ impl Toolkit {
 
     /// The folder a call works in: the session's, when it lies inside an approved folder.
     pub(super) fn working(&self, ctx: &Ctx) -> Result<PathBuf, String> {
+        self.admit(&ctx.cwd)
+    }
+
+    /// `cwd` by its real path, when it lies inside an approved folder: a `..` or a link out of one is refused.
+    fn admit(&self, cwd: &str) -> Result<PathBuf, String> {
         let active = self.active()?;
-        let cwd = std::fs::canonicalize(&ctx.cwd)
+        let cwd = std::fs::canonicalize(cwd)
             .map_err(|_| "the folder this session was opened in does not exist".to_owned())?;
 
         if !active.roots.iter().any(|root| cwd.starts_with(root)) {
@@ -292,6 +295,19 @@ impl Toolkit {
         }
 
         Ok(cwd)
+    }
+
+    /// The check of `session/new` for a standalone start: an absolute working directory inside an approved folder.
+    pub fn cwd_check_fn(self: &Arc<Self>) -> CwdCheckFn {
+        let kit = Arc::clone(self);
+
+        Arc::new(move |cwd: &str| {
+            if !Path::new(cwd).is_absolute() {
+                return Err("the working directory is not an absolute path".into());
+            }
+
+            kit.admit(cwd).map(|_| ())
+        })
     }
 
     /// Records a read of lines `from` to `to` of a file with `total` lines. `complete` is whether what the model was

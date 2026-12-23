@@ -1,7 +1,7 @@
 # neore CLI
 
 `@neore/cli` is the `neore` command-line client for the public v1 API. It is a
-thin Node program (no backend or web imports): every command is one or more
+thin Node program (no backend or web imports): every command except `code` is one or more
 HTTP calls to `/api/v1/*` on the backend origin, authenticated with an API key.
 The route table behind those calls is `backend/lunora/public-api/routes.ts`,
 which also serves `/api/v1/openapi.json`. User-facing docs: [`docs/api.mdx`](../../docs/api.mdx).
@@ -52,6 +52,7 @@ streams).
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Account   | `login`, `logout`, `whoami`, `doctor`                                                                                                                          |
 | Chat      | `chat [prompt]` (no prompt opens an interactive session), `models`                                                                                             |
+| Code      | `code [prompt] [--agent-path FILE]` (the local agent, see below)                                                                                               |
 | Threads   | `thread start <prompt> [--effort N] [--wait]`, `thread send <id> <prompt> [--effort N] [--wait]`, `threads ls`, `threads show <id>`, `threads rm <id> [--yes]` |
 | Skills    | `skills ls`, `skills run <slug> [input]`                                                                                                                       |
 | Tasks     | `tasks ls`, `tasks create`, `tasks run <id>`, `tasks status <id>`                                                                                              |
@@ -65,6 +66,53 @@ a `--wait` that ended without a finished reply (read it later with
 
 `kb upload` goes over the TUS upload route (`/api/v1/uploads`, which needs a key
 with `knowledge:write`), like every other upload in the stack.
+
+### `neore code`
+
+`neore code [prompt]` works on the files of the current folder with Neore's own
+coding agent. It makes no API call and does not use the key of `neore login`.
+It starts `neore-host agent --root <current folder> --secrets-stdin`, found on
+the `PATH` (`neore-host.exe` on Windows) or at `--agent-path <file>`; it never
+downloads it. The only options are the prompt and `--agent-path`: any other
+flag is refused, so a run never starts without one you gave.
+
+- Limits: the agent's file tools stay inside the current folder. Its shell
+  commands run in the operating-system sandbox, which limits what they can
+  _change_, not what they can read; with `allowUnsandboxed` in your `agent.json`
+  they run with no sandbox at all.
+- Keys: `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are taken from your environment
+  and written to the agent's first input line, never to its arguments or its
+  environment, and never printed. `OPENAI_BASE_URL` alone works for a local
+  server. The key of `neore login` is never passed to the agent, and it is also
+  removed from the agent's environment.
+- What this does not hide: the CLI stays alive as the agent's parent with your
+  environment. On macOS a sandboxed command can read a parent's environment
+  (`sysctl kern.procargs2`), so a key that is in your shell's environment is
+  readable that way, exactly as it is for any other program you start from that
+  shell. Linux's sandbox covers it. The agent removes the values it was given
+  from what a command prints, but not a copy anyone makes elsewhere.
+- Output: the answer goes to stdout; tool lines, notices and questions go to
+  stderr. Control characters and key values are removed from agent text. Where a
+  person can be asked (stdin, stdout and stderr all terminals), every line of
+  agent text starts with `| `, so a line without it is always the CLI's own and
+  the agent cannot print a question of its own that looks like the CLI's.
+- Permissions: each request is asked as `Allow once? [y/N]` on a line of its own,
+  after the whole request is shown (a request over 20,000 characters is denied,
+  never approved unseen). Anything typed before the question appears is thrown
+  away, and only `y` or `yes` allows. A question is withdrawn when the turn ends,
+  the agent stops, or 5 minutes pass (the agent declines it then). With stdin,
+  stdout or stderr piped nothing is asked and every request is denied. There is
+  no option that allows everything.
+- No prompt on a terminal opens a session of turns, one line each; a piped prompt
+  is read from stdin. End of input ends the agent.
+- Ctrl-C: the first press in a turn cancels it (a one-shot run exits 130; a
+  session stays open and its exit code is 0), the next stops the agent (input
+  closed and asked to stop; ended by force after 8 seconds, with `taskkill /T /F`
+  on Windows), a further one ends it at once. If whatever reads stdout goes away
+  (`neore code "..." | head -1`) the turn is cancelled, the agent is stopped and
+  the run ends quietly with exit 0.
+- Exit codes: 0 done, 1 the model could not answer, the agent failed or stopped,
+  2 usage (an unknown flag, no agent found, no model key), 130 cancelled.
 
 ## Develop
 

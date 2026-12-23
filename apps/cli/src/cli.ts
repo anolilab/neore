@@ -1,6 +1,7 @@
 import type { ParsedCommand } from "./args";
 import { parseCommand, UsageError } from "./args";
 import { EXIT, exitCodeFor } from "./client";
+import { code as codeCommand } from "./code/run";
 import type { Context } from "./commands";
 import {
     chat,
@@ -44,6 +45,16 @@ Chat
   chat [prompt]                       Send a prompt and stream the reply;
                                       no prompt opens an interactive session
       -m, --model ID   -t, --thread ID   --no-stream   --reasoning
+  code [prompt] [--agent-path FILE]   Work on the files of this folder with Neore's own coding
+                                      agent (neore-host, found on the PATH). Its file tools stay
+                                      inside this folder; its shell commands run in the
+                                      operating-system sandbox, which limits what they can change,
+                                      not what they can read (none at all if your agent.json sets
+                                      allowUnsandboxed). Needs ANTHROPIC_API_KEY or OPENAI_API_KEY
+                                      (or OPENAI_BASE_URL). Every action it asks to take is
+                                      denied unless you answer y at the prompt (nothing is asked,
+                                      and all is denied, when input or output is piped).
+                                      Ctrl-C cancels the turn, again stops the agent.
   models                              List models
 
 Threads
@@ -96,6 +107,7 @@ const RUN_FAILED_EXIT: ReadonlySet<string> = new Set(["thread send", "thread sta
 
 const HANDLERS: Record<string, Handler> = {
     chat,
+    code: codeCommand,
     doctor,
     "kb ls": kbList,
     "kb search": kbSearch,

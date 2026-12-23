@@ -158,6 +158,11 @@ required-features = ["agent"]
 name = "agent_windows_speed"
 required-features = ["agent"]
 
+# A start from a person's own launch: flags and the user-level file instead of `--policy`.
+[[test]]
+name = "agent_standalone"
+required-features = ["agent"]
+
 [dev-dependencies]
 device-core = { path = ".", default-features = false, features = ["test-support"] }
 pretty_assertions = "1"

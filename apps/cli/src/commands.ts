@@ -8,12 +8,16 @@ import { basename, extname } from "node:path";
 import type { Flags, ParsedCommand } from "./args";
 import { effortFlag, limitFlag, requireArgument, UsageError } from "./args";
 import { ApiError, hintFor, NeoreClient, stripTrailingSlashes } from "./client";
+import type { CodeHost } from "./code/process";
 import { deleteConfig, insecurePermissions, readConfig, resolveCredentials, writeConfig } from "./config";
 import { assertSecureBaseUrl, formatUserCode, pollForKey, REQUEST_TIMEOUT_MS, requestDeviceCode, revokeIssuedKey } from "./device-login";
+import type { ReadLineOptions } from "./read-line";
 import type { Io } from "./render";
-import { formatDate, formatTable, paint, printJson, renderStream, shouldUseColor } from "./render";
+import { formatDate, formatTable, oneLine, paint, printJson, renderStream, shouldUseColor } from "./render";
 
 export interface Context {
+    /** Starting a local agent and taking over Ctrl-C, for `neore code`. */
+    code: CodeHost;
     configFile: string;
     fetch: typeof fetch;
     /** What this machine calls itself; sent with a sign-in code so the person approving can recognise it. */
@@ -22,8 +26,8 @@ export interface Context {
     /** Epoch ms; injected so the sign-in poll runs without real time in tests. */
     now: () => number;
     readFile: (path: string) => Promise<Uint8Array>;
-    /** One line of user input, or `null` at EOF. `secret` suppresses echo. */
-    readLine: (prompt: string, options?: { secret?: boolean }) => Promise<string | null>;
+    /** One line of user input, or `null` at EOF, at Ctrl-C and when `options.signal` aborts. */
+    readLine: (prompt: string, options?: ReadLineOptions) => Promise<string | null>;
     /** All of stdin, when it is piped; `null` when it is a terminal. */
     readStdin: () => Promise<string | null>;
     sleep: (ms: number) => Promise<void>;
@@ -97,7 +101,7 @@ const printNextCursor = (context: Context, page: Page<unknown>): void => {
     }
 };
 
-const CONFIRM_ANSWERS: ReadonlySet<string> = new Set(["y", "yes"]);
+export const CONFIRM_ANSWERS: ReadonlySet<string> = new Set(["y", "yes"]);
 
 // ─── Chat ───────────────────────────────────────────────────────────────────
 
@@ -189,27 +193,25 @@ const withReadLaterHint = async <T>(threadId: string | undefined, request: Promi
     }
 };
 
-/** Control characters (newlines, escape sequences) in model text become spaces, so it cannot forge a line or restyle the terminal. */
-const CONTROL_CHARACTERS = /\p{Cc}+/gu;
-
-const oneLine = (text: string): string => text.replaceAll(CONTROL_CHARACTERS, " ").trim();
-
 /** The flags `thread start|send` use. Every flag is shared, so any other one would be dropped while a billed run starts. */
 const THREAD_FLAGS: ReadonlySet<string> = new Set(["api-key", "api-url", "effort", "help", "json", "model", "wait"]);
 
-/** Refuses a flag `thread start|send` would drop; checked before stdin is read, so an open pipe cannot hold it back. */
-const refuseUnusedFlags = (flags: Flags): void => {
-    const unused = Object.keys(flags).filter((flag) => !THREAD_FLAGS.has(flag));
+/** Refuses a flag `command` would drop, naming it; every flag is shared, so a run would otherwise start without it. */
+export const refuseUnusedFlags = (command: string, flags: Flags, allowed: ReadonlySet<string>, hint: string): void => {
+    const unused = Object.keys(flags).filter((flag) => !allowed.has(flag));
 
-    if (unused.includes("thread")) {
+    if (unused.length > 0) {
+        throw new UsageError(`\`${command}\` has no ${unused.map((flag) => `--${flag}`).join(", ")}. ${hint}`);
+    }
+};
+
+/** Refuses a flag `thread start|send` would drop; checked before stdin is read, so an open pipe cannot hold it back. */
+const refuseUnusedThreadFlags = (flags: Flags): void => {
+    if (Object.keys(flags).includes("thread")) {
         throw new UsageError("`thread` has no -t/--thread: the thread id is the first argument of `thread send`.");
     }
 
-    if (unused.length > 0) {
-        throw new UsageError(
-            `\`thread\` has no ${unused.map((flag) => `--${flag}`).join(", ")}. It takes -m, --effort, --wait and --json; --wait waits for the reply.`,
-        );
-    }
+    refuseUnusedFlags("thread", flags, THREAD_FLAGS, "It takes -m, --effort, --wait and --json; --wait waits for the reply.");
 
     // A bad value is refused here too, so it never waits on stdin.
     effortFlag(flags);
@@ -296,7 +298,7 @@ const postThread = async (context: Context, flags: Flags, threadId: string | und
 };
 
 /** The prompt from the arguments, or from piped stdin when there are none. */
-const promptFrom = async (context: Context, args: ReadonlyArray<string>): Promise<string> => {
+export const promptFrom = async (context: Context, args: ReadonlyArray<string>): Promise<string> => {
     const prompt = args.join(" ").trim();
 
     if (prompt || context.stdinIsTTY) {
@@ -309,7 +311,7 @@ const promptFrom = async (context: Context, args: ReadonlyArray<string>): Promis
 };
 
 export const threadStart = async (context: Context, { args, flags }: ParsedCommand): Promise<number> => {
-    refuseUnusedFlags(flags);
+    refuseUnusedThreadFlags(flags);
 
     const prompt = await promptFrom(context, args);
 
@@ -321,7 +323,7 @@ export const threadStart = async (context: Context, { args, flags }: ParsedComma
 };
 
 export const threadSend = async (context: Context, { args, flags }: ParsedCommand): Promise<number> => {
-    refuseUnusedFlags(flags);
+    refuseUnusedThreadFlags(flags);
 
     const threadId = requireArgument(args, "thread-id");
     const prompt = await promptFrom(context, args.slice(1));

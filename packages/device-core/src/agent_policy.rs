@@ -1,11 +1,13 @@
-//! The policy field of the first-party agent: what its tools may reach, as one value that the core (which builds it
-//! from the person's settings, S1c) and the agent (which parses it) both read from this one definition.
+//! The policy field of the first-party agent: what its tools may reach, as one value that every source of a start (the
+//! core, which builds it from the person's settings, S1c, and a person's own launch, `agent/launch_policy.rs`) and the
+//! agent (which reads it) share from this one definition.
 //!
-//! It is the only source of the agent's folders and shell settings. The model and the folder cannot influence it: it
-//! travels as an argument of the process (`neore-host agent --policy <json>`), set by whoever starts the agent, and
-//! holds no secret. **A missing or invalid policy makes every tool refuse** (fail closed): [`AgentPolicy::parse`]
-//! refuses an unknown field, a missing `dataDir`, a wrong type, a name it does not know and an empty list of folders, and
-//! [`resolve`] refuses a policy none of whose folders is shareable.
+//! It is the only source of the agent's folders and shell settings. The model and the folder cannot influence it: it is
+//! set by whoever starts the agent, either as an argument of the process (`neore-host agent --policy <json>`) or, for a
+//! person's own launch, from their flags and their user-level config file. It holds no secret. **An invalid `--policy`
+//! makes every tool refuse** (fail closed), and a launch that has no usable folder does not start:
+//! [`AgentPolicy::parse`] refuses an unknown field, a missing `dataDir`, a wrong type, a name it does not know and an
+//! empty list of folders, and [`resolve`] refuses a policy none of whose folders is shareable.
 //!
 //! [`resolve`]: AgentPolicy::resolve
 
@@ -55,6 +57,7 @@ pub fn check_sentinel(command: &str, args: &[String]) -> Result<(), String> {
 /// (`ANTHROPIC_API_KEY`, a gateway token), in any letter case. This is the one rule: a starter uses it to move such
 /// variables out of the agent's environment onto the first line of its standard input, and the agent uses it to scrub
 /// what it holds. Every other name is a setting and stays in the environment.
+/// `neore code` keeps a copy of this rule (`isSecretName`, `apps/cli/src/code/process.ts`): change both together.
 pub fn is_secret_name(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
 
@@ -261,7 +264,7 @@ impl std::fmt::Debug for Prepared {
 pub fn prepare(
     saved_args: &[String],
     env: &mut std::collections::BTreeMap<String, String>,
-    mut policy: AgentPolicy,
+    policy: AgentPolicy,
     gateway: Option<&GatewayStart>,
 ) -> Result<Prepared, String> {
     prepare_with(
@@ -395,26 +398,31 @@ impl AgentPolicy {
         let policy: AgentPolicy = serde_json::from_str(text)
             .map_err(|error| format!("the policy is not valid ({})", error_kind(&error)))?;
 
-        if policy.roots.is_empty() || policy.roots.len() > MAX_ROOTS {
+        policy.validate()
+    }
+
+    /// The checks every source of a policy goes through, whether it was parsed from text or built from a person's launch.
+    pub fn validate(self) -> Result<AgentPolicy, String> {
+        if self.roots.is_empty() || self.roots.len() > MAX_ROOTS {
             return Err("the policy names no approved folder, or too many".into());
         }
 
-        if policy
+        if self
             .roots
             .iter()
-            .chain(policy.data_dir.iter())
+            .chain(self.data_dir.iter())
             .any(|path| !Path::new(path).is_absolute() || path.contains('\0'))
         {
             return Err("the policy has a folder that is not an absolute path".into());
         }
 
-        if let Some(url) = &policy.gateway_url {
+        if let Some(url) = &self.gateway_url {
             if check_gateway_url(url).as_deref() != Ok(url.as_str()) {
                 return Err("the policy's gateway address is not valid".into());
             }
         }
 
-        Ok(policy)
+        Ok(self)
     }
 
     /// The folders and options the tools run with. `data_dir` is checked on the real path, so a link to it counts.
@@ -491,7 +499,7 @@ pub fn clean_path(path: &std::ffi::OsStr, roots: &[PathBuf]) -> std::ffi::OsStri
 }
 
 /// serde's error kind without its text, which could quote the policy.
-fn error_kind(error: &serde_json::Error) -> &'static str {
+pub(crate) fn error_kind(error: &serde_json::Error) -> &'static str {
     match error.classify() {
         serde_json::error::Category::Io => "unreadable",
         serde_json::error::Category::Syntax => "not JSON",

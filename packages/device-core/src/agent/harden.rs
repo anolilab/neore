@@ -75,6 +75,12 @@ pub fn harden() -> Vec<&'static str> {
     #[cfg(not(any(unix, windows)))]
     failed.push("this operating system has no protection of the agent's memory to switch on");
 
+    // A test poses a computer where hardening fails, to see when the agent says so (never in a build that ships).
+    #[cfg(feature = "test-support")]
+    if std::env::var_os("NEORE_AGENT_TEST_HARDEN_FAILURE").is_some() {
+        failed.push("hardening failed (posed by a test)");
+    }
+
     failed
 }
 

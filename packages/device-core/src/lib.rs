@@ -39,6 +39,7 @@ pub mod agent_sessions;
 pub mod approval;
 pub mod archive;
 pub(crate) mod base64;
+pub mod config_dir;
 pub mod egress;
 #[cfg(feature = "keychain")]
 pub mod engine;

@@ -968,6 +968,7 @@ fn the_binary_offers_load_session_and_sweeps_what_is_past_the_retention_cap_at_s
     aged(&old, RETENTION + Duration::from_secs(3600));
     aged(&fresh, RETENTION - Duration::from_secs(3600));
 
+    let root = TestDir::new(&format!("saved-binary-root-{}", new_session_id())).canonical();
     let mut run = Run::start(Start {
         env: vec![
             (
@@ -976,6 +977,8 @@ fn the_binary_offers_load_session_and_sweeps_what_is_past_the_retention_cap_at_s
             ),
             ("ANTHROPIC_API_KEY", PLANTED_KEY.into()),
         ],
+        // A start names its folder (a bare one is refused).
+        policy: Some(serde_json::json!({ "dataDir": null, "roots": [root.path()] })),
         ..Start::default()
     });
     let init = run.request(

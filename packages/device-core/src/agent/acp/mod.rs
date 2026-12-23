@@ -48,6 +48,9 @@ pub const PROTOCOL_VERSION: u64 = 1;
 /// What a session is told besides the agent's own prompt, from the folder it opened in.
 pub type ContextFn = Arc<dyn Fn(&str) -> String + Send + Sync>;
 
+/// Whether a session may open in a working directory: the reason it may not, when it may not.
+pub type CwdCheckFn = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
 pub struct Config {
     pub providers: Vec<Arc<dyn Provider>>,
     pub tools: Tools,
@@ -101,6 +104,11 @@ pub struct Config {
     /// The loop guard (S6, an arm of the eval): off unless the starter switches it on, and then a turn that repeats the
     /// same failing step is warned and stopped (`loop_guard.rs`). Off, the turn loop is exactly what it was.
     pub loop_guard: bool,
+    /// A standalone start only: `session/new` is refused for a working directory this does not admit. A start for the
+    /// desktop leaves it `None` (its tools refuse such a folder when they run).
+    pub admit_cwd: Option<CwdCheckFn>,
+    /// A standalone start only: how long a request for permission waits. When it passes, the call counts as declined.
+    pub permission_timeout: Option<Duration>,
 }
 
 impl Config {
@@ -133,6 +141,8 @@ impl Config {
             catalog: Catalog::bundled(),
             sessions: None,
             loop_guard: false,
+            admit_cwd: None,
+            permission_timeout: None,
         }
     }
 }

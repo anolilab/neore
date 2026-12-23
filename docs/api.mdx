@@ -78,11 +78,14 @@ neore tasks run <task-id> && neore tasks status <task-id>
 neore kb upload ./handbook.pdf
 neore kb search "vacation policy"
 neore models
+neore code "fix the failing test"          # the local coding agent, on this folder (see below)
 ```
 
-Every command takes `--json` for machine-readable output (NDJSON for streams). The key is stored in the OS config directory (`$XDG_CONFIG_HOME/neore/config.json`, `~/Library/Application Support/neore/`, or `%APPDATA%\neore\`) with `0600` permissions; `neore doctor` flags a looser file. `NEORE_API_KEY` and `NEORE_API_URL` override it, for CI. Prefer the prompt or stdin over `--key`, which ends up in shell history.
+Every command except `code` takes `--json` for machine-readable output (NDJSON for streams). The key is stored in the OS config directory (`$XDG_CONFIG_HOME/neore/config.json`, `~/Library/Application Support/neore/`, or `%APPDATA%\neore\`) with `0600` permissions; `neore doctor` flags a looser file. `NEORE_API_KEY` and `NEORE_API_URL` override it, for CI. Prefer the prompt or stdin over `--key`, which ends up in shell history.
 
 Exit codes: `0` ok, `1` error, `2` usage, `3` auth or missing scope, `4` not found, `5` rate or daily limit, `6` network.
+
+`neore code [prompt]` runs Neore's own coding agent (`neore-host`, found on the `PATH` or at `--agent-path`; it is never downloaded) on the current folder. It makes no API call and does not use the key of `neore login`: it needs `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` (or `OPENAI_BASE_URL` for a local server) in your environment, which it passes to the agent on its input and not in its arguments or environment. The agent's file tools stay inside the current folder; its shell commands run in the operating-system sandbox, which limits what they can change and not what they can read, and run with no sandbox if your `agent.json` sets `allowUnsandboxed`. Each action the agent asks to take is denied unless you answer `y`; when input or output is piped, nothing is asked and everything is denied. Ctrl-C cancels the turn; a second one stops the agent. See `apps/cli/README.md`.
 
 `neore login --device` signs in without pasting a key, and works over SSH because it opens no browser and listens on no port. The API URL must be `https://` (`http://` only for localhost). It prints a URL and a short code; open the URL on any device, sign in, and approve the code. The CLI then receives its own read-only API key, named `Neore CLI on <hostname>`, valid for a year and revocable in Settings. A code lives 30 minutes and the CLI polls every 5 seconds. A code that is denied, expired or already used ends the command with exit code `1` and a message that says which. `--device` cannot be combined with `--key`.
 

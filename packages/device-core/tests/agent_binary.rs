@@ -24,9 +24,11 @@ use acp_binary::{Run, Start};
 use model_mock::{a_text, Mock, Reply, KEY};
 use serde_json::{json, Value};
 
-/// A start with no policy (its tools are off) and the model's key and address in its environment.
+/// A start whose policy approves a folder that is not the one the tests open (its tools stay off for them) and has the
+/// model's key and address in its environment.
 fn start(mock_url: &str) -> Run {
     Run::start(Start {
+        policy: Some(json!({ "roots": [std::env::temp_dir()], "dataDir": null })),
         env: vec![
             ("ANTHROPIC_API_KEY", KEY.to_owned()),
             ("ANTHROPIC_BASE_URL", mock_url.to_owned()),
@@ -65,21 +67,10 @@ fn the_binary_speaks_acp_on_stdout_and_nothing_else() {
 }
 
 #[test]
-fn nothing_may_follow_the_subcommand() {
-    let output = Command::new(env!("CARGO_BIN_EXE_neore-host"))
-        .args(["agent", "--extra"])
-        .output()
-        .unwrap();
-
-    assert_eq!(output.status.code(), Some(2));
-    assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("usage: neore-host agent"));
-}
-
-#[test]
 fn a_base_url_with_a_login_stops_the_start_without_printing_it() {
+    let policy = json!({ "roots": [std::env::temp_dir()], "dataDir": null }).to_string();
     let output = Command::new(env!("CARGO_BIN_EXE_neore-host"))
-        .arg("agent")
+        .args(["agent", "--policy", &policy])
         .env_clear()
         .env("ANTHROPIC_API_KEY", KEY)
         .env("ANTHROPIC_BASE_URL", "https://user:hunter2@example.com")
@@ -142,8 +133,11 @@ fn the_loop_guard_is_on_only_when_the_starter_names_the_arm() {
             env.push(("NEORE_AGENT_ARMS", arms.to_owned()));
         }
 
+        // A start names its folder (a bare one is refused); the call below fails the same way every time, which is what the guard reads.
+        let root = device_core::test_dir::TestDir::new("loop-guard-binary").canonical();
         let mut run = Run::start(Start {
             env,
+            policy: Some(json!({ "dataDir": null, "roots": [root.path()] })),
             ..Start::default()
         });
         let session = run.open(Path::new("/work"));

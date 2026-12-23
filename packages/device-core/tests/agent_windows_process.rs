@@ -45,14 +45,16 @@ fn start(root: &Path, command: &str, own_group: bool) -> (Run, Mock) {
         a_text("done", "end_turn"),
     ]);
     let line = json!({ "ANTHROPIC_API_KEY": KEY, "ANTHROPIC_BASE_URL": mock.url }).to_string();
-    let run = Run::start_with(
-        Start {
-            policy: Some(start_policy(root)),
-            first_line: Some(line),
-            env: Vec::new(),
-        },
-        own_group,
-    );
+    let start = Start {
+        policy: Some(start_policy(root)),
+        first_line: Some(line),
+        env: Vec::new(),
+    };
+    let run = if own_group {
+        Run::start_own_group(start)
+    } else {
+        Run::start(start)
+    };
 
     (run, mock)
 }

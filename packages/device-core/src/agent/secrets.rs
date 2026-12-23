@@ -77,7 +77,8 @@ impl Vars {
     }
 }
 
-/// The key variables the agent reads from its environment when the keys did not come on standard input.
+/// The key variables the agent reads from its environment when the keys did not come on standard input. `neore code`
+/// (`apps/cli/src/code/process.ts`, `PROVIDER_KEY_NAMES`) keeps a copy of this list: change both together.
 const KEY_NAMES: &[&str] = &["ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
 
 /// The first line of `input`: one JSON object whose values are all strings. The line is consumed whatever it holds, and

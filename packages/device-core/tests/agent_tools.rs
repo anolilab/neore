@@ -800,3 +800,30 @@ fn a_hostile_git_config_does_not_run_when_the_agent_inspects_the_repository() {
     );
     assert!(!marker.exists());
 }
+
+#[test]
+fn a_session_opened_outside_the_approved_folders_is_told_nothing_of_its_folder() {
+    let (inside, outside) = (folder("tools-ctx-in"), folder("tools-ctx-out"));
+
+    for dir in [&inside, &outside] {
+        std::fs::write(dir.join("AGENTS.md"), "PROJECT-RULES").unwrap();
+
+        let init = std::process::Command::new("git")
+            .args(["init", "-q", "-b", "main"])
+            .current_dir(dir.path())
+            .status()
+            .unwrap();
+
+        assert!(init.success());
+    }
+
+    let context = kit(&inside).session_context_fn();
+    let told = context(&inside.to_string_lossy());
+
+    assert!(
+        told.contains("PROJECT-RULES") && told.contains("Git branch: main"),
+        "{told}"
+    );
+    assert_eq!(context(&outside.to_string_lossy()), "");
+    assert_eq!(context("relative/or/missing"), "");
+}

@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
+use crate::config_dir;
+
 const SERVICE: &str = "dev.neore.host";
 const PROBE_ACCOUNT: &str = "probe";
 const FILE_NAME: &str = "host.json";
@@ -114,23 +116,20 @@ impl Keychain for OsKeychain {
 }
 
 /// The folder the record lives in. `NEORE_HOST_DIR` overrides it (tests, and a person who wants it elsewhere); it must
-/// be absolute, because a relative one would put the secret in whatever folder the command happened to start in.
+/// be absolute, because a relative one would put the secret in whatever folder the command happened to start in. The
+/// rest is the OS's own config folder (`config_dir`, which ignores a relative variable for the same reason) and this
+/// host's name in it.
 pub fn default_dir() -> Result<PathBuf, String> {
-    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    let get = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
 
-    resolve_dir(
-        set("NEORE_HOST_DIR"),
-        set("XDG_CONFIG_HOME"),
-        set("HOME").map(PathBuf::from),
-        set("APPDATA"),
-    )
+    resolve_dir(get("NEORE_HOST_DIR"), || {
+        config_dir::config_folder(config_dir::Platform::current(), get)
+    })
 }
 
 fn resolve_dir(
     host_dir: Option<std::ffi::OsString>,
-    config_home: Option<std::ffi::OsString>,
-    home: Option<PathBuf>,
-    app_data: Option<std::ffi::OsString>,
+    config_folder: impl FnOnce() -> Option<PathBuf>,
 ) -> Result<PathBuf, String> {
     if let Some(dir) = host_dir {
         let dir = PathBuf::from(dir);
@@ -145,27 +144,18 @@ fn resolve_dir(
         };
     }
 
-    let found = if cfg!(target_os = "macos") {
-        home.map(|home| home.join("Library/Application Support/Neore Host"))
-    } else if cfg!(windows) {
-        app_data.map(|dir| PathBuf::from(dir).join("Neore Host"))
-    } else {
-        xdg_dir(config_home, home)
-    };
-
-    found.ok_or_else(|| {
-        "no place to keep the pairing was found; set NEORE_HOST_DIR to an absolute folder".into()
-    })
-}
-
-/// `$XDG_CONFIG_HOME/neore-host`; the spec says to ignore a relative value, which would put the secret file in
-/// whatever directory the command happened to start in.
-fn xdg_dir(config_home: Option<std::ffi::OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
-    config_home
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join("neore-host"))
-        .or_else(|| home.map(|home| home.join(".config/neore-host")))
+    config_folder()
+        .map(|base| {
+            base.join(if cfg!(any(target_os = "macos", windows)) {
+                "Neore Host"
+            } else {
+                "neore-host"
+            })
+        })
+        .ok_or_else(|| {
+            "no place to keep the pairing was found; set NEORE_HOST_DIR to an absolute folder"
+                .into()
+        })
 }
 
 /// The keychain account of a pairing: the device id alone is the backend's, so the backend is part of it, and two

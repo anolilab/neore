@@ -7,21 +7,27 @@
 //!
 //! # How it starts
 //!
-//! `neore-host agent [--policy <json>]`. In this order, before any thread exists:
+//! `neore-host agent --policy <json>` (a starter that built the policy, the desktop's way) or
+//! `neore-host agent --root <folder> ... [--allow-unsandboxed] [--secrets-stdin]` (a person's own launch, built into the
+//! same policy by [`launch_policy`]). In this order, before any thread exists:
 //!
 //! 1. it hardens itself ([`harden`]): non-dumpable and no core dump on Linux, a debugger refused on macOS, the loader
 //!    variables (`LD_*`, `DYLD_*`) removed from its environment;
 //! 2. it reads the **policy** ([`crate::agent_policy`]): the approved folders, the shell policy and where its keys come
-//!    from. The policy is an argument of the process, set by whoever starts it; the model and the folder cannot touch it.
-//!    Without one, or with one that is not valid, the agent still talks but **every tool refuses**;
+//!    from. The policy comes from the process's own launch (the `--policy` argument, or the flags and the person's
+//!    user-level config file); the model and the project folder cannot touch it. A `--policy` that is not valid leaves
+//!    the agent talking with **every tool refusing**. A standalone launch that has no usable folder does not start (exit
+//!    2, the reason on standard error, nothing on standard output), and its `session/new` is refused for a working
+//!    directory outside the approved folders, and a request for permission that goes unanswered for
+//!    [`launch_policy::PERMISSION_TIMEOUT`] counts as declined;
 //! 3. when the policy says `secrets: "stdin"` it reads the first line of standard input, one JSON object of names and
 //!    values ([`secrets::read_preamble`]), before its ACP reader starts. The keys are held in memory only: never in the
 //!    environment, a log, a recording or a session record.
 //!
 //! # What it reads
 //!
-//! Each of these comes from that line first and from the agent's own environment second (a person's own launch of the
-//! agent, with no policy, keeps using the environment it chose):
+//! Each of these comes from that line first and from the agent's own environment second (a start that does not say
+//! `secrets: "stdin"`, such as a person's own launch without `--secrets-stdin`, keeps using the environment it chose):
 //!
 //! | variable | meaning |
 //! | --- | --- |
@@ -60,6 +66,7 @@ mod context;
 mod gateway;
 mod git;
 mod harden;
+mod launch_policy;
 mod locks;
 mod loop_guard;
 mod openai;
@@ -68,18 +75,22 @@ mod replay;
 mod secrets;
 mod toolkit;
 mod tools;
+mod trusted_config;
 #[cfg(windows)]
 mod winproc;
 
 use std::fs::OpenOptions;
 use std::io::{self, BufReader};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::agent_policy::{clean_path, AgentPolicy, Secrets, GATEWAY_TOKEN_NAME};
+use crate::agent_policy::{clean_path, AgentPolicy, Resolved, Secrets, GATEWAY_TOKEN_NAME};
 use crate::agent_sessions;
 use crate::launch;
+use crate::sandbox::{self, Support};
+use launch_policy::{Dirs, Flags, Invocation};
 use secrets::{read_preamble, Vars};
 
 // What the binary and the tests use; the rest stays inside.
@@ -253,8 +264,93 @@ const STOP_SIGNALS: &[libc::c_int] = &[libc::SIGTERM, libc::SIGHUP, libc::SIGINT
 #[cfg(not(unix))]
 const STOP_SIGNALS: &[i32] = &[];
 
-const USAGE: &str =
-    "usage: neore-host agent [--policy <json>] (the model and its key come from the policy's start line or the environment)";
+/// Said once on a standalone start whose keys are in its environment.
+const ENVIRONMENT_NOTICE: &str = "the model keys are read from this agent's environment because --secrets-stdin was not given; on macOS a command it runs may be able to read that environment, and removing a key from it later does not hide it";
+
+/// The agent's own folder under the person's home, `~/.neore/agent` (on Windows `agent_sessions::agent_data_dir`). Its `tmp` keeps what a tool result was too long to
+/// carry, and a standalone start names it as the policy's data folder, so a root that holds it is refused: one
+/// definition for both.
+pub(crate) fn own_dir(home: &Path) -> PathBuf {
+    // On Windows the folder of saved sessions and scratch is in the local application data (`agent_sessions::agent_data_dir`):
+    // it is the one the policy has to name, or a root could hold the real one.
+    #[cfg(windows)]
+    {
+        agent_sessions::agent_data_dir().unwrap_or_else(|| home.join(".neore").join("agent"))
+    }
+    #[cfg(not(windows))]
+    {
+        home.join(".neore").join("agent")
+    }
+}
+
+/// What `main` runs with, from either kind of start.
+struct Start {
+    resolved: Result<Resolved, String>,
+    login_path: Option<String>,
+    /// The one address a gateway token may be sent to: a starter's policy names it, a person's own launch never does.
+    gateway_url: Option<String>,
+    keys_on_stdin: bool,
+    /// What only a person's own launch turns on.
+    standalone: Option<Standalone>,
+}
+
+struct Standalone {
+    /// How long a request for permission waits before the call counts as declined.
+    permission_timeout: Duration,
+    /// How shell commands will run on this computer, for standard error.
+    shell_notice: Option<String>,
+}
+
+/// A start from a starter's `--policy`: a policy that is not valid still starts the agent, with every tool refusing.
+fn policy_start(text: &str) -> Start {
+    match AgentPolicy::parse(text) {
+        Ok(policy) => Start {
+            login_path: policy.login_path.clone(),
+            gateway_url: policy.gateway_url.clone(),
+            keys_on_stdin: policy.secrets == Some(Secrets::Stdin),
+            resolved: policy.resolve(),
+            standalone: None,
+        },
+        Err(reason) => Start {
+            resolved: Err(reason),
+            login_path: None,
+            gateway_url: None,
+            keys_on_stdin: false,
+            standalone: None,
+        },
+    }
+}
+
+/// A start from a person's own flags and config file: any doubt is a refusal, never a start with the tools off.
+fn standalone_start(flags: &Flags, dirs: &Dirs, support: &Support) -> Result<Start, String> {
+    let policy = launch_policy::build(flags, dirs)?;
+    let resolved = policy.resolve()?;
+    let shell_notice = launch_policy::shell_notice(
+        support,
+        policy.shell.allow_unsandboxed,
+        &resolved.roots,
+        std::fs::canonicalize(&dirs.home).ok().as_deref(),
+    );
+
+    Ok(Start {
+        resolved: Ok(resolved),
+        login_path: None,
+        gateway_url: None,
+        keys_on_stdin: policy.secrets == Some(Secrets::Stdin),
+        standalone: Some(Standalone {
+            permission_timeout: launch_policy::PERMISSION_TIMEOUT,
+            shell_notice,
+        }),
+    })
+}
+
+/// Turns on what only a standalone start has.
+fn apply_standalone(config: &mut Config, kit: &Arc<Toolkit>, standalone: Option<&Standalone>) {
+    if let Some(standalone) = standalone {
+        config.admit_cwd = Some(kit.cwd_check_fn());
+        config.permission_timeout = Some(standalone.permission_timeout);
+    }
+}
 
 /// What the configuration takes from the tools and the arms the starter named: the tools, whether the calls of one reply run
 /// together (the `s4b` arm), the scrubber and what a session is told of its folder. `main` calls this and a test calls it, so
@@ -270,23 +366,56 @@ fn equip(config: &mut Config, kit: &Arc<Toolkit>, scrubber: &Scrubber, arms: Arm
 }
 
 pub fn main() -> ExitCode {
-    // First of all, before a key is read or a thread exists.
-    for failure in harden::harden() {
-        eprintln!("neore-host agent: {failure}");
-    }
-
+    // First of all, before a key is read or a thread exists. What it could not do is said once the start is known to be a
+    // real one: an answer to `--help` or a refusal to start has no use for it.
+    let hardening = harden::harden();
     let arguments: Vec<String> = std::env::args().skip(2).collect();
-    let policy = match arguments.as_slice() {
-        [] => Err("no policy was given".to_owned()),
-        [flag, text] if flag == "--policy" => AgentPolicy::parse(text),
-        _ => {
-            eprintln!("{USAGE}");
+    let start = match launch_policy::parse_args(&arguments) {
+        Err(reason) => {
+            eprintln!("neore-host agent: {reason}\n{}", launch_policy::USAGE);
 
             return ExitCode::from(2);
         }
+        Ok(Invocation::Help) => {
+            print!("{}", launch_policy::HELP);
+
+            return ExitCode::SUCCESS;
+        }
+        Ok(Invocation::Policy(text)) => policy_start(&text),
+        Ok(Invocation::Launch(flags)) => {
+            match Dirs::from_env()
+                .and_then(|dirs| standalone_start(&flags, &dirs, &sandbox::support()))
+            {
+                Ok(start) => start,
+                Err(reason) => {
+                    eprintln!("neore-host agent: {reason}");
+
+                    return ExitCode::from(2);
+                }
+            }
+        }
     };
+    let Start {
+        resolved,
+        login_path,
+        gateway_url,
+        keys_on_stdin,
+        standalone,
+    } = start;
+
+    for failure in hardening {
+        eprintln!("neore-host agent: {failure}");
+    }
+
+    if let Some(notice) = standalone
+        .as_ref()
+        .and_then(|standalone| standalone.shell_notice.as_ref())
+    {
+        eprintln!("neore-host agent: {notice}");
+    }
+
     let mut input = BufReader::new(io::stdin());
-    let vars = if matches!(&policy, Ok(policy) if policy.secrets == Some(Secrets::Stdin)) {
+    let vars = if keys_on_stdin {
         match read_preamble(&mut input) {
             Ok(vars) => vars,
             Err(reason) => {
@@ -299,15 +428,9 @@ pub fn main() -> ExitCode {
         Vars::default()
     };
 
-    let login_path = policy
-        .as_ref()
-        .ok()
-        .and_then(|policy| policy.login_path.clone());
-    let gateway_url = policy
-        .as_ref()
-        .ok()
-        .and_then(|policy| policy.gateway_url.clone());
-    let resolved = policy.and_then(|policy| policy.resolve());
+    if standalone.is_some() && !keys_on_stdin && !vars.secret_values().is_empty() {
+        eprintln!("neore-host agent: {ENVIRONMENT_NOTICE}");
+    }
 
     // The login shell's PATH the starter found (else the one this process has), without a relative entry or one inside an
     // approved folder, for the tools' commands and for git: a folder cannot put a program of its own first.
@@ -348,6 +471,7 @@ pub fn main() -> ExitCode {
     };
 
     equip(&mut config, &kit, &scrubber, arms);
+    apply_standalone(&mut config, &kit, standalone.as_ref());
 
     if arms.s3a {
         // Leftovers of agents that ended without cleaning up go by age; a running agent's folder is never one (its process
@@ -486,5 +610,75 @@ mod tests {
 
             assert_eq!(names(&config), ["openai"], "{what}");
         }
+    }
+
+    use crate::test_dir::TestDir;
+
+    fn world(name: &str) -> (TestDir, Dirs) {
+        let home = TestDir::new(name).canonical();
+        let dirs = Dirs {
+            config_file: home.join(".config").join("neore").join("agent.json"),
+            home: home.path().to_path_buf(),
+        };
+
+        std::fs::create_dir_all(home.join("work")).unwrap();
+
+        (home, dirs)
+    }
+
+    fn applied(start: &Start) -> Config {
+        let kit = Toolkit::new(start.resolved.clone(), Scrubber::default());
+        let mut config = Config::new(Vec::new());
+
+        apply_standalone(&mut config, &kit, start.standalone.as_ref());
+
+        config
+    }
+
+    #[test]
+    fn a_launch_turns_on_the_cwd_check_and_the_permission_timeout_and_a_policy_start_does_not() {
+        let (home, dirs) = world("agent-start-launch");
+        let flags = Flags {
+            roots: vec![home.join("work").to_string_lossy().into_owned()],
+            ..Flags::default()
+        };
+        let none = Support::Unavailable("a test".into());
+        let launch = standalone_start(&flags, &dirs, &none).unwrap();
+        let config = applied(&launch);
+
+        assert!(launch.resolved.is_ok());
+        assert!(config.admit_cwd.is_some());
+        assert_eq!(
+            config.permission_timeout,
+            Some(launch_policy::PERMISSION_TIMEOUT)
+        );
+
+        let policy =
+            serde_json::json!({ "roots": [home.join("work")], "dataDir": null }).to_string();
+        let desktop = policy_start(&policy);
+        let config = applied(&desktop);
+
+        assert!(desktop.resolved.is_ok());
+        assert!(config.admit_cwd.is_none());
+        assert_eq!(config.permission_timeout, None);
+
+        // A policy that is not valid still starts (every tool refuses), and still waits for the person.
+        let broken = policy_start("not json");
+        let config = applied(&broken);
+
+        assert!(broken.resolved.is_err());
+        assert!(config.admit_cwd.is_none() && config.permission_timeout.is_none());
+    }
+
+    #[test]
+    fn a_launch_with_nothing_usable_does_not_become_a_start_with_the_tools_off() {
+        let (_home, dirs) = world("agent-start-none");
+
+        assert!(standalone_start(
+            &Flags::default(),
+            &dirs,
+            &Support::Unavailable("a test".into())
+        )
+        .is_err());
     }
 }
