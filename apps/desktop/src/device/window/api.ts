@@ -12,6 +12,7 @@ import type { CleanupView } from "../../acp/worktree-sweep";
 import type { Availability } from "../../terminal/shell";
 import type { InterruptedRestore, ResumeRequest, ResumeResult } from "../checkpoint-resume";
 import type { TooLargeFolder } from "../checkpoints-too-large";
+import type { LoadWarnings } from "../load";
 import type { CommandsResult, CommandsView } from "../mcp-commands";
 import type { ReviewView } from "../mcp-import";
 import type { Download, FileRead, FilesPage, HostProbe, HostUpgrade, Prompt, SettingsView } from "../types";
@@ -111,6 +112,8 @@ export interface DeviceWindowApi {
     hostForgetKey: (deviceId: string) => Promise<void>;
     hostRemove: (deviceId: string) => Promise<void>;
     hostUpgrade: (deviceId: string) => Promise<HostUpgrade>;
+    /** This computer's load warnings, as last judged; all off while nothing recent was measured. */
+    loadWarnings: () => Promise<LoadWarnings>;
     /** Hands over the ticked command servers of the open review, once each is confirmed; returns what was added. */
     mcpCommandsAdd: (reviewId: string, ids: string[]) => Promise<CommandsResult>;
     /** Closes the command-server review without adding anything. */

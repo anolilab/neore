@@ -43,6 +43,27 @@ export const pairNativeDevice = async (pairing: { accountLabel: string; deviceId
     }
 };
 
+/** A disk read on a hung network home folder never returns, and the heartbeat must go out without it. */
+const LOAD_DEADLINE_MS = 2000;
+
+/** `undefined` outside the shell, in one too old to measure, and when it could not answer in time. */
+export const getNativeDeviceLoad = async (): Promise<NativeSigned | undefined> => {
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+
+    try {
+        return await Promise.race([
+            getDeviceBridge()?.loadReport?.(),
+            new Promise<undefined>((resolve) => {
+                deadline = setTimeout(resolve, LOAD_DEADLINE_MS);
+            }),
+        ]);
+    } catch {
+        return undefined;
+    } finally {
+        clearTimeout(deadline);
+    }
+};
+
 /** `undefined` until the shell advertises `device`. With a device id: that server's manifest, signed with its own secret. */
 export const getNativeDeviceManifest = async (deviceId?: string): Promise<(NativeSigned & { appVersion?: string }) | undefined> =>
     getDeviceBridge()?.manifest(deviceId);

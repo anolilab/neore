@@ -18249,6 +18249,10 @@ msgstr "Caracteres ocultos foram removidos da sua mensagem."
 msgid "Hidden in Model Picker"
 msgstr "Oculto no seletor de modelos"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Hide"
+msgstr "Ocultar"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Hide {fieldLabel}"
 msgstr "Ocultar {fieldLabel}"
@@ -33534,6 +33538,10 @@ msgstr "Mostrar sugestões de continuação depois das mensagens do assistente."
 msgid "Show help dialog ({0})"
 msgstr "Mostrar diálogo de ajuda ({0})"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Show hidden warnings"
+msgstr "Mostrar avisos ocultos"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Show installed models in picker"
 msgstr "Mostrar modelos instalados no seletor"
@@ -38058,6 +38066,10 @@ msgstr "A pré-visualização para após {0} registros e {1} linhas com problema
 msgid "The previous secret is still accepted until {0}."
 msgstr "O segredo anterior continua sendo aceito até {0}."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
+msgstr "O processador deste computador está muito ocupado há algum tempo. As execuções do agente podem ficar lentas."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The project's repositories could not be loaded, so importing from one is not available."
 msgstr "Não foi possível carregar os repositórios do projeto, por isso a importação de um repositório não está disponível."
@@ -38849,6 +38861,14 @@ msgstr "Este computador não tem um arquivo de configurações para os agentes e
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Este computador está limitado a projetos que não estão disponíveis para você."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on disk space. Agent runs may fail when they write files."
+msgstr "Este computador está com pouco espaço em disco. As execuções do agente podem falhar ao gravar arquivos."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on memory. Agent runs may be slow or stop."
+msgstr "Este computador está com pouca memória. As execuções do agente podem ficar lentas ou parar."
 
 #: src/features/chat/host/host-options.tsx
 msgid "This computer is no longer paired."

@@ -64,6 +64,8 @@ export interface NativeDeviceRelay {
     hostDisconnect: (deviceId: string) => Promise<void>;
     hostPair: (pairing: { deviceId: string; secret: string; spec: NativeHostSpec }) => Promise<boolean>;
     hostProbe: (spec: NativeHostSpec) => Promise<NativeHostProbe>;
+    /** This computer's signed load warnings, for the next heartbeat; absent in an older shell. */
+    loadReport?: () => Promise<NativeSigned>;
     manifest: (deviceId?: string) => Promise<NativeSigned & { appVersion?: string }>;
     onChanged: (handler: () => void) => UnlistenFunction;
     onProgress: (handler: (report: NativeDeviceProgress) => void) => UnlistenFunction;

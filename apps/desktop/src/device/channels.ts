@@ -20,6 +20,7 @@ export const DEVICE_CHANNEL = {
     hostPair: "neore:device:host-pair",
     hostProbe: "neore:device:host-probe",
     listAddProjectMachines: "neore:device:list-add-project-machines",
+    loadReport: "neore:device:load-report",
     manifest: "neore:device:manifest",
     /** The page's own question to this computer, not a signed device call: see `mcp-import.ts`. */
     mcpImport: "neore:device:mcp-import",
@@ -89,6 +90,7 @@ export const LOCAL_CHANNEL = {
     hostForgetKey: "neore:device-local:host-forget-key",
     hostRemove: "neore:device-local:host-remove",
     hostUpgrade: "neore:device-local:host-upgrade",
+    loadWarnings: "neore:device-local:load-warnings",
     mcpCommandsAdd: "neore:device-local:mcp-commands-add",
     mcpCommandsCancel: "neore:device-local:mcp-commands-cancel",
     mcpCommandsCurrent: "neore:device-local:mcp-commands-current",

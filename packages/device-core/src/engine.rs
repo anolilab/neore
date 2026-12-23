@@ -38,6 +38,7 @@ use crate::store::{self, Host, Pairing, Settings};
 mod folder_files;
 mod host_agents;
 mod hosts;
+mod load_report;
 mod mcp_commands;
 mod reconnect;
 mod shell_jobs;

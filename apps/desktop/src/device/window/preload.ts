@@ -66,6 +66,7 @@ const api: DeviceWindowApi = {
     hostForgetKey: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostForgetKey, deviceId),
     hostRemove: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostRemove, deviceId),
     hostUpgrade: (deviceId) => ipcRenderer.invoke(LOCAL_CHANNEL.hostUpgrade, deviceId),
+    loadWarnings: () => ipcRenderer.invoke(LOCAL_CHANNEL.loadWarnings),
     mcpCommandsAdd: (reviewId, ids) => ipcRenderer.invoke(LOCAL_CHANNEL.mcpCommandsAdd, reviewId, ids),
     mcpCommandsCancel: (reviewId) => ipcRenderer.invoke(LOCAL_CHANNEL.mcpCommandsCancel, reviewId),
     mcpCommandsCurrent: () => ipcRenderer.invoke(LOCAL_CHANNEL.mcpCommandsCurrent),

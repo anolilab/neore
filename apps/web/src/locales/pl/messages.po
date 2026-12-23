@@ -18249,6 +18249,10 @@ msgstr "Z wiadomości usunięto ukryte znaki."
 msgid "Hidden in Model Picker"
 msgstr "Ukryte w selektorze modeli"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Hide"
+msgstr "Ukryj"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Hide {fieldLabel}"
 msgstr "Ukryj: {fieldLabel}"
@@ -33534,6 +33538,10 @@ msgstr "Pokazuj sugestie kolejnych pytań po wiadomościach asystenta."
 msgid "Show help dialog ({0})"
 msgstr "Pokaż okno pomocy ({0})"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Show hidden warnings"
+msgstr "Pokaż ukryte ostrzeżenia"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Show installed models in picker"
 msgstr "Pokazuj zainstalowane modele w selektorze"
@@ -38058,6 +38066,10 @@ msgstr "Podgląd kończy się po {0} rekordach i {1} wierszach z problemami. Res
 msgid "The previous secret is still accepted until {0}."
 msgstr "Poprzedni sekret jest nadal akceptowany do {0}."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
+msgstr "Procesor tego komputera od dłuższej chwili jest mocno obciążony. Uruchomienia agenta mogą działać wolno."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The project's repositories could not be loaded, so importing from one is not available."
 msgstr "Nie udało się wczytać repozytoriów projektu, więc import z repozytorium jest niedostępny."
@@ -38849,6 +38861,14 @@ msgstr "Ten komputer nie ma pliku ustawień dla wybranych agentów."
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Ten komputer jest ograniczony do projektów, które nie są dla Ciebie dostępne."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on disk space. Agent runs may fail when they write files."
+msgstr "Na tym komputerze brakuje miejsca na dysku. Uruchomienia agenta mogą się nie powieść przy zapisie plików."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on memory. Agent runs may be slow or stop."
+msgstr "Na tym komputerze brakuje pamięci. Uruchomienia agenta mogą działać wolno lub się zatrzymać."
 
 #: src/features/chat/host/host-options.tsx
 msgid "This computer is no longer paired."

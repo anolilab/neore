@@ -8385,6 +8385,38 @@
           "optional": true,
           "unique": false
         },
+        "loadReportedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "loadWarnings": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "highCpu": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "lowDisk": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "lowMemory": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
+        },
         "manifest": {
           "kind": "array",
           "nullable": false,

@@ -1409,6 +1409,49 @@ describe("revokeDevice", () => {
     });
 });
 
+describe("load warnings", () => {
+    const signLoad = async (deviceId: string, secret: string, flags: Record<string, unknown>, issuedAt = Date.now()) => {
+        const payload = JSON.stringify({ deviceId, highCpu: false, issuedAt, kind: "load", lowDisk: false, lowMemory: false, v: 1, ...flags });
+
+        return { payload, signature: await signDevicePayload(secret, "load", payload) };
+    };
+    const beat = async (deviceId: string, load?: { payload: string; signature: string }) => {
+        await as(ownerId).mutation(functions.heartbeatDevice as never, { deviceId, ...(load && { load }) } as never);
+
+        const devices = (await as(ownerId).query(functions.listDevices as never, {} as never)) as { _id: string; load?: Record<string, unknown> }[];
+
+        return devices.find((device) => device._id === deviceId)?.load;
+    };
+
+    it("keeps the booleans of a signed report until a beat raises none", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+
+        await expect(beat(deviceId, await signLoad(deviceId, secret, { extra: "12 GB", lowDisk: true }))).resolves.toEqual({
+            highCpu: false,
+            lowDisk: true,
+            lowMemory: false,
+            reportedAt: expect.any(Number),
+        });
+        await expect(beat(deviceId, await signLoad(deviceId, secret, {}))).resolves.toBeUndefined();
+        await expect(beat(deviceId, await signLoad(deviceId, secret, { highCpu: true }))).resolves.toMatchObject({ highCpu: true });
+        // A build that sends no report.
+        await expect(beat(deviceId)).resolves.toBeUndefined();
+    });
+
+    it("ignores a report that is unsigned, stale or another device's, and still beats", async () => {
+        const { deviceId, secret } = await pairedDevice(ownerId);
+        const other = await pairedDevice(ownerId);
+        const flags = { lowMemory: true };
+        const forged = { ...(await signLoad(deviceId, other.secret, flags)) };
+        const stale = await signLoad(deviceId, secret, flags, Date.now() - 60 * 60_000);
+        const elsewhere = await signLoad(other.deviceId, secret, flags);
+
+        await expect(beat(deviceId, forged)).resolves.toBeUndefined();
+        await expect(beat(deviceId, stale)).resolves.toBeUndefined();
+        await expect(beat(deviceId, elsewhere)).resolves.toBeUndefined();
+    });
+});
+
 describe("servers reached over SSH", () => {
     const byId = (a: string, b: string) => a.localeCompare(b);
 

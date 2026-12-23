@@ -18249,6 +18249,10 @@ msgstr "メッセージから非表示の文字を削除しました。"
 msgid "Hidden in Model Picker"
 msgstr "モデルピッカーで非表示"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Hide"
+msgstr "非表示"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Hide {fieldLabel}"
 msgstr "{fieldLabel}を隠す"
@@ -33534,6 +33538,10 @@ msgstr "アシスタントのメッセージの後にフォローアップの提
 msgid "Show help dialog ({0})"
 msgstr "ヘルプダイアログを表示（{0}）"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Show hidden warnings"
+msgstr "非表示の警告を表示"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Show installed models in picker"
 msgstr "インストール済みのモデルをモデル選択に表示"
@@ -38058,6 +38066,10 @@ msgstr "プレビューは {0} 件のレコードと {1} 件の問題のある�
 msgid "The previous secret is still accepted until {0}."
 msgstr "以前のシークレットは {0} まで引き続き受け付けられます。"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
+msgstr "このコンピューターのプロセッサは、しばらく高負荷の状態が続いています。エージェントの実行が遅くなることがあります。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The project's repositories could not be loaded, so importing from one is not available."
 msgstr "プロジェクトのリポジトリを読み込めなかったため、リポジトリからのインポートは利用できません。"
@@ -38849,6 +38861,14 @@ msgstr "このコンピュータには、選んだエージェントの設定フ
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "このコンピューターは、あなたが利用できないプロジェクトに限定されています。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on disk space. Agent runs may fail when they write files."
+msgstr "このコンピューターはディスクの空き容量が少なくなっています。エージェントがファイルを書き込むときに失敗することがあります。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on memory. Agent runs may be slow or stop."
+msgstr "このコンピューターはメモリが不足しています。エージェントの実行が遅くなったり、停止したりすることがあります。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "This computer is no longer paired."
