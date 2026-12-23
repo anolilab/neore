@@ -26,8 +26,9 @@ folder stores them, decides access and erases them; nothing here puts a note in 
   or write a newer one that replaces it (`supersedesId`: the new row first, then the old one retired; a reader treats a row an
   ACTIVE newer one names as replaced).
 - **Suggestions** (`suggestions.ts`) are `suggested` rows: listed to their author, `edit` and the owner, never in a run. A change
-  to another person's row is a suggestion that names it (`supersedesId`), so a second person sees it: an accept names the version
-  read (`updatedAt`), and a member who is not the owner cannot accept their own replacement of someone else's row.
+  to another person's row is a suggestion that names it (`supersedesId`), so a second person sees it: an accept names the versions
+  read of both rows, and a member who is not the owner cannot accept their own replacement of someone else's row. A conditional
+  write that did not apply to a `suggested` row is a CONFLICT, never success: an accept may have made it active.
 - **Only the author or the owner is named on a row** (`actorStamp`): an erased account is found by `authorId` and `ownerId`, so
   an accept or reject by anyone else writes "" in `updatedById`/`retiredById`; who did it is in the `project_notes.write` log.
 - **Text** (`text.ts`, for every write): hidden characters (tag block, variation selectors, zero width, bidi) removed, other

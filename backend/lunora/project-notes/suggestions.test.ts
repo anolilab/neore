@@ -11,9 +11,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { measureDb } from "../../test/db-cost";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
+import { noteAccessOf } from "./access";
 import { acceptNoteSuggestion, listProjectNotes, rejectNoteSuggestion, retireProjectNote, suggestProjectNote, updateProjectNote } from "./functions";
 import { eraseProjectNotesForUser } from "./gdpr";
 import { MAX_ACTIVE_NOTES, MAX_SUGGESTED_NOTES, MAX_SUGGESTIONS_PER_AUTHOR, PROJECT_NOTE_REFUSALS } from "./limits";
+import { retireNoteRow } from "./notes";
+import { acceptSuggestionRow } from "./suggestions";
 import {
     addMember,
     EDITOR,
@@ -107,12 +110,48 @@ const suggest = async (userId: string, projectId: string, fields: Record<string,
         id: string;
     };
 
-/** Accepts the version of the suggestion stored now, unless another is named. */
-const accept = async (userId: string, projectId: string, noteId: string, updatedAt?: number) =>
-    await as(userId).mutation(
+/** Accepts the versions stored now, of the suggestion and of the row it replaces, unless others are named. */
+const accept = async (userId: string, projectId: string, noteId: string, seen: { replacedUpdatedAt?: number; updatedAt?: number } = {}) => {
+    const row = await rowById(harness, "projectNotes", noteId);
+    const replaced = row?.supersedesId ? await rowById(harness, "projectNotes", row.supersedesId as string) : null;
+
+    return await as(userId).mutation(
         acceptNoteSuggestion as never,
-        { noteId, projectId, updatedAt: updatedAt ?? (await rowById(harness, "projectNotes", noteId))?.updatedAt ?? 0 } as never,
+        { noteId, projectId, updatedAt: row?.updatedAt ?? 0, ...(replaced && { replacedUpdatedAt: replaced.updatedAt }), ...seen } as never,
     );
+};
+
+/** Runs `write` as `userId`, with `meanwhile` landing just before its first conditional patch of a note, as another shard's would. */
+const racing = async (
+    userId: string,
+    projectId: string,
+    meanwhile: (db: any) => Promise<void>,
+    write: (ctx: any, access: any) => Promise<unknown>,
+): Promise<unknown> =>
+    await harness.run((async (ctx: any) => {
+        const access = await noteAccessOf(ctx, projectId as never, userId);
+        let landed = false;
+        const db = new Proxy(ctx.db, {
+            get: (target, property) => {
+                if (property !== "patchIf") {
+                    const value = Reflect.get(target, property);
+
+                    return typeof value === "function" ? value.bind(target) : value;
+                }
+
+                return async (table: string, ...rest: unknown[]) => {
+                    if (table === "projectNotes" && !landed) {
+                        landed = true;
+                        await meanwhile(target);
+                    }
+
+                    return await target.patchIf(table, ...rest);
+                };
+            },
+        });
+
+        return await write({ ...ctx, db, log: ctx.log, now: ctx.now, scheduler: ctx.scheduler }, access);
+    }) as never);
 
 const reject = async (userId: string, projectId: string, noteId: string) =>
     await as(userId).mutation(rejectNoteSuggestion as never, { noteId, projectId } as never);
@@ -246,9 +285,42 @@ describe("accepting and rejecting", () => {
         const seen = (await rowById(harness, "projectNotes", id))!.updatedAt as number;
 
         await edit(SUGGESTER, projectId, id, { body: "Something else entirely." });
-        await expect(accept(EDITOR, projectId, id, seen)).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(accept(EDITOR, projectId, id, { updatedAt: seen })).rejects.toMatchObject({ code: "CONFLICT" });
         expect((await rowById(harness, "projectNotes", id))?.status).toBe("suggested");
         await expect(accept(EDITOR, projectId, id)).resolves.toEqual({ success: true });
+    });
+
+    it("refuses when the row it replaces was edited since the reviewer read it", async () => {
+        const { projectId } = await world(harness);
+        const old = await seedNote(harness, projectId, { authorId: EDITOR });
+        const { id } = await suggest(SUGGESTER, projectId, { supersedesId: old });
+
+        await edit(EDITOR, projectId, old, { body: "Edited after the reviewer looked." });
+
+        await expect(accept(OWNER, projectId, id, { replacedUpdatedAt: 1 })).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(as(OWNER).mutation(acceptNoteSuggestion as never, { noteId: id, projectId, updatedAt: Date.now() } as never)).rejects.toMatchObject({
+            code: "CONFLICT",
+        });
+        expect((await rowById(harness, "projectNotes", old))?.status).toBe("active");
+        expect((await rowById(harness, "projectNotes", id))?.status).toBe("suggested");
+        await expect(accept(OWNER, projectId, id)).resolves.toEqual({ success: true });
+    });
+
+    it("keeps a replaced row that was edited while the accept ran, listed as replaced", async () => {
+        const { projectId } = await world(harness);
+        const old = await seedNote(harness, projectId, { authorId: EDITOR, title: "Old" });
+        const { id } = await suggest(SUGGESTER, projectId, { supersedesId: old });
+        const updatedAt = (await rowById(harness, "projectNotes", id))!.updatedAt as number;
+
+        await racing(
+            OWNER,
+            projectId,
+            async (db) => await db.patch("projectNotes", old, { body: "Landed mid-accept.", updatedAt: 99 }),
+            async (ctx, access) => await acceptSuggestionRow(ctx, access, OWNER, id as never, { replacedUpdatedAt: 1, updatedAt }),
+        );
+
+        expect(await rowById(harness, "projectNotes", old)).toMatchObject({ body: "Landed mid-accept.", status: "active" });
+        expect((await listed(OWNER, projectId))!.find((entry) => entry.id === old)).toMatchObject({ superseded: true });
     });
 
     it("retires the replaced row, and needs a second person for a change to another's row", async () => {
@@ -355,6 +427,38 @@ describe("one's own suggestion", () => {
         expect((await rowById(harness, "projectNotes", theirs))?.retiredReason).toBe("rejected");
     });
 
+    it("says when it cannot be withdrawn because it was accepted meanwhile", async () => {
+        const { projectId } = await world(harness);
+        const { id } = await suggest(SUGGESTER, projectId);
+
+        for (const userId of [SUGGESTER, OWNER]) {
+            await harness.run((async (ctx: any) => await ctx.db.patch("projectNotes", id, { status: "suggested" })) as never);
+
+            await expect(
+                racing(
+                    userId,
+                    projectId,
+                    async (db) => await db.patch("projectNotes", id, { status: "active" }),
+                    async (ctx, access) => await retireNoteRow(ctx, access, userId, id as never),
+                ),
+            ).rejects.toMatchObject({ code: "CONFLICT" });
+        }
+    });
+
+    it("offers no accept once the row it replaces is gone or already replaced", async () => {
+        const { projectId } = await world(harness);
+        const old = await seedNote(harness, projectId);
+        const first = await suggest(SUGGESTER, projectId, { supersedesId: old, title: "First" });
+
+        await suggest(SUGGESTER, projectId, { supersedesId: old, title: "Second" });
+
+        const canAccept = async () => (await listed(OWNER, projectId))!.find((entry) => entry.title === "Second")?.canAccept;
+
+        expect(await canAccept()).toBe(true);
+        await accept(EDITOR, projectId, first.id);
+        expect(await canAccept()).toBe(false);
+    });
+
     it("tells each reader what they may do with it", async () => {
         const { projectId } = await world(harness);
         const owners = await seedNote(harness, projectId, { authorId: OWNER });
@@ -421,7 +525,10 @@ describe("what a suggestion costs the database", () => {
         }, 1);
         const changed = await planned(async () => await edit(SUGGESTER, projectId, id), 1);
         const updatedAt = (await rowById(harness, "projectNotes", id))!.updatedAt as number;
-        const accepted = await planned(async () => await accept(EDITOR, projectId, id, updatedAt), 4);
+        const accepted = await planned(
+            async () => await as(EDITOR).mutation(acceptNoteSuggestion as never, { noteId: id, projectId, replacedUpdatedAt: 1, updatedAt } as never),
+            4,
+        );
         const { id: other } = await suggest(SUGGESTER, projectId);
         const rejected = await planned(async () => await reject(EDITOR, projectId, other), 1);
 

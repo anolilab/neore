@@ -152,13 +152,16 @@ export const replaceableRow = async (ctx: MutationCtx, access: NoteAccess, kind:
     return old;
 };
 
-/** The second write of a replacement: the replaced row ends, naming who only if that person may stand on it ({@link actorStamp}). */
+/**
+ * The second write of a replacement: the replaced row ends, naming who only if that person may stand on it ({@link actorStamp}).
+ * Only the version that was checked: a row changed in between stays, listed as replaced, with the change to be seen.
+ */
 export const retireReplacedRow = async (ctx: MutationCtx, access: NoteAccess, userId: string, old: NoteRow): Promise<void> => {
     const actor = actorStamp(access, userId, old);
 
     await systemDb(ctx).patchIf("projectNotes", old._id, {
         patch: { retiredAt: ctx.now, retiredById: actor, retiredReason: "superseded", status: "retired", updatedAt: ctx.now, updatedById: actor },
-        where: { status: "active" },
+        where: { status: "active", updatedAt: old.updatedAt },
     });
 };
 
@@ -435,6 +438,12 @@ export const retireNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId
 
     if (state !== null) {
         await bumpNoteRevision(ctx, state);
+    }
+
+    // Accepted in between: the text is now active, so saying it was withdrawn would be false. An active row that did not apply was
+    // already retired, which is what was asked.
+    if (!applied && suggested) {
+        throw new LunoraError("CONFLICT", "The suggestion was changed meanwhile. Read it again first.");
     }
 
     if (applied) {
