@@ -362,21 +362,26 @@ export const sendHostCancel = async (ctx: MutationCtx, stream: Stream, now: numb
 };
 
 /**
- * What a turn stopped from here leaves of its work, as its `turn_end` would. Only while the computer is online: the cancel
- * then reaches it within moments, so what it posted is at most that far behind. An agent out of reach works on unseen.
+ * What a turn stopped from here leaves of its work, as its `turn_end` would. Only while the computer is online, so the
+ * cancel can reach it; a cancel it never takes drops the state again (`onAcpCallEnded`). Never fails the Stop.
  */
 const recordStoppedWork = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
     const threadId = stream.threadId as Id<"threads">;
-    const [thread, session] = await Promise.all([ctx.db.get("threads", threadId), sessionOfThread(ctx, threadId)]);
 
-    if (!thread || !session || session.status === "ended") {
-        return;
-    }
+    try {
+        const [thread, session] = await Promise.all([ctx.db.get("threads", threadId), sessionOfThread(ctx, threadId)]);
 
-    const device = await ctx.db.devices.findFirst({ where: { _id: session.deviceId } });
+        if (!thread || !session || session.status === "ended") {
+            return;
+        }
 
-    if (device && isDeviceOnline(device, now)) {
-        await recordWorkCheckpoint(ctx, { planSeq: stream.hostPlanSeq, reason: "stopped", session, stream, thread }, now);
+        const device = await ctx.db.devices.findFirst({ where: { _id: session.deviceId } });
+
+        if (device && isDeviceOnline(device, now)) {
+            await recordWorkCheckpoint(ctx, { planSeq: stream.hostPlanSeq, reason: "stopped", session, stream, thread }, now);
+        }
+    } catch (error) {
+        streamLogger.warn("[acp] a stopped turn's work checkpoint was not kept", error);
     }
 };
 

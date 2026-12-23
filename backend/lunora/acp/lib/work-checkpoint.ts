@@ -4,7 +4,8 @@
  * checkpoint (`checkpoint-rows.ts`).
  *
  * The turn bookkeeping is the field itself: every turn that begins drops it (`createHostStream`) and only that turn's end
- * writes one: the computer's `turn_end`, or a Stop from here while the computer can take the cancel (`finish.ts`). A turn
+ * writes one: the computer's `turn_end`, or a Stop from here while the computer is online (`finish.ts`), taken back if
+ * the computer never takes the cancel (`calls.ts`). A turn
  * that never ends that way (the computer crashed or went out of reach, the agent was killed, the turn was reaped or
  * revoked) leaves none, so an earlier turn's state is never carried as current. A restore of
  * the folder's files drops it too, when it is asked for and when it ends (`checkpoints.ts`, `restore-end.ts`): it can
@@ -13,7 +14,7 @@
  * Everything here is text a coding agent wrote: titles and commands go through `redactSecrets` and `holdsBareSecret`, and
  * output is never read.
  */
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { walkPath } from "../../agent/branch-rows";
 import { isContextResetRow } from "../../agent/context-reset-shape";
@@ -63,6 +64,8 @@ const ASSIGNMENT = /^[a-z_]\w*=/i;
 // An assignment, a redirection, a substitution or anything quoted.
 const SHELL_SYNTAX = /[="'`$<>(){}\\]/;
 const PATH_SEPARATOR = /[\\/]/;
+/** Commands that sign in: only there is a plain argument that reads as a password taken for one. */
+const SIGNS_IN = /^(?:auth|login|passwd|sshpass|unlock)$/i;
 
 /** A flag or shell syntax: the short form stops before it. */
 const stopsTheForm = (word: string): boolean => word.startsWith("-") || word.startsWith("+") || SHELL_SYNTAX.test(word);
@@ -116,8 +119,8 @@ export const checkLabelOf = (title: string): string | undefined => {
         return undefined;
     }
 
-    // A password given as a plain argument (`login name hunter2`) has no flag or name to show it.
-    return shown.some((word) => looksLikePassword(word)) ? WITHHELD_TITLE : form.join(" ");
+    // A password given as a plain argument (`vault login hunter2`) has no flag or name to show it.
+    return form.some((word) => SIGNS_IN.test(word)) && shown.some((word) => looksLikePassword(word)) ? WITHHELD_TITLE : form.join(" ");
 };
 
 const STATUS_OF_PLAN = { completed: "done", in_progress: "in_progress", pending: "open" } as const;
@@ -246,6 +249,19 @@ const writeWorkCheckpoint = async (
         await patchById(ctx.db, "acpSessions", session._id, {
             checkpoint: { ...state, capturedAt: now, promptMessageId: stream.messageId, summaryEpoch: thread.summaryEpoch ?? 0 },
         });
+    }
+};
+
+/**
+ * A Stop whose cancel the computer never took: its agent may have worked on unseen, so what the Stop kept of that turn
+ * goes. A cancel that names no turn (a clone's or a commit's) finds no stream.
+ */
+export const dropUnstoppedWork = async (ctx: MutationCtx, turnId: string): Promise<void> => {
+    const stream = await ctx.db.persistentStreams.findFirst({ where: { hostTurnId: turnId } });
+    const session = stream && (await sessionOfThread(ctx, stream.threadId as Id<"threads">));
+
+    if (session && session.checkpoint?.promptMessageId === stream?.messageId) {
+        await dropWorkCheckpoint(ctx, session);
     }
 };
 

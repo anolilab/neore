@@ -31,6 +31,7 @@ import { onRestoreEnded } from "./restore-end";
 import { endSessionRow } from "./sessions";
 import { CONTEXT_OFF_NOTICE, CONTEXT_SCOPE_NOTICE } from "./start";
 import { markWorktreeFailed } from "./worktree";
+import { dropUnstoppedWork } from "./work-checkpoint";
 
 type Call = Doc<"deviceCalls">;
 
@@ -191,6 +192,15 @@ export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallE
     }
 
     const input = inputOf(call);
+
+    // The computer answers every cancel it takes as completed, a turn already over included: any other end means it never got it.
+    if (call.toolName === "acp_cancel") {
+        if (end.status !== "completed" && typeof input.turnId === "string") {
+            await dropUnstoppedWork(ctx, input.turnId);
+        }
+
+        return;
+    }
 
     if (call.toolName === "acp_set_config") {
         await recordOptionResult(ctx, call, input, end, now);

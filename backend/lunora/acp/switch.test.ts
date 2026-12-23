@@ -57,6 +57,7 @@ const { agentKeyOf, sameAgent } = await import("../agent/agent-switch-logic");
 const { reattachFailureOf } = await import("./lib/reattach");
 const { stopHostTurn } = await import("./lib/finish");
 const { reapExpiredHostStreams } = await import("./lib/reap");
+const { onAcpCallEnded } = await import("./lib/calls");
 const { stripHiddenText } = await import("@neore/ai/utils");
 const calls = await import("./calls");
 const send = await import("./send");
@@ -2785,6 +2786,22 @@ describe("the work a coding agent's last turn left", () => {
         const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
 
         expect(await handoffOfFork(forkedThreadId)).toContain("result unknown, verify before redoing): Something newer");
+    });
+
+    it.each([
+        ["keeps it when the computer takes the cancel", "completed", true],
+        ["takes it back when the cancel never reaches the computer", "expired", false],
+    ] as const)("%s", async (_name, status, kept) => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const stream = await unendedTurn(device, threadId);
+
+        await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+
+        const [cancel] = await rows("deviceCalls", { toolName: "acp_cancel" });
+
+        await run(async (ctx) => await onAcpCallEnded(ctx, cancel as never, { status }, Date.now()));
+        expect((await sessionRow(threadId)).checkpoint !== undefined).toBe(kept);
     });
 
     it("is none when the turn is stopped while the computer is out of reach", async () => {
