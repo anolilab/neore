@@ -1,5 +1,5 @@
 import { ANONYMOUS_FREE_MODEL } from "@neore/ai/constants";
-import { enabledModelOf, MODEL_LOOKUP, resolveRetiredModelId } from "@neore/ai/models";
+import { enabledModelOf, MODEL_LOOKUP, REFERENCE_MEDIA_CAPS, resolveRetiredModelId } from "@neore/ai/models";
 import type { CinemaSettings } from "@neore/ai/types/cinema";
 import { stripHiddenText } from "@neore/ai/utils";
 import type { HttpActionCtx } from "lunorash/server";
@@ -14,9 +14,12 @@ import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
 import { assertPaidModel } from "./lib/enabled-model";
+import { MEDIA_RUN_STAMP_MAX_IMAGES } from "./lib/media-run-stamp";
+import { isMessageReferenceKind, mergeReferences, splitReferences } from "./reference-message";
 import { OWNER_REQUEST_OPEN_CODE } from "./lib/owner-guard-codes";
 import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "../lib/crypto";
+import { signedReadUrl } from "../lib/storage-read";
 import type { Signer } from "../lib/storage-sign";
 import { httpScheduler } from "../lib/http-scheduler";
 import { enqueueJob } from "../lib/job-queue";
@@ -29,10 +32,13 @@ import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import { parseSkillCommand } from "../skills/slash-command";
 import { clampGoalEffort, GOAL_TEXT_MAX } from "./goals/shared";
 import { vGoalRunConfig } from "./goals/validators";
+import type { ChargeReceipt } from "./lib/charge-receipt";
 import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/daily-limit";
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
+import { mediaPromptTexts, refuseUnsafeMediaPrompt, savedPromptText } from "./lib/media-prompt-safety";
+import { refundMediaCharge } from "./media-refund";
 import type { StartTitleJob } from "./lib/start-title-jobs";
 import { mediaThreadTitle, startTitleJobs } from "./lib/start-title-jobs";
 import {
@@ -688,9 +694,18 @@ const AFTER_SAVE_RETRY_MS = 5000;
 const isSavedResend = async (
     context: HttpActionCtx,
     shardKey: Awaited<ReturnType<typeof threadShardFor>>,
-    { clientMessageId, fileIds, userId }: { clientMessageId: string | undefined; fileIds: string[] | undefined; userId: string },
+    {
+        clientMessageId,
+        fileIds,
+        referenceIds,
+        userId,
+    }: { clientMessageId: string | undefined; fileIds: string[] | undefined; referenceIds: string[] | undefined; userId: string },
 ): Promise<boolean> => {
-    if (clientMessageId === undefined || !Array.isArray(fileIds) || fileIds.length === 0) {
+    // A send with files, or with media references (which a retry must not check again: the first send did), may be a saved one.
+    const hasFiles = Array.isArray(fileIds) && fileIds.length > 0;
+    const hasReferences = Array.isArray(referenceIds) && referenceIds.length > 0;
+
+    if (clientMessageId === undefined || (!hasFiles && !hasReferences)) {
         return false;
     }
 
@@ -765,6 +780,21 @@ export const runChatStart = async (
         return Response.json({ error: "User ID not found" }, { status: 401 });
     }
 
+    // An image or video prompt goes to the provider's own client, not through a model call the gateway would check: its text is
+    // checked here, first, before any claim, file attach, save or charge below (`lib/media-prompt-safety.ts`). A guest's model is pinned
+    // to text, and a held guest note is refused for a media model below with its own code (its text is the note's, not the body's), so
+    // neither is asked about. A regenerate carries no prompt: `/chat/media` checks the saved one.
+    if (
+        body.guestMessageId === undefined &&
+        sendContentTypeOf(user.isAnonymous === true ? ANONYMOUS_FREE_MODEL : resolveRetiredModelId(body.model)) !== "text"
+    ) {
+        const unsafe = await refuseUnsafeMediaPrompt(context, mediaPromptTexts({ negativePrompt: body.negativePrompt, prompt: body.prompt }));
+
+        if (unsafe) {
+            return unsafe;
+        }
+    }
+
     // The thread's shard: the caller's own, or — in a thread shared with them —
     // its owner's, where the thread, its messages and this run's stream live.
     // Everything below runs there.
@@ -772,7 +802,12 @@ export const runChatStart = async (
 
     // A resend of a saved send checks and reads no files again: the first send did, and a retry must not now fail on a file whose
     // chat has since been locked.
-    const resend = await isSavedResend(context, shardKey, { clientMessageId: body.clientMessageId, fileIds: body.fileIds, userId });
+    const resend = await isSavedResend(context, shardKey, {
+        clientMessageId: body.clientMessageId,
+        fileIds: body.fileIds,
+        referenceIds: body.referenceIds,
+        userId,
+    });
 
     // A file from the caller's own locked chat is refused here, on the caller's shard, before the thread's shard is entered.
     // The attach's claim is held until the send has answered, so a lock of the caller's chat waits for the attach's save.
@@ -896,6 +931,13 @@ const guestNoteRefused = (reason: keyof typeof GUEST_NOTE_REFUSALS): Response =>
     return Response.json({ error, message }, { status });
 };
 
+/** What a send to `modelId` makes: an image, a video, or (every other model, music and speech included) a text run. */
+const sendContentTypeOf = (modelId: string): "image" | "text" | "video" => {
+    const mode = MODEL_LOOKUP.get(modelId)?.mode;
+
+    return mode === "image" || mode === "video" ? mode : "text";
+};
+
 const runChatStartOnShard = async (
     context: HttpActionCtx,
     body: ChatStartBody,
@@ -928,12 +970,15 @@ const runChatStartOnShard = async (
 
     // Determine content type
     const modelDefinition = MODEL_LOOKUP.get(effectiveModel);
-    let contentType: "image" | "text" | "video" = "text";
+    const contentType = sendContentTypeOf(effectiveModel);
 
-    if (modelDefinition?.mode === "image") {
-        contentType = "image";
-    } else if (modelDefinition?.mode === "video") {
-        contentType = "video";
+    // Music and speech models make no chat reply and no image or video: a text run on one has no agent to build (`getAgent` refuses it), so it is
+    // refused here with its reason rather than as a server error.
+    if (modelDefinition && contentType === "text" && ["music", "speech-to-text", "text-to-speech"].includes(modelDefinition.mode ?? "")) {
+        return Response.json(
+            { error: "MODEL_NOT_A_CHAT_MODEL", message: "This model cannot be used to chat. Pick a text, image or video model." },
+            { status: 400 },
+        );
     }
 
     // The gateway forwards the body unread, so the goal's shape and size are checked here.
@@ -1073,6 +1118,9 @@ const runChatStartOnShard = async (
     // (`agent_files.getFileForUser`); one they may not refuses the request —
     // it used to attach any id at all, and even a failed lookup was only
     // logged, so the ids still reached the saved message's `fileIds`.
+    // The text of the documents attached to a media send, which the job sends with the prompt: screened below, once they are read.
+    const documentTexts: string[] = [];
+
     if (!resend && body.fileIds && body.fileIds.length > 0) {
         const attachThreadId = body.threadId && body.threadId !== "default" ? body.threadId : undefined;
 
@@ -1097,6 +1145,7 @@ const runChatStartOnShard = async (
                     messageContent.push(imagePart);
                 } else if (extractedText) {
                     messageContent.unshift(documentTextPart(filename, extractedText));
+                    documentTexts.push(extractedText);
                 } else if (filePart && Object.keys(filePart).length > 0) {
                     messageContent.push(filePart);
                 }
@@ -1113,6 +1162,17 @@ const runChatStartOnShard = async (
             chatLogger.error("Error processing file:", error);
 
             return Response.json({ error: "Could not attach the file" }, { status: 400 });
+        }
+    }
+
+    // What a media send sends is the prompt AND the text of the documents attached to it: the early check above read the prompt before the files
+    // were read, so the documents are checked now, still before anything is saved, claimed for the send or charged (a refused send's attach
+    // claim is released by the caller). One text for all of them: the check takes few messages.
+    if (documentTexts.length > 0 && contentType !== "text" && guestNote === undefined) {
+        const unsafeDocuments = await refuseUnsafeMediaPrompt(context, [documentTexts.join("\n")]);
+
+        if (unsafeDocuments) {
+            return unsafeDocuments;
         }
     }
 
@@ -1163,6 +1223,29 @@ const runChatStartOnShard = async (
     // every caller shares (the app, the public API, the MCP server), so it is also the refusal they hit.
     if (access?.hostRun) {
         return hostRunThreadResponse();
+    }
+
+    // A media request's references are judged here too, before anything is saved: `/chat/media` refuses them with the same resolver
+    // (the same 404), and by then the prompt is saved with no reply. `/chat/media` stays the authority (a message deleted in between).
+    // A new chat has no messages of its own to name; a resend of a saved send is not checked again (its first try was).
+    // Either list: ids with no images (or images with no ids) fail the resolver's count check, so neither can skip it.
+    if (contentType !== "text" && !resend && ((body.referenceImages?.length ?? 0) > 0 || (body.referenceIds?.length ?? 0) > 0)) {
+        const wanted = body.referenceIds ?? [];
+        const refused =
+            validThreadId === undefined
+                ? wanted.some((id) => isMessageReferenceKind(id))
+                : access?.outcome === "ok" &&
+                  (await resolveMediaReferences(context, {
+                      referenceIds: wanted,
+                      references: body.referenceImages ?? [],
+                      threadId: validThreadId,
+                      unlockProof: body.unlockProof,
+                      userId,
+                  })) === null;
+
+        if (refused) {
+            return referenceRefusedResponse();
+        }
     }
 
     // A bot thread always runs on its bot's model, whatever the composer sent. It is
@@ -1771,7 +1854,8 @@ const runChatStartOnShard = async (
 
             // An HTTP action has no `ctx.services`: this agent only SAVES the user's
             // message. The reply is generated by `runStreamingAgent` on the jobs queue.
-            const agent = await getAgent(effectiveModel, { gateway: NO_SERVICE_FETCH, userId });
+            // A media prompt's agent only saves the message: an image or video model has no chat model to refuse it for.
+            const agent = await getAgent(effectiveModel, { gateway: NO_SERVICE_FETCH, media: contentType !== "text", userId });
 
             return await agent.saveMessage(context, {
                 fromUser: true,
@@ -2431,6 +2515,13 @@ const editMessageAttached = async (
     }
 };
 
+/** The answer to a media request whose reference the server refuses (`/chat/start` and `/chat/media` alike): the web shows `message`. */
+const referenceRefusedResponse = (): Response =>
+    Response.json(
+        { error: "File not found", message: "A reference image is no longer available. Remove it and try again." },
+        { headers: { "Content-Type": "application/json" }, status: 404 },
+    );
+
 /**
  * Media Generation HTTP Action
  *
@@ -2439,7 +2530,10 @@ const editMessageAttached = async (
  * Client receives streamingConfig from /chat/stream response and passes it here.
  */
 /** Upper bound on images per `/chat/media` call — each one is a parallel paid generation. */
-const MAX_IMAGES_PER_REQUEST = 4;
+const MAX_IMAGES_PER_REQUEST = MEDIA_RUN_STAMP_MAX_IMAGES;
+
+/** What a refused run's failed reply calls the run (`chat/media-refusal.ts`). */
+const MEDIA_LABEL: Record<string, string> = { audio: "Audio", image: "Image", video: "Video" };
 
 /** The daily quota each media content type is charged to. */
 const MEDIA_LIMIT_KIND: Partial<Record<string, Exclude<DailyLimitKind, "Text">>> = { audio: "Audio", image: "Image", video: "Video" };
@@ -2471,6 +2565,72 @@ const referenceChatsRefused = async (
     }
 
     return false;
+};
+
+/**
+ * The URLs a media job receives for the request's references, or `null` when any reference is refused. A `msg:` reference
+ * (`chat/reference-message.ts`) gets a URL the server signs from the stored key of the image it names, whatever the client sent; the
+ * others keep their URL, which `chat/reference-gate.ts` has checked against the caller's row. The total is capped before any read.
+ */
+export const resolveMediaReferences = async (
+    context: HttpActionCtx,
+    {
+        referenceIds,
+        references,
+        threadId,
+        unlockProof,
+        userId,
+    }: { referenceIds: string[]; references: string[]; threadId: string; unlockProof: string | undefined; userId: string },
+): Promise<string[] | null> => {
+    if (
+        referenceIds.length !== references.length ||
+        referenceIds.length > REFERENCE_MEDIA_CAPS.images ||
+        referenceIds.some((id) => typeof id !== "string") ||
+        references.some((url) => typeof url !== "string")
+    ) {
+        return null;
+    }
+
+    const split = splitReferences(referenceIds, references);
+
+    if (split === null) {
+        return null;
+    }
+
+    let signed: string[] = [];
+
+    if (split.messages.length > 0) {
+        const { keys, refused } = await context.runQuery(internal.chat.reference_message.messageReferenceKeys, {
+            references: split.messages.map(({ reference }) => reference),
+            threadId,
+        });
+
+        if (refused) {
+            return null;
+        }
+
+        signed = await Promise.all(keys.map(async (key) => await signedReadUrl((context as HttpActionCtx & { storage: Signer }).storage, key)));
+    }
+
+    if (split.others.length > 0) {
+        const rows = await context.forShard(userId).runQuery(internal.chat.reference_gate.gateReferenceRowsOnCallerShard, {
+            referenceIds: split.others.map(({ id }) => id),
+            referenceImages: split.others.map(({ url }) => url),
+            userId,
+        });
+
+        if (rows.refused || (await referenceChatsRefused(context, { chatIds: rows.chatIds, threadId, unlockProof, userId }))) {
+            return null;
+        }
+    }
+
+    // A `msg:` reference carries the URL the server signed; the others keep the one the vault check matched to their row.
+    return mergeReferences(
+        split,
+        signed,
+        split.others.map(({ url }) => url),
+        "",
+    );
 };
 
 export const mediaGenerationHttpAction = async (context: HttpActionCtx, request: Request) => {
@@ -2595,31 +2755,89 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         return hostRunThreadResponse();
     }
 
-    // Every reference must be the caller's own row, under its own URL, in a chat the caller may read here, checked on the caller's
-    // shard (`chat/reference-gate.ts`). A reference without its id, or with a count that differs, is refused the same way.
+    // The negative prompt is the client's: a string or nothing, cleaned of hidden characters as `/chat/start` cleans its own, and that
+    // cleaned value is what is screened AND what the job gets. The prompt is the saved message's text, cleaned the same way.
+    if (streamingConfig.negativePrompt !== undefined && typeof streamingConfig.negativePrompt !== "string") {
+        return Response.json(
+            { error: "Invalid negativePrompt", message: "The negative prompt must be text." },
+            { headers: { "Content-Type": "application/json" }, status: 400 },
+        );
+    }
+
+    const negativePrompt = streamingConfig.negativePrompt === undefined ? undefined : stripHiddenText(streamingConfig.negativePrompt).text;
+    const prompt = stripHiddenText(message.text || "").text;
+
+    // From here a refusal answers a run whose prompt `/chat/start` already saved (the write gate and the author check above passed): it also
+    // leaves the failed reply a job would have left, so a reload does not show a prompt nothing answered (`chat/media-refusal.ts`), and
+    // says so (`replySaved`), so the web shows that reply rather than its own error beside it. Nothing is charged or queued for it.
+    const refuse = async (response: Response): Promise<Response> => {
+        const body = (await response
+            .clone()
+            .json()
+            .catch(() => {
+                return {};
+            })) as { error?: unknown; message?: unknown };
+        let reason = "The run could not start.";
+
+        if (typeof body.message === "string") {
+            reason = body.message;
+        } else if (typeof body.error === "string") {
+            reason = body.error;
+        }
+
+        try {
+            const written = await context.runMutation(internal.chat.media_refusal.failMediaPrompt, {
+                error: reason.slice(0, 500),
+                label: MEDIA_LABEL[streamingConfig.contentType] ?? "Media",
+                model: typeof streamingConfig.model === "string" ? streamingConfig.model.slice(0, 500) : "",
+                promptMessageId: messageId as Id<"messages">,
+                threadId: threadId as Id<"threads">,
+            });
+
+            return written ? Response.json({ ...body, replySaved: true }, { headers: response.headers, status: response.status }) : response;
+        } catch (error) {
+            chatLogger.error("[chat/media] Could not record a refused run as a failed reply:", error);
+
+            return response;
+        }
+    };
+
+    // The prompt the job will give the provider is the saved message's, and the negative prompt is this request's. Checked before the
+    // references are resolved (their claims) and before the charge: a refused prompt costs nothing and queues nothing. A guest never
+    // reaches a paid call (refused below), so it is not asked about either. What is read is what is sent: every text of the saved message
+    // but the image placeholder, an attached document's included.
+    if (user.isAnonymous !== true) {
+        const unsafe = await refuseUnsafeMediaPrompt(context, mediaPromptTexts({ negativePrompt, prompt: stripHiddenText(savedPromptText(message)).text }));
+
+        if (unsafe) {
+            return await refuse(unsafe);
+        }
+    }
+
+    // Every reference is one of two kinds, each checked before any job is queued. A `msg:` id names an image of THIS chat's own
+    // messages and is resolved by the server (`chat/reference-message.ts`); any other must be the caller's own row, under its own URL,
+    // in a chat the caller may read here, checked on the caller's shard (`chat/reference-gate.ts`). A reference without its id, or with
+    // a count that differs, is refused the same way.
     const references = streamingConfig.referenceImages ?? [];
     const referenceIds = streamingConfig.referenceIds ?? [];
     // Taken before the check: a lock applied after this instant refuses the job's own recheck.
     const referenceCheckedAt = Date.now();
+    // When the request was taken: a Stop (`chat/media-stop.ts`) at or after it ends the job, an earlier one (an older run's) does not.
+    const requestedAt = referenceCheckedAt;
+    let referenceUrls = references;
 
-    if (references.length > 0) {
-        const rows =
-            referenceIds.length === references.length
-                ? await context.forShard(authenticatedUserId).runQuery(internal.chat.reference_gate.gateReferenceRowsOnCallerShard, {
-                      referenceIds,
-                      referenceImages: references,
-                      userId: authenticatedUserId,
-                  })
-                : { chatIds: [], refused: true };
-        const refused = rows.refused || (await referenceChatsRefused(context, { chatIds: rows.chatIds, threadId, unlockProof, userId: authenticatedUserId }));
+    if (references.length > 0 || referenceIds.length > 0) {
+        const resolved = await resolveMediaReferences(context, { referenceIds, references, threadId, unlockProof, userId: authenticatedUserId });
 
-        if (refused) {
-            return Response.json({ error: "File not found" }, { headers: { "Content-Type": "application/json" }, status: 404 });
+        if (resolved === null) {
+            return await refuse(referenceRefusedResponse());
         }
+
+        referenceUrls = resolved;
     }
 
     // Extract config from request body (already validated above)
-    const { cinemaSettings, contentType, duration, imageSize, model, negativePrompt, referenceImages, seed } = streamingConfig;
+    const { cinemaSettings, contentType, duration, imageSize, model, seed } = streamingConfig;
 
     // Every call here is a paid provider generation, and the route takes the model
     // and count from the body — so it carries its own gates rather than trusting
@@ -2629,65 +2847,103 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     //  - each call is charged to the per-kind daily limit, which `/chat/start`
     //    no longer charges for media prompts.
     if (user.isAnonymous === true) {
-        return Response.json({ error: "Forbidden" }, { headers: { "Content-Type": "application/json" }, status: 403 });
+        return await refuse(
+            Response.json({ error: "Forbidden", message: "Sign in to generate media." }, { headers: { "Content-Type": "application/json" }, status: 403 }),
+        );
     }
 
     const numberImages = Math.min(MAX_IMAGES_PER_REQUEST, Math.max(1, Math.trunc(Number(streamingConfig.numImages ?? 1)) || 1));
     const mediaLimitKind = MEDIA_LIMIT_KIND[contentType];
+    // What this call charged, so a Stop before the provider's call gives it back (`chat/lib/media-stop-job.ts`). None for an admin or a tier with no limit.
+    let charge: ChargeReceipt | undefined;
 
     if (mediaLimitKind) {
         const mediaLimit = await chargeDailyLimit(context, user, mediaLimitKind, contentType === "image" ? numberImages : 1);
 
         if (!mediaLimit.ok) {
-            return Response.json(
-                {
-                    error: `DAILY_${mediaLimitKind.toUpperCase()}_LIMIT_REACHED`,
-                    message: `You've reached your daily ${mediaLimitKind.toLowerCase()} generation limit.`,
-                    retryAfter: mediaLimit.retryAfter,
-                },
-                { headers: { "Content-Type": "application/json" }, status: 403 },
+            return await refuse(
+                Response.json(
+                    {
+                        error: `DAILY_${mediaLimitKind.toUpperCase()}_LIMIT_REACHED`,
+                        message: `You've reached your daily ${mediaLimitKind.toLowerCase()} generation limit.`,
+                        retryAfter: mediaLimit.retryAfter,
+                    },
+                    { headers: { "Content-Type": "application/json" }, status: 403 },
+                ),
             );
         }
-    }
 
-    // Get prompt from message convenience field
-    const prompt = message.text || "";
+        charge = mediaLimit.receipt;
+    }
 
     // Claimed once on the jobs queue (`lib/job-queue.ts`); if a delivery dies
     // mid-run, its pending row is failed rather than left spinning.
+    // The lapse handler gets what it needs to give the charge back when the delivery died or never came (`chat/media-refund.ts`); the
+    // receipt stays in these args (the claim row), never on a message row.
+    // The job's id is made here, so a charge given back for a queue that failed to take the job (below) takes the same refund claim the job
+    // checks before it calls the provider: a message the queue kept after all finds the refund taken and makes no call.
+    const jobId = crypto.randomUUID();
     const mediaJobOptions = {
         once: {
-            onLapse: { args: { threadId }, ref: internal.chat.media_abandon.failAbandonedMediaJob },
+            jobId,
+            onLapse: {
+                args: { threadId, ...(charge !== undefined && { charge, userId: authenticatedUserId }) },
+                ref: internal.chat.media_abandon.failAbandonedMediaJob,
+            },
             userId: authenticatedUserId,
         },
+    };
+
+    // The queue took no job: what was charged goes back at once (the lapse handler only knows a job that was delivered), and the prompt
+    // gets its failed reply like any refused run.
+    const queueFailed = async (error: unknown): Promise<Response> => {
+        chatLogger.error("[chat/media] Could not queue a media job:", error);
+
+        if (charge !== undefined) {
+            await refundMediaCharge(context, { charge, jobId, userId: authenticatedUserId });
+        }
+
+        return await refuse(
+            Response.json(
+                { error: "MEDIA_QUEUE_UNAVAILABLE", message: "The generation could not be queued. Please try again." },
+                { headers: { "Content-Type": "application/json", "Retry-After": "5" }, status: 503 },
+            ),
+        );
     };
 
     // Handle based on content type
     if (contentType === "image") {
         // Schedule image generation
-        await enqueueJob(
-            internal.chat.functions.generateImage,
-            {
-                cinemaSettings,
-                imageSize: imageSize || "1:1",
-                model,
-                negativePrompt,
-                numImages: numberImages,
-                prompt,
-                // A reply to this prompt: a regenerate lands beside the earlier reply.
-                promptMessageId: messageId as Id<"messages">,
-                // Checked again when the job runs (`chat/reference-recheck.ts`): the ids pair with the URLs by position.
-                referenceCheckedAt: references.length > 0 ? referenceCheckedAt : undefined,
-                referenceIds: references.length > 0 ? referenceIds : undefined,
-                referenceImages,
-                seed,
-                threadId,
-                userId: authenticatedUserId,
-                // Note: quality and style are provider-specific and would need to be handled
-                // in the generateImage function based on the provider being used
-            },
-            mediaJobOptions,
-        );
+        try {
+            await enqueueJob(
+                internal.chat.functions.generateImage,
+                {
+                    charge,
+                    cinemaSettings,
+                    imageSize: imageSize || "1:1",
+                    model,
+                    negativePrompt,
+                    numImages: numberImages,
+                    prompt,
+                    // A reply to this prompt: a regenerate lands beside the earlier reply.
+                    promptMessageId: messageId as Id<"messages">,
+                    // Checked again when the job runs (`chat/reference-recheck.ts`): the ids pair with the URLs by position.
+                    referenceCheckedAt: references.length > 0 ? referenceCheckedAt : undefined,
+                    referenceIds: references.length > 0 ? referenceIds : undefined,
+                    // A `msg:` reference carries the URL the server signed, never the client's.
+                    referenceImages: streamingConfig.referenceImages === undefined ? undefined : referenceUrls,
+                    requestedAt,
+                    seed,
+                    threadId,
+                    userId: authenticatedUserId,
+                    // Note: quality and style are provider-specific and would need to be handled
+                    // in the generateImage function based on the provider being used
+                },
+                mediaJobOptions,
+            );
+        } catch (error) {
+            return await queueFailed(error);
+        }
 
         return Response.json(
             {
@@ -2702,18 +2958,24 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
 
     // Handle audio generation
     if (contentType === "audio") {
-        await enqueueJob(
-            internal.chat.functions.generateAudio,
-            {
-                model,
-                prompt,
-                // A reply to this prompt: a regenerate lands beside the earlier reply.
-                promptMessageId: messageId as Id<"messages">,
-                threadId,
-                userId: authenticatedUserId,
-            },
-            mediaJobOptions,
-        );
+        try {
+            await enqueueJob(
+                internal.chat.functions.generateAudio,
+                {
+                    charge,
+                    model,
+                    prompt,
+                    // A reply to this prompt: a regenerate lands beside the earlier reply.
+                    promptMessageId: messageId as Id<"messages">,
+                    requestedAt,
+                    threadId,
+                    userId: authenticatedUserId,
+                },
+                mediaJobOptions,
+            );
+        } catch (error) {
+            return await queueFailed(error);
+        }
 
         return Response.json(
             {
@@ -2728,21 +2990,27 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
 
     // Handle video generation
     if (contentType === "video") {
-        await enqueueJob(
-            internal.chat.functions.generateVideo,
-            {
-                aspectRatio: imageSize, // Video uses aspectRatio instead of imageSize
-                cinemaSettings,
-                duration,
-                model,
-                prompt,
-                // A reply to this prompt: a regenerate lands beside the earlier reply.
-                promptMessageId: messageId as Id<"messages">,
-                threadId,
-                userId: authenticatedUserId,
-            },
-            mediaJobOptions,
-        );
+        try {
+            await enqueueJob(
+                internal.chat.functions.generateVideo,
+                {
+                    aspectRatio: imageSize, // Video uses aspectRatio instead of imageSize
+                    charge,
+                    cinemaSettings,
+                    duration,
+                    model,
+                    prompt,
+                    // A reply to this prompt: a regenerate lands beside the earlier reply.
+                    promptMessageId: messageId as Id<"messages">,
+                    requestedAt,
+                    threadId,
+                    userId: authenticatedUserId,
+                },
+                mediaJobOptions,
+            );
+        } catch (error) {
+            return await queueFailed(error);
+        }
 
         return Response.json(
             {
@@ -2755,5 +3023,10 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         );
     }
 
-    return Response.json({ error: "Invalid content type for media endpoint" }, { headers: { "Content-Type": "application/json" }, status: 400 });
+    return await refuse(
+        Response.json(
+            { error: "Invalid content type for media endpoint", message: "This kind of media cannot be generated here." },
+            { headers: { "Content-Type": "application/json" }, status: 400 },
+        ),
+    );
 };

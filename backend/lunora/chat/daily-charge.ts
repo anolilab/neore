@@ -22,6 +22,9 @@ import { dailyLimitKeyOf, dailyLimitTierOf } from "./lib/daily-limit";
 /** The claim scope of a unit taken for one request (`requestId`). */
 export const DAILY_CHARGE_SCOPE = "daily-charge";
 
+/** The claim scope of a refund that must happen once (`refundDailyCharge`'s `refundKey`). */
+export const DAILY_REFUND_SCOPE = "daily-refund";
+
 /** A retry of the same request must find its unit still claimed: it outlasts any retry of one run node. */
 const DAILY_CHARGE_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -184,11 +187,20 @@ export const refundDailyCharge = internalMutation
         count: v.number(),
         identifier: v.string(),
         key: v.string(),
+        /**
+         * Makes the refund once-only: the units go back the first time this key is seen, in the same transaction as the claim, and a repeat (a
+         * retry of a refund whose answer was lost) gives nothing back. A media run's job id (`chat/media-refund.ts`).
+         */
+        refundKey: v.optional(v.string().max(MAX_LENGTH.long)),
         windowStart: v.optional(v.number()),
     })
     .output(v.null())
-    .mutation(async ({ args: { chargeKey, count, identifier, key, windowStart }, ctx }) => {
+    .mutation(async ({ args: { chargeKey, count, identifier, key, refundKey, windowStart }, ctx }) => {
         if (windowStart === undefined) {
+            return null;
+        }
+
+        if (refundKey !== undefined && !(await claimOnce(ctx, DAILY_REFUND_SCOPE, refundKey, DAILY_CHARGE_CLAIM_TTL_MS, identifier))) {
             return null;
         }
 

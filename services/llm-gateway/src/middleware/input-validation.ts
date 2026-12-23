@@ -9,7 +9,8 @@
  *
  * Applied before route-specific Zod validation to reject obviously bad requests early.
  */
-import { REFERENCE_MEDIA_CAPS } from "@neore/ai/models";
+import { isReferenceId, REFERENCE_MEDIA_CAPS } from "@neore/ai/models";
+import { isSystemOptimizerStyle, isUserOptimizerStyle } from "@neore/ai/prompts/optimizer";
 import { createMiddleware } from "hono/factory";
 
 import type { HonoEnv } from "../env.js";
@@ -19,6 +20,18 @@ const MAX_MODEL_ID_LENGTH = 200;
 const MAX_PROMPT_LENGTH = 100_000;
 const MAX_SYSTEM_PROMPT_LENGTH = 4000;
 const LUNORA_ID_PATTERN = /^[\w-]+$/;
+
+/**
+ * The prompt routes whose body names no chat model: the backend picks the optimizer's model from the person's own settings. They are not
+ * exempt from the rest: the prompt's length, the thread id and (for the two that take one) the style are checked below, and a model one of them
+ * does send is checked as anywhere else. Every other route still needs a valid `model`.
+ */
+const MODEL_LESS_ROUTES: ReadonlySet<string> = new Set([
+    "/v1/chat/improve-prompt",
+    "/v1/chat/iterate-prompt",
+    "/v1/chat/optimize-system-prompt",
+    "/v1/prompts/optimize",
+]);
 
 /** Returns the error message for a reference URL array, or undefined when it is absent or valid. */
 const invalidReferenceUrls = (value: unknown, name: string, max: number): string | undefined => {
@@ -57,9 +70,6 @@ interface InternalRequestBody {
     system?: unknown;
 }
 
-/** The picker's id for a reference image: `file:<id>` or `doc:<id>` (`backend/lunora/chat/reference-gate.ts`). */
-const REFERENCE_ID_PATTERN = /^(?:file|doc):[\w-]+$/u;
-
 interface ChatRequestBody {
     cinemaSettings?: unknown;
     customSystemPrompt?: unknown;
@@ -71,6 +81,7 @@ interface ChatRequestBody {
     referenceIds?: unknown;
     referenceImages?: unknown;
     streamingConfig?: unknown;
+    style?: unknown;
     threadId?: unknown;
 }
 
@@ -184,9 +195,21 @@ export const chatInputValidationMiddleware = createMiddleware<HonoEnv>(async (c,
 
     // Model ID
     const model = payload.model as string | undefined;
+    const canOmitModel = MODEL_LESS_ROUTES.has(path) && model === undefined;
 
-    if (!model || typeof model !== "string" || model.length > MAX_MODEL_ID_LENGTH || !MODEL_ID_PATTERN.test(model)) {
+    if (!canOmitModel && (!model || typeof model !== "string" || model.length > MAX_MODEL_ID_LENGTH || !MODEL_ID_PATTERN.test(model))) {
         return c.json({ error: "Invalid model ID" }, 400);
+    }
+
+    // Optimizer style: each of the two routes that take one has its own list (the user optimizer's includes `image`, the system one's does not).
+    const { style } = payload;
+
+    if (style !== undefined && path === "/v1/chat/improve-prompt" && !(typeof style === "string" && isUserOptimizerStyle(style))) {
+        return c.json({ error: "Invalid optimizer style" }, 400);
+    }
+
+    if (style !== undefined && path === "/v1/chat/optimize-system-prompt" && !(typeof style === "string" && isSystemOptimizerStyle(style))) {
+        return c.json({ error: "Invalid optimizer style" }, 400);
     }
 
     // Prompt length
@@ -241,14 +264,13 @@ export const chatInputValidationMiddleware = createMiddleware<HonoEnv>(async (c,
         return c.json({ error: referenceError }, 400);
     }
 
-    // The picker's id for each reference image (`file:<id>` or `doc:<id>`), which the backend checks against its own rows.
+    // The id for each reference image: `file:<id>` or `doc:<id>` (the picker's, a vault row) or `msg:<messageId>:<partIndex>` (an image of
+    // the chat's own messages), which the backend resolves against its own rows. Only the shape is checked here (`@neore/ai/models`).
     const { referenceIds } = payload;
 
     if (
         referenceIds !== undefined &&
-        (!Array.isArray(referenceIds) ||
-            referenceIds.length > REFERENCE_MEDIA_CAPS.images ||
-            referenceIds.some((id) => typeof id !== "string" || !REFERENCE_ID_PATTERN.test(id)))
+        (!Array.isArray(referenceIds) || referenceIds.length > REFERENCE_MEDIA_CAPS.images || referenceIds.some((id) => !isReferenceId(id)))
     ) {
         return c.json({ error: "Invalid referenceIds format" }, 400);
     }

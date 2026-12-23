@@ -1024,6 +1024,16 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
                     break;
                 }
 
+                // A media run its person stopped (`neoreMedia.stopped`, written by the backend's Stop): its own translated label, not the stored text.
+                if ((textPart.providerMetadata?.neoreMedia as { stopped?: unknown } | undefined)?.stopped === true) {
+                    renderedParts.push(
+                        <p className="text-muted-foreground text-sm italic" key={key}>
+                            {t`Stopped`}
+                        </p>,
+                    );
+                    break;
+                }
+
                 if (textPart.text) {
                     // Check for generation markers
                     switch (textPart.text) {

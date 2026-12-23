@@ -143,4 +143,42 @@ describe("media gallery save control", () => {
 
         expect(saveButton("status.png (1)")).toBeNull();
     });
+
+    it("offers a selection circle on tiles not marked unselectable, whatever their screening status says", () => {
+        const items = [cat, { ...dog, selectable: false }, withStatus("blocked"), { ...withStatus("pending"), selectable: false }, withStatus("safe")];
+
+        act(() => {
+            root.render(
+                <ImageGallery items={items} selectedIds={[]}>
+                    <ImageGalleryKreaGrid />
+                </ImageGallery>,
+            );
+        });
+
+        const circles = [...host.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+
+        // cat, the blocked one (unmarked: its status is no part of the decision) and the safe one.
+        expect(circles).toHaveLength(3);
+    });
+
+    it("selects nothing from a tile that may not be selected, whatever reaches its handler", () => {
+        const onSelectionChange = vi.fn();
+
+        act(() => {
+            root.render(
+                <ImageGallery items={[{ ...cat, selectable: false }, dog]} onSelectionChange={onSelectionChange} selectedIds={[]}>
+                    <ImageGalleryKreaGrid />
+                </ImageGallery>,
+            );
+        });
+
+        for (const circle of host.querySelectorAll<HTMLElement>('[role="checkbox"]')) {
+            act(() => {
+                circle.click();
+            });
+        }
+
+        expect(onSelectionChange).toHaveBeenCalledTimes(1);
+        expect(onSelectionChange).toHaveBeenCalledWith(["msg-1-1"]);
+    });
 });

@@ -9,16 +9,20 @@
  * All three return `{ improvedPrompt: string }` on success.
  */
 
+import type { SystemOptimizerStyle, UserOptimizerStyle } from "@neore/ai/prompts/optimizer";
+
 import env from "@/lib/env";
 import { ContentError, ErrorFactory, NetworkError, RateLimitError, ValidationError } from "@/lib/errors";
+
+export type { SystemOptimizerStyle, UserOptimizerStyle } from "@neore/ai/prompts/optimizer";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_PROMPT_CHARS = 10_000;
 /** Longer ceiling for system prompts since they tend to be larger blocks. */
 const MAX_SYSTEM_PROMPT_CHARS = 20_000;
 
-export type UserOptimizerStyle = "basic" | "professional" | "planning";
-export type SystemOptimizerStyle = "general" | "analytical" | "output-format";
+/** The styles a person picks for a text prompt: the image style is chosen by the composer's mode, never from a menu or kept as a choice. */
+export type TextOptimizerStyle = Exclude<UserOptimizerStyle, "image">;
 
 interface BaseArgs {
     jwtToken?: string;

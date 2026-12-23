@@ -80,6 +80,14 @@ export interface GetAgentOptions {
     maxSteps?: number;
 
     /**
+     * For a caller that never generates text with the agent: a media job, or one that only saves or lists the thread's messages with the
+     * thread's own model (`createThread`, `updateThread`, `getThreadMessages`, `getFullThreadForExport`, the `/chat/start` prompt save). An image,
+     * video or speech model then gets an agent whose `mediaModel` is the provider's own client (its `languageModel` is the model's id).
+     * Without it such a model is refused as "not a text model", as every caller that streams, summarises, titles or otherwise runs a model needs.
+     */
+    media?: boolean;
+
+    /**
      * Model filter rules for geographic/compliance/privacy restrictions.
      * Forwarded to the LLM Gateway so it can enforce region/provider/model filtering.
      */
@@ -234,7 +242,22 @@ const getAgent = async (model: AgentModel | string, options: GetAgentOptions): P
     let { chat } = agent;
 
     if (!chat) {
-        throw new Error(`Model ${effectiveModel} is not a text model and cannot be used as a chat agent`);
+        // An image, video or speech model has no chat model. A text caller still gets the clear refusal; a media job (and the send that
+        // saves its prompt, which needs an agent only to write the message) asks for the provider's own client, which is its own field.
+        const mediaModel = options.media === true ? (agent.imageModel ?? agent.videoModel ?? agent.speechModel ?? agent.transcriptionModel) : undefined;
+
+        if (!mediaModel) {
+            throw new Error(`Model ${effectiveModel} is not a text model and cannot be used as a chat agent`);
+        }
+
+        return new Agent(api, {
+            instructions,
+            languageModel: effectiveModel,
+            maxSteps: options?.maxSteps ?? 5,
+            mediaModel,
+            name: effectiveModel,
+            tools: options?.tools,
+        });
     }
 
     // LLM Gateway: proxy ALL LLM calls through the gateway for token counting,

@@ -88,6 +88,7 @@ const env = (overrides: Record<string, unknown> = {}) => {
             guestNoteNotSendable: () => "not in this chat",
             guestNoteSessionNotReady: () => "guest note not sent",
             localTextOnly: () => "",
+            mediaRunNotSent: () => "",
             sessionNotReady: () => "",
         },
         threadDataRef: { current: undefined },
