@@ -1860,6 +1860,24 @@ msgstr "hace {years} años"
 msgid "// Empty"
 msgstr "// Vacío"
 
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "/fork cannot be queued. Remove it from the message to save your edit."
+msgstr "/fork no se puede poner en cola. Quítalo del mensaje para guardar tu edición."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "/fork cannot be used here. Open the chat itself to fork it."
+msgstr "/fork no se puede usar aquí. Abre el propio chat para bifurcarlo."
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "/fork takes no files. Remove them to fork this chat."
+msgstr "/fork no admite archivos. Quítalos para bifurcar este chat."
+
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "/fork takes no text after it. Remove the text to fork this chat."
+msgstr "/fork no admite texto después. Quita el texto para bifurcar este chat."
+
 #: src/features/marketing/data/models-data.ts
 msgid "#1 on OpenRouter by token usage"
 msgstr "N.º 1 en OpenRouter por uso de tokens"
@@ -10007,6 +10025,10 @@ msgstr "No se pudo hacer esto. Inténtalo de nuevo."
 msgid "Could not export the workflow"
 msgstr "No se pudo exportar el flujo de trabajo"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Could not fork the chat. Try again."
+msgstr "No se pudo bifurcar el chat. Vuelve a intentarlo."
+
 #: src/features/skills/components/skill-generate-panel.tsx
 msgid "Could not generate a draft. Try again."
 msgstr "No se pudo generar un borrador. Inténtalo de nuevo."
@@ -16850,6 +16872,11 @@ msgstr "Bifurcar conversación"
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork here"
 msgstr "Bifurcar aquí"
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
+msgid "Fork this chat from its last reply into a new chat"
+msgstr "Bifurcar este chat desde su última respuesta en un chat nuevo"
 
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork this chat?"
@@ -26202,6 +26229,10 @@ msgstr "Solo el propietario de un chat puede añadir contenido desde aquí."
 msgid "Only the owner of a chat can compact it."
 msgstr "Solo el propietario de un chat puede compactarlo."
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Only the owner of a chat can fork it."
+msgstr "Solo quien creó el chat puede bifurcarlo."
+
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Only the owner of a chat can start a new context."
 msgstr "Solo quien creó el chat puede iniciar un contexto nuevo."
@@ -33023,6 +33054,10 @@ msgstr "Envía un mensaje primero. Todavía no hay contexto que borrar."
 msgid "Send a message first. There is nothing to compact yet."
 msgstr "Envía un mensaje primero. Todavía no hay nada que compactar."
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Send a message first. There is nothing to fork yet."
+msgstr "Envía un mensaje primero. Todavía no hay nada que bifurcar."
+
 #: ../../packages/chat-ui/src/chat/message-list.tsx
 msgid "Send a message to begin"
 msgstr "Envía un mensaje para empezar"
@@ -38604,6 +38639,11 @@ msgstr "No hay elementos que mostrar."
 msgid "There are too many worktrees; remove one first."
 msgstr "Hay demasiados worktrees; elimina uno primero."
 
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "There is no finished reply to fork from yet."
+msgstr "Todavía no hay ninguna respuesta terminada desde la que bifurcar."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "No hay un estado guardado para este turno."
@@ -38779,6 +38819,10 @@ msgstr "Esta acción no se puede deshacer. Se quitarán todos los miembros del e
 msgid "This action cannot be undone. This will permanently delete the organization and all associated data."
 msgstr "Esta acción no se puede deshacer. Se eliminarán de forma permanente la organización y todos sus datos asociados."
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This agent cannot fork a session."
+msgstr "Este agente no puede bifurcar una sesión."
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "Este agente no puede reanudar su propia sesión, así que se transfirió la conversación"
@@ -38854,6 +38898,10 @@ msgstr "Este chat pertenece a un worker. Envíale mensajes desde su propio cuadr
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat cannot be compacted."
 msgstr "Este chat no se puede compactar."
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "This chat cannot be forked."
+msgstr "Este chat no se puede bifurcar."
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "This chat cannot be shared as a snapshot."
@@ -40282,6 +40330,10 @@ msgstr "Cambiaron demasiados archivos para listarlos aquí (más de 200)."
 msgid "Too many files to name in one question. Pick fewer agents."
 msgstr "Demasiados archivos para nombrarlos en una sola pregunta. Elige menos agentes."
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Too many forks in a short while. Try again in a minute."
+msgstr "Demasiadas bifurcaciones en poco tiempo. Vuelve a intentarlo en un minuto."
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Too many live views were opened. Try again later."
 msgstr "Se han abierto demasiadas vistas en directo. Inténtalo más tarde."
@@ -41257,6 +41309,10 @@ msgstr "Desbloquea este chat para añadir esto al hilo."
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Unlock this chat to ask a side question."
 msgstr "Desbloquea este chat para hacer una pregunta aparte."
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Unlock this chat to fork it."
+msgstr "Desbloquea este chat para bifurcarlo."
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Unlock this chat to restore it."
@@ -42737,6 +42793,7 @@ msgid "Wait after it fires (minutes)"
 msgstr "Espera tras dispararse (minutos)"
 
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the agent to be ready, then try again."
 msgstr "Espera a que el agente esté listo e inténtalo de nuevo."
 
@@ -42746,6 +42803,8 @@ msgstr "Espera a que el agente esté listo e inténtalo de nuevo."
 
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the reply to finish, then try again."
 msgstr "Espera a que termine la respuesta y vuelve a intentarlo."
 

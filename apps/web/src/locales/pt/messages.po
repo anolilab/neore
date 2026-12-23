@@ -1860,6 +1860,24 @@ msgstr "há {years} anos"
 msgid "// Empty"
 msgstr "// Vazio"
 
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "/fork cannot be queued. Remove it from the message to save your edit."
+msgstr "/fork não pode entrar na fila. Remova-o da mensagem para salvar sua edição."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "/fork cannot be used here. Open the chat itself to fork it."
+msgstr "/fork não pode ser usado aqui. Abra o próprio chat para criar uma cópia dele."
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "/fork takes no files. Remove them to fork this chat."
+msgstr "/fork não aceita arquivos. Remova-os para criar uma cópia deste chat."
+
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "/fork takes no text after it. Remove the text to fork this chat."
+msgstr "/fork não aceita texto depois do comando. Remova o texto para criar uma cópia deste chat."
+
 #: src/features/marketing/data/models-data.ts
 msgid "#1 on OpenRouter by token usage"
 msgstr "Nº 1 no OpenRouter em uso de tokens"
@@ -10007,6 +10025,10 @@ msgstr "Não foi possível fazer isto. Tente novamente."
 msgid "Could not export the workflow"
 msgstr "Não foi possível exportar o fluxo de trabalho"
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Could not fork the chat. Try again."
+msgstr "Não foi possível criar a cópia do chat. Tente novamente."
+
 #: src/features/skills/components/skill-generate-panel.tsx
 msgid "Could not generate a draft. Try again."
 msgstr "Não foi possível gerar um rascunho. Tente novamente."
@@ -16850,6 +16872,11 @@ msgstr "Ramificar conversa"
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork here"
 msgstr "Criar cópia aqui"
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
+msgid "Fork this chat from its last reply into a new chat"
+msgstr "Criar uma cópia deste chat a partir da última resposta, em um novo chat"
 
 #: src/features/chat/host/host-fork.tsx
 msgid "Fork this chat?"
@@ -26202,6 +26229,10 @@ msgstr "Somente o proprietário de um chat pode adicionar a ele a partir daqui."
 msgid "Only the owner of a chat can compact it."
 msgstr "Só o dono de um chat pode compactá-lo."
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Only the owner of a chat can fork it."
+msgstr "Só o dono do chat pode criar uma cópia dele."
+
 #: src/features/chat/context-reset/use-clear-context.ts
 msgid "Only the owner of a chat can start a new context."
 msgstr "Só o dono do chat pode iniciar um novo contexto."
@@ -33023,6 +33054,10 @@ msgstr "Envie uma mensagem primeiro. Ainda não há contexto para limpar."
 msgid "Send a message first. There is nothing to compact yet."
 msgstr "Envie uma mensagem primeiro. Ainda não há nada para compactar."
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Send a message first. There is nothing to fork yet."
+msgstr "Envie uma mensagem primeiro. Ainda não há nada para copiar."
+
 #: ../../packages/chat-ui/src/chat/message-list.tsx
 msgid "Send a message to begin"
 msgstr "Envie uma mensagem para começar"
@@ -38604,6 +38639,11 @@ msgstr "Não há itens para exibir."
 msgid "There are too many worktrees; remove one first."
 msgstr "Há worktrees demais; remova um primeiro."
 
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
+msgid "There is no finished reply to fork from yet."
+msgstr "Ainda não há nenhuma resposta concluída para criar a cópia."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "Não há um estado salvo para este turno."
@@ -38779,6 +38819,10 @@ msgstr "Essa ação não pode ser desfeita. Todos os membros da equipe serão re
 msgid "This action cannot be undone. This will permanently delete the organization and all associated data."
 msgstr "Essa ação não pode ser desfeita. A organização e todos os dados associados serão excluídos permanentemente."
 
+#: src/features/chat/host/host-composer.tsx
+msgid "This agent cannot fork a session."
+msgstr "Este agente não pode criar uma cópia de uma sessão."
+
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "Este agente não consegue retomar a própria sessão, então a conversa foi transferida"
@@ -38854,6 +38898,10 @@ msgstr "Este chat pertence a um worker. Envie mensagens a ele pela própria caix
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "This chat cannot be compacted."
 msgstr "Este chat não pode ser compactado."
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "This chat cannot be forked."
+msgstr "Não é possível criar uma cópia deste chat."
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "This chat cannot be shared as a snapshot."
@@ -40282,6 +40330,10 @@ msgstr "Arquivos demais foram alterados para listar aqui (mais de 200)."
 msgid "Too many files to name in one question. Pick fewer agents."
 msgstr "Arquivos demais para uma única pergunta. Escolha menos agentes."
 
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Too many forks in a short while. Try again in a minute."
+msgstr "Muitas cópias em pouco tempo. Tente novamente em um minuto."
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Too many live views were opened. Try again later."
 msgstr "Muitas visualizações ao vivo foram abertas. Tente novamente mais tarde."
@@ -41257,6 +41309,10 @@ msgstr "Desbloqueie este chat para adicionar isto à conversa."
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Unlock this chat to ask a side question."
 msgstr "Desbloqueie este chat para fazer uma pergunta paralela."
+
+#: src/features/chat/fork/use-fork-chat.ts
+msgid "Unlock this chat to fork it."
+msgstr "Desbloqueie este chat para criar uma cópia dele."
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "Unlock this chat to restore it."
@@ -42737,6 +42793,7 @@ msgid "Wait after it fires (minutes)"
 msgstr "Espera após o disparo (minutos)"
 
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the agent to be ready, then try again."
 msgstr "Aguarde até o agente estar pronto e tente novamente."
 
@@ -42746,6 +42803,8 @@ msgstr "Aguarde até o agente estar pronto e tente novamente."
 
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-composer.tsx
 msgid "Wait for the reply to finish, then try again."
 msgstr "Aguarde a resposta terminar e tente novamente."
 

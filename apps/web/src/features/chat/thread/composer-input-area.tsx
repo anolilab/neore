@@ -110,6 +110,8 @@ interface ComposerInputAreaProps {
     onChange: (value: string) => void;
     /** Called when the draw button is clicked */
     onDraw?: () => void;
+    /** Runs `/fork`, see `ComposerTiptapEditor`. */
+    onFork?: () => Promise<boolean>;
     /** Prompt-history navigation, see `ComposerTiptapEditor` */
     onHistoryNavigate?: (direction: PromptHistoryDirection) => string | null;
     /** Called on paste */
@@ -122,6 +124,7 @@ interface ComposerInputAreaProps {
     onSelectChat?: (chat: ChatReference) => void;
     /** Called when "Upload new file" is selected from the @ popup */
     onSelectFileUpload?: () => void;
+
     /** Called when a vault file is selected from the @ popup */
     onSelectVaultFile?: (file: VaultFileRef) => void;
 
@@ -187,6 +190,7 @@ const ComposerInputArea = ({
     onSelectChat,
     onSelectFileUpload,
     onSelectVaultFile,
+    onFork,
     onSendAndNext,
     onSteer,
     onSubmit,
@@ -333,6 +337,7 @@ const ComposerInputArea = ({
                         nextPromptSuggestion={nextPromptSuggestion}
                         onCancel={onCancel}
                         onChange={onChange}
+                        onFork={onFork}
                         onHistoryNavigate={onHistoryNavigate}
                         onPaste={onPaste}
                         onPromptSearch={onPromptSearch}

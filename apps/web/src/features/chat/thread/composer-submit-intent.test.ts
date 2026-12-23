@@ -40,6 +40,34 @@ describe(composerSubmitIntent, () => {
         expect(composerSubmitIntent({ ...THREAD, isThreadComposer: false, text, threadId: undefined })).toBe(intent);
     });
 
+    it.each(["/fork", "  /FORK ", "/fork try another way"])("runs %j as the fork command, never queued behind a reply and never sent", (text: string) => {
+        expect(composerSubmitIntent({ ...THREAD, text })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, isStreaming: true, text })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, isThreadComposer: false, text, threadId: undefined })).toBe("fork");
+    });
+
+    it("runs a fork command hidden behind invisible characters as the command: they are cleaned later, so it would be sent as /fork", () => {
+        expect(composerSubmitIntent({ ...THREAD, text: "\u{200B}/fork" })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, isStreaming: true, text: "/fo\u{200B}rk" })).toBe("fork");
+    });
+
+    it("sends a word that only starts like the fork command as a message", () => {
+        expect(composerSubmitIntent({ ...THREAD, text: "/forked" })).toBe("send");
+        expect(composerSubmitIntent({ ...THREAD, text: "fork this" })).toBe("send");
+    });
+
+    it("runs a fork command with an attachment as the command, which refuses it: never sent with the file, never queued", () => {
+        expect(composerSubmitIntent({ ...THREAD, hasAttachments: true, text: "/fork" })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, hasAttachments: true, isStreaming: true, text: "/fork" })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, hasAttachments: true, text: "/fork try another way" })).toBe("fork");
+    });
+
+    it("runs a fork command in a composer other than the thread's too: a comparison fans a message out to every model", () => {
+        expect(composerSubmitIntent({ ...THREAD, isThreadComposer: false, text: "/fork" })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, isComparisonValid: true, isThreadComposer: false, text: "/fork" })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, isStreaming: true, isThreadComposer: false, text: "/fork" })).toBe("fork");
+    });
+
     it("treats a command with an attachment as a message", () => {
         expect(composerSubmitIntent({ ...THREAD, hasAttachments: true, text: "/compact" })).toBe("send");
         expect(composerSubmitIntent({ ...THREAD, hasAttachments: true, isStreaming: true, text: "/clear" })).toBe("queue");

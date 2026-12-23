@@ -184,6 +184,7 @@ vi.mock("./composer-input-area", () => {
 for (const path of [
     "@/features/chat/voice-mode/auto-read-replies",
     "@/features/chat/voice-mode/voice-mode-button",
+    "@/features/chat/fork/fork-command-source",
     "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button",
     "@/features/chat/components/reference-picker/reference-strip",
     "./completion-sound",

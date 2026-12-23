@@ -285,6 +285,7 @@ for (const path of [
     "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button",
     "@/features/chat/components/reference-picker/reference-strip",
     "./completion-sound",
+    "@/features/chat/fork/fork-command-source",
     "./composer-prompt-queue",
     "./reply-complete-announcement",
     "./turn-step-announcement",

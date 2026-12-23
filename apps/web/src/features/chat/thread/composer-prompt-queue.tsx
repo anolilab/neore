@@ -63,6 +63,7 @@ import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores
 import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { isForkAttempt } from "@/features/chat/fork/fork-logic";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
@@ -684,6 +685,13 @@ const QueueChip: FC<{
     const saveEdit = (): void => {
         // Text that is only hidden characters is no message: the editor stays open, as the disabled Save button shows.
         if (blank) {
+            return;
+        }
+
+        // `/fork` is a command, never a message: the editor stays open with the typed text, and says why it was not saved.
+        if (isForkAttempt(draft)) {
+            showInfo(t`/fork cannot be queued. Remove it from the message to save your edit.`, { id: "queue-fork-edit" });
+
             return;
         }
 
