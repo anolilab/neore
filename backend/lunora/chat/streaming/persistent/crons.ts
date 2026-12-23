@@ -6,7 +6,6 @@ import { recordRunEnd } from "../../../public-api/events-log";
 import { remindPendingApprovals } from "../../lib/approval-reminder";
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { type SteerEntry, withoutQueuedText } from "../../lib/steer-queue";
-import { releaseHeldWork } from "../../lib/held-run";
 import { purgeExpiredToolApprovalRuns } from "../../lib/tool-approval-cleanup";
 import { releaseThread } from "./host";
 
@@ -54,7 +53,10 @@ export const cleanupExpiredStreams = internalMutation.input({}).mutation(async (
         });
 
         if (stream.pauseHeld === true) {
-            await releaseHeldWork(ctx, stream.threadId, { cancel: true });
+            // Loaded lazily: the sub-agent module reads this one's neighbours.
+            const { cancelHeldRuns } = await import("../../../sub-agents/functions");
+
+            await cancelHeldRuns(ctx, stream.threadId);
         }
 
         await recordRunEnd(ctx, { outcome: "failed", streamId: stream._id, threadId: stream.threadId });

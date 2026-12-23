@@ -281,6 +281,8 @@ const vRunPause = v.object({
     awaitsPerson: v.optional(v.boolean()),
     /** The person paused the run (`chat/run-pause.ts`); it is no rate limit. */
     byPerson: v.optional(v.boolean()),
+    /** A person's pause only: which pause this is, for Resume to name. */
+    id: v.optional(v.string()),
     /** `false`: this viewer may not resume the person's pause (not their reply, not their chat). */
     mayResume: v.optional(v.boolean()),
     provider: v.optional(v.string()),
@@ -354,7 +356,7 @@ export const getActiveStreamForThread = optionalAuthQuery
             ...(stream.hostState !== undefined && { hostState: stream.hostState }),
             ...(stream.pauseRequestedAt !== undefined && { pauseRequested: true as const }),
             // Told to those who could pause: it is derived from the owner's run settings, which an organization reader is not sent.
-            ...(access.kind === "full" && access.via !== "organization" && !mayStopPartWay(access.thread, stream) && { pausable: false as const }),
+            ...(access.kind === "full" && access.via !== "organization" && !(await mayStopPartWay(ctx, access.thread, stream)) && { pausable: false as const }),
             ...(access.kind === "full" &&
                 access.via !== "organization" &&
                 stream.userId !== undefined &&
@@ -366,7 +368,7 @@ export const getActiveStreamForThread = optionalAuthQuery
                 (stream.pauseHeld === true || stream.pause.status !== 0) && {
                     pause: {
                         ...(stream.pauseAwaitsPerson === true && { awaitsPerson: true }),
-                        ...(stream.pauseHeld === true && { byPerson: true }),
+                        ...(stream.pauseHeld === true && { byPerson: true, id: stream.pause.id }),
                         ...(stream.pauseHeld === true &&
                             stream.userId !== ctx.user?.userId &&
                             access.thread.userId !== ctx.user?.userId && { mayResume: false }),

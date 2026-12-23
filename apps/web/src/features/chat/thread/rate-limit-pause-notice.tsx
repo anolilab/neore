@@ -31,6 +31,8 @@ export interface RateLimitPause {
     awaitsPerson?: boolean;
     /** The person paused the reply: it is no rate limit, and it waits for them. */
     byPerson?: boolean;
+    /** A person's pause only: which pause this is. */
+    id?: string;
     /** `false`: this viewer may not resume the person's pause. */
     mayResume?: boolean;
     provider?: string;
@@ -90,7 +92,8 @@ export const RateLimitPauseNoticeView: FC<RateLimitPauseNoticeViewProps> = ({ ca
     const announced = formatCountdown(announcedWaitMs(remainingMs));
     // A message sent into a reply that waits for the person is queued, not steered, and goes out after Resume. Stop pauses the queue
     // (`onStop`), so after Stop nothing sends it on its own.
-    const queuedNote = awaitsPerson && canControl ? t`A message you send here is queued, and it is sent after you resume the reply.` : undefined;
+    const queuedNote =
+        awaitsPerson && canControl && pause.mayResume !== false ? t`A message you send here is queued, and it is sent after you resume the reply.` : undefined;
 
     let spoken: string;
     let shown: string;
@@ -198,7 +201,10 @@ export const RateLimitPauseNotice: FC<RateLimitPauseNoticeProps> = ({ className,
                 // A manual Resume names its own reply, so the other waits on the chat keep waiting.
                 const scope = pause.awaitsPerson === true && streamId !== undefined ? { streamId } : {};
 
-                retryNow({ threadId: threadId as never, unlockProof, ...scope }, { onError: () => showError(t`Could not retry. Please try again.`) });
+                retryNow(
+                    { threadId: threadId as never, unlockProof, ...scope, ...(pause.id !== undefined && { pauseId: pause.id }) },
+                    { onError: () => showError(t`Could not retry. Please try again.`) },
+                );
             }}
             onStop={() => {
                 // Like the composer's Stop: a manual stop keeps the queued prompts, and nothing auto-sends them.

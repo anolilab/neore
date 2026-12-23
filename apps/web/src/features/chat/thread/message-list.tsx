@@ -438,10 +438,11 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                                 threadId={threadId}
                             />
                         )}
-                        {activeStreamId && !pause && isPausable !== false && threadId && (
+                        {activeStreamId && !pause?.byPerson && isPausable !== false && threadId && (
                             <RunPauseControl
                                 className="mx-auto w-full max-w-(--thread-max-width) pb-3"
                                 requested={pauseRequested === true}
+                                streamId={activeStreamId}
                                 threadId={threadId}
                             />
                         )}

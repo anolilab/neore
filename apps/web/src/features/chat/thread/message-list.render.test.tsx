@@ -23,6 +23,7 @@ const harness = vi.hoisted(() => {
         goal: null as unknown,
         infos: [] as string[],
         messages: [] as unknown[],
+        pause: undefined as { byPerson?: boolean } | undefined,
         MessagesContext: undefined as Context<unknown[]> | undefined,
         publish: undefined as (() => void) | undefined,
         threadId: "thread-1",
@@ -48,7 +49,13 @@ vi.mock("@/features/chat/core/context/chat-context", async () => {
     return {
         useChatActions: () => use(harness.ActionsContext!),
         useChatIsStreaming: () => {
-            return { activeStreamId: harness.activeStreamId, gatewayUrl: null, isStreaming: harness.activeStreamId !== null, streamToken: null };
+            return {
+                activeStreamId: harness.activeStreamId,
+                gatewayUrl: null,
+                isStreaming: harness.activeStreamId !== null,
+                pause: harness.pause,
+                streamToken: null,
+            };
         },
         useChatMessages: () => {
             return { isStreaming: false, loadMore: () => {}, messages: use(harness.MessagesContext!), messagesReady: true, messagesStatus: "Exhausted" };
@@ -73,7 +80,12 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
 
 // A host turn's changes (and the comment draft under them) are not under test here and reach for the backend.
 vi.mock("./run-pause-control", () => {
-    return { RunPauseControl: () => null };
+    return { RunPauseControl: () => createElement("div", { "data-testid": "run-pause-control" }) };
+});
+
+// The notice has its own tests; here only whether Pause sits beside it matters.
+vi.mock("./rate-limit-pause-notice", () => {
+    return { RateLimitPauseNotice: () => null };
 });
 
 vi.mock("./host-changes-of-thread", () => {
@@ -497,6 +509,19 @@ describe("a long thread", () => {
         expect(rows).toHaveLength(THREAD_LENGTH);
         // `.message-list > [data-list-message-id]` in styles.css: content-visibility applies to exactly these.
         expect(rows.every((row) => row.parentElement?.classList.contains("message-list"))).toBe(true);
+    });
+
+    it.each([
+        ["a usage-limit wait", {}, 1],
+        ["the person's own pause", { byPerson: true }, 0],
+    ])("offers Pause during %s only when the person has not paused it", (_case, pause, controls) => {
+        harness.activeStreamId = "stream-1";
+        harness.pause = pause;
+
+        mountInto();
+
+        expect(screen.queryAllByTestId("run-pause-control")).toHaveLength(controls);
+        harness.pause = undefined;
     });
 
     it("renders the streaming reply as the list's last item, outside the rows the stylesheet can skip", () => {

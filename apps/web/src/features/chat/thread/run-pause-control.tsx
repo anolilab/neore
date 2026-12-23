@@ -37,7 +37,15 @@ const RunPauseControlView: FC<RunPauseControlViewProps> = ({ className, isPendin
     </div>
 );
 
-export const RunPauseControl: FC<{ className?: string; requested: boolean; threadId: string }> = ({ className, requested, threadId }) => {
+interface RunPauseControlProps {
+    className?: string;
+    requested: boolean;
+    /** The reply the control sits under: a click that lands after another took its place does nothing. */
+    streamId: string;
+    threadId: string;
+}
+
+export const RunPauseControl: FC<RunPauseControlProps> = ({ className, requested, streamId, threadId }) => {
     const crpc = useCRPC();
     const { t } = useLingui();
     const unlockProof = useUnlockProof(threadId);
@@ -49,7 +57,7 @@ export const RunPauseControl: FC<{ className?: string; requested: boolean; threa
         return null;
     }
 
-    const args = { threadId: threadId as never, unlockProof };
+    const args = { streamId, threadId: threadId as never, unlockProof };
     const onError = (error: unknown) => {
         showError(isOwnerRunRefusal(error) ? t`The owner's reply is running. Only they can pause it.` : t`Could not pause the reply. Please try again.`);
     };

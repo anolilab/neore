@@ -11,13 +11,13 @@ import type { WorkerRunArgs } from "./functions";
 import {
     admitSubAgentRun,
     admitWorkerRun,
+    cancelHeldRuns,
     cancelSubAgentRunsForStop,
     claimQueuedRun,
     createRun,
     finishRun,
     isWorkerThread,
     messageWorker,
-    releaseHeldRuns,
 } from "./functions";
 import { intersectWithLeadTools, SUB_AGENT_MAX_CONCURRENT, SUB_AGENT_MAX_TOOLS } from "./logic";
 
@@ -709,7 +709,7 @@ describe("a paused lead", () => {
     it("cancels a queued run uncharged when the pause expired, without starting it", async () => {
         const { run } = await create();
 
-        await harness.run(async (ctx: any) => await ctx.runMutation(releaseHeldRuns, { cancel: true, parentThreadId: leadId }));
+        await harness.run(async (ctx: any) => await cancelHeldRuns(ctx, leadId));
 
         await expect(runs()).resolves.toMatchObject([{ _id: run._id, status: "cancelled" }]);
         await expect(rateLimitKeys()).resolves.not.toContainEqual(expect.stringContaining("tasks/dailyRuns"));

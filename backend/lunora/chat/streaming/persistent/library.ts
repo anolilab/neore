@@ -1276,7 +1276,7 @@ export const pauseRunForRateLimit = internalMutation
             ...((args.timeZone ?? earlier?.timeZone) && { timeZone: args.timeZone ?? earlier?.timeZone }),
         };
         // The person resumes this run themselves (`resumeAfterLimit: false`): the pause is the same, only no resume is queued.
-        const held = stream.pauseRequestedAt !== undefined;
+        const held = stream.pauseRequestedAt !== undefined && !(await isSuperseded(ctx, stream, args.from));
         const awaitsPerson = args.resumeAfterLimit === false || held;
         const pause = {
             from: args.from,
@@ -1347,7 +1347,8 @@ export const isPauseRequested = internalQuery
  * The run that stopped between two steps because its person asked: the stream stays live with a pause that queues no resume, the
  * same one a manual usage-limit wait uses, so Resume, Stop, the usage record and the step cap work as they do there. When the
  * request was withdrawn after the run had already stopped, the resume is queued at once. `false` when the stream is not live or
- * holds a delivered steer (its resume would put rows under the wrong prompt): the caller then ends the reply where it is.
+ * holds a delivered steer (its resume would put rows under the wrong prompt) or a newer reply has taken the thread (a hold would
+ * park that reply's delegated work): the caller then ends the reply where it is.
  */
 export const holdRunForPerson = internalMutation
     .input({
@@ -1370,7 +1371,7 @@ export const holdRunForPerson = internalMutation
 
         assertCurrentRun(stream, args.runEpoch);
 
-        if ((stream.steers as SteerEntry[] | undefined)?.some((entry) => entry.status === "delivered")) {
+        if ((stream.steers as SteerEntry[] | undefined)?.some((entry) => entry.status === "delivered") || (await isSuperseded(ctx, stream, args.from))) {
             return false;
         }
 

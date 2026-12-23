@@ -14,6 +14,7 @@ import { HELD_PAUSE_TTL_MS } from "./lib/held-run";
 import { protectedOwnerFor } from "./lib/owner-run-guard";
 import { mayStopPartWay } from "./lib/pausable";
 import { threadGateOutcome, throwUnlessGranted } from "./lib/thread-gate";
+import { isSuperseded } from "./streaming/persistent/library";
 
 const LIVE_READ = 10;
 
@@ -34,19 +35,6 @@ const liveStreams = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<D
     return page;
 };
 
-const canStopPartWay = async (ctx: MutationCtx, thread: Doc<"threads">, stream: Doc<"persistentStreams">): Promise<boolean> => {
-    if (!mayStopPartWay(thread, stream)) {
-        return false;
-    }
-
-    const continuation = await ctx.db
-        .query("toolApprovalRuns")
-        .withIndex("by_threadId_streamId", (q) => q.eq("threadId", stream.threadId).eq("streamId", stream._id))
-        .first();
-
-    return continuation === null;
-};
-
 /** Pauses every live reply of the thread the caller may stop. */
 export const pauseThreadReplies = async (
     ctx: MutationCtx,
@@ -62,9 +50,14 @@ export const pauseThreadReplies = async (
             continue;
         }
 
-        if (!(await canStopPartWay(ctx, thread, stream))) {
+        if (!(await mayStopPartWay(ctx, thread, stream))) {
             result = result === "idle" ? "unsupported" : result;
 
+            continue;
+        }
+
+        // A wait the conversation has moved past is left for its own resume to end: held, it would park the newer reply's work.
+        if (stream.pause !== undefined && (await isSuperseded(ctx, stream, stream.pause.from))) {
             continue;
         }
 
@@ -89,16 +82,29 @@ export const pauseThreadReplies = async (
     return result;
 };
 
+/** Both procedures act on the reply the person was looking at (`streamId`), never on one that replaced it since. */
+const vReplyInput = {
+    streamId: v.optional(v.string().max(MAX_LENGTH.id)),
+    threadId: v.id("threads"),
+    unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+};
+
+const named = (streams: Doc<"persistentStreams">[], streamId: string | undefined): Doc<"persistentStreams">[] =>
+    streamId === undefined ? streams : streams.filter((stream) => String(stream._id) === streamId);
+
 export const pauseRun = authMutation
     .use(rateLimit("chat/stream"))
-    .input({ threadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })
+    .input({ ...vReplyInput })
     .output(v.object({ result: vPauseResult }))
-    .mutation(async ({ args: { threadId, unlockProof }, ctx }) => {
+    .mutation(async ({ args: { streamId, threadId, unlockProof }, ctx }) => {
         const { userId } = ctx.user;
 
-        throwUnlessGranted(await threadGateOutcome(ctx, { level: "write", threadId, unlockProof, userId }), "Write access denied to this thread");
+        throwUnlessGranted(
+            await threadGateOutcome(ctx, { level: "write", primary: true, threadId, unlockProof, userId }),
+            "Write access denied to this thread",
+        );
 
-        const streams = await liveStreams(ctx, threadId);
+        const streams = named(await liveStreams(ctx, threadId), streamId);
 
         await protectedOwnerFor(ctx, { callerId: userId, streams, threadId });
 
@@ -113,14 +119,17 @@ export const pauseRun = authMutation
 /** Takes back a pause the run has not reached yet. A run already paused is resumed with `retryRateLimitedRun`. */
 export const cancelPauseRun = authMutation
     .use(rateLimit("chat/stream"))
-    .input({ threadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })
+    .input({ ...vReplyInput })
     .output(v.null())
-    .mutation(async ({ args: { threadId, unlockProof }, ctx }) => {
+    .mutation(async ({ args: { streamId, threadId, unlockProof }, ctx }) => {
         const { userId } = ctx.user;
 
-        throwUnlessGranted(await threadGateOutcome(ctx, { level: "write", threadId, unlockProof, userId }), "Write access denied to this thread");
+        throwUnlessGranted(
+            await threadGateOutcome(ctx, { level: "write", primary: true, threadId, unlockProof, userId }),
+            "Write access denied to this thread",
+        );
 
-        const streams = await liveStreams(ctx, threadId);
+        const streams = named(await liveStreams(ctx, threadId), streamId);
 
         await protectedOwnerFor(ctx, { callerId: userId, streams, threadId });
 
