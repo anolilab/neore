@@ -131,6 +131,12 @@ const SkillItem = ({ canDelete, isBusy = false, onDelete, onEdit, onExport, onFo
                             {t`Organization`}
                         </Badge>
                     )}
+                    {/* Who may edit it, where the owner said so. */}
+                    {skill.visibility === "organization" && (skill.orgAccess === "edit" || skill.orgAccess === "view") && (
+                        <Badge className="text-xs" variant="outline">
+                            {skill.orgAccess === "edit" ? t`Members can edit` : t`View only for members`}
+                        </Badge>
+                    )}
                     {skill.config?.searchMode && (
                         <Badge className="text-xs" variant="outline">
                             {skill.config.searchMode}

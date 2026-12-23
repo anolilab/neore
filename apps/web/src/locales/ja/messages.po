@@ -6725,6 +6725,7 @@ msgstr "コメント可"
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-form-dialog.tsx
 msgid "Can edit"
 msgstr "編集可"
 
@@ -14565,6 +14566,10 @@ msgstr "毎時 {minute}分"
 #: src/features/marketing/components/landing-page.tsx
 msgid "Every leading AI model. One conversation."
 msgstr "主要な AI モデルのすべてを、1 つの会話で。"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Every member can change what this skill tells the assistant, without review."
+msgstr "どのメンバーも、このスキルがアシスタントに伝える内容をレビューなしで変更できます。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
@@ -22813,9 +22818,21 @@ msgstr "メンバー"
 msgid "Members by default"
 msgstr "メンバーのデフォルト"
 
+#: src/features/skills/components/skill-item.tsx
+msgid "Members can edit"
+msgstr "メンバーが編集可"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Members can use it. Organization owners and admins can still edit it."
+msgstr "メンバーは使用できます。組織のオーナーと管理者は引き続き編集できます。"
+
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Members of {organizationName} can attach this collection and the AI can cite it for them. Only you can change it."
 msgstr "{organizationName} のメンバーはこのコレクションを添付でき、AI はメンバーのために引用できます。変更できるのはあなただけです。"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Members of the organization"
+msgstr "組織のメンバー"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of your active organization can use it."
@@ -26432,6 +26449,10 @@ msgstr "最新の実行だけを確認したため、古いモデルが含まれ
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Only the ones I tick below"
 msgstr "下でチェックしたものだけ"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Only the owner can change which tools this skill uses."
+msgstr "このスキルが使うツールを変更できるのは所有者だけです。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only the owner can change who sees this skill."
@@ -38931,6 +38952,10 @@ msgstr "リポジトリのサイズを読み取れませんでした。"
 msgid "The skill could not be imported."
 msgstr "スキルをインポートできませんでした。"
 
+#: src/features/skills/components/skill-list.tsx
+msgid "The skill was saved, but who may edit it could not be changed."
+msgstr "スキルは保存されましたが、編集できる人の設定は変更できませんでした。"
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "このボットのチャットが一覧に表示し、スラッシュコマンドで実行できるスキルと、新しいチャットが始まるプロジェクトです。"
@@ -43082,8 +43107,13 @@ msgid "View on Google Maps"
 msgstr "Google マップで表示"
 
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-form-dialog.tsx
 msgid "View only"
 msgstr "閲覧のみ"
+
+#: src/features/skills/components/skill-item.tsx
+msgid "View only for members"
+msgstr "メンバーは閲覧のみ"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "View Privacy Policy"

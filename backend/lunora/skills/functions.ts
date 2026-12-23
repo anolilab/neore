@@ -9,9 +9,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { ActionCache } from "../lib/action-cache";
-import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { authAction, authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { omit } from "../lib/collections";
-import { canReadSkill, canWriteSkill, isSkillOwner } from "./access";
+import { recordSharingEvent, viaAdminOf } from "../sharing-history/record";
+import { canReadSkill, canWriteSkill, changesSkillTools, isSkillOwner, skillAccessLevel, skillVisibility } from "./access";
 import { getSkillsCacheGeneration, invalidateSkillsCache, SKILLS_CACHE_NAME } from "./cache";
 import { FREE_SKILL_LIMIT } from "./constants";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
@@ -362,18 +363,27 @@ export const createSkill = authMutation
     .use(rateLimit("skills/create"))
     .input({ ...skillCreateFields })
     .output(v.id("skills"))
-    .mutation(
-        async ({ args, ctx }) =>
-            await insertSkill(
-                ctx,
-                {
-                    activeOrganizationId: ctx.user.activeOrganization?.id,
-                    isPremium: ctx.user.plan === "premium" || ctx.user.isAdmin === true,
-                    userId: ctx.user.userId,
-                },
-                args,
-            ),
-    );
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+        const activeOrganizationId = ctx.user.activeOrganization?.id;
+        const skillId = await insertSkill(ctx, { activeOrganizationId, isPremium: ctx.user.plan === "premium" || ctx.user.isAdmin === true, userId }, args);
+        // `insertSkill` refused any other organization than the active one.
+        const organizationId = args.organizationId || activeOrganizationId;
+
+        if (args.visibility === "organization" && organizationId) {
+            await recordSharingEvent(ctx, {
+                actorId: userId,
+                itemId: skillId,
+                itemKind: "skill",
+                kind: "skill.shared",
+                organizationId,
+                ownerId: userId,
+                viaAdmin: viaAdminOf(ctx.user),
+            });
+        }
+
+        return skillId;
+    });
 
 /**
  * Update an existing skill
@@ -425,9 +435,16 @@ export const updateSkill = authMutation
                 throw new LunoraError("FORBIDDEN", "Not authorized to update this skill");
             }
 
+            const isOwner = isSkillOwner(existing, { organizationId, userId });
+
             // Re-scoping (e.g. publishing to the marketplace) is the owner's decision alone.
-            if (visibility !== undefined && visibility !== existing.visibility && !isSkillOwner(existing, { organizationId, userId })) {
+            if (visibility !== undefined && visibility !== existing.visibility && !isOwner) {
                 throw new LunoraError("FORBIDDEN", "Only the owner can change a skill's visibility");
+            }
+
+            // At level `edit` nobody reviews a write, so which tools the skill has stays the owner's.
+            if (!isOwner && config !== undefined && skillAccessLevel(existing) === "edit" && changesSkillTools(existing.config, config)) {
+                throw new LunoraError("FORBIDDEN", "Only the owner can change which tools this skill uses");
             }
 
             // Validate slug if changing
@@ -448,23 +465,7 @@ export const updateSkill = authMutation
             const shouldSaveHistory = isInstructionsChanged || isVariablesChanged || isConfigChanged;
             const newVersion = (existing.currentVersion || 1) + (shouldSaveHistory ? 1 : 0);
 
-            // Save history entry if content changed
-            if (shouldSaveHistory) {
-                await ctx.db.insert("skillHistory", {
-                    changeType: changeType || "manual",
-                    config: config === undefined ? existing.config : config,
-                    createdAt: now,
-                    instructions: instructions === undefined ? existing.instructions : instructions,
-                    note,
-                    skillId,
-                    userId,
-                    variables: variables === undefined ? existing.variables : variables,
-                    version: newVersion,
-                });
-            }
-
-            // Update skill
-            await ctx.db.patch("skills", skillId, {
+            const changes = {
                 ...(category !== undefined && { category }),
                 ...(config !== undefined && { config }),
                 ...(shouldSaveHistory && { currentVersion: newVersion }),
@@ -478,7 +479,62 @@ export const updateSkill = authMutation
                 ...(version !== undefined && { version }),
                 ...(visibility !== undefined && { visibility }),
                 updatedAt: now,
-            });
+            };
+
+            if (shouldSaveHistory) {
+                // Guarded on the version read above: of two writes made against one revision, the second is refused, not lost.
+                const { applied } = await ctx.db.patchIf("skills", existing._id, {
+                    patch: changes,
+                    where: { currentVersion: existing.currentVersion ?? null },
+                });
+
+                if (!applied) {
+                    throw new LunoraError("CONFLICT", "The skill changed while you were saving it. Try again.");
+                }
+
+                await ctx.db.insert("skillHistory", {
+                    changeType: changeType || "manual",
+                    config: config === undefined ? existing.config : config,
+                    createdAt: now,
+                    instructions: instructions === undefined ? existing.instructions : instructions,
+                    note,
+                    skillId,
+                    userId,
+                    variables: variables === undefined ? existing.variables : variables,
+                    version: newVersion,
+                });
+            } else {
+                await ctx.db.patch("skills", skillId, changes);
+            }
+
+            const event = {
+                actorId: userId,
+                itemId: skillId,
+                itemKind: "skill" as const,
+                organizationId: existing.organizationId,
+                ownerId: existing.userId,
+                viaAdmin: viaAdminOf(ctx.user),
+            };
+            const wasShared = skillVisibility(existing) === "organization";
+            const isShared = skillVisibility({ visibility: visibility ?? existing.visibility }) === "organization";
+
+            if (existing.organizationId && wasShared !== isShared) {
+                await recordSharingEvent(ctx, { ...event, kind: isShared ? "skill.shared" : "skill.unshared" });
+            }
+
+            const changesDetails = [
+                [category, existing.category],
+                [description, existing.description],
+                [icon, existing.icon],
+                [name, existing.name],
+                [slug, existing.slug],
+                [tags === undefined ? undefined : JSON.stringify(tags), JSON.stringify(existing.tags)],
+                [version, existing.version],
+            ].some(([next, previous]) => next !== undefined && next !== previous);
+
+            if (!isOwner && (shouldSaveHistory || changesDetails)) {
+                await recordSharingEvent(ctx, { ...event, kind: "skill.edited_by_other" });
+            }
 
             // Invalidate cache — the owner's too, when an organization admin edited it.
             await invalidateSkillsCache(ctx, userId);
@@ -492,6 +548,57 @@ export const updateSkill = authMutation
             return skillId;
         },
     );
+
+/**
+ * Sets what the other members of the organization may do with a skill shared with it. The owner alone, never for a skill a plugin
+ * manages; `none` clears the level.
+ */
+export const setSkillOrgAccess = authMutation
+    .use(refuseImpersonated("A skill's access level cannot be changed while impersonating"))
+    .use(rateLimit("skills/update"))
+    .input({
+        access: v.union(v.literal("none"), v.literal("view"), v.literal("edit")),
+        skillId: v.id("skills"),
+    })
+    .output(v.null())
+    .mutation(async ({ args: { access, skillId }, ctx }) => {
+        const { userId } = ctx.user;
+        const organizationId = ctx.user.activeOrganization?.id;
+        const existing = await assertSkillReadable(ctx, skillId, userId, organizationId);
+
+        if (!isSkillOwner(existing, { organizationId, userId })) {
+            throw new LunoraError("FORBIDDEN", "Only the owner can change who may edit a skill");
+        }
+
+        if (skillVisibility(existing) !== "organization" || !existing.organizationId) {
+            throw new LunoraError("BAD_REQUEST", "Only a skill shared with an organization has an access level");
+        }
+
+        if (existing.pluginInstallId || existing.source.type === "plugin") {
+            throw new LunoraError("BAD_REQUEST", "A skill installed by a plugin has no access level");
+        }
+
+        const previous = existing.orgAccess ?? "none";
+
+        if (previous === access) {
+            return null;
+        }
+
+        await ctx.db.patch("skills", existing._id, { orgAccess: access });
+        await invalidateSkillsCache(ctx, userId);
+        await recordSharingEvent(ctx, {
+            actorId: userId,
+            itemId: existing._id,
+            itemKind: "skill",
+            kind: "skill.access_changed",
+            levelFrom: previous,
+            levelTo: access,
+            organizationId: existing.organizationId,
+            ownerId: existing.userId,
+        });
+
+        return null;
+    });
 
 /** Revisions one mutation deletes: a revision keeps the instructions and may be near 1 MiB, and a shard reads at most 32 MiB per transaction. */
 export const HISTORY_PAGE = 10;
@@ -623,6 +730,18 @@ export const deleteSkill = authMutation
         }
 
         const deletedFileCount = await deleteSkillRows(ctx, skillId, userId);
+
+        if (skillVisibility(existing) === "organization" && existing.organizationId) {
+            await recordSharingEvent(ctx, {
+                actorId: userId,
+                itemId: skillId,
+                itemKind: "skill",
+                kind: "skill.unshared",
+                organizationId: existing.organizationId,
+                ownerId: userId,
+                viaAdmin: viaAdminOf(ctx.user),
+            });
+        }
 
         ctx.log.event("skills.delete", { deletedFileCount, skillId });
     });

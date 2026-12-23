@@ -20,6 +20,9 @@ export const SKILL_CATEGORIES = ["automation", "research", "coding", "data", "co
 
 export type SkillVisibility = "organization" | "private" | "public";
 
+/** What the owner lets the other members of the organization do with a skill shared with it. */
+export type SkillOrgAccess = "edit" | "view";
+
 export interface SkillVariable {
     defaultValue?: string;
     description?: string;
@@ -34,6 +37,8 @@ export interface SkillFormValues {
     disabledTools: string[];
     instructions: string;
     name: string;
+    /** Saved on its own (`setSkillOrgAccess`), never part of the skill payload. */
+    orgAccess: SkillOrgAccess;
     preferredModel?: string;
     slug: string;
     tags: string;
@@ -50,7 +55,10 @@ export interface EditableSkill {
     description: string;
     instructions: string;
     name: string;
+    orgAccess?: string;
+    pluginInstallId?: string;
     slug: string;
+    source?: { type: string };
     tags?: string[];
     variables?: SkillVariable[];
     visibility?: string;
@@ -96,6 +104,9 @@ export const parseTags = (value: string): string[] => [
 
 const toVisibility = (value: string | undefined): SkillVisibility => (value === "public" || value === "organization" ? value : "private");
 
+/** No level and `view` are the same to a member, so the editor shows both as view only. */
+export const toOrgAccess = (value: string | undefined): SkillOrgAccess => (value === "edit" ? "edit" : "view");
+
 export const getSkillFormDefaults = (skill?: EditableSkill | null): SkillFormValues => {
     return {
         additionalTools: skill?.config?.additionalTools ?? [],
@@ -104,6 +115,7 @@ export const getSkillFormDefaults = (skill?: EditableSkill | null): SkillFormVal
         disabledTools: skill?.config?.disabledTools ?? [],
         instructions: skill?.instructions ?? "",
         name: skill?.name ?? "",
+        orgAccess: toOrgAccess(skill?.orgAccess),
         preferredModel: skill?.config?.preferredModel,
         slug: skill?.slug ?? "",
         tags: skill?.tags?.join(", ") ?? "",

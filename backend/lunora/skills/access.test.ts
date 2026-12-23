@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canReadSkill, canWriteSkill, isMarketplaceSkill, isSkillOwner, skillVisibility } from "./access";
+import { canReadSkill, canWriteSkill, changesSkillTools, isMarketplaceSkill, isSkillOwner, skillAccessLevel, skillVisibility } from "./access";
 
 const owner = { organizationId: "org-a", userId: "owner" };
 const orgMate = { organizationId: "org-a", organizationRole: "member", userId: "mate" };
@@ -60,5 +60,44 @@ describe("skill access", () => {
 
     it("rejects a null skill as a marketplace skill", () => {
         expect(isMarketplaceSkill(null)).toBe(false);
+    });
+});
+
+describe("access levels", () => {
+    const callers = [owner, orgAdmin, { ...orgMate, organizationRole: "owner" }, orgMate, stranger];
+    const levels = [undefined, "none", "view", "edit"];
+
+    // [owner, admin, organization owner, member, another organization]
+    const may = { everyone: [true, true, true, true, false], managers: [true, true, true, false, false], ownerOnly: [true, false, false, false, false] };
+
+    it.each(levels)("an organization skill at level %s is written by the owner and admins, and by members only at edit", (orgAccess) => {
+        const skill = { orgAccess, organizationId: "org-a", userId: "owner", visibility: "organization" };
+
+        expect(callers.map((caller) => canWriteSkill(skill, caller))).toStrictEqual(orgAccess === "edit" ? may.everyone : may.managers);
+        // A level never changes who reads.
+        expect(callers.map((caller) => canReadSkill(skill, caller))).toStrictEqual(may.everyone);
+    });
+
+    it.each(["private", "public", undefined])("a level does nothing to a %s skill", (visibility) => {
+        const skill = { orgAccess: "edit", organizationId: "org-a", userId: "owner", visibility };
+
+        expect(skillAccessLevel(skill)).toBeNull();
+        expect(callers.map((caller) => canWriteSkill(skill, caller))).toStrictEqual(may.ownerOnly);
+    });
+
+    it("reads an absent or cleared level as none, and ignores a word it does not know", () => {
+        const at = (orgAccess: string | undefined) => skillAccessLevel({ orgAccess, visibility: "organization" });
+
+        expect([at(undefined), at("none"), at("suggest-unknown"), at("view"), at("edit")]).toStrictEqual([null, null, null, "view", "edit"]);
+    });
+
+    it("compares a tool set by its members, not their order or an empty list", () => {
+        const current = { additionalTools: ["a", "b"], disabledTools: [] };
+
+        expect(changesSkillTools(current, { additionalTools: ["b", "a"] })).toBe(false);
+        expect(changesSkillTools(undefined, { additionalTools: [] })).toBe(false);
+        expect(changesSkillTools(current, { additionalTools: ["a"] })).toBe(true);
+        expect(changesSkillTools(current, { additionalTools: ["a", "b"], disabledTools: ["c"] })).toBe(true);
+        expect(changesSkillTools(current, {})).toBe(true);
     });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getSkillFormDefaults, parseTags, slugifySkillName, toSkillPayload, validateSkillForm } from "./skill-form";
+import { getSkillFormDefaults, parseTags, slugifySkillName, toOrgAccess, toSkillPayload, validateSkillForm } from "./skill-form";
 
 const valid = {
     ...getSkillFormDefaults(),
@@ -81,5 +81,13 @@ describe("skill voice", () => {
 
     it("rejects an overlong voice", () => {
         expect(validateSkillForm({ ...valid, voice: "x".repeat(201) })).toStrictEqual({ voice: "voiceTooLong" });
+    });
+});
+
+describe("the access level", () => {
+    it("shows no level and view only alike, and never travels with the skill payload", () => {
+        expect(getSkillFormDefaults(null).orgAccess).toBe("view");
+        expect([toOrgAccess(undefined), toOrgAccess("none"), toOrgAccess("view"), toOrgAccess("edit")]).toStrictEqual(["view", "view", "view", "edit"]);
+        expect(toSkillPayload({ ...getSkillFormDefaults(null), orgAccess: "edit" })).not.toHaveProperty("orgAccess");
     });
 });

@@ -148,6 +148,7 @@ const SkillBuilderBody = ({ onClose, onSaved, onUseMarketplaceSkill }: Omit<Skil
             disabledTools: args.config.disabledTools ?? [],
             instructions: args.instructions,
             name: args.name,
+            orgAccess: "view",
             slug: args.slug,
             tags: "",
             variables: args.variables,

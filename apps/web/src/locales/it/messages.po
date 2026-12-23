@@ -6725,6 +6725,7 @@ msgstr "Può commentare"
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-form-dialog.tsx
 msgid "Can edit"
 msgstr "Può modificare"
 
@@ -14565,6 +14566,10 @@ msgstr "Ogni ora, al minuto {minute}"
 #: src/features/marketing/components/landing-page.tsx
 msgid "Every leading AI model. One conversation."
 msgstr "Tutti i principali modelli di IA. Una sola conversazione."
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Every member can change what this skill tells the assistant, without review."
+msgstr "Ogni membro può modificare senza revisione ciò che questa competenza dice all'assistente."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
@@ -22813,9 +22818,21 @@ msgstr "Membri"
 msgid "Members by default"
 msgstr "Membri per impostazione predefinita"
 
+#: src/features/skills/components/skill-item.tsx
+msgid "Members can edit"
+msgstr "I membri possono modificare"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Members can use it. Organization owners and admins can still edit it."
+msgstr "I membri possono usarla. Proprietari e amministratori dell'organizzazione possono comunque modificarla."
+
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Members of {organizationName} can attach this collection and the AI can cite it for them. Only you can change it."
 msgstr "I membri di {organizationName} possono allegare questa raccolta e l’IA può citarla per loro. Solo tu puoi modificarla."
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Members of the organization"
+msgstr "Membri dell'organizzazione"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of your active organization can use it."
@@ -26432,6 +26449,10 @@ msgstr "Sono state analizzate solo le esecuzioni più recenti, quindi potrebbe m
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Only the ones I tick below"
 msgstr "Solo quelli che seleziono qui sotto"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Only the owner can change which tools this skill uses."
+msgstr "Solo il proprietario può cambiare gli strumenti usati da questa competenza."
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only the owner can change who sees this skill."
@@ -38931,6 +38952,10 @@ msgstr "Non è stato possibile leggere la dimensione del repository."
 msgid "The skill could not be imported."
 msgstr "Impossibile importare la skill."
 
+#: src/features/skills/components/skill-list.tsx
+msgid "The skill was saved, but who may edit it could not be changed."
+msgstr "La competenza è stata salvata, ma non è stato possibile cambiare chi può modificarla."
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "Le skill che le chat di questo bot elencano e possono eseguire con un comando slash, e il progetto in cui iniziano le sue nuove chat."
@@ -43082,8 +43107,13 @@ msgid "View on Google Maps"
 msgstr "Visualizza su Google Maps"
 
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-form-dialog.tsx
 msgid "View only"
 msgstr "Solo visualizzazione"
+
+#: src/features/skills/components/skill-item.tsx
+msgid "View only for members"
+msgstr "Sola lettura per i membri"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "View Privacy Policy"

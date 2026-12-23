@@ -2,6 +2,12 @@
 
 ## INVARIANTS
 
+- **Who writes an organization skill** (`access.ts`): the owner and the organization's admins; at `orgAccess: "edit"` any member of it.
+  The owner alone sets the level (`setSkillOrgAccess`); `none` clears it, never `null` or a removal. A level applies only while the
+  skill is shared with its organization. The `skills` RLS `update` predicate (`lib/rls/policies.ts`) spells the same rule: change both.
+  At `edit` the tool set stays the owner's (`changesSkillTools`): nobody reviews such a write.
+- A content write (`updateSkill`) is one `patchIf` on the version read; a lost race is CONFLICT. Shares, unshares, level changes and
+  writes by someone else are recorded in the sharing history (`sharing-history/AGENTS.md`).
 - **Learned procedures** (`learnedSkills`, `learned.ts`): the user's own procedures, written by the assistant. They are
   never shared or put in `skills`. Each has one scope: the user's own, one bot's or one project's (`botId` / `projectId`,
   never both). Every write goes through `saveLearnedSkill`:

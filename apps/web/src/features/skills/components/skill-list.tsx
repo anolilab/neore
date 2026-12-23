@@ -18,7 +18,7 @@ import { createJsZip } from "@/lib/zip";
 
 import { buildSkillDownload, saveBlob } from "../lib/skill-archive";
 import type { SkillFormValues } from "../lib/skill-form";
-import { toSkillPayload } from "../lib/skill-form";
+import { toOrgAccess, toSkillPayload } from "../lib/skill-form";
 import MarketplaceSkillDetailDialog from "./marketplace-skill-detail-dialog";
 import type { SkillBuilderSaved } from "./skill-builder-dialog";
 import SkillBuilderDialog from "./skill-builder-dialog";
@@ -181,6 +181,23 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
         setEditingSkill(null);
     }, []);
 
+    // The level is saved on its own, after the skill. A failure here leaves the skill saved, so it is reported, not thrown: the
+    // dialog closes rather than offering to create the skill a second time.
+    const saveOrgAccess = useCallback(
+        async (skillId: SavedSkill["_id"], values: SkillFormValues, stored: string | undefined) => {
+            if (values.visibility !== "organization" || values.orgAccess === toOrgAccess(stored)) {
+                return;
+            }
+
+            try {
+                await crpcClient.mutation(api.skills.functions.setSkillOrgAccess, { access: values.orgAccess, skillId });
+            } catch (error) {
+                toast.error(error instanceof Error && error.message ? error.message : t`The skill was saved, but who may edit it could not be changed.`);
+            }
+        },
+        [crpcClient, t],
+    );
+
     // Errors propagate to the dialog, which reports them and stays open.
     const handleSubmitSkill = useCallback(
         async (values: SkillFormValues) => {
@@ -195,17 +212,23 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                     visibility: isOwner ? payload.visibility : undefined,
                 });
                 toast.success(t`Skill updated`);
+
+                if (isOwner) {
+                    await saveOrgAccess(editingSkill._id, values, editingSkill.orgAccess);
+                }
             } else {
-                await crpcClient.mutation(api.skills.functions.createSkill, {
+                const skillId = await crpcClient.mutation(api.skills.functions.createSkill, {
                     ...toSkillPayload(values),
                     source: { type: "editor" },
                 });
+
                 toast.success(t`Skill created`);
+                await saveOrgAccess(skillId, values, undefined);
             }
 
             setLocalReloadKey((key) => key + 1);
         },
-        [crpcClient, currentUserId, editingSkill, t],
+        [crpcClient, currentUserId, editingSkill, saveOrgAccess, t],
     );
 
     const handleConfirmDelete = useCallback(async () => {
