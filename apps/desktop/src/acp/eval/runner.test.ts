@@ -221,6 +221,7 @@ describe("the run budget stops the eval, it never cuts it silently", () => {
                 cwd: workdir,
                 env: { PATH: process.env.PATH ?? "" },
                 firstParty: false,
+                gatewayRoute: false,
                 scratch: false,
                 secretNames: [],
             };

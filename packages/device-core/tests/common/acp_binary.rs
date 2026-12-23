@@ -2,11 +2,12 @@
 //! what it wrote to standard output and standard error.
 #![allow(dead_code)]
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use device_core::test_dir::TestDir;
@@ -22,6 +23,7 @@ pub struct Run {
     pub next: u64,
     /// Where the agent keeps its saved sessions unless the test said otherwise; removed with the run.
     _sessions: TestDir,
+    readers: Vec<JoinHandle<()>>,
 }
 
 #[derive(Default)]
@@ -51,6 +53,25 @@ fn policy_args(start: &Start) -> Vec<String> {
         .iter()
         .flat_map(|policy| ["--policy".to_owned(), policy.to_string()])
         .collect()
+}
+
+/// The lines of a pipe. Bytes that are not UTF-8 come out as U+FFFD, so a reader that checks for frames sees the line
+/// and fails it, instead of the stream ending quietly at the first such line.
+fn lines_of(pipe: impl Read) -> impl Iterator<Item = String> {
+    let mut pipe = BufReader::new(pipe);
+
+    std::iter::from_fn(move || {
+        let mut raw = Vec::new();
+
+        match pipe.read_until(b'\n', &mut raw) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => Some(
+                String::from_utf8_lossy(&raw)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_owned(),
+            ),
+        }
+    })
 }
 
 impl Run {
@@ -127,8 +148,8 @@ impl Run {
         let stdout_text = Arc::new(Mutex::new(String::new()));
         let kept = Arc::clone(&stdout_text);
 
-        std::thread::spawn(move || {
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        let out_reader = std::thread::spawn(move || {
+            for line in lines_of(stdout) {
                 kept.lock().unwrap().push_str(&format!("{line}\n"));
 
                 if tx.send(line).is_err() {
@@ -140,8 +161,8 @@ impl Run {
         let stderr_text = Arc::new(Mutex::new(String::new()));
         let (stderr, kept) = (child.stderr.take().unwrap(), Arc::clone(&stderr_text));
 
-        std::thread::spawn(move || {
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+        let err_reader = std::thread::spawn(move || {
+            for line in lines_of(stderr) {
                 kept.lock().unwrap().push_str(&format!("{line}\n"));
             }
         });
@@ -155,6 +176,7 @@ impl Run {
             stderr_text,
             next: 0,
             _sessions: sessions,
+            readers: vec![out_reader, err_reader],
         }
     }
 
@@ -262,8 +284,10 @@ impl Run {
             let _ = self.child.wait();
         }
 
-        // The reader threads end with the pipes.
-        std::thread::sleep(Duration::from_millis(100));
+        // The reader threads end with the pipes, and have read to the end when they have.
+        for reader in std::mem::take(&mut self.readers) {
+            reader.join().unwrap();
+        }
 
         let out = self.stdout_text.lock().unwrap().clone();
         let err = self.stderr_text.lock().unwrap().clone();

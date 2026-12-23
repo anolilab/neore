@@ -163,7 +163,7 @@ export const liveArm = (agent: LiveAgent, environment: NodeJS.ProcessEnv = proce
         spawn: ({ workdir }) => {
             return {
                 dispose: () => {},
-                plan: { args: agent.args, command: agent.command, cwd: workdir, env, firstParty: false, scratch: false, secretNames: agent.envNames },
+                plan: { args: agent.args, command: agent.command, cwd: workdir, env, firstParty: false, gatewayRoute: false, scratch: false, secretNames: agent.envNames },
             };
         },
     };

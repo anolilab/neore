@@ -163,6 +163,11 @@ required-features = ["agent"]
 name = "agent_standalone"
 required-features = ["agent"]
 
+# A second ACP client, written from the protocol's schema, that starts the binary and checks every frame it writes.
+[[test]]
+name = "agent_conformance"
+required-features = ["agent"]
+
 [dev-dependencies]
 device-core = { path = ".", default-features = false, features = ["test-support"] }
 pretty_assertions = "1"

@@ -2064,6 +2064,12 @@ describe("coding agents on a server", () => {
         it("finishes an unpair and says which saved sessions it could not delete, a server it cannot reach among them, and keeps the marker for the next start", async () => {
             open();
 
+            // The start of the instance registered in `beforeEach` (it tries what an earlier unpair left marked) is over before this unpair marks its own
+            // ids in the same file: otherwise that start would take the one delete that is made to fail.
+            await new Promise((resolve) => {
+                setTimeout(resolve, 50);
+            });
+
             core.hostForgetSessions.mockRejectedValueOnce(new Error("unreachable"));
             core.agentSessionsForget.mockRejectedValueOnce(new Error("saved sessions could not be deleted"));
 
