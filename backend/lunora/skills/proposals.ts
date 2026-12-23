@@ -13,15 +13,24 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { readUserProfiles } from "../chat/lib/thread-participants";
 import { BODY_KEEP_MS, MAX_PROPOSAL_BODY_BYTES, PENDING_PER_ITEM, PENDING_PER_PERSON, PENDING_TTL_MS } from "../content-proposals/limits";
-import { findProposalBody, insertProposal, type Proposal, recordProposalEvent, settleProposal } from "../content-proposals/rows";
+import {
+    claimProposal,
+    findProposalBody,
+    insertProposal,
+    isClaimed,
+    type Proposal,
+    recordProposalEvent,
+    releaseProposal,
+    settleProposal,
+} from "../content-proposals/rows";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
-import { sha256Hex } from "../lib/crypto";
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
 import { viaAdminOf } from "../sharing-history/record";
-import { canonicalSkillValue, canReadSkill, canSuggestSkill, canWriteSkill, changesSkillTools, sameSkillValue, skillVisibility } from "./access";
+import { canReadSkill, canSuggestSkill, canWriteSkill, changesSkillTools, sameSkillValue, skillVisibility } from "./access";
 import { invalidateSkillsCache } from "./cache";
+import { contentHashOf, revisionOf, type SuggestedContent, suggestionApplied, versionOf } from "./proposal-content";
 import { vSkillConfigInput } from "./validators";
 
 const IMPERSONATING = "Suggestions cannot be made or decided while impersonating";
@@ -31,19 +40,9 @@ const LIST_LIMIT = PENDING_PER_PERSON;
 
 type Skill = Doc<"skills">;
 
-/** The fields a suggestion can change: the ones that move a skill's version. */
-type SuggestedContent = Partial<Pick<Skill, "config" | "instructions" | "variables">>;
-
 interface Suggestion extends SuggestedContent {
     note?: string;
 }
-
-const contentHashOf = async (content: SuggestedContent): Promise<string> =>
-    await sha256Hex(canonicalSkillValue({ config: content.config, instructions: content.instructions, variables: content.variables }));
-
-const versionOf = (skill: Pick<Skill, "currentVersion">): number => skill.currentVersion || 1;
-
-const revisionOf = async (skill: Skill): Promise<string> => `${String(versionOf(skill))}:${await contentHashOf(skill)}`;
 
 /** What the skill would hold after the suggestion. */
 const applied = (skill: Skill, suggestion: Suggestion): SuggestedContent => {
@@ -163,7 +162,7 @@ export const createSkillProposal = authMutation
 
         // One pending suggestion per person per item: the new one withdraws the old.
         for (const proposal of replaced) {
-            if (await settleProposal(ctx, proposal._id, { decidedBy: userId, status: "withdrawn" })) {
+            if (await settleProposal(ctx, proposal, { decidedBy: userId, status: "withdrawn" })) {
                 await recordProposalEvent(ctx, proposal, { actorId: userId, id: proposal._id, kind: "proposal.withdrawn" });
             }
         }
@@ -311,24 +310,51 @@ export const getSkillProposal = authQuery
             isMine,
             ...(name !== undefined && name.length > 0 && { proposerName: name }),
             skillId: proposal.itemId,
-            stale: proposal.status === "pending" && readable && (await revisionOf(skill)) !== proposal.baseRevision,
+            // Not one an accept wrote and never marked: accepting it again finishes it.
+            stale:
+                proposal.status === "pending" && readable && (await revisionOf(skill)) !== proposal.baseRevision && !(await suggestionApplied(skill, proposal)),
             status: proposal.status,
             ...(suggestion !== undefined && { suggestion }),
         };
     });
 
 /** The history row and the queue's mark for a suggestion the skill now holds. */
-const markAccepted = async (ctx: MutationCtx, proposal: Proposal, approverId: string, viaAdmin: boolean): Promise<void> => {
-    if (await settleProposal(ctx, proposal._id, { decidedBy: approverId, keepBodyFor: BODY_KEEP_MS, status: "accepted" })) {
+const markAccepted = async (
+    ctx: MutationCtx,
+    proposal: Pick<Proposal, "_id" | "claimedAt" | "itemId" | "itemRef" | "kind" | "organizationId" | "ownerId" | "proposerId">,
+    approverId: string,
+    viaAdmin: boolean,
+): Promise<void> => {
+    if (await settleProposal(ctx, proposal, { decidedBy: approverId, keepBodyFor: BODY_KEEP_MS, status: "accepted" })) {
         await recordProposalEvent(ctx, proposal, { actorId: approverId, id: proposal._id, kind: "proposal.accepted", viaAdmin });
     }
 };
 
+/** The skill's revision for an accepted suggestion, on the approver's shard, as for an administrator's edit. */
+const keepRevision = async (ctx: MutationCtx, skill: Skill, proposal: Proposal, next: SuggestedContent, version: number, approverId: string): Promise<void> => {
+    await ctx.db.insert("skillHistory", {
+        changeType: "suggestion",
+        config: next.config,
+        createdAt: ctx.now,
+        instructions: next.instructions ?? skill.instructions,
+        note: `Suggestion ${proposal._id}`,
+        skillId: skill._id,
+        userId: approverId,
+        variables: next.variables,
+        version,
+    });
+};
+
 /**
- * Applies an accepted suggestion with ONE guarded write. A `patchIf` retries on its own up to many rounds, each reading the whole
- * row, so it is never wrapped in a loop here: losing is answered as CONFLICT.
+ * Applies an accepted suggestion with ONE guarded write, after claiming it, so a reject or withdraw meanwhile loses. A `patchIf`
+ * retries on its own up to many rounds, each reading the whole row, so it is never wrapped in a loop here: losing is answered as
+ * CONFLICT, with the claim given back.
  */
 const applySuggestion = async (ctx: MutationCtx, skill: Skill, proposal: Proposal, suggestion: Suggestion, approverId: string): Promise<void> => {
+    if (!(await claimProposal(ctx, proposal))) {
+        throw new LunoraError("CONFLICT", "This suggestion was already decided");
+    }
+
     const version = versionOf(skill) + 1;
     const conflict = new LunoraError("CONFLICT", "The skill changed while you were approving. Try again.");
     let result: { applied: boolean };
@@ -345,6 +371,8 @@ const applySuggestion = async (ctx: MutationCtx, skill: Skill, proposal: Proposa
             where: { currentVersion: skill.currentVersion ?? null },
         });
     } catch (error) {
+        await releaseProposal(ctx, proposal._id);
+
         if ((error as { code?: string }).code === "occ") {
             throw conflict;
         }
@@ -353,26 +381,12 @@ const applySuggestion = async (ctx: MutationCtx, skill: Skill, proposal: Proposa
     }
 
     if (!result.applied) {
-        // Someone else moved the skill: either the other decider of this suggestion, or an edit.
-        const latest = await findSkillProposal(ctx, proposal._id);
+        await releaseProposal(ctx, proposal._id);
 
-        throw latest.status === "pending" ? conflict : new LunoraError("CONFLICT", "This suggestion was already decided");
+        throw conflict;
     }
 
-    // The approver's shard holds the revision, as for an administrator's edit.
-    const next = applied(skill, suggestion);
-
-    await ctx.db.insert("skillHistory", {
-        changeType: "suggestion",
-        config: next.config,
-        createdAt: ctx.now,
-        instructions: suggestion.instructions ?? skill.instructions,
-        note: `Suggestion ${proposal._id}`,
-        skillId: skill._id,
-        userId: approverId,
-        variables: next.variables,
-        version,
-    });
+    await keepRevision(ctx, skill, proposal, applied(skill, suggestion), version, approverId);
 };
 
 export const decideSkillProposal = authMutation
@@ -401,12 +415,44 @@ export const decideSkillProposal = authMutation
             throw new LunoraError("NOT_FOUND", "Suggestion not found");
         }
 
-        if (decision === "withdraw") {
-            if (!isMine) {
-                throw new LunoraError("FORBIDDEN", "Only the person who suggested it can withdraw it");
+        if (decision === "withdraw" && !isMine) {
+            throw new LunoraError("FORBIDDEN", "Only the person who suggested it can withdraw it");
+        }
+
+        if (decision !== "withdraw") {
+            if (isMine) {
+                throw new LunoraError("FORBIDDEN", "You cannot decide your own suggestion");
             }
 
-            if (!(await settleProposal(ctx, proposal._id, { decidedBy: userId, status: "withdrawn" }))) {
+            if (!approver) {
+                throw new LunoraError("NOT_FOUND", "Suggestion not found");
+            }
+        }
+
+        if (proposal.status !== "pending") {
+            throw alreadyDecided;
+        }
+
+        if (isClaimed(proposal, ctx.now)) {
+            throw new LunoraError("CONFLICT", "This suggestion is being applied. Try again in a moment.");
+        }
+
+        // An accept that wrote the skill and stopped before the mark: whatever is asked now, it is applied. Finish it without
+        // writing the skill again; its revision rolled back with that accept, so keep it here.
+        if (skill && (await suggestionApplied(skill, proposal))) {
+            const approverId = approver ? userId : SYSTEM_ACTOR;
+
+            if (approver) {
+                await keepRevision(ctx, skill, proposal, skill, versionOf(skill), userId);
+            }
+
+            await markAccepted(ctx, proposal, approverId, viaAdmin);
+
+            return { status: "accepted" as const };
+        }
+
+        if (decision === "withdraw") {
+            if (!(await settleProposal(ctx, proposal, { decidedBy: userId, status: "withdrawn" }))) {
                 throw alreadyDecided;
             }
 
@@ -415,27 +461,19 @@ export const decideSkillProposal = authMutation
             return { status: "withdrawn" as const };
         }
 
-        if (isMine) {
-            throw new LunoraError("FORBIDDEN", "You cannot decide your own suggestion");
-        }
-
-        if (!skill || !approver) {
+        if (!skill) {
             throw new LunoraError("NOT_FOUND", "Suggestion not found");
-        }
-
-        if (proposal.status !== "pending") {
-            throw alreadyDecided;
         }
 
         // The void job may not have run yet.
         if (skillVisibility(skill) !== "organization" || skill.organizationId !== proposal.organizationId) {
-            await settleProposal(ctx, proposal._id, { decidedBy: SYSTEM_ACTOR, status: "void" });
+            await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "void" });
 
             return { status: "void" as const };
         }
 
         if (ctx.now - proposal.createdAt > PENDING_TTL_MS) {
-            if (await settleProposal(ctx, proposal._id, { decidedBy: SYSTEM_ACTOR, status: "expired" })) {
+            if (await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "expired" })) {
                 await recordProposalEvent(ctx, proposal, { actorId: SYSTEM_ACTOR, id: proposal._id, kind: "proposal.expired" });
             }
 
@@ -443,7 +481,7 @@ export const decideSkillProposal = authMutation
         }
 
         if (decision === "reject") {
-            if (!(await settleProposal(ctx, proposal._id, { decidedBy: userId, keepBodyFor: BODY_KEEP_MS, status: "rejected" }))) {
+            if (!(await settleProposal(ctx, proposal, { decidedBy: userId, keepBodyFor: BODY_KEEP_MS, status: "rejected" }))) {
                 throw alreadyDecided;
             }
 
@@ -452,15 +490,8 @@ export const decideSkillProposal = authMutation
             return { status: "rejected" as const };
         }
 
-        // An accept that wrote the skill and stopped before the mark: finish it without writing again.
-        if (versionOf(skill) > Number(proposal.baseRevision.split(":", 1)[0]) && (await contentHashOf(skill)) === proposal.contentHash) {
-            await markAccepted(ctx, proposal, userId, viaAdmin);
-
-            return { status: "accepted" as const };
-        }
-
         if ((await revisionOf(skill)) !== proposal.baseRevision) {
-            if (await settleProposal(ctx, proposal._id, { decidedBy: userId, keepBodyFor: BODY_KEEP_MS, status: "stale" })) {
+            if (await settleProposal(ctx, proposal, { decidedBy: userId, keepBodyFor: BODY_KEEP_MS, status: "stale" })) {
                 await recordProposalEvent(ctx, proposal, { actorId: userId, id: proposal._id, kind: "proposal.stale", viaAdmin });
             }
 
@@ -474,7 +505,7 @@ export const decideSkillProposal = authMutation
         }
 
         await applySuggestion(ctx, skill, proposal, suggestion, userId);
-        await markAccepted(ctx, proposal, userId, viaAdmin);
+        await markAccepted(ctx, { ...proposal, claimedAt: ctx.now }, userId, viaAdmin);
         await invalidateSkillsCache(ctx, userId);
         await invalidateSkillsCache(ctx, skill.userId);
 

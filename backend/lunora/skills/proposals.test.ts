@@ -5,7 +5,15 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BODY_KEEP_MS, HEADER_RETENTION_MS, MAX_PROPOSAL_BODY_BYTES, PENDING_PER_ITEM, PENDING_PER_PERSON, PENDING_TTL_MS } from "../content-proposals/limits";
+import {
+    BODY_KEEP_MS,
+    CLAIM_TTL_MS,
+    HEADER_RETENTION_MS,
+    MAX_PROPOSAL_BODY_BYTES,
+    PENDING_PER_ITEM,
+    PENDING_PER_PERSON,
+    PENDING_TTL_MS,
+} from "../content-proposals/limits";
 import { eraseContentProposals, listProposalsForExport } from "../content-proposals/gdpr";
 import { sweepContentProposals, voidItemProposals } from "../content-proposals/jobs";
 import { settleProposal } from "../content-proposals/rows";
@@ -277,12 +285,27 @@ describe("deciding", () => {
 
     it("leaves pending once: a second decision finds nothing to change, whatever it read before", async () => {
         const id = await suggest(await skill());
+        const before = await stored("contentProposals", id);
         const settle = async (status: "accepted" | "rejected") =>
-            await run(async (ctx) => await settleProposal({ db: ctx.db, now: Date.now() }, id as never, { decidedBy: OWNER, status }));
+            await run(async (ctx) => await settleProposal({ db: ctx.db, now: Date.now() }, before, { decidedBy: OWNER, status }));
 
         await expect(settle("rejected")).resolves.toBe(true);
         await expect(settle("accepted")).resolves.toBe(false);
         expect(await stored("contentProposals", id)).toMatchObject({ status: "rejected" });
+    });
+
+    it("gives a reject or withdraw no way past an accept that claimed it", async () => {
+        const id = await suggest(await skill());
+
+        await run(async (ctx) => await ctx.db.patch("contentProposals", id, { claimedAt: Date.now() }));
+
+        await expect(decide(ADMIN, id, "reject")).rejects.toThrow("being applied");
+        await expect(decide(MEMBER, id, "withdraw")).rejects.toThrow("being applied");
+
+        // The accept died before it wrote the skill: the claim lapses.
+        vi.setSystemTime(Date.now() + CLAIM_TTL_MS + 1000);
+
+        await expect(decide(ADMIN, id, "reject")).resolves.toBe("rejected");
     });
 
     it("lets one of two deciders win", async () => {
@@ -295,15 +318,42 @@ describe("deciding", () => {
         expect(await stored("skills", skillId)).toMatchObject({ currentVersion: 2, instructions: "v2" });
     });
 
-    it("finishes an accept that wrote the skill and stopped before marking it", async () => {
+    it.each(["accept", "reject", "withdraw"])("finishes an accept that wrote the skill and stopped, whatever is asked next: %s", async (decision) => {
         const skillId = await skill();
         const id = await suggest(skillId);
 
+        // What that accept left in D1: its claim and the skill. Its shard rows rolled back.
+        await run(async (ctx) => await ctx.db.patch("contentProposals", id, { claimedAt: Date.now() }));
         await run(async (ctx) => await ctx.db.patch("skills", skillId, { currentVersion: 2, instructions: "v2" }));
+        vi.setSystemTime(Date.now() + CLAIM_TTL_MS + 1000);
 
-        await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
+        await expect(read(OWNER, getSkillProposal, { proposalId: id })).resolves.toMatchObject({ stale: false });
+        await expect(decide(decision === "withdraw" ? MEMBER : OWNER, id, decision)).resolves.toBe("accepted");
         expect(await stored("skills", skillId)).toMatchObject({ currentVersion: 2 });
         expect(await stored("contentProposals", id)).toMatchObject({ status: "accepted" });
+        await expect(run(async (ctx) => await ctx.db.query("skillHistory").collect())).resolves.toHaveLength(decision === "withdraw" ? 0 : 1);
+    });
+
+    it("never counts words written another way as an accept", async () => {
+        const skillId = await skill();
+        const first = await suggest(skillId);
+        const second = await suggest(skillId, OTHER);
+
+        await decide(OWNER, first, "accept");
+
+        await expect(decide(OWNER, second, "accept")).resolves.toBe("stale");
+    });
+
+    it("marks an applied one accepted in the sweep, not expired", async () => {
+        const skillId = await skill();
+        const id = await suggest(skillId);
+
+        await run(async (ctx) => await ctx.db.patch("contentProposals", id, { claimedAt: Date.now() }));
+        await run(async (ctx) => await ctx.db.patch("skills", skillId, { currentVersion: 2, instructions: "v2" }));
+        vi.setSystemTime(Date.now() + PENDING_TTL_MS + 1000);
+        await internal(sweepContentProposals);
+
+        expect(await stored("contentProposals", id)).toMatchObject({ decidedBy: "system", status: "accepted" });
     });
 
     it("rejects without touching the skill, and keeps the text for a while", async () => {

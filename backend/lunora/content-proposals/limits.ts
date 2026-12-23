@@ -11,6 +11,9 @@ export const PENDING_PER_PERSON = 50;
 /** A pending suggestion nobody decided expires after this long. */
 export const PENDING_TTL_MS = 30 * DAY;
 
+/** How long an accept's claim holds. Past it the accept is taken for dead and the suggestion can be decided again. */
+export const CLAIM_TTL_MS = 60 * 1000;
+
 /** How long the suggested text is kept after a decision. */
 export const BODY_KEEP_MS = 30 * DAY;
 

@@ -7,11 +7,13 @@ The rules for working in `backend/lunora/content-proposals/` (suggested changes 
 - Two `.global()` tables: `contentProposals` (the header: ids, base revision, hash, status; no text) and
   `contentProposalBodies` (the suggested text, one per header, written once, never patched). Both are unpoliced: every access is a
   procedure that decides the viewer from the item's access, re-read on the primary. Return fields, never rows.
-- Writes go through `rows.ts`. A header leaves `pending` once (`settleProposal`, a `patchIf` on the state).
+- Writes go through `rows.ts`. A header leaves `pending` once (`settleProposal`, a `patchIf` on the state and the claim read).
+  An accept claims (`claimProposal`, `claimedAt`) BEFORE it writes the item, so a reject or withdraw meanwhile loses; the claim
+  lapses after `CLAIM_TTL_MS`.
 - A suggestion is bound to the revision it was written against. An item that moved makes it `stale`; nothing is merged.
-- Accept order (`skills/proposals.ts`): read on the primary; a target that already holds the suggested content past the base is
-  marked accepted (a crash between the write and the mark heals); else one guarded write on the target, never retried in a loop;
-  then the mark, then the history row. Never the proposer's own decision.
+- Accept order (`skills/proposals.ts`): read on the primary; a CLAIMED suggestion whose content the target already holds past the
+  base is marked accepted, whatever is asked (a crash between the write and the mark heals); else claim, one guarded write on the
+  target, never retried in a loop, the revision, the mark, the history row. Never the proposer's own decision.
 - Caps and ages are in `limits.ts`. A text goes 30 days after the decision, at once on withdrawal, expiry and void; a header after
   24 months. An item that stops taking suggestions queues `voidItemProposals`.
 - Account erasure (`gdpr.ts`): suggestions against the account's items go, its pending ones go, its decided ones are

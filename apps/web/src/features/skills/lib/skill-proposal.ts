@@ -52,15 +52,9 @@ export interface SuggestionChange {
     lines: DiffLine[];
 }
 
-const variableLine = (variable: SkillVariable): string =>
-    [
-        variable.name,
-        variable.required ? "*" : "",
-        variable.defaultValue ? ` = ${variable.defaultValue}` : "",
-        variable.description ? ` (${variable.description})` : "",
-    ].join("");
-
-const variablesText = (variables: ReadonlyArray<SkillVariable> | undefined): string => (variables ?? []).map((variable) => variableLine(variable)).join("\n");
+/** Each variable on a line of its own, spelled so two different ones never read the same: quoted, with line breaks escaped. */
+const variablesText = (variables: ReadonlyArray<SkillVariable> | undefined): string =>
+    (variables ?? []).map(({ defaultValue, description, name, required }) => JSON.stringify({ name, required, defaultValue, description })).join("\n");
 
 const toolsText = (config: EditableSkill["config"]): string =>
     [...(config?.additionalTools ?? []).map((tool) => `+ ${tool}`), ...(config?.disabledTools ?? []).map((tool) => `- ${tool}`)].join("\n");

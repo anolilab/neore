@@ -1123,6 +1123,11 @@ export const schema = defineSchema({
         bodyBytes: v.number(),
         /** When the suggested text is to be deleted; `0` once it is gone. */
         bodyDeleteAt: v.optional(v.number()),
+        /**
+         * When an accept claimed it, `0` while unclaimed. Set before the item is written, so a reject or withdraw meanwhile loses
+         * (`content-proposals/rows.ts`); a claim an accept left behind lapses.
+         */
+        claimedAt: v.number(),
         /** SHA-256 of the content the suggestion would leave behind, so an accept that already happened is recognised. */
         contentHash: v.string(),
         createdAt: v.number(),

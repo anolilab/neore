@@ -7911,6 +7911,12 @@
           "optional": true,
           "unique": false
         },
+        "claimedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
         "contentHash": {
           "kind": "string",
           "nullable": false,

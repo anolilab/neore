@@ -7,21 +7,51 @@ import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
+import type { MutationCtx } from "../_generated/server";
 import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
-import { HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
-import { DECIDED_STATUSES, deleteProposalBody, recordProposalEvent, settleProposal } from "./rows";
+import { suggestionApplied } from "../skills/proposal-content";
+import { BODY_KEEP_MS, HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
+import { DECIDED_STATUSES, deleteProposalBody, isClaimed, type Proposal, recordProposalEvent, settleProposal } from "./rows";
 
 const proposalsLogger = logger.scope("content-proposals");
 
-export const VOID_PAGE = 6;
+export const VOID_PAGE = 4;
 export const EXPIRE_PAGE = 4;
 export const BODY_PAGE = 6;
 export const RETENTION_PAGE = 8;
 export const ORGANIZATION_ERASE_PAGE = 8;
+
+/**
+ * Ends a pending suggestion nobody decided, as `status`; one an accept wrote and never marked is marked accepted instead. `false`
+ * while an accept holds it: a later run takes it.
+ */
+const endUndecided = async (ctx: Pick<MutationCtx, "db" | "now">, proposal: Proposal, status: "expired" | "void"): Promise<boolean> => {
+    if (isClaimed(proposal, ctx.now)) {
+        return false;
+    }
+
+    const skill =
+        proposal.claimedAt > 0 && proposal.kind === "skill"
+            ? await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } })
+            : null;
+    const accepted = skill !== null && (await suggestionApplied(skill, proposal));
+    const settled = await settleProposal(ctx, proposal, {
+        decidedBy: SYSTEM_ACTOR,
+        ...(accepted ? { keepBodyFor: BODY_KEEP_MS, status: "accepted" as const } : { status }),
+    });
+
+    if (settled && (accepted || status === "expired")) {
+        const kind = accepted ? "proposal.accepted" : "proposal.expired";
+
+        await recordProposalEvent(ctx, proposal, { actorId: SYSTEM_ACTOR, id: proposal._id, kind });
+    }
+
+    return settled;
+};
 
 /** Voids the suggestions pending on an item since before `before`: it no longer takes them. */
 export const voidItemProposals = internalMutation
@@ -34,11 +64,14 @@ export const voidItemProposals = internalMutation
             where: { createdAt: { lte: before }, itemId, kind, status: "pending" },
         });
 
+        let ended = 0;
+
         for (const proposal of page) {
-            await settleProposal(ctx, proposal._id, { decidedBy: SYSTEM_ACTOR, status: "void" });
+            ended += (await endUndecided(ctx, proposal, "void")) ? 1 : 0;
         }
 
-        if (page.length >= VOID_PAGE) {
+        // Only while this run made room: a page of claimed ones would otherwise reschedule without end.
+        if (page.length >= VOID_PAGE && ended > 0) {
             await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.voidItemProposals, { before, itemId, kind });
         }
 
@@ -60,13 +93,13 @@ export const sweepContentProposals = internalMutation
             where: { createdAt: { lt: ctx.now - PENDING_TTL_MS }, status: "pending" },
         });
 
+        let ended = 0;
+
         for (const proposal of overdue) {
-            if (await settleProposal(ctx, proposal._id, { decidedBy: SYSTEM_ACTOR, status: "expired" })) {
-                await recordProposalEvent(ctx, proposal, { actorId: SYSTEM_ACTOR, id: proposal._id, kind: "proposal.expired" });
-            }
+            ended += (await endUndecided(ctx, proposal, "expired")) ? 1 : 0;
         }
 
-        if (overdue.length > 0) {
+        if (ended > 0) {
             return await again();
         }
 

@@ -48,6 +48,24 @@ describe("the review's diff", () => {
         expect(changes.map((change) => change.field)).toStrictEqual(["variables", "preferredModel", "tools"]);
     });
 
+    it("never reads two different variables as the same, nor one as two", () => {
+        const pairs: [object, object][] = [
+            [
+                { defaultValue: "x", description: "y", name: "tone" },
+                { defaultValue: "x (y)", name: "tone" },
+            ],
+            [{ name: "a", required: true }, { name: "a*" }],
+            [{ name: "a" }, { defaultValue: "\nb", name: "a" }],
+        ];
+
+        for (const [before, after] of pairs) {
+            const { changes } = buildSuggestionDiff({ variables: [before] as never }, { variables: [after] as never });
+
+            expect(changes.map((change) => change.field)).toStrictEqual(["variables"]);
+            expect(changes[0]!.lines).toHaveLength(2);
+        }
+    });
+
     it("shows nothing for a suggestion that leaves a part out", () => {
         expect(buildSuggestionDiff({ instructions: "same" }, {}).changes).toStrictEqual([]);
     });

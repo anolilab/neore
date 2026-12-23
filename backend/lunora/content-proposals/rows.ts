@@ -3,13 +3,15 @@
  * call these.
  *
  * `contentProposals` is the header (no text a person wrote); `contentProposalBodies` holds the text, one row per header, read only
- * for the diff and the accept and never changed. A header leaves `pending` once, by a `patchIf` on that state, so of two deciders one
- * wins. Each history row about a suggestion names its writer as the subject.
+ * for the diff and the accept and never changed. A header leaves `pending` once, by a `patchIf` on that state and on the claim read,
+ * so of two deciders one wins; an accept claims before it writes the item. Each history row about a suggestion names its writer as
+ * the subject.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { SharingEventKind } from "../sharing-history/events";
 import { recordSharingEventAfterWrite } from "../sharing-history/record";
+import { CLAIM_TTL_MS } from "./limits";
 
 export type Proposal = Doc<"contentProposals">;
 
@@ -25,6 +27,7 @@ export const insertProposal = async (ctx: Pick<MutationCtx, "db" | "now">, propo
     const id = (await ctx.db.insert("contentProposals", {
         ...proposal,
         bodyBytes: new TextEncoder().encode(body).length,
+        claimedAt: 0,
         createdAt: ctx.now,
         status: "pending",
     })) as Id<"contentProposals">;
@@ -45,22 +48,44 @@ export const deleteProposalBody = async (ctx: Pick<MutationCtx, "db">, proposalI
     }
 };
 
+/** Whether an accept is applying this suggestion right now. */
+export const isClaimed = (proposal: Pick<Proposal, "claimedAt">, now: number): boolean => proposal.claimedAt > 0 && now - proposal.claimedAt < CLAIM_TTL_MS;
+
 /**
- * Moves a pending suggestion to its decision, once: `false` when someone else decided it first. `keepBodyFor` is how long its text
- * stays readable; with none it is deleted now.
+ * Claims a pending suggestion for an accept, before the item is written: the claim read must still stand. `false` when another
+ * decision or claim got there first.
+ */
+export const claimProposal = async (ctx: Pick<MutationCtx, "db" | "now">, proposal: Pick<Proposal, "_id" | "claimedAt">): Promise<boolean> => {
+    const { applied } = await ctx.db.patchIf("contentProposals", proposal._id, {
+        patch: { claimedAt: ctx.now },
+        where: { claimedAt: proposal.claimedAt, status: "pending" },
+    });
+
+    return applied;
+};
+
+/** Gives a claim back after the item's write was refused. */
+export const releaseProposal = async (ctx: Pick<MutationCtx, "db">, proposalId: Id<"contentProposals">): Promise<void> => {
+    await ctx.db.patch("contentProposals", proposalId, { claimedAt: 0 });
+};
+
+/**
+ * Moves a pending suggestion to its decision, once: `false` when someone else decided or claimed it since `claimedAt` was read.
+ * `keepBodyFor` is how long its text stays readable; with none it is deleted now, and a delete that fails is left to the sweep.
  */
 export const settleProposal = async (
     ctx: Pick<MutationCtx, "db" | "now">,
-    proposalId: Id<"contentProposals">,
+    proposal: Pick<Proposal, "_id" | "claimedAt">,
     { decidedBy, keepBodyFor, status }: { decidedBy: string; keepBodyFor?: number; status: DecidedStatus },
 ): Promise<boolean> => {
-    const { applied } = await ctx.db.patchIf("contentProposals", proposalId, {
-        patch: { bodyDeleteAt: keepBodyFor === undefined ? 0 : ctx.now + keepBodyFor, decidedAt: ctx.now, decidedBy, status },
-        where: { status: "pending" },
+    const { applied } = await ctx.db.patchIf("contentProposals", proposal._id, {
+        patch: { bodyDeleteAt: ctx.now + (keepBodyFor ?? 0), decidedAt: ctx.now, decidedBy, status },
+        where: { claimedAt: proposal.claimedAt, status: "pending" },
     });
 
     if (applied && keepBodyFor === undefined) {
-        await deleteProposalBody(ctx, proposalId);
+        await deleteProposalBody(ctx, proposal._id);
+        await ctx.db.patch("contentProposals", proposal._id, { bodyDeleteAt: 0 });
     }
 
     return applied;
