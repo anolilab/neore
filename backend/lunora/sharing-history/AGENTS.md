@@ -22,7 +22,7 @@ The rules for working in `backend/lunora/sharing-history/` (`sharingEvents`: who
 - Policed: a person reads the rows where they are actor, subject or owner; nothing is changed or deleted through a client. A per-person thread grant event carries NO `organizationId`.
 - `functions.ts#listSharingHistory` has four views. `mine` and `thread` read through the guarded `ctx.db`; `organization` (owner of the ACTIVE organization, role re-read on the primary) and `project` (`mayEditProject`) prove the role, then read by their index through `systemDb`.
 - Paging is `page.ts`: every source is read newest first by `(at, _id)` after one shared bound, then merged; never page a view another way.
-- A response is built field by field. Names are resolved at read time; a chat's title only when the viewer can still read the chat (`titles.ts`). Plain refetches only (`NEVER_LIVE`): the rows are written on other shards.
+- A response is built field by field. Names are resolved at read time; an item's title only when the viewer can still read the item (`titles.ts`; a skill's row is charged whole, so it names a bounded number). Plain refetches only (`NEVER_LIVE`): the rows are written on other shards.
 
 ## ERASURE, EXPORT, RETENTION
 

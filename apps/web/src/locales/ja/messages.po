@@ -6720,6 +6720,7 @@ msgstr "コメント可"
 
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/sharing-history/lib/describe-event.ts
 msgid "Can edit"
 msgstr "編集可"
 
@@ -6738,6 +6739,10 @@ msgstr "管理可"
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Can manage team settings and members"
 msgstr "チームの設定とメンバーを管理できます"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Can suggest changes"
+msgstr "変更を提案可"
 
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Can use team resources"
@@ -7116,6 +7121,10 @@ msgstr "パスコードを変更"
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Change Password"
 msgstr "パスワードを変更"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Change suggested"
+msgstr "変更が提案されました"
 
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
@@ -22758,6 +22767,14 @@ msgstr "メンバー"
 msgid "Member access"
 msgstr "メンバーのアクセス"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Member access to a skill changed"
+msgstr "スキルへのメンバーのアクセス権を変更"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Member access to rule files changed"
+msgstr "ルールファイルへのメンバーのアクセス権を変更"
+
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 msgid "Member added to team"
 msgstr "メンバーをチームに追加しました"
@@ -25782,6 +25799,7 @@ msgstr "送信しない"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/components/privacy/data-access.tsx
+#: src/features/sharing-history/lib/describe-event.ts
 msgid "Not set"
 msgstr "未設定"
 
@@ -34486,6 +34504,10 @@ msgstr "スキルの詳細"
 msgid "Skill disabled"
 msgstr "スキルを無効にしました"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Skill edited by someone other than its owner"
+msgstr "スキルが所有者以外によって編集されました"
+
 #: src/features/skills/components/skill-item.tsx
 msgid "Skill enabled"
 msgstr "スキルを有効にしました"
@@ -34499,6 +34521,10 @@ msgstr "スキルの目的"
 msgid "Skill installed — use it with /{0}"
 msgstr "スキルをインストールしました — /{0} で使用できます"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Skill no longer shared with the organization"
+msgstr "スキルの組織との共有を終了"
+
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Skill or agent"
 msgstr "スキルまたはエージェント"
@@ -34506,6 +34532,10 @@ msgstr "スキルまたはエージェント"
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Skill removed"
 msgstr "スキルを削除しました"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Skill shared with the organization"
+msgstr "スキルを組織と共有"
 
 #: src/features/skills/components/skill-list.tsx
 msgid "Skill updated"
@@ -36341,6 +36371,10 @@ msgstr "提案されたタスク"
 msgid "suggestion"
 msgstr "提案"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion accepted"
+msgstr "提案が承認されました"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggestion accepted."
 msgstr "提案を承認しました。"
@@ -36353,6 +36387,18 @@ msgstr "候補があります。右矢印キーで確定します"
 msgid "Suggestion dismissed: {title}"
 msgstr "提案を閉じました：{title}"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion expired"
+msgstr "提案の期限が切れました"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion out of date"
+msgstr "提案が古くなっています"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion rejected"
+msgstr "提案が却下されました"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggestion rejected."
 msgstr "提案を却下しました。"
@@ -36364,6 +36410,10 @@ msgstr "提案を送信しました。"
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Suggestion updates"
 msgstr "提案の更新"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion withdrawn"
+msgstr "提案が取り下げられました"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggestion withdrawn."
@@ -43017,6 +43067,10 @@ msgstr "最新のアップデートを表示：{0}"
 #: src/features/chat/thread/widgets/places-widget.tsx
 msgid "View on Google Maps"
 msgstr "Google マップで表示"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "View only"
+msgstr "閲覧のみ"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "View Privacy Policy"

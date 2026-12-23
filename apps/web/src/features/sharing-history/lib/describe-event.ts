@@ -8,15 +8,30 @@ export type SharingHistoryEvent = SharingHistoryPage["page"][number];
 export type SharingHistoryPerson = SharingHistoryEvent["actor"];
 export type SharingHistoryItemKind = SharingHistoryEvent["itemKind"];
 
-/** The words for the access levels an event can carry: a thread permission. */
+/** The words for the access levels an event can carry: a thread permission, or what an organization's members may do to an item. */
 const LEVEL_LABELS: Record<string, MessageDescriptor> = {
     admin: msg`Admin`,
+    edit: msg`Can edit`,
+    none: msg`Not set`,
     read: msg`Read Only`,
+    suggest: msg`Can suggest changes`,
+    view: msg`View only`,
     write: msg`Read & Write`,
 };
 
 /** What happened, without naming who or what: those are their own lines, so no language has to agree a sentence around a name. */
 const EVENT_LABELS: Record<string, MessageDescriptor> = {
+    "proposal.accepted": msg`Suggestion accepted`,
+    "proposal.expired": msg`Suggestion expired`,
+    "proposal.rejected": msg`Suggestion rejected`,
+    "proposal.requested": msg`Change suggested`,
+    "proposal.stale": msg`Suggestion out of date`,
+    "proposal.withdrawn": msg`Suggestion withdrawn`,
+    "ruleFile.access_changed": msg`Member access to rule files changed`,
+    "skill.access_changed": msg`Member access to a skill changed`,
+    "skill.edited_by_other": msg`Skill edited by someone other than its owner`,
+    "skill.shared": msg`Skill shared with the organization`,
+    "skill.unshared": msg`Skill no longer shared with the organization`,
     "thread.access_changed": msg`Access changed`,
     "thread.access_removed": msg`Access removed`,
     "thread.invite_accepted": msg`Invite accepted`,

@@ -6719,6 +6719,7 @@ msgstr "Can comment"
 
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/pages/components/page-share-dialog.tsx
+#: src/features/sharing-history/lib/describe-event.ts
 msgid "Can edit"
 msgstr "Can edit"
 
@@ -6737,6 +6738,10 @@ msgstr "Can manage"
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Can manage team settings and members"
 msgstr "Can manage team settings and members"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Can suggest changes"
+msgstr "Can suggest changes"
 
 #: src/features/auth/components/team/team-member-cell.tsx
 msgid "Can use team resources"
@@ -7115,6 +7120,10 @@ msgstr "Change passcode"
 #: src/features/auth/components/settings/security/change-password-card.tsx
 msgid "Change Password"
 msgstr "Change Password"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Change suggested"
+msgstr "Change suggested"
 
 #. placeholder {0}: pinned.text
 #: src/features/chat/goal/pinned-goal.tsx
@@ -22757,6 +22766,14 @@ msgstr "Member"
 msgid "Member access"
 msgstr "Member access"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Member access to a skill changed"
+msgstr "Member access to a skill changed"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Member access to rule files changed"
+msgstr "Member access to rule files changed"
+
 #: src/features/auth/components/team/add-team-member-dialog.tsx
 msgid "Member added to team"
 msgstr "Member added to team"
@@ -25781,6 +25798,7 @@ msgstr "Not sent"
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/components/privacy/data-access.tsx
+#: src/features/sharing-history/lib/describe-event.ts
 msgid "Not set"
 msgstr "Not set"
 
@@ -34485,6 +34503,10 @@ msgstr "Skill details"
 msgid "Skill disabled"
 msgstr "Skill disabled"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Skill edited by someone other than its owner"
+msgstr "Skill edited by someone other than its owner"
+
 #: src/features/skills/components/skill-item.tsx
 msgid "Skill enabled"
 msgstr "Skill enabled"
@@ -34498,6 +34520,10 @@ msgstr "Skill goal"
 msgid "Skill installed — use it with /{0}"
 msgstr "Skill installed — use it with /{0}"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Skill no longer shared with the organization"
+msgstr "Skill no longer shared with the organization"
+
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Skill or agent"
 msgstr "Skill or agent"
@@ -34505,6 +34531,10 @@ msgstr "Skill or agent"
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Skill removed"
 msgstr "Skill removed"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Skill shared with the organization"
+msgstr "Skill shared with the organization"
 
 #: src/features/skills/components/skill-list.tsx
 msgid "Skill updated"
@@ -36340,6 +36370,10 @@ msgstr "Suggested tasks"
 msgid "suggestion"
 msgstr "suggestion"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion accepted"
+msgstr "Suggestion accepted"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggestion accepted."
 msgstr "Suggestion accepted."
@@ -36352,6 +36386,18 @@ msgstr "Suggestion available, press Right Arrow to accept"
 msgid "Suggestion dismissed: {title}"
 msgstr "Suggestion dismissed: {title}"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion expired"
+msgstr "Suggestion expired"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion out of date"
+msgstr "Suggestion out of date"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion rejected"
+msgstr "Suggestion rejected"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggestion rejected."
 msgstr "Suggestion rejected."
@@ -36363,6 +36409,10 @@ msgstr "Suggestion sent."
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Suggestion updates"
 msgstr "Suggestion updates"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Suggestion withdrawn"
+msgstr "Suggestion withdrawn"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggestion withdrawn."
@@ -43016,6 +43066,10 @@ msgstr "View latest update: {0}"
 #: src/features/chat/thread/widgets/places-widget.tsx
 msgid "View on Google Maps"
 msgstr "View on Google Maps"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "View only"
+msgstr "View only"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "View Privacy Policy"

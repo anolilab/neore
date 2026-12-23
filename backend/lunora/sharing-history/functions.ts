@@ -5,12 +5,11 @@
  * and `project` are wider than that policy, so each proves the role first and only then reads past it: the owner of the ACTIVE
  * organization, and the owner of the project. A per-person thread grant carries no organization key, so no organization view holds one.
  *
- * Rows are built field by field: names are resolved now (never stored), an erased account is "deleted", and a chat's title is only the
+ * Rows are built field by field: names are resolved now (never stored), an erased account is "deleted", and an item's title is only
  * one the viewer can still read.
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { readUserProfiles } from "../chat/lib/thread-participants";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
@@ -21,7 +20,7 @@ import { mayEditProject } from "../projects/edit-access";
 import { readableProject } from "../projects/functions";
 import { SHARING_EVENT_KINDS, SYSTEM_ACTOR } from "./events";
 import { HISTORY_PAGE, readHistoryPage } from "./page";
-import { readableChatTitles } from "./titles";
+import { readableItemTitles } from "./titles";
 
 export const listSharingHistory = authQuery
     .input({
@@ -144,16 +143,12 @@ export const listSharingHistory = authQuery
 
             return profile === undefined ? { type: "deleted" as const } : { name: profile.name, type: "person" as const };
         };
-        const titles = await readableChatTitles(
-            context,
-            { activeOrganizationId: context.user.activeOrganization?.id, now: context.now, userId },
-            rows.filter((row) => row.itemKind === "thread").map((row) => row.itemId as Id<"threads">),
-        );
+        const titles = await readableItemTitles(context, { activeOrganizationId: context.user.activeOrganization?.id, now: context.now, userId }, rows);
 
         return {
             continueCursor,
             page: rows.map((row) => {
-                const title = row.itemKind === "thread" ? titles.get(row.itemId) : undefined;
+                const title = titles.get(row.itemId);
 
                 return {
                     actor: person(row.actorId),

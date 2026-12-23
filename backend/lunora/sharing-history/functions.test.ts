@@ -253,6 +253,47 @@ describe("what a response holds", () => {
         expect(page.map((row: any) => row.itemTitle)).toStrictEqual(["Own chat", undefined, "Card title", undefined]);
     });
 
+    it("names a skill and a project only for a viewer who can read them", async () => {
+        const skill = async (userId: string, name: string, visibility: string): Promise<string> =>
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("skills", {
+                        createdAt: NOW,
+                        description: "",
+                        instructions: "x",
+                        name,
+                        organizationId: ORG,
+                        slug: name,
+                        updatedAt: NOW,
+                        userId,
+                        visibility,
+                    }),
+            );
+        const project = async (userId: string): Promise<string> =>
+            await run(async (ctx) => await ctx.db.insert("projects", { createdAt: NOW, title: `${userId} project`, updatedAt: NOW, userId }));
+        const own = await skill(ALICE, "mine", "private");
+        const shared = await skill(BOB, "shared", "organization");
+        const hidden = await skill(BOB, "secret", "private");
+        const ownProject = await project(ALICE);
+        const otherProject = await project(BOB);
+
+        await member(ALICE, "member");
+
+        for (const [index, [itemId, itemKind]] of [
+            [own, "skill"],
+            [shared, "skill"],
+            [hidden, "skill"],
+            [ownProject, "ruleFile"],
+            [otherProject, "ruleFile"],
+        ].entries()) {
+            await event({ actorId: ALICE, at: NOW - index, itemId, itemKind, kind: "skill.shared" });
+        }
+
+        const { page } = await list(ALICE, { view: "mine" });
+
+        expect(page.map((row: any) => row.itemTitle)).toStrictEqual(["mine", "shared", undefined, `${ALICE} project`, undefined]);
+    });
+
     it("gives no title for a grant that ended, and one for a share only while viewer and owner are members", async () => {
         const chat = async (): Promise<string> => {
             const threadId = await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "Theirs", userId: BOB }));

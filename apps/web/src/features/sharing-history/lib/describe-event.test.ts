@@ -1,4 +1,5 @@
 import type { MessageDescriptor } from "@lingui/core";
+import { SHARING_EVENT_KINDS } from "@neore/backend/sharing-event-kinds";
 import { describe, expect, it, vi } from "vitest";
 
 import { actorLine, eventLabel, FILTERABLE_KINDS, itemLine, levelChange, subjectLine } from "./describe-event";
@@ -16,12 +17,14 @@ vi.mock("@lingui/core/macro", () => {
 const say = (descriptor: MessageDescriptor): string => descriptor.message ?? "";
 
 describe("the words of a history row", () => {
-    it("has a label of its own for every kind it offers as a filter", () => {
+    it("has a label of its own for every kind the server records", () => {
+        expect(FILTERABLE_KINDS.toSorted((a, b) => a.localeCompare(b))).toStrictEqual(SHARING_EVENT_KINDS.toSorted((a, b) => a.localeCompare(b)));
+
         const labels = FILTERABLE_KINDS.map((kind) => say(eventLabel(kind)));
 
         expect(new Set(labels).size).toBe(FILTERABLE_KINDS.length);
         expect(labels).not.toContain("Sharing changed");
-        expect(say(eventLabel("proposal.requested"))).toBe("Sharing changed");
+        expect(say(eventLabel("thread.something_new"))).toBe("Sharing changed");
     });
 
     it("names the person, the system and an erased account", () => {
