@@ -71,13 +71,37 @@ const HARMLESS_VERBS: ReadonlySet<string> = new Set([
 const SEND_PAY_PAIRS: ReadonlyArray<{ nouns: ReadonlyArray<string>; verbs: ReadonlyArray<string> }> = [
     { nouns: ["invoice", "invoices"], verbs: ["finalise", "finalize"] },
     { nouns: ["message", "messages"], verbs: ["add", "create", "insert", "new", "post", "submit", "write"] },
-    { nouns: ["order", "orders"], verbs: ["add", "confirm", "create", "make", "new", "place", "submit"] },
-    { nouns: ["payment", "payments"], verbs: ["capture", "confirm", "create", "execute", "initiate", "make", "process", "submit"] },
+    { nouns: ["order", "orders"], verbs: ["add", "authorise", "authorize", "capture", "complete", "confirm", "create", "make", "new", "place", "submit"] },
+    {
+        nouns: ["payment", "payments"],
+        verbs: [
+            "approve",
+            "authorise",
+            "authorize",
+            "capture",
+            "complete",
+            "confirm",
+            "create",
+            "execute",
+            "initiate",
+            "make",
+            "process",
+            "release",
+            "schedule",
+            "submit",
+        ],
+    },
     { nouns: ["subscription", "subscriptions"], verbs: ["add", "create", "start"] },
 ];
 
-/** What a pair's noun only describes: `create_message_template` and `create_payment_method` neither send nor pay. */
+/** Nouns that {@link INERT_NOUNS} right after them turn into a description: `create_message_template`, `create_payment_method`. */
+const DESCRIBED_NOUNS: ReadonlySet<string> = new Set(["message", "messages", "order", "orders", "payment", "payments"]);
+
+/** What the noun before it only describes. Anywhere else it changes nothing: `create_message_from_template` sends. */
 const INERT_NOUNS: ReadonlySet<string> = new Set(["method", "methods", "template", "templates"]);
+
+/** After a leading `message` or `order`, what reads about it beside the harmless verbs: `order_status`, `message_history`. */
+const ABOUT_WORDS: ReadonlySet<string> = new Set(["history", "status"]);
 
 /** Tools of our catalogued connectors (`connectors/seed.ts`) that send, listed whole because their names do not plainly say so. */
 const CATALOGUE_SEND_TOOLS: ReadonlySet<string> = new Set([
@@ -112,10 +136,11 @@ export const isSendOrPayTool = (toolName: string): boolean => {
 
     const words = wordsOf(toolName);
 
-    // `message_count` and `message_templates_list` are about messages; `message_user` sends one.
-    const aboutMessages = words[0] === "message" && words.some((word) => HARMLESS_VERBS.has(word) || INERT_NOUNS.has(word));
+    // `message_count`, `order_status` and `message_templates_list` are about a thing; `message_user` sends one.
+    const readsAbout =
+        DESCRIBED_NOUNS.has(words[0] as string) && (INERT_NOUNS.has(words[1] ?? "") || words.some((word) => HARMLESS_VERBS.has(word) || ABOUT_WORDS.has(word)));
 
-    if (LEADING_SEND_WORDS.has(words[0] as string) && !aboutMessages) {
+    if (LEADING_SEND_WORDS.has(words[0] as string) && !readsAbout) {
         return true;
     }
 
@@ -132,11 +157,9 @@ export const isSendOrPayTool = (toolName: string): boolean => {
         return SEND_PAY_WORDS.has(first);
     }
 
-    if (words.some((word) => INERT_NOUNS.has(word))) {
-        return false;
-    }
+    const things = words.filter((word, index) => !(DESCRIBED_NOUNS.has(word) && INERT_NOUNS.has(words[index + 1] ?? "")));
 
-    return SEND_PAY_PAIRS.some(({ nouns, verbs }) => words.some((word) => verbs.includes(word)) && words.some((word) => nouns.includes(word)));
+    return SEND_PAY_PAIRS.some(({ nouns, verbs }) => words.some((word) => verbs.includes(word)) && things.some((word) => nouns.includes(word)));
 };
 
 /**
