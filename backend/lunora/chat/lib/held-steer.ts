@@ -193,6 +193,44 @@ export const steersOfSender = (
             : [],
     );
 
+/**
+ * Whether a run may take a held message now: the owner accepted it, or saw it for their whole window and confirmed
+ * again after the window ended, recently. One early confirmation is never enough.
+ */
+export const isDueSteer = (entry: SteerEntry, now: number): boolean => {
+    if (entry.status !== "held" || !isTeammateEntry(entry) || !entry.text) {
+        return false;
+    }
+
+    if (entry.acceptedAt !== undefined) {
+        return true;
+    }
+
+    const { ackedAt, seenAt, windowMs = 0 } = entry;
+
+    return windowMs > 0 && seenAt !== undefined && ackedAt !== undefined && ackedAt >= seenAt + windowMs && now - ackedAt <= ACK_FRESH_MS;
+};
+
+/** The entry a take delivered: the id and author stay, the text goes. */
+export const deliveredSteer = (entry: SteerEntry, row: { messageId: string; pendingMessageId: string }): SteerEntry => {
+    return {
+        authorId: entry.authorId,
+        id: entry.id,
+        messageId: row.messageId,
+        pendingMessageId: row.pendingMessageId,
+        status: "delivered",
+        ...(entry.sentAt !== undefined && { sentAt: entry.sentAt }),
+        textLength: (entry.text ?? "").length,
+    };
+};
+
+/** The entries without what a sender still has waiting on them, for the sender's account erasure. `undefined` when there is none. */
+export const withoutSender = (entries: ReadonlyArray<SteerEntry> | undefined, authorId: string): SteerEntry[] | undefined => {
+    const kept = (entries ?? []).filter((item) => item.authorId !== authorId || item.status === "delivered");
+
+    return kept.length === (entries ?? []).length ? undefined : kept;
+};
+
 /** The entries with every held one lapsed and its text dropped, for a run that can no longer take it. `undefined` when none is held. */
 export const lapseHeldSteers = (entries: ReadonlyArray<SteerEntry> | undefined): SteerEntry[] | undefined =>
     entries?.some((item) => item.status === "held") ? entries.map((item) => (item.status === "held" ? closed(item, "lapsed") : item)) : undefined;

@@ -1,11 +1,11 @@
 /**
  * A teammate with write access to a shared chat proposes a message for the reply the chat's OWNER is running. It is
- * held on the run's stream row, where the owner sees it, vetoes it or accepts it (`lib/held-steer.ts`). Nothing here
- * delivers it: `deliverSteers` (`steering.ts`) takes the run user's own queued steers only.
+ * held on the run's stream row, where the owner sees it, vetoes it or accepts it (`lib/held-steer.ts`); the run takes a
+ * due one at a step boundary (`lib/take-teammate-steer.ts`).
  *
  * Trust: the owner's run holds the owner's tools, keys and answers, so a teammate's text is untrusted input. It is held
- * only for a run that declares itself open (`persistentStreams.openToTeammates`); no run does yet. Off unless
- * `TEAMMATE_STEERING` is set.
+ * only for a run that declares itself open (`persistentStreams.openToTeammates`): the owner's own turn, which from the
+ * take on does nothing without the owner (`lib/run-latch.ts`). Off unless `TEAMMATE_STEERING` is set.
  *
  * `proposeSteer` is an action because the sender's sensitive terms are read on the sender's own shard and the text is
  * content-checked before it is stored. It does neither before `preflightTeammateSteer` has authorized the call, and
@@ -44,6 +44,7 @@ import {
 } from "./lib/held-steer";
 import { askGatewayAboutPrompt, BANNED_CONTENT_MESSAGE, PROMPT_CHECK_UNAVAILABLE_MESSAGE } from "./lib/media-prompt-safety";
 import { ownerRequestOpen } from "./lib/owner-run-guard";
+import { epochOf } from "./lib/run-epoch";
 import { readSensitiveTermMask } from "./lib/sensitive-terms-read";
 import type { SteerEntry } from "./lib/steer-queue";
 import { ensureStartClaimRoute } from "./start-claim";
@@ -189,11 +190,45 @@ export const holdTeammateSteer = internalMutation
         }
 
         await patchRow(ctx.db, "persistentStreams", proposal.stream, { steers });
-        // The held text and the sender's id sit on the owner's shard: the sender's data export finds them by this route.
+        // The held text and the sender's id sit on the owner's shard: the sender's erasure and data export find them by this route.
         await ensureStartClaimRoute(ctx, proposal.ownerId, args.userId);
         ctx.log.event("chat.teammate_steer", { outcome: "held" });
 
         return null;
+    });
+
+/** A run says what it is on its own stream row (`lib/agent-run.ts#declareRunTeammateState`). */
+export const declareTeammateState = internalMutation
+    .input({ latched: v.boolean(), open: v.boolean(), runEpoch: v.number(), streamId: v.id("persistentStreams") })
+    .output(v.null())
+    .mutation(async ({ args: { latched, open, runEpoch, streamId }, ctx }) => {
+        const stream = await ctx.db.persistentStreams.findFirst({ where: { _id: streamId } });
+
+        if (!stream || !isLive(stream.status) || epochOf(stream) !== runEpoch) {
+            return null;
+        }
+
+        const thread = await ctx.db.get("threads", stream.threadId as Id<"threads">);
+        const opens = open && TEAMMATE_STEERING && stream.producer !== "host" && thread?.userId === stream.userId;
+
+        if (latched || opens) {
+            await patchRow(ctx.db, "persistentStreams", stream, {
+                ...(latched && { teammateLatched: true as const }),
+                ...(opens && { openToTeammates: true as const }),
+            });
+        }
+
+        return null;
+    });
+
+/** Whether the stream took a teammate's message: asked by a run whose take lost its answer. */
+export const isStreamLatched = internalQuery
+    .input({ streamId: v.id("persistentStreams") })
+    .output(v.boolean())
+    .query(async ({ args: { streamId }, ctx }) => {
+        const stream = await ctx.db.persistentStreams.findFirst({ where: { _id: streamId } });
+
+        return stream?.teammateLatched === true;
     });
 
 export const proposeSteer = authAction

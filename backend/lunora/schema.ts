@@ -2892,7 +2892,7 @@ export const schema = defineSchema({
         // delivered as, and the run's message, carry the mark. At most one per steer (`MAX_STEERS_PER_RUN`).
         notTypedSteers: v.optional(v.array(v.object({ id: v.string(), notTyped: vNotTypedMarks }))),
         // Set by a run a teammate may propose a message into (`chat/teammate-steering.ts`): the owner's own run that can hold
-        // itself to the owner's approval once it takes one. No run sets it yet.
+        // itself to the owner's approval once it takes one (`lib/run-latch.ts`).
         openToTeammates: v.optional(v.literal(true)),
         // The run is waiting out a provider rate limit (`chat/lib/rate-limit-pause.ts`). The stream stays live
         // (pending/streaming) so a stop, the live query and the expiry sweep treat it as the run it is; `id`
@@ -3020,6 +3020,9 @@ export const schema = defineSchema({
             searchMode: v.optional(v.string()),
             statelessMode: v.optional(v.boolean()),
         }),
+        // The reply holds a teammate's message, or answers a prompt that does: nothing in it acts without the owner
+        // (`chat/lib/run-latch.ts`). Never cleared.
+        teammateLatched: v.optional(v.literal(true)),
         threadId: v.string(),
         // The real server and tool names of the run's MCP tools (`McpToolLabels`), kept so a reply recovered after its
         // worker died is stamped like one that finished (`registerResumableRun`, `recoverFinishedReply`).

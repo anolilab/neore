@@ -1,7 +1,7 @@
 /**
  * A teammate's proposed message through the real procedures and schema: who may have one held, for which run, what is
- * stored, what each side sees, and every way it stops being held. No run declares itself open yet, so the suite sets the
- * mark on its stream rows.
+ * stored, what each side sees, when the run may take it, and every way it stops being held. The suite sets the mark a
+ * run puts on its own stream row; the run side is `execute.run.test.ts`.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -96,6 +96,12 @@ import { dropQueuedSteersForThread } from "./lib/steer-cleanup";
 import { deliverSteers, steerRun, withdrawSteer } from "./steering";
 // eslint-disable-next-line import/first
 import { getActiveStreamForThread } from "./streaming";
+// eslint-disable-next-line import/first
+import { declareTeammateState } from "./teammate-steering";
+// eslint-disable-next-line import/first
+import { eraseStartClaimsOfUser } from "./start-claim";
+// eslint-disable-next-line import/first
+import { recordPendingToolApprovals } from "./tool-permissions";
 // eslint-disable-next-line import/first
 import { holdRunForPerson, setStreamStatus, stopActiveForThread } from "./streaming/persistent/library";
 // eslint-disable-next-line import/first
@@ -553,5 +559,244 @@ describe("a held message lapses with its text", () => {
         await harness.run(async (ctx: any) => await dropQueuedSteersForThread(ctx, threadId));
 
         expect(await entries()).toStrictEqual([]);
+    });
+});
+
+/** The take of a run that latches, holding the stream under its first epoch. */
+const LATCHING = { runEpoch: 0 };
+
+describe("the run's take", () => {
+    let pending: string;
+
+    const take = async (teammate: null | { runEpoch: number } = LATCHING) =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(deliverSteers, { pendingMessageId: pending, streamId, ...(teammate && { teammate }), threadId, userId: OWNER }),
+        );
+
+    const held = (fields: Record<string, unknown> = {}) => {
+        return { authorId: WRITER, id: HELD_ID, sentAt: 1, status: "held", text: "add this", windowMs: 8000, ...fields };
+    };
+
+    const hold = async (fields: Record<string, unknown> = {}): Promise<void> => await patchStream({ steers: [held(fields)] });
+
+    const messagesBy = async (userId: string): Promise<{ maskOwner?: string; message: { content: unknown } }[]> => {
+        const rows = await harness.run(async (ctx: any) => await ctx.db.query("messages").collect());
+
+        return rows.filter((row: { userId?: string }) => row.userId === userId);
+    };
+
+    beforeEach(async () => {
+        const prompt = await insert("messages", {
+            message: { content: "go", role: "user" },
+            order: 0,
+            status: "success",
+            stepOrder: 0,
+            threadId,
+            tool: false,
+            userId: OWNER,
+        });
+
+        pending = await insert("messages", {
+            message: { content: [], role: "assistant" },
+            order: 0,
+            parentMessageId: prompt,
+            status: "pending",
+            stepOrder: 1,
+            threadId,
+            tool: false,
+            userId: OWNER,
+        });
+    });
+
+    it("saves an accepted message as the sender's own guest row and latches the stream", async () => {
+        await hold({ acceptedAt: 2, text: "ask about \u{27E6}N0000abcd\u{27E7}" });
+
+        await expect(take()).resolves.toMatchObject({ teammate: true, text: "ask about [sensitive term]" });
+        await expect(messagesBy(WRITER)).resolves.toMatchObject([
+            {
+                maskOwner: WRITER,
+                message: { content: [{ providerOptions: { neore: { guestText: "teammate-steer" } }, text: "ask about \u{27E6}N0000abcd\u{27E7}" }] },
+            },
+        ]);
+        await expect(entries()).resolves.toMatchObject([{ authorId: WRITER, status: "delivered" }]);
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("persistentStreams", streamId))).resolves.toMatchObject({ teammateLatched: true });
+    });
+
+    it.each([
+        ["nothing was confirmed", {}, false],
+        ["one confirmation came before the window ended", { ackedAt: -20_000, seenAt: -20_000 }, false],
+        ["the confirmation after the window is old", { ackedAt: -13_000, seenAt: -60_000 }, false],
+        ["the owner confirmed after the window ended", { ackedAt: -1000, seenAt: -20_000 }, true],
+        ["the window is zero", { ackedAt: -1000, seenAt: -20_000, windowMs: 0 }, false],
+    ])("takes a timed message only when due: %s", async (_case, times, due) => {
+        const now = Date.now();
+
+        await hold(Object.fromEntries(Object.entries(times).map(([key, value]) => [key, key === "windowMs" ? value : now + (value as number)])));
+
+        await expect(take()).resolves[due ? "toBeTruthy" : "toBeNull"]();
+    });
+
+    it.each([
+        ["the run does not say it latches", null, async () => {}],
+        ["the run holds an older epoch", { runEpoch: 0 }, async () => await patchStream({ runEpoch: 1 })],
+        ["the stream was not declared open", { runEpoch: 0 }, useClosedStream],
+        ["the reply is pausing", { runEpoch: 0 }, async () => await patchStream({ pauseRequestedAt: 1 })],
+        [
+            "the chat works toward a goal",
+            { runEpoch: 0 },
+            async () => {
+                await insert("threadGoals", { createdAt: 1, maxRounds: 3, objective: "x", round: 1, status: "active", threadId, updatedAt: 1, userId: OWNER });
+            },
+        ],
+    ])("leaves it held when %s", async (_case, teammate, arrange) => {
+        await arrange();
+        await hold({ acceptedAt: 2 });
+
+        await expect(take(teammate)).resolves.toBeNull();
+        await expect(entries()).resolves.toMatchObject([{ status: "held" }]);
+        await expect(messagesBy(WRITER)).resolves.toStrictEqual([]);
+    });
+
+    it("lapses it when the sender's grant is gone", async () => {
+        await hold({ acceptedAt: 2 });
+        await harness.run(async (ctx: any) => {
+            const grants = await ctx.db.query("threadAccess").collect();
+
+            await ctx.db.delete("threadAccess", grants.find((grant: { userId: string }) => grant.userId === WRITER)._id);
+        });
+
+        await expect(take()).resolves.toBeNull();
+        await expect(entries()).resolves.toStrictEqual([{ authorId: WRITER, id: HELD_ID, status: "lapsed" }]);
+    });
+
+    it("lapses it when the feature was turned off", async () => {
+        await hold({ acceptedAt: 2 });
+        feature.on = false;
+
+        await expect(take()).resolves.toBeNull();
+        await expect(entries()).resolves.toStrictEqual([{ authorId: WRITER, id: HELD_ID, status: "lapsed" }]);
+    });
+
+    it("takes the owner's steers first, and marks the ones steered in after a teammate's", async () => {
+        await hold({ acceptedAt: 2 });
+        await as(OWNER).mutation(steerRun as never, { steerId: "own", streamId, text: "mine first", threadId } as never);
+
+        await expect(take()).resolves.toMatchObject({ text: "mine first" });
+        await expect(entries()).resolves.toContainEqual(expect.objectContaining({ id: HELD_ID, status: "held" }));
+
+        await patchStream({ teammateLatched: true });
+        pending = await insert("messages", {
+            message: { content: [], role: "assistant" },
+            order: 9,
+            parentMessageId: pending,
+            status: "pending",
+            stepOrder: 0,
+            threadId,
+            tool: false,
+            userId: OWNER,
+        });
+        await as(OWNER).mutation(steerRun as never, { steerId: "later", streamId, text: "mine after", threadId } as never);
+
+        await expect(take()).resolves.toMatchObject({ teammate: true, text: "mine after" });
+        await expect(messagesBy(OWNER)).resolves.toContainEqual(
+            expect.objectContaining({
+                message: { content: [{ providerOptions: { neore: { guestText: "teammate-steer" } }, text: "mine after", type: "text" }], role: "user" },
+            }),
+        );
+    });
+
+    it("records the latch with a pause's requests, whatever the run knew", async () => {
+        await patchStream({ teammateLatched: true });
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(recordPendingToolApprovals, {
+                    approvalIds: ["approval-1"],
+                    config: {
+                        autoMediaEnrichment: false,
+                        mcpServerNames: [],
+                        model: "m",
+                        researchDepth: "balanced",
+                        searchMode: "chat",
+                        shouldAutoContinue: false,
+                        toolNames: [],
+                    },
+                    streamId,
+                    threadId,
+                    userId: OWNER,
+                }),
+        );
+
+        const [request] = await harness.run(async (ctx: any) => await ctx.db.query("toolApprovalRuns").collect());
+
+        expect(request.config.teammateSteered).toBe(true);
+    });
+});
+
+describe("what a run declares on its stream", () => {
+    const declare = async (fields: Record<string, unknown>): Promise<void> => {
+        await harness.run(async (ctx: any) => await ctx.runMutation(declareTeammateState, { latched: false, open: true, runEpoch: 0, streamId, ...fields }));
+    };
+
+    const stream = async () => await harness.run(async (ctx: any) => await ctx.db.get("persistentStreams", streamId));
+
+    it.each([
+        [
+            "the feature is off",
+            async () => {
+                await useClosedStream();
+                feature.on = false;
+            },
+        ],
+        [
+            "the reply runs as another person",
+            async () => {
+                streamId = await insertStream({ open: false, userId: SECOND });
+            },
+        ],
+        [
+            "a coding agent writes it",
+            async () => {
+                streamId = await insertStream({ open: false, producer: "host" });
+            },
+        ],
+        [
+            "a newer run holds it",
+            async () => {
+                streamId = await insertStream({ open: false, runEpoch: 1 });
+            },
+        ],
+    ])("is not open when %s", async (_case, arrange) => {
+        await arrange();
+        await declare({});
+
+        await expect(stream()).resolves.not.toHaveProperty("openToTeammates");
+    });
+
+    it("is open for the owner's own run, and latched when it says so even with the feature off", async () => {
+        await useClosedStream();
+        await declare({});
+
+        await expect(stream()).resolves.toMatchObject({ openToTeammates: true });
+
+        feature.on = false;
+        await declare({ latched: true });
+
+        await expect(stream()).resolves.toMatchObject({ teammateLatched: true });
+    });
+});
+
+describe("the sender's account erasure", () => {
+    it("takes their waiting entries off the owner's replies and leaves delivered ones and others' alone", async () => {
+        await propose("mine");
+        await propose("theirs", { userId: SECOND });
+        await patchStream({ steers: [...(await entries()), { authorId: WRITER, id: `${WRITER}:sent`, messageId: "row", status: "delivered" }] });
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: WRITER }));
+
+        await expect(entries()).resolves.toMatchObject([{ authorId: SECOND }, { authorId: WRITER, status: "delivered" }]);
+        await expect(harness.run(async (ctx: any) => await ctx.db.query("startClaimRoutes").collect())).resolves.toContainEqual(
+            expect.objectContaining({ ownerId: OWNER, userId: WRITER }),
+        );
     });
 });

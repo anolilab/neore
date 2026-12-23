@@ -54,6 +54,14 @@ describe("recoverFinishedReply steers", () => {
         vi.mocked(afterRun).mockClear();
     });
 
+    it("mines nothing of a reply that held a teammate's message", async () => {
+        expect.assertions(1);
+
+        await recoverFinishedReply(contextWith([STEER_ROW]) as never, { ...reply, steerRowIds: ["steer-row"], teammateLatched: true });
+
+        expect(vi.mocked(afterRun).mock.calls[0]?.[1]).toMatchObject({ extractMemory: false });
+    });
+
     it("hands the after-run work the steers the run took, with their text and row", async () => {
         expect.assertions(1);
 

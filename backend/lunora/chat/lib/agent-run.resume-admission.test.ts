@@ -356,3 +356,38 @@ describe("the dispatch origin of a resumed run", () => {
         expect(await originAfterResume({ dispatchOrigin: "outside_agent" })).toBe("outside_agent");
     });
 });
+
+describe("a continuation of a reply that holds a teammate's message", () => {
+    it("asks the owner for every tool of its rebuilt set, and leaves an unlatched one as built", async () => {
+        const probe = { execute: async () => "ok" };
+
+        vi.mocked(buildAgentTools).mockResolvedValue({ mcpClients: [], mcpLabels: {}, mcpServerNames: [], permissionKeys: {}, tools: { probe } } as never);
+
+        const asks = async (config: Record<string, unknown>) => {
+            vi.mocked(getAgent).mockClear();
+            vi.mocked(getAgent).mockRejectedValueOnce(new Error("stop at the agent"));
+            const approvalRead = vi.fn(async () => {
+                return { toolName: "probe" };
+            });
+
+            await resumeApprovedRun({ runQuery: approvalRead } as never, {
+                approvalId: "approval-1",
+                approved: true,
+                config: { ...(CONFIG as object), ...config } as never,
+                streamId: "stream-1",
+                threadId: "thread-1",
+                userId: "owner-1",
+            }).catch(() => undefined);
+
+            const [, options] = vi.mocked(getAgent).mock.calls[0] as unknown as [
+                string,
+                { tools: { probe: { needsApproval?: (input: unknown, options: unknown) => unknown } } },
+            ];
+
+            return await options.tools.probe.needsApproval?.({}, { toolCallId: "call" });
+        };
+
+        await expect(asks({ teammateSteered: true })).resolves.toBe(true);
+        await expect(asks({})).resolves.toBeUndefined();
+    });
+});
