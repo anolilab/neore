@@ -88,3 +88,24 @@ detail. Paths are relative to `backend/lunora/`.
     the check is more than a minute overdue (it may have been deferred or dead-lettered); otherwise it schedules nothing. Nothing is cancelled, so a rolled-back release leaves the old check in place. The
     backed-off recheck covers an expiry.
 - Every end goes through `finishRun`, so a resumed run's live continuation stops too (`liveContinuationOf`).
+
+## THE LEAD WAITING
+
+- **Why a tool in the run, not a pause.** `waitForSubAgents` polls (`readWaitedRuns`, every 2 s) inside the lead's own
+  queue invocation. A longer wait would need the run to stop and resume like an approval; past the bound the result is
+  simply posted, as without a wait.
+- **Bounds.** A job gets 14 minutes and `jobs` runs 20 at once for every reply, task round and approval. One call waits
+  3 minutes at most, all calls of a run end 4 minutes after its tools were built, one reply per user waits and 5 overall.
+  The places are claims on `__root__` (one transaction decides for everyone) and lapse 30 s after the wait's end, so a
+  dead worker frees its place. With no place or no time left the call answers at once (`busy`, `no_time_left`).
+- **Its own queue.** A queue scales its consumers only after a batch finishes, so a child enqueued on `jobs` could sit
+  behind the lead that waits for it. `subAgents` carries the child runs; nothing on it waits for another job, because a
+  headless run never gets the wait tool. A child's approval continuation still runs on `jobs`: a later wait for such a
+  resumed child can run into its timeout when `jobs` is saturated.
+- **Exactly once.** The saved wait answer only records `resultTakenBy` (the reply's `replyKey`). The run's pending post
+  check decides (`takingReplyOutcome`): while the reply's newest stream is live it looks again; ended well, it sets
+  `resultTakenAt` and posts nothing; stopped, failed, timed out or gone, it posts. A step that was never saved records
+  nothing, so the result is posted as usual. A regenerate after a reply ended well leaves the result on the old branch,
+  as it would a posted message.
+- **Waiting on a person** (an approval, a computer's prompt, or a worker's message queued behind either) ends the wait
+  with `needs_approval`: the reply finishes and tells the owner. The result is posted when the run ends.

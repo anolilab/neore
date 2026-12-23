@@ -32,8 +32,8 @@ import { describe, expect, it } from "vitest";
 import { compareStrings } from "./lunora/lib/collections";
 import { queueBindingName } from "@lunora/queue";
 
-import { JOBS_QUEUE_CONSUMER, JOBS_QUEUE_DEV_CONSUMER_OVERRIDES } from "./lunora/lib/job-queue-config";
-import { jobs, jobsDeadLetters } from "./lunora/queues";
+import { JOBS_QUEUE_CONSUMER, JOBS_QUEUE_DEV_CONSUMER_OVERRIDES, SUB_AGENTS_QUEUE_CONSUMER } from "./lunora/lib/job-queue-config";
+import { jobs, jobsDeadLetters, subAgents } from "./lunora/queues";
 
 const HERE = import.meta.dirname;
 
@@ -161,6 +161,20 @@ describe("deploy bindings", () => {
         expect(wrangler.queues?.consumers?.find((entry) => entry.queue === jobsDeadLetters.name)?.max_retries).toBe(jobsDeadLetters.maxRetries);
     });
 
+    it("declares the sub-agent queue as lunora/queues.ts and SUB_AGENTS_QUEUE_CONSUMER say", () => {
+        expect(wrangler.queues?.producers).toContainEqual({ binding: queueBindingName("subAgents"), queue: subAgents.name });
+        expect(wrangler.queues?.consumers?.find((entry) => entry.queue === subAgents.name)).toStrictEqual({
+            dead_letter_queue: jobsDeadLetters.name,
+            max_batch_size: JOBS_QUEUE_DEV_CONSUMER_OVERRIDES.max_batch_size,
+            max_batch_timeout: SUB_AGENTS_QUEUE_CONSUMER.maxWaitTimeMs / 1000,
+            max_concurrency: SUB_AGENTS_QUEUE_CONSUMER.maxConcurrency,
+            max_retries: subAgents.maxRetries,
+            queue: subAgents.name,
+            retry_delay: subAgents.retryDelay,
+        });
+        expect(subAgents.deadLetterQueue).toBe(jobsDeadLetters.name);
+    });
+
     /*
      * A preview deploy names its queues `<name>-preview` (alchemy.run.ts). The
      * generated consumer routes a batch by queue name, and learns a renamed
@@ -171,14 +185,21 @@ describe("deploy bindings", () => {
         expect(wrangler.env?.["preview"]?.queues?.producers).toStrictEqual([
             { binding: queueBindingName("jobs"), queue: `${jobs.name}-preview` },
             { binding: queueBindingName("jobsDeadLetters"), queue: `${jobsDeadLetters.name}-preview` },
+            { binding: queueBindingName("subAgents"), queue: `${subAgents.name}-preview` },
         ]);
     });
 
-    it("carries the jobs queue through the build manifest", () => {
+    it("carries the queues through the build manifest", () => {
         expect(ofType("queue_producer").map((binding) => `${binding.binding}:${binding.resource ?? "?"}`)).toStrictEqual(
-            expect.arrayContaining([`${queueBindingName("jobs")}:${jobs.name}`, `${queueBindingName("jobsDeadLetters")}:${jobsDeadLetters.name}`]),
+            expect.arrayContaining([
+                `${queueBindingName("jobs")}:${jobs.name}`,
+                `${queueBindingName("jobsDeadLetters")}:${jobsDeadLetters.name}`,
+                `${queueBindingName("subAgents")}:${subAgents.name}`,
+            ]),
         );
-        expect(ofType("queue_consumer").map((binding) => binding.resource)).toStrictEqual(expect.arrayContaining([jobs.name, jobsDeadLetters.name]));
+        expect(ofType("queue_consumer").map((binding) => binding.resource)).toStrictEqual(
+            expect.arrayContaining([jobs.name, jobsDeadLetters.name, subAgents.name]),
+        );
     });
 
     /*

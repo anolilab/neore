@@ -25,20 +25,24 @@ export interface RecordedQueueMessage {
 
 export const jobsQueueMessages: RecordedQueueMessage[] = [];
 
-export const env: { EMAIL?: unknown; MAIL_FROM: string; PLUGINS_ALLOWED_USERS?: string; QUEUE_JOBS: unknown } = {
+const queue = {
+    send: async (body: RecordedQueueMessage["body"], options?: { delaySeconds?: number }) => {
+        jobsQueueMessages.push({ body, ...(options?.delaySeconds !== undefined && { delaySeconds: options.delaySeconds }) });
+    },
+    sendBatch: async (messages: Iterable<{ body: RecordedQueueMessage["body"] }>) => {
+        for (const message of messages) {
+            jobsQueueMessages.push({ body: message.body });
+        }
+    },
+};
+
+export const env: { EMAIL?: unknown; MAIL_FROM: string; PLUGINS_ALLOWED_USERS?: string; QUEUE_JOBS: unknown; QUEUE_SUB_AGENTS: unknown } = {
     MAIL_FROM: "Neore <noreply@neore.test>",
     // The plugin feature gate (`plugins/gate.ts`) is off when unset; on for everyone here so the plugin tests reach their code.
     PLUGINS_ALLOWED_USERS: "*",
-    QUEUE_JOBS: {
-        send: async (body: RecordedQueueMessage["body"], options?: { delaySeconds?: number }) => {
-            jobsQueueMessages.push({ body, ...(options?.delaySeconds !== undefined && { delaySeconds: options.delaySeconds }) });
-        },
-        sendBatch: async (messages: Iterable<{ body: RecordedQueueMessage["body"] }>) => {
-            for (const message of messages) {
-                jobsQueueMessages.push({ body: message.body });
-            }
-        },
-    },
+    QUEUE_JOBS: queue,
+    // Recorded with the jobs: a test reads what was enqueued by its `functionPath`.
+    QUEUE_SUB_AGENTS: queue,
 };
 
 /**

@@ -9,8 +9,8 @@ import * as Redacted from "effect/Redacted";
 import backendBindings from "./backend/lunora-bindings.json" with { type: "json" };
 import { resolveDataJurisdiction } from "./backend/lunora/lib/data-jurisdiction";
 import { encryptionKeyProblem, OPTIONAL_ENV_KEYS, REQUIRED_ENV_KEYS } from "./backend/lunora/lib/env-validation";
-import { JOBS_QUEUE_CONSUMER } from "./backend/lunora/lib/job-queue-config";
-import { jobs, jobsDeadLetters } from "./backend/lunora/queues";
+import { JOBS_QUEUE_CONSUMER, SUB_AGENTS_QUEUE_CONSUMER } from "./backend/lunora/lib/job-queue-config";
+import { jobs, jobsDeadLetters, subAgents } from "./backend/lunora/queues";
 import { GATEWAY_CRONS } from "./services/llm-gateway/src/crons";
 import {
     BACKEND_BUILD,
@@ -539,6 +539,7 @@ const jobsDlqName = named(queueName(jobsDeadLetters));
 
 const BackendJobsDlq = Cloudflare.Queues.Queue("neore-backend-jobs-dlq", { name: jobsDlqName });
 const BackendJobs = Cloudflare.Queues.Queue("neore-backend-jobs", { name: jobsName });
+const BackendSubAgents = Cloudflare.Queues.Queue("neore-backend-sub-agents", { name: named(queueName(subAgents)) });
 
 /**
  * Durable Objects, Workflows and cron triggers the backend needs, taken from the
@@ -992,6 +993,7 @@ export default Alchemy.Stack(
                 // a message — it is bound for every declared queue.
                 QUEUE_JOBS: BackendJobs,
                 QUEUE_JOBS_DEAD_LETTERS: BackendJobsDlq,
+                QUEUE_SUB_AGENTS: BackendSubAgents,
                 LUNORA_ADMIN_TOKEN: secret(requireEnv("LUNORA_ADMIN_TOKEN")),
                 LUNORA_RELAY_SECRET: secret(requireEnv("LUNORA_RELAY_SECRET")),
                 NODE_ENV: stage === "production" ? "production" : "development",
@@ -1072,6 +1074,12 @@ export default Alchemy.Stack(
             queueId: (yield* BackendJobs).queueId,
             scriptName: backend.workerName,
             settings: { ...JOBS_QUEUE_CONSUMER, maxRetries: jobs.maxRetries, retryDelay: jobs.retryDelay },
+        });
+        yield* Cloudflare.Queues.Consumer("neore-backend-sub-agents-consumer", {
+            deadLetterQueue: (yield* BackendJobsDlq).queueName,
+            queueId: (yield* BackendSubAgents).queueId,
+            scriptName: backend.workerName,
+            settings: { ...SUB_AGENTS_QUEUE_CONSUMER, maxRetries: subAgents.maxRetries, retryDelay: subAgents.retryDelay },
         });
         yield* Cloudflare.Queues.Consumer("neore-backend-jobs-dlq-consumer", {
             queueId: (yield* BackendJobsDlq).queueId,

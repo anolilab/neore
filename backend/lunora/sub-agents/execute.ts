@@ -4,7 +4,7 @@
  * (`mode: "worker"`) continues the worker's own thread instead, so it sees every
  * earlier run's messages, and runs on that thread's model.
  *
- * On the jobs queue (at-least-once): the run claims its row first
+ * On the `subAgents` queue (at-least-once): the run claims its row first
  * (`claimRun`), so only one delivery ever runs it, and reports once at the end
  * (`completeRun`), which posts once. A delivery killed mid-run is refused on
  * redelivery by the claim, so the loop beats once a minute while it lives
