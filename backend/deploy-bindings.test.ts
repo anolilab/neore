@@ -189,11 +189,17 @@ describe("deploy bindings", () => {
         ]);
     });
 
-    it("carries the jobs queue through the build manifest", () => {
+    it("carries the queues through the build manifest", () => {
         expect(ofType("queue_producer").map((binding) => `${binding.binding}:${binding.resource ?? "?"}`)).toStrictEqual(
-            expect.arrayContaining([`${queueBindingName("jobs")}:${jobs.name}`, `${queueBindingName("jobsDeadLetters")}:${jobsDeadLetters.name}`]),
+            expect.arrayContaining([
+                `${queueBindingName("jobs")}:${jobs.name}`,
+                `${queueBindingName("jobsDeadLetters")}:${jobsDeadLetters.name}`,
+                `${queueBindingName("subAgents")}:${subAgents.name}`,
+            ]),
         );
-        expect(ofType("queue_consumer").map((binding) => binding.resource)).toStrictEqual(expect.arrayContaining([jobs.name, jobsDeadLetters.name]));
+        expect(ofType("queue_consumer").map((binding) => binding.resource)).toStrictEqual(
+            expect.arrayContaining([jobs.name, jobsDeadLetters.name, subAgents.name]),
+        );
     });
 
     /*

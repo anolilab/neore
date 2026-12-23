@@ -126,6 +126,7 @@ import { vDispatchSource, vHostRunnerRequest, vSubAgentRoleName, vSubAgentRunMod
 import type { SubAgentRoleName, SubAgentRunRole } from "./roles";
 import { isRoleModelAllowed, resolveHostRoleLaunch, resolveRoleLaunch } from "./roles";
 import { delegationProjectId, effectiveRoleSettings, roleModelRefusal } from "./role-settings";
+import { takingReplyOutcome } from "./waits";
 
 type RunDoc = Doc<"subAgentRuns">;
 
@@ -1581,6 +1582,23 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
         await schedulePostCheck(ctx, run, heldPostDelayMs(waits), { attempt, failures, waits: waits + 1 });
 
         return false;
+    }
+
+    // A wait returned this result to a reply (`waits.ts`): it is delivered only if that reply comes to a good end.
+    if (run.resultTakenBy !== undefined) {
+        const reply = await takingReplyOutcome(ctx, run.parentThreadId, run.resultTakenBy);
+
+        if (reply === "live") {
+            await schedulePostCheck(ctx, run, postRetryDelayMs(attempt), { attempt: attempt + 1, failures });
+
+            return false;
+        }
+
+        if (reply === "kept") {
+            await patchById(ctx.db, "subAgentRuns", run._id, { resultTakenAt: Date.now() });
+
+            return false;
+        }
     }
 
     if (attempt < SUB_AGENT_POST_MAX_ATTEMPTS && (await isThreadStreaming(ctx, run.parentThreadId))) {

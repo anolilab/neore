@@ -27,10 +27,12 @@ export const WAIT_FOR_SUB_AGENTS_TOOL_NAME = "waitForSubAgents";
 /** Run ids one wait takes: the fan-out cap, and a few ended ones beside it. */
 export const WAIT_FOR_SUB_AGENTS_MAX_RUNS = 10;
 export const WAIT_FOR_SUB_AGENTS_MIN_SECONDS = 10;
-export const WAIT_FOR_SUB_AGENTS_DEFAULT_SECONDS = 3 * 60;
-export const WAIT_FOR_SUB_AGENTS_MAX_SECONDS = 5 * 60;
-/** All waits of one run end this long after it built its tools: inside the job's 14 minutes, with room to answer. */
-export const WAIT_FOR_SUB_AGENTS_BUDGET_MS = 8 * 60_000;
+export const WAIT_FOR_SUB_AGENTS_DEFAULT_SECONDS = 2 * 60;
+export const WAIT_FOR_SUB_AGENTS_MAX_SECONDS = 3 * 60;
+/** All waits of one run end this long after it built its tools: a wait holds a queue invocation others need. */
+export const WAIT_FOR_SUB_AGENTS_BUDGET_MS = 4 * 60_000;
+/** Replies waiting at once, all users together: a quarter of the jobs queue's consumers (`wait-slots.ts`). */
+export const WAIT_FOR_SUB_AGENTS_MAX_WAITING = 5;
 export const WAIT_FOR_SUB_AGENTS_POLL_MS = 2000;
 
 /** The tool a lead uses to message a worker it started; the delegation consent covers it. */

@@ -9,7 +9,16 @@ import { addMessagesHandler } from "../agent/messages";
 import { waitForSubAgentsTool } from "../chat/tools/wait-for-sub-agents";
 import schema from "../schema";
 import { postRunResult } from "./functions";
-import { WAIT_FOR_SUB_AGENTS_TOOL_NAME } from "./logic";
+import { SUB_AGENT_POST_MAX_ATTEMPTS, WAIT_FOR_SUB_AGENTS_MAX_WAITING, WAIT_FOR_SUB_AGENTS_TOOL_NAME } from "./logic";
+import { acquireWaitSlot, releaseWaitSlot } from "./wait-slots";
+
+const places = vi.hoisted(() => {
+    return { call: vi.fn() };
+});
+
+vi.mock("../lib/cross-shard", () => {
+    return { callOnShard: places.call };
+});
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -33,8 +42,20 @@ const insertRun = async (fields: Record<string, unknown> = {}) =>
         ...fields,
     });
 
-/** The step that stores what the wait returned. */
-const saveWaitResult = async (runId: string, status?: "failed") =>
+const insertStream = async (fields: Record<string, unknown>) =>
+    await insert("persistentStreams", {
+        expiresAt: Date.now() + 60_000,
+        messageId: "m1",
+        streamingConfig: { contentType: "text", model: "m" },
+        threadId,
+        userId,
+        ...fields,
+    });
+
+const run = async (runId: string) => await harness.run(async (ctx: any) => await ctx.db.get("subAgentRuns", runId));
+
+/** The step that stores what the wait returned to the reply `replyKey`. */
+const saveWaitResult = async (runId: string, replyKey: string, status?: "failed") =>
     await harness.run(async (ctx: any) => {
         await addMessagesHandler(ctx, {
             messages: [
@@ -42,7 +63,7 @@ const saveWaitResult = async (runId: string, status?: "failed") =>
                     message: {
                         content: [
                             {
-                                output: { type: "json", value: { runs: [{ handedOver: true, runId, status: "succeeded" }], status: "done" } },
+                                output: { type: "json", value: { replyKey, runs: [{ handedOver: true, runId, status: "succeeded" }], status: "done" } },
                                 toolCallId: "wait-1",
                                 toolName: WAIT_FOR_SUB_AGENTS_TOOL_NAME,
                                 type: "tool-result",
@@ -58,7 +79,7 @@ const saveWaitResult = async (runId: string, status?: "failed") =>
         });
     });
 
-const post = async (runId: string) => await harness.run(async (ctx: any) => await postRunResult(ctx, runId as never, 0));
+const post = async (runId: string, attempt = 0) => await harness.run(async (ctx: any) => await postRunResult(ctx, runId as never, attempt));
 
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
@@ -72,18 +93,87 @@ afterEach(() => {
 });
 
 describe("a waited result", () => {
-    it("is not posted once the wait's answer is saved", async () => {
-        const runId = await insertRun();
+    const messages = async () => await harness.run(async (ctx: any) => await ctx.db.query("messages").collect());
+    const posted = async () => {
+        const rows = await messages();
 
-        await saveWaitResult(runId);
+        return rows.filter((row: any) => row.message.role === "assistant").length;
+    };
+
+    /** The reply that takes the result, with its stream as it ended. */
+    const takeInto = async (stream: Record<string, unknown>) => {
+        const runId = await insertRun();
+        const replyKey = await insertStream(stream);
+
+        await saveWaitResult(runId, replyKey);
+
+        return runId;
+    };
+
+    it("is not posted when the reply that took it ends well", async () => {
+        const runId = await takeInto({ status: "done" });
 
         await expect(post(runId)).resolves.toBe(false);
+        await expect(run(runId)).resolves.toHaveProperty("resultTakenAt");
+        await expect(posted()).resolves.toBe(0);
+    });
+
+    it.each([
+        ["was stopped", { status: "done", stoppedAt: 1 }],
+        ["failed", { runFailed: true, status: "done" }],
+        ["errored", { status: "error" }],
+        ["timed out", { status: "timeout" }],
+    ])("is posted, once, when that reply %s", async (_how, stream) => {
+        const runId = await takeInto(stream);
+
+        await expect(post(runId)).resolves.toBe(true);
+        await expect(post(runId)).resolves.toBe(false);
+        await expect(posted()).resolves.toBe(1);
+    });
+
+    it("is neither posted nor delivered while that reply is live, however often it was checked", async () => {
+        const runId = await takeInto({ status: "streaming" });
+
+        await expect(post(runId, SUB_AGENT_POST_MAX_ATTEMPTS)).resolves.toBe(false);
+        await expect(run(runId)).resolves.not.toHaveProperty("resultTakenAt");
+    });
+
+    it("follows the reply into its continuation after an approval", async () => {
+        const runId = await insertRun();
+        const replyKey = await insertStream({ status: "done" });
+
+        await saveWaitResult(runId, replyKey);
+
+        const continuation = await insertStream({ status: "done", stoppedAt: 1 });
+
+        await insert("toolApprovalRuns", {
+            approvalId: "a1",
+            config: {
+                autoMediaEnrichment: false,
+                instructions: "",
+                mcpServerNames: [],
+                model: "m",
+                replyKey,
+                researchDepth: "balanced",
+                searchMode: "chat",
+                shouldAutoContinue: false,
+                toolNames: [],
+                toolPermissionKeys: {},
+            },
+            createdAt: Date.now(),
+            status: "approved",
+            streamId: continuation,
+            threadId,
+            userId,
+        });
+
+        await expect(post(runId)).resolves.toBe(true);
     });
 
     it("is posted as usual when the step that holds it failed", async () => {
         const runId = await insertRun();
 
-        await saveWaitResult(runId, "failed");
+        await saveWaitResult(runId, await insertStream({ status: "done" }), "failed");
 
         await expect(post(runId)).resolves.toBe(true);
     });
@@ -102,8 +192,11 @@ describe("waitForSubAgents", () => {
         });
     };
 
-    const wait = async (runQuery: ReturnType<typeof readings>, { signal, timeoutSeconds = 10 }: { signal?: AbortSignal; timeoutSeconds?: number } = {}) => {
-        const tool = waitForSubAgentsTool(Date.now() + 60_000) as any;
+    const wait = async (
+        runQuery: ReturnType<typeof readings>,
+        { budgetMs = 60_000, signal, timeoutSeconds = 10 }: { budgetMs?: number; signal?: AbortSignal; timeoutSeconds?: number } = {},
+    ) => {
+        const tool = waitForSubAgentsTool(Date.now() + budgetMs) as any;
 
         tool.ctx = { runQuery, threadId: "t1", userId: "u1" };
 
@@ -114,8 +207,12 @@ describe("waitForSubAgents", () => {
         return await result;
     };
 
+    /** A free place: taken, then released. */
+    const free = () => places.call.mockReset().mockResolvedValueOnce({ claimedAt: 1, slot: 0, userClaimedAt: 1 }).mockResolvedValue(null);
+
     beforeEach(() => {
         vi.useFakeTimers();
+        free();
     });
 
     const running = { runId: "r1", status: "running" };
@@ -149,5 +246,54 @@ describe("waitForSubAgents", () => {
 
         expect(output.status).toBe("stopped");
         expect(output.runs[1]).not.toHaveProperty("handedOver");
+    });
+
+    it("does not wait without a free place, and still hands over what already ended", async () => {
+        places.call.mockReset().mockResolvedValue(null);
+        const runQuery = readings([running, other]);
+        const output = await wait(runQuery);
+
+        expect(output.status).toBe("busy");
+        expect(output.runs[1]).toHaveProperty("handedOver", true);
+        expect(runQuery).toHaveBeenCalledOnce();
+    });
+
+    it("says so when the reply has no waiting time left, without taking a place", async () => {
+        await expect(wait(readings([running, other]), { budgetMs: 0 })).resolves.toMatchObject({ status: "no_time_left" });
+        expect(places.call).not.toHaveBeenCalled();
+    });
+
+    it("gives its place back when the wait fails", async () => {
+        const runQuery = vi.fn().mockResolvedValueOnce([running, other]).mockRejectedValue(new Error("read failed"));
+        const tool = waitForSubAgentsTool(Date.now() + 60_000) as any;
+
+        tool.ctx = { runQuery, threadId: "t1", userId: "u1" };
+
+        await expect(tool.execute({ runIds: ["r1"] }, { messages: [], toolCallId: "wait-1" })).rejects.toThrow("read failed");
+        expect(places.call).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("waiting places", () => {
+    const acquire = async (user: string) => await harness.run(async (ctx: any) => await ctx.runMutation(acquireWaitSlot, { ttlMs: 60_000, userId: user }));
+
+    it("gives one to a user, a few to everyone, and frees them on release or lapse", async () => {
+        vi.useFakeTimers();
+
+        const first = (await acquire("u0")) as { claimedAt: number; slot: number; userClaimedAt: number };
+
+        await expect(acquire("u0")).resolves.toBeNull();
+
+        for (let index = 1; index < WAIT_FOR_SUB_AGENTS_MAX_WAITING; index += 1) {
+            await expect(acquire(`u${String(index)}`)).resolves.not.toBeNull();
+        }
+
+        await expect(acquire("late")).resolves.toBeNull();
+        await harness.run(async (ctx: any) => await ctx.runMutation(releaseWaitSlot, { ...first, userId: "u0" }));
+        await expect(acquire("late")).resolves.toMatchObject({ slot: first.slot });
+
+        // A wait that died released nothing: its place lapses.
+        vi.advanceTimersByTime(60_001);
+        await expect(acquire("u0")).resolves.not.toBeNull();
     });
 });

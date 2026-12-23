@@ -31502,6 +31502,12 @@
           "optional": true,
           "unique": false
         },
+        "resultTakenBy": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "resumedBy": {
           "kind": "string",
           "nullable": false,

@@ -5,7 +5,7 @@
 - **Sub-agents** (`sub-agents/`) — `delegateToSubAgent` admits a
   `subAgentRuns` row (owner of the parent thread only; depth ≤ 2 counted via
   `by_childThreadId`; ≤ 3 queued/running/awaiting per PARENT THREAD — the tool cannot
-  see its run; `subAgents/run` rate limit; one `chargeRound`), then the jobs
+  see its run; `subAgents/run` rate limit; one `chargeRound`), then the `subAgents`
   queue runs `runHeadlessAgent` in a child thread linked by a
   `threadRelationships` row with `branchType: "subagent"`. `finishRun` is the
   only end of a run (frees the fan-out slot, notifies); a reaper fails a
@@ -14,7 +14,7 @@
   `INTERRUPTED_RUN_MESSAGE`: a dead worker's redelivery is refused by the claim,
   so nothing else ends it before the reaper. An interrupted run is not resumed (no
   tool marks yet). The delegate call returns at admission; a lead waits only through
-  `waitForSubAgents` (next bullet). Runs go on their own `subAgents` queue. The post-back is `postRunResult`, once per `resultPostedAt`, and
+  `waitForSubAgents` (next bullet). The post-back is `postRunResult`, once per `resultPostedAt`, and
   WAITS while the parent thread has a pending/streaming `persistentStreams`
   row (backoff, posts anyway after ~36 min) — otherwise it lands between the
   delegating run's own steps. The delegate tool defaults to `ask`, and a
@@ -33,10 +33,11 @@
   survive; every other Stop leaves it out and the desktop drops what it queued.
   `functions.ts` and `acp/lib/finish.ts` load each other lazily, never statically.
 - **The lead may wait** (`chat/tools/wait-for-sub-agents.ts`, `waits.ts`): added beside the delegate tools of a
-  non-headless run with a thread, bounded per call and per run, ended early by a Stop or a child `awaiting`. A result
-  is taken over (`resultTakenAt`, nothing posted) only by the write that saves the wait's answer
-  (`takeWaitedResults` in `addMessagesHandler`); until then the post stays held by the lead's live stream. Never
-  enqueue a job a waiter depends on onto `jobs`. [reference](../../../docs/agents/sub-agents.md).
+  non-headless run with a thread; bounded per call and per run and by `wait-slots.ts` (root-shard claims: one
+  waiting reply per user, 5 overall), ended early by a Stop or a run waiting on a person. A saved wait answer records
+  the reply that took each result (`resultTakenBy`); the post check marks it delivered (`resultTakenAt`) only when
+  that reply ends well, and posts it when it was stopped or failed. Never enqueue a job a waiter depends on onto
+  `jobs`. [reference](../../../docs/agents/sub-agents.md).
 - **A one-shot run can wait on an approval request** (`awaiting`, `markRunAwaiting`): it keeps its fan-out slot,
   and its deadline (`reapAt`) is the request's own expiry, when its reaper (`reapRun`, `oneShotReapDue`) fails it with
   `SUB_AGENT_APPROVAL_EXPIRED_MESSAGE`. A waiting run counts as active: a parent's Stop ends it, and every one-shot end
