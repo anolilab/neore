@@ -94,6 +94,8 @@ export type UserPreferences = {
     hidePersonalInfo: boolean;
     lastChatId?: string;
     onboardingCompleted: boolean;
+    /** The accounts (by user id) that switched image resizing off in this browser (`resizesImageAttachments`). Unset is on; an unknown account is on too. */
+    resizeOffUsers?: Record<string, true>;
     sendBehavior: "enter" | "shiftEnter" | "modEnter" | "button";
     /** The accounts (by user id) whose thread list is on "Shared" (`features/chat/shared`): this browser only. Unset is "Mine". */
     sharedViewUsers?: Record<string, true>;
@@ -108,6 +110,17 @@ export type UserPreferences = {
 /** Whether Tab inserts the suggested next prompt. On unless it was switched off: a set saved before the setting has no key. */
 export const acceptsSuggestionWithTab = (preferences: Pick<Partial<UserPreferences>, "acceptSuggestionWithTab">): boolean =>
     preferences.acceptSuggestionWithTab !== false;
+
+/** Whether a photo `userId` attaches to a chat is resized before upload. On unless that account switched it off here; an unknown account is on. */
+export const resizesImageAttachments = (preferences: Pick<Partial<UserPreferences>, "resizeOffUsers">, userId: string | undefined): boolean =>
+    userId === undefined || preferences.resizeOffUsers?.[userId] !== true;
+
+/** `resizeOffUsers` once `userId` has chosen `resize`: the other accounts' choices are kept. */
+export const withImageResizing = (preferences: Pick<Partial<UserPreferences>, "resizeOffUsers">, userId: string, resize: boolean): Record<string, true> => {
+    const others = Object.fromEntries(Object.entries(preferences.resizeOffUsers ?? {}).filter(([id]) => id !== userId));
+
+    return resize ? others : { ...others, [userId]: true };
+};
 
 /** What "Reset to Defaults" restores. */
 export const defaultKeyboardShortcuts: KeyboardShortcuts = {

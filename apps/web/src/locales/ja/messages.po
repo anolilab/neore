@@ -83,6 +83,22 @@ msgid "\"{fileName}\" could not be uploaded. Check your connection and try again
 msgstr "「{fileName}」をアップロードできませんでした。接続を確認して、もう一度お試しください。"
 
 #: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "「{fileName}」はそのまま送信するには大きすぎます。画像のリサイズをオフにしている場合、画像の長辺は最大 {maxEdge} ピクセルまでです。自動的に縮小するには、設定で画像のリサイズをオンに戻してください。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {originalMegabytes} MB. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "「{fileName}」はそのまま送信するには大きすぎます。画像のリサイズをオフにしている場合、画像は最大 {originalMegabytes} MB までです。自動的に縮小するには、設定で画像のリサイズをオンに戻してください。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {maxEdge} pixels on its longest side, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "「{fileName}」は大きすぎて送信できません。画像の長辺は最大 {maxEdge} ピクセルまでで、この画像は画像のリサイズでは縮小できません。より小さいバージョンを添付してください。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {originalMegabytes} MB, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "「{fileName}」は大きすぎて送信できません。画像は最大 {originalMegabytes} MB までで、この画像は画像のリサイズでは縮小できません。より小さいバージョンを添付してください。"
+
+#: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" is too large. Documents can be at most {maxMegabytes} MB."
 msgstr "「{fileName}」は大きすぎます。ドキュメントは最大 {maxMegabytes} MB までです。"
 
@@ -8703,6 +8719,10 @@ msgstr "構図"
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Composition"
 msgstr "構図"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "compress"
+msgstr "圧縮"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Compressed perspective"
@@ -18861,6 +18881,10 @@ msgstr "無視されました（ここでは利用できません）:"
 msgid "illustration"
 msgstr "イラスト"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "image"
+msgstr "画像"
+
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -20529,6 +20553,10 @@ msgstr "大"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Large photos are made smaller before sending; each image can be up to {MAX_FEEDBACK_IMAGE_MB} MB."
 msgstr "大きな写真は送信前に縮小されます。各画像は最大 {MAX_FEEDBACK_IMAGE_MB} MB まで添付できます。"
+
+#: src/features/settings/components/account/image-resize-setting.tsx
+msgid "Large photos are shrunk and saved as JPEG before they are attached, which also removes the location and other data embedded in the file. Turn this off to send images exactly as they are. An image over {maxMegabytes} MB or {maxEdge} pixels on its longest side is then refused, because model providers reject it. Saved in this browser only."
+msgstr "大きな写真は、添付する前に縮小され JPEG として保存されます。これにより、位置情報などファイルに埋め込まれたデータも取り除かれます。オフにすると、画像をそのまま送信します。その場合、{maxMegabytes} MB を超える画像、または長辺が {maxEdge} ピクセルを超える画像は、モデルプロバイダーが受け付けないため添付できません。この設定はこのブラウザーにのみ保存されます。"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Large poster"
@@ -27897,6 +27925,10 @@ msgstr "スマートフォン (390 px)"
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "WhatsApp > API Setup にある Phone number ID"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "photo"
+msgstr "写真"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "Photo"
 msgstr "写真"
@@ -31011,6 +31043,11 @@ msgstr "ズームをリセット (100%)"
 msgid "Resize {label} column"
 msgstr "{label} 列のサイズを変更"
 
+#: src/features/settings/components/account/image-resize-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Resize attached images"
+msgstr "添付画像をリサイズ"
+
 #: src/features/chat/split/chat-split-view.tsx
 msgid "Resize chats {index} and {next}"
 msgstr "チャット {index} と {next} のサイズを変更"
@@ -33801,6 +33838,10 @@ msgstr "スキルをいつ適用するかを判断できるよう、アシスタ
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Shows what the tools were asked and what they returned, with secrets hidden."
 msgstr "ツールへの依頼内容と返された結果を表示します。機密情報は隠されます。"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "shrink"
+msgstr "縮小"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
@@ -40191,6 +40232,14 @@ msgstr "大きすぎて添付できません: {0}。ファイルを小さくし�
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
 msgid "Too large to preview · Click to download"
 msgstr "大きすぎてプレビューできません · クリックしてダウンロード"
+
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send as it is: {names}. With image resizing off, an image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "そのまま送信するには大きすぎます: {names}。画像のリサイズをオフにしている場合、画像は最大 {maxMegabytes} MB、長辺は最大 {maxEdge} ピクセルまでです。自動的に縮小するには、設定で画像のリサイズをオンに戻してください。"
+
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send: {names}. An image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side, and image resizing cannot shrink these. Attach smaller versions of them."
+msgstr "大きすぎて送信できません: {names}。画像は最大 {maxMegabytes} MB、長辺は最大 {maxEdge} ピクセルまでで、これらの画像は画像のリサイズでは縮小できません。より小さいバージョンを添付してください。"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Too long to add: the server's address or the tool's name is too long."
