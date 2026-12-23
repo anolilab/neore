@@ -31,7 +31,7 @@ import {
     summarizeRatio,
     varianceOf,
 } from "./stats";
-import type { EvalTask, SetName } from "./tasks";
+import type { BenchmarkInfo, EvalTask, SetName } from "./tasks";
 import { EVALS_ROOT, REQUIRED, SET_NAMES, tasksOfSet } from "./tasks";
 
 export type Mode = "dry" | "live";
@@ -154,6 +154,8 @@ export type AgentFactsOf = AgentFacts | { id: string; kind: "unspecified"; label
 export interface BaselineFile {
     /** How each agent was started: its kind and, for Neore's own, the model route, the shell sandbox and the network tier. Never a key. */
     agents: AgentFactsOf[];
+    /** Set when the tasks are an outside benchmark's (`polyglot.ts`): its name and what its pass means. Such a file is judged by its own task count, not the plan's 36. */
+    benchmark?: BenchmarkInfo;
     comparisons: Comparison[];
     complete: boolean;
     createdAt: string;
@@ -514,6 +516,8 @@ export const compareArms = (
 export interface BuildInput {
     /** How each agent was started (`EvalArm.describe`); an agent left out is recorded as `unspecified`. */
     agents?: ReadonlyArray<AgentFacts>;
+    /** The outside benchmark the tasks come from, when they do (`BaselineFile.benchmark`). */
+    benchmark?: BenchmarkInfo;
     comparison?: { baseline: string; feature: string };
     complete?: boolean;
     detect?: DetectParams;
@@ -622,7 +626,8 @@ export const validateBaseline = (file: Omit<BaselineFile, "problems">): string[]
         problems.push(`${String(file.unstartedRuns)} runs never started and are left out of every statistic`);
     }
 
-    if (file.taskCount < REQUIRED.total) {
+    // The plan's 36 are the first-party set; a slice of an outside benchmark is as large as the person chose.
+    if (file.benchmark === undefined && file.taskCount < REQUIRED.total) {
         problems.push(`only ${String(file.taskCount)} of the ${String(REQUIRED.total)} tasks were run`);
     }
 
@@ -680,6 +685,7 @@ export const buildBaseline = (input: BuildInput): BaselineFile => {
     const agents = agentFactsOf(input);
     const file: Omit<BaselineFile, "problems"> = {
         agents,
+        ...(input.benchmark !== undefined && { benchmark: input.benchmark }),
         comparisons: input.comparison === undefined ? [] : compareArms(input.records, input.tasks, input.comparison.baseline, input.comparison.feature, detect, complete, armsOf(agents, input.comparison.feature)),
         complete,
         createdAt: (input.now ?? new Date()).toISOString(),

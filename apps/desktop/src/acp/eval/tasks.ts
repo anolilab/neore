@@ -10,7 +10,15 @@ import { fileURLToPath } from "node:url";
 
 export const EVALS_ROOT = path.resolve(fileURLToPath(new URL("../../../../../evals/coding/", import.meta.url)));
 
+/** The outside benchmark a task comes from (`polyglot.ts`): its name, and what the benchmark's own pass means for a run of it. */
+export interface BenchmarkInfo {
+    name: string;
+    pass: string;
+}
+
 export interface EvalTask {
+    /** Set on a task converted from an outside benchmark: the runs of it also record `benchmarkPass`. */
+    benchmark?: BenchmarkInfo;
     /** Absolute path of the check script: exit 0 is success, anything else is failure. */
     check: string;
     dir: string;

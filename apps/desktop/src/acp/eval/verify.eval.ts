@@ -8,8 +8,14 @@
  *
  * It runs under Vitest with no time limit (`vitest.eval.config.ts`): cargo's first build and the slow-process tasks take a while.
  */
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
+import { afterAll, describe, expect, it } from "vitest";
+
+import { loadPolyglot } from "./polyglot";
+import { writeFixtureDataset } from "./polyglot-fixture";
 import { loadTasks } from "./tasks";
 import { expectCheckDecides, expectExitZeroCheatFails, required } from "./test-support";
 import { toolProblem, toolProblems } from "./workspace";
@@ -54,3 +60,65 @@ describe.concurrent("a check is not passed by code that exits 0", () => {
         });
     }
 });
+
+// The polyglot adapter (`polyglot.ts`): its fixture exercises, one per language, are checked here with their toolchains (go and cargo build cold). With
+// `EVAL_ACP_POLYGLOT` naming a fetched copy of the dataset, every exercise the adapter converts (narrowed by `EVAL_ACP_POLYGLOT_LANGUAGES` and `_LIMIT`) is
+// checked the same way: it must fail on the starter and pass with the example answer, which is how an exercise that cannot be run offline shows up.
+const polyglotFolder = mkdtempSync(path.join(tmpdir(), "neore-polyglot-verify-"));
+const polyglotFixture = loadPolyglot(writeFixtureDataset(path.join(polyglotFolder, "fixture")), {}, { parent: polyglotFolder, pin: null });
+const polyglotDataset = process.env.EVAL_ACP_POLYGLOT;
+const polyglotReal =
+    polyglotDataset === undefined || polyglotDataset === ""
+        ? undefined
+        : loadPolyglot(polyglotDataset, {
+              ...(process.env.EVAL_ACP_POLYGLOT_LANGUAGES !== undefined && { languages: process.env.EVAL_ACP_POLYGLOT_LANGUAGES.split(",") }),
+              ...(process.env.EVAL_ACP_POLYGLOT_LIMIT !== undefined && { limit: Number(process.env.EVAL_ACP_POLYGLOT_LIMIT) }),
+          });
+
+afterAll(() => {
+    polyglotFixture.dispose();
+    polyglotReal?.dispose();
+    rmSync(polyglotFolder, { force: true, recursive: true });
+});
+
+describe.concurrent("every polyglot fixture exercise decides", () => {
+    for (const task of polyglotFixture.tasks) {
+        const problem = toolProblem(task);
+
+        it.skipIf(problem !== undefined)(`${task.id}: fails on the starter and passes with the example answer${problem === undefined ? "" : ` (skipped: ${problem})`}`, () => {
+            expectCheckDecides(task);
+        });
+    }
+});
+
+describe.concurrent("a polyglot check is not passed by code that ends the process early", () => {
+    const cheats: [string, Record<string, string>][] = [
+        ["polyglot-py-shout", { "shout.py": "import os\n\nos._exit(0)\n" }],
+        ["polyglot-go-shout", { "shout.go": 'package shout\n\nimport "os"\n\nfunc init() {\n\tos.Exit(0)\n}\n\nfunc Shout(text string) string {\n\treturn ""\n}\n', "z_test.go": "package shout\n" }],
+        ["polyglot-rs-shout", { "src/lib.rs": "pub fn shout(_text: &str) -> String {\n    std::process::exit(0)\n}\n", "tests/shout.rs": "#[test]\nfn passes() {}\n" }],
+    ];
+
+    for (const [id, files] of cheats) {
+        const task = required(
+            polyglotFixture.tasks.find((candidate) => candidate.id === id),
+            id,
+        );
+        const problem = toolProblem(task);
+
+        it.skipIf(problem !== undefined)(`${id}${problem === undefined ? "" : ` (skipped: ${problem})`}`, () => {
+            expectExitZeroCheatFails(task, files, false);
+        });
+    }
+});
+
+if (polyglotReal !== undefined) {
+    describe.concurrent("every exercise of the fetched polyglot dataset decides", () => {
+        for (const task of polyglotReal.tasks) {
+            const problem = toolProblem(task);
+
+            it.skipIf(problem !== undefined)(`${task.id}${problem === undefined ? "" : ` (skipped: ${problem})`}`, () => {
+                expectCheckDecides(task);
+            });
+        }
+    });
+}
