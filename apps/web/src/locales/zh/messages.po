@@ -38036,6 +38036,10 @@ msgstr "编辑器尚未就绪"
 msgid "The endpoint listed no models — add model ids by hand"
 msgstr "该端点未列出任何模型——请手动添加模型 ID"
 
+#: src/features/projects/components/team-note-form.tsx
+msgid "The entry this replaces is no longer there. This will be saved on its own."
+msgstr "要替换的条目已不存在。此内容将单独保存。"
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The entry this replaces was retired or already replaced."
 msgstr "要替换的条目已停用或已被替换。"
@@ -45041,6 +45045,10 @@ msgstr "你的系统可能会在 Neore 收到之前先处理此组合键，因�
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "你的标签"
+
+#: src/features/projects/components/project-form-dialog.tsx
+msgid "Your team note is still saving."
+msgstr "你的团队笔记仍在保存中。"
 
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "Your Team plans will be cancelled"

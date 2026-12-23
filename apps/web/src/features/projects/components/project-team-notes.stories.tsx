@@ -51,7 +51,7 @@ const levels = lunora(api.project_notes.functions.listMemberNoteLevels, {
     continueCursor: null,
     defaultLevel: "read",
     enabled: true,
-    grants: [{ level: "edit", updatedAt: 1, userId: "user_dorothy" }],
+    grants: [{ level: "edit", memberId: "member_dorothy", updatedAt: 1, userId: "user_dorothy" }],
     isDone: true,
 });
 
@@ -108,7 +108,8 @@ export const OwnerNotShared: Story = {
         const canvas = within(canvasElement);
 
         await expect(await canvas.findByRole("switch", { name: "Share with project members" })).not.toBeChecked();
-        await expect(canvas.queryByRole("combobox")).toBeNull();
+        // Levels can be set before anyone is given access.
+        await expect(await canvas.findByRole("combobox", { name: "Dorothy Vaughan" })).toHaveTextContent("Read, write and review");
     },
 };
 

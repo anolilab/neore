@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { PROJECT_NOTE_REFUSALS } from "@neore/backend/project-note-limits";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -23,7 +24,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import type { TeamNoteRefusal } from "../lib/team-note-messages";
 import { useTeamNoteRefusal } from "../lib/team-note-messages";
 import type { TeamNote, TeamNoteDraft, TeamNoteList } from "../lib/team-notes";
-import { draftFrom, emptyDraft, sameDraft } from "../lib/team-notes";
+import { draftFrom, emptyDraft, sameDraft, tooLong } from "../lib/team-notes";
 import type { TeamNoteAction, TeamNoteActionButton } from "./team-note-entry";
 import TeamNoteEntry from "./team-note-entry";
 import TeamNoteForm from "./team-note-form";
@@ -44,20 +45,24 @@ type Confirmed = "reject" | "retire" | "withdraw";
 /**
  * The notes and decisions the members of an organization project share. What shows follows the caller's level as the backend
  * decides it: nothing at all without access, the entries to read, suggestions to send or to review, and for the owner the sharing
- * settings. `onDirtyChange` says whether an entry is being written; `blockedSaveRequest` counts the project saves refused for it.
+ * settings. `onDirtyChange` says whether an entry is being written and `onSavingChange` whether a change is on its way, which
+ * cannot be called back; `blockedSaveRequest` counts the project saves refused for an open entry.
  */
 const ProjectTeamNotes: FC<{
     blockedSaveRequest?: number;
     onDirtyChange?: (dirty: boolean) => void;
+    onSavingChange?: (saving: boolean) => void;
     organizationId: string;
     projectId: string;
-}> = ({ blockedSaveRequest = 0, onDirtyChange, organizationId, projectId }) => {
+}> = ({ blockedSaveRequest = 0, onDirtyChange, onSavingChange, organizationId, projectId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const id = useId();
     const headingId = `${id}-heading`;
     const errorId = `${id}-error`;
     const submitId = `${id}-submit`;
+    const formId = `${id}-form`;
+    const blockedId = `${id}-blocked`;
     const refusalOf = useTeamNoteRefusal();
     const args = { projectId: projectId as Id<"projects"> };
     const { data, isError, refetch } = useQuery({
@@ -81,19 +86,29 @@ const ProjectTeamNotes: FC<{
     // Where focus goes once a form or a question closed; counted, so the same button is focused again.
     const [focus, setFocus] = useState({ count: 0, id: "" });
 
-    const isSaving = create.isPending || decide.isPending || suggest.isPending || update.isPending;
-    const isBusy = isSaving || retire.isPending || accept.isPending || reject.isPending;
+    // From the send until the list is read again: until then the form and the buttons still show what was there before.
+    const [isBusy, setBusy] = useState(false);
+    const inFlight = useRef(false);
     const isDirty = data !== null && form !== null && !sameDraft(form.draft, form.initial);
+
+    useEffect(() => {
+        onSavingChange?.(isBusy);
+    }, [isBusy, onSavingChange]);
 
     useEffect(() => {
         onDirtyChange?.(isDirty);
     }, [isDirty, onDirtyChange]);
 
     useEffect(() => {
-        if (focus.count > 0) {
-            document.querySelector<HTMLElement>(`#${CSS.escape(focus.id)}`)?.focus();
+        if (focus.count === 0) {
+            return;
         }
-    }, [focus]);
+
+        // A button that went with its entry hands focus to the section's heading.
+        const target = document.querySelector<HTMLElement>(`#${CSS.escape(focus.id)}`);
+
+        (target ?? document.querySelector<HTMLElement>(`#${CSS.escape(headingId)}`))?.focus();
+    }, [focus, headingId]);
 
     // Whether the project's save was refused for the entry being written; cleared once another form opens or this one closes.
     const [blocked, setBlocked] = useState(false);
@@ -101,7 +116,8 @@ const ProjectTeamNotes: FC<{
 
     if (seenBlockedSave !== blockedSaveRequest) {
         setSeenBlockedSave(blockedSaveRequest);
-        setBlocked(true);
+        // The save may have been refused for another section's changes.
+        setBlocked(isDirty);
     }
 
     // The request this section was mounted with is not its own.
@@ -125,24 +141,36 @@ const ProjectTeamNotes: FC<{
             return { count: current.count + 1, id: target };
         });
 
-    /** Runs a change, says how it went, and reads the list again either way: a refusal often means it moved on. */
-    const write = async (change: () => Promise<unknown>, done = ""): Promise<boolean> => {
+    /**
+     * Runs a change, says how it went, and reads the list again either way: a refusal often means it moved on. One at a time:
+     * `undefined` for a change asked for while another is on its way.
+     */
+    const write = async (change: () => Promise<unknown>, done = "") => {
+        if (inFlight.current) {
+            return undefined;
+        }
+
+        inFlight.current = true;
+        setBusy(true);
         setRefusal(undefined);
         setStatus("");
 
-        let written = true;
+        let refused: TeamNoteRefusal | undefined;
 
         try {
             await change();
             setStatus(done);
         } catch (error) {
-            written = false;
-            setRefusal(refusalOf(error));
+            refused = refusalOf(error);
+            setRefusal(refused);
         }
 
-        await refetch();
+        const read = await refetch();
 
-        return written;
+        inFlight.current = false;
+        setBusy(false);
+
+        return { notes: read.data?.notes, refused };
     };
 
     const heading = (
@@ -177,6 +205,14 @@ const ProjectTeamNotes: FC<{
     const activeById = new Map(active.map((note) => [note.id, note]));
 
     const open = (draft: TeamNoteDraft, openerId: string) => {
+        // An entry being written is not thrown away by opening another.
+        if (isDirty) {
+            setBlocked(true);
+            focusOn(submitId);
+
+            return;
+        }
+
         setBlocked(false);
         setRefusal(undefined);
         setStatus("");
@@ -193,20 +229,67 @@ const ProjectTeamNotes: FC<{
         setRefusal(undefined);
     };
 
+    /** Whether what `draft` replaces was retired or replaced since the form opened: it is then saved on its own. */
+    const isTargetGone = ({ supersedesId }: TeamNoteDraft): boolean => {
+        const target = activeById.get(supersedesId);
+
+        return supersedesId !== "" && (target === undefined || target.superseded);
+    };
+
+    /** The control a refusal points at: the field it names, else the form's own save. */
+    const fieldId = (field: string | undefined): string => {
+        if (field === undefined) {
+            return submitId;
+        }
+
+        return field === "decidedOn" ? `${formId}-date` : `${formId}-${field}`;
+    };
+
+    const refuse = (code: string, field: string) => {
+        setRefusal(refusalOf({ data: { code, field } }));
+        focusOn(fieldId(field));
+    };
+
     const submit = async () => {
-        if (!form || isSaving) {
+        if (!form || inFlight.current) {
             return;
         }
 
-        const { body, decidedOn, kind, mode, noteId, standing, supersedesId, title, why } = form.draft;
+        const { draft, openerId } = form;
+        const long = tooLong(draft);
+
+        if (long) {
+            refuse(long.code, long.field);
+
+            return;
+        }
+
+        // A half-typed day reads as empty, which would be saved as today.
+        if (document.querySelector<HTMLInputElement>(`#${CSS.escape(`${formId}-date`)}`)?.validity.badInput) {
+            refuse(PROJECT_NOTE_REFUSALS.BAD_DATE, "decidedOn");
+
+            return;
+        }
+
+        const { decidedOn, kind, mode, noteId, standing, supersedesId, version } = draft;
+        const body = draft.body.trim();
+        const title = draft.title.trim();
+        const why = draft.why.trim();
         const decision = {
             ...(decidedOn !== "" && { decidedOn }),
             ...(standing && { standing }),
         };
-        const replaces = supersedesId === "" ? {} : { supersedesId: supersedesId as Id<"projectNotes"> };
+        const replaces = supersedesId === "" || isTargetGone(draft) ? {} : { supersedesId: supersedesId as Id<"projectNotes"> };
         const send = async (): Promise<unknown> => {
             if (mode === "edit") {
-                return await update.mutateAsync({ ...args, body, noteId: noteId as Id<"projectNotes">, title, ...(kind === "decision" && { why }) });
+                return await update.mutateAsync({
+                    ...args,
+                    body,
+                    noteId: noteId as Id<"projectNotes">,
+                    title,
+                    ...(version !== undefined && { updatedAt: version }),
+                    ...(kind === "decision" && { why }),
+                });
             }
 
             if (mode === "suggest") {
@@ -219,17 +302,33 @@ const ProjectTeamNotes: FC<{
 
             return await create.mutateAsync({ ...args, body, title });
         };
-        const sent = form;
+        const result = await write(send, mode === "suggest" ? t`Suggestion sent.` : t`Saved.`);
 
-        if (await write(send, mode === "suggest" ? t`Suggestion sent.` : t`Saved.`)) {
-            // A form opened while this one was saving stays.
-            setForm((current) => (current?.openerId === sent.openerId ? null : current));
-            focusOn(sent.openerId);
+        if (!result) {
+            return;
         }
+
+        if (!result.refused) {
+            setForm(null);
+            focusOn(openerId);
+
+            return;
+        }
+
+        // The newer text now shows above the form; a second save is then a choice to replace it.
+        const fresh = result.refused.conflict ? result.notes?.find((note) => note.id === noteId) : undefined;
+
+        if (fresh) {
+            setForm((current) => current && { ...current, draft: { ...current.draft, version: fresh.updatedAt } });
+        }
+
+        focusOn(fieldId(result.refused.field));
     };
 
     const acceptSuggestion = (note: TeamNote) => {
         const replaced = note.supersedesId === undefined ? undefined : activeById.get(note.supersedesId);
+
+        const openerId = `${id}-${note.id}-accept`;
 
         write(
             async () =>
@@ -242,7 +341,7 @@ const ProjectTeamNotes: FC<{
                 }),
             t`Suggestion accepted.`,
         )
-            .then((written) => written && focusOn(headingId))
+            .then((result) => result && focusOn(result.refused ? openerId : headingId))
             .catch(() => undefined);
     };
 
@@ -394,7 +493,17 @@ const ProjectTeamNotes: FC<{
                 {heading}
                 <p className="text-muted-foreground text-xs">{t`Notes and decisions for everyone who works on this project. Chats do not read them yet.`}</p>
             </div>
-            {manage && settings && <TeamNoteSharing organizationId={organizationId} projectId={projectId} settings={settings} write={write} />}
+            {manage && settings && (
+                <TeamNoteSharing
+                    busy={isBusy}
+                    organizationId={organizationId}
+                    projectId={projectId}
+                    settings={settings}
+                    write={(change) => {
+                        write(change).catch(() => undefined);
+                    }}
+                />
+            )}
             {active.length > 0 ? entries(active, t`Notes and decisions`) : <p className="text-muted-foreground text-sm">{t`No notes or decisions yet.`}</p>}
             {data.truncated && <p className="text-muted-foreground text-xs">{t`Only the newest entries are shown.`}</p>}
             {waiting.length > 0 && (
@@ -405,11 +514,13 @@ const ProjectTeamNotes: FC<{
             )}
             {form ? (
                 <TeamNoteForm
+                    describedBy={blocked && isDirty ? blockedId : undefined}
                     draft={form.draft}
                     errorId={errorId}
                     heading={headingOf(form.draft)}
+                    id={formId}
                     invalid={refusal?.field}
-                    isSaving={isSaving}
+                    isSaving={isBusy}
                     key={form.openerId}
                     onCancel={close}
                     onChange={(draft) => setForm({ ...form, draft })}
@@ -418,6 +529,7 @@ const ProjectTeamNotes: FC<{
                     }}
                     replaceable={replaceable}
                     submitId={submitId}
+                    targetGone={isTargetGone(form.draft)}
                 />
             ) : (
                 <div className="flex flex-wrap gap-2">
@@ -427,7 +539,11 @@ const ProjectTeamNotes: FC<{
                     {canSuggest && !canCreate && addButton("decision", "suggest", t`Suggest decision`)}
                 </div>
             )}
-            {blocked && isDirty && <p className="text-destructive text-sm">{t`Save or cancel your team note first.`}</p>}
+            {blocked && isDirty && (
+                <p className="text-destructive text-sm" id={blockedId} role="status">
+                    {t`Save or cancel your team note first.`}
+                </p>
+            )}
             {alert}
             {/* Kept mounted, so a screen reader announces each change. */}
             <p className="sr-only" role="status">

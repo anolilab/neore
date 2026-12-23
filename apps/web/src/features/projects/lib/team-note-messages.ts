@@ -16,6 +16,8 @@ export const useTeamNoteLevelLabels = (): Record<TeamNoteLevel, string> => {
 
 /** A refused write: what to say, and the form field it names when it names one. */
 export interface TeamNoteRefusal {
+    /** The row moved on since it was read. */
+    conflict?: boolean;
     field?: string;
     message: string;
 }
@@ -55,7 +57,7 @@ export const useTeamNoteRefusal = (): ((error: unknown) => TeamNoteRefusal) => {
         }
 
         if (code === "CONFLICT") {
-            return { message: t`This was changed meanwhile. Check it and try again.` };
+            return { conflict: true, message: t`This was changed meanwhile. Check it and try again.` };
         }
 
         if (code === "FORBIDDEN" || code === "NOT_FOUND") {

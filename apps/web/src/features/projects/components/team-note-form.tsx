@@ -6,7 +6,7 @@ import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
 import type { FC, KeyboardEvent } from "react";
-import { useEffect, useId } from "react";
+import { useEffect } from "react";
 
 import type { TeamNoteDraft } from "../lib/team-notes";
 
@@ -17,9 +17,13 @@ const NONE = "__none__";
  * itself: its buttons never submit, and Enter in a one-line field saves this entry, not the project.
  */
 const TeamNoteForm: FC<{
+    /** Says why the project could not be saved while this entry is open. */
+    describedBy: string | undefined;
     draft: TeamNoteDraft;
     errorId: string;
     heading: string;
+    /** Names the fields (`-title`, `-body`, `-why`, `-date`), so a refused save can focus one. */
+    id: string;
     /** The field the last refused save named. */
     invalid: string | undefined;
     isSaving: boolean;
@@ -29,13 +33,17 @@ const TeamNoteForm: FC<{
     /** The decisions this one may replace; none offers no choice. */
     replaceable: { id: string; title: string }[];
     submitId: string;
-}> = ({ draft, errorId, heading, invalid, isSaving, onCancel, onChange, onSubmit, replaceable, submitId }) => {
+    /** The entry this draft replaces was retired or replaced meanwhile. */
+    targetGone: boolean;
+}> = ({ describedBy, draft, errorId, heading, id, invalid, isSaving, onCancel, onChange, onSubmit, replaceable, submitId, targetGone }) => {
     const { t } = useLingui();
-    const id = useId();
     const isDecision = draft.kind === "decision";
     const isNew = draft.mode !== "edit";
     const labels = { create: t`Add`, edit: t`Save`, suggest: t`Send suggestion` };
-    const invalidProps = (field: string) => (invalid === field ? { "aria-describedby": errorId, "aria-invalid": true } : {});
+    // Read-only rather than disabled while saving: a disabled field drops focus, and text typed then would be lost.
+    const invalidProps = (field: string) => {
+        return { readOnly: isSaving, ...(invalid === field && { "aria-describedby": errorId, "aria-invalid": true }) };
+    };
     const onEnter = (event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key !== "Enter" || event.nativeEvent.isComposing) {
             return;
@@ -102,6 +110,7 @@ const TeamNoteForm: FC<{
                             max={new Date().toISOString().slice(0, 10)}
                             onChange={(event) => onChange({ ...draft, decidedOn: event.target.value })}
                             onKeyDown={onEnter}
+                            readOnly={isSaving}
                             type="date"
                             value={draft.decidedOn}
                         />
@@ -118,7 +127,8 @@ const TeamNoteForm: FC<{
                                     }),
                                 ]}
                                 onValueChange={(value) => onChange({ ...draft, supersedesId: value === null || value === NONE ? "" : String(value) })}
-                                value={draft.supersedesId || NONE}
+                                readOnly={isSaving}
+                                value={targetGone ? NONE : draft.supersedesId || NONE}
                             >
                                 <SelectTrigger id={`${id}-replaces`}>
                                     <SelectValue />
@@ -135,13 +145,18 @@ const TeamNoteForm: FC<{
                         </div>
                     )}
                     <Label className="flex items-center gap-2 font-normal">
-                        <Checkbox checked={draft.standing} onCheckedChange={(standing) => onChange({ ...draft, standing })} />
+                        <Checkbox checked={draft.standing} onCheckedChange={(standing) => onChange({ ...draft, standing })} readOnly={isSaving} />
                         {t`Standing decision: applies to all work in the project`}
                     </Label>
                 </>
             )}
+            {targetGone && (
+                <p className="text-muted-foreground text-xs" role="status">
+                    {t`The entry this replaces is no longer there. This will be saved on its own.`}
+                </p>
+            )}
             <div className="flex gap-2">
-                <Button disabled={isSaving} id={submitId} onClick={onSubmit} size="sm" type="button">
+                <Button aria-describedby={describedBy} aria-disabled={isSaving} id={submitId} onClick={onSubmit} size="sm" type="button">
                     {isSaving ? t`Saving...` : labels[draft.mode]}
                 </Button>
                 <Button disabled={isSaving} onClick={onCancel} size="sm" type="button" variant="ghost">

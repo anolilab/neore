@@ -38036,6 +38036,10 @@ msgstr "El editor aún no está listo"
 msgid "The endpoint listed no models — add model ids by hand"
 msgstr "El endpoint no devolvió ningún modelo: añade los ids de los modelos a mano"
 
+#: src/features/projects/components/team-note-form.tsx
+msgid "The entry this replaces is no longer there. This will be saved on its own."
+msgstr "La entrada que sustituye ya no existe. Esto se guardará por separado."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The entry this replaces was retired or already replaced."
 msgstr "La entrada que sustituye fue retirada o ya sustituida."
@@ -45041,6 +45045,10 @@ msgstr "Tu sistema puede capturar esta combinación de teclas antes de que Neore
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "Tus etiquetas"
+
+#: src/features/projects/components/project-form-dialog.tsx
+msgid "Your team note is still saving."
+msgstr "Tu nota de equipo aún se está guardando."
 
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "Your Team plans will be cancelled"

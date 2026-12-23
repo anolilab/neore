@@ -21,8 +21,10 @@ vi.mock("@lingui/react/macro", () => {
 const backend = vi.hoisted(() => {
     return {
         calls: vi.fn(),
+        // When set, a write stays on its way until this settles.
+        gate: undefined as Promise<void> | undefined,
         reads: vi.fn(),
-        grants: [] as { level: string; updatedAt: number; userId: string }[],
+        grants: [] as { level: string; memberId: string; updatedAt: number; userId: string }[],
         list: null as unknown,
         // When set, the next write is refused with this.
         refuse: undefined as object | undefined,
@@ -43,6 +45,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                 return {
                     mutationFn: async (args: unknown) => {
                         backend.calls(name, args);
+                        await backend.gate;
 
                         if (backend.refuse) {
                             throw backend.refuse;
@@ -108,8 +111,8 @@ vi.mock("@/features/auth/lib/auth-ui-provider", () => {
                         getFullOrganization: async () => {
                             return {
                                 members: [
-                                    { user: { email: "o@acme.test", name: "Owner" }, userId: "owner" },
-                                    { user: { email: "d@acme.test", name: "Dorothy" }, userId: "dorothy" },
+                                    { id: "member-owner", user: { email: "o@acme.test", name: "Owner" }, userId: "owner" },
+                                    { id: "member-dorothy", user: { email: "d@acme.test", name: "Dorothy" }, userId: "dorothy" },
                                 ],
                             };
                         },
@@ -151,6 +154,7 @@ const button = (name: string) => screen.queryByRole("button", { name });
 
 beforeEach(() => {
     backend.calls.mockReset();
+    backend.gate = undefined;
     backend.reads.mockReset();
     backend.grants = [];
     backend.refuse = undefined;
@@ -246,7 +250,7 @@ describe("the owner's sharing settings", () => {
         const user = userEvent.setup();
 
         backend.list = owner(true);
-        backend.grants = [{ level: "suggest", updatedAt: 1, userId: "dorothy" }];
+        backend.grants = [{ level: "suggest", memberId: "member-dorothy", updatedAt: 1, userId: "dorothy" }];
         renderPanel();
 
         const select = await screen.findByRole("combobox", { name: "Dorothy" });
@@ -271,6 +275,107 @@ describe("the owner's sharing settings", () => {
 
         await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
         expect(backend.calls).not.toHaveBeenCalled();
+    });
+});
+
+describe("levels set before", () => {
+    it("shows the default for a level set for an earlier membership of the same person", async () => {
+        backend.list = listOf("edit", [], { manage: true, settings: { defaultLevel: "read", enabled: false } });
+        backend.grants = [{ level: "hidden", memberId: "member-gone", updatedAt: 1, userId: "dorothy" }];
+        renderPanel();
+
+        const select = await screen.findByRole("combobox", { name: "Dorothy" });
+
+        expect(select.textContent).toContain("Default (Read)");
+    });
+});
+
+describe("what is being written", () => {
+    const own = entry({ authorLabel: "you", canChange: true, canRetire: true, id: "n1", title: "Mine", updatedAt: 5 });
+
+    it("is kept when another entry's form is asked for", async () => {
+        const user = userEvent.setup();
+
+        backend.list = listOf("edit", [own]);
+        renderPanel();
+        await user.click(await screen.findByRole("button", { name: "Add note" }));
+        await user.type(screen.getByRole("textbox", { name: "Title" }), "Half written");
+        await user.click(screen.getByRole("button", { name: "Edit: Mine" }));
+
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Title" }).value).toBe("Half written");
+        expect(screen.getByRole("group", { name: "Add a note" })).toBeTruthy();
+        expect(screen.getByText("Save or cancel your team note first.")).toBeTruthy();
+    });
+
+    it("says which field is too long instead of sending it", async () => {
+        const user = userEvent.setup();
+
+        backend.list = listOf("edit", []);
+        renderPanel();
+        await user.click(await screen.findByRole("button", { name: "Add note" }));
+        await user.click(screen.getByRole("textbox", { name: "Title" }));
+        await user.paste("x".repeat(101));
+        await user.click(screen.getByRole("button", { name: "Add" }));
+
+        const alert = await screen.findByRole("alert");
+
+        expect(alert.textContent).toContain("The title is too long.");
+        expect(screen.getByRole("textbox", { name: "Title" }).getAttribute("aria-invalid")).toBe("true");
+        expect(backend.calls).not.toHaveBeenCalled();
+    });
+
+    it("sends an edit with the version it was opened on, and after a conflict the newer one", async () => {
+        const user = userEvent.setup();
+
+        backend.list = listOf("edit", [own]);
+        renderPanel();
+        await user.click(await screen.findByRole("button", { name: "Edit: Mine" }));
+
+        backend.list = listOf("edit", [{ ...own, body: "Changed elsewhere.", updatedAt: 8 }]);
+        backend.refuse = { code: "CONFLICT" };
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        expect(backend.calls.mock.lastCall?.[1]).toMatchObject({ updatedAt: 5 });
+        await screen.findByRole("alert");
+        await screen.findByText("Changed elsewhere.");
+
+        backend.refuse = undefined;
+        await user.click(await screen.findByRole("button", { name: "Save" }));
+        expect(backend.calls.mock.lastCall?.[1]).toMatchObject({ updatedAt: 8 });
+    });
+
+    it("is saved on its own once what it replaces is gone", async () => {
+        const user = userEvent.setup();
+        const theirs = entry({ id: "n2", title: "Theirs" });
+
+        backend.list = listOf("suggest", [theirs]);
+        renderPanel();
+        await user.click(await screen.findByRole("button", { name: "Suggest a change: Theirs" }));
+
+        backend.list = listOf("suggest", []);
+        backend.refuse = { code: "BAD_REQUEST", data: { code: "PROJECT_NOTE_BAD_SUPERSEDES" } };
+        await user.click(screen.getByRole("button", { name: "Send suggestion" }));
+        expect(await screen.findByText("The entry this replaces is no longer there. This will be saved on its own.")).toBeTruthy();
+
+        backend.refuse = undefined;
+        await user.click(screen.getByRole("button", { name: "Send suggestion" }));
+        expect(backend.calls.mock.lastCall?.[1]).not.toHaveProperty("supersedesId");
+    });
+
+    it("is sent once however often Save is pressed", async () => {
+        const user = userEvent.setup();
+
+        backend.list = listOf("edit", []);
+        renderPanel();
+        await user.click(await screen.findByRole("button", { name: "Add note" }));
+
+        // Never answers: the write stays on its way for the rest of the test.
+        backend.gate = new Promise<void>(() => {});
+        await user.type(screen.getByRole("textbox", { name: "Title" }), "Once{Enter}{Enter}");
+        await user.type(screen.getByRole("textbox", { name: "Title" }), " more{Enter}");
+
+        // Nothing typed while it is on its way is taken in, only to be dropped with the form.
+        expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Title" }).value).toBe("Once");
+        expect(backend.calls).toHaveBeenCalledTimes(1);
     });
 });
 

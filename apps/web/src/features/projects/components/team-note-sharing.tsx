@@ -21,13 +21,14 @@ const LEVELS: TeamNoteLevel[] = ["hidden", "read", "suggest", "edit"];
 
 /** A level picker that reports only a change: picking the current one again writes nothing. */
 const LevelSelect: FC<{
-    disabled: boolean;
+    busy: boolean;
     id: string;
     onChange: (value: string) => void;
     options: { label: string; value: string }[];
     value: string;
-}> = ({ disabled, id, onChange, options, value }) => (
-    <Select disabled={disabled} items={options} onValueChange={(next) => next !== null && String(next) !== value && onChange(String(next))} value={value}>
+}> = ({ busy, id, onChange, options, value }) => (
+    // Read-only rather than disabled while a change is saving: a disabled control drops focus.
+    <Select items={options} onValueChange={(next) => next !== null && String(next) !== value && onChange(String(next))} readOnly={busy} value={value}>
         <SelectTrigger className="min-w-48" id={id}>
             <SelectValue />
         </SelectTrigger>
@@ -42,15 +43,16 @@ const LevelSelect: FC<{
 );
 
 /**
- * The owner's sharing settings: the switch, what members get by default, and a level for one member or another. `write` runs a
- * change and reports how it went.
+ * The owner's sharing settings: the switch, what members get by default, and a level for one member or another. The levels can be
+ * set before sharing is on, so no one has to be given access first in order to take it away. `write` runs a change.
  */
 const TeamNoteSharing: FC<{
+    busy: boolean;
     organizationId: string;
     projectId: string;
     settings: { defaultLevel: TeamNoteLevel; enabled: boolean };
-    write: (change: () => Promise<unknown>) => Promise<boolean>;
-}> = ({ organizationId, projectId, settings, write }) => {
+    write: (change: () => Promise<unknown>) => void;
+}> = ({ busy, organizationId, projectId, settings, write }) => {
     const { t } = useLingui();
     const id = useId();
     const crpc = useCRPC();
@@ -63,15 +65,13 @@ const TeamNoteSharing: FC<{
     const setLevel = useMutation({ ...crpc.project_notes.functions.setMemberNoteLevel.mutationOptions(), networkMode: "always" });
 
     const members = useQuery({
-        enabled: settings.enabled,
         queryFn: async () => await authClient.organization.getFullOrganization({ fetchOptions: { throw: true }, query: { organizationId } }),
         queryKey: ["team-note-members", organizationId],
     });
     const levels = useQuery({
-        enabled: settings.enabled,
         // Every page: a level left off would read as the default.
         queryFn: async () => {
-            const grants: Record<string, TeamNoteLevel> = {};
+            const grants: Record<string, { level: TeamNoteLevel; memberId: string }> = {};
             let cursor: string | undefined;
             let done = false;
 
@@ -84,7 +84,7 @@ const TeamNoteSharing: FC<{
                 const listed = page?.grants ?? [];
 
                 for (const grant of listed) {
-                    grants[grant.userId] = grant.level;
+                    grants[grant.userId] = { level: grant.level, memberId: grant.memberId };
                 }
 
                 cursor = page?.continueCursor ?? undefined;
@@ -104,70 +104,68 @@ const TeamNoteSharing: FC<{
     });
     const defaultLabel = levelLabels[settings.defaultLevel];
     const memberOptions = [{ label: t`Default (${defaultLabel})`, value: DEFAULT }, ...levelOptions];
+    // A level set for an earlier membership of the same person applies to nothing: the default does.
+    const levelOf = (member: { id: string; userId: string }): string => {
+        const grant = levels.data?.[member.userId];
+
+        return grant?.memberId === member.id ? grant.level : DEFAULT;
+    };
 
     return (
         <div className="space-y-3">
             <div className="flex items-start gap-3">
                 <Switch
                     checked={settings.enabled}
-                    disabled={setEnabled.isPending}
                     id={`${id}-enabled`}
-                    onCheckedChange={(enabled) => {
-                        write(async () => await setEnabled.mutateAsync({ ...args, enabled })).catch(() => undefined);
-                    }}
+                    onCheckedChange={(enabled) => write(async () => await setEnabled.mutateAsync({ ...args, enabled }))}
+                    readOnly={busy}
                 />
                 <Label htmlFor={`${id}-enabled`}>{t`Share with project members`}</Label>
             </div>
             {!settings.enabled && <p className="text-muted-foreground text-xs">{t`Only you see the team notes until you turn sharing on.`}</p>}
-            {settings.enabled && (
-                <>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Label htmlFor={`${id}-default`}>{t`Members by default`}</Label>
-                        <LevelSelect
-                            disabled={setEnabled.isPending}
-                            id={`${id}-default`}
-                            onChange={(value) => {
-                                write(async () => await setEnabled.mutateAsync({ ...args, defaultLevel: value as TeamNoteLevel, enabled: true })).catch(
-                                    () => undefined,
-                                );
-                            }}
-                            options={levelOptions}
-                            value={settings.defaultLevel}
-                        />
-                    </div>
-                    {(members.isError || levels.isError) && (
-                        <p className="text-destructive text-sm" role="alert">
-                            {t`The member list could not be loaded.`}
-                        </p>
-                    )}
-                    {levels.data && others.length > 0 && (
-                        <ul aria-label={t`Member access`} className="space-y-2">
-                            {others.map((member) => (
-                                <li className="flex flex-wrap items-center justify-between gap-2" key={member.userId}>
-                                    <Label className="min-w-0 font-normal break-words" htmlFor={`${id}-${member.userId}`}>
-                                        {member.user.name || member.user.email}
-                                    </Label>
-                                    <LevelSelect
-                                        disabled={setLevel.isPending}
-                                        id={`${id}-${member.userId}`}
-                                        onChange={(value) => {
-                                            write(async () => {
-                                                await setLevel.mutateAsync({
-                                                    ...args,
-                                                    userId: member.userId,
-                                                    ...(value !== DEFAULT && { level: value as TeamNoteLevel }),
-                                                });
-                                                await levels.refetch();
-                                            }).catch(() => undefined);
-                                        }}
-                                        options={memberOptions}
-                                        value={levels.data[member.userId] ?? DEFAULT}
-                                    />
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor={`${id}-default`}>{t`Members by default`}</Label>
+                <LevelSelect
+                    busy={busy}
+                    id={`${id}-default`}
+                    onChange={(value) =>
+                        write(async () => await setEnabled.mutateAsync({ ...args, defaultLevel: value as TeamNoteLevel, enabled: settings.enabled }))
+                    }
+                    options={levelOptions}
+                    value={settings.defaultLevel}
+                />
+            </div>
+            {(members.isError || levels.isError) && (
+                <p className="text-destructive text-sm" role="alert">
+                    {t`The member list could not be loaded.`}
+                </p>
+            )}
+            {levels.data && others.length > 0 && (
+                <ul aria-label={t`Member access`} className="space-y-2">
+                    {others.map((member) => (
+                        <li className="flex flex-wrap items-center justify-between gap-2" key={member.userId}>
+                            <Label className="min-w-0 font-normal break-words" htmlFor={`${id}-${member.userId}`}>
+                                {member.user.name || member.user.email}
+                            </Label>
+                            <LevelSelect
+                                busy={busy}
+                                id={`${id}-${member.userId}`}
+                                onChange={(value) =>
+                                    write(async () => {
+                                        await setLevel.mutateAsync({
+                                            ...args,
+                                            userId: member.userId,
+                                            ...(value !== DEFAULT && { level: value as TeamNoteLevel }),
+                                        });
+                                        await levels.refetch();
+                                    })
+                                }
+                                options={memberOptions}
+                                value={levelOf(member)}
+                            />
+                        </li>
+                    ))}
+                </ul>
             )}
         </div>
     );

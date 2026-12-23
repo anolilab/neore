@@ -38036,6 +38036,10 @@ msgstr "エディターの準備がまだできていません"
 msgid "The endpoint listed no models — add model ids by hand"
 msgstr "エンドポイントにモデルがありません — モデル ID を手動で追加してください"
 
+#: src/features/projects/components/team-note-form.tsx
+msgid "The entry this replaces is no longer there. This will be saved on its own."
+msgstr "置き換える対象はもうありません。単独の項目として保存されます。"
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The entry this replaces was retired or already replaced."
 msgstr "置き換える対象は、取り下げられたか、すでに置き換えられています。"
@@ -45041,6 +45045,10 @@ msgstr "お使いのシステムが、Neore に届く前にこのキーの組み
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "自分のタグ"
+
+#: src/features/projects/components/project-form-dialog.tsx
+msgid "Your team note is still saving."
+msgstr "チームメモはまだ保存中です。"
 
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "Your Team plans will be cancelled"
