@@ -593,6 +593,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const { deferred, tools } = await deferServerTools(
         permitted,
         new Map([...mcpResult.descriptors].map(([name, mcp]) => [name, mcp.connectorSlug ?? mcp.serverName])),
+        new Set([...mcpResult.descriptors].flatMap(([name, mcp]) => (mcp.connectorSlug ? [name] : []))),
     );
 
     if (removed.length > 0 || requiresApproval.length > 0) {

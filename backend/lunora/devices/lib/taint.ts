@@ -27,8 +27,6 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "createDocument",
     "createPresentation",
     "dateTime",
-    // Names and descriptions of the run's own tools, as a request offering them up front carries them (`chat/lib/tool-discovery.ts`).
-    "findTools",
     "imageGeneration",
     "listCurrencies",
     "listLanguages",
@@ -47,6 +45,21 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
 
 const KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
 
+/**
+ * The first field of a `findTools` result that lists connector tools only, no name or description from a server the user
+ * added (`chat/lib/tool-discovery.ts`). First, so nothing a server wrote can precede or forge it.
+ */
+export const OWN_TEXT_FIELD = "ownText";
+
+/** Whether a `findTools` result is marked as our own text. Anything else, a result elided to a placeholder included, is not. */
+const isOwnFindToolsResult = (output: unknown): boolean => {
+    const value = (output as { value?: unknown } | undefined)?.value;
+
+    return typeof value === "string"
+        ? value.startsWith(`${OWN_TEXT_FIELD}: true\n`)
+        : (value as Record<string, unknown> | undefined)?.[OWN_TEXT_FIELD] === true;
+};
+
 /** The taint one tool result adds; `null` for our own output. */
 export const taintOfTool = (toolName: string): DeviceTaintSource | null => {
     if (OWN_OUTPUT_TOOLS.has(toolName)) {
@@ -62,6 +75,15 @@ export const taintOfTool = (toolName: string): DeviceTaintSource | null => {
     }
 
     return KNOWLEDGE_TOOLS.has(toolName) ? "knowledge" : "web";
+};
+
+/** `findTools` is judged by its result, which can carry a user-added MCP server's tool names and descriptions; every other tool by its name. */
+const taintOfResult = (toolName: string, output: unknown): DeviceTaintSource | null => {
+    if (toolName !== "findTools") {
+        return taintOfTool(toolName);
+    }
+
+    return isOwnFindToolsResult(output) ? null : "mcp";
 };
 
 const TAINT_ORDER: ReadonlyArray<DeviceTaintSource> = ["web", "knowledge", "mcp", "device", "files"];
@@ -118,7 +140,7 @@ const isHostText = (part: { providerMetadata?: unknown; providerOptions?: unknow
 
 /**
  * The sorted, de-duplicated taint of a message list. Reads only `role`,
- * `content[].type`, `content[].toolName`, a host-text mark on an assistant text part,
+ * `content[].type`, `content[].toolName`, the own-text mark of a `findTools` result, a host-text mark on an assistant text part,
  * a goal's review note in a user message and the summary row of compressed history, so it takes any model-message shape.
  */
 export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): DeviceTaintSource[] => {
@@ -135,7 +157,13 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
             continue;
         }
 
-        const parts = message.content as ReadonlyArray<{ providerMetadata?: unknown; providerOptions?: unknown; toolName?: unknown; type?: unknown }>;
+        const parts = message.content as ReadonlyArray<{
+            output?: unknown;
+            providerMetadata?: unknown;
+            providerOptions?: unknown;
+            toolName?: unknown;
+            type?: unknown;
+        }>;
 
         for (const part of parts) {
             // A guest's note the owner sent on is the guest's words, not the owner's: a call prompted by it is not trusted.
@@ -147,7 +175,7 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
                 // A coding agent's own text, posted from a paired computer: it read files and command output there.
                 found.add("device");
             } else if (part.type === "tool-result" && typeof part.toolName === "string") {
-                const taint = taintOfTool(part.toolName);
+                const taint = taintOfResult(part.toolName, part.output);
 
                 if (taint) {
                     found.add(taint);
