@@ -52,15 +52,26 @@ describe(useStopReply, () => {
 
         act(() => listeners.get("a")?.(null));
         await act(async () => {
-            answer({ aborted: true });
+            answer({ status: "stopped", stopped: true });
             await pressed;
         });
 
         expect(seen.state).toMatchObject({ endedCount: 1, isRunning: false, isStopping: false, notice: undefined });
 
         act(() => listeners.get("a")?.({ streamId: "s2" }));
+        const { promise: held } = Promise.withResolvers<unknown>();
+
+        mutation.mockImplementationOnce(async () => await held);
+        act(() => {
+            pressed = Promise.resolve(seen.state?.stop());
+        });
+
+        expect(seen.state?.isStopping).toBe(true);
+
         act(() => root.render(<Probe threadId="b" />));
 
+        // The Stop still out is chat "a"'s alone.
+        expect(seen.state?.isStopping).toBe(false);
         expect(seen.state?.isRunning).toBe(false);
         expect(listeners.keys().toArray()).toStrictEqual(["b"]);
 

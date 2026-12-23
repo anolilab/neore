@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 
-import { createInFlightGate } from "./collections/in-flight-gate";
 import type { ActiveReply, StopClient } from "./stop-reply";
 import { stopReply, watchActiveReply } from "./stop-reply";
 import { stopText } from "./stop-text";
@@ -34,9 +33,9 @@ export const useStopReply = ({
     const [live, setLive] = useState<Scoped<ActiveReply | undefined>>();
     const [said, setSaid] = useState<Scoped<string | undefined>>();
     const [endedCount, setEndedCount] = useState(0);
-    const [isStopping, setIsStopping] = useState(false);
-    // Two presses before the next render send one Stop.
-    const [gate] = useState(createInFlightGate);
+    // The chats with a Stop still out. `pending` answers at the press, so two presses before the next render send one Stop.
+    const [pending] = useState(() => new Set<string>());
+    const [stoppingIn, setStoppingIn] = useState<ReadonlyArray<string>>([]);
     const streamId = useRef<string | undefined>(undefined);
 
     useEffect(() => {
@@ -72,18 +71,19 @@ export const useStopReply = ({
     const reply = live !== undefined && live.threadId === threadId ? live.value : undefined;
 
     const stop = async (): Promise<void> => {
-        if (threadId === undefined || reply === undefined || !gate.enter()) {
+        if (threadId === undefined || reply === undefined || pending.has(threadId)) {
             return;
         }
 
-        setIsStopping(true);
+        pending.add(threadId);
+        setStoppingIn((ids) => [...ids, threadId]);
         setSaid(undefined);
 
         // `stopReply` never rejects: every failure comes back as words.
         const message = await stopReply(getClient(), { reply, text: stopText(), threadId });
 
-        gate.leave();
-        setIsStopping(false);
+        pending.delete(threadId);
+        setStoppingIn((ids) => ids.filter((id) => id !== threadId));
         setSaid({ threadId, value: message });
 
         if (message !== undefined) {
@@ -91,5 +91,5 @@ export const useStopReply = ({
         }
     };
 
-    return { endedCount, isRunning: reply !== undefined, isStopping, notice: said?.threadId === threadId ? said?.value : undefined, stop };
+    return { endedCount, isRunning: reply !== undefined, isStopping: threadId !== undefined && stoppingIn.includes(threadId), notice: said?.threadId === threadId ? said?.value : undefined, stop };
 };
