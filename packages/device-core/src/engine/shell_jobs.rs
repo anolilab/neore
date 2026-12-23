@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use super::{DeviceState, Outcome};
-use crate::actions::{self, Action, JobCall, MAX_OUTPUT_BYTES};
+use crate::actions::{self, cap_utf8, Action, JobCall, MAX_OUTPUT_BYTES};
 use crate::envelope::CallEnvelope;
 use crate::jobs::Start;
 
@@ -153,11 +153,7 @@ impl DeviceState {
                     self.jobs.forget(&id);
                     outcome.exit_code = exit.exit_code;
                 } else if self.jobs.keep(&id, read.from + read.bytes.len() as u64) {
-                    if !output.is_empty() && !output.ends_with('\n') {
-                        output.push('\n');
-                    }
-
-                    output.push_str(&format!(
+                    add_note(&mut output, &format!(
                         "[still running in the background as job {id}; read new output with {READ_TOOL}, stop it with {STOP_TOOL}]"
                     ));
                     outcome.job = Some((id, true));
@@ -184,7 +180,19 @@ impl DeviceState {
             .read(thread, id, wait, MAX_OUTPUT_BYTES - NOTE_ROOM)
         {
             Ok(read) => {
-                let mut outcome = Outcome::of(decision, actions::Outcome::completed(read.output));
+                // The model sees only the output, so the output says whether the command still runs.
+                let mut output = read.output;
+
+                add_note(
+                    &mut output,
+                    if read.running {
+                        "[still running]"
+                    } else {
+                        "[ended]"
+                    },
+                );
+
+                let mut outcome = Outcome::of(decision, actions::Outcome::completed(output));
 
                 outcome.exit_code = read.exit_code;
                 outcome.truncated = read.truncated;
@@ -194,6 +202,19 @@ impl DeviceState {
             Err(error) => Outcome::failed(decision, error),
         }
     }
+}
+
+/// Ends `output` with a line of our own. The output is cut first: bytes that are not UTF-8 grow when decoded, and the
+/// result's cap must not take the note.
+fn add_note(output: &mut String, note: &str) {
+    let (mut kept, _) = cap_utf8(output, MAX_OUTPUT_BYTES - NOTE_ROOM);
+
+    if !kept.is_empty() && !kept.ends_with('\n') {
+        kept.push('\n');
+    }
+
+    kept.push_str(note);
+    *output = kept;
 }
 
 #[cfg(all(test, unix))]
@@ -288,7 +309,7 @@ mod tests {
 
         assert_eq!(
             (read["output"].as_str(), read["decision"].as_str()),
-            (Some(""), Some("rule"))
+            (Some("[still running]"), Some("rule"))
         );
         assert_eq!(prompts.lock().unwrap().len(), 2, "a read asks nothing");
 
