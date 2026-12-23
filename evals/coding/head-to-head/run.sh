@@ -30,6 +30,12 @@ if (doc.agents.length !== want.length) { throw new Error("an agent id is not in 
 fs.writeFileSync(file, JSON.stringify(doc, null, 4));
 ' "$here/agents.template.json" "$ids" "$here/launch.sh" "http://127.0.0.1:$port" "$out/agents.json"
 
+# Neore's own agent carries one proxy tag for the whole invocation, so the proxy's per-run cap would stop the invocation at that amount (it did, at 3 dollars,
+# in one polyglot run). Its per-run cap is the harness's (EVAL_ACP_RUN_MAX_COST_USD): lift the proxy's, and run it apart from the third-party agents.
+case "$ids" in
+    *neore*) export H2H_RUN_MAX_USD="${H2H_RUN_MAX_USD:-${H2H_TOTAL_MAX_USD:-45}}" ;;
+esac
+
 H2H_UPSTREAM_KEY="$(cat "$keyfile")" H2H_LOG="$out/proxy.jsonl" H2H_PORT="$port" \
     H2H_RUN_MAX_USD="${H2H_RUN_MAX_USD:-3}" H2H_TOTAL_MAX_USD="${H2H_TOTAL_MAX_USD:-45}" \
     node "$here/proxy.mjs" 2> "$out/logs/proxy.err" &

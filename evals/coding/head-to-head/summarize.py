@@ -89,9 +89,13 @@ def load_neore_segments(folder, arm="neore"):
             segments.append([])
         elif segments:
             segments[-1].append(line)
-    assert len(segments) == len(records), f"the proxy log cuts into {len(segments)} runs, the harness file has {len(records)}"
+    # A run stopped before its first request has no segment; it must be a trailing run that could not run (an `error`), never one in the middle.
+    assert len(segments) <= len(records) and all(r.get("error") for r in records[len(segments):]), f"the proxy log cuts into {len(segments)} runs, the harness file has {len(records)}"
     rows = []
     for r, seg in zip(records, segments):
+        if r.get("error"):
+            # the harness leaves a run that could not run out of its statistics, and so does this
+            continue
         add = lambda k: sum(x.get(k, 0) for x in seg)
         rows.append({
             "task": r["taskId"], "run": r["run"], "success": bool(r["success"]), "wall": r["wallMs"] / 1000, "turns": r["turns"], "cost": sum(price(x) for x in seg), "cost_logged": add("costUsd"),
@@ -257,9 +261,34 @@ def second(argv):
     opencode20, _ = load_third(argv[1], "opencode")
     neore_none = load_neore_pilot(argv[2])
     neore_s3a20 = load_neore_segments(argv[3], "neore-s3a")
-    pg = {"neore-s3a": load_neore_segments(argv[4], "neore-s3a"), "claude-code": load_third(argv[5], "claude-code")[0], "opencode": load_third(argv[6], "opencode")[0]}
+    # Neore's polyglot invocation was stopped by a proxy cap that did not apply to it: its clean runs (tasks before the cut) are kept, and the rest come from the rerun.
+    first, rest = argv[4].split(",")
+    cut = "polyglot-py-tree-building"
+    neore_pg = [r for r in load_neore_segments(first, "neore-s3a") if r["task"] < cut] + load_neore_segments(rest, "neore-s3a")
+    claude_pg = load_third(argv[5], "claude-code")[0]
+    opencode_pg = [] if argv[6] == "none" else load_third(argv[6], "opencode")[0]
+    # Only tasks an agent finished in every repeat are paired with another's; a task cut short by the account's usage limit is left out of the pairing.
+    def done(rows, repeats=2):
+        count = defaultdict(int)
+        for r in rows:
+            count[r["task"]] += 1
+        return {t for t, n in count.items() if n >= repeats}
+
+    present = [done(neore_pg), done(claude_pg)] + ([done(opencode_pg)] if opencode_pg else [])
+    common = set.intersection(*present)
+    pg = {"neore-s3a": [r for r in neore_pg if r["task"] in common], "claude-code": [r for r in claude_pg if r["task"] in common]}
+    if opencode_pg:
+        pg["opencode"] = [r for r in opencode_pg if r["task"] in common]
+    pg_all_claude = claude_pg
     tasks20 = {"neore (no cache marks, first run)": neore_none, "neore-s3a (cache marks on)": neore_s3a20, "claude-code": claude20, "opencode": opencode20}
-    json.dump([{**r, "set": "pilot20", "agent": a} for a, rows in tasks20.items() for r in rows] + [{**r, "set": "polyglot91", "agent": a} for a, rows in pg.items() for r in rows], open(argv[7], "w"), indent=1)
+    json.dump(
+        [{**r, "set": "pilot20", "agent": a} for a, rows in tasks20.items() for r in rows]
+        + [{**r, "set": "polyglot-common", "agent": a} for a, rows in pg.items() for r in rows]
+        + [{**r, "set": "polyglot-all-91", "agent": "claude-code"} for r in pg_all_claude]
+        + [{**r, "set": "polyglot-neore-all-finished", "agent": "neore-s3a"} for r in neore_pg],
+        open(argv[7], "w"),
+        indent=1,
+    )
     print("## 20 pilot tasks\n")
     print(HEAD)
     for name, rows in tasks20.items():
@@ -269,10 +298,12 @@ def second(argv):
     print()
     for name, rows in tasks20.items():
         print(extras(name, rows))
-    print("\n## Polyglot, all convertible exercises but hexadecimal\n")
+    print(f"\n## Polyglot, the {len(common)} exercises every listed agent finished in both repeats\n")
     print(HEAD)
     for name, rows in pg.items():
         print(line(name, rows))
+    print(line("claude-code, all 91 exercises", pg_all_claude))
+    print(line(f"neore-s3a, all {len(done(neore_pg))} it finished", neore_pg))
     print()
     print(by_language(pg))
     print()
