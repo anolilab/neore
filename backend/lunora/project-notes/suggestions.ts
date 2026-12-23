@@ -6,7 +6,7 @@
  * The rules that make "a second person saw it" true:
  *
  * - `edit` or the owner accepts and rejects; `suggest` and below reach neither.
- * - An accept names the version the reviewer read (`updatedAt`), so text its author changed in between is not accepted unseen.
+ * - An accept names the versions the reviewer read, of the suggestion and of the row it replaces, so neither changes unseen.
  * - A member who is not the owner cannot accept their own replacement of someone else's row.
  *
  * Statements (see `notes.ts`): suggest, access 6 + old row 1 + successors 1 + pending 1 + insert 2 + project check 1 = 12;
@@ -108,25 +108,36 @@ const waitingSuggestion = async (ctx: MutationCtx, access: NoteAccess, noteId: I
 
 const changedMeanwhile = () => new LunoraError("CONFLICT", "The suggestion was changed meanwhile. Read it again first.");
 
+/** The `updatedAt` of each row as the caller read it: the suggestion's, and the replaced row's when it replaces one. */
+export interface SeenVersions {
+    replacedUpdatedAt?: number;
+    updatedAt: number;
+}
+
 /**
  * Makes a suggestion active. The text checks and the caps run again, the row it replaces is checked again, and it is retired after
- * the new row is active, as a direct replacement does. `seenUpdatedAt` is the version the caller read.
+ * the new row is active, as a direct replacement does.
  */
 export const acceptSuggestionRow = async (
     ctx: MutationCtx,
     access: NoteAccess,
     userId: string,
     noteId: Id<"projectNotes">,
-    seenUpdatedAt: number,
+    seen: SeenVersions,
 ): Promise<void> => {
     const row = await waitingSuggestion(ctx, access, noteId);
 
-    if (row.updatedAt !== seenUpdatedAt) {
+    if (row.updatedAt !== seen.updatedAt) {
         throw changedMeanwhile();
     }
 
     let state = await ensureNoteState(ctx, access);
     const old = row.supersedesId === undefined ? null : await replaceableRow(ctx, access, row.kind, row.supersedesId);
+
+    // The row about to be retired may have been edited since the reviewer compared the two.
+    if (old && old.updatedAt !== seen.replacedUpdatedAt) {
+        throw changedMeanwhile();
+    }
 
     if (old && !access.manage && row.authorId === userId && old.authorId !== userId) {
         throwForbidden("Someone else has to accept your change to another person's entry");

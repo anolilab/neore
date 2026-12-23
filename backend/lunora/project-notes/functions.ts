@@ -90,15 +90,18 @@ const authorLabelOf = (row: Pick<NoteRow, "authorGone" | "authorId">, access: No
 };
 
 /** What the caller may do with `row`, as the writes will decide it again. `replaced` is the active row a suggestion would replace. */
-const rightsOn = (row: NoteRow, access: NoteAccess, userId: string, replaced: NoteRow | undefined) => {
+const rightsOn = (row: NoteRow, access: NoteAccess, userId: string, active: ReadonlyMap<string, NoteRow>, replacedIds: ReadonlySet<string>) => {
     const own = row.authorId === userId;
 
     if (row.status === "suggested") {
+        const replaced = row.supersedesId === undefined ? undefined : active.get(row.supersedesId);
+        // The row it was meant to replace was retired or already replaced: no one can accept it any more.
+        const targetGone = row.supersedesId !== undefined && (replaced === undefined || replacedIds.has(row.supersedesId));
         // Their own change to another person's row needs someone else to accept it; the owner accepts anything.
-        const needsAnother = own && row.supersedesId !== undefined && replaced?.authorId !== userId;
+        const needsAnother = own && replaced !== undefined && replaced.authorId !== userId;
 
         return {
-            canAccept: access.manage || (seesAllSuggestions(access) && !needsAnother),
+            canAccept: !targetGone && (access.manage || (seesAllSuggestions(access) && !needsAnother)),
             canChange: own && (access.manage || levelAtLeast(access.level, "suggest")),
             canRetire: access.manage || own,
         };
@@ -111,7 +114,7 @@ const viewOf = (row: NoteRow, access: NoteAccess, userId: string, active: Readon
     const why = row.why === undefined ? undefined : withoutHiddenCharacters(row.why);
 
     return {
-        ...rightsOn(row, access, userId, row.supersedesId === undefined ? undefined : active.get(row.supersedesId)),
+        ...rightsOn(row, access, userId, active, replacedIds),
         authorLabel: authorLabelOf(row, access, userId),
         body: withoutHiddenCharacters(row.body),
         createdAt: row.createdAt,
@@ -396,18 +399,22 @@ export const suggestProjectNote = authMutation
     });
 
 /**
- * Makes a waiting suggestion active: a member at `edit` or the owner. `updatedAt` is the version the caller read; a suggestion its
- * author changed since is refused (CONFLICT). A member's own suggestion that replaces another person's row needs someone else.
+ * Makes a waiting suggestion active: a member at `edit` or the owner. `updatedAt` is the version of the suggestion the caller read
+ * and `replacedUpdatedAt` that of the row it replaces; either changed since is refused (CONFLICT). A member's own suggestion that
+ * replaces another person's row needs someone else.
  */
 export const acceptNoteSuggestion = authMutation
     .use(rateLimit("projects/update"))
-    .input({ noteId: v.id("projectNotes"), projectId: v.id("projects"), updatedAt: v.number() })
+    .input({ noteId: v.id("projectNotes"), projectId: v.id("projects"), replacedUpdatedAt: v.optional(v.number()), updatedAt: v.number() })
     .output(v.object({ success: v.boolean() }))
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
         const access = await openNotes(context, args.projectId, userId);
 
-        await acceptSuggestionRow(context, access, userId, args.noteId, args.updatedAt);
+        await acceptSuggestionRow(context, access, userId, args.noteId, {
+            updatedAt: args.updatedAt,
+            ...(args.replacedUpdatedAt !== undefined && { replacedUpdatedAt: args.replacedUpdatedAt }),
+        });
 
         return { success: true };
     });
