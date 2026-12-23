@@ -1428,8 +1428,8 @@ msgid "{label}, {count}"
 msgstr "{label}, {count}"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
-msgid "{left, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
-msgstr "{left, plural, one {Aggiunto al passo successivo tra # secondo, a meno che tu non lo impedisca.} other {Aggiunto al passo successivo tra # secondi, a meno che tu non lo impedisca.}}"
+#~ msgid "{left, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
+#~ msgstr "{left, plural, one {Aggiunto al passo successivo tra # secondo, a meno che tu non lo impedisca.} other {Aggiunto al passo successivo tra # secondi, a meno che tu non lo impedisca.}}"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
@@ -1725,6 +1725,10 @@ msgstr "{rowsNeeded, plural, one {Serve # riga in più per incollare tutto il co
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "{seconds, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
+msgstr ""
 
 #: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
@@ -43079,6 +43083,10 @@ msgstr "In attesa di: {0}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Waits until you add it."
 msgstr "Attende che tu lo aggiunga."
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Waits until you have seen all of it, or you add it."
+msgstr "Attende che tu l'abbia visto per intero o che tu lo aggiunga."
 
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Wake up at"

@@ -1428,8 +1428,8 @@ msgid "{label}, {count}"
 msgstr "{label}, {count}"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
-msgid "{left, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
-msgstr "{left, plural, one {Zostanie dodana w następnym kroku za # sekundę, chyba że ją zatrzymasz.} few {Zostanie dodana w następnym kroku za # sekundy, chyba że ją zatrzymasz.} many {Zostanie dodana w następnym kroku za # sekund, chyba że ją zatrzymasz.} other {Zostanie dodana w następnym kroku za # sekundy, chyba że ją zatrzymasz.}}"
+#~ msgid "{left, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
+#~ msgstr "{left, plural, one {Zostanie dodana w następnym kroku za # sekundę, chyba że ją zatrzymasz.} few {Zostanie dodana w następnym kroku za # sekundy, chyba że ją zatrzymasz.} many {Zostanie dodana w następnym kroku za # sekund, chyba że ją zatrzymasz.} other {Zostanie dodana w następnym kroku za # sekundy, chyba że ją zatrzymasz.}}"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
@@ -1725,6 +1725,10 @@ msgstr "{rowsNeeded, plural, one {Potrzebujemy # dodatkowego wiersza, aby wklei�
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "{seconds, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
+msgstr ""
 
 #: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
@@ -43079,6 +43083,10 @@ msgstr "Czeka na: {0}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Waits until you add it."
 msgstr "Czeka, aż ją dodasz."
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Waits until you have seen all of it, or you add it."
+msgstr "Czeka, aż zobaczysz ją w całości lub ją dodasz."
 
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Wake up at"

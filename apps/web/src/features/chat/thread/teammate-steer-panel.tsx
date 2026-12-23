@@ -151,10 +151,14 @@ const Countdown: FC<{ entry: HeldSteer; viewing: Viewing }> = ({ entry, viewing 
         return <span>{t`Waits until you add it.`}</span>;
     }
 
-    const left = seconds ?? Math.ceil(entry.windowMs / 1000);
+    // Not confirmed as seen yet, as while part of the text is out of view: no time is running.
+    if (seconds === undefined) {
+        return <span>{t`Waits until you have seen all of it, or you add it.`}</span>;
+    }
+
     // Inside `t`: a bare `plural()` compiles to the global i18n, which this app never activates.
     // eslint-disable-next-line no-restricted-syntax -- the macro compiles this to a message, not a string conversion
-    const countdown = t`${plural(left, { one: "Added at the next step after # second unless you stop it.", other: "Added at the next step after # seconds unless you stop it." })}`;
+    const countdown = t`${plural(seconds, { one: "Added at the next step after # second unless you stop it.", other: "Added at the next step after # seconds unless you stop it." })}`;
 
     const wait = Math.ceil(entry.windowMs / 1000);
     // eslint-disable-next-line no-restricted-syntax -- the macro compiles this to a message, not a string conversion

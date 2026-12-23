@@ -1,3 +1,15 @@
+/** Closer than a line of the panel's text is high, so nothing that hides a line fits between two sampled points. */
+const SAMPLE_EVERY_PX = 10;
+
+/** Points from just inside one edge to just inside the other, no further apart than the sampling step. */
+const samplesBetween = (from: number, to: number): number[] => {
+    const first = from + 1;
+    const last = to - 1;
+    const steps = Math.ceil((last - first) / SAMPLE_EVERY_PX);
+
+    return Array.from({ length: steps + 1 }, (_, index) => (steps === 0 ? first : first + ((last - first) * index) / steps));
+};
+
 /**
  * Whether all of `element` is in front of the person: inside the visual viewport, and nothing over it or clipping it at
  * any of the points sampled across its box (a scroll container that cuts it, a dialog, a toast, the on-screen keyboard).
@@ -19,8 +31,7 @@ export const isWhollyVisible = (element: Element | null | undefined): boolean =>
         return false;
     }
 
-    const columns = [box.left + 1, box.left + box.width / 2, box.right - 1];
-    const rows = [box.top + 1, box.top + box.height / 2, box.bottom - 1];
+    const rows = samplesBetween(box.top, box.bottom);
 
-    return columns.every((x) => rows.every((y) => element.contains(document.elementFromPoint(x, y))));
+    return samplesBetween(box.left, box.right).every((x) => rows.every((y) => element.contains(document.elementFromPoint(x, y))));
 };

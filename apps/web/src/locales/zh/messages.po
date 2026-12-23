@@ -1428,8 +1428,8 @@ msgid "{label}, {count}"
 msgstr "{label}，{count}"
 
 #: src/features/chat/thread/teammate-steer-panel.tsx
-msgid "{left, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
-msgstr "{left, plural, other {如果您不阻止，# 秒后将在下一步添加。}}"
+#~ msgid "{left, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
+#~ msgstr "{left, plural, other {如果您不阻止，# 秒后将在下一步添加。}}"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
@@ -1725,6 +1725,10 @@ msgstr "{rowsNeeded, plural, other {需要再添加 # 行才能粘贴剪贴板�
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "{seconds, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
+msgstr ""
 
 #: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
@@ -43079,6 +43083,10 @@ msgstr "等待：{0}"
 #: src/features/chat/thread/teammate-steer-panel.tsx
 msgid "Waits until you add it."
 msgstr "等待您添加。"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Waits until you have seen all of it, or you add it."
+msgstr "等您看完全部内容或手动添加后再继续。"
 
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Wake up at"

@@ -43,6 +43,13 @@ describe(isWhollyVisible, () => {
         expect(isWhollyVisible(element)).toBe(false);
     });
 
+    it("is not when something as low as one line lies across the middle of a tall box", () => {
+        element.getBoundingClientRect = () => box(100, 320);
+        document.elementFromPoint = (_x: number, y: number) => (y > 180 && y < 196 ? overlay : element);
+
+        expect(isWhollyVisible(element)).toBe(false);
+    });
+
     it("is not for a box with no size, or no element", () => {
         element.getBoundingClientRect = () => box(100, 0);
 

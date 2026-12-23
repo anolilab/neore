@@ -64,8 +64,10 @@ import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/c
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, settledProposals, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { isForkAttempt } from "@/features/chat/fork/fork-logic";
+import { useBoundDraftStore } from "@/features/chat/split/composer-drafts";
 import { isOwnerLive, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 
@@ -209,11 +211,25 @@ const useSendQueuedPrompt = () => {
 };
 
 /**
+ * Whether the live composer is surely `threadId`'s to write into. `isOwnerLive` lets a late write through while the model
+ * store describes no chat (on `/chat`), and a composer whose stored draft is not back yet would be filled ahead of it.
+ */
+const holdsComposerOf = (threadId: string): boolean => {
+    const splitView = useUIStateStore.getState().preferences.splitViewEnabled === true;
+
+    return (
+        isOwnerLive(threadId) &&
+        (splitView || useModelStore.getState().selectedModelThreadId === threadId) &&
+        useBoundDraftStore.getState().owners.has(threadId)
+    );
+};
+
+/**
  * A proposed message the reply's owner kept out is never sent by itself: it goes back into its chat's draft while that is
  * the live one, else it waits in its chat's paused queue. Asked at the time of writing, never of an earlier render.
  */
 const returnToSender = (threadId: string, prompt: QueuedChatPrompt): void => {
-    if (isOwnerLive(threadId)) {
+    if (holdsComposerOf(threadId)) {
         // The chat's parked draft first, or writing into the empty composer would hide it.
         restoreLiveComposerFor(threadId);
 
