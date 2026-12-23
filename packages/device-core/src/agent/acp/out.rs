@@ -64,6 +64,11 @@ pub(super) fn error_frame(id: Value, code: i64, message: &str) -> Value {
     json!({ "id": id, "error": { "code": code, "message": message } })
 }
 
+/// An error answer with a machine-readable `data` beside its message, for a refusal the host tells from the others without its text.
+pub(super) fn error_frame_with(id: Value, code: i64, message: &str, data: Value) -> Value {
+    json!({ "id": id, "error": { "code": code, "message": message, "data": data } })
+}
+
 pub(super) fn text_block(text: &str) -> Value {
     json!({ "type": "content", "content": { "type": "text", "text": text } })
 }

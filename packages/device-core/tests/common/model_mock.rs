@@ -15,6 +15,9 @@ use crate::http_mock::read_request;
 
 pub const KEY: &str = "sk-test-secret-key";
 
+/// What a GET of the models answers unless the test names another list: one model, `m1`.
+const DEFAULT_LIST: &str = r#"{"data":[{"id":"m1","display_name":"Model One","name":"Model One","max_input_tokens":100000}]}"#;
+
 pub enum Reply {
     /// A whole event stream, then the connection closes.
     Sse(String),
@@ -132,7 +135,22 @@ impl Mock {
 
     /// Every POST is answered by `answer`, which sees the request's body: a model whose reply depends on what it was sent.
     pub fn start_with(answer: impl Fn(&Value) -> Reply + Send + Sync + 'static) -> Mock {
-        Mock::start_listing(answer, true)
+        Mock::start_listing(answer, Some(DEFAULT_LIST))
+    }
+
+    /// [`Mock::start`] whose list of models is `list` (a provider's answer body): `{"data":[]}` is a list that arrived with no model in it.
+    pub fn start_with_models(list: &'static str, replies: Vec<Reply>) -> Mock {
+        let replies = Mutex::new(replies.into_iter().collect::<VecDeque<_>>());
+
+        Mock::start_listing(
+            move |_| {
+                replies.lock().unwrap().pop_front().unwrap_or(Reply::Error(
+                    500,
+                    r#"{"error":{"message":"the script is exhausted"}}"#,
+                ))
+            },
+            Some(list),
+        )
     }
 
     /// [`Mock::start`] whose list of models is down (an error for every GET): a provider whose list did not arrive.
@@ -146,13 +164,14 @@ impl Mock {
                     r#"{"error":{"message":"the script is exhausted"}}"#,
                 ))
             },
-            false,
+            None,
         )
     }
 
+    /// `list` is the body of the answer to a GET of the models; `None` is a list that is down (an error for every GET).
     fn start_listing(
         answer: impl Fn(&Value) -> Reply + Send + Sync + 'static,
-        listed: bool,
+        list: Option<&'static str>,
     ) -> Mock {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -179,14 +198,13 @@ impl Mock {
                         .push(request.header("x-api-key").unwrap_or_default().to_owned());
 
                     if request.first_line.starts_with("GET") {
-                        let list = r#"{"data":[{"id":"m1","display_name":"Model One","name":"Model One","max_input_tokens":100000}]}"#;
-
                         respond(
                             stream,
-                            if listed {
-                                Reply::Error(200, list)
-                            } else {
-                                Reply::Error(503, r#"{"error":{"message":"the list is down"}}"#)
+                            match list {
+                                Some(list) => Reply::Error(200, list),
+                                None => {
+                                    Reply::Error(503, r#"{"error":{"message":"the list is down"}}"#)
+                                }
                             },
                             &halt,
                         );

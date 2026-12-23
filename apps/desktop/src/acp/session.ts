@@ -34,6 +34,7 @@ import type { AgentProcess } from "./process";
 import type { Handshake } from "./protocol";
 import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, RpcError } from "./rpc-error";
+import { modelChangeNotice, ModelUnavailableError } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalExitStatus, TerminalHost } from "./terminals";
 import { createRequestOf, MAX_SESSION_TERMINALS, SessionTerminals } from "./terminals";
@@ -357,8 +358,11 @@ export class AgentSession {
     /** The agent holds account guidance (a prompt of this session carried it, or the history it loads may): what it says or prints from then on may quote it, so no failure of it is reported as the agent worded it. */
     private guidanceSent: boolean;
 
-    /** Whether the options' `notice` has been said (the first turn's reply starts with it). */
+    /** Whether the notices have been said (the first turn's reply starts with them). */
     private noticeSaid = false;
+
+    /** What loading the saved session changed, in the app's words (`saved-model.ts`): said once with the options' `notice`. */
+    private modelNotice: string | undefined;
 
     private current: Turn | undefined;
 
@@ -527,6 +531,10 @@ export class AgentSession {
             // `end` masked: `message` itself is not, and can quote the agent's stderr.
             if (error instanceof AgentSignedOutError) {
                 throw new AgentSignedOutError(this.endReason ?? message);
+            }
+
+            if (error instanceof ModelUnavailableError) {
+                throw new ModelUnavailableError(this.endReason ?? message);
             }
 
             // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
@@ -993,11 +1001,20 @@ export class AgentSession {
             try {
                 // The answer is the agent's current state. What it sent while the session loaded is the history it replayed, so it
                 // is not carried over: an option the answer does not name is not offered.
-                this.offered = optionsOf(await loadSession(this.connection, resumeSessionId, folder), this.options.process.scrub);
+                const answer = await loadSession(this.connection, resumeSessionId, folder);
+
+                this.offered = optionsOf(answer, this.options.process.scrub);
+                // The answer's options already show the model the session runs on now (reported to the backend with the rest); the person is told once.
+                this.modelNotice = modelChangeNotice(answer, this.options.process.scrub);
                 this.reattach = { loaded: true };
 
                 return resumeSessionId;
-            } catch {
+            } catch (error) {
+                // No new session for this one: it would hand the conversation to the first model of another provider. The saved session stays as it is.
+                if (error instanceof ModelUnavailableError) {
+                    throw error;
+                }
+
                 // The agent's own error can quote its environment: the backend is told that it failed (a code), not its text.
                 this.reattach = { loaded: false, reason: "load_failed" };
                 this.offered = {};
@@ -1174,14 +1191,15 @@ export class AgentSession {
 
     /** The session's notice, once, as the first words of the first reply: the same path the agent's own text takes, so the window and the backend show it alike. */
     private sayNotice(turn: Turn): void {
-        const { notice } = this.options;
+        // The options' notice (the gateway route) first, then what loading the saved session changed: each is the app's own line.
+        const lines = [this.options.notice, this.modelNotice].filter((line): line is string => line !== undefined);
 
-        if (notice === undefined || this.noticeSaid) {
+        if (lines.length === 0 || this.noticeSaid) {
             return;
         }
 
         this.noticeSaid = true;
-        turn.append("text", `${notice}\n\n`);
+        turn.append("text", `${lines.join("\n\n")}\n\n`);
     }
 
     private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
@@ -1369,8 +1387,10 @@ export class AgentSession {
      * refusal are the app's own text, and any other failure is then told in the app's words.
      */
     private startupFailure(error: unknown): string {
-        const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
-        const reported = this.guidanceSent && !(error instanceof AgentSignedOutError || error instanceof AgentVersionError) ? STARTUP_FAILED : (error as Error).message;
+        // The refusal of a saved session's model is the app's own sentence, worded from the provider's name alone: no stderr is added to it.
+        const stderr = this.guidanceSent || error instanceof ModelUnavailableError ? "" : this.options.process.stderrTail().trim();
+        const own = error instanceof AgentSignedOutError || error instanceof AgentVersionError || error instanceof ModelUnavailableError;
+        const reported = !own && this.guidanceSent ? STARTUP_FAILED : (error as Error).message;
 
         return this.endReason ?? `${reported}${stderr === "" ? "" : `: ${stderr}`}`;
     }

@@ -10,6 +10,7 @@ import type { SessionStatePatch } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { AcpManager } from "./manager";
 import { spawnAgent } from "./process";
+import { ModelUnavailableError } from "./saved-model";
 import { Scratch } from "./testing/harness";
 
 let scratch: Scratch;
@@ -34,7 +35,7 @@ const observer: SessionObserver = {
     turnStarted: () => {},
 };
 
-const startWith = async (env: Record<string, string>, nativeSessionId?: string, forkSessionId?: string): Promise<void> => {
+const startWith = async (env: Record<string, string>, nativeSessionId?: string, forkSessionId?: string): Promise<string> => {
     manager = new AcpManager({
         appVersion: "9.9.9",
         hostInfo: () => {
@@ -47,7 +48,7 @@ const startWith = async (env: Record<string, string>, nativeSessionId?: string, 
         startupTimeoutMs: 8000,
     });
 
-    await manager.startSession("fake", "Fake Agent", scratch.work, {
+    return await manager.startSession("fake", "Fake Agent", scratch.work, {
         folderId: "f1",
         sessionId: "web-1",
         threadId: "t1",
@@ -111,6 +112,69 @@ describe("a start with a saved session id", () => {
 
         expect(methods()).not.toContain("session/load");
         expect(opened[0]?.reattach).toBeUndefined();
+    });
+});
+
+describe("a saved session whose model the agent moved or could not keep on its provider", () => {
+    const modelValues = (): string[] =>
+        states.flatMap((patch) => (patch.configOptions ?? []).filter((option) => option.category === "model").map((option) => option.currentValue));
+
+    it("shows the model it runs now, and tells the person once, as the first words of the first reply", async () => {
+        const id = await startWith({ FAKE_AGENT_LOAD_MODEL_CHANGED: "anthropic:m9,anthropic:m1", FAKE_AGENT_SESSIONS: "load" }, "s-new");
+
+        expect(opened[0]).toMatchObject({ reattach: { loaded: true } });
+        // The backend's stored model is the new one: the picker and the next prompts show it.
+        expect(modelValues()).toEqual(["anthropic:m1"]);
+
+        manager.send(id, "hello");
+        await expect.poll(() => manager.snapshot(id).turns[0]?.stopReason, { timeout: 8000 }).toBe("end_turn");
+        manager.send(id, "hello");
+        await expect.poll(() => manager.snapshot(id).turns[1]?.stopReason, { timeout: 8000 }).toBe("end_turn");
+
+        const [first, second] = manager.snapshot(id).turns;
+
+        expect(first?.text).toBe("anthropic:m9 is no longer offered; this session now uses anthropic:m1.\n\nHello world");
+        expect(second?.text).toBe("Hello world");
+    });
+
+    it("says nothing when the load kept the session's model", async () => {
+        const id = await startWith({ FAKE_AGENT_SESSIONS: "load" }, "s-new");
+
+        manager.send(id, "hello");
+        await expect.poll(() => manager.snapshot(id).turns[0]?.stopReason, { timeout: 8000 }).toBe("end_turn");
+        expect(manager.snapshot(id).turns[0]?.text).toBe("Hello world");
+    });
+
+    /** The message a start that the agent refuses on its model fails with; the fake agent also prints a line to its standard error and puts a planted secret in its own words. */
+    const refusedWith = async (refusal: string): Promise<string> => {
+        try {
+            await startWith({ FAKE_AGENT_LOAD_REFUSES_MODEL: refusal, FAKE_AGENT_SESSIONS: "load" }, "s-new");
+        } catch (error) {
+            return (error as Error).message;
+        }
+
+        return "the start did not fail";
+    };
+
+    it("opens no new session when the agent refuses the load for want of a model of its provider, and words the failure itself", async () => {
+        // The whole message, and nothing after it: not the agent's words, not its standard error.
+        expect(await refusedWith("1")).toBe(
+            "This saved session used anthropic, and no anthropic model is offered now, so it was not resumed on another provider. Set anthropic up again, then open it.",
+        );
+
+        // Neither a new session (whose first model may be another provider's) nor a hand-over of the conversation to one.
+        expect(methods()).toContain("session/load");
+        expect(methods()).not.toContain("session/new");
+        expect(opened).toEqual([]);
+    });
+
+    it("leaves a provider name that is not the shape of one out of the message", async () => {
+        expect(await refusedWith("bad")).toBe("This saved session's model is not offered any more and names no provider to resume on, so it was not resumed on another provider.");
+        expect(methods()).not.toContain("session/new");
+    });
+
+    it("keeps the refusal's type, so a caller can tell it from a failed load", async () => {
+        await expect(startWith({ FAKE_AGENT_LOAD_REFUSES_MODEL: "none", FAKE_AGENT_SESSIONS: "load" }, "s-new")).rejects.toBeInstanceOf(ModelUnavailableError);
     });
 });
 

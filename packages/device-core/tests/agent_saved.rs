@@ -20,10 +20,10 @@ use std::time::{Duration, SystemTime};
 
 use acp_binary::{Run, Start};
 use acp_client::{stop_reason, Client};
-use device_core::agent::{Config, Ctx, Scrubber, Tool, ToolSpec};
+use device_core::agent::{Config, Ctx, OpenAi, Scrubber, Tool, ToolSpec};
 use device_core::agent_sessions::{new_session_id, Appended, Folder, MAX_FILE, RETENTION};
 use device_core::test_dir::TestDir;
-use model_mock::{a_text, a_tool, config, Mock};
+use model_mock::{a_text, a_tool, config, limits, Mock};
 use serde_json::{json, Value};
 
 const PLANTED_KEY: &str = "sk-test-planted";
@@ -817,6 +817,179 @@ fn a_saved_model_is_kept_while_its_provider_list_did_not_arrive_and_replaced_in_
         answer["result"]["_meta"]["neore/modelChanged"],
         json!({ "from": "anthropic:m9", "to": "anthropic:m1" })
     );
+}
+
+/// Neore's agent with two providers: `openai` first (answered by `openai`) and then `anthropic` (answered by `anthropic`), so a
+/// request that reaches the wrong one shows in that mock's posts, and a list that falls back to "the first model" leads with openai.
+fn two_providers(anthropic: &Mock, openai: &Mock, folder: &Folder) -> Config {
+    let (mut config, _) = agent(anthropic, folder);
+
+    config.providers.insert(
+        0,
+        Arc::new(OpenAi::new(&openai.url, None, limits()).unwrap()),
+    );
+
+    config
+}
+
+fn the_record(saved: &Folder, id: &str) -> Vec<u8> {
+    std::fs::read(saved.path().join(format!("{id}.jsonl"))).unwrap()
+}
+
+#[test]
+fn a_saved_model_that_is_gone_gives_way_to_the_first_model_of_its_own_provider_and_never_another_providers(
+) {
+    let (_dir, saved) = folder("model-same-provider");
+    let id = saved_as(
+        &saved,
+        vec![
+            config_line("anthropic:m9"),
+            prompt("hi"),
+            said("hello"),
+            end(),
+        ],
+    );
+    let anthropic = Mock::start(vec![a_text("moved", "end_turn")]);
+    let openai = Mock::start(vec![]);
+    let mut client = Client::start(two_providers(&anthropic, &openai, &saved));
+
+    initialize(&mut client);
+
+    let answer = load(&mut client, &id);
+
+    // openai leads the list, so "the first model" would be openai's.
+    assert_eq!(
+        answer["result"]["configOptions"][0]["currentValue"], "anthropic:m1",
+        "{answer}"
+    );
+    assert_eq!(
+        answer["result"]["_meta"]["neore/modelChanged"],
+        json!({ "from": "anthropic:m9", "to": "anthropic:m1" })
+    );
+
+    // The next prompt goes where the person's session was, and nowhere else.
+    client.drive(&id, "go on", true);
+    assert_eq!(anthropic.posts().len(), 1);
+    assert_eq!(anthropic.posts()[0]["model"], "m1");
+    assert!(openai.posts().is_empty(), "{:?}", openai.posts());
+}
+
+#[test]
+fn a_saved_model_whose_provider_offers_no_model_is_refused_and_the_record_stays_as_it_was() {
+    let (_dir, saved) = folder("model-no-provider-model");
+    // A turn cut off while its call ran: a load that goes through repairs the record, so a refusal that leaves it alone shows.
+    let id = saved_as(
+        &saved,
+        vec![
+            config_line("anthropic:m9"),
+            prompt("run the thing"),
+            reply(vec![
+                json!({ "type": "text", "text": "running it" }),
+                call("c1"),
+            ]),
+            start("c1"),
+        ],
+    );
+    let before = the_record(&saved, &id);
+
+    // anthropic's list arrived with nothing in it; openai's has a model, which is not the person's provider.
+    let anthropic = Mock::start_with_models(r#"{"data":[]}"#, vec![]);
+    let openai = Mock::start(vec![]);
+    let mut client = Client::start(two_providers(&anthropic, &openai, &saved));
+
+    initialize(&mut client);
+
+    let answer = load(&mut client, &id);
+
+    assert_eq!(answer["error"]["code"], -32603, "{answer}");
+    assert_eq!(answer["error"]["data"]["reason"], "model_unavailable");
+    assert_eq!(answer["error"]["data"]["provider"], "anthropic");
+    assert!(answer.get("result").is_none(), "{answer}");
+    assert!(
+        client.updates().is_empty(),
+        "nothing is replayed to a refused load"
+    );
+    assert_eq!(the_record(&saved, &id), before, "the record was written");
+    assert!(anthropic.posts().is_empty() && openai.posts().is_empty());
+
+    // Nothing was spent on the session: once its provider offers a model again, it loads and its record is repaired.
+    let again = Mock::start(vec![]);
+    let (config, _) = agent(&again, &saved);
+    let mut client = Client::start(config);
+
+    initialize(&mut client);
+
+    let answer = load(&mut client, &id);
+
+    assert!(answer["result"].is_object(), "{answer}");
+    assert_eq!(
+        answer["result"]["configOptions"][0]["currentValue"],
+        "anthropic:m1"
+    );
+    assert_ne!(
+        the_record(&saved, &id),
+        before,
+        "a load that went through repairs it"
+    );
+}
+
+#[test]
+fn a_saved_model_of_a_provider_that_is_not_set_up_or_that_names_none_is_refused_not_moved_to_another_provider(
+) {
+    for saved_model in ["anthropic:m1", "m9"] {
+        let (_dir, saved) = folder("model-unknown-provider");
+        let id = saved_as(
+            &saved,
+            vec![config_line(saved_model), prompt("hi"), said("hello"), end()],
+        );
+        let before = the_record(&saved, &id);
+        let openai = Mock::start(vec![]);
+        let (mut config, _) = agent(&openai, &saved);
+
+        // Only openai is set up now.
+        config.providers = vec![Arc::new(OpenAi::new(&openai.url, None, limits()).unwrap())];
+
+        let mut client = Client::start(config);
+
+        initialize(&mut client);
+
+        let answer = load(&mut client, &id);
+
+        assert_eq!(answer["error"]["code"], -32603, "{saved_model}: {answer}");
+        assert_eq!(answer["error"]["data"]["reason"], "model_unavailable");
+        assert_eq!(the_record(&saved, &id), before);
+        assert!(client.updates().is_empty());
+    }
+}
+
+#[test]
+fn a_saved_model_stays_while_its_providers_list_is_down_even_when_another_provider_lists() {
+    let (_dir, saved) = folder("model-list-down-two");
+    let id = saved_as(
+        &saved,
+        vec![
+            config_line("anthropic:m9"),
+            prompt("hi"),
+            said("hello"),
+            end(),
+        ],
+    );
+    let anthropic = Mock::start_unlisted(vec![a_text("still here", "end_turn")]);
+    let openai = Mock::start(vec![]);
+    let mut client = Client::start(two_providers(&anthropic, &openai, &saved));
+
+    initialize(&mut client);
+
+    let answer = load(&mut client, &id);
+
+    assert_eq!(
+        answer["result"]["configOptions"][0]["currentValue"], "anthropic:m9",
+        "{answer}"
+    );
+    assert!(answer["result"].get("_meta").is_none());
+    client.drive(&id, "go on", true);
+    assert_eq!(anthropic.posts()[0]["model"], "m9");
+    assert!(openai.posts().is_empty());
 }
 
 #[test]
