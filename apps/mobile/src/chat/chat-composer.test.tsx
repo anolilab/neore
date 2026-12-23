@@ -12,6 +12,8 @@ import { createDraftStore } from "./draft-store";
 // The native primitives as plain DOM elements: what is measured here is which components render, not how they look.
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
 vi.mock(import("react-native"), () => ({
+    // iOS: the newline may come before the submit, so the tests can send both orders.
+    Platform: { OS: "ios" },
     Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
             <button disabled={disabled} onClick={onPress} type="button">
                 {children}
@@ -23,7 +25,7 @@ vi.mock(import("react-native"), () => ({
 
 /** What the composer gives the keyboard wrapper's input, which the tests read and call. */
 interface KeyboardInputProps {
-    onSubmitEditing?: () => void;
+    onSubmitEditing?: (event: { nativeEvent: { text: string } }) => void;
     submitBehavior?: string;
 }
 
@@ -110,13 +112,6 @@ const mount = (onSend: () => void, isSendBlocked = false) => {
     });
 };
 
-/** The keyboard wrapper's report of a hardware Enter without Shift. */
-const submitEditing = () => {
-    act(() => {
-        keyboard.props?.onSubmitEditing?.();
-    });
-};
-
 const messageBox = (): HTMLTextAreaElement => {
     const box = mounted.container?.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']");
 
@@ -125,6 +120,13 @@ const messageBox = (): HTMLTextAreaElement => {
     }
 
     return box;
+};
+
+/** The keyboard wrapper's report of a hardware Enter without Shift. */
+const submitEditing = () => {
+    act(() => {
+        keyboard.props?.onSubmitEditing?.({ nativeEvent: { text: messageBox().value } });
+    });
 };
 
 /** Types as a person does: the browser sets the value, then reports the input, which React turns into `onChange`. */

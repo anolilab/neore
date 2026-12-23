@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { K } from "react-native-external-keyboard";
 
 import { useDictation } from "../voice/use-dictation";
@@ -30,7 +30,8 @@ export const ChatComposer = ({ control, draft, isSendBlocked, onSend, safeBottom
     // The words land in the draft, after anything typed meanwhile; they are never sent on their own.
     const voice = useDictation({ onText: (heard) => draft.set((current) => appendTranscript(current, heard)) });
     // A hardware keyboard's Enter sends and its Shift+Enter keeps the newline; the on-screen Return key is still a newline.
-    const [hardwareEnter] = useState(createHardwareEnter);
+    // Android reports the submit before the field inserts the newline; the order on iOS is not known.
+    const [hardwareEnter] = useState(() => createHardwareEnter({ canNewlineComeFirst: Platform.OS !== "android" }));
     const enter = { canSend: !isSendBlocked, draft, send: onSend };
 
     return (
@@ -45,7 +46,7 @@ export const ChatComposer = ({ control, draft, isSendBlocked, onSend, safeBottom
                     haloEffect={false}
                     multiline
                     onChangeText={(next) => hardwareEnter.change(next, enter)}
-                    onSubmitEditing={() => hardwareEnter.submit(enter)}
+                    onSubmitEditing={(event) => hardwareEnter.submit(event.nativeEvent.text, enter)}
                     placeholder="Message"
                     style={{ borderColor: "#ccc", borderRadius: 10, borderWidth: 1, flex: 1, padding: 10 }}
                     // "newline" keeps the on-screen Return key a newline and the field focused after a send; the wrapper reports the hardware Enter.

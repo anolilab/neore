@@ -133,6 +133,7 @@ vi.mock(import("react-native"), () => ({
 
         return <div>{children}</div>;
     },
+    Platform: { OS: "android" },
     Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
             <button disabled={disabled} onClick={onPress} type="button">
                 {children}

@@ -4,7 +4,7 @@ import { createDraftStore } from "./draft-store";
 import { createHardwareEnter, ENTER_PAIR_WINDOW_MS, isNewlineInsertion } from "./hardware-enter";
 
 /** A composer as the chat screen wires it: a send reads the draft and clears it, as `send` does. */
-const setup = (initial = "") => {
+const setup = (initial = "", canNewlineComeFirst = false) => {
     const clock = { at: 1000 };
     const draft = createDraftStore(initial);
     const sent: string[] = [];
@@ -17,7 +17,7 @@ const setup = (initial = "") => {
             draft.set("");
         }
     });
-    const enter = createHardwareEnter(() => clock.at);
+    const enter = createHardwareEnter({ canNewlineComeFirst, now: () => clock.at });
     const context = () => {
         return { canSend: state.canSend, draft, send };
     };
@@ -29,7 +29,8 @@ const setup = (initial = "") => {
         send,
         sent,
         state,
-        submit: () => enter.submit(context()),
+        // The wrapper reports the field's text at the key press; by default that is the draft as it stands.
+        submit: (text = draft.get()) => enter.submit(text, context()),
     };
 };
 
@@ -48,32 +49,22 @@ describe(isNewlineInsertion, () => {
     });
 });
 
-describe(createHardwareEnter, () => {
+describe.each([
+    { canNewlineComeFirst: false, order: "the submit comes first" },
+    { canNewlineComeFirst: true, order: "the newline may come first" },
+])("createHardwareEnter when $order", ({ canNewlineComeFirst }) => {
     it("sends on Enter when the submit comes first and the newline after it, and keeps no newline", () => {
-        const { change, draft, sent, submit } = setup("hello");
+        const { change, draft, sent, submit } = setup("hello", canNewlineComeFirst);
 
         submit();
         change("hello\n");
-
-        expect(sent).toStrictEqual(["hello"]);
-        expect(draft.get()).toBe("");
-    });
-
-    it("sends on Enter when the newline comes first and the submit after it, and keeps no newline", () => {
-        const { change, draft, sent, submit } = setup("hello");
-
-        change("hello\n");
-
-        expect(draft.get()).toBe("hello\n");
-
-        submit();
 
         expect(sent).toStrictEqual(["hello"]);
         expect(draft.get()).toBe("");
     });
 
     it("sends the text as typed when Enter is pressed in the middle of it", () => {
-        const { change, sent, submit } = setup("hello world");
+        const { change, sent, submit } = setup("hello world", canNewlineComeFirst);
 
         submit();
         change("hello\n world");
@@ -82,27 +73,18 @@ describe(createHardwareEnter, () => {
     });
 
     it("takes the newline back out of a blocked Enter and keeps the text", () => {
-        const first = setup("draft");
+        const { change, draft, send, state, submit } = setup("draft", canNewlineComeFirst);
 
-        first.state.canSend = false;
-        first.submit();
-        first.change("draft\n");
+        state.canSend = false;
+        submit();
+        change("draft\n");
 
-        expect(first.send).not.toHaveBeenCalled();
-        expect(first.draft.get()).toBe("draft");
-
-        const second = setup("draft");
-
-        second.state.canSend = false;
-        second.change("draft\n");
-        second.submit();
-
-        expect(second.send).not.toHaveBeenCalled();
-        expect(second.draft.get()).toBe("draft");
+        expect(send).not.toHaveBeenCalled();
+        expect(draft.get()).toBe("draft");
     });
 
     it("leaves an empty composer empty on Enter", () => {
-        const { change, draft, sent, submit } = setup();
+        const { change, draft, sent, submit } = setup("", canNewlineComeFirst);
 
         submit();
         change("\n");
@@ -112,7 +94,7 @@ describe(createHardwareEnter, () => {
     });
 
     it("keeps the newline of Shift+Enter, which reports no submit", () => {
-        const { change, draft, send } = setup("one");
+        const { change, draft, send } = setup("one", canNewlineComeFirst);
 
         change("one\n");
         change("one\ntwo");
@@ -121,8 +103,43 @@ describe(createHardwareEnter, () => {
         expect(draft.get()).toBe("one\ntwo");
     });
 
-    it("sends nothing for a submit that no newline follows, such as an Enter the input method took to confirm composed text", () => {
-        const { change, clock, draft, send, submit } = setup("にほん");
+    it("sends the text once, and never writes it back, for an Enter right after a Shift+Enter", () => {
+        const { change, draft, send, sent, submit } = setup("abc", canNewlineComeFirst);
+
+        // Shift+Enter: a newline and no submit.
+        change("abc\n");
+
+        // Enter, a moment later: the submit reports the text so far, then the field inserts its newline.
+        submit();
+        change("abc\n\n");
+
+        expect(sent).toStrictEqual(["abc"]);
+        expect(draft.get()).toBe("");
+        expect(send).toHaveBeenCalledOnce();
+
+        // The next Enter finds nothing to send.
+        submit();
+        change("\n");
+
+        expect(sent).toStrictEqual(["abc"]);
+        expect(draft.get()).toBe("");
+    });
+
+    it("sends nothing for an Enter that only confirms composed text, and keeps a Shift+Enter right after it", () => {
+        const { change, draft, send, submit } = setup("にほん", canNewlineComeFirst);
+
+        // The key confirms the composition: a submit, then the text the input method settles on, with no newline.
+        submit();
+        change("日本");
+        // Shift+Enter, a moment later.
+        change("日本\n");
+
+        expect(send).not.toHaveBeenCalled();
+        expect(draft.get()).toBe("日本\n");
+    });
+
+    it("sends nothing for a submit that no newline follows", () => {
+        const { change, clock, draft, send, submit } = setup("にほん", canNewlineComeFirst);
 
         submit();
         clock.at += ENTER_PAIR_WINDOW_MS + 1;
@@ -133,7 +150,7 @@ describe(createHardwareEnter, () => {
     });
 
     it("does not let a stale submit turn a later Shift+Enter into a send", () => {
-        const { change, clock, draft, send, submit } = setup("a");
+        const { change, clock, draft, send, submit } = setup("a", canNewlineComeFirst);
 
         submit();
         clock.at += ENTER_PAIR_WINDOW_MS + 1;
@@ -141,32 +158,10 @@ describe(createHardwareEnter, () => {
 
         expect(send).not.toHaveBeenCalled();
         expect(draft.get()).toBe("a\n");
-    });
-
-    it("does not let a Shift+Enter newline pair with a submit that comes long after it", () => {
-        const { change, clock, draft, send, submit } = setup("a");
-
-        change("a\n");
-        clock.at += ENTER_PAIR_WINDOW_MS + 1;
-        submit();
-
-        expect(send).not.toHaveBeenCalled();
-        expect(draft.get()).toBe("a\n");
-    });
-
-    it("does not undo a newline typed after the one a submit would pair with", () => {
-        const { change, draft, send, submit } = setup("a");
-
-        change("a\n");
-        change("a\nb");
-        submit();
-
-        expect(send).not.toHaveBeenCalled();
-        expect(draft.get()).toBe("a\nb");
     });
 
     it("sends once for one press that reports its submit twice", () => {
-        const { change, send, sent, submit } = setup("hello");
+        const { change, send, sent, submit } = setup("hello", canNewlineComeFirst);
 
         submit();
         submit();
@@ -176,18 +171,8 @@ describe(createHardwareEnter, () => {
         expect(sent).toStrictEqual(["hello"]);
     });
 
-    it("sends once for a submit twice reported after its newline", () => {
-        const { change, send, submit } = setup("hello");
-
-        change("hello\n");
-        submit();
-        submit();
-
-        expect(send).toHaveBeenCalledOnce();
-    });
-
     it("sends once for a held Enter: the later presses find an empty composer", () => {
-        const { change, draft, send, sent, submit } = setup("hello");
+        const { change, draft, send, sent, submit } = setup("hello", canNewlineComeFirst);
 
         for (let press = 0; press < 3; press += 1) {
             submit();
@@ -200,7 +185,7 @@ describe(createHardwareEnter, () => {
     });
 
     it("sends a second message typed after the first", () => {
-        const { change, sent, submit } = setup("one");
+        const { change, sent, submit } = setup("one", canNewlineComeFirst);
 
         submit();
         change("one\n");
@@ -209,5 +194,75 @@ describe(createHardwareEnter, () => {
         change("two\n");
 
         expect(sent).toStrictEqual(["one", "two"]);
+    });
+});
+
+describe("createHardwareEnter when the field inserts the newline before the submit is reported", () => {
+    it("sends on Enter and keeps no newline", () => {
+        const { change, draft, sent, submit } = setup("hello", true);
+
+        change("hello\n");
+
+        expect(draft.get()).toBe("hello\n");
+
+        submit();
+
+        expect(sent).toStrictEqual(["hello"]);
+        expect(draft.get()).toBe("");
+    });
+
+    it("takes the newline back out of a blocked Enter and keeps the text", () => {
+        const { change, draft, send, state, submit } = setup("draft", true);
+
+        state.canSend = false;
+        change("draft\n");
+        submit();
+
+        expect(send).not.toHaveBeenCalled();
+        expect(draft.get()).toBe("draft");
+    });
+
+    it("does not let a Shift+Enter newline pair with a submit that comes long after it", () => {
+        const { change, clock, draft, send, submit } = setup("a", true);
+
+        change("a\n");
+        clock.at += ENTER_PAIR_WINDOW_MS + 1;
+        submit();
+
+        expect(send).not.toHaveBeenCalled();
+        expect(draft.get()).toBe("a\n");
+    });
+
+    it("does not undo a newline typed after the one a submit would pair with", () => {
+        const { change, draft, send, submit } = setup("a", true);
+
+        change("a\n");
+        change("a\nb");
+        submit();
+
+        expect(send).not.toHaveBeenCalled();
+        expect(draft.get()).toBe("a\nb");
+    });
+
+    it("sends once for a submit reported twice after its newline", () => {
+        const { change, send, submit } = setup("hello", true);
+
+        change("hello\n");
+        submit();
+        submit();
+
+        expect(send).toHaveBeenCalledOnce();
+    });
+});
+
+describe("createHardwareEnter when the submit is always reported first", () => {
+    it("never pairs a submit with a newline that arrived before it", () => {
+        const { change, draft, send, submit } = setup("hello", false);
+
+        change("hello\n");
+        submit();
+
+        expect(send).not.toHaveBeenCalled();
+        expect(draft.get()).toBe("hello\n");
     });
 });
