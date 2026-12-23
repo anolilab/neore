@@ -23,6 +23,7 @@
  *    were counted in; an older row that cannot still moves, held out of the organization view (`heldFrom`);
  * 3. `.global()` rows naming the guest are re-pointed ({@link reassignGlobalRows}),
  *    its thread follows a page per mutation ({@link reassignThreadFollowsPage}),
+ *    its project notes, grants and switches a page per mutation ({@link reassignProjectNoteRowsPage}),
  *    and its pins on other owners' threads on each owner's shard, each thread's
  *    pin route moving only after its pins ({@link moveSharedPinRouteOf}); a
  *    second pass over the new account's routes then reaches a pin an owner's
@@ -109,6 +110,7 @@ import schema from "../schema";
 import { dropPushDevicesOf } from "../notifications/push-device-writes";
 import { GRANT_PAGE_STATEMENTS, mergeGrantRevisionsPage, mergeGrantsPage, reassignOwnedRevisionsPage } from "../agent/grant-revision";
 import { mergeThreadFollowsPage } from "../chat/follows/follow-writes";
+import { mergeProjectNoteRowsPage } from "../project-notes/merge";
 import { mergeSnapshotLinksPage } from "../chat/lib/snapshot-merge";
 import { firstPinRouteOf, moveSharedPinRoute, pinRouteOwnerOf } from "../chat/pins/pin-route-writes";
 import { ORGANIZATION_RECORD_LATE_MS } from "../usage/activity-logic";
@@ -333,6 +335,10 @@ export const GLOBAL_USER_TABLES_NOT_REASSIGNED: Readonly<Record<string, string>>
     memberCredits: "a guest joins no organization",
     pinWriteLeases:
         "the in-flight pin-write lease of the account being merged or erased: it names no content, and the move removes it when it ends, so nothing re-points it",
+    projectNoteGrants:
+        "moved by the project notes' own step (`reassignProjectNoteRowsPage`, a page per mutation): a member has one grant a project, so where the new account already has one, its grant wins and the guest's is dropped",
+    projectNotes: "moved by the project notes' own step, as `projectNoteGrants`",
+    projectNoteState: "moved by the project notes' own step, as `projectNoteGrants`",
     pushDevices:
         "tied to the guest's session, which ends with the guest: the notifications module drops them, and the phone registers again under the new sign-in",
     session: "better-auth's own; the guest's sessions end with the guest",
@@ -834,6 +840,7 @@ const vMergeProgressFields = {
         v.literal("global"),
         v.literal("guest"),
         v.literal("markers"),
+        v.literal("notes"),
         v.literal("pins"),
         v.literal("reconcile"),
         v.literal("repins"),
@@ -3014,6 +3021,26 @@ export const reassignThreadFollowsPage = internalMutation
         return await mergeThreadFollowsPage(ctx.db, args.from, args.to);
     });
 
+/**
+ * One page of the guest's project notes, grants and switches, re-pointed at the new account through the notes module's own write
+ * surface (`mergeProjectNoteRowsPage`). A step of its own, so its reads do not come out of the table loop's room. On the new
+ * account's shard; nothing for a delivery whose lease a later one took (`fenced`).
+ */
+export const reassignProjectNoteRowsPage = internalMutation
+    .input({ from: v.string(), generation: v.number(), to: v.string() })
+    .output(v.object({ erasing: v.optional(v.boolean()), fenced: v.optional(v.boolean()), hasMore: v.boolean(), moved: v.number() }))
+    .mutation(async ({ args, ctx }) => {
+        if (!(await holdMergeLease(ctx.db, args.from, args.generation, ctx.now))) {
+            return { fenced: true, hasMore: false, moved: 0 };
+        }
+
+        if (await stoppedForErasure(ctx, args.from, args.to, ctx.now)) {
+            return { erasing: true, hasMore: false, moved: 0 };
+        }
+
+        return await mergeProjectNoteRowsPage(ctx, args.from, args.to);
+    });
+
 /** The first `.global()` pin route that still names the guest, with the shard its pins live on; `null` once none does. */
 export const nextSharedPinRoute = internalQuery
     .input({ from: v.string() })
@@ -3180,7 +3207,7 @@ export const MERGE_CALLS_PER_RUN = 40;
 export const MAX_MERGE_RUNS = 1000;
 
 /** The merge's steps, in order. */
-export type MergePhase = "clear" | "contributors" | "copy" | "follows" | "global" | "guest" | "markers" | "pins" | "reconcile" | "repins";
+export type MergePhase = "clear" | "contributors" | "copy" | "follows" | "global" | "guest" | "markers" | "notes" | "pins" | "reconcile" | "repins";
 
 /** Where a merge run stopped, for the next run to start from: the step, its table and that table's copy cursor. */
 export interface MergeProgress {
@@ -3257,6 +3284,7 @@ const STEP_CALLS: Readonly<Record<MergePhase, number>> = {
     global: 2,
     guest: 2,
     markers: 1,
+    notes: 1,
     pins: 3,
     reconcile: 3,
     repins: 4,
@@ -3482,7 +3510,7 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
         state.moved += page.moved;
 
         if (!page.hasMore) {
-            enter(state, "pins");
+            enter(state, "notes");
         }
 
         return false;
@@ -3619,6 +3647,33 @@ const STEPS: Readonly<Record<MergePhase, (context: MergeContext, state: MergeSta
         state.superseded = fenced;
 
         return fenced || !hasMore;
+    },
+    // The guest's project notes, grants and switches, a page a call, once its follows are moved (`reassignProjectNoteRowsPage`).
+    notes: async ({ call, from, generation, references, to }, state) => {
+        state.calls -= 1;
+        const page: { erasing?: boolean; fenced?: boolean; hasMore: boolean; moved: number } = await call(
+            references.reassignNotes,
+            { from, generation, to },
+            to,
+        );
+
+        if (page.erasing === true) {
+            return stoppedByErasure(state);
+        }
+
+        if (page.fenced === true) {
+            state.superseded = true;
+
+            return true;
+        }
+
+        state.moved += page.moved;
+
+        if (!page.hasMore) {
+            enter(state, "pins");
+        }
+
+        return false;
     },
     // The guest's pins on one thread another user owns, moved on that owner's shard, a batch per step; its route follows
     // only once none is left. Right before the guest's deletion, which sends the merge back here while a route remains.
@@ -4230,6 +4285,7 @@ export interface MergeReferences {
     probeHeld: { __lunoraRef: string };
     reassignFollows: { __lunoraRef: string };
     reassignGlobal: { __lunoraRef: string };
+    reassignNotes: { __lunoraRef: string };
     reassignPins: { __lunoraRef: string };
     releaseLease: { __lunoraRef: string };
     /** `releaseKey`, run on the new account's shard to drop the probe's marker once read. */
@@ -4281,6 +4337,7 @@ export const runGuestMerge = internalAction
                 probeHeld: internal.lib.claim_once.claimHeld,
                 reassignFollows: internal.lib.account_merge.reassignThreadFollowsPage,
                 reassignGlobal: internal.lib.account_merge.reassignGlobalRows,
+                reassignNotes: internal.lib.account_merge.reassignProjectNoteRowsPage,
                 reassignPins: internal.chat.pins.functions.reassignUserPinsOnThread,
                 releaseLease: internal.lib.account_merge.releaseMergeLease,
                 releaseProbe: internal.lib.claim_once.releaseKey,

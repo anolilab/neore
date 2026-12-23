@@ -27,6 +27,7 @@ import type { BrowserExportCursor } from "../../browser/gdpr";
 import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from "../../browser/export-pages";
 import { type RevocationResume, revocationsExportObjectKey, revocationsExportPageKey, storeRevocationPages } from "../../public-api/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
+import { projectNotesExportKey } from "../../project-notes/limits";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
@@ -598,6 +599,17 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                     ),
             )) as { stored: boolean };
 
+            // The team notes the user wrote, stored under the run's prefix the same way: retired rows keep them past any cap on active ones.
+            const { stored: projectNotesStored } = (await context.step.do(
+                "store-project-notes",
+                async () =>
+                    await context.run(
+                        internal.project_notes.export.storeProjectNotesExport,
+                        { key: projectNotesExportKey(browserPrefix), runKey: scope, userId },
+                        { dedupId: stepDedupId(scope, "store-project-notes") },
+                    ),
+            )) as { stored: boolean };
+
             await progress({ currentStep: "collecting_usage", progress: 70 });
             const collected = await collectUsageExport(usageIo);
 
@@ -645,6 +657,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             notifications,
                             pages,
                             profile,
+                            projectNotesStored,
                             prompts,
                             pullRequestGuides,
                             pullRequestThreads,

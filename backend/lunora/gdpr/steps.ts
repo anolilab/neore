@@ -5,6 +5,7 @@ import { MAX_COLLECTIONS_PER_USER } from "../chat/collections/logic";
 import { viewText } from "../chat/lib/sensitive-terms";
 import { readStoredTerms } from "../chat/sensitive-terms-store";
 import { readStoredText } from "../lib/storage-read";
+import { projectNotesExportKey } from "../project-notes/limits";
 import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
     CHAT_FILE_METADATA_CHUNK,
@@ -976,6 +977,9 @@ export const generateExportFile = internalAction
         // same in-flight-replay reason as `threadTags`.
         pages: v.optional(v.any()),
         profile: v.any(),
+        // The sharing history the user is part of (`collectSharingHistory`). Optional for the same in-flight-replay reason.
+        // The workflow stored the team notes the user wrote under `browserPrefix` (`project-notes/export.ts#storeProjectNotesExport`): read here.
+        projectNotesStored: v.optional(v.boolean()),
         prompts: v.any(),
         // AI guides of pull requests (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
         pullRequestGuides: v.optional(v.any()),
@@ -995,7 +999,6 @@ export const generateExportFile = internalAction
         // The pins the caller made on threads shared with them, read from each owner's shard (`collectSharedPins`). Optional for
         // the same in-flight-replay reason as `threadTags`.
         sharedThreadPins: v.optional(v.any()),
-        // The sharing history the user is part of (`collectSharingHistory`). Optional for the same in-flight-replay reason.
         sharingHistory: v.optional(v.any()),
         // The places the user holds in their cap of snapshot links (`collectSnapshotPlaces`). Optional for the same reason.
         snapshotPlaces: v.optional(v.any()),
@@ -1206,6 +1209,16 @@ export const generateExportFile = internalAction
             args.learnedSkillsStored === true && browserPrefix !== undefined
                 ? (JSON.parse(await readStoredText(context.storage, learnedSkillsExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
                 : [];
+
+        // The team notes the user wrote, from the object the workflow stored, never through this action's arguments.
+        if (args.projectNotesStored === true && browserPrefix === undefined) {
+            throw new Error("The team notes were stored without a prefix to read them from");
+        }
+
+        const projectNotes =
+            args.projectNotesStored === true && browserPrefix !== undefined
+                ? (JSON.parse(await readStoredText(context.storage, projectNotesExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
+                : [];
         const taskSuggestionPages = args.taskSuggestionPages ?? 0;
 
         // The task suggestions, every page the workflow stored under the run's prefix (`tasks/export-pages.ts`), read from their objects.
@@ -1298,6 +1311,7 @@ export const generateExportFile = internalAction
             pages: args.pages ?? { comments: [], favorites: [], grants: [], pages: [] },
             plugins,
             profile: args.profile,
+            projectNotes,
             projectRepositories,
             projects: ownedWithRules.projects,
             prompts: args.prompts,
