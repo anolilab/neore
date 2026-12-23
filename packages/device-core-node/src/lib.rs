@@ -1444,6 +1444,25 @@ impl DeviceCore {
         })
     }
 
+    /// Shell commands left running in the background.
+    #[napi]
+    pub fn running_shell_jobs(&self) -> u32 {
+        u32::try_from(self.state.running_jobs()).unwrap_or(u32::MAX)
+    }
+
+    /// Stops every background shell command. For a computer removed on the web. Runs on the blocking pool: it waits
+    /// for their processes to end.
+    #[napi]
+    pub fn stop_shell_jobs<'env>(&self, env: &'env Env) -> Result<PromiseRaw<'env, bool>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state.stop_jobs();
+
+            Ok(true)
+        })
+    }
+
     /// Stops every local MCP server and every agent's terminal. Call on quit.
     #[napi]
     pub fn stop(&self) {

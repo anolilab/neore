@@ -74,13 +74,14 @@ export const deviceRuntimeToolName = (deviceId: string, toolName: string, taken:
  */
 export type DeviceToolOutput =
     | { error: string; ok: false; output?: string; status?: "denied" | "expired" | "failed" }
-    | { exitCode?: number; ok: true; output: string; truncated?: boolean };
+    | { backgrounded?: boolean; exitCode?: number; ok: true; output: string; truncated?: boolean };
 
 interface CallState {
     createdAt: number;
     deadline: number;
     error?: string;
     exitCode?: number;
+    jobId?: string;
     output?: string;
     status: "claimed" | "completed" | "denied" | "expired" | "failed" | "pending";
     truncated?: boolean;
@@ -110,6 +111,8 @@ export const toDeviceToolOutput = (state: CallState | null): DeviceToolOutput =>
                 output: output ?? "",
                 ...(state.exitCode !== undefined && { exitCode: state.exitCode }),
                 ...(state.truncated === true && { truncated: true }),
+                // The chat row offers a stop while the command may still run.
+                ...(state.jobId !== undefined && { backgrounded: true }),
             };
         }
         case "denied": {

@@ -53,6 +53,7 @@ const deviceRelay = {
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.pair, pairing),
     shareMachineFolder: (request: { machineId: string; path: string }) => ipcRenderer.invoke(DEVICE_CHANNEL.shareMachineFolder, request),
     status: () => ipcRenderer.invoke(DEVICE_CHANNEL.status),
+    stopShellJobs: () => ipcRenderer.invoke(DEVICE_CHANNEL.stopShellJobs),
 };
 
 /**

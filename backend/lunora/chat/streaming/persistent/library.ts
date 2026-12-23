@@ -7,6 +7,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { syncActiveAgent } from "../../../agent/agent-switch";
+import { stopThreadJobs } from "../../../devices/lib/jobs";
 import { addMessagesHandler, deleteMessage } from "../../../agent/messages";
 import { parentOf } from "../../../agent/branch-rows";
 import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
@@ -437,6 +438,12 @@ export const stopActiveForThread = internalMutation
             if (goals.length > 0) {
                 throwOwnerRun();
             }
+        }
+
+        // The commands the run left on the person's computers stop with it. Another person's stop ends none of the owner's.
+        // `onlyNamed` ends a sub-agent's own continuation, not the chat's run, so its commands stay.
+        if (args.onlyNamed !== true && protectedOwner === undefined) {
+            await stopThreadJobs(ctx, args.threadId as Id<"threads">, ctx.now);
         }
 
         // Replies that stay live share a reply key with a stopped continuation when one pause started several: its

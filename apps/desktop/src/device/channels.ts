@@ -28,6 +28,8 @@ export const DEVICE_CHANNEL = {
     progress: "neore:device:progress",
     shareMachineFolder: "neore:device:share-machine-folder",
     status: "neore:device:status",
+    /** The page saw this computer removed on the web: background commands stop. */
+    stopShellJobs: "neore:device:stop-shell-jobs",
 } as const;
 
 export const LOCAL_CHANNEL = {

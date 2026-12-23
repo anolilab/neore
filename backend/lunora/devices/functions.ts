@@ -44,6 +44,7 @@ import {
     MAX_MANIFEST_BYTES,
 } from "./lib/constants";
 import { isAppVersion } from "./lib/app-version";
+import { recordJobResult, stopJobOfCall } from "./lib/jobs";
 import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./internal";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
@@ -58,6 +59,7 @@ import {
     isAcpTool,
     isCheckpointCapable,
     isContextCapable,
+    isDeviceOnline,
     isDeviceOutdated,
     isForwardPhase,
     isLongRunningAcpCall,
@@ -918,6 +920,7 @@ export const completeDeviceCall = authMutation
             ...(exitCode !== undefined && { exitCode }),
             ...(isAcpTool(call.toolName) && ACP_CLEARED),
         });
+        await recordJobResult(ctx, call, { job: result.job, status, ...(signedError !== undefined && { error: signedError }) }, now);
         await onAcpCallEnded(ctx, call, { status, ...(error !== undefined && { error }), ...(isRestore && output && { output: output.text }) }, now);
 
         ctx.log.event("devices.complete_device_call", { accepted: true, status: result.status });
@@ -1082,6 +1085,27 @@ export const getDeviceCallByToolCall = authQuery
             deviceName: call.deviceName,
             status: call.status,
             toolName: call.toolName,
+            ...(call.jobExpiresAt !== undefined && call.jobExpiresAt > 0 && { jobExpiresAt: call.jobExpiresAt }),
             ...(call.phase !== undefined && { phase: call.phase }),
         };
+    });
+
+/** The person's stop of a background command, from the chat row of the call that left it running. */
+export const stopDeviceJob = authMutation
+    .use(rateLimit("devices/manage"))
+    .input({ toolCallId: v.string().max(MAX_LENGTH.short) })
+    .output(v.object({ requested: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const call = await ctx.db.deviceCalls.findFirst({ where: { toolCallId: args.toolCallId, userId: ctx.user.userId } });
+        const device = call ? await ctx.db.devices.findFirst({ where: { _id: call.deviceId, userId: ctx.user.userId } }) : null;
+
+        if (!call || !device || !isDeviceOnline(device, ctx.now)) {
+            return { requested: false };
+        }
+
+        const requested = await stopJobOfCall(ctx, call, ctx.now);
+
+        ctx.log.event("devices.stop_device_job", { requested });
+
+        return { requested };
     });
