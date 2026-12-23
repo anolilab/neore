@@ -16,8 +16,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-/** The place this computer's own records are listed under; a server is listed under its device id. */
-export const HERE = "computer";
+export { HERE } from "../acp/saved-record";
 
 /** The most ids kept for one place: the newest. Older ones are past the 30 days the agent keeps a record anyway. */
 const MAX_PER_PLACE = 2000;

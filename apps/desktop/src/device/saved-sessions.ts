@@ -6,9 +6,8 @@
  * and what the window says. No path, no file name and no record text passes through here: a session is an id, and a count comes
  * back. Whether an id names a record is the core's to judge.
  */
-import { NO_SAVED_RECORD } from "../acp/saved-record";
+import { HERE, NO_SAVED_RECORD } from "../acp/saved-record";
 import type { SavedSessionIds } from "./saved-session-ids";
-import { HERE } from "./saved-session-ids";
 
 /** What the core answers to an id that is not of the shape the agent makes (`agent_sessions::NOT_AN_ID`). */
 const NOT_AN_ID = "not a saved session id";
