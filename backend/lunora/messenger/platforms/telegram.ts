@@ -213,6 +213,29 @@ export const sendTelegramMedia = async (botToken: string, chatId: string, file: 
     return "sent";
 };
 
+/** A command in Telegram's menu: a lowercase name without the slash, and what it does. */
+export interface TelegramMenuCommand {
+    command: string;
+    description: string;
+}
+
+/**
+ * List `commands` in the command menu of ONE chat (`BotCommandScopeChat`), never the bot's default list: the bot is the owner's own
+ * (BYOK) and may carry commands they set up, which stay as they are in every other chat. `true` once Telegram took the list.
+ */
+export const setTelegramCommands = async (botToken: string, chatId: string, commands: ReadonlyArray<TelegramMenuCommand>): Promise<boolean> => {
+    const response = await fetchWithDeadline(`https://api.telegram.org/bot${botToken}/setMyCommands`, {
+        body: JSON.stringify({ commands, scope: { chat_id: chatId, type: "chat" } }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+        timeoutMs: FETCH_TIMEOUT_SHORT_MS,
+    });
+
+    await response.body?.cancel();
+
+    return response.ok;
+};
+
 /**
  * Send a text message to a Telegram chat via the Bot API, as HTML. A chunk
  * Telegram rejects (400, bad entities) is resent as plain text.

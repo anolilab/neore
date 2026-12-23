@@ -120,6 +120,15 @@ const STOP_COMMAND_REPLIES: Record<Exclude<MessengerStopOutcome | "failed", "sil
 export const stopCommandReply = (outcome: MessengerStopOutcome | "failed"): string | undefined =>
     outcome === "silent" ? undefined : STOP_COMMAND_REPLIES[outcome];
 
+/** The commands Telegram's menu lists in the paired chat (`respond.ts#registerCommandMenu`): names are Telegram's (lowercase, no slash), descriptions at most 256 characters. */
+export const TELEGRAM_MENU_COMMANDS: ReadonlyArray<{ command: string; description: string }> = [
+    { command: "help", description: "List the commands" },
+    { command: "new", description: "Start a new conversation" },
+    { command: "stop", description: "Stop the reply being written" },
+    { command: "status", description: "Show how replies are set up" },
+    { command: "memory", description: "Show what the bot remembers about you" },
+];
+
 const TOOL_GROUP_LABELS: Record<MessengerReplyToolGroup, string> = {
     codeExecution: "code",
     connectors: "connectors",
