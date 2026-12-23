@@ -3192,6 +3192,44 @@ export const unpinThread = authMutation
         return { success: true };
     });
 
+/**
+ * Unpins a selection in one call, so a batch counts once against the person's `chat/update` allowance. A chat that is not
+ * theirs, is gone, or fails to write is returned in `failedThreadIds`; the others are still unpinned.
+ */
+export const unpinThreads = authMutation
+    .use(rateLimit("chat/update"))
+    .input({
+        // The two pinned reads behind the thread list return 100 chats each.
+        threadIds: v.array(v.id("threads")).max(200),
+    })
+    .output(v.object({ failedThreadIds: v.array(v.string()) }))
+    .mutation(async ({ args: { threadIds }, ctx: context }) => {
+        const { userId } = context.user;
+
+        const results = await Promise.allSettled(
+            threadIds.map(async (threadId) => {
+                const thread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId });
+
+                if (!thread || (thread.userId && thread.userId !== userId)) {
+                    return false;
+                }
+
+                await context.runMutation(internal.agent.threads.unpinThread, { threadId });
+
+                return true;
+            }),
+        );
+        const failedThreadIds: string[] = threadIds.filter((_, index) => {
+            const result = results[index]!;
+
+            return result.status === "rejected" || !result.value;
+        });
+
+        context.log.event("chat.unpin_threads", { count: threadIds.length - failedThreadIds.length });
+
+        return { failedThreadIds };
+    });
+
 export const getPinnedThreads = authQuery
     .input({})
     .output(v.array(vThreadDoc))

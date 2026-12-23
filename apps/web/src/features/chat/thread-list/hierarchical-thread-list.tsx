@@ -516,6 +516,7 @@ const HierarchicalThreadList: FC<
         isPlaceholderData,
         threadGroups: allThreadGroups,
         threadsData,
+        pinnedThreads,
     } = useThreadGroups(
         collapsedGroups,
         collapsedProjects,
@@ -982,12 +983,25 @@ const HierarchicalThreadList: FC<
         onExitSelectionMode();
     }, [selectedThreadIds, currentThreadId, visibleThreadIds, handleBulkDeleteThreads, navigate, handleClearSelection, onExitSelectionMode]);
 
-    const selectedPinnedIds = useMemo(() => selectedPinnedThreadIds(threadGroups, selectedThreadIds), [threadGroups, selectedThreadIds]);
+    const selectedPinnedIds = useMemo(
+        () =>
+            selectedPinnedThreadIds(
+                threadGroups,
+                selectedThreadIds,
+                pinnedThreads?.map((pinned: { _id: string }) => pinned._id),
+            ),
+        [threadGroups, selectedThreadIds, pinnedThreads],
+    );
 
     // One confirmation for the whole batch; the selection is cleared once the unpinning has finished.
     const handleBulkUnpin = useCallback(() => {
-        handleBulkUnpinThreads(selectedPinnedIds, handleClearSelection);
-    }, [selectedPinnedIds, handleBulkUnpinThreads, handleClearSelection]);
+        const batch = selectedThreadIds;
+
+        handleBulkUnpinThreads(selectedPinnedIds, () => {
+            // A selection made while the batch ran is left alone.
+            setSelectedThreadIds((previous) => (previous === batch ? new Set() : previous));
+        });
+    }, [selectedPinnedIds, selectedThreadIds, handleBulkUnpinThreads, setSelectedThreadIds]);
 
     // Helper to get all thread IDs in a group (including children if expanded)
     const getGroupThreadIds = useCallback(

@@ -102,6 +102,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
     const lunora = useLunora();
     const { mutateAsync: pinThreadMutation } = useMutation(crpc.chat.functions.pinThread.mutationOptions());
     const { mutateAsync: unpinThreadMutation } = useMutation(crpc.chat.functions.unpinThread.mutationOptions());
+    const { mutateAsync: unpinThreadsMutation } = useMutation(crpc.chat.functions.unpinThreads.mutationOptions());
     const { mutateAsync: updateThreadAction } = useMutation(useLunoraActionOptions(api.chat.functions.updateThread));
     const { mutateAsync: undoDeleteThreadMutation } = useMutation(useLunoraActionOptions(api.chat.functions.undoDeleteThread));
     const { mutateAsync: deleteThreadsMutation } = useMutation(crpc.chat.functions.deleteThreads.mutationOptions());
@@ -334,21 +335,25 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                 setOptimisticPin(id, false);
             }
 
-            const results = await Promise.allSettled(threadIds.map((id) => unpinThreadMutation({ threadId: id as Id<"threads"> })));
-            let failedCount = 0;
+            let failed: ReadonlySet<string> = new Set(threadIds);
 
-            results.forEach((result, index) => {
-                const id = threadIds[index]!;
+            try {
+                const result = await unpinThreadsMutation({ threadIds: threadIds as Id<"threads">[] });
 
-                if (result.status === "rejected") {
-                    console.error("Failed to unpin thread:", result.reason);
-                    failedCount += 1;
+                failed = new Set(result.failedThreadIds);
+            } catch (error) {
+                console.error("Failed to unpin threads:", error);
+            }
+
+            for (const id of threadIds) {
+                if (failed.has(id)) {
                     setOptimisticPin(id, true);
                 }
 
                 clearOptimisticPin(id);
-            });
+            }
 
+            const failedCount = failed.size;
             const unpinned = threadIds.length - failedCount;
 
             if (failedCount === 0) {
@@ -361,7 +366,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
 
             onDone?.();
         },
-        [clearOptimisticPin, setOptimisticPin, t, unpinThreadMutation],
+        [clearOptimisticPin, setOptimisticPin, t, unpinThreadsMutation],
     );
 
     // Bulk unpin always asks once for the whole batch, whatever the single-chat setting says: it changes many chats at once.
@@ -372,6 +377,10 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
             }
 
             askFirst({
+                // The toolbar button that opened this goes away with the last pinned chat of the selection.
+                afterConfirm: () => {
+                    focusThreadListEntry();
+                },
                 confirmLabel: t`Unpin`,
                 description: t`${plural(threadIds.length, { one: "# chat will no longer be pinned. You can pin it again from the list.", other: "# chats will no longer be pinned. You can pin them again from the list." })}`,
                 run: () => {

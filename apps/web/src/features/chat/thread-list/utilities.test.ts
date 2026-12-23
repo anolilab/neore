@@ -221,6 +221,12 @@ describe("selectedPinnedThreadIds", () => {
         expect(selectedPinnedThreadIds(groups, new Set(["branch"]))).toStrictEqual(["branch"]);
     });
 
+    it("keeps a selected pinned chat the groups no longer show, as after a changed search", () => {
+        const shown = [group(node("b", true))];
+
+        expect(selectedPinnedThreadIds(shown, new Set(["a", "b"]), ["a", "b", "c"])).toStrictEqual(["a", "b"]);
+    });
+
     it("returns nothing when no selected chat is pinned", () => {
         const pinnedNotSelected = [group(node("a", true))];
         const selectedNotPinned = [group(node("a", false))];

@@ -67,8 +67,13 @@ export const isGroupFullySelected = (groupThreadIds: string[], selectedThreadIds
  * The selected chats that are pinned, each once, from every group and branch, collapsed ones included: a chat can sit in
  * more than one group, and a selection can name a chat whose group is folded.
  */
-export const selectedPinnedThreadIds = (groups: ThreadGroup[], selectedThreadIds: ReadonlySet<string>): string[] => {
-    const pinned = new Set<string>();
+export const selectedPinnedThreadIds = (
+    groups: ThreadGroup[],
+    selectedThreadIds: ReadonlySet<string>,
+    // Every pinned chat: a selection outlives a search, so it can name one the groups no longer show.
+    allPinnedIds: ReadonlyArray<string> = [],
+): string[] => {
+    const pinned = new Set<string>(allPinnedIds.filter((id) => selectedThreadIds.has(id)));
 
     const visit = (node: BranchNode) => {
         if (node.isPinned && selectedThreadIds.has(node.threadId)) {

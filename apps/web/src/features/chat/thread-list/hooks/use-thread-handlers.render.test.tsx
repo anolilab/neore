@@ -61,8 +61,12 @@ vi.mock("@tanstack/react-query", () => {
                         return undefined;
                     }
 
-                    if (options.fn === "unpin" && unpinRefused.has(args.threadId!)) {
-                        throw new Error("FORBIDDEN");
+                    if (options.fn === "unpinThreads") {
+                        if (args.threadIds!.every((id) => unpinRefused.has(id))) {
+                            throw new Error("FORBIDDEN");
+                        }
+
+                        return { failedThreadIds: args.threadIds!.filter((id) => unpinRefused.has(id)) };
                     }
 
                     if (options.fn === "deleteThreads") {
@@ -101,6 +105,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                         deleteThreads: mutation("deleteThreads"),
                         pinThread: mutation("pin"),
                         unpinThread: mutation("unpin"),
+                        unpinThreads: mutation("unpinThreads"),
                     },
                 },
             };
@@ -307,10 +312,8 @@ describe("chat action confirmations", () => {
             fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
             await act(flush);
 
-            expect(calls).toStrictEqual([
-                { args: { threadId: "t1" }, fn: "unpin" },
-                { args: { threadId: "t2" }, fn: "unpin" },
-            ]);
+            // One call for the whole batch, so it counts once against the rate limit.
+            expect(calls).toStrictEqual([{ args: { threadIds: ["t1", "t2"] }, fn: "unpinThreads" }]);
             expect(successes).toStrictEqual(["2 threads unpinned."]);
             expect(onDone).toHaveBeenCalledOnce();
         });
@@ -339,7 +342,7 @@ describe("chat action confirmations", () => {
             fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
             await act(flush);
 
-            expect(calls).toHaveLength(3);
+            expect(calls).toHaveLength(1);
             expect(errors).toStrictEqual(["2 threads unpinned. 1 could not be unpinned."]);
             expect(successes).toHaveLength(0);
         });
