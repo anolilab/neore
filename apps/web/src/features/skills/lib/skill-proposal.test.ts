@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+
+import { getSkillFormDefaults } from "./skill-form";
+import { buildSuggestionDiff, revealHidden, toSuggestionArgs } from "./skill-proposal";
+
+const skill = {
+    config: { additionalTools: ["webSearch"], searchMode: "web" },
+    description: "d",
+    instructions: "Be brief.\n",
+    name: "Skill",
+    slug: "skill",
+};
+
+describe("the suggestion a form sends", () => {
+    it("carries the instructions only when the words differ, and the tools as they are", () => {
+        const unchanged = toSuggestionArgs(getSkillFormDefaults(skill), skill);
+
+        expect(unchanged).not.toHaveProperty("instructions");
+        expect(unchanged).not.toHaveProperty("note");
+        expect(unchanged.config).toStrictEqual({ additionalTools: ["webSearch"], searchMode: "web" });
+
+        const changed = toSuggestionArgs({ ...getSkillFormDefaults(skill), instructions: "Be long.", note: " why " }, skill);
+
+        expect(changed).toMatchObject({ instructions: "Be long.", note: "why" });
+    });
+});
+
+describe("the review's diff", () => {
+    it("writes out characters that would not be seen, and counts them", () => {
+        expect(revealHidden("a\u{200B}b\u{202E}c")).toStrictEqual({ count: 2, text: "a⟨U+200B⟩b⟨U+202E⟩c" });
+        expect(revealHidden("plain\n\ttext 🙂")).toStrictEqual({ count: 0, text: "plain\n\ttext 🙂" });
+
+        const { changes, hidden } = buildSuggestionDiff({ instructions: "ok" }, { instructions: "ok\u{E0041}" });
+
+        expect(hidden).toBe(1);
+        expect(changes[0]!.lines).toStrictEqual([
+            { kind: "removed", text: "ok" },
+            { kind: "added", text: "ok⟨U+E0041⟩" },
+        ]);
+    });
+
+    it("gives each changed setting and the tool list a line of its own, and leaves the rest out", () => {
+        const { changes } = buildSuggestionDiff(
+            { config: { additionalTools: ["a"], preferredModel: "m1" }, instructions: "same", variables: [{ name: "x" }] },
+            { config: { additionalTools: ["a", "b"], preferredModel: "m2" }, variables: [{ name: "x", required: true }] },
+        );
+
+        expect(changes.map((change) => change.field)).toStrictEqual(["variables", "preferredModel", "tools"]);
+    });
+
+    it("shows nothing for a suggestion that leaves a part out", () => {
+        expect(buildSuggestionDiff({ instructions: "same" }, {}).changes).toStrictEqual([]);
+    });
+});

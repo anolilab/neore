@@ -55,6 +55,16 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 // `getSkills` stays pending until the test resolves it; every other action answers at once.
+// The suggestion inbox is read through the query hooks, which these tests have no client for.
+vi.mock("../hooks/use-skill-proposals", () => {
+    return {
+        useRefreshSkillProposals: () => async () => undefined,
+        useSkillProposalInbox: () => {
+            return { data: [] };
+        },
+    };
+});
+
 vi.mock("@tanstack/react-query", () => {
     return {
         useMutation: (options: { name?: string }) => {

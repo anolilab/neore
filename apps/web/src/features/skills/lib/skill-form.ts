@@ -21,7 +21,7 @@ export const SKILL_CATEGORIES = ["automation", "research", "coding", "data", "co
 export type SkillVisibility = "organization" | "private" | "public";
 
 /** What the owner lets the other members of the organization do with a skill shared with it. */
-export type SkillOrgAccess = "edit" | "view";
+export type SkillOrgAccess = "edit" | "suggest" | "view";
 
 export interface SkillVariable {
     defaultValue?: string;
@@ -37,6 +37,8 @@ export interface SkillFormValues {
     disabledTools: string[];
     instructions: string;
     name: string;
+    /** Why a suggested change is offered; only the suggest form shows it. */
+    note: string;
     /** Saved on its own (`setSkillOrgAccess`), never part of the skill payload. */
     orgAccess: SkillOrgAccess;
     preferredModel?: string;
@@ -69,7 +71,7 @@ export interface EditableSkill {
  * unless editing was granted since the row was read, which it takes back.
  */
 export const orgAccessToSave = (choice: SkillOrgAccess, stored: string | undefined): SkillOrgAccess | "none" =>
-    choice === "view" && stored !== "view" && stored !== "edit" ? "none" : choice;
+    choice === "view" && (stored === undefined || stored === "none") ? "none" : choice;
 
 /** A plugin's update rewrites its skill, so nobody else is offered to edit it. */
 export const isPluginManaged = (skill: Pick<EditableSkill, "pluginInstallId" | "source">): boolean =>
@@ -116,7 +118,7 @@ export const parseTags = (value: string): string[] => [
 const toVisibility = (value: string | undefined): SkillVisibility => (value === "public" || value === "organization" ? value : "private");
 
 /** No level and `view` are the same to a member, so the editor shows both as view only. */
-export const toOrgAccess = (value: string | undefined): SkillOrgAccess => (value === "edit" ? "edit" : "view");
+export const toOrgAccess = (value: string | undefined): SkillOrgAccess => (value === "edit" || value === "suggest" ? value : "view");
 
 export const getSkillFormDefaults = (skill?: EditableSkill | null): SkillFormValues => {
     return {
@@ -126,6 +128,7 @@ export const getSkillFormDefaults = (skill?: EditableSkill | null): SkillFormVal
         disabledTools: skill?.config?.disabledTools ?? [],
         instructions: skill?.instructions ?? "",
         name: skill?.name ?? "",
+        note: "",
         orgAccess: toOrgAccess(skill?.orgAccess),
         preferredModel: skill?.config?.preferredModel,
         slug: skill?.slug ?? "",

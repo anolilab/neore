@@ -2679,6 +2679,7 @@ msgid "A short summary each morning of what finished, what is running and what n
 msgstr "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "A skill"
 msgstr "A skill"
 
@@ -2841,6 +2842,7 @@ msgstr "Accent color updated"
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/user-invitations-card.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Accept"
 msgstr "Accept"
@@ -2865,6 +2867,10 @@ msgstr "Accept or reject invitations to join organizations"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Accept the suggested next prompt with Tab"
 msgstr "Accept the suggested next prompt with Tab"
+
+#: src/features/skills/components/skill-proposals-panel.tsx
+msgid "Accepted"
+msgstr "Accepted"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -3469,6 +3475,7 @@ msgid "Added, switched off"
 msgstr "Added, switched off"
 
 #: src/features/skills/components/skill-builder-diff.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Added:"
 msgstr "Added:"
 
@@ -6562,6 +6569,7 @@ msgid "By a deleted account"
 msgstr "By a deleted account"
 
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-proposals-panel.tsx
 msgid "By another member"
 msgstr "By another member"
 
@@ -6592,6 +6600,7 @@ msgid "by you"
 msgstr "by you"
 
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-proposals-panel.tsx
 msgid "By you"
 msgstr "By you"
 
@@ -6745,6 +6754,7 @@ msgid "Can manage team settings and members"
 msgstr "Can manage team settings and members"
 
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-form-dialog.tsx
 msgid "Can suggest changes"
 msgstr "Can suggest changes"
 
@@ -8039,6 +8049,7 @@ msgstr "Cloning on your computer. This can take a minute."
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Close"
 msgstr "Close"
@@ -14901,6 +14912,7 @@ msgstr "expired"
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/settings/connectors/connector-card.tsx
+#: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Expired"
 msgstr "Expired"
 
@@ -19909,6 +19921,7 @@ msgstr "instructions"
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Instructions"
@@ -22822,6 +22835,14 @@ msgid "Members can edit"
 msgstr "Members can edit"
 
 #: src/features/skills/components/skill-form-dialog.tsx
+msgid "Members can offer changes. You or an organization admin approve them."
+msgstr "Members can offer changes. You or an organization admin approve them."
+
+#: src/features/skills/components/skill-item.tsx
+msgid "Members can suggest changes"
+msgstr "Members can suggest changes"
+
+#: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members can use it. Organization owners and admins can still edit it."
 msgstr "Members can use it. Organization owners and admins can still edit it."
 
@@ -25139,6 +25160,10 @@ msgstr "No longer shared with the organization"
 msgid "No longer shared with your organization"
 msgstr "No longer shared with your organization"
 
+#: src/features/skills/components/skill-proposals-panel.tsx
+msgid "No longer wanted"
+msgstr "No longer wanted"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "No Markdown files were found to import."
 msgstr "No Markdown files were found to import."
@@ -25482,6 +25507,10 @@ msgstr "No speech detected. Hands-free mode stopped."
 #: src/components/model-picker/model-picker.tsx
 msgid "No starred models"
 msgstr "No starred models"
+
+#: src/features/skills/components/skill-proposals-panel.tsx
+msgid "No suggestions."
+msgstr "No suggestions."
 
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
@@ -27290,6 +27319,10 @@ msgstr "Optional. Criteria the judge grades the answer against."
 msgid "Optional. Defaults to the skill's preferred model, then the default model."
 msgstr "Optional. Defaults to the skill's preferred model, then the default model."
 
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Optional. Shown to whoever reviews it."
+msgstr "Optional. Shown to whoever reviews it."
+
 #: src/features/evals/components/case-fields.tsx
 msgid "Optional. The judge compares the answer with it; wording may differ, facts may not."
 msgstr "Optional. The judge compares the answer with it; wording may differ, facts may not."
@@ -27496,6 +27529,10 @@ msgstr "Other video models"
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "Our privacy policy explains how we collect, use, and protect your personal data in accordance with GDPR and other applicable data protection laws."
 msgstr "Our privacy policy explains how we collect, use, and protect your personal data in accordance with GDPR and other applicable data protection laws."
+
+#: src/features/skills/components/skill-proposals-panel.tsx
+msgid "Out of date"
+msgstr "Out of date"
 
 #: src/features/evals/components/model-comparison.tsx
 msgid "Outcome of every case per model"
@@ -28689,6 +28726,7 @@ msgstr "Preferences"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Preferred model"
 msgstr "Preferred model"
 
@@ -30184,6 +30222,7 @@ msgid "Reasoning capability at flash speed"
 msgstr "Reasoning capability at flash speed"
 
 #: src/features/skills/components/skill-builder-diff.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Reasoning effort"
 msgstr "Reasoning effort"
 
@@ -30545,6 +30584,7 @@ msgstr "Regular Users"
 #: src/features/auth/components/organization/user-invitations-card.tsx
 #: src/features/projects/components/project-team-notes.tsx
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "Reject"
 msgstr "Reject"
@@ -30552,6 +30592,10 @@ msgstr "Reject"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Reject this suggestion?"
 msgstr "Reject this suggestion?"
+
+#: src/features/skills/components/skill-proposals-panel.tsx
+msgid "Rejected"
+msgstr "Rejected"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Rejecting a result in review marks the run as failed. The rejected answer stays on record."
@@ -30979,6 +31023,7 @@ msgid "Removed server"
 msgstr "Removed server"
 
 #: src/features/skills/components/skill-builder-diff.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Removed:"
 msgstr "Removed:"
 
@@ -31694,6 +31739,7 @@ msgid "Reverting…"
 msgstr "Reverting…"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
+#: src/features/skills/components/skill-proposals-panel.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Review"
 msgstr "Review"
@@ -32787,6 +32833,7 @@ msgid "Search microphones..."
 msgstr "Search microphones..."
 
 #: src/features/skills/components/skill-builder-diff.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Search mode"
 msgstr "Search mode"
 
@@ -33461,6 +33508,7 @@ msgid "Send reply now"
 msgstr "Send reply now"
 
 #: src/features/projects/components/team-note-form.tsx
+#: src/features/skills/components/skill-form-dialog.tsx
 msgid "Send suggestion"
 msgstr "Send suggestion"
 
@@ -34948,6 +34996,10 @@ msgstr "Someone else has to accept your change."
 msgid "Someone wants to add to your reply"
 msgstr "Someone wants to add to your reply"
 
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Someone who can edit this skill decides whether your change is applied."
+msgstr "Someone who can edit this skill decides whether your change is applied."
+
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -34970,6 +35022,7 @@ msgstr "Something went wrong. Nothing was changed. Try again."
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/skills/components/skill-list.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Something went wrong. Try again."
 msgstr "Something went wrong. Try again."
 
@@ -36345,6 +36398,8 @@ msgid "Successfully imported {imported} conversations from {0}"
 msgstr "Successfully imported {imported} conversations from {0}"
 
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/skills/components/skill-form-dialog.tsx
+#: src/features/skills/components/skill-item.tsx
 msgid "Suggest a change"
 msgstr "Suggest a change"
 
@@ -36389,6 +36444,14 @@ msgstr "Suggested"
 msgid "Suggested answers"
 msgstr "Suggested answers"
 
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "Suggested change"
+msgstr "Suggested change"
+
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "Suggested changes"
+msgstr "Suggested changes"
+
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Suggested next prompt: {nextPromptSuggestion}. Press Tab to insert."
 msgstr "Suggested next prompt: {nextPromptSuggestion}. Press Tab to insert."
@@ -36413,6 +36476,10 @@ msgstr "Suggestion accepted"
 msgid "Suggestion accepted."
 msgstr "Suggestion accepted."
 
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "Suggestion applied"
+msgstr "Suggestion applied"
+
 #: src/features/chat/thread/composer-tiptap/composer-tiptap-editor.tsx
 msgid "Suggestion available, press Right Arrow to accept"
 msgstr "Suggestion available, press Right Arrow to accept"
@@ -36430,12 +36497,17 @@ msgid "Suggestion out of date"
 msgstr "Suggestion out of date"
 
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion rejected"
 msgstr "Suggestion rejected"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggestion rejected."
 msgstr "Suggestion rejected."
+
+#: src/features/skills/components/skill-list.tsx
+msgid "Suggestion sent"
+msgstr "Suggestion sent"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggestion sent."
@@ -36446,6 +36518,7 @@ msgid "Suggestion updates"
 msgstr "Suggestion updates"
 
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion withdrawn"
 msgstr "Suggestion withdrawn"
 
@@ -36460,8 +36533,14 @@ msgstr "suggestions"
 #: src/features/develop/components/guide-tab.tsx
 #: src/features/develop/components/guide-view.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/skills/components/skill-item.tsx
+#: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Suggestions"
 msgstr "Suggestions"
+
+#: src/features/skills/components/skill-item.tsx
+msgid "Suggestions ({pendingSuggestions})"
+msgstr "Suggestions ({pendingSuggestions})"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Suggests how to finish your message as grey text; press Right Arrow at the end of the line to accept or Esc to dismiss. Your draft is sent to an AI model to make the suggestion."
@@ -38948,9 +39027,21 @@ msgstr "The sign-in page must be an https:// address on the same site, with no u
 msgid "The size of the repository could not be read."
 msgstr "The size of the repository could not be read."
 
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "The skill changed since this was suggested, so it can no longer be applied."
+msgstr "The skill changed since this was suggested, so it can no longer be applied."
+
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "The skill changed since this was suggested. Ask for a new suggestion."
+msgstr "The skill changed since this was suggested. Ask for a new suggestion."
+
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "The skill could not be imported."
 msgstr "The skill could not be imported."
+
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "The skill no longer takes suggestions."
+msgstr "The skill no longer takes suggestions."
 
 #: src/features/skills/components/skill-list.tsx
 msgid "The skill was saved, but who may edit it could not be changed."
@@ -38975,6 +39066,18 @@ msgstr "The sub-agent"
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "The sub-agent could not start."
 msgstr "The sub-agent could not start."
+
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "The suggested text is no longer kept."
+msgstr "The suggested text is no longer kept."
+
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "The suggestion could not be loaded."
+msgstr "The suggestion could not be loaded."
+
+#: src/features/skills/components/skill-proposals-panel.tsx
+msgid "The suggestions could not be loaded."
+msgstr "The suggestions could not be loaded."
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "The tag \"{pendingDeleteName}\" will be removed from every chat that has it. The chats themselves are not deleted."
@@ -40269,6 +40372,14 @@ msgstr "This sub-agent has other requests waiting. Answering this one lets it co
 msgid "This sub-agent run is no longer available."
 msgstr "This sub-agent run is no longer available."
 
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "This suggestion contains invisible characters, written out below as ⟨U+…⟩. Check them before you accept."
+msgstr "This suggestion contains invisible characters, written out below as ⟨U+…⟩. Check them before you accept."
+
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
+msgid "This suggestion has expired."
+msgstr "This suggestion has expired."
+
 #: src/features/tasks/components/task-detail-dialog.tsx
 msgid "This task has not run yet."
 msgstr "This task has not run yet."
@@ -40945,6 +41056,7 @@ msgstr "Tool results of 64 KB or more, in threads idle at least {0} days"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx
 msgid "Tools"
 msgstr "Tools"
@@ -42696,6 +42808,7 @@ msgstr "Variable name..."
 #: src/features/prompts/components/variable-definitions.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Variables"
 msgstr "Variables"
 
@@ -43041,6 +43154,7 @@ msgid "Vietnamese (Vietnam)"
 msgstr "Vietnamese (Vietnam)"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
+#: src/features/skills/components/skill-proposals-panel.tsx
 msgid "View"
 msgstr "View"
 
@@ -43276,6 +43390,7 @@ msgstr "voice"
 
 #: src/features/chat/thread/composer-audio-settings.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/workflow/components/nodes/audio-node.tsx
 msgid "Voice"
 msgstr "Voice"
@@ -43339,6 +43454,7 @@ msgstr "Wait for the reply to finish, then try again."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Waiting"
 msgstr "Waiting"
 
@@ -44024,6 +44140,10 @@ msgstr "Why {0}"
 msgid "Why <0>Neore.</0>"
 msgstr "Why <0>Neore.</0>"
 
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Why this change?"
+msgstr "Why this change?"
+
 #: src/features/settings/components/personalization/memory-item.tsx
 msgid "Why was this remembered?"
 msgstr "Why was this remembered?"
@@ -44089,12 +44209,17 @@ msgid "With this, it fires when the text starts to contain the phrase, not on ev
 msgstr "With this, it fires when the text starts to contain the phrase, not on every change."
 
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Withdraw"
 msgstr "Withdraw"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Withdraw this suggestion?"
 msgstr "Withdraw this suggestion?"
+
+#: src/features/skills/components/skill-proposals-panel.tsx
+msgid "Withdrawn"
+msgstr "Withdrawn"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Without one, your SSH agent and default keys are used. Passwords are not supported yet."

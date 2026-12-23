@@ -1,0 +1,43 @@
+import type { Id } from "@neore/backend/dataModel";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { useCRPC } from "@/lib/lunora/crpc";
+
+/** What waits on the caller's own skills. Not live (`NEVER_LIVE`): suggestions are written from other people's shards. */
+export const useSkillProposalInbox = (enabled: boolean) => {
+    const crpc = useCRPC();
+
+    return useQuery(crpc.skills.proposals.listSkillProposals.queryOptions(enabled ? {} : skipToken));
+};
+
+export const useSkillProposals = (skillId: string) => {
+    const crpc = useCRPC();
+
+    return useQuery(crpc.skills.proposals.listSkillProposals.queryOptions({ skillId: skillId as Id<"skills"> }));
+};
+
+export const useSkillProposal = (proposalId: string) => {
+    const crpc = useCRPC();
+
+    return useQuery(crpc.skills.proposals.getSkillProposal.queryOptions({ proposalId: proposalId as Id<"contentProposals"> }));
+};
+
+/** Reads every suggestion list and view again, after one was made or decided. */
+export const useRefreshSkillProposals = () => {
+    const crpc = useCRPC();
+    const queryClient = useQueryClient();
+
+    return async (): Promise<void> => {
+        await Promise.all([
+            queryClient.invalidateQueries({ queryKey: crpc.skills.proposals.listSkillProposals.queryKey() }),
+            queryClient.invalidateQueries({ queryKey: crpc.skills.proposals.getSkillProposal.queryKey() }),
+        ]);
+    };
+};
+
+export const useDecideSkillProposal = () => {
+    const crpc = useCRPC();
+    const refresh = useRefreshSkillProposals();
+
+    return useMutation(crpc.skills.proposals.decideSkillProposal.mutationOptions({ onSettled: refresh }));
+};
