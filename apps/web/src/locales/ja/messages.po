@@ -1665,6 +1665,10 @@ msgstr "{providerName} · ご自身の API キー"
 msgid "{providerName} · your own Bedrock account ({region})"
 msgstr "{providerName} · ご自身の Bedrock アカウント（{region}）"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "{providerName} API key"
+msgstr "{providerName} の API キー"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, other {# 個のリンクを、リポジトリが一覧に示したファイルまでたどれませんでした。}}読み込まなかったファイル：{refusedNames}。"
@@ -2409,6 +2413,10 @@ msgstr "ゲストのメッセージはホスト型モデルでのみ送信され
 #: src/features/develop/components/guide-tab.tsx
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "この{requestNoun}のガイドはすでに作成中です。"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "A header on an MCP server"
+msgstr "MCP サーバーのヘッダー"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
@@ -5288,6 +5296,11 @@ msgstr "チェックの間隔は最低 {EVENT_MIN_INTERVAL_MINUTES} 分です。
 msgid "At least {minLength} characters"
 msgstr "{minLength} 文字以上"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/composer-input-area.tsx
+msgid "Attach a secret"
+msgstr "シークレットを添付"
+
 #: src/features/chat/thread/composer-length-notice.tsx
 msgid "Attach as file"
 msgstr "ファイルとして添付"
@@ -6719,6 +6732,7 @@ msgstr "カナダ"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
@@ -7480,6 +7494,10 @@ msgstr ".txt または .json ファイルを選んでください。"
 msgid "Choose a cloud model…"
 msgstr "クラウドモデルを選択…"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Choose a destination"
+msgstr "保存先を選択"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "モデルを選択"
@@ -7491,6 +7509,10 @@ msgstr "アシスタントがサブエージェントに任せる作業の種類
 #: src/features/devices/components/devices-settings.tsx
 msgid "Choose a project"
 msgstr "プロジェクトを選択"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Choose a server"
+msgstr "サーバーを選択"
 
 #: src/features/workflow/components/template-picker.tsx
 msgid "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
@@ -18341,6 +18363,7 @@ msgstr "ホームプロジェクトあり"
 msgid "HD — sharp & detailed"
 msgstr "HD — 鮮明で精細"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Header name"
 msgstr "ヘッダー名"
@@ -18473,6 +18496,10 @@ msgstr "元データを隠す"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Hide run history"
 msgstr "実行履歴を非表示"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Hide the secret"
+msgstr "シークレットを隠す"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Hide this side question. It is already being answered and still counts as a message."
@@ -18858,6 +18885,14 @@ msgstr "ハンガリー語（ハンガリー）"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Hungary"
 msgstr "ハンガリー"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "I saved my {providerName} API key."
+msgstr "{providerName} の API キーを保存しました。"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "I saved the {headerName} header for my {server} MCP server."
+msgstr "MCP サーバー {server} のヘッダー {headerName} を保存しました。"
 
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "I trust this server"
@@ -20111,6 +20146,10 @@ msgstr "ファイルビューで開ける上限を超えています。"
 #: src/features/develop/components/review-panel.tsx
 msgid "It is on {hostLabel} now."
 msgstr "現在 {hostLabel} 上にあります。"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "It is saved encrypted in your settings and used from your next message. The message carries a short note, never the secret."
+msgstr "設定に暗号化して保存され、次のメッセージから使われます。メッセージには短いメモだけが入り、シークレットは含まれません。"
 
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
@@ -22509,6 +22548,7 @@ msgstr "MCP"
 msgid "MCP Registry"
 msgstr "MCP レジストリ"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "MCP server"
 msgstr "MCP サーバー"
@@ -32160,6 +32200,10 @@ msgstr "再利用可能なシステムプロンプトを保存し、特定のモ
 msgid "Save rule files"
 msgstr "ルールファイルを保存"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Save secret"
+msgstr "シークレットを保存"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Save Shortcuts"
 msgstr "ショートカットを保存"
@@ -32748,6 +32792,7 @@ msgstr "シート/月"
 msgid "secret"
 msgstr "シークレット"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Secret"
@@ -33870,6 +33915,10 @@ msgstr "ソースを表示"
 #: src/features/chat/files/host-file-panel.tsx
 msgid "Show the new version"
 msgstr "新しいバージョンを表示"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Show the secret"
+msgstr "シークレットを表示"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -38508,6 +38557,10 @@ msgstr "スクリーンショットを保存できませんでした。"
 msgid "The search failed. Try again."
 msgstr "検索に失敗しました。もう一度お試しください。"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "The secret could not be saved. Type it again and retry."
+msgstr "シークレットを保存できませんでした。もう一度入力してやり直してください。"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "サーバーにはまだモデルがありません — 先にモデルを取得または読み込んでください"
@@ -39738,6 +39791,10 @@ msgstr "このサーバーにはサインインが必要です。保存してか
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This server's address changed. Check the address below and save again."
 msgstr "このサーバーのアドレスが変更されました。以下のアドレスを確認して、もう一度保存してください。"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "This server's address changed. Check the server and try again."
+msgstr "このサーバーのアドレスが変わりました。サーバーを確認してもう一度お試しください。"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
@@ -43430,6 +43487,10 @@ msgstr "各実行の保存先"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Where is the project?"
 msgstr "プロジェクトはどこにありますか？"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Where it goes"
+msgstr "保存先"
 
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Where it runs"
