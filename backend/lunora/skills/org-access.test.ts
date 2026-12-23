@@ -10,12 +10,13 @@ import { authMutation } from "../lib/crpc";
 import schema from "../schema";
 import { createSkill, deleteSkill, setSkillOrgAccess, updateSkill } from "./functions";
 
-const { impersonation, organizations, race, sessionFrom } = vi.hoisted(() => {
+const { history, impersonation, organizations, race, sessionFrom } = vi.hoisted(() => {
     const memberOf = new Map<string, { id: string; role: string }>();
     const acting: { by: string | undefined } = { by: undefined };
     const concurrent: { write: ((ctx: any) => Promise<unknown>) | undefined } = { write: undefined };
 
     return {
+        history: { fails: false },
         impersonation: acting,
         organizations: memberOf,
         race: concurrent,
@@ -35,6 +36,21 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
         getSessionUser: sessionFrom,
         getSessionUserForQuery: sessionFrom,
         getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+vi.mock("../sharing-history/record", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../sharing-history/record")>();
+
+    return {
+        ...original,
+        recordSharingEvent: async (...args: Parameters<typeof original.recordSharingEvent>) => {
+            if (history.fails) {
+                throw new Error("the history write failed");
+            }
+
+            await original.recordSharingEvent(...args);
+        },
     };
 });
 
@@ -120,6 +136,7 @@ beforeEach(() => {
     vi.setSystemTime(NOW);
     impersonation.by = undefined;
     race.write = undefined;
+    history.fails = false;
     organizations.clear();
     organizations.set(OWNER, { id: ORG, role: "member" });
     organizations.set(ADMIN, { id: ORG, role: "admin" });
@@ -210,6 +227,8 @@ describe("editing", () => {
             await expect(call(userId, updateSkill, { config: {}, skillId })).rejects.toThrow("which tools");
         }
 
+        await expect(call(MEMBER, updateSkill, { config: { additionalTools: ["webSearch"], searchMode: "chat" }, skillId })).rejects.toThrow("which tools");
+
         // The same tools sent back with another setting are no change to them.
         await call(MEMBER, updateSkill, { config: { additionalTools: ["webSearch"], voice: "en" }, skillId });
         await call(OWNER, updateSkill, { config: widened, skillId });
@@ -226,12 +245,22 @@ describe("editing", () => {
     });
 
     it("records nothing for a save that changes nothing, or for the owner's own edit", async () => {
-        const skillId = await skill({ orgAccess: "edit" });
+        const skillId = await skill({ config: { preferredModel: "m", voice: "en" }, orgAccess: "edit" });
 
         await call(MEMBER, updateSkill, { instructions: "v1", name: "Skill", skillId });
+        // The same values as another writer would send them: other key order, empty lists for none.
+        await call(MEMBER, updateSkill, { config: JSON.parse('{"voice":"en","preferredModel":"m"}'), skillId, tags: [], variables: [] });
         await call(OWNER, updateSkill, { instructions: "v2", skillId });
 
         expect(await events()).toStrictEqual([]);
+    });
+
+    it("writes a skill that has no version yet", async () => {
+        const skillId = await skill({ currentVersion: undefined, orgAccess: "edit" });
+
+        await call(MEMBER, updateSkill, { instructions: "v2", skillId });
+
+        expect(await stored(skillId)).toMatchObject({ currentVersion: 2, instructions: "v2" });
     });
 
     it("refuses a write made against a version that moved, keeping no history row for it", async () => {
@@ -249,6 +278,26 @@ describe("editing", () => {
 });
 
 describe("sharing changes", () => {
+    it("clears the level when the skill stops being shared, so sharing again starts at the default", async () => {
+        const skillId = await skill({ orgAccess: "edit" });
+
+        await call(OWNER, updateSkill, { skillId, visibility: "private" });
+        await call(OWNER, updateSkill, { skillId, visibility: "organization" });
+
+        expect(await stored(skillId)).toMatchObject({ orgAccess: "none" });
+        await expect(call(MEMBER, updateSkill, { instructions: "v2", skillId })).rejects.toThrow("Not authorized");
+    });
+
+    it("lets the skill write stand when its history row cannot be written", async () => {
+        const skillId = await skill();
+
+        history.fails = true;
+        await call(OWNER, deleteSkill, { skillId });
+
+        expect(await stored(skillId)).toBeNull();
+        expect(await events()).toStrictEqual([]);
+    });
+
     it("records a share on create and on update, an unshare, and a shared skill's delete", async () => {
         const created = await call(OWNER, createSkill, {
             description: "d",

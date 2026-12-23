@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canReadSkill, canWriteSkill, changesSkillTools, isMarketplaceSkill, isSkillOwner, skillAccessLevel, skillVisibility } from "./access";
+import { canReadSkill, canWriteSkill, changesSkillTools, isMarketplaceSkill, isSkillOwner, sameSkillValue, skillAccessLevel, skillVisibility } from "./access";
 
 const owner = { organizationId: "org-a", userId: "owner" };
 const orgMate = { organizationId: "org-a", organizationRole: "member", userId: "mate" };
@@ -99,5 +99,17 @@ describe("access levels", () => {
         expect(changesSkillTools(current, { additionalTools: ["a"] })).toBe(true);
         expect(changesSkillTools(current, { additionalTools: ["a", "b"], disabledTools: ["c"] })).toBe(true);
         expect(changesSkillTools(current, {})).toBe(true);
+        expect(changesSkillTools(current, { ...current, searchMode: "chat" })).toBe(true);
+        expect(changesSkillTools({ searchMode: "web" }, { searchMode: "web" })).toBe(false);
+    });
+
+    it("compares stored values by what they say", () => {
+        expect(sameSkillValue({ a: 1, b: [] }, { a: 1 })).toBe(true);
+        // Parsed, so the keys arrive in the order written.
+        expect(sameSkillValue(JSON.parse('{"b":2,"a":1}'), { a: 1, b: 2 })).toBe(true);
+        expect(sameSkillValue([], undefined)).toBe(true);
+        expect(sameSkillValue({}, undefined)).toBe(true);
+        expect(sameSkillValue(["a", "b"], ["b", "a"])).toBe(false);
+        expect(sameSkillValue("", undefined)).toBe(false);
     });
 });

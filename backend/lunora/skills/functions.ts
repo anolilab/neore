@@ -11,8 +11,8 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { ActionCache } from "../lib/action-cache";
 import { authAction, authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { omit } from "../lib/collections";
-import { recordSharingEvent, viaAdminOf } from "../sharing-history/record";
-import { canReadSkill, canWriteSkill, changesSkillTools, isSkillOwner, skillAccessLevel, skillVisibility } from "./access";
+import { recordSharingEvent, type SharingEventInput, viaAdminOf } from "../sharing-history/record";
+import { canReadSkill, canWriteSkill, changesSkillTools, isSkillOwner, sameSkillValue, skillAccessLevel, skillVisibility } from "./access";
 import { getSkillsCacheGeneration, invalidateSkillsCache, SKILLS_CACHE_NAME } from "./cache";
 import { FREE_SKILL_LIMIT } from "./constants";
 import { getEnabledSkillsForSystemPrompt } from "./executor";
@@ -32,14 +32,33 @@ import { type StoredRow, storedRow, storedRows } from "../lib/stored-row";
  * Throws NOT_FOUND — not FORBIDDEN — for a skill the caller may not read, so a
  * probe cannot tell a private skill from a missing one.
  */
-const assertSkillReadable = async (context: MutationContext, skillId: Id<"skills">, userId: string, organizationId?: string | null): Promise<Doc<"skills">> => {
-    const skill = await context.db.skills.findFirst({ where: { _id: skillId } });
+const assertSkillReadable = async (
+    context: MutationContext,
+    skillId: Id<"skills">,
+    userId: string,
+    organizationId?: string | null,
+    consistency?: "primary",
+): Promise<Doc<"skills">> => {
+    const skill = await context.db.skills.findFirst({ where: { _id: skillId }, ...(consistency && { consistency }) });
 
     if (!skill || !canReadSkill(skill, { organizationId, userId })) {
         throw new LunoraError("NOT_FOUND", "Skill not found");
     }
 
     return skill;
+};
+
+/**
+ * One row of the sharing history for a skill write that has already happened. A skill write spans D1 rows and this shard's own
+ * (revisions, the installation), which only the shard rolls back: failing here would leave half of it, so a failed row is dropped
+ * (`recordSharingEvent` logs it). The history can miss an event; it never records one that did not happen.
+ */
+const recordSkillEvent = async (context: MutationContext, input: SharingEventInput): Promise<void> => {
+    try {
+        await recordSharingEvent(context, input);
+    } catch {
+        // Logged as `sharing.event_write_failed`.
+    }
 };
 
 /**
@@ -371,7 +390,7 @@ export const createSkill = authMutation
         const organizationId = args.organizationId || activeOrganizationId;
 
         if (args.visibility === "organization" && organizationId) {
-            await recordSharingEvent(ctx, {
+            await recordSkillEvent(ctx, {
                 actorId: userId,
                 itemId: skillId,
                 itemKind: "skill",
@@ -425,7 +444,9 @@ export const updateSkill = authMutation
             const organizationId = ctx.user.activeOrganization?.id;
             const { now } = ctx;
 
-            const existing = await ctx.db.skills.findFirst({ where: { _id: skillId as Id<"skills"> } });
+            // On the primary: a level the owner just took back must not be read as still set, and the version guard below must not
+            // be taken on a replica's older row.
+            const existing = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skillId as Id<"skills"> } });
 
             if (!existing) {
                 throw new LunoraError("NOT_FOUND", "Skill not found");
@@ -478,6 +499,8 @@ export const updateSkill = authMutation
                 ...(variables !== undefined && { variables }),
                 ...(version !== undefined && { version }),
                 ...(visibility !== undefined && { visibility }),
+                // A level belongs to one sharing: a skill shared again starts at the default.
+                ...(visibility !== undefined && visibility !== "organization" && existing.orgAccess !== undefined && { orgAccess: "none" as const }),
                 updatedAt: now,
             };
 
@@ -519,21 +542,25 @@ export const updateSkill = authMutation
             const isShared = skillVisibility({ visibility: visibility ?? existing.visibility }) === "organization";
 
             if (existing.organizationId && wasShared !== isShared) {
-                await recordSharingEvent(ctx, { ...event, kind: isShared ? "skill.shared" : "skill.unshared" });
+                await recordSkillEvent(ctx, { ...event, kind: isShared ? "skill.shared" : "skill.unshared" });
             }
 
-            const changesDetails = [
+            // By what the values say: a save that only rewrites a config's key order, or `[]` for none, edits nothing.
+            const hasEdit = [
                 [category, existing.category],
+                [config, existing.config],
                 [description, existing.description],
                 [icon, existing.icon],
+                [instructions, existing.instructions],
                 [name, existing.name],
                 [slug, existing.slug],
-                [tags === undefined ? undefined : JSON.stringify(tags), JSON.stringify(existing.tags)],
+                [tags, existing.tags],
+                [variables, existing.variables],
                 [version, existing.version],
-            ].some(([next, previous]) => next !== undefined && next !== previous);
+            ].some(([next, previous]) => next !== undefined && !sameSkillValue(next, previous));
 
-            if (!isOwner && (shouldSaveHistory || changesDetails)) {
-                await recordSharingEvent(ctx, { ...event, kind: "skill.edited_by_other" });
+            if (!isOwner && hasEdit) {
+                await recordSkillEvent(ctx, { ...event, kind: "skill.edited_by_other" });
             }
 
             // Invalidate cache — the owner's too, when an organization admin edited it.
@@ -564,7 +591,8 @@ export const setSkillOrgAccess = authMutation
     .mutation(async ({ args: { access, skillId }, ctx }) => {
         const { userId } = ctx.user;
         const organizationId = ctx.user.activeOrganization?.id;
-        const existing = await assertSkillReadable(ctx, skillId, userId, organizationId);
+        // On the primary: "nothing to change" decided on a replica's older row would leave a level the owner just took back.
+        const existing = await assertSkillReadable(ctx, skillId, userId, organizationId, "primary");
 
         if (!isSkillOwner(existing, { organizationId, userId })) {
             throw new LunoraError("FORBIDDEN", "Only the owner can change who may edit a skill");
@@ -584,9 +612,14 @@ export const setSkillOrgAccess = authMutation
             return null;
         }
 
-        await ctx.db.patch("skills", existing._id, { orgAccess: access });
+        const { applied } = await ctx.db.patchIf("skills", existing._id, { patch: { orgAccess: access }, where: { orgAccess: existing.orgAccess ?? null } });
+
+        if (!applied) {
+            throw new LunoraError("CONFLICT", "The access level changed while you were saving it. Try again.");
+        }
+
         await invalidateSkillsCache(ctx, userId);
-        await recordSharingEvent(ctx, {
+        await recordSkillEvent(ctx, {
             actorId: userId,
             itemId: existing._id,
             itemKind: "skill",
@@ -732,7 +765,7 @@ export const deleteSkill = authMutation
         const deletedFileCount = await deleteSkillRows(ctx, skillId, userId);
 
         if (skillVisibility(existing) === "organization" && existing.organizationId) {
-            await recordSharingEvent(ctx, {
+            await recordSkillEvent(ctx, {
                 actorId: userId,
                 itemId: skillId,
                 itemKind: "skill",

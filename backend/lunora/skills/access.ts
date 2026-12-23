@@ -71,6 +71,8 @@ export const canWriteSkill = (skill: SkillAccessTarget, subject: SkillAccessSubj
 interface ToolSet {
     additionalTools?: ReadonlyArray<string>;
     disabledTools?: ReadonlyArray<string>;
+    /** Replaces the run's base tool set (`chat/lib/tool-builder.ts`), so it is part of which tools a run has. */
+    searchMode?: string;
 }
 
 const sameTools = (a: ReadonlyArray<string> | undefined, b: ReadonlyArray<string> | undefined): boolean => {
@@ -85,7 +87,30 @@ const sameTools = (a: ReadonlyArray<string> | undefined, b: ReadonlyArray<string
  * run can do, so at level `edit` only the owner changes it.
  */
 export const changesSkillTools = (current: ToolSet | undefined, next: ToolSet): boolean =>
-    !sameTools(current?.additionalTools, next.additionalTools) || !sameTools(current?.disabledTools, next.disabledTools);
+    !sameTools(current?.additionalTools, next.additionalTools) ||
+    !sameTools(current?.disabledTools, next.disabledTools) ||
+    (current?.searchMode || undefined) !== (next.searchMode || undefined);
+
+/** A value with what says nothing left out: absent fields, empty lists and empty objects; keys in one order. */
+const meaningOf = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+        return value.length === 0 ? undefined : value.map((item) => meaningOf(item));
+    }
+
+    if (value === null || typeof value !== "object") {
+        return value;
+    }
+
+    const entries = Object.entries(value)
+        .map(([key, item]) => [key, meaningOf(item)] as const)
+        .filter(([, item]) => item !== undefined)
+        .toSorted(([a], [b]) => a.localeCompare(b));
+
+    return entries.length === 0 ? undefined : Object.fromEntries(entries);
+};
+
+/** Whether two stored values of a skill say the same, however they were written. */
+export const sameSkillValue = (a: unknown, b: unknown): boolean => JSON.stringify(meaningOf(a)) === JSON.stringify(meaningOf(b));
 
 /** Deleting and re-scoping a skill are the owner's alone. */
 export const isSkillOwner = (skill: SkillAccessTarget, subject: SkillAccessSubject): boolean => skill.userId === subject.userId;
