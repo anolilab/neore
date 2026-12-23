@@ -127,6 +127,9 @@ export interface MCPConnection {
     tools: ToolSet;
 }
 
+/** Why an address with a login in it is refused, worded for the person who saved it (`testMCPServer` shows it in Settings). */
+const MCP_URL_LOGIN_REFUSAL = "MCP server URL is not allowed: put credentials in a header, not in the URL";
+
 /**
  * The SSRF guard for every outbound MCP connection. The URL is user-supplied
  * (`aiUserPreferences.mcpServers`, or the test dialog), the connection runs from
@@ -143,7 +146,7 @@ export const assertSafeMcpUrl = (url: string): void => {
 
     // A secret in the address is stored and logged as plain text; a header value is kept encrypted (`aiUserPreferences.mcpSecretHeaders`).
     if (urlCarriesLogin(url)) {
-        throw new Error("MCP server URL is not allowed: put credentials in a header, not in the URL");
+        throw new Error(MCP_URL_LOGIN_REFUSAL);
     }
 };
 
@@ -417,6 +420,11 @@ export interface MCPTestResult {
  * Connects, discovers tools, then immediately disconnects.
  */
 export const testMCPServer = async (config: MCPServerConfig): Promise<MCPTestResult> => {
+    // A saved address from before logins in the address were refused stays stored: say why it stopped connecting, not "Connection failed".
+    if (urlCarriesLogin(config.url)) {
+        return { error: MCP_URL_LOGIN_REFUSAL, latencyMs: 0, ok: false, tools: [] };
+    }
+
     const start = Date.now();
 
     try {
