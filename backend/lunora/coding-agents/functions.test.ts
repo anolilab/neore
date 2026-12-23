@@ -375,6 +375,12 @@ describe("createRun in an organization that lists its models", () => {
         });
     });
 
+    it("refuses a run while the policy lists providers", async () => {
+        expect(await start(JSON.stringify({ providers: { allowed: ["openrouter"] }, schemaVersion: 1 }))).toStrictEqual({
+            error: CODING_AGENT_MODEL_LIST_MESSAGE,
+        });
+    });
+
     it("refuses a run in an organization whose policy cannot be read", async () => {
         expect(await start("{ not json")).toStrictEqual({ error: CODING_AGENT_MODEL_LIST_MESSAGE });
     });

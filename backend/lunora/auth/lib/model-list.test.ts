@@ -65,6 +65,23 @@ describe("modelListOf", () => {
     it("keeps the list a document that no longer parses still states", () => {
         expect(modelListOf({ kind: "unreadable", locked: new Set(), models: ["a/b"] })).toEqual({ allowed: ["a/b"], kind: "list" });
     });
+
+    it("carries the providers of a policy that parses, alone or beside models", () => {
+        expect(modelListOf({ kind: "policy", policy: { providers: { allowed: ["google"] }, schemaVersion: 1 } })).toEqual({
+            kind: "list",
+            providers: ["google"],
+        });
+        expect(modelListOf({ kind: "policy", policy: { models: { allowed: ["a/b"] }, providers: { allowed: ["google"] }, schemaVersion: 1 } })).toEqual({
+            allowed: ["a/b"],
+            kind: "list",
+            providers: ["google"],
+        });
+    });
+
+    it("keeps the providers a document that no longer parses still states, and refuses a failed read", () => {
+        expect(modelListOf({ kind: "unreadable", locked: new Set(), providers: ["google"] })).toEqual({ kind: "list", providers: ["google"] });
+        expect(modelListOf({ failed: true, kind: "unreadable", locked: new Set(), providers: ["google"] })).toEqual({ kind: "refused" });
+    });
 });
 
 describe("the organization's model list, read for a run", () => {
@@ -100,6 +117,49 @@ describe("the organization's model list, read for a run", () => {
         await setPolicy(JSON.stringify({ futureKey: true, models: { allowed: ["openai/gpt-4.1-mini"] }, schemaVersion: 1 }));
 
         expect(await read()).toEqual({ allowed: ["openai/gpt-4.1-mini"], kind: "list" });
+    });
+
+    it("answers the providers of a stored policy, alone and beside models", async () => {
+        await setPolicy(JSON.stringify({ providers: { allowed: ["google", "openrouter"] }, schemaVersion: 1 }));
+
+        expect(await read()).toEqual({ kind: "list", providers: ["google", "openrouter"] });
+    });
+
+    it("answers both lists of a policy that holds both", async () => {
+        await setPolicy(JSON.stringify({ models: { allowed: ["a/b"] }, providers: { allowed: ["google"] }, schemaVersion: 1 }));
+
+        expect(await read()).toEqual({ allowed: ["a/b"], kind: "list", providers: ["google"] });
+    });
+
+    it("keeps both lists of a document that no longer parses and still states both", async () => {
+        await setPolicy(JSON.stringify({ futureKey: true, models: { allowed: ["a/b"] }, providers: { allowed: ["google"] }, schemaVersion: 1 }));
+
+        expect(await read()).toEqual({ allowed: ["a/b"], kind: "list", providers: ["google"] });
+    });
+
+    it("keeps the providers of a document that no longer parses and states no models", async () => {
+        await setPolicy(JSON.stringify({ futureKey: true, providers: { allowed: ["google"] }, schemaVersion: 1 }));
+
+        expect(await read()).toEqual({ kind: "list", providers: ["google"] });
+    });
+
+    it.each([
+        ["a provider list that holds a non-id", JSON.stringify({ futureKey: true, providers: { allowed: ["google", 7] }, schemaVersion: 1 })],
+        ["an empty provider list", JSON.stringify({ futureKey: true, providers: { allowed: [] }, schemaVersion: 1 })],
+        ["a repeated providers key", '{"futureKey":true,"providers":{"allowed":["google"]},"providers":{"allowed":["x"]},"schemaVersion":1}'],
+        ["an escaped providers key", String.raw`{"futureKey":true,"provid\u0065rs":{"allowed":["google"]},"schemaVersion":1}`],
+        [
+            "a readable model list beside a provider list that cannot be read",
+            JSON.stringify({ futureKey: true, models: { allowed: ["a/b"] }, providers: { allowed: [1] }, schemaVersion: 1 }),
+        ],
+        [
+            "a repeated allowed key beside a readable model list",
+            '{"futureKey":true,"models":{"allowed":["a/b"]},"providers":{"allowed":["google"],"allowed":["x"]},"schemaVersion":1}',
+        ],
+    ])("refuses every model call when %s", async (_name, document) => {
+        await setPolicy(document);
+
+        expect(await read()).toEqual({ kind: "refused" });
     });
 
     it.each([

@@ -117,6 +117,7 @@ export const getOrganizationPolicy = authQuery
                 v.object({
                     models: v.optional(v.object({ allowed: v.array(v.string()) })),
                     permissionCap: v.optional(v.union(v.literal("off"), v.literal("ask"), v.literal("auto"))),
+                    providers: v.optional(v.object({ allowed: v.array(v.string()) })),
                     schemaVersion: v.literal(1),
                     settings: v.optional(v.record(v.string(), v.object({ locked: v.boolean(), value: v.boolean() }))),
                 }),
@@ -161,7 +162,7 @@ export const getPermissionCapQuery = internalQuery
     .query(async ({ args, ctx: context }) => await readOrganizationPermissionCap(context, args.organizationId));
 
 /**
- * What the organization's policy says about the models a run may use (`modelListOf`): nothing, the allowed list, or that every
+ * What the organization's policy says about the models a run may use (`modelListOf`): nothing, the allowed models and/or providers, or that every
  * model call is refused (a policy that cannot be read). `policyUserId` is whose membership decides whether it applies: the
  * thread's owner for a run on a thread, never a collaborator outside the organization. Internal: every model call of an
  * organization's space reads it through `loadModelFilterRules`.
@@ -172,13 +173,19 @@ export const getOrganizationModelListQuery = internalQuery
         v.union(
             v.object({ kind: v.literal("none") }),
             v.object({ kind: v.literal("refused") }),
-            v.object({ allowed: v.array(v.string()), kind: v.literal("list") }),
+            v.object({ allowed: v.optional(v.array(v.string())), kind: v.literal("list"), providers: v.optional(v.array(v.string())) }),
         ),
     )
     .query(async ({ args, ctx: context }) => {
         const state = modelListOf(await readRunPolicy(context, args.policyUserId, args.organizationId));
 
-        return state.kind === "list" ? { allowed: [...state.allowed], kind: "list" as const } : state;
+        return state.kind === "list"
+            ? {
+                  kind: "list" as const,
+                  ...(state.allowed && { allowed: [...state.allowed] }),
+                  ...(state.providers && { providers: [...state.providers] }),
+              }
+            : state;
     });
 
 /**

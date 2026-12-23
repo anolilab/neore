@@ -6,11 +6,11 @@ import type { PolicySpace } from "./policy-space";
 import { readOrganizationModelList } from "./model-filter-rules";
 import { threadPolicySpace } from "./policy-space";
 
-export const ORGANIZATION_MODEL_NOT_LISTED_MESSAGE = "Your organization's policy does not allow this model. Pick one of the models it lists.";
+export const ORGANIZATION_MODEL_NOT_LISTED_MESSAGE = "Your organization's policy does not allow this model. Pick one of the models it allows.";
 
 /**
- * Refuses a model an organization's policy does not list, for the media and voice calls that reach their provider without the
- * gateway's chat filter (image, video, music, speech and transcription). Only the organization's list is judged here, never the
+ * Refuses a model, or a model of a provider, that an organization's policy does not list, for the media and voice calls that reach their provider without the
+ * gateway's chat filter (image, video, music, speech and transcription). Only the organization's lists are judged here, never the
  * person's own filters, which these calls have never been held to. A policy that cannot be read refuses too.
  *
  * `space` is the call's space when the caller already holds it. `threadId` is the chat the call is for (the workflow sentinel `"workflow"` or none: no chat), `organizationId` the space the call
@@ -32,7 +32,9 @@ export const assertOrganizationAllowsModel = async (
 
     const provider = MODEL_LOOKUP.get(call.modelId)?.provider ?? "";
 
-    if (getModelRejectionReason({ modelId: call.modelId, provider }, { allowedModels: [...list.allowed] }) !== null) {
+    const rules = { ...(list.allowed && { allowedModels: [...list.allowed] }), ...(list.providers && { allowedProviders: [...list.providers] }) };
+
+    if (getModelRejectionReason({ modelId: call.modelId, provider }, rules) !== null) {
         throw new LunoraError("FORBIDDEN", ORGANIZATION_MODEL_NOT_LISTED_MESSAGE);
     }
 };

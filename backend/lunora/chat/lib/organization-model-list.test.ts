@@ -2,7 +2,7 @@
  * An organization's model list on every run path: merged into the run's rules, refused for a user's own endpoint, and failing closed
  * when its policy cannot be read. The list is read for the thread's owner's membership, once per call, and not at all for a personal run.
  */
-import { MODEL_REGISTRY, parseCustomModelId } from "@neore/ai/models";
+import { getModelRejectionReason, MODEL_REGISTRY, parseCustomModelId } from "@neore/ai/models";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hostOrganizationRefusalCode } from "../../acp/lib/organization-cap";
@@ -41,7 +41,7 @@ const ORG = "org-1";
 const MINI = "openai/gpt-4.1-mini";
 const HAIKU = "anthropic/claude-haiku-4.5";
 
-type OrgAnswer = Error | { allowed: string[]; kind: "list" } | { kind: "none" } | { kind: "refused" };
+type OrgAnswer = Error | { allowed?: string[]; kind: "list"; providers?: string[] } | { kind: "none" } | { kind: "refused" };
 
 /** A ctx that answers each of the loader's three reads, and records what the organization read was asked. */
 const ctxOf = (organization: OrgAnswer, userRules: Record<string, object> = {}, thread: object | null = null) => {
@@ -148,6 +148,75 @@ describe("loadModelFilterRules with an organization's model list", () => {
     });
 });
 
+describe("loadModelFilterRules with an organization's provider list", () => {
+    it("puts the providers in force as the run's allowed providers, alone or beside models", async () => {
+        const alone = await loadModelFilterRules(ctxOf({ kind: "list", providers: ["openrouter", "google"] }).ctx, "member", { organizationId: ORG });
+
+        expect(alone.allowedProviders).toEqual(["openrouter", "google"]);
+        expect(alone.allowedModels).toBeUndefined();
+        expect(organizationModelListApplies(alone)).toBe(true);
+
+        const both = await loadModelFilterRules(ctxOf({ allowed: [MINI], kind: "list", providers: ["openai"] }).ctx, "member", { organizationId: ORG });
+
+        expect(both.allowedModels).toEqual([MINI]);
+        expect(both.allowedProviders).toEqual(["openai"]);
+    });
+
+    it("narrows to what the user's own provider list also allows, and to nothing when they share none", async () => {
+        const narrowed = await loadModelFilterRules(
+            ctxOf({ kind: "list", providers: ["openrouter", "google"] }, { member: { allowedProviders: ["google", "groq"] } }).ctx,
+            "member",
+            { organizationId: ORG },
+        );
+
+        expect(narrowed.allowedProviders).toEqual(["google"]);
+
+        const none = await loadModelFilterRules(
+            ctxOf({ kind: "list", providers: ["openrouter"] }, { member: { allowedProviders: ["google"] } }).ctx,
+            "member",
+            {
+                organizationId: ORG,
+            },
+        );
+
+        expect(none.allowedProviders).toHaveLength(1);
+        expect(none.allowedProviders).not.toContain("openrouter");
+        expect(none.allowedProviders).not.toContain("google");
+    });
+
+    it("refuses a model of a provider outside the list in the run's rules, and allows one inside it", async () => {
+        const rules = await loadModelFilterRules(ctxOf({ kind: "list", providers: ["openrouter"] }).ctx, "member", { organizationId: ORG });
+        const openrouter = MODEL_REGISTRY.find((model) => model.provider === "openrouter")!;
+        const other = MODEL_REGISTRY.find((model) => model.provider !== "openrouter" && model.provider !== "external")!;
+
+        expect(getModelRejectionReason({ modelId: openrouter.id, provider: openrouter.provider }, rules)).toBeNull();
+        expect(getModelRejectionReason({ modelId: other.id, provider: other.provider }, rules)).not.toBeNull();
+    });
+
+    it("refuses when the policy cannot be read, and reads nothing for a personal run", async () => {
+        await expect(loadModelFilterRules(ctxOf({ kind: "refused" }).ctx, "member", { organizationId: ORG })).rejects.toBeInstanceOf(
+            OrganizationModelPolicyError,
+        );
+
+        const { ctx, orgReads } = ctxOf(new Error("must not be read"));
+
+        await expect(loadModelFilterRules(ctx, "member", { organizationId: null })).resolves.toEqual({});
+        expect(orgReads).toEqual([]);
+    });
+
+    it("applies to the shared rules of a collaborator's call and to a background model", async () => {
+        const rules = await loadSharedModelFilterRules(ctxOf({ kind: "list", providers: ["openrouter"] }).ctx, "collaborator", "owner", {
+            organizationId: ORG,
+            policyUserId: "owner",
+        });
+
+        expect(rules.allowedProviders).toEqual(["openrouter"]);
+        await expect(
+            resolveBackgroundModel(ctxOf({ kind: "list", providers: ["no-such-provider"] }).ctx, "member", MINI, { organizationId: ORG }),
+        ).resolves.toBeUndefined();
+    });
+});
+
 describe("loadSharedModelFilterRules", () => {
     it("reads the organization's list once for both users, under the thread owner's membership", async () => {
         const { ctx, orgReads } = ctxOf(
@@ -219,6 +288,17 @@ describe("a user's own endpoint", () => {
 
         // No endpoint is stored here, so the run gets as far as the lookup the list would have stopped it before.
         await expect(resolveRunModel({ runQuery } as never, CUSTOM, "member", rules)).rejects.toMatchObject({ kind: "custom-endpoint" });
+    });
+});
+
+describe("a user's own endpoint under a provider list", () => {
+    it("is outside an organization that lists only providers", async () => {
+        const rules = await loadModelFilterRules(ctxOf({ kind: "list", providers: ["openrouter"] }).ctx, "member", { organizationId: ORG });
+
+        await expect(resolveRunModel({ runQuery: vi.fn() } as never, "custom:abc/some-model", "member", rules)).rejects.toMatchObject({
+            kind: "organization-policy",
+            message: ORGANIZATION_ENDPOINT_MESSAGE,
+        });
     });
 });
 
@@ -310,6 +390,20 @@ describe("media and voice models", () => {
         expect(orgReads).toEqual([]);
     });
 
+    it("holds a media or voice model to the provider list: refused outside it, allowed inside it, an unknown model refused", async () => {
+        const fal = { ...call, modelId: MODEL_REGISTRY.find((model) => model.provider === "fal")!.id };
+        const refusal = { code: "FORBIDDEN", message: ORGANIZATION_MODEL_NOT_LISTED_MESSAGE };
+
+        await expect(assertOrganizationAllowsModel(ctxOf({ kind: "list", providers: ["openrouter"] }).ctx, fal)).rejects.toMatchObject(refusal);
+        await expect(assertOrganizationAllowsModel(ctxOf({ kind: "list", providers: ["fal"] }).ctx, fal)).resolves.toBeUndefined();
+        await expect(
+            assertOrganizationAllowsModel(ctxOf({ kind: "list", providers: ["fal"] }).ctx, { ...fal, modelId: "no/such-model" }),
+        ).rejects.toMatchObject(refusal);
+        // Both lists must allow it.
+        await expect(assertOrganizationAllowsModel(ctxOf({ allowed: [MINI], kind: "list", providers: ["fal"] }).ctx, fal)).rejects.toMatchObject(refusal);
+        await expect(assertOrganizationAllowsModel(ctxOf({ allowed: [fal.modelId], kind: "list", providers: ["fal"] }).ctx, fal)).resolves.toBeUndefined();
+    });
+
     it("refuses when the policy cannot be read", async () => {
         await expect(assertOrganizationAllowsModel(ctxOf({ kind: "refused" }).ctx, call)).rejects.toBeInstanceOf(OrganizationModelPolicyError);
         await expect(assertOrganizationAllowsModel(ctxOf(new Error("down")).ctx, call)).rejects.toBeInstanceOf(OrganizationModelPolicyError);
@@ -354,6 +448,7 @@ describe("coding agents on a paired computer", () => {
         const policy = (extra: object) => JSON.stringify({ permissionCap: "auto", schemaVersion: 1, ...extra });
 
         expect(await hostOrganizationRefusalCode(ctxWith(policy({ models: { allowed: [MINI] } })), ORG, "member")).toBe("not_allowed");
+        expect(await hostOrganizationRefusalCode(ctxWith(policy({ providers: { allowed: ["openrouter"] } })), ORG, "member")).toBe("not_allowed");
         expect(await hostOrganizationRefusalCode(ctxWith("{ not json"), ORG, "member")).toBe("not_allowed");
         expect(await hostOrganizationRefusalCode(ctxWith(policy({})), ORG, "member")).toBeNull();
         expect(await hostOrganizationRefusalCode(ctxWith(null), ORG, "member")).toBeNull();

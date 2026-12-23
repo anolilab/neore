@@ -132,6 +132,15 @@ describe("saveLocalTurnHandler in an organization that lists its models", () => 
         ).toEqual([]);
     });
 
+    it("refuses a turn the browser ran on the person's own endpoint while the policy lists providers", async () => {
+        const threadId = await seed(false);
+
+        await seedPolicy(JSON.stringify({ providers: { allowed: ["openrouter"] }, schemaVersion: 1 }));
+
+        await expect(saveIn(undefined)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        await expect(saveIn(threadId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
     it("refuses when the policy cannot be read to a list, and saves the turn when the organization lists no models", async () => {
         await seed(false);
         await seedPolicy("{ not json");
