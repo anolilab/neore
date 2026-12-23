@@ -619,7 +619,9 @@ const runSendMessageBody = async (
 
         // Auto, an agent or a media mode may have come on while the session or the pinned goal was awaited: a pick that reached
         // this point under the earlier state is dropped, and the request goes out on the chat's own model and the composer's mode.
+        // A standalone send named its model for this thread as it stands: the composer's picks are the draft's, not its.
         if (
+            standalone !== true &&
             (options.model !== undefined || options.searchMode !== undefined || recovered.model !== undefined || recovered.searchMode !== undefined) &&
             threadDataRef.current &&
             !threadTakesQueuedPicks(threadDataRef.current, useModelStore.getState().getComposerMode(threadId || undefined))

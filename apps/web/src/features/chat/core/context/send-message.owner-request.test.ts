@@ -153,4 +153,17 @@ describe("a standalone send", () => {
             prompt: "the stopped prompt",
         });
     });
+
+    it("sends the model it names on a thread a switch moved to it, whatever the composer holds", async () => {
+        const sent = vi.fn(async (_url: string, _init: { body: string }) => Response.json({ gatewayUrl: "https://gateway.test" }));
+
+        vi.stubGlobal("fetch", sent);
+
+        // `model` is the composer's pick ("m"); the switch set the thread's agent to another one.
+        const environment = { ...env(), threadDataRef: { current: { activeAgent: { kind: "model", model: "switched" } } } };
+
+        await runSendMessage(environment as never, "the stopped prompt", undefined, { model: "switched", standalone: true });
+
+        expect(JSON.parse(sent.mock.calls[0]?.[1].body as string)).toMatchObject({ model: "switched" });
+    });
 });

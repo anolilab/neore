@@ -2432,17 +2432,26 @@ describe("offered after a usage limit", () => {
 });
 
 describe("a host edit of a marked prompt", () => {
-    it("keeps the replaced prompt's not-typed mark", async () => {
+    /** A prompt sent with `notTyped`, finished, then edited with `editMarks`: the content the edit was saved with. */
+    const editedContent = async (notTyped: Row, editMarks: Row = {}) => {
         const device = await pairedDevice(ownerId);
         const threadId = await hostThread(device);
-        const sendMarked = async (requestId: string, extra: Row) =>
+        const sendPrompt = async (requestId: string, extra: Row) =>
             await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId, text: requestId, threadId, userId: ownerId, ...extra }));
         const promptOf = async (text: string) => (await rows("messages", { threadId })).find((message) => message.text === text) as Row;
 
-        await sendMarked("first", { notTyped: { draft: "extension" } });
+        await sendPrompt("first", { notTyped });
         await finishSentTurn(device, threadId);
-        await sendMarked("edited", { fromMessageId: (await promptOf("first"))._id });
+        await expect(sendPrompt("edited", { fromMessageId: (await promptOf("first"))._id, ...editMarks })).resolves.toMatchObject({ outcome: "sent" });
 
-        expect((await promptOf("edited")).message.content).toMatchObject([{ providerOptions: { neore: { notTyped: { draft: "extension" } } } }]);
+        return (await promptOf("edited")).message.content as unknown;
+    };
+
+    it("keeps the replaced prompt's not-typed mark", async () => {
+        await expect(editedContent({ draft: "extension" })).resolves.toMatchObject([{ providerOptions: { neore: { notTyped: { draft: "extension" } } } }]);
+    });
+
+    it("saves plain text, with no empty mark, when neither side is marked", async () => {
+        await expect(editedContent({}, { notTyped: {} })).resolves.toBe("edited");
     });
 });
