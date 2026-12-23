@@ -641,3 +641,29 @@ export const addUsageLimitToTurnEndChunks = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A connector grant's stored OAuth client (`connectors/lib/validators.ts`, `clientSource`) gained the hosted client metadata
+ * document as a source, beside registration and an operator's client. Only the union widened, so every stored client still
+ * fits. A no-op for each of the three tables that hold the shape, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenOAuthClientSourceOnConnectors = defineMigration({
+    id: "widen-oauth-client-source-on-connectors",
+    table: "userConnectors",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenOAuthClientSourceOnMcpGrants = defineMigration({
+    id: "widen-oauth-client-source-on-mcp-grants",
+    table: "mcpServerGrants",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenOAuthClientSourceOnStates = defineMigration({
+    id: "widen-oauth-client-source-on-states",
+    table: "oauthStates",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
