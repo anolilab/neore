@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Neore README pictures</title>
+        <link rel="stylesheet" href="brand.css" />
+        <!--
+            The source of every picture in the root README. render.sh opens this page once per picture, as art.html?scene=hero.
+
+            Two kinds of picture:
+            - Posters stand on their own ground, ink, paper or one colour, so they look the same on a light and a dark page.
+            - Beam pieces have no ground. They float beside the text of a section, and together they are one beam that runs
+              down the whole README. A piece must be a little taller than its text, so that the next one starts where it ends.
+
+            No picture depends on the reader's theme. When someone picks a fixed theme, GitHub rewrites theme rules in a
+            <source> and drops the width that stands next to them.
+        -->
+        <style>
+            body {
+                overflow: hidden;
+            }
+
+            .scene {
+                display: none;
+                position: relative;
+                overflow: hidden;
+            }
+
+            .scene > canvas {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+            }
+
+            .scene > :not(canvas) {
+                position: absolute;
+            }
+
+            .ink {
+                color-scheme: dark;
+                background: #0e0f11;
+                color: var(--text);
+            }
+
+            .paper {
+                color-scheme: light;
+                background: #ffffff;
+                color: var(--text);
+            }
+
+            .mark {
+                display: block;
+                fill: currentcolor;
+            }
+
+            .display {
+                margin: 0;
+                font-size: 98px;
+                font-weight: 600;
+                line-height: 0.92;
+                letter-spacing: -0.06em;
+                white-space: nowrap;
+            }
+
+            /* Hero: the ink stops above the foot, where the beam leaves the picture */
+            .hero .pane {
+                inset: 0 0 40px;
+            }
+
+            .hero.whole .pane {
+                inset: 0;
+            }
+
+            .hero .display {
+                top: 178px;
+                left: 214px;
+            }
+
+            .hero.whole .display {
+                left: 32px;
+                font-size: 118px;
+            }
+
+            .narrow .hero .display {
+                top: 176px;
+                left: 26px;
+                font-size: 72px;
+            }
+
+            /* Models */
+            .models ol {
+                inset: 0;
+                margin: 0;
+                padding: 0;
+                list-style: none;
+                font-size: 29px;
+                font-weight: 500;
+                line-height: 33px;
+                letter-spacing: -0.035em;
+            }
+
+            .models li {
+                position: absolute;
+                white-space: nowrap;
+            }
+
+            .narrow .models ol {
+                font-size: 26px;
+                line-height: 28px;
+            }
+
+            /* The approval window, as the desktop app draws it */
+            .window {
+                top: 74px;
+                left: 184px;
+                width: 470px;
+                border-radius: 12px;
+                font-size: 16px;
+                line-height: 1.45;
+            }
+
+            .window header {
+                padding: 11px 16px;
+                border-bottom: 1px solid var(--line);
+                color: var(--quiet);
+                font-size: 14px;
+                text-align: center;
+            }
+
+            .window .body {
+                padding: 20px 22px 22px;
+            }
+
+            .window h2 {
+                margin: 0 0 4px;
+                font-size: 22px;
+                font-weight: 600;
+                letter-spacing: -0.02em;
+            }
+
+            .window p {
+                margin: 0;
+                color: var(--quiet);
+            }
+
+            .window pre {
+                margin: 16px 0 18px;
+                padding: 13px 14px;
+                border-radius: 7px;
+                background: var(--well);
+                font: 15px/1.5 var(--mono);
+            }
+
+            .window .actions {
+                display: flex;
+                justify-content: flex-end;
+                gap: 8px;
+            }
+
+            .window .actions span {
+                padding: 8px 14px;
+                border: 1px solid var(--edge);
+                border-radius: 7px;
+                font-weight: 500;
+                white-space: nowrap;
+            }
+
+            .window .actions .primary {
+                border-color: var(--text);
+                background: var(--text);
+                color: var(--ground);
+            }
+
+            .narrow .window {
+                top: 84px;
+                left: 26px;
+                width: 428px;
+                font-size: 17px;
+            }
+
+            .narrow .window .actions span {
+                padding-inline: 12px;
+                font-size: 16px;
+            }
+
+            .narrow .window .body {
+                padding-inline: 18px;
+            }
+
+            /* A day: twenty-four hours in ink on one colour, with 8:00 open */
+            .day {
+                background: #f79a2e;
+                color: #0e0f11;
+            }
+
+            .day .time {
+                top: 26px;
+                left: 26px;
+                font-size: 228px;
+                font-weight: 600;
+                line-height: 0.8;
+                letter-spacing: -0.055em;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .day .when {
+                top: 34px;
+                right: 32px;
+                font-size: 30px;
+                font-weight: 600;
+                line-height: 1.15;
+                letter-spacing: -0.035em;
+                text-align: right;
+            }
+
+            .day .when span {
+                display: block;
+                margin-top: 10px;
+                font: 500 18px/1 var(--mono);
+                letter-spacing: 0;
+            }
+
+            .day .hour {
+                bottom: 22px;
+                font: 500 15px/1 var(--mono);
+                transform: translateX(-50%);
+            }
+
+            .narrow .day .time {
+                top: 28px;
+                left: 20px;
+                font-size: 178px;
+            }
+
+            .narrow .day .when {
+                top: 206px;
+                right: auto;
+                left: 30px;
+                text-align: left;
+            }
+
+            .narrow .day .hour {
+                font-size: 17px;
+            }
+
+            /* The phone's alert */
+            .answer .display {
+                top: 54px;
+                left: 34px;
+                font-size: 86px;
+            }
+
+            .phone {
+                top: 44px;
+                left: 512px;
+                width: 278px;
+                height: 520px;
+                padding: 58px 12px 0;
+                border-radius: 46px;
+                outline: 9px solid #0e0f11;
+                background: #16181b;
+                color: #f4f4f2;
+                text-align: center;
+            }
+
+            .phone .clock {
+                font-size: 74px;
+                font-weight: 500;
+                line-height: 1;
+                letter-spacing: -0.05em;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .phone .alert {
+                display: grid;
+                grid-template-columns: 34px 1fr;
+                gap: 2px 10px;
+                margin-top: 40px;
+                padding: 12px;
+                border-radius: 18px;
+                background: #2a2c31;
+                font-size: 14.5px;
+                line-height: 1.3;
+                text-align: left;
+            }
+
+            .phone .alert .icon {
+                display: grid;
+                grid-row: span 2;
+                width: 34px;
+                height: 34px;
+                border-radius: 9px;
+                background: #0e0f11;
+                place-items: center;
+            }
+
+            .phone .alert .mark {
+                width: 23px;
+            }
+
+            .phone .alert strong {
+                font-weight: 600;
+            }
+
+            .phone .alert small {
+                color: #a6a8ad;
+                font-size: inherit;
+            }
+
+            .phone .answers {
+                display: grid;
+                gap: 1px;
+                margin-top: 8px;
+                overflow: hidden;
+                border-radius: 18px;
+                font-size: 16px;
+                font-weight: 500;
+            }
+
+            .phone .answers span {
+                padding: 12px;
+                background: #2a2c31;
+            }
+
+            .narrow .answer .display {
+                top: 34px;
+                left: 26px;
+                font-size: 77px;
+            }
+
+            .narrow .phone {
+                top: 286px;
+                left: 168px;
+            }
+        </style>
+    </head>
+    <body>
+        <section class="scene hero" data-scene="hero">
+            <div class="pane ink"></div>
+            <canvas></canvas>
+            <h1 class="display" style="color: #f4f4f2">Many models.<br />One chat.</h1>
+        </section>
+
+        <section class="scene models ink" data-scene="models">
+            <canvas></canvas>
+            <ol></ol>
+        </section>
+
+        <section class="scene approval ink" data-scene="approval">
+            <canvas></canvas>
+            <div class="window paper">
+                <header>Neore — this computer</header>
+                <div class="body">
+                    <h2>Allow “shell_run”?</h2>
+                    <p>Requested by the agent in “Tidy my notes”.</p>
+                    <pre>ls ~/notes/*.md</pre>
+                    <div class="actions"><span>Deny</span><span>Always allow this tool</span><span class="primary">Allow once</span></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="scene day" data-scene="day">
+            <canvas></canvas>
+            <div class="time">8:00</div>
+            <div class="when">Every day<span>0 8 * * *</span></div>
+        </section>
+
+        <section class="scene answer paper" data-scene="answer">
+            <canvas></canvas>
+            <h2 class="display">Answer<br />from your<br />phone.</h2>
+            <div class="phone">
+                <div class="clock">8:12</div>
+                <div class="alert">
+                    <span class="icon"><svg class="mark"></svg></span>
+                    <strong>searchDocs</strong>
+                    <small>Neore</small>
+                </div>
+                <div class="answers"><span>Approve</span><span>Deny</span></div>
+            </div>
+        </section>
+
+        <section class="scene" data-scene="beam"><canvas></canvas></section>
+
+        <script src="spectrum.js"></script>
+        <script>
+            const { BEAM, BEAM_WIDTH, cutRows, drawMarks, LEAN, opening, paint, paintBeam, parallel, smooth } = NeoreSpectrum;
+
+            const MAKERS = ["OpenAI", "Anthropic", "Google", "Qwen", "DeepSeek", "Mistral", "Z.ai", "Moonshot", "MiniMax", "xAI", "Meta", "Cohere"];
+
+            // GitHub's column is 838 px from a 1280 px window up, and 40 px separate two one-line paragraphs in it.
+            const COLUMN = 838;
+            const LINE = 40;
+
+            const query = new URLSearchParams(location.search);
+            const name = query.get("scene") ?? "hero";
+            const narrow = name.endsWith("-narrow");
+
+            const down = (x, height) => [
+                [x, -2],
+                [x, height + 2],
+            ];
+
+            /** The beam falls straight. A wider piece keeps the text beside it further away. */
+            const run = (height, width = Math.ceil(BEAM_WIDTH)) => ({
+                draw: (canvas) =>
+                    paintBeam(
+                        canvas,
+                        BEAM.map(({ at }) => down(at, height)),
+                    ),
+                size: [width, height],
+            });
+
+            /** One slat turns from falling to level, through a corner cut at the slope of the mark. */
+            const corner = (x, y, towards) => [
+                [x, y - 26],
+                [x + towards * 26 * LEAN, y],
+            ];
+
+            const hero = (width, height, { whole }) => ({
+                draw: (canvas) => {
+                    scene.classList.toggle("whole", whole);
+
+                    // In from the right, across the top, round the corner and out at the foot.
+                    const top = narrow ? 30 : 28;
+                    const left = narrow ? 26 : 0;
+                    const path = whole
+                        ? [
+                              [width + 2, top],
+                              [left, top],
+                          ]
+                        : [
+                              [width + 2, top],
+                              [left + 96, top],
+                              [left, top + 96 / LEAN],
+                              [left, height + 2],
+                          ];
+
+                    paintBeam(
+                        canvas,
+                        BEAM.map(({ at }) => parallel(path, at)),
+                        whole ? { ink: (x) => smooth(left - 6, left + 90, x) } : {},
+                    );
+                },
+                size: [width, height],
+            });
+
+            const PICTURES = {
+                hero: hero(COLUMN, 456, { whole: false }),
+                "hero-mid": hero(COLUMN, 416, { whole: true }),
+                "hero-narrow": hero(480, 356, { whole: true }),
+
+                // Beside the title: the beam falls on the left edge.
+                start: run(248, 200),
+                // Seven lines of text: every slat leaves the beam on the left and points at its own line...
+                split: {
+                    draw: (canvas) =>
+                        paintBeam(
+                            canvas,
+                            BEAM.map(({ at }, i) => {
+                                const y = 90 + LINE * (6 - i);
+
+                                return [[at, -2], ...corner(at, y, 1), [240, y]];
+                            }),
+                            { cut: { side: 1, x: 188 } },
+                        ),
+                    size: [200, 386],
+                },
+                // ...and carries on behind it, down the right edge.
+                join: {
+                    draw: (canvas) =>
+                        paintBeam(
+                            canvas,
+                            BEAM.map(({ at }, i) => {
+                                const y = 90 + LINE * (6 - i);
+                                const x = 220 - BEAM_WIDTH + at;
+
+                                return [
+                                    [-40, y],
+                                    [x - 26 * LEAN, y],
+                                    [x, y + 26],
+                                    [x, 388],
+                                ];
+                            }),
+                            { cut: { side: -1, x: 12 } },
+                        ),
+                    size: [220, 386],
+                },
+                "run-chats": run(190),
+                "run-models": run(190),
+                "run-approval": run(214),
+                "run-day": run(190),
+                "run-answer": run(214),
+                "run-more": run(364),
+                // The last seven lines: the beam ends in the ways to take part.
+                end: {
+                    draw: (canvas) =>
+                        paintBeam(
+                            canvas,
+                            BEAM.map(({ at }, i) => {
+                                const y = 90 + LINE * i;
+                                const x = 676 - BEAM_WIDTH + at;
+
+                                return [[x, -2], ...corner(x, y, -1), [-40, y]];
+                            }),
+                            { cut: { side: -1, x: 14 } },
+                        ),
+                    size: [676, 346],
+                },
+
+                models: { draw: (canvas) => models(canvas, 838, 468, 484, 330), size: [838, 468] },
+                "models-narrow": { draw: (canvas) => models(canvas, 480, 400, 352, 108), size: [480, 400] },
+                approval: {
+                    draw: (canvas) => paint(canvas, closing({ count: 14, from: -10, len: 250, lenEnd: 440, rise: 130, span: 1130, top: 158 })),
+                    size: [838, 448],
+                },
+                "approval-narrow": {
+                    draw: (canvas) => paint(canvas, closing({ count: 11, from: -30, len: 300, lenEnd: 440, rise: 100, span: 800, top: 128 })),
+                    size: [480, 470],
+                },
+                day: { draw: (canvas) => day(canvas, 838, 380, { hair: 92, open: 116, pad: 48 }), size: [838, 380] },
+                "day-narrow": { draw: (canvas) => day(canvas, 480, 470, { hair: 80, open: 84, pad: 42 }), size: [480, 470] },
+                answer: {
+                    draw: (canvas) => paint(canvas, [{ len: 470, top: -14, w: 330, x: 716 }]),
+                    size: [838, 440],
+                },
+                "answer-narrow": {
+                    draw: (canvas) => paint(canvas, [{ len: 480, top: 206, w: 260, x: 500 }]),
+                    size: [480, 664],
+                },
+            };
+
+            /** One wide slat, cut into twelve equal rows: the length of a bar must not read as a ranking. */
+            const models = (canvas, width, height, edge, band) => {
+                const inset = 24;
+                const row = (height - 2 * inset) / MAKERS.length;
+                const list = scene.querySelector("ol");
+
+                canvas.style.inset = `${inset}px 0`;
+                canvas.style.height = `${height - 2 * inset}px`;
+                list.append(
+                    ...MAKERS.map((maker, i) => {
+                        const item = document.createElement("li");
+
+                        item.textContent = maker;
+                        item.style.right = `${width - edge + LEAN * (i + 0.5) * row + 14}px`;
+                        item.style.top = `${inset + i * row}px`;
+
+                        return item;
+                    }),
+                );
+                paint(canvas, [{ len: height * 1.42, top: -height * 0.26, w: band, x: edge }]);
+                cutRows(canvas, { count: MAKERS.length, gap: 5 });
+            };
+
+            /** Light arrives wide on the left and stays shut to hairlines on the right: nothing passes until it is allowed. */
+            const closing = ({ count, from, len, lenEnd, rise, span, top }) =>
+                opening({ count, curve: 1.2, len, lenEnd, power: 2.1, rise, start: 0, top, width: span }).map((slat) => ({
+                    ...slat,
+                    x: from + span - slat.x - slat.w,
+                }));
+
+            /** Twenty-four hours in ink. The hour the schedule names is open. */
+            const day = (canvas, width, height, { hair, open, pad }) => {
+                const scale = devicePixelRatio;
+                const at = 8;
+                const floor = height - 52;
+                const pitch = (width - pad - LEAN * hair - 20 - open) / 23;
+
+                canvas.width = width * scale;
+                canvas.height = height * scale;
+
+                const context = canvas.getContext("2d");
+
+                context.scale(scale, scale);
+                context.fillStyle = "#0e0f11";
+
+                for (let hour = 0; hour < 24; hour += 1) {
+                    const x = pad + pitch * hour + (hour > at ? open - pitch : 0);
+                    const w = hour === at ? open - pitch * 0.9 : 2.5;
+
+                    context.beginPath();
+                    context.moveTo(x, floor);
+                    context.lineTo(x + w, floor);
+                    context.lineTo(x + w + LEAN * hair, floor - hair);
+                    context.lineTo(x + LEAN * hair, floor - hair);
+                    context.fill();
+
+                    if ([0, at, 16, 23].includes(hour) || (!narrow && hour % 4 === 0)) {
+                        const label = document.createElement("span");
+
+                        label.className = "hour";
+                        label.textContent = `${String(hour).padStart(2, "0")}:00`;
+                        label.style.left = `${x + w / 2}px`;
+                        scene.append(label);
+                    }
+                }
+            };
+
+            const scene = document.querySelector(`[data-scene="${name.split("-")[0]}"]`) ?? document.querySelector('[data-scene="beam"]');
+
+            if (query.has("list")) {
+                // For render.sh: every picture and its size, one per line.
+                document.body.innerText = Object.entries(PICTURES)
+                    .map(([key, { size }]) => `@ ${key} ${size.join(",")}`)
+                    .join("\n");
+            } else {
+                const { draw, size } = PICTURES[name];
+
+                drawMarks();
+                document.body.classList.toggle("narrow", narrow);
+                scene.style.display = "block";
+                scene.style.width = `${size[0]}px`;
+                scene.style.height = `${size[1]}px`;
+                document.fonts.ready.then(() => draw(scene.querySelector("canvas")));
+            }
+        </script>
+    </body>
+</html>
