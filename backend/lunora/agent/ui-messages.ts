@@ -19,6 +19,8 @@ import type { Infer } from "lunorash/server";
 import type { HostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
 import { readUsageLimit } from "../acp/lib/usage-limit";
+import type { MediaTileRun } from "../chat/lib/media-run-stamp";
+import { mediaTileRunOf } from "../chat/lib/media-run-stamp";
 import { omit, pick } from "../lib/collections";
 import { agentSwitchForWire, agentSwitchOf } from "./agent-switch-logic";
 import { contextResetOf } from "./context-reset-shape";
@@ -68,6 +70,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     key: string;
     /** The browser streamed this reply from the user's own model server (`local-browser`): the thread shows its cause and Continue. */
     localReply?: true;
+    /** What the media run behind this reply was asked to do (model, references, settings), so a tile of its result can be run again as it was. Never sent to an organization reader. */
+    mediaRun?: MediaTileRun;
     /**
      * Set when memories were injected into this reply's prompt: how many, and the
      * row that records them (`memory_functions.getMessageMemoryUsage` takes its id).
@@ -468,6 +472,19 @@ const usageLimitOf = (group: ReadonlyArray<MessageDoc>): { usageLimit?: { resetA
     return {};
 };
 
+/** The group's row that carries the media run's record (`chat/lib/media-run-stamp.ts`), as the UI message's `mediaRun`. */
+const mediaRunOf = (group: ReadonlyArray<MessageDoc>): { mediaRun?: MediaTileRun } => {
+    for (const row of group) {
+        const mediaRun = mediaTileRunOf(row.providerMetadata);
+
+        if (mediaRun) {
+            return { mediaRun };
+        }
+    }
+
+    return {};
+};
+
 /** A reply the browser streamed from the user's own model server: `providerMetadata.neore.runtime` is set by `chat/lib/local-turn.ts`. */
 const localReplyOf = (group: ReadonlyArray<MessageDoc>): { localReply?: true } => {
     const isLocal = group.some((row) => (row.providerMetadata as { neore?: { runtime?: unknown } } | undefined)?.neore?.runtime === "local-browser");
@@ -499,6 +516,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...hostChangesOf(group),
         ...usageLimitOf(group),
         ...localReplyOf(group),
+        ...mediaRunOf(group),
         stepOrder: firstMessage.stepOrder,
         userId: firstMessage.userId,
     };
@@ -967,6 +985,7 @@ export const combineUIMessages = (messages: UIMessage[]): UIMessage[] => {
             ...previous,
             ...pick(message, ["status", "metadata", "agentName", "usage"]),
             ...((message.cost ?? previous.cost) && { cost: message.cost ?? previous.cost }),
+            ...((message.mediaRun ?? previous.mediaRun) && { mediaRun: message.mediaRun ?? previous.mediaRun }),
             parts: newParts,
             text: joinText(newParts),
         });

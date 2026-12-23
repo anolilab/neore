@@ -46,6 +46,10 @@ const useOptimizerStyleLabels = (): OptimizerStyleLabels => {
                     description: t`Quick clarity & structure improvements.`,
                     label: t`Basic`,
                 },
+                image: {
+                    description: t`Rewrites the prompt for an image model: subject, setting, light, camera, mood and style.`,
+                    label: t`Image`,
+                },
                 planning: {
                     description: t`Decompose the goal into an actionable plan.`,
                     label: t`Planning`,

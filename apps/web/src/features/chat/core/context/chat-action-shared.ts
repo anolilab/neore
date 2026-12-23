@@ -1,3 +1,4 @@
+import { mediaRunBy, STOPPABLE_MEDIA_MARKERS } from "@neore/backend/chat/media-run-stamp";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import type { UIMessage } from "@/lib/agent";
@@ -81,6 +82,102 @@ export const stopTarget = (input: { activeStreamId: string | null; streamingMess
     }
 
     return input.activeStreamId ? "thread" : "none";
+};
+
+/**
+ * Whether a Stop is for a media run: the composer is in an image, video or audio mode, or a media placeholder is still pending in the
+ * chat (the person switched the composer back to text meanwhile). A media job is no stream, so the stream aborts reach nothing of it
+ * (`backend/lunora/chat/media-stop.ts`).
+ */
+export const stopsMediaRun = (input: { composerMode: string; messages: ReadonlyArray<Pick<UIMessage, "parts" | "role">> }): boolean =>
+    input.composerMode !== "text" ||
+    input.messages.some(
+        (message) =>
+            message.role === "assistant" &&
+            message.parts.some((part) => part.type === "text" && STOPPABLE_MEDIA_MARKERS.has((part as { text?: string }).text ?? "")),
+    );
+
+/**
+ * How long a media send waits for the job's placeholder row before it stops showing as pending. A job that fails before it saves one (the
+ * queue refused it, the agent could not be built) leaves no row to settle, and the thread would show a skeleton until a reload.
+ */
+export const MEDIA_PLACEHOLDER_WAIT_MS = 120_000;
+
+/**
+ * Whether a media run of `userId` is pending in the chat and Stop can end it: its placeholder carries a stoppable marker and names them as
+ * the run's author (`neoreMedia.runBy`, written only for a run the backend's Stop can end). A run has no stream, so this is what the
+ * composer's Stop follows for it.
+ */
+export const hasStoppableMediaRun = (messages: ReadonlyArray<Pick<UIMessage, "parts" | "role">>, userId: string | undefined): boolean =>
+    userId !== undefined &&
+    messages.some(
+        (message) =>
+            message.role === "assistant" &&
+            message.parts.some((part) => {
+                const { providerMetadata, text } = part as { providerMetadata?: unknown; text?: string; type: string };
+
+                return part.type === "text" && STOPPABLE_MEDIA_MARKERS.has(text ?? "") && mediaRunBy(providerMetadata) === userId;
+            }),
+    );
+
+/** The assistant messages that follow the prompt `promptId`, before the next prompt: what the thread shows of that prompt's reply. */
+const repliesOfPrompt = <M extends Pick<UIMessage, "id" | "role">>(messages: ReadonlyArray<M>, promptId: string): M[] => {
+    const start = messages.findIndex((message) => message.role === "user" && message.id === promptId);
+
+    if (start === -1) {
+        return [];
+    }
+
+    const following = messages.slice(start + 1);
+    const next = following.findIndex((message) => message.role === "user");
+
+    return (next === -1 ? following : following.slice(0, next)).filter((message) => message.role === "assistant");
+};
+
+/** The ids of the replies the thread already shows for a prompt: those of an earlier run of it, which a new run's wait must not mistake for its own. */
+export const replyIdsOfPrompt = (messages: ReadonlyArray<Pick<UIMessage, "id" | "role">>, promptId: string): string[] =>
+    repliesOfPrompt(messages, promptId).map((message) => message.id);
+
+/**
+ * Whether a run for the prompt `promptId` has a reply in a settled state (success, failed or stopped: a finished reply, whatever the run's
+ * pending row was or was never seen to be). A job that failed in a second hands the sender's tab only the settled row, so waiting for a
+ * pending one would never end. `known` are the replies the prompt had when the run was kicked off: an earlier run's, never this one's.
+ */
+export const hasSettledReplyForPrompt = (
+    messages: ReadonlyArray<Pick<UIMessage, "id" | "role" | "status">>,
+    promptId: string,
+    known: ReadonlyArray<string>,
+): boolean =>
+    repliesOfPrompt(messages, promptId).some((message) => !known.includes(message.id) && (message.status === "success" || message.status === "failed"));
+
+/**
+ * Whether a media run of `userId` that answers the prompt `promptId` is pending in the chat and Stop can end it: the stoppable placeholder
+ * that follows that prompt, before the next one, names them as the run's author. A pending run of another prompt does not count.
+ */
+export const hasStoppableRunForPrompt = (
+    messages: ReadonlyArray<Pick<UIMessage, "id" | "parts" | "role">>,
+    promptId: string,
+    userId: string | undefined,
+): boolean => {
+    const start = messages.findIndex((message) => message.role === "user" && message.id === promptId);
+
+    if (start === -1 || userId === undefined) {
+        return false;
+    }
+
+    const following = messages.slice(start + 1);
+
+    for (const message of following) {
+        if (message.role === "user") {
+            return false;
+        }
+
+        if (hasStoppableMediaRun([message], userId)) {
+            return true;
+        }
+    }
+
+    return false;
 };
 
 /** The pending settings that differ from the thread's own, as `getChangedSettings` returns them. */

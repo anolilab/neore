@@ -87,6 +87,7 @@ export {
     PROMPT_CACHE_COLD_START_TOKENS,
     PROMPT_CACHE_LIFETIME_MS,
 } from "./prompt-cache";
+export { isReferenceId, MAX_REFERENCE_ID_LENGTH, MESSAGE_REFERENCE_PATTERN, ROW_REFERENCE_PATTERN } from "./reference-ids";
 
 /**
  * Model exports

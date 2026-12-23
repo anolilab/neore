@@ -4,7 +4,7 @@ import type { StateCreator } from "zustand";
 import { create } from "zustand";
 import { devtools, persist, subscribeWithSelector } from "zustand/middleware";
 
-import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
+import type { TextOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
 
 interface PromptImprovementState {
     addImprovedPrompt: (prompt: string) => void;
@@ -31,9 +31,9 @@ interface PromptImprovementState {
     setIsImproving: (isImproving: boolean) => void;
     setIterateInput: (value: string) => void;
     setRetryCount: (count: number) => void;
-    setStyle: (style: UserOptimizerStyle) => void;
+    setStyle: (style: TextOptimizerStyle) => void;
     /** Optimizer style chosen by the user. Persisted across sessions. */
-    style: UserOptimizerStyle;
+    style: TextOptimizerStyle;
     threadId: string | undefined;
 }
 
@@ -155,7 +155,7 @@ const initialiseState: StateCreator<PromptImprovementState> = (set) => {
             set({ style });
         },
 
-        style: "basic" as UserOptimizerStyle,
+        style: "basic" as TextOptimizerStyle,
 
         threadId: undefined,
     };

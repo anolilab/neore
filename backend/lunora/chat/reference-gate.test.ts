@@ -161,6 +161,16 @@ describe("a media request's references: the rows on the caller's shard", () => {
         await expect(refusedFor(OWNER, [{ id: "not-an-id", url: OPEN_URL }], ownerOpenId)).resolves.toBe(true);
     });
 
+    // A generated image is a stored chat file (`chatFiles`), so it has no `files` or `documents` row: this gate never accepts its
+    // ids. A `msg:` id is split off before the gate and resolved by the server (`chat/reference-message.ts`).
+    it("refuses the ids of a generated image: a gallery tile's, a chat file's and a message part's", async () => {
+        const generatedUrl = "https://files.example.test/generated.png?sig=abc";
+
+        for (const id of ["k57abc-0", `chatFile:${openFileId}`, `msg:${openFileId}:0`]) {
+            await expect(refusedFor(OWNER, [{ id, url: generatedUrl }], ownerOpenId)).resolves.toBe(true);
+        }
+    });
+
     it("refuses a well-formed id that names no row, without a lookup error", async () => {
         await expect(refusedFor(OWNER, [{ id: "file:not-a-real-id", url: OPEN_URL }], ownerOpenId)).resolves.toBe(true);
         await expect(refusedFor(OWNER, [{ id: "doc:not-a-real-id", url: DOC_URL }], ownerOpenId)).resolves.toBe(true);
