@@ -920,7 +920,7 @@ export const completeDeviceCall = authMutation
             ...(exitCode !== undefined && { exitCode }),
             ...(isAcpTool(call.toolName) && ACP_CLEARED),
         });
-        await recordJobResult(ctx, call, { job: result.job, status }, now);
+        await recordJobResult(ctx, call, { job: result.job, status, ...(signedError !== undefined && { error: signedError }) }, now);
         await onAcpCallEnded(ctx, call, { status, ...(error !== undefined && { error }), ...(isRestore && output && { output: output.text }) }, now);
 
         ctx.log.event("devices.complete_device_call", { accepted: true, status: result.status });

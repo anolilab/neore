@@ -9,19 +9,15 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { decryptKey } from "../../lib/encryption";
-import { DEVICE_CALL_DEADLINE_MS } from "./constants";
+import { DEVICE_CALL_DEADLINE_MS, NO_SUCH_JOB_ERROR, SHELL_JOB_OUTPUT_TOOL, SHELL_JOB_STOP_TOOL } from "./constants";
 import { signDevicePayload } from "./signing";
-
-/** The job tool a computer that runs background commands advertises. Its presence is that capability. */
-export const SHELL_JOB_STOP_TOOL = "shell_job_stop";
-export const SHELL_JOB_OUTPUT_TOOL = "shell_job_output";
+import { OPEN_CALL_STATUSES } from "./state";
 
 /** The longest a job lives (`LIFETIME` in `jobs.rs`): past it, no row offers a stop. */
 export const SHELL_JOB_LIFETIME_MS = 30 * 60_000;
 
-/** A job's call was created at most its lifetime plus one call deadline ago. */
-const JOB_CALL_WINDOW_MS = SHELL_JOB_LIFETIME_MS + DEVICE_CALL_DEADLINE_MS;
-const PAGE = 100;
+/** Rows one lookup reads. Far above what a chat can have open or running at once. */
+const JOB_ROWS = 100;
 
 type JobCtx = Pick<MutationCtx, "db">;
 
@@ -80,27 +76,25 @@ export const insertSignedCall = async (
     return callId;
 };
 
-/** The chat's calls that can still concern a running job, newest first. */
-const recentCalls = async (ctx: JobCtx, threadId: Id<"threads">, now: number): Promise<Doc<"deviceCalls">[]> => {
-    const calls: Doc<"deviceCalls">[] = [];
-    let cursor: string | undefined;
+/** The chat's calls whose command may still run in the background, at most {@link JOB_ROWS}, newest first. */
+const liveJobCalls = async (ctx: JobCtx, threadId: Id<"threads">, now: number): Promise<Doc<"deviceCalls">[]> => {
+    const { page } = await ctx.db.deviceCalls.findMany({
+        limit: JOB_ROWS,
+        orderBy: [{ jobExpiresAt: "desc" }],
+        where: { jobExpiresAt: { gt: now }, threadId },
+    });
 
-    do {
-        const page = await ctx.db.deviceCalls.findMany({
-            cursor,
-            limit: PAGE,
-            orderBy: [{ createdAt: "desc" }],
-            where: { createdAt: { gte: now - JOB_CALL_WINDOW_MS }, threadId },
-        });
-
-        calls.push(...page.page);
-        cursor = page.isDone ? undefined : (page.continueCursor ?? undefined);
-    } while (cursor !== undefined);
-
-    return calls;
+    return page;
 };
 
-const isOpen = (call: Doc<"deviceCalls">): boolean => call.status === "pending" || call.status === "claimed";
+/** The chat's `shell_run` calls not answered yet: their command may still be running or about to. */
+const openRunCalls = async (ctx: JobCtx, threadId: Id<"threads">): Promise<Doc<"deviceCalls">[]> => {
+    const pages = await Promise.all(
+        OPEN_CALL_STATUSES.map(async (status) => await ctx.db.deviceCalls.findMany({ limit: JOB_ROWS, where: { status, threadId } })),
+    );
+
+    return pages.flatMap(({ page }) => page).filter((call) => call.toolName === "shell_run");
+};
 
 const signStop = async (ctx: JobCtx, device: Doc<"devices">, from: Doc<"deviceCalls">, input: Record<string, unknown>, now: number): Promise<void> => {
     await insertSignedCall(ctx, {
@@ -125,8 +119,7 @@ const stoppableDevice = async (ctx: JobCtx, call: Doc<"deviceCalls">): Promise<D
  * whose call is still waiting included (the computer then refuses to start it).
  */
 export const stopThreadJobs = async (ctx: JobCtx, threadId: Id<"threads">, now: number): Promise<void> => {
-    const calls = await recentCalls(ctx, threadId, now);
-    const running = calls.filter((call) => (call.toolName === "shell_run" && isOpen(call)) || (call.jobId !== undefined && (call.jobExpiresAt ?? 0) > now));
+    const running = [...(await openRunCalls(ctx, threadId)), ...(await liveJobCalls(ctx, threadId, now))];
     const byDevice = new Map(running.map((call) => [call.deviceId, call]));
 
     for (const call of byDevice.values()) {
@@ -168,7 +161,7 @@ const clearJob = async (ctx: JobCtx, call: Doc<"deviceCalls">): Promise<void> =>
 export const recordJobResult = async (
     ctx: JobCtx,
     call: Doc<"deviceCalls">,
-    result: { job?: unknown; status: "completed" | "denied" | "failed" },
+    result: { error?: string; job?: unknown; status: "completed" | "denied" | "failed" },
     now: number,
 ): Promise<void> => {
     const job = result.job as { id?: unknown; running?: unknown } | undefined;
@@ -182,17 +175,27 @@ export const recordJobResult = async (
         return;
     }
 
-    if ((call.toolName !== SHELL_JOB_STOP_TOOL && call.toolName !== SHELL_JOB_OUTPUT_TOOL) || call.threadId === undefined || job?.running === true) {
+    if ((call.toolName !== SHELL_JOB_STOP_TOOL && call.toolName !== SHELL_JOB_OUTPUT_TOOL) || call.threadId === undefined) {
         return;
     }
 
     const input = JSON.parse(call.input) as { all?: unknown; jobId?: unknown };
-    const stoppedAll = call.toolName === SHELL_JOB_STOP_TOOL && input.all === true && result.status === "completed";
-    const calls = await recentCalls(ctx, call.threadId, now);
+    const completed = result.status === "completed";
+    const stoppedAll = call.toolName === SHELL_JOB_STOP_TOOL && input.all === true && completed;
+    // Any other failure (denied, expired, unpaired) says nothing about the job.
+    const ended = (completed && job?.running === false) || result.error === NO_SUCH_JOB_ERROR;
 
-    for (const other of calls) {
-        // A read or stop that failed for this id found no such job: it is gone too.
-        if ((other.jobExpiresAt ?? 0) > 0 && other.deviceId === call.deviceId && (stoppedAll || other.jobId === (id ?? input.jobId))) {
+    if (!stoppedAll && !ended) {
+        return;
+    }
+
+    const live = await liveJobCalls(ctx, call.threadId, now);
+
+    for (const other of live) {
+        // A stop of everything leaves a command asked for after it.
+        const matches = stoppedAll ? other.createdAt <= call.createdAt : other.jobId === (id ?? input.jobId);
+
+        if (matches && other.deviceId === call.deviceId) {
             await clearJob(ctx, other);
         }
     }

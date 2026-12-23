@@ -332,7 +332,7 @@ impl DeviceState {
 
     /// Stops every background command: the computer was removed on the web.
     pub fn stop_jobs(&self) {
-        self.jobs.stop_all();
+        self.jobs.revoke();
     }
 
     /// Background commands still running, for the question the app asks before it quits.
@@ -468,7 +468,7 @@ impl DeviceState {
             |()| {
                 self.pairing_epoch.fetch_add(1, Ordering::SeqCst);
                 self.acp_sessions.clear();
-                self.jobs.stop_all();
+                self.jobs.revoke();
             },
         )?;
         self.drop_stale_connections();
@@ -758,7 +758,7 @@ impl DeviceState {
         // Filled by the change below and acted on once it is saved: a save that fails deletes nothing.
         let mut wipe: Vec<String> = Vec::new();
         let unpair = update.unpair;
-        // What a running background command was approved under: any change of it stops them all.
+        // What a running background command was approved under: when it narrows, they all stop.
         let shell_policy = |settings: &Settings| {
             (
                 settings.roots.clone(),
@@ -894,8 +894,8 @@ impl DeviceState {
         self.mcp.forget(&wipe);
         self.drop_stale_connections();
 
-        if unpair || shell_policy(&self.settings()) != policy_before {
-            self.jobs.stop_all();
+        if unpair || narrows(&policy_before, &shell_policy(&self.settings())) {
+            self.jobs.revoke();
         }
 
         // A probe belongs to the pairing that is gone: the next account must not inherit an open connection.
@@ -1371,6 +1371,19 @@ impl DeviceState {
             }),
         ))
     }
+}
+
+/// What a shell command may reach: the shared folders, the network, and whether it may run without a sandbox.
+type ShellPolicy = (Vec<String>, NetworkTier, bool);
+
+/// Whether `after` withdraws anything `before` gave. A folder added (or replaced by one that holds it) does not.
+fn narrows(before: &ShellPolicy, after: &ShellPolicy) -> bool {
+    let unshared = before
+        .0
+        .iter()
+        .any(|root| !after.0.iter().any(|kept| Path::new(root).starts_with(kept)));
+
+    unshared || after.1 < before.1 || (before.2 && !after.2)
 }
 
 /// The servers whose private folder (caches) is deleted by a settings change: removed ones, and ones whose

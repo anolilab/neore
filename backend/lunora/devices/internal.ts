@@ -23,6 +23,7 @@ import {
     MAX_OPEN_CALLS_PER_DEVICE,
     PAIRING_REVOCATION_RETENTION_MS,
     PAIRING_REVOKED_CODE,
+    SHELL_JOB_STOP_TOOL,
 } from "./lib/constants";
 import { isDeviceInScope, resolveThreadProject } from "./lib/scope";
 import { recordFirstSignedUse } from "./lib/state";
@@ -34,7 +35,7 @@ import { mergeTaint } from "./lib/taint";
 import { clearMachineFromProjects } from "../projects/machine-location";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
-import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated, isTerminalCallStatus, OPEN_CALL_STATUSES } from "./lib/state";
+import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated, isTerminalCallStatus, OPEN_CALL_STATUSES, usesActionBudget } from "./lib/state";
 import { vDeviceCallStatus, vDeviceManifestTool, vDevicePlatform, vDeviceTaintSource } from "./validators";
 import { threadIsShared } from "../agent/live-grant";
 
@@ -153,6 +154,11 @@ export const createDeviceCall = internalMutation
             return { error: "input_too_large" as const };
         }
 
+        // `all` is the backend's own stop of a run (`lib/jobs.ts`), never the model's.
+        if (toolName === SHELL_JOB_STOP_TOOL && Object.hasOwn(JSON.parse(args.input) as object, "all")) {
+            return { error: "ineligible" as const };
+        }
+
         const thread = await loadEligibleThread(ctx, threadId, userId);
         const device = await ctx.db.devices.findFirst({ where: { _id: deviceId, userId } });
 
@@ -175,7 +181,7 @@ export const createDeviceCall = internalMutation
         }
 
         // Coding-agent calls have a budget of their own (`lib/acp-call.ts`).
-        const open = await countOpenCalls(ctx, deviceId, (call) => !isAcpTool(call.toolName), MAX_OPEN_CALLS_PER_DEVICE);
+        const open = await countOpenCalls(ctx, deviceId, usesActionBudget, MAX_OPEN_CALLS_PER_DEVICE);
 
         if (open >= MAX_OPEN_CALLS_PER_DEVICE) {
             return { error: "busy" as const };

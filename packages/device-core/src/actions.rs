@@ -180,7 +180,7 @@ impl Action {
             "keeps running in the background, at most 30 minutes".to_owned()
         } else {
             format!(
-                "moves to the background after {} s, then runs at most 30 minutes",
+                "moves to the background after at most {} s, and runs at most 30 minutes",
                 timeout.as_secs()
             )
         };

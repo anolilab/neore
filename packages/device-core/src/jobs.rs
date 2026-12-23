@@ -6,13 +6,14 @@
 //! stop jobs is registered here from its start, so a stop reaches it while the call still waits for it.
 //!
 //! What ends a job: a stop from the chat or the person, [`LIFETIME`], nobody reading it for [`IDLE`] (the run ended,
-//! the app's page is gone or the computer was removed on the web), a change of the shell's settings or the pairing,
-//! and the app quitting.
+//! the app's page is gone or the computer was removed on the web), narrower shell settings or another pairing, and
+//! the app quitting. A command still inside its own timeout is not a job yet: a stop or narrower settings leave it
+//! running to that timeout, where it is stopped instead of kept. Only quitting ends it early.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::sandbox::Policy;
@@ -34,8 +35,21 @@ const END_WAIT: Duration = Duration::from_secs(2);
 pub const NO_SUCH_JOB: &str =
     "there is no such background command in this chat (it may have been stopped or have expired)";
 
+/// Set, before the command is killed, when something other than itself or its timeout ended it: why.
+pub type Stopped = Arc<OnceLock<&'static str>>;
+
+const QUIT: &str = "the app is quitting";
+const RUN_STOPPED: &str = "the run was stopped";
+const TOO_MANY: &str = "too many commands already run in the background";
+
 struct Job {
+    /// Counted against [`MAX_RUNNING`]: asked to start in the background, or kept past its timeout.
     background: bool,
+    /// A stop or narrower settings reached it while it was still inside its timeout: it is not kept past it.
+    revoked: bool,
+    /// The backend's clock when it signed the call that started it.
+    issued_at: u64,
+    stopped: Stopped,
     /// The next byte of the output a read returns.
     cursor: u64,
     read_at: Instant,
@@ -46,10 +60,10 @@ struct Job {
 #[derive(Default)]
 struct Inner {
     closed: bool,
-    /// Moves when every job is stopped, so a call approved before that starts nothing.
+    /// Moves when consent is withdrawn ([`Jobs::revoke`]), so a call approved before that starts nothing.
     epoch: u64,
     jobs: HashMap<String, Job>,
-    /// When the backend signed the last "stop everything" of a chat: a command it signed no later never starts.
+    /// When the backend signed the last "stop everything" of a chat: a command it signed no later is refused.
     stopped: HashMap<String, u64>,
 }
 
@@ -88,28 +102,26 @@ impl Jobs {
 
     fn refusal(inner: &Inner, start: &Start) -> Option<&'static str> {
         if inner.closed {
-            Some("the app is quitting")
+            Some(QUIT)
         } else if inner.epoch != start.epoch {
-            Some("the pairing or the shell settings changed; nothing was started")
+            Some("the pairing or the shell settings changed")
         } else if inner
             .stopped
             .get(start.thread)
             .is_some_and(|stopped| start.issued_at <= *stopped)
         {
-            Some("the run was stopped; nothing was started")
+            Some(RUN_STOPPED)
         } else if start.background && running_in(&inner.jobs) >= MAX_RUNNING {
-            Some("too many commands already run in the background; stop one first")
+            Some(TOO_MANY)
         } else {
             None
         }
     }
 
-    /// Starts the command, registered but not yet in the background: [`Jobs::keep`] or [`Jobs::forget`] follows.
-    pub fn start(&self, start: &Start) -> Result<(String, Arc<Terminal>), String> {
-        // Held over the spawn, so a stop either refuses this start or finds its job.
-        let mut inner = self.inner.lock().unwrap();
-
-        if let Some(reason) = Self::refusal(&inner, start) {
+    /// Starts the command and registers it: [`Jobs::keep`] or [`Jobs::forget`] follows. The registry is not locked
+    /// while it spawns, which can be slow and would hold up the quit question on the app's main thread.
+    pub fn start(&self, start: &Start) -> Result<(String, Arc<Terminal>, Stopped), String> {
+        if let Some(reason) = Self::refusal(&self.inner.lock().unwrap(), start) {
             return Err(reason.into());
         }
 
@@ -124,16 +136,30 @@ impl Jobs {
             CAP,
             LIFETIME,
         )?);
+        let mut inner = self.inner.lock().unwrap();
+
+        // Asked again: a stop or a change of the settings may have landed while it spawned.
+        if let Some(reason) = Self::refusal(&inner, start) {
+            drop(inner);
+            shell::end_now([terminal.as_ref()], END_WAIT);
+
+            return Err(reason.into());
+        }
+
         let id = format!(
             "job-{:x}-{}",
             crate::actions::now_ms(),
             self.next.fetch_add(1, Ordering::Relaxed)
         );
+        let stopped = Stopped::default();
 
         inner.jobs.insert(
             id.clone(),
             Job {
-                background: false,
+                background: start.background,
+                revoked: false,
+                issued_at: start.issued_at,
+                stopped: Arc::clone(&stopped),
                 cursor: 0,
                 read_at: Instant::now(),
                 terminal: Arc::clone(&terminal),
@@ -141,26 +167,30 @@ impl Jobs {
             },
         );
 
-        Ok((id, terminal))
+        Ok((id, terminal, stopped))
     }
 
-    /// Leaves a started command running in the background, its output up to `cursor` already returned. `false` when
-    /// [`MAX_RUNNING`] are already there, or it was stopped meanwhile.
-    pub fn keep(&self, id: &str, cursor: u64) -> bool {
+    /// Leaves a started command running in the background, its output up to `cursor` already returned. The error says
+    /// why it must not be: nothing to add when its consent was withdrawn.
+    pub fn keep(&self, id: &str, cursor: u64) -> Result<(), Option<&'static str>> {
         let mut inner = self.inner.lock().unwrap();
         let running = running_in(&inner.jobs);
+        let job = inner
+            .jobs
+            .get_mut(id)
+            .filter(|job| !job.revoked)
+            .ok_or(None)?;
 
-        match inner.jobs.get_mut(id) {
-            Some(job) if running < MAX_RUNNING => {
-                job.background = true;
-                job.cursor = cursor;
-                job.read_at = Instant::now();
-                prune(&mut inner.jobs);
-
-                true
-            }
-            _ => false,
+        if !job.background && running >= MAX_RUNNING {
+            return Err(Some(TOO_MANY));
         }
+
+        job.background = true;
+        job.cursor = cursor;
+        job.read_at = Instant::now();
+        prune(&mut inner.jobs);
+
+        Ok(())
     }
 
     /// Ends a command and drops it.
@@ -232,37 +262,55 @@ impl Jobs {
         Ok(())
     }
 
-    /// Stops every command of `thread`, a waiting one included, and refuses any the backend signed up to `issued_at`.
-    /// Returns how many were still running.
+    /// Stops the background commands of `thread` that the backend signed up to `issued_at`, and refuses any such
+    /// command that has not started. Returns how many were still running.
     pub fn stop_thread(&self, thread: &str, issued_at: u64) -> usize {
-        let ended: Vec<Job> = {
+        let ended = {
             let mut inner = self.inner.lock().unwrap();
             let mark = inner.stopped.entry(thread.to_owned()).or_default();
 
             *mark = (*mark).max(issued_at);
 
-            take(&mut inner.jobs, |job| job.thread == thread)
+            withdraw(&mut inner.jobs, RUN_STOPPED, |job| {
+                job.thread == thread && job.issued_at <= issued_at
+            })
         };
 
         end(&ended)
     }
 
-    /// Stops every command: the pairing or the shell's settings changed, or the computer was removed.
-    pub fn stop_all(&self) {
+    /// Consent was withdrawn (narrower shell settings, another pairing, the computer removed): stops every background
+    /// command, and nothing approved before this starts or is kept.
+    pub fn revoke(&self) {
         let ended = {
             let mut inner = self.inner.lock().unwrap();
 
             inner.epoch += 1;
-            take(&mut inner.jobs, |_| true)
+            withdraw(
+                &mut inner.jobs,
+                "the pairing or the shell settings changed",
+                |_| true,
+            )
         };
 
         end(&ended);
     }
 
-    /// [`Jobs::stop_all`] for the app quitting: nothing starts afterwards.
+    /// Stops every command, waiting ones included, for the app quitting: nothing starts afterwards.
     pub fn close(&self) {
-        self.inner.lock().unwrap().closed = true;
-        self.stop_all();
+        let ended = {
+            let mut inner = self.inner.lock().unwrap();
+
+            inner.closed = true;
+
+            for job in inner.jobs.values_mut() {
+                job.background = true;
+            }
+
+            withdraw(&mut inner.jobs, QUIT, |_| true)
+        };
+
+        end(&ended);
     }
 
     /// Stops background jobs nobody read for [`IDLE`].
@@ -292,12 +340,23 @@ fn running_in(jobs: &HashMap<String, Job>) -> usize {
         .count()
 }
 
-fn take(jobs: &mut HashMap<String, Job>, which: impl Fn(&Job) -> bool) -> Vec<Job> {
-    let ids: Vec<String> = jobs
-        .iter()
-        .filter(|(_, job)| which(job))
-        .map(|(id, _)| id.clone())
-        .collect();
+/// Takes out the background commands `which` names, marked with `reason`. One still inside its timeout stays, and is
+/// only no longer to be kept.
+fn withdraw(
+    jobs: &mut HashMap<String, Job>,
+    reason: &'static str,
+    which: impl Fn(&Job) -> bool,
+) -> Vec<Job> {
+    let mut ids = Vec::new();
+
+    for (id, job) in jobs.iter_mut().filter(|(_, job)| which(job)) {
+        if job.background {
+            let _ = job.stopped.set(reason);
+            ids.push(id.clone());
+        } else {
+            job.revoked = true;
+        }
+    }
 
     ids.iter().filter_map(|id| jobs.remove(id)).collect()
 }
@@ -340,7 +399,7 @@ mod tests {
             sandbox: None,
             thread,
         })
-        .map(|(id, _)| id)
+        .map(|(id, ..)| id)
     }
 
     fn read(jobs: &Jobs, id: &str, wait: u64) -> Read {
@@ -359,7 +418,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(jobs.keep(&id, 0));
+        assert!(jobs.keep(&id, 0).is_ok());
         assert!(jobs.read("b", &id, Duration::ZERO, 1024).is_err());
         assert!(jobs.stop("b", &id).is_err());
 
@@ -380,18 +439,50 @@ mod tests {
     }
 
     #[test]
-    fn a_stopped_chat_starts_nothing_signed_before_the_stop() {
+    fn a_stop_takes_only_what_was_signed_before_it_and_lets_a_waiting_command_run() {
         let dir = TestDir::new("jobs-stop");
         let jobs = Jobs::default();
-        let id = start(&jobs, dir.path(), "a", "sleep 60").unwrap();
+        let waiting = start(&jobs, dir.path(), "a", "sleep 60").unwrap();
+        let kept = start(&jobs, dir.path(), "a", "sleep 60").unwrap();
 
-        // Not in the background yet: a stop still reaches it.
+        assert!(jobs.keep(&kept, 0).is_ok());
+        // Signed at 10: a stop signed before that is late, and takes neither.
+        assert_eq!(jobs.stop_thread("a", 9), 0);
+        assert_eq!(jobs.running(), 1);
+
         assert_eq!(jobs.stop_thread("a", 10), 1);
-        assert!(!jobs.keep(&id, 0));
+        assert_eq!(jobs.running(), 0);
+        // Still inside its timeout: it runs on, and is not kept past it.
+        assert!(!jobs.inner.lock().unwrap().jobs[&waiting].terminal.exited());
+        assert_eq!(jobs.keep(&waiting, 0), Err(None));
+
+        // Withdrawn consent treats a waiting command the same way.
+        let other = start(&jobs, dir.path(), "b", "sleep 60").unwrap();
+
+        jobs.revoke();
+        assert!(!jobs.inner.lock().unwrap().jobs[&other].terminal.exited());
+        assert_eq!(jobs.keep(&other, 0), Err(None));
         assert!(start(&jobs, dir.path(), "a", "sleep 60").is_err());
         assert!(start(&jobs, dir.path(), "b", "true").is_ok());
         jobs.close();
         assert!(start(&jobs, dir.path(), "b", "true").is_err());
+    }
+
+    #[test]
+    fn a_stop_that_lands_while_a_command_spawns_refuses_it_without_deadlock() {
+        let dir = TestDir::new("jobs-spawn");
+        let jobs = Arc::new(Jobs::default());
+        let during = Arc::clone(&jobs);
+        let started = shell::with_spawn_gate(
+            move || {
+                during.stop_thread("a", 10);
+
+                Ok(())
+            },
+            || start(&jobs, dir.path(), "a", "sleep 60"),
+        );
+
+        assert_eq!(started, Err(RUN_STOPPED.to_owned()));
     }
 
     #[test]
@@ -403,10 +494,10 @@ mod tests {
             .collect();
 
         for id in &ids[..MAX_RUNNING] {
-            assert!(jobs.keep(id, 0));
+            assert!(jobs.keep(id, 0).is_ok());
         }
 
-        assert!(!jobs.keep(&ids[MAX_RUNNING], 0));
+        assert_eq!(jobs.keep(&ids[MAX_RUNNING], 0), Err(Some(TOO_MANY)));
         assert_eq!(jobs.running(), MAX_RUNNING);
 
         jobs.reap_after(Duration::ZERO);

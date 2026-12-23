@@ -221,7 +221,7 @@ const BackgroundJob: FC<{ device: string; toolCallId: string }> = ({ device, too
             <span aria-live="polite" role="status">
                 {requested ? t`Stopping the background command…` : t`Still running in the background on ${device}`}
             </span>
-            <Button disabled={stop.isPending || requested} onClick={() => stop.mutate({ toolCallId })} size="sm" type="button" variant="outline">
+            <Button disabled={stop.isPending} onClick={() => stop.mutate({ toolCallId })} size="sm" type="button" variant="outline">
                 {t`Stop command`}
             </Button>
             {problem !== undefined && (

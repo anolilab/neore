@@ -77,6 +77,7 @@ describe("<DeviceToolCall> with a command left running", () => {
             expect(screen.getByText("Stopping the background command…")).toBeTruthy();
         });
         expect(stopDeviceJob.mock.calls[0]?.[0]).toStrictEqual({ toolCallId: "tc1" });
-        expect(stop.hasAttribute("disabled")).toBe(true);
+        // The computer may never answer: the person can ask again.
+        expect(stop.hasAttribute("disabled")).toBe(false);
     });
 });

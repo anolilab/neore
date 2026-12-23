@@ -987,8 +987,9 @@ struct TerminalShared {
     state: Mutex<TerminalState>,
 }
 
-/// A command started for a coding agent's `terminal/create` (`acp_terminal.rs`): it returns at once and is read
-/// while it runs. It always runs in the sandbox (the type takes a policy, never an absent one), keeps the tail of its
+/// A command that returns at once and is read while it runs: a coding agent's `terminal/create` (`acp_terminal.rs`,
+/// through [`Terminal::start`], which always runs in the sandbox) or a `shell_run` job (`jobs.rs`, through
+/// [`Terminal::start_with`], unsandboxed only where the person allowed that). It keeps the tail of its
 /// output, and is killed with its whole process group when killed, dropped, past `timeout`, or once its shell ended
 /// (background children die with it, as for `shell_run`). On Linux a descendant that started its own session or group
 /// (`setsid`, or a double fork) is killed with it too while the shell lives. On macOS it is too while the shell and every

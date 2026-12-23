@@ -34,7 +34,7 @@ const internals = await import("./internal");
 const { signDevicePayload, verifyDevicePayload } = await import("./lib/signing");
 const gdpr = await import("./gdpr");
 const { PAIRING_REVOCATION_RETENTION_MS, PAIRING_REVOKED_CODE } = await import("./lib/constants");
-const { MAX_DEVICES_PER_USER, MAX_OPEN_CALLS_PER_DEVICE, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL } = await import("./lib/constants");
+const { MAX_DEVICES_PER_USER, MAX_OPEN_CALLS_PER_DEVICE, MIN_CONTEXT_PROTOCOL, MIN_DEVICE_PROTOCOL, NO_SUCH_JOB_ERROR } = await import("./lib/constants");
 const { createAcpCall } = await import("./lib/acp-call");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { contextStampOf } = await import("../acp/lib/context-stamp");
@@ -2140,8 +2140,59 @@ describe("background commands", () => {
 
         expect(stop).toMatchObject({ input: '{"all":true}', status: "pending", threadId });
 
+        // A stop nothing has answered uses none of the device's budget for actions.
+        for (let call = 0; call < MAX_OPEN_CALLS_PER_DEVICE; call += 1) {
+            const action = await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(internals.createDeviceCall, {
+                        deviceId,
+                        input: '{"command":"ls"}',
+                        taintedBy: [],
+                        threadId,
+                        toolName: "shell_run",
+                        userId: ownerId,
+                    }),
+            );
+
+            expect(action).toHaveProperty("callId");
+        }
+
+        const model = await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(internals.createDeviceCall, {
+                    deviceId,
+                    input: '{"all":true}',
+                    taintedBy: [],
+                    threadId,
+                    toolName: "shell_job_stop",
+                    userId: ownerId,
+                }),
+        );
+
+        expect(model).toEqual({ error: "ineligible" });
+
+        // A stop that failed for some other reason says nothing about the job; "no such job" does.
+        const failStop = async (error: string) => {
+            await as(ownerId).mutation(functions.stopDeviceJob as never, { toolCallId: "tc1" } as never);
+
+            const pending = await callsOf();
+            const one = pending.find((call) => call.toolName === "shell_job_stop" && call.status === "pending" && call.input.includes("jobId"));
+
+            await finish(one?._id as string, { error, status: "failed" });
+
+            return await readCall(callId);
+        };
+
+        const untouched = await failStop("approved after the request expired");
+
+        expect(untouched.jobExpiresAt).toBeGreaterThan(Date.now());
+
         await finish(stop?._id as string, {});
 
         expect(await readCall(callId)).toMatchObject({ jobExpiresAt: 0 });
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("deviceCalls", callId, { jobExpiresAt: Date.now() + 60_000 }));
+
+        expect(await failStop(NO_SUCH_JOB_ERROR)).toMatchObject({ jobExpiresAt: 0 });
     });
 });

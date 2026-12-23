@@ -136,7 +136,7 @@ impl DeviceState {
                     sandbox: sandbox.as_ref(),
                     thread,
                 };
-                let (id, terminal) = match self.jobs.start(&start) {
+                let (id, terminal, stopped) = match self.jobs.start(&start) {
                     Ok(started) => started,
                     Err(error) => return Ok(Outcome::failed(decision, error)),
                 };
@@ -149,21 +149,31 @@ impl DeviceState {
                 outcome.truncated =
                     read.from > 0 || read.total > read.from + read.bytes.len() as u64;
 
-                if let Some(exit) = ended {
+                // Killed from outside: not a command that ended, whatever its exit looks like.
+                if let Some(reason) = stopped.get() {
+                    outcome.status = "failed";
+                    outcome.error = Some(format!("stopped: {reason}"));
+                } else if let Some(exit) = ended {
                     self.jobs.forget(&id);
                     outcome.exit_code = exit.exit_code;
-                } else if self.jobs.keep(&id, read.from + read.bytes.len() as u64) {
-                    add_note(&mut output, &format!(
-                        "[still running in the background as job {id}; read new output with {READ_TOOL}, stop it with {STOP_TOOL}]"
-                    ));
-                    outcome.job = Some((id, true));
                 } else {
-                    self.jobs.forget(&id);
-                    outcome.status = "failed";
-                    outcome.error = Some(format!(
-                        "stopped after {} s: it could not be left running in the background",
-                        wait.as_secs()
-                    ));
+                    match self.jobs.keep(&id, read.from + read.bytes.len() as u64) {
+                        Ok(()) => {
+                            add_note(&mut output, &format!(
+                                "[still running in the background as job {id}; read new output with {READ_TOOL}, stop it with {STOP_TOOL}]"
+                            ));
+                            outcome.job = Some((id, true));
+                        }
+                        // Stopped at its timeout, as a command that cannot run in the background always is.
+                        Err(why) => {
+                            self.jobs.forget(&id);
+                            outcome.status = "failed";
+                            outcome.error = Some(match why {
+                                Some(why) => format!("stopped after {} s: {why}", wait.as_secs()),
+                                None => format!("stopped after {} s", wait.as_secs()),
+                            });
+                        }
+                    }
                 }
 
                 outcome.output = Some(output);
@@ -313,12 +323,41 @@ mod tests {
         );
         assert_eq!(prompts.lock().unwrap().len(), 2, "a read asks nothing");
 
-        // The folder it was approved under is unshared.
-        state
-            .settings_update(
-                serde_json::from_value::<SettingsUpdate>(json!({ "roots": [] })).unwrap(),
-            )
-            .unwrap();
+        for _ in 1..crate::jobs::MAX_RUNNING {
+            let started = run(
+                "shell_run",
+                json!({ "command": "sleep 60", "background": true }),
+                true,
+            );
+
+            assert_eq!(started["job"]["running"], true);
+        }
+
+        let refused = run(
+            "shell_run",
+            json!({ "command": "sleep 60", "background": true }),
+            true,
+        );
+
+        assert_eq!(refused["status"], "failed");
+        assert_eq!(state.running_jobs(), crate::jobs::MAX_RUNNING);
+
+        let update = |value: Value| {
+            state
+                .settings_update(serde_json::from_value::<SettingsUpdate>(value).unwrap())
+                .unwrap();
+        };
+        let other = TestDir::new("device-shell-jobs-other");
+
+        update(json!({ "roots": [dir.to_path_buf(), other.to_path_buf()] }));
+        assert_eq!(
+            state.running_jobs(),
+            crate::jobs::MAX_RUNNING,
+            "a folder added stops nothing"
+        );
+
+        // The folder they were approved under is unshared.
+        update(json!({ "roots": [] }));
 
         assert_eq!(state.running_jobs(), 0);
         assert_eq!(

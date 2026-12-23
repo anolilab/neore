@@ -1159,7 +1159,8 @@ export const schema = defineSchema({
         .index("by_deviceId_status", ["deviceId", "status"])
         .index("by_userId_toolCallId", ["userId", "toolCallId"])
         .index("by_userId_createdAt", ["userId", "createdAt"])
-        .index("by_threadId_createdAt", ["threadId", "createdAt"])
+        .index("by_threadId_status", ["threadId", "status"])
+        .index("by_threadId_jobExpiresAt", ["threadId", "jobExpiresAt"])
         .index("by_status_deadline", ["status", "deadline"])
         .index("by_createdAt", ["createdAt"]),
     /**

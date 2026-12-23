@@ -8076,10 +8076,17 @@
           ],
           "unique": false
         },
-        "by_threadId_createdAt": {
+        "by_threadId_jobExpiresAt": {
           "fields": [
             "threadId",
-            "createdAt"
+            "jobExpiresAt"
+          ],
+          "unique": false
+        },
+        "by_threadId_status": {
+          "fields": [
+            "threadId",
+            "status"
           ],
           "unique": false
         },
