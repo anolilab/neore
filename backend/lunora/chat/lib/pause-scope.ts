@@ -73,19 +73,30 @@ export const assertNotPaused = async (ctx: Pick<QueryCtx, "db">, args: { botId?:
     }
 };
 
-/** When the pause `scope` holding `threadId` (or `botId`, for a new chat) began, on this shard. */
+/**
+ * When the pause holding `threadId` (or a new chat with `botId`) for `userId`'s run began: the same resolution as
+ * {@link pauseScopeOfThread}, a sub-agent chain's and a connection's bot included.
+ */
 export const pausedSinceOf = async (
     ctx: Pick<QueryCtx, "db">,
     { botId, scope, threadId, userId }: { botId?: string; scope: PauseScope; threadId?: string; userId: string },
-): Promise<number | undefined> => {
-    const thread = threadId === undefined ? null : await ctx.db.get("threads", threadId as Id<"threads">);
+): Promise<number> => {
+    const db = systemDb(ctx) as QueryCtx["db"];
+    const thread = threadId === undefined ? null : await db.get("threads", threadId as Id<"threads">);
+    const ownerId = thread?.userId ?? userId;
 
     if (scope === "all") {
-        return await everythingPausedAt(ctx, thread?.userId ?? userId);
+        return (await everythingPausedAt({ db }, ownerId)) ?? 0;
     }
 
-    const id = thread?.botId ?? botId;
-    const bot = id === undefined ? null : await ctx.db.get("bots", id as Id<"bots">);
+    if (thread !== null) {
+        const { findRunBot } = await import("../../bots/functions");
+        const bot = await findRunBot({ db } as QueryCtx, { threadId: thread._id, userId: ownerId });
 
-    return bot?.pausedAt;
+        return bot?.pausedAt ?? 0;
+    }
+
+    const bot = botId === undefined ? null : await db.get("bots", botId as Id<"bots">);
+
+    return bot?.pausedAt ?? 0;
 };

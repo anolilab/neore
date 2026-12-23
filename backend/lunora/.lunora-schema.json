@@ -4553,6 +4553,12 @@
           "optional": true,
           "unique": false
         },
+        "releasePendingAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "searchIncludeSourcesByDefault": {
           "kind": "boolean",
           "nullable": false,
@@ -12318,9 +12324,16 @@
         }
       },
       "indexes": {
-        "by_triggerId": {
+        "by_createdAt": {
           "fields": [
-            "triggerId"
+            "createdAt"
+          ],
+          "unique": false
+        },
+        "by_triggerId_key": {
+          "fields": [
+            "triggerId",
+            "key"
           ],
           "unique": false
         },

@@ -9,7 +9,8 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { claimPausedNotice } from "../messenger/functions";
 import { cancelHeldRuns } from "../sub-agents/functions";
-import { holdTriggerRun, MAX_HELD_RUNS_PER_TRIGGER } from "../triggers/held-runs";
+import { eraseTriggersForUser, collectTriggerRunsForExport } from "../triggers/gdpr";
+import { deleteHeldTriggerRuns, holdTriggerRun, MAX_HELD_RUNS_PER_TRIGGER, pruneExpiredHeldRuns } from "../triggers/held-runs";
 
 const { enqueued, registry } = vi.hoisted(() => {
     return { enqueued: [] as Record<string, unknown>[], registry: new Map<string, unknown>() };
@@ -42,6 +43,7 @@ vi.mock("../lib/job-queue", () => {
 });
 
 const { getPauseState, setEverythingPaused } = await import("./pause-scope");
+const { continueRelease, RELEASE_STALLED_MS, sweepPausedReleases } = await import("./pause-release");
 const { deleteBot } = await import("../bots/functions");
 const { cleanupExpiredStreams } = await import("./streaming/persistent/crons");
 
@@ -138,6 +140,136 @@ describe("held routine runs", () => {
         await hold("a");
 
         await expect(rows("heldTriggerRuns")).resolves.toHaveLength(1);
+    });
+});
+
+describe("held routine runs with large deliveries", () => {
+    let second: string;
+
+    const payload = (index: number) => `{"n":${String(index)},"body":"${"x".repeat(960_000)}"}`;
+    const holdOn = async (routine: string, args: Record<string, unknown>) =>
+        await harness.run(async (ctx: any) => await ctx.runMutation(holdTriggerRun, { args: { triggerId: routine, ...args }, triggerId: routine }));
+    const fill = async () => {
+        await pause();
+
+        for (const routine of [triggerId, second]) {
+            for (let index = 0; index < MAX_HELD_RUNS_PER_TRIGGER; index += 1) {
+                await holdOn(routine, { payload: payload(index), webhookPrompt: `prompt ${String(Math.random())}` });
+            }
+        }
+    };
+    /** Runs the queued continuations until none is left. */
+    const drain = async () => {
+        for (let job = enqueued.shift(); job; job = enqueued.shift()) {
+            await harness.run(async (ctx: any) => await ctx.runMutation(continueRelease, job as never));
+        }
+    };
+
+    beforeEach(async () => {
+        second = await insert("triggers", {
+            createdAt: 0,
+            enabled: true,
+            model: "m",
+            name: "Two",
+            triggerCount: 0,
+            type: "webhook",
+            updatedAt: 0,
+            userId: owner,
+        });
+    });
+
+    it("keeps only what a run frames of each, and a repeat of a delivery once", async () => {
+        await fill();
+        await holdOn(triggerId, { payload: payload(0), webhookPrompt: "another frame tag" });
+
+        const held = await rows("heldTriggerRuns");
+
+        expect(held).toHaveLength(2 * MAX_HELD_RUNS_PER_TRIGGER);
+        expect(held.every((row) => row.args.payload.length === 10_000 && row.args.filtersChecked === true)).toBe(true);
+    });
+
+    it("releases them all over queued jobs", async () => {
+        await fill();
+        enqueued.length = 0;
+        await resume();
+
+        await expect(rows("aiUserPreferences")).resolves.toMatchObject([{ releasePendingAt: expect.any(Number) }]);
+
+        await drain();
+
+        await expect(rows("heldTriggerRuns")).resolves.toHaveLength(0);
+        const [preferences] = await rows("aiUserPreferences");
+
+        expect(preferences.releasePendingAt).toBeUndefined();
+    });
+
+    it("starts a release again whose job was lost", async () => {
+        await fill();
+        await resume();
+        enqueued.length = 0;
+
+        const [preferences] = await rows("aiUserPreferences");
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("aiUserPreferences", preferences._id, { releasePendingAt: Date.now() - RELEASE_STALLED_MS }));
+        await harness.run(async (ctx: any) => await ctx.runMutation(sweepPausedReleases, {}));
+        await drain();
+
+        await expect(rows("heldTriggerRuns")).resolves.toHaveLength(0);
+    });
+
+    it("erases them a few per pass, and each routine only after its own", async () => {
+        await fill();
+
+        let passes = 0;
+
+        const eraseOnce = async () => (await harness.run(async (ctx: any) => await eraseTriggersForUser(ctx, owner))) as { hasMore: boolean };
+
+        for (let batch = await eraseOnce(); batch.hasMore; batch = await eraseOnce()) {
+            passes += 1;
+            expect(passes).toBeLessThan(10);
+        }
+
+        expect(passes).toBeGreaterThan(0);
+        await expect(rows("heldTriggerRuns")).resolves.toHaveLength(0);
+        await expect(rows("triggers")).resolves.toHaveLength(0);
+    });
+
+    it("exports them cut, and drops them with a deleted routine or past the run log's retention", async () => {
+        await fill();
+
+        const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(collectTriggerRunsForExport, { triggerId, userId: owner }))) as {
+            runs: { payload: string }[];
+        };
+
+        expect(exported.runs).toHaveLength(MAX_HELD_RUNS_PER_TRIGGER);
+        expect(exported.runs.every((run) => run.payload.length === 10_000)).toBe(true);
+
+        await harness.run(async (ctx: any) => await deleteHeldTriggerRuns(ctx, triggerId as never));
+        await expect(rows("heldTriggerRuns")).resolves.toHaveLength(MAX_HELD_RUNS_PER_TRIGGER);
+
+        const left = await rows("heldTriggerRuns");
+
+        for (const row of left) {
+            await harness.run(async (ctx: any) => await ctx.db.patch("heldTriggerRuns", row._id, { createdAt: 0 }));
+        }
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(pruneExpiredHeldRuns, {}));
+        await expect(rows("heldTriggerRuns")).resolves.toHaveLength(MAX_HELD_RUNS_PER_TRIGGER - 16);
+    });
+
+    it("keeps nothing of other people's mail", async () => {
+        await expect(holdOn(triggerId, { payload: "mail text", sensitive: true })).resolves.toBe("dropped");
+        await expect(rows("heldTriggerRuns")).resolves.toHaveLength(0);
+    });
+
+    it("records one skipped row however many are past the cap", async () => {
+        for (let index = 0; index < MAX_HELD_RUNS_PER_TRIGGER; index += 1) {
+            await holdOn(triggerId, { payload: String(index) });
+        }
+
+        await expect(holdOn(triggerId, { payload: "over" })).resolves.toBe("dropped");
+        await expect(holdOn(triggerId, { payload: "over again" })).resolves.toBe("dropped");
+        await expect(rows("triggerExecutions")).resolves.toHaveLength(1);
     });
 });
 

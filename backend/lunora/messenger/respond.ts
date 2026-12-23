@@ -98,6 +98,7 @@ const completeMediaMessage = async (
         caption?: string;
         keys: Record<string, string>;
         messageId: Id<"messages">;
+        paused?: boolean;
         platform: string;
         threadId: Id<"threads">;
         userId: string;
@@ -285,16 +286,26 @@ export const respondToInbound = async (ctx: ActionCtx, args: RespondArgs): Promi
 
         // A notice (unsupported content) answers this one message, no model run.
         let responseText = notice;
+        // Asked before the media is stored: a recording is not transcribed, and so not charged, while paused.
+        const paused = await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { threadId, userId });
+
         const unreadableMedia =
             messageId !== undefined &&
             attachments !== undefined &&
             attachments.length > 0 &&
-            !(await completeMediaMessage(ctx, { attachments, caption, keys: messengerKeys, messageId, platform, threadId, userId }));
+            !(await completeMediaMessage(ctx, {
+                attachments,
+                caption,
+                keys: messengerKeys,
+                messageId,
+                paused: paused?.scope !== undefined,
+                platform,
+                threadId,
+                userId,
+            }));
 
         // Paused (the bot, or everything of the owner's): the message and its media are saved, the sender is told once, and
         // nothing is answered later.
-        const paused = await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { threadId, userId });
-
         if (paused?.scope !== undefined) {
             if (
                 isReplyWindowOpen(delivery) &&

@@ -12,6 +12,7 @@ import { internalMutation } from "../_generated/server";
 import { releaseHeldEvalRuns } from "../evals/internal";
 import { enqueueJob } from "../lib/job-queue";
 import { patchRow } from "../lib/patch";
+import { noteShardDue } from "../lib/shard-housekeeping";
 import { releaseQueuedRun } from "../sub-agents/functions";
 import { releaseHeldTasks } from "../tasks/internal";
 import { releaseHeldTriggerRun } from "../triggers/held-runs";
@@ -20,6 +21,12 @@ import { resumePausedRuns } from "./streaming/persistent/library";
 
 /** Rows one step reads. */
 const RELEASE_PAGE = 25;
+
+/** Held trigger runs one step reads: each carries a delivery. */
+const HELD_PAGE = 4;
+
+/** A release still unfinished this long after it was queued lost its job: the shard's sweep starts it again. */
+export const RELEASE_STALLED_MS = 10 * 60 * 1000;
 
 /** Pages released in the unpause's own transaction, or in one job. */
 const PAGES_PER_TRANSACTION = 8;
@@ -81,7 +88,7 @@ const releasePage = async (ctx: MutationCtx, userId: string, at: Position): Prom
         const page = await ctx.db
             .query("heldTriggerRuns")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
-            .paginate({ cursor, numItems: RELEASE_PAGE });
+            .paginate({ cursor, numItems: HELD_PAGE });
 
         for (const held of page.page) {
             if (await releaseHeldTriggerRun(ctx, held, started)) {
@@ -126,10 +133,50 @@ const releaseFrom = async (ctx: MutationCtx, userId: string, from: Position): Pr
         at = stage === undefined ? undefined : { ...done, stage };
     }
 
+    // Marked while a job owes the rest, so a job that exhausted its retries is found again (`sweepPausedReleases`).
+    await markReleasePending(ctx, userId, at === undefined ? undefined : ctx.now);
+
     if (at !== undefined) {
         await enqueueJob(internal.chat.pause_release.continueRelease, { ...at, userId });
+        await noteShardDue(ctx, ctx.now + RELEASE_STALLED_MS, userId);
     }
 };
+
+const markReleasePending = async (ctx: MutationCtx, userId: string, at: number | undefined): Promise<void> => {
+    const preferences = await ctx.db
+        .query("aiUserPreferences")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .first();
+
+    if (preferences === null) {
+        await (at === undefined ? undefined : ctx.db.insert("aiUserPreferences", { releasePendingAt: at, userId }));
+    } else if (at !== undefined || preferences.releasePendingAt !== undefined) {
+        await patchRow(ctx.db, "aiUserPreferences", preferences, { releasePendingAt: at });
+    }
+};
+
+/** Stalled releases one sweep pass starts again. */
+const SWEPT_RELEASES = 5;
+
+/**
+ * Housekeeping sweep (`shardSweeps()`): a release whose queued job never finished starts again from the first stage. Every
+ * step is safe to repeat.
+ */
+export const sweepPausedReleases = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const stalled = await ctx.db.aiUserPreferences.findMany({
+            limit: SWEPT_RELEASES,
+            where: { releasePendingAt: { lte: ctx.now - RELEASE_STALLED_MS } },
+        });
+
+        for (const preferences of stalled.page) {
+            await releasePausedWork(ctx, preferences.userId);
+        }
+
+        return null;
+    });
 
 /** Starts what no remaining pause holds, in the caller's transaction as far as one holds it. */
 export const releasePausedWork = async (ctx: MutationCtx, userId: string): Promise<void> => {

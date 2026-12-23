@@ -2,6 +2,11 @@
  * A routine run that arrived, or was already queued, while its bot or its owner was paused: a webhook delivery is accepted
  * and kept, never refused, and runs once when the pause ends. A repeat of the same delivery is kept once, and a routine
  * keeps at most {@link MAX_HELD_RUNS_PER_TRIGGER}; past that a run is recorded as skipped.
+ *
+ * A held row is small on purpose: its payload is cut to what a run frames ({@link MAX_PAYLOAD_LENGTH}; a rendered
+ * prompt is already bounded by `MAX_RENDERED_PROMPT_LENGTH`), so releasing, erasing and exporting many of them stays inside one transaction's limits. A mail watcher's firing
+ * is never kept (other people's mail has no second copy): its hold is let go and the next check offers the mail again.
+ * Held rows are dropped after the run log's retention.
  */
 import { v } from "lunorash/server";
 
@@ -12,6 +17,8 @@ import { internalMutation } from "../_generated/server";
 import { pauseScopeOf } from "../chat/lib/pause-scope";
 import { releaseClaim } from "../lib/claim-once";
 import { sha256Hex } from "../lib/crypto";
+import { noteShardActivity } from "../lib/shard-housekeeping";
+import { MAX_PAYLOAD_LENGTH, sliceUnits } from "./webhook-template";
 
 /** Held runs one routine keeps. */
 export const MAX_HELD_RUNS_PER_TRIGGER = 20;
@@ -21,55 +28,104 @@ const RELEASE_SPACING_MS = 2000;
 
 const BACKLOG_FULL = `Skipped: paused, and ${String(MAX_HELD_RUNS_PER_TRIGGER)} runs were already waiting.`;
 
+/** The run log's own retention (`RUN_PROMPT_RETENTION_MS` in `functions.ts`). */
+const HELD_RUN_RETENTION_MS = 28 * 24 * 60 * 60 * 1000;
+
 interface HeldArgs {
     claim?: { claimedAt: number; key: string; scope: string };
     firing?: number;
     payload?: string;
     releaseUnlessRun?: boolean;
-    webhookPrompt?: string;
+    sensitive?: boolean;
 }
 
-/** Keeps the run of `args` (`executeTrigger`'s own) for the end of the pause. */
+/**
+ * Keeps the run of `args` (`executeTrigger`'s own) for the end of the pause. `dropped`: nothing of it is kept, so the caller
+ * lets go of what its firing holds.
+ */
 export const holdTriggerRun = internalMutation
     .input({ args: v.any(), triggerId: v.id("triggers") })
-    .output(v.null())
+    .output(v.union(v.literal("held"), v.literal("dropped")))
     .mutation(async ({ args: { args, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
+        const { claim, firing, payload, releaseUnlessRun, sensitive } = args as HeldArgs;
 
-        if (!trigger) {
-            return null;
-        }
-
-        const { claim, firing, payload, releaseUnlessRun, webhookPrompt } = args as HeldArgs;
-        const key = await sha256Hex(JSON.stringify([firing ?? null, payload ?? null, webhookPrompt ?? null]));
-        const held = await ctx.db
-            .query("heldTriggerRuns")
-            .withIndex("by_triggerId", (q) => q.eq("triggerId", triggerId))
-            .take(MAX_HELD_RUNS_PER_TRIGGER);
-
-        if (held.some((row) => row.key === key)) {
-            return null;
-        }
-
-        if (held.length >= MAX_HELD_RUNS_PER_TRIGGER) {
-            await ctx.db.insert("triggerExecutions", {
-                completedAt: ctx.now,
-                error: BACKLOG_FULL,
-                startedAt: ctx.now,
-                status: "filtered",
-                triggerId,
-                userId: trigger.userId,
-            });
-
-            // A permanent claim would refuse the sender's redelivery of a run that never happened.
+        /** Nothing of this run is kept: a permanent claim would refuse the sender's redelivery of a run that never happened. */
+        const drop = async () => {
             if (claim && releaseUnlessRun) {
                 await releaseClaim(ctx, claim.scope, claim.key, claim.claimedAt);
             }
 
-            return null;
+            return "dropped" as const;
+        };
+
+        if (!trigger || sensitive === true || trigger.eventSource?.kind === "connector") {
+            return await drop();
         }
 
-        await ctx.db.insert("heldTriggerRuns", { args, createdAt: ctx.now, key, triggerId, userId: trigger.userId });
+        // The delivery as it arrived, before any cut; the replay claim tells two bodiless deliveries apart. The rendered prompt
+        // carries a random frame tag, so it says nothing about whether two are the same.
+        const key = await sha256Hex(JSON.stringify([firing ?? null, payload ?? claim?.key ?? null]));
+        const repeat = await ctx.db
+            .query("heldTriggerRuns")
+            .withIndex("by_triggerId_key", (q) => q.eq("triggerId", triggerId).eq("key", key))
+            .first();
+
+        if (repeat) {
+            return "held" as const;
+        }
+
+        const held = await ctx.db
+            .query("heldTriggerRuns")
+            .withIndex("by_triggerId_key", (q) => q.eq("triggerId", triggerId))
+            .take(MAX_HELD_RUNS_PER_TRIGGER);
+
+        if (held.length >= MAX_HELD_RUNS_PER_TRIGGER) {
+            // Loaded lazily: the trigger functions read this module.
+            const { recordFiltered } = await import("./functions");
+
+            // One collapsed history row, however many are refused.
+            await recordFiltered(ctx, triggerId, BACKLOG_FULL, firing);
+
+            return await drop();
+        }
+
+        const cut = payload !== undefined && payload.length > MAX_PAYLOAD_LENGTH;
+
+        await ctx.db.insert("heldTriggerRuns", {
+            // Filters ran on the whole body when the delivery was accepted; a cut one can no longer be read as JSON.
+            args: cut ? { ...(args as HeldArgs), filtersChecked: true, payload: sliceUnits(payload, MAX_PAYLOAD_LENGTH) } : args,
+            createdAt: ctx.now,
+            key,
+            triggerId,
+            userId: trigger.userId,
+        });
+        // Its retention is this shard's housekeeping, which visits only shards active lately.
+        await noteShardActivity(ctx);
+
+        return "held" as const;
+    });
+
+/** Held runs one sweep pass drops. */
+const PRUNE_BATCH = 16;
+
+/** Housekeeping sweep (`shardSweeps()`): a held run is kept no longer than the run log keeps a prompt. */
+export const pruneExpiredHeldRuns = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const expired = await ctx.db
+            .query("heldTriggerRuns")
+            .withIndex("by_createdAt", (q) => q.lt("createdAt", ctx.now - HELD_RUN_RETENTION_MS))
+            .take(PRUNE_BATCH);
+
+        for (const row of expired) {
+            await ctx.db.delete("heldTriggerRuns", row._id);
+        }
+
+        if (expired.length === PRUNE_BATCH) {
+            await ctx.scheduler.runAfter(0, internal.triggers.held_runs.pruneExpiredHeldRuns, {});
+        }
 
         return null;
     });
@@ -92,14 +148,20 @@ export const releaseHeldTriggerRun = async (ctx: MutationCtx, held: Doc<"heldTri
     return trigger !== null;
 };
 
-/** A deleted routine keeps no held run. */
-export const deleteHeldTriggerRuns = async (ctx: Pick<MutationCtx, "db">, triggerId: Doc<"triggers">["_id"]): Promise<void> => {
+/** Drops a routine's held runs, up to `limit`. Returns how many it dropped. */
+export const deleteHeldTriggerRuns = async (
+    ctx: Pick<MutationCtx, "db">,
+    triggerId: Doc<"triggers">["_id"],
+    limit = MAX_HELD_RUNS_PER_TRIGGER,
+): Promise<number> => {
     const held = await ctx.db
         .query("heldTriggerRuns")
-        .withIndex("by_triggerId", (q) => q.eq("triggerId", triggerId))
-        .take(MAX_HELD_RUNS_PER_TRIGGER);
+        .withIndex("by_triggerId_key", (q) => q.eq("triggerId", triggerId))
+        .take(limit);
 
     for (const row of held) {
         await ctx.db.delete("heldTriggerRuns", row._id);
     }
+
+    return held.length;
 };

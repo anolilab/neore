@@ -430,6 +430,8 @@ export const schema = defineSchema({
         // When a pause of everything, or of a bot, last ended (`chat/pause-release.ts#notePauseEnded`).
         pauseEndedAt: v.optional(v.number()),
         providerApiKeys: v.optional(v.any()),
+        // A release of paused work went on to a queued job and has not finished (`chat/pause-release.ts`).
+        releasePendingAt: v.optional(v.number()),
         searchIncludeSourcesByDefault: v.optional(v.boolean()),
         searchProvider: v.optional(v.string()),
         selectedModel: v.optional(v.string()),
@@ -1910,7 +1912,8 @@ export const schema = defineSchema({
         userId: v.string(),
     })
         .shardBy("userId")
-        .index("by_triggerId", ["triggerId"])
+        .index("by_createdAt", ["createdAt"])
+        .index("by_triggerId_key", ["triggerId", "key"])
         .index("by_userId", ["userId"]),
 
     /**

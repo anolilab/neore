@@ -58,6 +58,8 @@ export const executeTrigger = internalAction
         // The webhook delivery's replay claim, given back if admission refuses the delivery. A manual run has none.
         // `claimedAt` fences the release: the run may start after the claim expired and a redelivery took the key.
         claim: v.optional(v.object({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.key), scope: v.string().max(MAX_LENGTH.short) })),
+        // A run held through a pause with a cut payload: its filters ran on the whole body at the delivery (`held-runs.ts`).
+        filtersChecked: v.optional(v.boolean()),
         // The firing of an event trigger that started this run (`eventState.firedAt`): a moment in time is switched off by its own firing's run only.
         firing: v.optional(v.number()),
         // A manual test run ("Run now") fires a disabled trigger too.
@@ -76,7 +78,7 @@ export const executeTrigger = internalAction
         webhookPrompt: v.optional(v.string().max(MAX_LENGTH.text)),
     })
     .action(async ({ args, ctx }) => {
-        const { claim, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, sensitive, triggerId, webhookPrompt } = args;
+        const { claim, filtersChecked, firing, ignoreDisabled, invalidUtf8, manual, payload, releaseUnlessRun, sensitive, triggerId, webhookPrompt } = args;
 
         /**
          * Gives a permanent claim back (admission refusals do their own, inside their transaction). A release
@@ -245,7 +247,11 @@ export const executeTrigger = internalAction
         );
 
         if (held?.scope !== undefined) {
-            await beforeRun(async () => await ctx.runMutation(internal.triggers.held_runs.holdTriggerRun, { args, triggerId }));
+            const kept = await beforeRun(async () => await ctx.runMutation(internal.triggers.held_runs.holdTriggerRun, { args, triggerId }));
+
+            if (kept === "dropped") {
+                await releaseFiring("was not kept through a pause");
+            }
 
             return;
         }
@@ -389,7 +395,8 @@ export const executeTrigger = internalAction
                 const admission = {
                     claim,
                     executionId,
-                    filterPayload: triggerType === "webhook" && ignoreDisabled !== true ? filterTextOf(payload, invalidUtf8) : undefined,
+                    filterPayload:
+                        triggerType === "webhook" && ignoreDisabled !== true && filtersChecked !== true ? filterTextOf(payload, invalidUtf8) : undefined,
                     releaseUnlessRun,
                     requireEnabled: ignoreDisabled !== true,
                     triggerId,

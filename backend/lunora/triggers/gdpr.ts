@@ -15,6 +15,9 @@ import { MAX_PAYLOAD_LENGTH, sliceUnits } from "./webhook-template";
 /** What reading `row` costs against the export action's read budget, counted as the whole row's JSON. */
 const rowBytes = (row: unknown): number => new TextEncoder().encode(JSON.stringify(row)).byteLength;
 
+/** Held trigger runs one erasure pass deletes. */
+const HELD_RUNS_PER_ERASE = 25;
+
 /** Triggers with their run history. A trigger whose history is longer than one batch stays for the next round. */
 export const eraseTriggersForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
     const triggers = await ctx.db
@@ -23,6 +26,8 @@ export const eraseTriggersForUser = async (ctx: MutationCtx, userId: string): Pr
         .take(BATCH);
 
     let hasMore = false;
+    // Held runs carry payloads: a few per transaction, the rest on the next pass.
+    let heldLeft = HELD_RUNS_PER_ERASE;
 
     for (const trigger of triggers) {
         const executions = await ctx.db
@@ -37,7 +42,16 @@ export const eraseTriggersForUser = async (ctx: MutationCtx, userId: string): Pr
             continue;
         }
 
-        await deleteHeldTriggerRuns(ctx, trigger._id);
+        const dropped = heldLeft > 0 ? await deleteHeldTriggerRuns(ctx, trigger._id, heldLeft) : 0;
+
+        heldLeft -= dropped;
+
+        // The routine goes only once a read finds none of its held runs, so no row outlives it.
+        if (heldLeft === 0) {
+            hasMore = true;
+            continue;
+        }
+
         await ctx.db.delete("triggers", trigger._id);
     }
 
@@ -147,7 +161,7 @@ export const collectTriggerRunsForExport = internalQuery
             (cursor ?? null) === null
                 ? await ctx.db
                       .query("heldTriggerRuns")
-                      .withIndex("by_triggerId", (q) => q.eq("triggerId", triggerId))
+                      .withIndex("by_triggerId_key", (q) => q.eq("triggerId", triggerId))
                       .take(MAX_HELD_RUNS_PER_TRIGGER)
                 : [];
         // A thread watcher's run quotes the thread, and so does a routine that checks a thread first. A check-first run says so itself

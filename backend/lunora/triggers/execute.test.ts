@@ -1236,4 +1236,29 @@ describe("a run queued before its owner paused", () => {
         expect(state.scheduled).toStrictEqual([]);
         expect(state.queries).not.toContain("getBotForRun");
     });
+
+    it("lets go of a firing's hold when nothing of the run was kept", async () => {
+        const base = ctx() as any;
+        const paused = {
+            ...base,
+            runMutation: async (ref: unknown, args: unknown) => {
+                const answer = await base.runMutation(ref, args);
+
+                return state.mutations.at(-1)?.name === "holdTriggerRun" ? "dropped" : answer;
+            },
+            runQuery: async (ref: unknown, args: unknown) => {
+                const answer = await base.runQuery(ref, args);
+
+                return answer?.ownThread === true ? { ...answer, scope: "all" } : answer;
+            },
+        };
+
+        await (executeTrigger as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(paused, {
+            firing: 5,
+            sensitive: true,
+            triggerId: "trigger-1",
+        });
+
+        expect(state.mutations.map((mutation) => mutation.name)).toStrictEqual(["holdTriggerRun", "switchOffConsumedMoment"]);
+    });
 });
