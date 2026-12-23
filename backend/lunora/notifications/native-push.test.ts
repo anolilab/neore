@@ -251,6 +251,24 @@ describe("phone push tokens", () => {
         expect(exported.pushDevices).toHaveLength(MAX_PUSH_DEVICES_PER_USER * 2 + 3);
     });
 
+    it("exports whether a notification waits for the person, only when it does", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("notifications", { createdAt: 2, outcome: "failure", title: "Review", type: "task", userId: USER, waitsForPerson: true });
+            await ctx.db.insert("notifications", { createdAt: 1, outcome: "failure", title: "Broke", type: "task", userId: USER });
+        });
+
+        const exported = await harness.run(
+            async (ctx: object) =>
+                await (collectNotificationsForExport as unknown as Handler<{ notifications: Record<string, unknown>[] }>).handler(
+                    { ...ctx, auth: { userId: null }, push: { list: async () => [], unregister: async () => undefined } },
+                    { userId: USER },
+                ),
+        );
+
+        expect(exported.notifications.find((row) => row.title === "Review")).toHaveProperty("waitsForPerson", true);
+        expect(exported.notifications.find((row) => row.title === "Broke")).not.toHaveProperty("waitsForPerson");
+    });
+
     it("erases the phones with the account and exports them, with their language, without their tokens", async () => {
         await call(registerPushDevice, USER, { language: "fr-CA", platform: "android", token: PHONE });
 

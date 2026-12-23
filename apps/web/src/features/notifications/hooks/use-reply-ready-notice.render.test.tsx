@@ -108,14 +108,15 @@ describe("useReplyReadyNotice", () => {
         });
 
         it("judges it by the chat it belongs to, not by the messages of the chat that replaced it", () => {
-            const settings = { pushFinishedEnabled: false };
+            // Failed is off. The other chat's last reply failed, so judged by it the notice would be dropped; the chat it belongs to
+            // had no outcome yet, and finished is on, so it is raised.
+            const settings = { pushFailedEnabled: false };
             const { rerender, result } = setup({ messages: streaming, settings });
 
             act(() => result.current(1000));
-            // The other chat's last reply failed, and failed is on: judged by it, the notice would be raised.
             rerender({ messages: failed, settings, threadId: "t2" });
 
-            expect(notifyNative).not.toHaveBeenCalled();
+            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ body: "done", path: "/chat/t1", title: "Reply ready" });
         });
 
         it("keeps a chat that had no id yet, and uses the id it gets", () => {
@@ -158,6 +159,52 @@ describe("useReplyReadyNotice", () => {
             act(() => result.current(1000));
             notifyNative.mockClear();
             unmount();
+
+            expect(notifyNative).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("when the reply of the turn that ended is not in the thread yet", () => {
+        // The turn before failed; this turn's user message is there, its reply is not.
+        const staleFailed = [
+            { role: "user", status: "success" },
+            { role: "assistant", status: "error" },
+            { role: "user", status: "success" },
+        ];
+
+        it("does not settle on the turn before it, and waits for the reply itself", () => {
+            const settings = { pushFailedEnabled: false };
+            const { rerender, result } = setup({ messages: staleFailed, settings });
+
+            act(() => result.current(1000));
+            rerender({ messages: staleFailed, settings });
+
+            expect(notifyNative).not.toHaveBeenCalled();
+
+            // The reply arrives and finished: the earlier turn's failure did not decide it.
+            rerender({ messages: [...staleFailed, { role: "assistant", status: "success" }], settings });
+
+            expect(notifyNative).toHaveBeenCalledTimes(1);
+        });
+
+        it("raises the notice when the wait ends with the outcome unknown and either switch is on", () => {
+            const { result } = setup({ messages: staleFailed, settings: { pushFinishedEnabled: false } });
+
+            act(() => result.current(1000));
+            act(() => {
+                vi.advanceTimersByTime(2000);
+            });
+
+            expect(notifyNative).toHaveBeenCalledTimes(1);
+        });
+
+        it("stays silent when the wait ends with the outcome unknown and both switches are off", () => {
+            const { result } = setup({ messages: staleFailed, settings: { pushFailedEnabled: false, pushFinishedEnabled: false } });
+
+            act(() => result.current(1000));
+            act(() => {
+                vi.advanceTimersByTime(2000);
+            });
 
             expect(notifyNative).not.toHaveBeenCalled();
         });

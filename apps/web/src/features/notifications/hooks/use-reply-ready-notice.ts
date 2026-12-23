@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { notifyNative, shouldNotifyReplyFinished } from "@/lib/native/bridge";
 
 import type { ToastMessage } from "../lib/chat-toasts";
-import { replyAlertWanted, replySettled } from "../lib/chat-toasts";
+import { ownReplyOutcome, replyAlertWanted } from "../lib/chat-toasts";
 
 /** How long a stream's end waits for its reply to be written before the notice is decided anyway (as `use-chat-run-toasts.ts`). */
 const SETTLE_MS = 2000;
@@ -26,7 +26,9 @@ interface PendingNotice {
 /**
  * The desktop shell's "reply ready" notice for a stream that ended. Whether it is wanted depends on how the reply ended
  * (`replyAlertWanted`: failed or finished), and a stream can end before its reply is written to the thread, so a reply that
- * is still `streaming` is waited for (up to {@link SETTLE_MS}) instead of being judged by the turn before it.
+ * is still `streaming`, or not in the thread yet, is waited for (up to {@link SETTLE_MS}) instead of being judged by the turn before
+ * it (`ownReplyOutcome`). When the wait ends, or the chat changes or the provider unmounts, with the outcome still unknown, the
+ * notice is raised if the finished or the failed switch is on (`replyAlertWanted`).
  *
  * The notice belongs to the chat that was open when the stream ended. The provider is not remounted on a chat switch, so
  * a switch (or an unmount) while it waits raises it at once for that chat, judged by that chat's messages as last seen,
@@ -75,7 +77,7 @@ const useReplyReadyNotice = ({ copy, messages, settings, threadId }: ReplyReadyN
 
         pending.current = { messages, threadId: notice.threadId ?? threadId };
 
-        if (replySettled(messages)) {
+        if (ownReplyOutcome(messages) !== undefined) {
             fire();
         }
     });
@@ -91,7 +93,7 @@ const useReplyReadyNotice = ({ copy, messages, settings, threadId }: ReplyReadyN
             fire();
             pending.current = { messages: latest.current.messages, threadId: latest.current.threadId };
 
-            if (replySettled(latest.current.messages)) {
+            if (ownReplyOutcome(latest.current.messages) !== undefined) {
                 fire();
 
                 return;
