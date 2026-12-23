@@ -16,6 +16,8 @@ mod model_mock;
 mod toolkit;
 #[path = "common/windows.rs"]
 mod windows_common;
+#[path = "common/windows_process.rs"]
+mod windows_process;
 
 use std::path::Path;
 use std::process::{Command, Stdio};

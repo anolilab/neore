@@ -207,7 +207,7 @@ const probe = (key: string) =>
         const result = await globalThis.neoreDevice.acpProbe(key);
 
         await refreshReports();
-        $("acp-notice").textContent = `${agentLabel(key)}: ${result.agentName || "agent"} ${result.agentVersion}, protocol ${String(result.protocolVersion)}. No session was opened.${canImportSessions(state.reports[key]) ? " Its saved sessions can be imported." : ""}`;
+        $("acp-notice").textContent = `${agentLabel(key)}: ${result.agentName || "agent"} ${result.agentVersion}, protocol ${String(result.protocolVersion)}. No session was opened.${result.confinement === undefined ? "" : ` ${result.confinement}`}${canImportSessions(state.reports[key]) ? " Its saved sessions can be imported." : ""}`;
     });
 
 // ─── Signing in to the agent's own account ──────────────────────────────────

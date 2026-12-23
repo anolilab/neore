@@ -73,6 +73,9 @@ pub struct Config {
     /// The calls of one reply run together, those that touch one file one after the other (`together.rs`; the `s4b` arm).
     /// Off: they run one at a time, in order, as ever.
     pub parallel: bool,
+    /// Whether the agent's tools are confined and by what (Windows: the tier [`crate::winconfine`] chose and why), said in the
+    /// handshake so the desktop can show it; `None` where there is nothing to say.
+    pub confinement: Option<String>,
 }
 
 impl Config {
@@ -98,6 +101,7 @@ impl Config {
             scrub: Scrubber::default(),
             context: None,
             parallel: false,
+            confinement: None,
         }
     }
 }

@@ -337,7 +337,12 @@ export class AcpManager {
      */
     public async probe(agentKey: string): Promise<ProbeResult> {
         return await this.withAgent(agentKey, null, {}, async ({ handshake }) => {
-            return { agentName: handshake.agentName, agentVersion: handshake.agentVersion, protocolVersion: handshake.protocolVersion };
+            return {
+                agentName: handshake.agentName,
+                agentVersion: handshake.agentVersion,
+                ...(handshake.confinement === "" ? {} : { confinement: handshake.confinement }),
+                protocolVersion: handshake.protocolVersion,
+            };
         });
     }
 
