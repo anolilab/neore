@@ -1425,6 +1425,10 @@ msgstr "{modelCount, plural, other {# 個のモデルに何でも質問...}}"
 msgid "{months}mo ago"
 msgstr "{months} か月前"
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+msgstr "{more, plural, other {他に # 件のツールは表示されていません。}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, other {ほか # 件}}"
@@ -14318,11 +14322,6 @@ msgstr "すべてのリクエストに署名が必要です。<0>X-Neore-Timesta
 msgid "Every Sunday at midnight"
 msgstr "毎週日曜日の午前 0 時"
 
-#: src/features/chat/thread/composer-permission-mode.tsx
-#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
-msgid "Every tool runs without asking, except those that need your answer"
-msgstr "回答が必要なものを除き、すべてのツールは確認せずに実行されます"
-
 #: src/features/marketing/data/models-data.ts
 msgid "everyday"
 msgstr "日常"
@@ -25309,6 +25308,10 @@ msgstr "このコンピューターでは承認されていません。"
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
 msgstr "添付されなかったファイル："
+
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
+msgstr "この実行では使用できませんでした: {list}。これらのツールは送信や支払いができるため承認が必要ですが、承認できる人がいませんでした。"
 
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -40116,6 +40119,11 @@ msgstr "ツールはそれぞれの設定で実行され、簡易チェックで
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Tools run without asking"
 msgstr "ツールは確認なしで実行されます"
+
+#: src/features/chat/thread/composer-permission-mode.tsx
+#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
+msgid "Tools run without asking, except those that need your answer and connected tools that send or pay"
+msgstr "ツールは確認なしで実行されます。ただし、回答が必要なものと、送信や支払いを行う接続ツールは除きます"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."

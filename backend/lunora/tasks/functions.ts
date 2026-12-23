@@ -51,7 +51,17 @@ import {
 import { isValidCronExpression } from "../triggers/schedule";
 import { requireTaskAccount } from "./account";
 import { loadUserTasks, promoteDependents, queueCycle, startTask, statusMap } from "./internal";
-import { vGoalStatus, vTaskRunDestination, vTaskRunNoticeReason, vTaskRunOrigin, vTaskRunStatus, vTaskSkipReason, vTaskStatus, vVerdict } from "./validators";
+import {
+    vGoalStatus,
+    vTaskRunDestination,
+    vTaskRunNoticeReason,
+    vTaskRunOrigin,
+    vTaskRunStatus,
+    vTaskSkipReason,
+    vTaskStatus,
+    vUnavailableTools,
+    vVerdict,
+} from "./validators";
 import { isValidBranchName, parseRepoUrl } from "../coding-agents/commands";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { MAX_LENGTH } from "../lib/validators";
@@ -139,6 +149,7 @@ const vTaskRuns = v.array(
         startedAt: v.number(),
         status: vTaskRunStatus,
         threadId: v.union(v.string(), v.null()),
+        unavailableTools: v.union(vUnavailableTools, v.null()),
         verdict: v.union(vVerdict, v.null()),
     }),
 );
@@ -558,6 +569,7 @@ export const getTaskRuns = authQuery
                 startedAt: run.startedAt,
                 status: run.status,
                 threadId: run.threadId ?? null,
+                unavailableTools: run.unavailableTools ?? null,
                 verdict: run.verdict ?? null,
             };
         });
