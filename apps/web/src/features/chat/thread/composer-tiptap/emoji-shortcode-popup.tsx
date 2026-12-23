@@ -8,7 +8,7 @@
  * The list is capped to the room above the composer and scrolls, so the highlighted row stays on screen.
  */
 import { useLingui } from "@lingui/react/macro";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import type { FC } from "react";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";

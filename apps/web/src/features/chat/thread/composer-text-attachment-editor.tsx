@@ -11,7 +11,7 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogBackdrop, DialogClose, DialogDescription, DialogPopup } from "@neore/ui/components/dialog";
 import { InlineEdit } from "@neore/ui/components/inline-edit";
 import { formatNumber } from "@neore/ui/utils/locale-format";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { AlertTriangleIcon, CheckIcon, EditIcon, EyeIcon, FileTextIcon, InfoIcon, XIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type { FC } from "react";

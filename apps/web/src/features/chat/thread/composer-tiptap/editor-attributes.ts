@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { clsx } from "clsx";
 
 interface EditorAttributeOptions {
     /** Id of the element that describes the field (the over-the-cap notice); omitted when there is none. */

@@ -126,5 +126,5 @@
         "vite": "catalog:build",
         "vitest": "catalog:test"
     },
-    "packageManager": "pnpm@12.8.1"
+    "packageManager": "pnpm@12.30.1"
 }

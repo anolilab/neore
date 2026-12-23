@@ -99,7 +99,7 @@ dev` copes since [anolilab/lunora#934](https://github.com/anolilab/lunora/issues
       deploy start it from the repo root — pnpm runs the script in the package
       dir from anywhere in the workspace. So **starting
       the backend needs the Rust toolchain** (`rustup target add
-wasm32-unknown-unknown`, `cargo install worker-build --version 0.8.7
+wasm32-unknown-unknown`, `cargo install worker-build --version 0.9.0
 --locked`) unless `services/document-parser/build/` is already there; the
       script skips when `build/` is newer than the sources (a cold release build
       is ~6 min). worker-build downloads wasm-bindgen/wasm-opt/esbuild itself;

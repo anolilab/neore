@@ -35,6 +35,7 @@ import {
     RERANK_CANDIDATES,
     rerankMemories,
     scopesOf,
+    SEARCH_HEADROOM_RESULTS,
     SEARCH_MAX_RESULTS,
     SEARCH_MIN_KEYWORD_RELEVANCE,
     SEARCH_MIN_RELEVANCE,
@@ -130,6 +131,8 @@ export const retrieveRelevantMemories = internalAction
          * made with no time left (`withClaimDeadline`), so the search is by keyword. Unset: no claim, no deadline.
          */
         dispatchExpiresAt: v.optional(v.number()),
+        /** A `search` returns up to `SEARCH_HEADROOM_RESULTS`, for a caller that filters the hits again; `limit` is unused. */
+        headroom: v.optional(v.boolean()),
         /** Most memories returned for a `search`: up to `SEARCH_MAX_RESULTS`. Unused for injection, which keeps its own cap. */
         limit: v.optional(v.number()),
         // The user's local day when the caller asked: part of the chat-side cache key, not read by the search.
@@ -409,7 +412,7 @@ export const retrieveRelevantMemories = internalAction
             // The whole search text: only the lookups and the embedding are bounded.
             ...keywordSignalsFor(candidates, args.searchText, lookups),
             ...(args.search === true && {
-                limit: Math.min(Math.max(Math.trunc(args.limit ?? SEARCH_MAX_RESULTS), 1), SEARCH_MAX_RESULTS),
+                limit: args.headroom ? SEARCH_HEADROOM_RESULTS : Math.min(Math.max(Math.trunc(args.limit ?? SEARCH_MAX_RESULTS), 1), SEARCH_MAX_RESULTS),
                 minKeywordRelevance: SEARCH_MIN_KEYWORD_RELEVANCE,
                 minRelevance: SEARCH_MIN_RELEVANCE,
                 orderByRelevance: args.orderByRelevance === true,

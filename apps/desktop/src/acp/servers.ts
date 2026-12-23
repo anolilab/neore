@@ -229,6 +229,17 @@ export class ServerAgents {
         }));
     }
 
+    /** Whether a server's session is working, or a message waits for one to open. */
+    public isWorking(): boolean {
+        for (const runtime of this.runtimes.values()) {
+            if (runtime.acp.isWorking() || runtime.early.waiting) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Synchronous: the app is quitting, and an agent left on a server would outlive it until the connection drops. */
     public killAll(): void {
         for (const runtime of this.runtimes.values()) {

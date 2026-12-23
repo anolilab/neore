@@ -789,6 +789,11 @@ export class AgentSession {
         return this.options.threadId;
     }
 
+    /** Whether ending this session now would stop something: a turn (also one waiting for approval), a queued prompt, or a command still running. */
+    public working(): boolean {
+        return this.status === "busy" || (this.status !== "ended" && this.terminals?.running === true);
+    }
+
     public summary(): SessionSummary {
         return {
             agentKey: this.options.agentKey,

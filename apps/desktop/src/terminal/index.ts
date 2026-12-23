@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, Session, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, session as electronSession, utilityProcess } from "electron";
 
+import { anyShellBusy } from "./busy";
 import { TERMINAL_CHANNEL, TERMINAL_EVENT } from "./channels";
 import type { HostEvent, HostRequest } from "./protocol";
 import type { HostHandle, TerminalSession } from "./session";
@@ -85,6 +86,8 @@ export interface TerminalOpener {
 export interface TerminalController extends TerminalOpener {
     /** The process ids of the shells running now. */
     pids: () => number[];
+    /** `undefined` when no shell is running, so there is nothing to ask the system about. */
+    runningCommand: () => Promise<boolean> | undefined;
 }
 
 export interface TerminalOptions {
@@ -514,12 +517,36 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
         }
     };
 
-    app.on("before-quit", () => {
+    app.on("before-quit", (event) => {
+        // The quit is waiting for the person's answer (`quit-guard.ts`): the shells stay until it is given.
+        if (event.defaultPrevented) {
+            return;
+        }
+
         // Only the shells of this attempt are signalled at the end: an id left from a cancelled one may be someone else's now.
         quitPids.clear();
         hangUpAll();
     });
     app.on("will-quit", finishQuit);
+
+    /** Whether quitting now would stop a command: see `busy.ts`. A shell on a server counts while it is open, its commands cannot be seen from here. */
+    const runningCommand = (): Promise<boolean> | undefined => {
+        const pids: number[] = [];
+
+        for (const { session, ssh } of entries.values()) {
+            if (session === undefined) {
+                continue;
+            }
+
+            if (ssh !== undefined) {
+                return Promise.resolve(true);
+            }
+
+            pids.push(session.pid);
+        }
+
+        return pids.length === 0 ? undefined : anyShellBusy(pids);
+    };
 
     return {
         availability,
@@ -536,6 +563,7 @@ export const registerTerminalIpc = (options: TerminalOptions = {}): TerminalCont
 
             return pids;
         },
+        runningCommand,
         sshAvailability,
     };
 };

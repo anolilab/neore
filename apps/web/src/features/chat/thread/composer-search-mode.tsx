@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { Bitcoin, Check, Code, Globe, GraduationCap, MessageCircle, MessageSquare, Music, TrendingUp } from "lucide-react";
 import type { ComponentType, FC } from "react";
 

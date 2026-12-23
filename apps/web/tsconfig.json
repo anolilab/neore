@@ -7,9 +7,7 @@
         "moduleResolution": "bundler",
         "paths": {
             "@/*": ["./src/*"],
-            "@ui/*": ["../../packages/ui/src/*"],
-            "fumadocs-mdx:collections/server": ["./.source/server.ts"],
-            "fumadocs-mdx:collections/browser": ["./.source/browser.ts"]
+            "@ui/*": ["../../packages/ui/src/*"]
         },
         "types": ["vite/client", "@vitest/browser/matchers", "vitest/globals"],
         "allowImportingTsExtensions": true,
@@ -26,8 +24,7 @@
         "eslint.config.js",
         "prettier.config.js",
         "vite.config.js",
-        "@vitest/browser/providers/webdriverio",
-        ".source/**/*.ts"
+        "@vitest/browser/providers/webdriverio"
     ],
     "exclude": ["**/*.md", "**/*.json"]
 }

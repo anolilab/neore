@@ -1,4 +1,4 @@
-import { tokenRefreshDelayMs } from "@neore/client-runtime";
+import { installBearer, tokenRefreshDelayMs } from "@neore/client-runtime";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
@@ -108,7 +108,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 return;
             }
 
-            client.setAuthToken(jwt);
+            installBearer(client, jwt);
 
             if (jwt === null) {
                 dispatch({ type: "signed-out" });
@@ -182,7 +182,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             // Closed until the next sign-in: a mint a refresh timer begins during the teardown applies nothing either.
             endMints: () => epoch.close(),
             finish: () => {
-                client.setAuthToken(null);
+                client.setAuthToken(null, null);
                 dispatch({ type: "signed-out" });
             },
             // The cache holds this person's chats: it is emptied FIRST and locally, so a sign-out request that fails or

@@ -665,7 +665,7 @@ const main = async () => {
     } else {
         console.log("  [!!]  Missing. Install Rust (https://rustup.rs), then:");
         console.log("        rustup target add wasm32-unknown-unknown");
-        console.log("        cargo install worker-build --version 0.8.7 --locked");
+        console.log("        cargo install worker-build --version 0.9.0 --locked");
     }
 
     // ── 6. Summary ─────────────────────────────────────────────────────────────

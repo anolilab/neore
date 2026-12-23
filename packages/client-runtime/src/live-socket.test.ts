@@ -98,7 +98,7 @@ describe("wireLiveSocket", () => {
             WebSocket: RecordingSocket as unknown as typeof WebSocket,
         });
 
-        client.setAuthToken(jwt("u1"));
+        client.setAuthToken(jwt("u1"), "u1");
         wireLiveSocket(client, async () => "ticket-1");
 
         const unsubscribe = client.subscribe({ __lunoraRef: "chat:list" } as never, {} as never, () => undefined);

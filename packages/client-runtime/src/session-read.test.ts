@@ -195,7 +195,7 @@ describe("Lunora identity probe through the session-read fetch", () => {
             url: "http://localhost:8788",
         });
 
-        client.setAuthToken("jwt");
+        client.setAuthToken("jwt", "u1");
 
         return client;
     };
@@ -224,7 +224,7 @@ describe("Lunora identity probe through the session-read fetch", () => {
         const { fetchImpl } = scripted(rateLimited);
         const client = new LunoraClient({ fetch: fetchImpl as typeof fetch, url: "http://localhost:8788" });
 
-        client.setAuthToken("jwt");
+        client.setAuthToken("jwt", "u1");
 
         await expect(settledStatus(client)).resolves.toBe("unauthenticated");
         client.close();
