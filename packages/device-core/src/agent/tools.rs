@@ -99,6 +99,13 @@ pub struct PlanEntry {
     pub status: PlanStatus,
 }
 
+/// What a call produced: its text (an answer or an error), and whether it was a command that ran and still failed (it ended
+/// non-zero, by a signal or at its timeout): such a command answers with text, so the text alone does not say.
+pub struct Ran {
+    pub result: Result<String, String>,
+    pub command_failed: bool,
+}
+
 pub trait Tool: Send + Sync {
     fn spec(&self) -> ToolSpec;
 
@@ -152,6 +159,14 @@ pub trait Tool: Send + Sync {
 
     /// A new reply's calls are about to run: whatever the tool budgets across the calls of one reply starts over.
     fn begin_batch(&self) {}
+
+    /// [`Tool::run`], with how a command ended besides its text; only the shell tool says more than its result does.
+    fn run_checked(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Ran {
+        Ran {
+            result: self.run(ctx, input, cancel),
+            command_failed: false,
+        }
+    }
 
     /// The agent's input ended and it is stopping: whatever the tool holds beyond a call (a scratch folder) is let go.
     /// A call still running was ended by `cancel_session` first.

@@ -68,6 +68,34 @@ describe("the dry run, end to end through the fake agent", () => {
         expect(records.filter((record) => record.arm === "never").every((record) => !record.success)).toBe(true);
     });
 
+    it("goes on to the next prompt after a turn the agent's loop guard ended, judges the run, and never counts it as one that could not run", async () => {
+        const task = { ...byId("ts-01-tag-case"), prompts: ["first", "second", "third"] };
+        // The guard ends the first turn of every run of `stopped`; the last prompt still gets its answer, so the check can pass.
+        const arms = dryArms([
+            { callScale: 1, id: "stopped", longSuccess: 1, loopStops: [0], success: 1 },
+            { callScale: 1, id: "plain", longSuccess: 1, success: 1 },
+        ]);
+        // Two runs in a row that could not run end the eval ("agent-errors"), as a stop would if it counted as one.
+        const records = await runEval({ arms, budget: { maxRuns: 20 }, consecutiveErrorLimit: 2, requireCost: true, runs: 2, tasks: [task] });
+        const of = (arm: string) => records.filter((record) => record.arm === arm);
+
+        expect(of("stopped")).toHaveLength(2);
+
+        for (const record of of("stopped")) {
+            expect(record.error, record.detail).toBeUndefined();
+            expect(record.prompts).toBe(3);
+            expect(record.loopStopped).toBe(true);
+            expect(record.success).toBe(true);
+        }
+
+        for (const record of of("plain")) {
+            expect(record.prompts).toBe(3);
+            expect(record).not.toHaveProperty("loopStopped");
+        }
+
+        expect(toSamples(of("stopped")).every((sample) => sample.loopStopped === true)).toBe(true);
+    });
+
     it("writes a baseline file with a row per task and agent, and the variance of each set", async () => {
         const out = scratchFolder("neore-eval-out-");
         const lines: string[] = [];

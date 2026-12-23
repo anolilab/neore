@@ -84,7 +84,9 @@ impl Agent {
             }
 
             if next < calls.len() {
-                let Call { id, name, input } = &calls[next];
+                let Call {
+                    id, name, input, ..
+                } = &calls[next];
 
                 if head.is_none() {
                     match self.lookup(turn, id, name, input) {
@@ -159,6 +161,7 @@ impl Agent {
         let closed = matches!(ended, Some(End::Closed));
         let session = turn.session.clone();
         let mut results = Vec::with_capacity(calls.len());
+        let mut looped = false;
 
         for ((index, call), answer) in calls.iter().enumerate().zip(answers) {
             let real = answer.is_some();
@@ -171,6 +174,23 @@ impl Agent {
 
                 Answer::error(format!("cancelled before it {when}"))
             });
+
+            // The loop guard (an arm of the eval) looks at each finished call in the order the model wrote them; the calls
+            // all ran together, so a stop ends the turn after this reply, with every result in the history.
+            let answer = if real && !looped {
+                let is_error = answer.is_error;
+                let (text, stop) = self.watch(turn, &call.name, &call.input, &call.raw, answer);
+
+                looped = stop;
+
+                Answer {
+                    text,
+                    is_error,
+                    command_failed: false,
+                }
+            } else {
+                answer
+            };
 
             // An answer the calls gave is in the record. A cancel is an answer too; a pipe that closed is not: what never ended
             // has no result there, and a load tells the model its outcome is not known.
@@ -190,6 +210,10 @@ impl Agent {
                 content: answer.text,
                 is_error: answer.is_error,
             });
+        }
+
+        if looped && ended.is_none() {
+            ended = Some(End::Loop);
         }
 
         (results, ended)

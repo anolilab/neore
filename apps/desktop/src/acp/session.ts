@@ -99,14 +99,21 @@ const childEndOf = (reason: StopReason, cancelRequested: boolean): "cancelled" |
 /** The words of a turn the model could not answer, with the agent's own reason code in brackets: `turnFailureCode` reads the code back out of them. */
 const turnFailureSentence = (code: string): string => `the agent's model did not answer (${code})`;
 
-export const turnFailureOf = (response: unknown): string | undefined => {
+/** The agent's own reason code of a turn it ended without its answer (a failure it names, or its loop guard), `undefined` for a turn it answered. */
+const turnFailureReason = (response: unknown): string | undefined => {
     const meta = isRecord(response) && isRecord(response._meta) ? response._meta[TURN_FAILED_META] : undefined;
 
     if (!isRecord(meta)) {
         return undefined;
     }
 
-    return turnFailureSentence(typeof meta.reason === "string" && FAILURE_CODE.test(meta.reason) ? meta.reason : "failed");
+    return typeof meta.reason === "string" && FAILURE_CODE.test(meta.reason) ? meta.reason : "failed";
+};
+
+export const turnFailureOf = (response: unknown): string | undefined => {
+    const reason = turnFailureReason(response);
+
+    return reason === undefined ? undefined : turnFailureSentence(reason);
 };
 
 const FAILURE_SENTENCE = /^the agent's model did not answer \(([a-z_]{1,32})\)$/u;
@@ -1232,7 +1239,13 @@ export class AgentSession {
             // is sealed once that is recorded, or after a bounded wait, so the command's last output still reaches the turn.
             await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
 
-            const failure = turnFailureOf(response);
+            const failureReason = turnFailureReason(response);
+            const failure = failureReason === undefined ? undefined : turnFailureSentence(failureReason);
+
+            // The agent's loop guard (an arm of the eval) names itself in the reason: the run records that apart from the words.
+            if (failureReason === "loop") {
+                turn.stoppedBy = "loop";
+            }
 
             if (failure === undefined) {
                 this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");

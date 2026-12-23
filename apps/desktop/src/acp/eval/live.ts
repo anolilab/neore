@@ -126,7 +126,7 @@ export const parseLiveAgents = (text: string): LiveEntry[] => {
         }
 
         if (agent.arms !== undefined) {
-            throw new Error(`${agent.id}: arms are tools of Neore's own agent; a command entry has none`);
+            throw new Error(`${agent.id}: arms are features of Neore's own agent; a command entry has none`);
         }
 
         if (typeof agent.command !== "string" || agent.command === "" || !isStringArray(agent.args ?? []) || !isStringArray(agent.envNames ?? [])) {

@@ -32,13 +32,14 @@ use self::out::*;
 use self::saved::{Record, Saving};
 use self::session::*;
 use super::catalog::Catalog;
+use super::loop_guard::{self, LoopGuard};
 use super::provider::{
     Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,
     Stop, ToolSpec,
 };
 use super::secrets::Scrubber;
 use super::tools::{
-    self, Ctx, PlanEntry, Preview, Shown, Tool, Tools, PLAN_MAX_CHARS, PLAN_MAX_ENTRIES,
+    self, Ctx, PlanEntry, Preview, Ran, Shown, Tool, Tools, PLAN_MAX_CHARS, PLAN_MAX_ENTRIES,
 };
 use crate::agent_sessions::Folder;
 
@@ -97,6 +98,9 @@ pub struct Config {
     /// Where saved sessions are kept. `None` (the default) saves nothing and does not advertise `loadSession`; the binary's
     /// `main` sets the person's own folder.
     pub sessions: Option<Folder>,
+    /// The loop guard (S6, an arm of the eval): off unless the starter switches it on, and then a turn that repeats the
+    /// same failing step is warned and stopped (`loop_guard.rs`). Off, the turn loop is exactly what it was.
+    pub loop_guard: bool,
 }
 
 impl Config {
@@ -128,6 +132,7 @@ impl Config {
             cache_price: None,
             catalog: Catalog::bundled(),
             sessions: None,
+            loop_guard: false,
         }
     }
 }
@@ -136,7 +141,7 @@ enum Ev {
     Input(Value),
     Eof,
     Model(u64, ModelEv),
-    Tool(u64, Result<String, String>),
+    Tool(u64, Ran),
 }
 
 enum ModelEv {
@@ -150,6 +155,8 @@ struct Call {
     id: String,
     name: String,
     input: Result<Value, String>,
+    /// What the model sent as arguments, for the loop guard to key a call whose arguments could not be read.
+    raw: String,
 }
 
 /// What a call came to, for the model: the text of its result and whether it is an error.
@@ -157,6 +164,8 @@ struct Call {
 struct Answer {
     text: String,
     is_error: bool,
+    /// A command that ran and still failed (see [`Ran`]): the loop guard reads this, not the text.
+    command_failed: bool,
 }
 
 impl Answer {
@@ -164,6 +173,7 @@ impl Answer {
         Answer {
             text,
             is_error: false,
+            command_failed: false,
         }
     }
 
@@ -171,6 +181,7 @@ impl Answer {
         Answer {
             text: text.into(),
             is_error: true,
+            command_failed: false,
         }
     }
 }
@@ -181,6 +192,8 @@ enum End {
     Cancelled,
     /// The per-prompt cap of model calls.
     Cap,
+    /// The loop guard ended the turn: the model kept taking the same failing step.
+    Loop,
     /// The model could not answer: a short code for the host, and the words for the person.
     Failed {
         code: &'static str,
@@ -212,11 +225,13 @@ struct Turn {
     /// The tool runs it is waiting for (one, or the calls of a reply together), and the results of those that have ended and
     /// were not taken yet: a result that arrives while the person is being asked is kept here, never dropped.
     tools: HashSet<u64>,
-    done: Vec<(u64, Result<String, String>)>,
+    done: Vec<(u64, Ran)>,
     cancel: Arc<AtomicBool>,
     answers: HashMap<u64, Value>,
     /// Tool calls shown as pending or running, which a cancel or an error closes.
     open: Vec<String>,
+    /// What the loop guard has seen of this prompt; `None` when the arm is off.
+    guard: Option<LoopGuard>,
 }
 
 impl End {
@@ -226,6 +241,7 @@ impl End {
             End::Done(reason) => reason,
             End::Cancelled => "cancelled",
             End::Cap => "max_turn_requests",
+            End::Loop => "loop",
             End::Failed { code, .. } => code,
             End::Closed => "closed",
         }

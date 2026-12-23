@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { ARMS, isArmName } from "./arms";
 import { BARS, canGate, failsALongSessionThird, GATEABLE_LIMIT, NO_LOWER_POINTS, POLICY, reductionBarOf, SUCCESS_JUDGED_ON } from "./policy";
 import type { AgentFacts, RunRecord } from "./runner";
 import { ran, toSamples } from "./runner";
@@ -120,6 +121,10 @@ export interface Comparison {
     feature: string;
     /** S3a's turns and tokens: REPORTED on the long-session tasks (the bar is on success), never gated. */
     reported?: (RatioSummary & { metric: Metric })[];
+    /** Set where the feature's bar is not the verdict (an arm's `judgedAs`, `arms.ts`): how the comparison is judged instead; `kept` on it means nothing. */
+    judgedAs?: string;
+    /** Runs of this set in which the agent's loop guard ended a turn (arm `s6`), for each agent: whether it stopped a run that succeeds without it can be read here. */
+    loopStopped: { baseline: number; feature: number };
     set: SetName;
     /** S3a's own statistic on the long-session tasks (`decideSuccessGain`), with whether this file lets it be judged at all. Absent when no long-session task has runs in both arms (`successGainUnavailable`). */
     successGain?: SuccessGainResult;
@@ -321,6 +326,8 @@ interface Arms {
     baseline: ReadonlyArray<RunSample>;
     baselineId: string;
     feature: ReadonlyArray<RunSample>;
+    /** The arms (`arms.ts`) the feature agent was started with. */
+    featureArms: ReadonlyArray<string>;
     featureId: string;
 }
 
@@ -411,6 +418,12 @@ const successGainOf = (
     return { ...decision, gateable: bar.gateable, reasons, verdict: reasons.length === 0 ? judged : "cannot-be-judged" };
 };
 
+const judgedAsOf = (featureArms: ReadonlyArray<string>, set: SetName): { judgedAs?: string } => {
+    const judgedAs = featureArms.flatMap((name) => (isArmName(name) && ARMS[name].set === set ? [ARMS[name].judgedAs] : [])).find((text) => text !== undefined);
+
+    return judgedAs === undefined ? {} : { judgedAs };
+};
+
 /** One set's comparison, against the bar already worked out for the baseline arm (`setOf`): the effective bar is computed once. */
 const comparisonOf = (set: SetName, bar: SetBar, ids: ReadonlySet<string>, arms: Arms, complete: boolean): Comparison[] => {
     const base = arms.baseline.filter((sample) => ids.has(sample.taskId));
@@ -423,6 +436,9 @@ const comparisonOf = (set: SetName, bar: SetBar, ids: ReadonlySet<string>, arms:
     const common = {
         baseline: arms.baselineId,
         feature: arms.featureId,
+        // The rule an arm of this set is judged by instead of its bar, when the feature agent has that arm on.
+        ...judgedAsOf(arms.featureArms, set),
+        loopStopped: { baseline: base.filter((sample) => sample.loopStopped === true).length, feature: featured.filter((sample) => sample.loopStopped === true).length },
         set,
         successJudgedOn: SUCCESS_JUDGED_ON,
         wholeSetSuccessNoLower: successNoLower(arms.baseline, arms.feature, NO_LOWER_POINTS),
@@ -471,11 +487,13 @@ export const compareArms = (
     feature: string,
     detect: DetectParams = DEFAULT_DETECT_PARAMS,
     complete = true,
+    featureArms: ReadonlyArray<string> = [],
 ): Comparison[] => {
     const arms: Arms = {
         baseline: toSamples(records.filter((record) => record.arm === baseline)),
         baselineId: baseline,
         feature: toSamples(records.filter((record) => record.arm === feature)),
+        featureArms,
         featureId: feature,
     };
     const bars = new Map(
@@ -648,6 +666,13 @@ const dryWarning = (agents: ReadonlyArray<AgentFactsOf>): string => {
     return `DRY RUN: ${made} produced these numbers. They show the pipeline${real ? " and the start path" : ""} work${real ? "" : "s"}; they say nothing about any agent or model.`;
 };
 
+/** The arms the named agent was started with (none for an agent that is not Neore's own). */
+const armsOf = (agents: ReadonlyArray<AgentFactsOf>, id: string): string[] => {
+    const agent = agents.find((entry) => entry.id === id);
+
+    return agent !== undefined && "firstParty" in agent ? (agent.firstParty?.arms ?? []) : [];
+};
+
 export const buildBaseline = (input: BuildInput): BaselineFile => {
     const detect = input.detect ?? DEFAULT_DETECT_PARAMS;
     const unstartedRuns = input.records.filter((record) => !ran(record)).length;
@@ -655,7 +680,7 @@ export const buildBaseline = (input: BuildInput): BaselineFile => {
     const agents = agentFactsOf(input);
     const file: Omit<BaselineFile, "problems"> = {
         agents,
-        comparisons: input.comparison === undefined ? [] : compareArms(input.records, input.tasks, input.comparison.baseline, input.comparison.feature, detect, complete),
+        comparisons: input.comparison === undefined ? [] : compareArms(input.records, input.tasks, input.comparison.baseline, input.comparison.feature, detect, complete, armsOf(agents, input.comparison.feature)),
         complete,
         createdAt: (input.now ?? new Date()).toISOString(),
         definitions: DEFINITIONS,

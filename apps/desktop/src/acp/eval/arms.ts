@@ -1,5 +1,5 @@
 /**
- * The arms of Neore's own agent: features (a tool, notes on a tool's result, or how it manages a long conversation) that are OFF unless the eval switches them on, each
+ * The arms of Neore's own agent: features (a tool, notes on a tool's result, the loop guard, or how it manages a long conversation) that are OFF unless the eval switches them on, each
  * judged by rule 6 of the plan as ONE arm (all of it on against off) on the tagged tasks of its slice, with success judged on the whole set. An
  * arm is judged on a reduction of turns or tokens, or (S3a) on a success difference with turns and tokens only reported (`policy.ts`).
  *
@@ -15,7 +15,7 @@ import type { SetName } from "./tasks";
 /** The variable the agent reads the arms from (`device-core/src/agent/arms.rs#Arms`). */
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
-export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b"] as const;
+export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6"] as const;
 
 export type ArmName = (typeof ARM_NAMES)[number];
 
@@ -24,6 +24,11 @@ export interface ArmDeclaration {
     metrics: ReadonlyArray<Metric>;
     /** The tagged set the reduction is judged on (`tasks.ts`); success is judged on `all`. The bar is that set's (`policy.ts`). */
     set: SetName;
+    /**
+     * Set when the arm's bar cannot be its verdict: how the arm is judged instead. The baseline file carries it on the comparison of this set
+     * (when the feature agent has the arm on) and `describeArm` prints it. Written once, here.
+     */
+    judgedAs?: string;
 }
 
 export const ARMS: Record<ArmName, ArmDeclaration> = {
@@ -32,12 +37,24 @@ export const ARMS: Record<ArmName, ArmDeclaration> = {
     s3a: { metrics: METRICS, set: "s3a" },
     s4a: { metrics: METRICS, set: "s4a" },
     s4b: { metrics: METRICS, set: "s4b" },
+    // S6: a stop at the fifth repeat against a run to the cap of 50 calls is about an 80% reduction, so the 30% bar cannot fail. The 36% (turns) and
+    // 44% (tokens) S0 computed for these four tasks are dry-run numbers at the fake agent's noise, not a measurement.
+    s6: {
+        judgedAs:
+            "not by its bar (it cannot fail): (a) no false stop on the whole set's runs that succeed without the guard (`loopStopped` per run, counted per agent in each comparison); (b) success on the loop fixtures a change of approach can solve is no lower with the guard than without it, with its interval; (c) turns on the loop fixtures recorded, not a gate; and whole-set success no lower",
+        metrics: ["turns"],
+        set: "s6",
+    },
 };
 
 /** What a run of the arm is judged on, as one line for the log: its set, its metrics and the bar of that set. */
 export const describeArm = (arm: ArmName): string => {
-    const { metrics, set } = ARMS[arm];
+    const { judgedAs, metrics, set } = ARMS[arm];
     const bar = BARS[set];
+
+    if (judgedAs !== undefined) {
+        return `arm ${arm}, on the ${set} tasks (${metrics.join(" and ")}): ${judgedAs}`;
+    }
 
     return bar.kind === "reduction"
         ? `arm ${arm}: the reduction in ${metrics.join(" and ")} is judged on the ${set} tasks against a bar of ${String(Math.round(bar.value * 100))}%, success on all of them`

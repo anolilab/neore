@@ -39,7 +39,7 @@ use super::context::session_context;
 use super::locks::Footprint;
 use super::provider::ToolSpec;
 use super::secrets::{looks_secret, Scrubber};
-use super::tools::{Ctx, PlanEntry, Preview, Tool, Tools};
+use super::tools::{Ctx, PlanEntry, Preview, Ran, Tool, Tools};
 use crate::actions::{self, Action};
 use crate::agent_policy::Resolved;
 use crate::fs::{self, Contents};
@@ -965,12 +965,22 @@ impl Tool for Builtin {
     }
 
     fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
+        self.run_checked(ctx, input, cancel).result
+    }
+
+    fn run_checked(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Ran {
         let mut facts = Vec::new();
-        let result = self.run_kind(ctx, input, cancel, &mut facts);
+        let Ran {
+            result,
+            command_failed,
+        } = self.run_kind(ctx, input, cancel, &mut facts);
         // What ended while the model was busy is told on the result it reads next; the notes of this call come last.
         let result = self.kit.with_process_notes(ctx, result);
 
-        self.kit.annotate(ctx, result, facts, cancel)
+        Ran {
+            result: self.kit.annotate(ctx, result, facts, cancel),
+            command_failed,
+        }
     }
 
     fn footprint(&self, ctx: &Ctx, input: &Value) -> Footprint {
@@ -1002,20 +1012,22 @@ impl Builtin {
         input: Value,
         cancel: &AtomicBool,
         facts: &mut Vec<notes::Fact>,
-    ) -> Result<String, String> {
+    ) -> Ran {
+        let mut command_failed = false;
         let result = match self.kind {
             // A read caps its own result (it knows what a cut makes of the read); an error is capped like any other.
             Kind::Read => {
-                return self
-                    .kit
-                    .read_file(ctx, &input, facts)
-                    .map_err(|text| self.kit.cap_result(ctx, text, true).0)
+                return Ran {
+                    result: self
+                        .kit
+                        .read_file(ctx, &input, facts)
+                        .map_err(|text| self.kit.cap_result(ctx, text, true).0),
+                    command_failed,
+                }
             }
-            Kind::Plan => {
-                self.kit.active()?;
-
+            Kind::Plan => self.kit.active().and_then(|_| {
                 plan::entries(&input).map(|(entries, cut)| plan::summary(&entries, cut))
-            }
+            }),
             Kind::Outline => self.kit.outline(ctx, &input),
             Kind::Patch => self.kit.apply_patch(ctx, &input, facts),
             Kind::Search => self.kit.search(ctx, &input, cancel),
@@ -1023,14 +1035,23 @@ impl Builtin {
             Kind::Write => self.kit.write_file(ctx, &input, facts),
             Kind::Edit => self.kit.edit_file(ctx, &input, facts),
             Kind::List => self.kit.list(ctx, &input),
-            Kind::Bash => self.kit.bash(ctx, &input, cancel, facts),
+            // The command says besides its text whether it failed: the loop guard reads that.
+            Kind::Bash => {
+                let ran = self.kit.bash(ctx, &input, cancel, facts);
+
+                command_failed = ran.command_failed;
+                ran.result
+            }
             Kind::Process => self.kit.process(ctx, &input, cancel),
         };
 
         // The same cap on every other result, an error too (with no cap in the call this changes nothing).
-        result
-            .map(|text| self.kit.cap_result(ctx, text, true).0)
-            .map_err(|text| self.kit.cap_result(ctx, text, true).0)
+        Ran {
+            result: result
+                .map(|text| self.kit.cap_result(ctx, text, true).0)
+                .map_err(|text| self.kit.cap_result(ctx, text, true).0),
+            command_failed,
+        }
     }
 }
 
@@ -1091,7 +1112,7 @@ mod tests {
             }),
             with_process
         );
-        // The notes and the context arm add no tool: with them on the list is still the five.
+        // The notes, the context arm and the loop guard add no tool: with them on the list is still the five.
         for arms in [
             Arms {
                 s2: true,
@@ -1099,6 +1120,10 @@ mod tests {
             },
             Arms {
                 s3a: true,
+                ..Arms::default()
+            },
+            Arms {
+                s6: true,
                 ..Arms::default()
             },
         ] {

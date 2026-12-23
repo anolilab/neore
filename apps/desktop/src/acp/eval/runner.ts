@@ -100,6 +100,8 @@ export interface RunRecord {
     detail?: string;
     /** Set when the run never reached the check (the agent did not start, or died). Counts as a failure. */
     error?: string;
+    /** Set when the agent's loop guard (arm `s6`) ended a turn of the run: the run is judged and counted as any other, and this says it was stopped. */
+    loopStopped?: true;
     peakContextTokens: number;
     prompts: number;
     refusals: number;
@@ -365,13 +367,19 @@ const awaitTurn = async (session: AgentSession, seen: Recorder, prompt: string, 
 
 interface Played {
     error?: string;
+    /** The agent's loop guard (arm `s6`) ended a turn of the run, as its typed reason says. */
+    loopStopped?: true;
     prompts: number;
     timedOut: boolean;
 }
 
-/** Every prompt of the task, one at a time in ONE session; stops at a timeout or a failed turn. */
+/** Every prompt of the task, one at a time in ONE session; stops at a timeout or a failed turn. A turn the loop guard ended goes on to the next prompt. */
 const playPrompts = async (session: AgentSession, seen: Recorder, task: EvalTask, limitMs: number): Promise<Played> => {
     let prompts = 0;
+    let loopStopped = false;
+    const done = (): Played => {
+        return { prompts, timedOut: false, ...(loopStopped && { loopStopped: true as const }) };
+    };
 
     for (const prompt of task.prompts) {
         prompts += 1;
@@ -382,15 +390,23 @@ const playPrompts = async (session: AgentSession, seen: Recorder, task: EvalTask
         if (outcome === "timeout") {
             session.cancel();
 
-            return { prompts, timedOut: true };
+            return { ...done(), timedOut: true };
         }
 
         if (outcome.reason === "failed") {
+            // The loop guard (arm `s6`) ended the turn: the agent worked and was stopped, so the run goes on with its next prompt, as a turn
+            // that ran to the cap does, and is judged by its check as any other. It is not a run that could not run.
+            if (session.snapshot().turns.at(-1)?.stoppedBy === "loop") {
+                loopStopped = true;
+
+                continue;
+            }
+
             return { error: outcome.error ?? "the turn failed", prompts, timedOut: false };
         }
     }
 
-    return { prompts, timedOut: false };
+    return done();
 };
 
 /** What the run cost and used, read from the observer and the gate once the prompts are over. */
@@ -532,7 +548,7 @@ export const toSamples = (records: ReadonlyArray<RunRecord>): RunSample[] =>
     records
         .filter((record) => ran(record))
         .map((record) => {
-            return { success: record.success, taskId: record.taskId, tokens: record.tokens, turns: record.turns };
+            return { ...(record.loopStopped === true && { loopStopped: true as const }), success: record.success, taskId: record.taskId, tokens: record.tokens, turns: record.turns };
         });
 
 export interface Progress {

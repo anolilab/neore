@@ -19,6 +19,9 @@ pub struct Arms {
     /// kept whole in files, and a model's window and prices from the catalog. It adds no tool; `equip` turns it into
     /// `Config::context_policy` and `Config::cache`, and the toolkit and the session read it too.
     pub s3a: bool,
+    /// The loop guard: a turn that repeats the same failing step is warned and stopped (`Config::loop_guard`, `loop_guard.rs`).
+    /// Adds no tool.
+    pub s6: bool,
 }
 
 impl Arms {
@@ -47,6 +50,7 @@ impl Arms {
                 "s4b" => arms.s4b = true,
                 "s2" => arms.s2 = true,
                 "s3a" => arms.s3a = true,
+                "s6" => arms.s6 = true,
                 other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
             }
         }
@@ -79,12 +83,13 @@ mod tests {
             })
         );
         assert_eq!(
-            Arms::parse(Some("s2,s3a,s4a,s4b")),
+            Arms::parse(Some("s2,s3a,s4a,s4b,s6")),
             Ok(Arms {
                 s2: true,
                 s3a: true,
                 s4a: true,
-                s4b: true
+                s4b: true,
+                s6: true
             })
         );
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));

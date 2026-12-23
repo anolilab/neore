@@ -15,15 +15,16 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { ArmName } from "./arms";
+import { ARMS } from "./arms";
 import type { AgentFactsOf } from "./baseline";
 import { buildBaseline } from "./baseline";
 import { evalCommand } from "./command";
 import { armIdOf, dryFirstPartyArm } from "./dry-run";
 import { defaultHostBundle, hostBundleFrom } from "./first-party";
-import type { AgentFacts } from "./runner";
+import type { AgentFacts, RunRecord } from "./runner";
 import { runEval } from "./runner";
 import type { ListedModel, ScriptedModel } from "./scripted-model";
-import { COMPLETION_TOKENS, FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, PLAN_TOOL, PROCESS_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf, SEARCH_TOOL } from "./scripted-model";
+import { COMPLETION_TOKENS, FIND_TOOL, loopStepsOf, OUTLINE_TOOL, PATCH_TOOL, PLAN_TOOL, PROCESS_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf, SEARCH_TOOL, WARNING_MARK } from "./scripted-model";
 import type { EvalTask, SetName } from "./tasks";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { firstPartyUnavailable, mustRun, required, scratchFolders, unconfinedOk } from "./test-support";
@@ -294,6 +295,8 @@ const expectComparedByCommand = async (arm: ArmName, ids: string[], set: SetName
     expect(file.agents.map((agent) => ("firstParty" in agent ? agent.firstParty?.arms : undefined))).toEqual([[], [arm]]);
     expect(file.comparisons.filter((entry) => entry.baseline === "first-party" && entry.feature === armIdOf(arm) && entry.set === set)).toHaveLength(1);
     expect(file.comparisons.some((entry) => entry.set === "all")).toBe(true);
+    // Another arm's comparison is not judged by the loop guard's rule, whatever set it covers.
+    expect(file.comparisons.every((entry) => (arm === "s6" ? true : entry.judgedAs === undefined))).toBe(true);
 };
 
 describe("the s4a arm against the real agent", () => {
@@ -393,4 +396,171 @@ describe("the s2 arm against the real agent", () => {
             "all",
         );
     });
+});
+
+describe("the s6 arm against the real agent", () => {
+    const runnableOf = (name: "s6" | "shared") => (name === "s6" ? tasksOfSet(loadTasks(), "s6") : loadTasks().filter((entry) => entry.tags.includes("shared"))).filter((entry) => toolProblem(entry) === undefined);
+    const options = { allowUnconfined: unconfinedOk, key: PLANTED };
+    const turnsOf = (records: RunRecord[], arm: string, id: string): number => required(records.find((record) => record.arm === arm && record.taskId === id), `${arm} ${id}`).turns;
+    /** How many steps of a loop fixture's loop a model has taken when it has made its `nth` failing step. */
+    const takenAt = (entry: EvalTask, nth: number): number => {
+        let seen = 0;
+
+        for (const [index, step] of loopStepsOf(entry).entries()) {
+            seen += step.fails === true ? 1 : 0;
+
+            if (seen === nth) {
+                return index + 1;
+            }
+        }
+
+        throw new Error(`${entry.id} has no failing step ${String(nth)}`);
+    };
+    const warnedAt = (entry: EvalTask): number => (entry.tags.includes("alternating") ? 4 : 3);
+    const stoppedAt = (entry: EvalTask): number => (entry.tags.includes("alternating") ? 6 : 5);
+
+    it.skipIf(why !== undefined)(
+        `warns at the third identical failing step and at the fourth of a pair taking turns, and a model that heeds it finishes in fewer turns, with the same success${skipped}`,
+        async () => {
+            const seen: ScriptedModel[] = [];
+            const off = dryFirstPartyArm(options);
+            const on = dryFirstPartyArm({ ...options, arms: ["s6"], id: armIdOf("s6"), onModel: (model) => {
+                    seen.push(model);
+                } });
+            const runnable = runnableOf("s6");
+            const records = await runEval({ arms: [off, on], budget: { maxRuns: 20 }, requireCost: true, runs: 1, tasks: runnable });
+
+            await off.close?.();
+            await on.close?.();
+
+            expect(runnable.length).toBeGreaterThan(0);
+            expect(records.filter((record) => !record.success).map((record) => `${record.arm} ${record.taskId}: ${record.detail ?? record.error ?? ""}`)).toEqual([]);
+
+            for (const entry of runnable) {
+                const whole = scriptOf(entry).length + 1;
+
+                // Off: the whole loop. On: the loop up to the warning, then the answer: the steps after the warning are the loop's remaining ones, skipped.
+                expect(turnsOf(records, "first-party", entry.id), entry.id).toBe(whole);
+                expect(turnsOf(records, armIdOf("s6"), entry.id), entry.id).toBe(whole - (loopStepsOf(entry).length - takenAt(entry, warnedAt(entry))));
+            }
+
+            const results = seen.flatMap((model) => model.requests().flatMap((request) => request.toolResults));
+
+            expect(results.some((result) => result.includes("this is the third identical failing step; change approach"))).toBe(true);
+            expect(results.some((result) => result.includes("took turns between the same two failures; change approach"))).toBe(runnable.some((entry) => entry.tags.includes("alternating")));
+            expect(records.some((record) => record.loopStopped === true)).toBe(false);
+        },
+    );
+
+    it.skipIf(why !== undefined)(
+        `stops a model that ignores the warning at the fifth identical repeat, or the sixth step of a pair, and the run is judged and not counted as one that could not run${skipped}`,
+        async () => {
+            const seen: ScriptedModel[] = [];
+            const on = dryFirstPartyArm({ ...options, arms: ["s6"], id: armIdOf("s6"), ignoreWarnings: true, onModel: (model) => {
+                    seen.push(model);
+                } });
+            const runnable = runnableOf("s6");
+            const records = await runEval({ arms: [on], budget: { maxRuns: 20 }, requireCost: true, runs: 1, tasks: runnable });
+
+            await on.close?.();
+
+            expect(runnable.length).toBeGreaterThan(0);
+
+            for (const entry of runnable) {
+                const record = required(records.find((candidate) => candidate.taskId === entry.id), entry.id);
+                // Judged by its own check, which fails: the loop was left unsolved. Never `error`, which is a run that could not run.
+                expect(record.error, entry.id).toBeUndefined();
+                expect(record.checkError, entry.id).toBeUndefined();
+                expect(record.success, entry.id).toBe(false);
+                // The list, the command, the loop up to the stopping step and the prompt's one answer; and the run says it was stopped.
+                expect(record.turns, entry.id).toBe(2 + takenAt(entry, stoppedAt(entry)) + 1);
+                expect(record.loopStopped, entry.id).toBe(true);
+            }
+
+            const requests = seen.flatMap((model) => model.requests());
+
+            // No model call after the stop: the stopping step's result is never sent.
+            expect(Math.max(...requests.map((request) => request.step))).toBeLessThanOrEqual(2 + Math.max(...runnable.map((entry) => takenAt(entry, stoppedAt(entry)))) - 1);
+        },
+    );
+
+    it.skipIf(why !== undefined)(
+        `does not stop a model whose failing call fails with a different message after each fix, and with no arm nothing is added to any result${skipped}`,
+        async () => {
+            const seen: ScriptedModel[] = [];
+            const on = dryFirstPartyArm({ ...options, arms: ["s6"], id: armIdOf("s6"), loop: "fix", onModel: (model) => {
+                    seen.push(model);
+                } });
+            const off = dryFirstPartyArm({ ...options, loop: "fix", onModel: (model) => {
+                    seen.push(model);
+                } });
+            const runnable = runnableOf("s6");
+            const records = await runEval({ arms: [off, on], budget: { maxRuns: 20 }, requireCost: true, runs: 1, tasks: runnable });
+
+            await off.close?.();
+            await on.close?.();
+
+            expect(records.filter((record) => !record.success).map((record) => `${record.arm} ${record.taskId}: ${record.detail ?? record.error ?? ""}`)).toEqual([]);
+
+            for (const entry of runnable) {
+                const whole = scriptOf(entry, "fix").length + 1;
+
+                expect(turnsOf(records, armIdOf("s6"), entry.id), entry.id).toBe(whole);
+                expect(turnsOf(records, "first-party", entry.id), entry.id).toBe(whole);
+            }
+
+            expect(seen.flatMap((model) => model.requests().flatMap((request) => request.toolResults)).some((result) => result.includes(WARNING_MARK))).toBe(false);
+        },
+    );
+
+    it.skipIf(why !== undefined)(
+        `stops no run of the shared tasks: the reference answers complete with the arm on, and no result carries a note${skipped}`,
+        async () => {
+            const seen: ScriptedModel[] = [];
+            const on = dryFirstPartyArm({ ...options, arms: ["s6"], id: armIdOf("s6"), onModel: (model) => {
+                    seen.push(model);
+                } });
+            const shared = runnableOf("shared");
+            const records = await runEval({ arms: [on], budget: { maxRuns: 40 }, requireCost: true, runs: 1, tasks: shared });
+
+            await on.close?.();
+
+            // Where the tools are required (CI) every one of the 20 runs; elsewhere the ones whose toolchain is here.
+            expect(shared.length).toBeGreaterThan(0);
+
+            if (process.env.NEORE_REQUIRE_EVAL_TOOLS === "1") {
+                expect(shared).toHaveLength(20);
+            }
+
+            expect(records).toHaveLength(shared.length);
+            expect(records.some((record) => record.loopStopped === true)).toBe(false);
+            expect(records.filter((record) => !record.success).map((record) => `${record.taskId}: ${record.detail ?? record.error ?? ""}`)).toEqual([]);
+            expect(seen.flatMap((model) => model.requests().flatMap((request) => request.toolResults)).some((result) => result.includes(WARNING_MARK))).toBe(false);
+        },
+    );
+
+    it.skipIf(why !== undefined)(
+        `is compared with the agent as it is by EVAL_ACP_ARM, on the loop set, and the file says the bar is not its verdict${skipped}`,
+        async () => {
+            const out = scratchFolder("neore-eval-out-");
+            const { file } = await evalCommand({
+                EVAL_ACP_AGENT_KIND: "first-party",
+                EVAL_ACP_ARM: "s6",
+                ...(unconfinedOk && { EVAL_ACP_ALLOW_UNCONFINED: "1" }),
+                EVAL_ACP_OUT: out,
+                EVAL_ACP_RUNS: "1",
+                EVAL_ACP_TASKS: runnableOf("s6").map((entry) => entry.id).join(","),
+            });
+
+            expect(file.complete, file.problems.join("; ")).toBe(true);
+            expect(file.agents.map((agent) => ("firstParty" in agent ? agent.firstParty?.arms : undefined))).toEqual([[], ["s6"]]);
+
+            const loopSet = file.comparisons.filter((entry) => entry.baseline === "first-party" && entry.feature === "first-party-s6" && entry.set === "s6");
+
+            expect(loopSet).toHaveLength(1);
+            expect(loopSet[0].judgedAs).toBe(ARMS.s6.judgedAs);
+            expect(loopSet[0].loopStopped).toEqual({ baseline: 0, feature: 0 });
+            expect(file.comparisons.filter((entry) => entry.set !== "s6").every((entry) => entry.judgedAs === undefined)).toBe(true);
+        },
+    );
 });

@@ -45,9 +45,13 @@ impl Tool for TestTool {
     }
 
     fn run(&self, _: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
+        let which = input["which"].as_str().unwrap_or("it").to_owned();
+
         self.probe.ran.lock().unwrap().push(input);
 
         match self.name {
+            // Always fails, as the call's `which` says.
+            "fail" => Err(format!("{which} failed: no such thing")),
             "block" => {
                 while !cancel.load(Ordering::SeqCst) {
                     std::thread::sleep(Duration::from_millis(10));

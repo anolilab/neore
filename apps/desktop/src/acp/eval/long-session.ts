@@ -8,7 +8,7 @@
  * model enforces that window as a provider does: a request over it is refused with `context_length_exceeded`, and the refusal is recorded. With the
  * s3a arm on the agent folds, compacts and caps and is never refused; with it off, the history grows until it is.
  *
- * The step of the script is read from the conversation, not counted: one past the highest `call_<n>` it still holds a result of. A compaction
+ * The step of the script is read from the conversation, not counted: one past the highest `call_<n>` (or `call_<n>_<position>`) it still holds a result of. A compaction
  * replaces the oldest messages (and with them the oldest results), so a count of results would rewind the script; the newest result is always kept.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -152,9 +152,9 @@ export const estimateTokens = (body: ChatRequest): number => {
     return Math.ceil(characters / 3);
 };
 
-const CALL_ID = /^call_(\d+)$/u;
+const CALL_ID = /^call_(\d+)(?:_\d+)?$/u;
 
-/** Which tool call a conversation has reached: one past the highest `call_<n>` it still holds a result of (a compaction keeps the end whole, so the newest is always there). */
+/** Which tool call a conversation has reached: one past the highest `call_<n>` (or `call_<n>_<position>`) it still holds a result of (a compaction keeps the end whole, so the newest is always there). */
 const cursorOf = (messages: ChatMessage[]): number => {
     let cursor = 0;
 

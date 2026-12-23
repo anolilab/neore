@@ -114,6 +114,51 @@ fn the_binary_ends_when_its_input_ends_in_the_middle_of_a_turn() {
     );
 }
 
+/// The loop guard is the starter's switch: `NEORE_AGENT_ARMS=s6` ends a turn that makes the same refused call five times
+/// (no policy, so every tool refuses alike), and without it the same model goes on to its answer.
+#[test]
+fn the_loop_guard_is_on_only_when_the_starter_names_the_arm() {
+    for (arms, stopped) in [(Some("s6"), true), (None, false)] {
+        let mut replies: Vec<Reply> = (0..5)
+            .map(|n| {
+                model_mock::a_tool(
+                    &format!("t{n}"),
+                    "read_file",
+                    r#"{"path":"a.txt"}"#,
+                    "tool_use",
+                )
+            })
+            .collect();
+
+        replies.push(a_text("giving up", "end_turn"));
+
+        let mock = Mock::start(replies);
+        let mut env = vec![
+            ("ANTHROPIC_API_KEY", KEY.to_owned()),
+            ("ANTHROPIC_BASE_URL", mock.url.clone()),
+        ];
+
+        if let Some(arms) = arms {
+            env.push(("NEORE_AGENT_ARMS", arms.to_owned()));
+        }
+
+        let mut run = Run::start(Start {
+            env,
+            ..Start::default()
+        });
+        let session = run.open(Path::new("/work"));
+        let answer = run.prompt(&session, "read it");
+
+        assert_eq!(answer["result"]["stopReason"], "end_turn");
+        assert_eq!(
+            answer["result"]["_meta"]["neore/turnFailed"]["reason"],
+            if stopped { json!("loop") } else { Value::Null },
+            "arms {arms:?}"
+        );
+        assert_eq!(mock.posts().len(), if stopped { 5 } else { 6 });
+    }
+}
+
 /// The resident memory of a process in KiB, as `ps` reports it.
 #[cfg(unix)]
 fn resident_kib(pid: u32) -> Option<u64> {

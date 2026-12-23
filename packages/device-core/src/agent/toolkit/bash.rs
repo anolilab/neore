@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::notes::{self, Exit, Fact};
 use super::{refuse_in_plan_mode, text_arg, Toolkit};
 use crate::actions::{self, cap_utf8, tail_utf8, RunAs, SHELL_MAX_TIMEOUT};
-use crate::agent::tools::Ctx;
+use crate::agent::tools::{Ctx, Ran};
 
 /// How much of a command's output is captured at most; the rest is dropped and the result says so.
 const CAPTURE_BYTES: usize = 8 * 1024 * 1024;
@@ -19,13 +19,33 @@ const CAPTURE_BYTES: usize = 8 * 1024 * 1024;
 pub(super) const INLINE_BYTES: usize = 30_000;
 
 impl Toolkit {
+    /// The command's answer, and whether the command failed (the loop guard reads that, not the text).
     pub(super) fn bash(
         &self,
         ctx: &Ctx,
         input: &Value,
         cancel: &AtomicBool,
         facts: &mut Vec<Fact>,
-    ) -> Result<String, String> {
+    ) -> Ran {
+        match self.run_command(ctx, input, cancel, facts) {
+            Ok((text, command_failed)) => Ran {
+                result: Ok(text),
+                command_failed,
+            },
+            Err(error) => Ran {
+                result: Err(error),
+                command_failed: false,
+            },
+        }
+    }
+
+    fn run_command(
+        &self,
+        ctx: &Ctx,
+        input: &Value,
+        cancel: &AtomicBool,
+        facts: &mut Vec<Fact>,
+    ) -> Result<(String, bool), String> {
         refuse_in_plan_mode(ctx)?;
 
         let active = self.active()?;
@@ -66,6 +86,8 @@ impl Toolkit {
         );
         let exit = exit_of(&outcome);
 
+        // Ended non-zero, by a signal or at its timeout (the text says which; this is the fact itself).
+        let failed = outcome.error.is_some() || outcome.exit_code != Some(0);
         // Scrubbed before it is cut, so a key that straddles the cut is not left whole in either half; the spill file
         // is written from this text as well.
         let (note, output) = match (outcome.error, outcome.output) {
@@ -124,7 +146,7 @@ impl Toolkit {
             text.push_str("(no output)");
         }
 
-        Ok(text)
+        Ok((text, failed))
     }
 }
 

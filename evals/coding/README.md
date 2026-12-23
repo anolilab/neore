@@ -180,6 +180,7 @@ arms of each first-party agent (`firstParty.arms`).
 | `s3a` | no tool: a result over a cap kept as head, tail and a file; folding; compaction; prompt-cache marks                                                                                                                            | **success**: the four `s3a-*` tasks (turns and tokens only reported) | 20 points, or what the tasks detect, if more |
 | `s4a` | `apply_patch` (several files in one call, all or none, with a diff), `search` and `find_files` (bounded, `.gitignore`-aware), `outline` (the declarations of one file) and `plan` (the model's checklist, shown to the person) | turns, tokens: the four `s4a-*` tasks                                | 10% reduction                                |
 | `s4b` | `process` (a command started in the background, read in parts, stopped, ended with its session's cancel) and the calls of one reply run together (up to four; see below)                                                       | turns, tokens: the four `s4b-*` tasks                                | 10% reduction                                |
+| `s6`  | the loop guard (no tool): see below                                                                                                                                                                                            | turns: the four `s6-*` tasks                                         | 30%, not its verdict                         |
 
 The `s4b` arm is judged like every arm: on turns and tokens. A reply of several calls counts as many turns as it has calls, so the arm cannot
 show a saving in turns from calls made in one reply; the wall time of every run is recorded (`wallMs`, summarised per task as `wallMsMedian` in the
@@ -257,6 +258,16 @@ start (it never counts toward the stop on runs in a row that could not run). `lo
 agent, and also the arm off under a window of a million tokens, where the same script passes the checks, so the checks and the script are sound without
 the arm. This shows that the arm's parts run and that the pipeline reads their effect; the numbers are the script's, not a measurement of any model, and
 the scripted token count is the model's own estimate (three characters to a token).
+
+**`s6`, the loop guard** adds no tool; the rules of what it counts are in `docs/agents/device-core.md`, "The loop guard arm". Its 30% bar
+cannot gate it, so how it is judged instead is written once, as `judgedAs` of its declaration in `arms.ts`: the baseline file carries that text
+on the `s6` comparison when the feature agent has the arm on, and each comparison counts, per agent, the runs the guard stopped (`loopStopped`,
+which each run's record also holds). The runner judges a stopped run by its check as any other, goes on to its next prompt as it does after a
+turn that ran to the cap, and never counts it as a run that could not run. In the dry run the scripted model takes a loop fixture's failing step
+eight times (a read of a file that is not there; for the `alternating` ones one edit that fails two ways in turn, because the file it names is
+changed and changed back), then writes the reference answer; it changes approach at a warning, so with the arm on the run ends sooner with the
+same success. `ignoreWarnings` makes it a model that does not (stopped), and `loop: "fix"` one whose failing edit fails with a new message after
+each change to its file (never stopped).
 
 ## What a run records
 

@@ -18,7 +18,7 @@ import type { CoreSeam, FirstPartyOptions } from "./first-party";
 import { firstPartyArm, hostBundleFrom } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
 import type { AgentFacts, RunRecord } from "./runner";
-import { callsOf, FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, patchScriptOf, PLAN_TOOL, PROCESS_TOOL, SCRIPTED_BACKGROUND, scriptOf, SEARCH_TOOL, withProcess } from "./scripted-model";
+import { callsOf, FIND_TOOL, LOOP_REPEATS, loopStepsOf, OUTLINE_TOOL, PATCH_TOOL, patchScriptOf, PLAN_TOOL, PROCESS_TOOL, SCRIPTED_BACKGROUND, scriptOf, SEARCH_TOOL, stepAfter, withProcess } from "./scripted-model";
 import { loadTasks, tasksOfSet } from "./tasks";
 import { failureOf, required } from "./test-support";
 import { prepareWorkdir, removeWorkdir } from "./workspace";
@@ -713,13 +713,13 @@ describe("an arm is declared once, off by default, and carried to the agent as t
     it("refuses an arm it would otherwise ignore: on a command entry of the agents file, and EVAL_ACP_ARM in a live run", async () => {
         const command = JSON.stringify({ agents: [{ args: [], arms: ["s4a"], command: "an-agent", envNames: [], id: "someone" }] });
 
-        expect(() => parseLiveAgents(command)).toThrow("arms are tools of Neore's own agent");
+        expect(() => parseLiveAgents(command)).toThrow("arms are features of Neore's own agent");
         await expect(evalCommand({ EVAL_ACP_ARM: "s4a", EVAL_ACP_MODE: "live" })).rejects.toThrow('names its arms in the agents file ("arms"');
     });
 
     it("is chosen by EVAL_ACP_ARM, for the first-party dry run only", async () => {
         await expect(evalCommand({ EVAL_ACP_ARM: "s4a" })).rejects.toThrow("goes with the first-party dry run");
-        await expect(evalCommand({ EVAL_ACP_AGENT_KIND: "first-party", EVAL_ACP_ARM: "nope" })).rejects.toThrow("EVAL_ACP_ARM is s2, s4a");
+        await expect(evalCommand({ EVAL_ACP_AGENT_KIND: "first-party", EVAL_ACP_ARM: "nope" })).rejects.toThrow("EVAL_ACP_ARM is s2, s3a, s4a, s4b, s6");
     });
 });
 
@@ -858,5 +858,61 @@ describe("the s2 arm (notes on tool results) is declared once, with no tagged se
         expect(parseArms(["s2", "s4a", "s4b"], "x")).toEqual(["s2", "s4a", "s4b"]);
         expect(armEnvironment(["s2"])).toEqual({ [ARMS_VARIABLE]: "s2" });
         expect(armEnvironment(["s2", "s4a", "s4b"])).toEqual({ [ARMS_VARIABLE]: "s2,s4a,s4b" });
+    });
+});
+
+// ---- the s6 arm -------------------------------------------------------------------------------------------------------------
+
+describe("the loop guard arm is declared once, off by default, and judged as the plan's S6 says", () => {
+    const loopTasks = tasksOfSet(tasks, "s6");
+
+    it("names its set and its metric from the plan, and says in one place what its bar is not", () => {
+        expect(ARMS.s6).toMatchObject({ metrics: ["turns"], set: "s6" });
+        expect(ARMS.s6.judgedAs).toContain("not by its bar");
+        expect(ARMS.s4a).not.toHaveProperty("judgedAs");
+        expect(loopTasks.length).toBeGreaterThanOrEqual(4);
+        expect(loopTasks.every((entry) => entry.id.startsWith("s6-") && entry.tags.includes("loop"))).toBe(true);
+        expect(describeArm("s6")).toContain(ARMS.s6.judgedAs);
+        expect(describeArm("s4a")).toContain("against a bar of 10%");
+        expect(parseArms(["s6"], "x")).toEqual(["s6"]);
+        expect(armEnvironment(["s4a", "s6"])).toEqual({ [ARMS_VARIABLE]: "s4a,s6" });
+    });
+
+    it("scripts a loop for the loop tasks only: one failing step, or one failing two ways in turn, then the reference answer", () => {
+        for (const entry of loopTasks) {
+            const loop = loopStepsOf(entry);
+            const failing = loop.filter((step) => step.fails === true);
+
+            expect(loop.every((step) => step.loop === true), entry.id).toBe(true);
+            expect(failing, entry.id).toHaveLength(LOOP_REPEATS);
+
+            if (entry.tags.includes("alternating")) {
+                // The same failing edit each time; between two of them the file it names is changed and changed back.
+                expect(new Set(failing.map((step) => JSON.stringify(step.arguments))).size, entry.id).toBe(1);
+                expect(loop.filter((step) => step.fails !== true).map((step) => step.tool), entry.id).toEqual(["write_file", ...Array.from({ length: LOOP_REPEATS }, () => "edit_file")]);
+            } else {
+                expect(loop, entry.id).toEqual(failing);
+            }
+
+            expect(scriptOf(entry).slice(0, 2).map((step) => step.tool)).toEqual(["list", "shell"]);
+            expect(scriptOf(entry).slice(2, 2 + loop.length)).toEqual(loop);
+            expect(scriptOf(entry).at(-1)?.tool).toBe("write_file");
+        }
+
+        expect(loopStepsOf(task)).toEqual([]);
+        expect(scriptOf(task).some((step) => step.loop === true)).toBe(false);
+    });
+
+    it("leaves the loop for the answer after a result that says to change approach, and not before", () => {
+        const [entry] = loopTasks;
+        const script = scriptOf(required(entry, "a loop task"));
+        const end = 2 + loopStepsOf(entry).length;
+
+        // The result at script index 4 carried the warning: the next step is the first of the answer.
+        expect(stepAfter(script, 5, 4)).toBe(script[end]);
+        expect(stepAfter(script, 6, 4)).toBe(script[end + 1]);
+        // No warning, or one outside the loop: the script as it is.
+        expect(stepAfter(script, 5, -1)).toBe(script[5]);
+        expect(stepAfter(script, end + 2, 0)).toBe(script[end + 2]);
     });
 });

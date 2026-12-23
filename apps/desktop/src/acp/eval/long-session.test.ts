@@ -192,8 +192,8 @@ describe("the scripted model holds a long session to its window", () => {
             const compacted = [{ content: "a summary of what was done", role: "user" }, call(20), result(20), { content: "again", role: "user" }, call(21), result(21)];
             const later = await ask(baseUrl, compacted);
 
-            expect(first.text).toContain('"id":"call_0"');
-            expect(later.text).toContain('"id":"call_22"');
+            expect(first.text).toContain('"id":"call_0_0"');
+            expect(later.text).toContain('"id":"call_22_0"');
             // The same request sent again is answered the same way.
             const again = await ask(baseUrl, compacted);
 
@@ -210,7 +210,7 @@ describe("the scripted model holds a long session to its window", () => {
 
             expect(done.text).toContain("That part is done.");
             expect(done.text).not.toContain("tool_calls");
-            expect(next.text).toContain(`"id":"call_${String(boundary)}"`);
+            expect(next.text).toContain(`"id":"call_${String(boundary)}_0"`);
         });
     });
 
@@ -290,7 +290,7 @@ describe("the scripted model holds a long session to its window", () => {
             const answered = await ask(route.baseUrl, [{ content: "do it", role: "user" }]);
             const [seen] = model.requests();
 
-            expect(answered.text).toContain('"id":"call_0"');
+            expect(answered.text).toContain('"id":"call_0_0"');
             expect(seen).not.toHaveProperty("estimatedTokens");
             expect(seen).not.toHaveProperty("refused");
             expect(seen).not.toHaveProperty("carriesSummary");

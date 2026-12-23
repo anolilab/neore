@@ -119,12 +119,21 @@ impl Agent {
 
             match self.run_tool(turn, &call.id, &call.name, &call.input) {
                 Ok(answer) => {
-                    self.save_result(&session, &call.id, &answer.text, answer.is_error);
+                    let is_error = answer.is_error;
+                    let (content, stop) =
+                        self.watch(turn, &call.name, &call.input, &call.raw, answer);
+
+                    self.save_result(&session, &call.id, &content, is_error);
                     results.push(Block::ToolResult {
                         id: call.id.clone(),
-                        content: answer.text,
-                        is_error: answer.is_error,
+                        content,
+                        is_error,
                     });
+
+                    // The result is in, so the history is whole; the rest of this reply's calls get their own below.
+                    if stop {
+                        ended = Some(End::Loop);
+                    }
                 }
                 Err(end) => {
                     let content = "cancelled before it finished";
@@ -149,6 +158,56 @@ impl Agent {
         (results, ended)
     }
 
+    /// The loop guard's look at a finished call (nothing when the arm is off): the result the model reads, with the note
+    /// the guard adds to it, and whether the turn ends here. The arguments are scrubbed of the agent's keys before they are
+    /// hashed; a call whose arguments could not be read is keyed on what the model sent (`raw`).
+    pub(super) fn watch(
+        &self,
+        turn: &mut Turn,
+        name: &str,
+        input: &Result<Value, String>,
+        raw: &str,
+        answer: Answer,
+    ) -> (String, bool) {
+        let Answer {
+            text: mut content,
+            is_error,
+            command_failed,
+        } = answer;
+        let Some(guard) = turn.guard.as_mut() else {
+            return (content, false);
+        };
+        let mut arguments = match input {
+            Ok(input) => guard.arguments(input),
+            Err(_) => loop_guard::Arguments::raw(raw.to_owned()),
+        };
+
+        arguments.text = self.cfg.scrub.scrub(&arguments.text);
+
+        let verdict = guard.observe(&loop_guard::Call {
+            tool: name,
+            arguments: &arguments,
+            result: &content,
+            failed: is_error || command_failed,
+        });
+
+        match verdict {
+            loop_guard::Verdict::Pass => {}
+            loop_guard::Verdict::Warn(note) => {
+                content.push_str("\n\n");
+                content.push_str(note);
+            }
+            loop_guard::Verdict::Stop => {
+                content.push_str("\n\n");
+                content.push_str(loop_guard::STOPPED);
+
+                return (content, true);
+            }
+        }
+
+        (content, false)
+    }
+
     pub(super) fn run_tool(
         &mut self,
         turn: &mut Turn,
@@ -170,9 +229,9 @@ impl Agent {
         // Before the tool starts: a call with this line and no result is one whose effect is not known.
         self.save(&turn.session.clone(), Record::Start { id: id.to_owned() });
 
-        let result = self.run_on_thread(turn, Arc::clone(&tool), ctx, input.clone())?;
+        let ran = self.run_on_thread(turn, Arc::clone(&tool), ctx, input.clone())?;
 
-        Ok(self.end_tool(turn, id, tool.as_ref(), &input, result))
+        Ok(self.end_tool(turn, id, tool.as_ref(), &input, ran))
     }
 
     /// The tool a call names and its arguments, or the answer when there is no such tool or the arguments were not read.
@@ -281,9 +340,11 @@ impl Agent {
         id: &str,
         tool: &dyn Tool,
         input: &Value,
-        result: Result<String, String>,
+        ran: Ran,
     ) -> Answer {
-        let result = result
+        let command_failed = ran.command_failed;
+        let result = ran
+            .result
             .map(|text| self.cfg.scrub.scrub(&text))
             .map_err(|text| self.cfg.scrub.scrub(&text));
 
@@ -297,10 +358,14 @@ impl Agent {
             Err(text) => self.tool_update(turn, id, ToolStatus::Failed, Some(text)),
         }
 
-        match result {
+        let mut answer = match result {
             Ok(text) => Answer::ok(text),
             Err(text) => Answer::error(text),
-        }
+        };
+
+        answer.command_failed = command_failed;
+
+        answer
     }
 
     /// What a call is made in: the session and the mode, from the agent's own state.
@@ -328,7 +393,7 @@ impl Agent {
         tool: Arc<dyn Tool>,
         ctx: Ctx,
         input: Value,
-    ) -> Result<Result<String, String>, End> {
+    ) -> Result<Ran, End> {
         let run = self.spawn_tool(turn, tool, ctx, input);
 
         loop {
@@ -362,10 +427,13 @@ impl Agent {
 
         thread::spawn(move || {
             crate::thread_hardening::this_thread();
-            let result = catch_unwind(AssertUnwindSafe(|| tool.run(&ctx, input, &cancel)))
-                .unwrap_or_else(|_| Err("the tool failed unexpectedly".into()));
+            let ran = catch_unwind(AssertUnwindSafe(|| tool.run_checked(&ctx, input, &cancel)))
+                .unwrap_or_else(|_| Ran {
+                    result: Err("the tool failed unexpectedly".into()),
+                    command_failed: false,
+                });
 
-            let _ = tx.send(Ev::Tool(run, result));
+            let _ = tx.send(Ev::Tool(run, ran));
         });
 
         run
