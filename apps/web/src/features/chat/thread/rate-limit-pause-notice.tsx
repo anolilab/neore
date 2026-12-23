@@ -29,6 +29,8 @@ import { announcedWaitMs, formatCountdown, providerLabel } from "./rate-limit-pa
 export interface RateLimitPause {
     /** The person resumes the run: nothing resumes it at `retryAt`, so the notice waits for them after the reset. */
     awaitsPerson?: boolean;
+    /** The person paused the reply: it is no rate limit, and it waits for them. */
+    byPerson?: boolean;
     provider?: string;
     reason: "rate_limit";
     /** The provider gave no reset time: `retryAt` is only the default wait, so the notice does not call it a reset. */
@@ -81,7 +83,7 @@ export const RateLimitPauseNoticeView: FC<RateLimitPauseNoticeViewProps> = ({ ca
     // The person resumes this run: nothing is queued for it, so after the reset it waits for them (and there is no overdue resume).
     const awaitsPerson = pause.awaitsPerson === true;
     // With no reset time from the provider there is nothing to wait for: the person may resume at once.
-    const canResume = awaitsPerson ? pause.resetUnreported === true || !isWaiting : isWaiting || isOverdue;
+    const canResume = awaitsPerson ? pause.byPerson === true || pause.resetUnreported === true || !isWaiting : isWaiting || isOverdue;
     const countdown = formatCountdown(remainingMs);
     const announced = formatCountdown(announcedWaitMs(remainingMs));
     // A message sent into a reply that waits for the person is queued, not steered, and goes out after Resume. Stop pauses the queue
@@ -91,7 +93,10 @@ export const RateLimitPauseNoticeView: FC<RateLimitPauseNoticeViewProps> = ({ ca
     let spoken: string;
     let shown: string;
 
-    if (awaitsPerson && canControl) {
+    if (pause.byPerson === true) {
+        spoken = t`Reply paused`;
+        shown = spoken;
+    } else if (awaitsPerson && canControl) {
         if (pause.resetUnreported === true) {
             spoken = t`Rate limited. Waiting for you to resume`;
             shown = spoken;

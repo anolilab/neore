@@ -2886,6 +2886,11 @@ export const schema = defineSchema({
         ),
         // The rows a run paused on, one per pause (`rate-limit-pause.ts#planPause`): a step is paused on once, a run three times.
         pausedSteps: v.optional(v.array(v.string())),
+        // The person paused the run (`chat/run-pause.ts`): set and cleared with `pause`, beside `pauseAwaitsPerson`, so no resume is queued.
+        // Sub-agent runs of the chat that have not started, and their results, wait while it stands (`chat/lib/held-run.ts`).
+        pauseHeld: v.optional(v.literal(true)),
+        // The person asked the running reply to pause: the run stops at its next step boundary (`holdRunForPerson`).
+        pauseRequestedAt: v.optional(v.number()),
         // The provider gave no reset time, so the pause's `retryAt` is the default wait, not a reset (`pauseRunForRateLimit`).
         pauseResetUnreported: v.optional(v.literal(true)),
         // The snooze a rate-limit pause put on its chat (`pauseRunForRateLimit`): the reset time it set, and the value it replaced

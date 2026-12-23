@@ -30,6 +30,7 @@ export const retryRateLimitedRun = authMutation
         throwUnlessGranted(await threadGateOutcome(ctx, { level: "write", threadId, unlockProof, userId }), "Write access denied to this thread");
 
         const resumed = await ctx.runMutation(internal.chat.streaming.persistent.library.retryPausedRunsNow, {
+            resumedBy: userId,
             threadId,
             ...(streamId !== undefined && { streamId }),
         });

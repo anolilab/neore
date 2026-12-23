@@ -591,6 +591,9 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const activeStreamId = activeStream?.streamId ?? null;
     const pause = activeStream?.pause ?? null;
     const startedBy = activeStream?.startedBy;
+    const pauseRequested = activeStream?.pauseRequested === true;
+    // A coding agent's turn cannot be paused, so the control is not offered for one.
+    const isHostStream = activeStream?.hostState !== undefined;
 
     // In a shared thread the stream is on the owner's shard; `getStreamBody`
     // names only the stream, so it inherits the thread's route.
@@ -1015,13 +1018,27 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             isLocalStreaming,
             isStreaming,
             isThreadStreaming,
+            isHostStream,
             pause,
+            pauseRequested,
             pendingStreamId: gatewayInfo.streamId,
             startedBy,
             streamingMessageId,
             streamToken: gatewayInfo.streamToken,
         };
-    }, [isStreaming, isThreadStreaming, isLocalStreaming, localTarget, streamingMessageId, activeStreamId, gatewayInfo, pause, startedBy]);
+    }, [
+        isStreaming,
+        isThreadStreaming,
+        isLocalStreaming,
+        localTarget,
+        streamingMessageId,
+        activeStreamId,
+        gatewayInfo,
+        pause,
+        pauseRequested,
+        isHostStream,
+        startedBy,
+    ]);
 
     const actionsContextValue = useMemo((): ChatActionsContextValue => {
         return {

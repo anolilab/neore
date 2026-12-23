@@ -42,6 +42,7 @@ import { resolveLeafRow } from "../agent/branch-rows";
 import { addMessagesHandler, getMaxMessage } from "../agent/messages";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { isThreadStreaming } from "../agent/thread-streaming";
+import { isThreadHeld } from "../chat/lib/held-run";
 import { clearAwaitingInput, insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { hostOrganizationRefusal } from "../acp/lib/organization-cap";
 import { sessionOfThread } from "../acp/lib/sessions";
@@ -1131,6 +1132,11 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
         return null;
     }
 
+    // The person paused the reply that delegated this: it waits its turn, and `releaseHeldRuns` starts it again.
+    if (await isThreadHeld(ctx, run.parentThreadId)) {
+        return null;
+    }
+
     // A worker's thread exists already, so the link `linkChildThread` makes for a one-shot run is not made again.
     const worker = run.mode === "worker" && run.childThreadId ? await ctx.db.get("threads", run.childThreadId as Id<"threads">) : null;
 
@@ -1187,6 +1193,35 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
 
     return run;
 };
+
+/** Queued runs of one lead started again per release; a lead's fan-out cap keeps real counts far below. */
+const HELD_RUNS_RELEASED = 50;
+
+/**
+ * A lead's pause ended: its queued runs are put on the queue again and its held results posted. Safe to repeat, since a run is
+ * claimed once and a result posted once.
+ */
+export const releaseHeldRuns = internalMutation
+    .input({ parentThreadId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        if (await isThreadHeld(ctx, args.parentThreadId)) {
+            return null;
+        }
+
+        const queued = await ctx.db
+            .query("subAgentRuns")
+            .withIndex("by_parentThreadId_and_status", (q) => q.eq("parentThreadId", args.parentThreadId).eq("status", "queued"))
+            .take(HELD_RUNS_RELEASED);
+
+        for (const run of queued) {
+            await startQueuedRun(ctx, run);
+        }
+
+        await releaseHeldResults(ctx, args.parentThreadId);
+
+        return null;
+    });
 
 /** `queued` → `running`; `null` when the run is gone or already claimed. */
 export const claimRun = internalMutation
@@ -1569,6 +1604,13 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
     // end posts it (`finishRun`). Nor does any parent that waits on a request its owner can still answer: the answer posts
     // it (`resumeClaimedRun`). This check, backing off, covers an end or an expiry that did not.
     if ((await oneShotRunGoesOn(ctx, run.parentThreadId)) || (parent !== null && (await waitsOnOpenRequest(ctx, parent, ctx.now)))) {
+        await schedulePostCheck(ctx, run, heldPostDelayMs(waits), { attempt, failures, waits: waits + 1 });
+
+        return false;
+    }
+
+    // A paused lead takes no result however long it stays paused: the post waits, without spending its attempts.
+    if (await isThreadHeld(ctx, run.parentThreadId)) {
         await schedulePostCheck(ctx, run, heldPostDelayMs(waits), { attempt, failures, waits: waits + 1 });
 
         return false;
@@ -2163,6 +2205,11 @@ export const reapSubAgentRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
 
     // A reaper of an earlier claim of a worker run that was put back and claimed again: the newer claim has its own.
     if (claimedAt !== undefined && run?.startedAt !== claimedAt) {
+        return;
+    }
+
+    // A run held by its lead's pause has not started: its clock starts when the pause ends (`releaseHeldRuns` queues a new reaper).
+    if (run?.status === "queued" && (await isThreadHeld(ctx, run.parentThreadId))) {
         return;
     }
 

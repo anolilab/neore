@@ -72,6 +72,10 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
 });
 
 // A host turn's changes (and the comment draft under them) are not under test here and reach for the backend.
+vi.mock("./run-pause-control", () => {
+    return { RunPauseControl: () => null };
+});
+
 vi.mock("./host-changes-of-thread", () => {
     return { default: () => null };
 });

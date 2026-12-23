@@ -278,6 +278,8 @@ export const createStreamWithMessage = internalMutation
 const vRunPause = v.object({
     /** The person resumes the run: it does not resume by itself at `retryAt` (`usage-limit-settings.ts`). */
     awaitsPerson: v.optional(v.boolean()),
+    /** The person paused the run (`chat/run-pause.ts`); it is no rate limit. */
+    byPerson: v.optional(v.boolean()),
     provider: v.optional(v.string()),
     reason: v.literal("rate_limit"),
     /** The provider gave no reset time: `retryAt` is the default wait, so the chat must not describe it as a reset. */
@@ -303,6 +305,8 @@ export const getActiveStreamForThread = optionalAuthQuery
                 hostState: v.optional(vHostState),
                 /** The run is waiting out a provider's rate limit and resumes by itself at `retryAt` (`lib/rate-limit-pause.ts`). */
                 pause: v.optional(vRunPause),
+                /** The person asked the reply to pause and it has not reached a step boundary yet (`chat/run-pause.ts`). */
+                pauseRequested: v.optional(v.literal(true)),
                 /**
                  * Whose account the run is on, when it is not the viewer's: a collaborator's reply in a shared chat runs as that
                  * collaborator. The web names them beside the stop button through the chat's own people list. Only the owner and
@@ -343,6 +347,7 @@ export const getActiveStreamForThread = optionalAuthQuery
             streamId: stream._id,
             ...(delivered.length > 0 && { deliveredSteerIds: delivered }),
             ...(stream.hostState !== undefined && { hostState: stream.hostState }),
+            ...(stream.pauseRequestedAt !== undefined && { pauseRequested: true as const }),
             ...(access.kind === "full" &&
                 access.via !== "organization" &&
                 stream.userId !== undefined &&
@@ -352,6 +357,7 @@ export const getActiveStreamForThread = optionalAuthQuery
                 stream.pauseCause === undefined && {
                     pause: {
                         ...(stream.pauseAwaitsPerson === true && { awaitsPerson: true }),
+                        ...(stream.pauseHeld === true && { byPerson: true }),
                         ...(stream.pauseResetUnreported === true && { resetUnreported: true }),
                         ...(stream.pause.provider !== undefined && { provider: stream.pause.provider }),
                         reason: stream.pause.reason,

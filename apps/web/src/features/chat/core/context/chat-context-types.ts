@@ -100,6 +100,8 @@ export interface ChatStreamingContextValue {
     /** Gateway URL for edge streaming */
     gatewayUrl: string | null;
     /** The model runs on a `local-browser` endpoint: the browser streams it and the backend saves text only. */
+    /** The live reply is a coding agent's turn on a paired computer. */
+    isHostStream?: boolean;
     isLocalModel: boolean;
     /** The running turn is the browser's own `local-browser` stream (not the picked model's). */
     isLocalStreaming: boolean;
@@ -112,6 +114,8 @@ export interface ChatStreamingContextValue {
     isThreadStreaming: boolean;
     /** The run is waiting out a provider's rate limit and resumes by itself (`getActiveStreamForThread`). */
     pause?: RateLimitPause | null;
+    /** The person asked the reply to pause and it has not reached a step boundary yet. */
+    pauseRequested?: boolean;
 
     /**
      * The stream this client just started, from the `/v1/chat` response. The

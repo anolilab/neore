@@ -46,6 +46,7 @@ import MessageItem from "./message-item";
 import type { MessagePosition } from "./message-windowing";
 import { parseMessageHash, parseMessageHashPosition, resolveJumpMessageId, shouldAnimateEntrance, shouldLoadOlderForJump } from "./message-windowing";
 import { RateLimitPauseNotice } from "./rate-limit-pause-notice";
+import { RunPauseControl } from "./run-pause-control";
 import { selectStreamIdToShow, selectStreamTokenFor } from "./stream-to-show";
 import { StreamingPlaceholder, ThinkingPlaceholder } from "./streaming-placeholder";
 
@@ -122,7 +123,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
     const messages = withoutGoalInstructions(threadMessages);
     const reviewNotes = goalReviewNotes(threadMessages);
     const verdictAnchors = goal ? anchorVerdicts(messages, withoutNotedVerdicts(messages, goal.verdicts, reviewNotes)) : null;
-    const { activeStreamId, gatewayUrl, isStreaming, pause, pendingStreamId, streamToken } = useChatIsStreaming();
+    const { activeStreamId, gatewayUrl, isHostStream, isStreaming, pause, pauseRequested, pendingStreamId, streamToken } = useChatIsStreaming();
     const editingMessageId = useChatUIStore((state) => state.editingMessageId);
 
     const initialIds = useInitialMessageIds(messages, messagesReady);
@@ -434,6 +435,13 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                                 className="mx-auto w-full max-w-(--thread-max-width) pb-3"
                                 pause={pause}
                                 streamId={activeStreamId ?? undefined}
+                                threadId={threadId}
+                            />
+                        )}
+                        {activeStreamId && !pause && !isHostStream && threadId && (
+                            <RunPauseControl
+                                className="mx-auto w-full max-w-(--thread-max-width) pb-3"
+                                requested={pauseRequested === true}
                                 threadId={threadId}
                             />
                         )}

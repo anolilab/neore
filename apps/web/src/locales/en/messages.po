@@ -10040,6 +10040,10 @@ msgstr "Could not open the pull request."
 msgid "Could not pair this computer. Try again."
 msgstr "Could not pair this computer. Try again."
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Could not pause the reply. Please try again."
+msgstr "Could not pause the reply. Please try again."
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Could not post the comment"
 msgstr "Could not post the comment"
@@ -20036,6 +20040,10 @@ msgstr "Keep files"
 msgid "Keep full history"
 msgstr "Keep full history"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Keep going"
+msgstr "Keep going"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "Keep it"
 msgstr "Keep it"
@@ -27420,6 +27428,7 @@ msgstr "Path"
 
 #: ../../packages/ui/src/components/file-renderers/audio-waveform-player.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
+#: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Pause"
 msgstr "Pause"
@@ -27435,6 +27444,10 @@ msgstr "Paused replies will resume when the limit resets"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will wait for you to resume them"
 msgstr "Paused replies will wait for you to resume them"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Pausing after the current step"
+msgstr "Pausing after the current step"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Pay for what <0>you use.</0>"
@@ -30501,6 +30514,10 @@ msgstr "Reply"
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
 msgstr "Reply complete"
+
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "Reply paused"
+msgstr "Reply paused"
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
@@ -37722,6 +37739,10 @@ msgstr "The operating system keychain"
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "The owner's reply is running. Only they can pause it."
+msgstr "The owner's reply is running. Only they can pause it."
+
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "The owner's reply is running. Only they can stop it."
 msgstr "The owner's reply is running. Only they can stop it."
@@ -39049,6 +39070,10 @@ msgstr "This reminder's time is too close to set up now. Deny it and ask for a n
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This removes the model files from your computer. You can pull it again later."
 msgstr "This removes the model files from your computer. You can pull it again later."
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "This reply cannot be paused. You can stop it instead."
+msgstr "This reply cannot be paused. You can stop it instead."
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository is already listed."

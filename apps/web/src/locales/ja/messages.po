@@ -10037,6 +10037,10 @@ msgstr "プルリクエストを作成できませんでした。"
 msgid "Could not pair this computer. Try again."
 msgstr "このコンピューターをペアリングできませんでした。もう一度お試しください。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Could not pause the reply. Please try again."
+msgstr "返信を一時停止できませんでした。もう一度お試しください。"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Could not post the comment"
 msgstr "コメントを投稿できませんでした"
@@ -20033,6 +20037,10 @@ msgstr "ファイルを残す"
 msgid "Keep full history"
 msgstr "履歴をすべて保持"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Keep going"
+msgstr "続行"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "Keep it"
 msgstr "保持する"
@@ -27417,6 +27425,7 @@ msgstr "パス"
 
 #: ../../packages/ui/src/components/file-renderers/audio-waveform-player.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
+#: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Pause"
 msgstr "一時停止"
@@ -27432,6 +27441,10 @@ msgstr "一時停止中の返信は上限がリセットされると再開しま
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will wait for you to resume them"
 msgstr "一時停止中の返信は、あなたが再開するまで待機します"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Pausing after the current step"
+msgstr "現在のステップの後で一時停止します"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Pay for what <0>you use.</0>"
@@ -30498,6 +30511,10 @@ msgstr "返信"
 #: src/features/chat/thread/reply-complete-announcement.tsx
 msgid "Reply complete"
 msgstr "返信が完了しました"
+
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "Reply paused"
+msgstr "返信を一時停止中"
 
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
@@ -37719,6 +37736,10 @@ msgstr "OS のキーチェーン"
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "このチャットにはオーナーだけが答えられる未対応のリクエストがあります。メッセージは入力欄に残っています。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "The owner's reply is running. Only they can pause it."
+msgstr "所有者の返信が実行中です。一時停止できるのは所有者だけです。"
+
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "The owner's reply is running. Only they can stop it."
 msgstr "オーナーの返信を生成中です。停止できるのはオーナーだけです。"
@@ -39046,6 +39067,10 @@ msgstr ""
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This removes the model files from your computer. You can pull it again later."
 msgstr "コンピューターからモデルファイルを削除します。後で再度取得できます。"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "This reply cannot be paused. You can stop it instead."
+msgstr "この返信は一時停止できません。代わりに停止できます。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository is already listed."

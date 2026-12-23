@@ -668,3 +668,31 @@ describe("the dispatch policy", () => {
         expect(await dispatch({ name: "C", toolCallId: "call-c" })).toMatchObject({ kind: "limit" });
     });
 });
+
+describe("a paused lead", () => {
+    const holdLead = async (held: boolean) =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("persistentStreams", {
+                    expiresAt: Date.now() + 60_000,
+                    messageId: "prompt",
+                    ...(held && { pauseHeld: true }),
+                    status: "pending",
+                    streamingConfig: { contentType: "text", model: "test-model" },
+                    threadId: leadId,
+                    userId,
+                }),
+        );
+
+    it("holds a queued worker run, uncharged, until the pause ends", async () => {
+        const { run } = await create();
+        const streamId = await holdLead(true);
+
+        expect(await claim(run._id)).toBeNull();
+        await expect(runs()).resolves.toMatchObject([{ status: "queued" }]);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", streamId, { pauseHeld: null }));
+
+        expect(await claim(run._id)).not.toBeNull();
+    });
+});
