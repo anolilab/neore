@@ -19777,6 +19777,10 @@ msgstr "议题已分配"
 msgid "Issue tracking and project management"
 msgstr "问题跟踪与项目管理"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "It can send or pay, so it cannot be set to Auto."
+msgstr "该工具可以发送内容或付款，因此无法设为“自动”。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "它不存在，或你的 {hostLabel} 账号看不到它。"

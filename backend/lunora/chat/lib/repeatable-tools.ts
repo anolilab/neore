@@ -8,6 +8,7 @@
  * refuses on, `low-risk-approval.ts`). Those hints are the server's word, as they are for running a tool unasked
  * (`defaultToolPermission`). A device tool never counts.
  */
+import { isSendOrPayKey } from "./send-pay-tools";
 import type { ToolDescriptor } from "./tool-permissions";
 
 /**
@@ -18,6 +19,7 @@ export const BUILTIN_TOOLS_SAFE_TO_REPEAT: ReadonlySet<string> = new Set([
     "academicSearch",
     "codeSearch",
     "dateTime",
+    "findTools",
     "githubSearch",
     "instruction_read",
     "knowledgeSearch",
@@ -28,12 +30,13 @@ export const BUILTIN_TOOLS_SAFE_TO_REPEAT: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether a tool may be called again by a resume. `descriptor` absent: a built-in, named by `runtimeName`. */
-export const isSafeToRepeat = (runtimeName: string, descriptor: Pick<ToolDescriptor, "annotations" | "source"> | undefined): boolean => {
+export const isSafeToRepeat = (runtimeName: string, descriptor: Pick<ToolDescriptor, "annotations" | "key" | "source"> | undefined): boolean => {
     if (descriptor === undefined || descriptor.source === "builtin") {
         return BUILTIN_TOOLS_SAFE_TO_REPEAT.has(runtimeName);
     }
 
-    if (descriptor.source === "device") {
+    // A tool that sends or pays would do it twice, whatever its server says about reading.
+    if (descriptor.source === "device" || isSendOrPayKey(descriptor.key)) {
         return false;
     }
 

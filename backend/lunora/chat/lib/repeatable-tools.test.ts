@@ -6,23 +6,30 @@ import { isSafeToRepeat } from "./repeatable-tools";
 describe(isSafeToRepeat, () => {
     it("repeats only the built-ins named as read-only", () => {
         expect(isSafeToRepeat("webSearch", undefined)).toBe(true);
-        expect(isSafeToRepeat("searchMemory", { source: "builtin" })).toBe(true);
+        expect(isSafeToRepeat("searchMemory", { key: "builtin:searchMemory", source: "builtin" })).toBe(true);
         expect(isSafeToRepeat("imageGeneration", undefined)).toBe(false);
         expect(isSafeToRepeat("delegateToSubAgent", undefined)).toBe(false);
     });
 
     it("repeats a server's tool only when it says it reads and nothing riskier", () => {
-        expect(isSafeToRepeat("mcp_docs__get", { annotations: { readOnlyHint: true }, source: "mcp" })).toBe(true);
-        expect(isSafeToRepeat("get", { annotations: { readOnlyHint: true }, source: "connector" })).toBe(true);
-        expect(isSafeToRepeat("mcp_docs__get", { source: "mcp" })).toBe(false);
-        expect(isSafeToRepeat("mcp_docs__get", { annotations: { readOnlyHint: false }, source: "mcp" })).toBe(false);
-        expect(isSafeToRepeat("mcp_docs__get", { annotations: { destructiveHint: true, readOnlyHint: true }, source: "mcp" })).toBe(false);
-        expect(isSafeToRepeat("mcp_docs__get", { annotations: { openWorldHint: true, readOnlyHint: true }, source: "mcp" })).toBe(false);
+        expect(isSafeToRepeat("mcp_docs__get", { annotations: { readOnlyHint: true }, key: "mcp:docs:get", source: "mcp" })).toBe(true);
+        expect(isSafeToRepeat("get", { annotations: { readOnlyHint: true }, key: "connector:docs:get", source: "connector" })).toBe(true);
+        expect(isSafeToRepeat("mcp_docs__get", { key: "mcp:docs:get", source: "mcp" })).toBe(false);
+        expect(isSafeToRepeat("mcp_docs__get", { annotations: { readOnlyHint: false }, key: "mcp:docs:get", source: "mcp" })).toBe(false);
+        expect(isSafeToRepeat("mcp_docs__get", { annotations: { destructiveHint: true, readOnlyHint: true }, key: "mcp:docs:get", source: "mcp" })).toBe(false);
+        expect(isSafeToRepeat("mcp_docs__get", { annotations: { openWorldHint: true, readOnlyHint: true }, key: "mcp:docs:get", source: "mcp" })).toBe(false);
     });
 
     it("never repeats a device tool, and never a built-in name on another source", () => {
-        expect(isSafeToRepeat("webSearch", { annotations: { readOnlyHint: true }, source: "device" })).toBe(false);
-        expect(isSafeToRepeat("webSearch", { source: "mcp" })).toBe(false);
+        expect(isSafeToRepeat("webSearch", { annotations: { readOnlyHint: true }, key: "device:docs:get", source: "device" })).toBe(false);
+        expect(isSafeToRepeat("webSearch", { key: "mcp:docs:get", source: "mcp" })).toBe(false);
+    });
+
+    it("never repeats a tool that sends or pays, whatever its server says about reading", () => {
+        const hints = { annotations: { readOnlyHint: true }, source: "mcp" as const };
+
+        expect(isSafeToRepeat("mcp_mail__send_email", { ...hints, key: "mcp:mail:send_email" })).toBe(false);
+        expect(isSafeToRepeat("mcp_pay__create_payment", { ...hints, key: "mcp:pay:create_payment" })).toBe(false);
     });
 });
 

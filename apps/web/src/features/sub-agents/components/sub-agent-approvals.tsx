@@ -68,6 +68,7 @@ const SubAgentApprovals: FC<{ parentThreadId: string; runId: string }> = ({ pare
                 <ToolApprovalCard
                     approvalId={request.approvalId}
                     canAllowForAPeriod={false}
+                    canAlwaysAllow={!request.alwaysRefused}
                     heading={t`${name} wants to run "${tool}"`}
                     input={input}
                     isOwner

@@ -19777,6 +19777,10 @@ msgstr "課題が割り当てられました"
 msgid "Issue tracking and project management"
 msgstr "課題管理とプロジェクト管理"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "It can send or pay, so it cannot be set to Auto."
+msgstr "送信や支払いができるため、「自動」には設定できません。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "存在しないか、お使いの {hostLabel} アカウントでは表示できません。"

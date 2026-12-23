@@ -19777,6 +19777,10 @@ msgstr "Issue zugewiesen"
 msgid "Issue tracking and project management"
 msgstr "Issue-Tracking und Projektmanagement"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "It can send or pay, so it cannot be set to Auto."
+msgstr "Kann etwas senden oder bezahlen und kann daher nicht auf „Automatisch“ gesetzt werden."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "Er existiert nicht, oder dein {hostLabel}-Konto kann ihn nicht sehen."

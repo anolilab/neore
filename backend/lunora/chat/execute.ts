@@ -66,6 +66,7 @@ import {
     stampSavedToolCalls,
 } from "./lib/agent-run";
 import { buildAgentTools } from "./lib/agent-tools";
+import { offerLoadedToolsEachStep } from "./lib/tool-discovery";
 import { chargeCompactionCall } from "./lib/compaction-quota";
 import { getMaxSteps, getModelContextWindow } from "./lib/auto-continue";
 import { type RepeatedCallGuard, repeatedCallGuard } from "./lib/repeated-call-guard";
@@ -596,6 +597,7 @@ export const runStreamingAgent = internalAction
                           })
                         : {
                               autoApprovals: {},
+                              deferred: [],
                               mcpClients: [],
                               mcpLabels: {},
                               mcpServerNames: [],
@@ -839,6 +841,8 @@ export const runStreamingAgent = internalAction
                     toolNames: Object.keys(tools),
                     userId,
                 });
+
+                offerLoadedToolsEachStep(streamTextArgs, Object.keys(tools), toolResult.deferred);
 
                 const result = await threadObject.streamText(streamTextArgs, {
                     admittedRun: true,
