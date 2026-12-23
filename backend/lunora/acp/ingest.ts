@@ -595,10 +595,16 @@ const applyTurnPost = async (
     let openPause: PauseStep["opened"];
     // A pause that was open when this post began, or opened in it, was closed by one of its events.
     let pauseClosed = false;
+    // The slot of the newest plan in this post.
+    let planSeq: number | undefined;
 
     for (const event of fresh) {
         await appendHostChunk(ctx, stream._id, seq, chunkFor(event));
         seq += 1;
+
+        if (event.kind === "plan") {
+            planSeq = seq - 1;
+        }
 
         const step = pauseAfter(pending, event, seq - 1);
 
@@ -665,7 +671,7 @@ const applyTurnPost = async (
 
             // What a later switch would carry is worth less than the reply and the turn's end: a failure here costs only the former.
             try {
-                await recordWorkCheckpoint(ctx, { reason: end.reason, session, stream, thread }, now);
+                await recordWorkCheckpoint(ctx, { planSeq: planSeq ?? stream.hostPlanSeq, reason: end.reason, session, stream, thread }, now);
             } catch (error) {
                 logger.warn("acp: the turn's work checkpoint was not kept", {
                     error: error instanceof Error ? error.message : String(error),
@@ -684,11 +690,12 @@ const applyTurnPost = async (
     const startsStreaming = sawContent && stream.status === "pending";
 
     // The stream row is read by a live query, so a plain text post (none of these) writes nothing to it.
-    if (stateChanged || startsStreaming || expiresAt !== undefined || pendingChanged) {
+    if (stateChanged || startsStreaming || expiresAt !== undefined || pendingChanged || planSeq !== undefined) {
         await updateHostStream(ctx, stream, {
             expiresAt,
             hostState: stateChanged ? hostState : undefined,
             pending: pendingChanged ? pending : undefined,
+            planSeq,
             streaming: startsStreaming,
         });
 

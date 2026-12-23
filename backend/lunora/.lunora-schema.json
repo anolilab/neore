@@ -24524,6 +24524,12 @@
             "unique": false
           }
         },
+        "hostPlanSeq": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "hostRegenerate": {
           "kind": "boolean",
           "nullable": false,

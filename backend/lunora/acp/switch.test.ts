@@ -2813,6 +2813,14 @@ describe("the work a coding agent's last turn left", () => {
         ],
         ["a reply was edited in place", async (threadId: string) => await run(async (ctx) => await ctx.db.patch("threads", threadId, { summaryEpoch: 1 }))],
         [
+            "files were put back and the agent not yet told",
+            async (threadId: string) => {
+                const session = await sessionRow(threadId);
+
+                await run(async (ctx) => await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: true }));
+            },
+        ],
+        [
             "the path moved past it",
             async (threadId: string) => {
                 await converse(threadId, 12, 10, 100);

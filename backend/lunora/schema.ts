@@ -2871,6 +2871,8 @@ export const schema = defineSchema({
         // waiting on, which keep the reaper off the stream.
         hostEndReason: v.optional(vHostEndReason),
         hostPendingPermissions: v.optional(v.array(v.string())),
+        // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
+        hostPlanSeq: v.optional(v.number()),
         // A regenerate: the reply is saved beside the earlier one, as a sibling (`acp/lib/finish.ts`). Nothing sets it
         // yet: only the tests do, until S4's remote send starts a regenerate.
         hostRegenerate: v.optional(v.boolean()),

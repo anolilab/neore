@@ -6,12 +6,13 @@
  * The turn bookkeeping is the field itself: every turn that begins drops it (`createHostStream`) and only the computer's
  * own `turn_end` writes one. A turn that never ends that way (the computer crashed, the agent was killed, the turn was
  * reaped, revoked or stopped from here) leaves none, so an earlier turn's state is never carried as current. A restore of
- * the folder's files drops it too (`checkpoints.ts`): it can undo what the plan says is done.
+ * the folder's files drops it too, when it is asked for and when it ends (`checkpoints.ts`, `restore-end.ts`): it can
+ * undo what the plan says is done.
  *
  * Everything here is text a coding agent wrote: titles and commands go through `redactSecrets`, and output is never read.
  */
 import type { Doc } from "../../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import type { MutationCtx } from "../../_generated/server";
 import { walkPath } from "../../agent/branch-rows";
 import { isContextResetRow } from "../../agent/context-reset-shape";
 import {
@@ -30,18 +31,15 @@ import { patchById } from "../../lib/patch";
 import { redactSecrets } from "../../lib/secret-redaction";
 import { dropWorkCheckpoint } from "./drop-work-checkpoint";
 import { newestHostStream } from "./host-streams";
+import { hasOpenRestoreApply } from "./open-calls";
 import { sessionOfThread } from "./sessions";
 
 type Checkpoint = NonNullable<Doc<"acpSessions">["checkpoint"]>;
 type Chunk = Pick<Doc<"persistentChunks">, "event">;
 type ChunkEvent = NonNullable<Doc<"persistentChunks">["event"]>;
 
-/**
- * A turn's chunks are read newest first, a page at a time, until one holds a plan: an agent posts its plan early and then
- * works for a long while. A plan further back than this many pages is not found.
- */
-const CHUNK_PAGE = 200;
-const MAX_CHUNK_PAGES = 5;
+/** The newest chunks of a turn that are read for its commands. Its plan is read by its `seq` (`hostPlanSeq`), however old. */
+const NEWEST_CHUNKS = 200;
 
 /** Rows looked at for the turn's prompt: nothing but its reply and a divider or two can follow the last turn. */
 const SCAN_ROWS = 20;
@@ -66,6 +64,9 @@ const PATH_SEPARATOR = /[\\/]/;
 /** A flag or shell syntax: the short form stops before it. */
 const stopsTheForm = (word: string): boolean => word.startsWith("-") || word.startsWith("+") || SHELL_SYNTAX.test(word);
 
+/** The command a tool call's title holds, without the backticks an agent may wrap it in. */
+const commandOf = (title: string): string => viewText(title).trim().replace(BACKTICKED, "$1").trim();
+
 /**
  * A command's short form: the executable's name and at most two words after it, up to the first flag. `undefined` when
  * the exit code could not be said to be that command's (a pipeline, a chain, a title that was cut), and the withheld line
@@ -76,7 +77,7 @@ export const checkLabelOf = (title: string): string | undefined => {
         return undefined;
     }
 
-    const command = viewText(title).trim().replace(BACKTICKED, "$1").trim();
+    const command = commandOf(title);
 
     // Before anything is cut: a secret cut short can stop matching.
     if (redactSecrets(command) !== command) {
@@ -179,11 +180,11 @@ export const checkpointStateOf = (newestFirst: ReadonlyArray<Chunk>): Pick<Check
         const label = tool && (output?.exit !== undefined || tool.toolKind === "execute") ? checkLabelOf(tool.title) : undefined;
 
         // By the whole command, not its short form: two commands that shorten alike are not one.
-        if (tool === undefined || label === undefined || seen.has(tool.title)) {
+        if (tool === undefined || label === undefined || seen.has(commandOf(tool.title))) {
             continue;
         }
 
-        seen.add(tool.title);
+        seen.add(commandOf(tool.title));
 
         if (output?.exit?.code !== undefined) {
             lastChecks.push({ exit: output.exit.code, label });
@@ -203,6 +204,8 @@ export const checkpointStateOf = (newestFirst: ReadonlyArray<Chunk>): Pick<Check
 export const recordWorkCheckpoint = async (
     ctx: MutationCtx,
     args: {
+        /** The slot of the turn's newest plan, when it posted one. */
+        planSeq: number | undefined;
         reason: "cancelled" | "failed" | "finished" | "interrupted";
         session: Doc<"acpSessions">;
         stream: Doc<"persistentStreams">;
@@ -210,27 +213,19 @@ export const recordWorkCheckpoint = async (
     },
     now: number,
 ): Promise<void> => {
-    const { reason, session, stream, thread } = args;
+    const { planSeq, reason, session, stream, thread } = args;
 
     if (reason === "interrupted" || (await newestHostStream(ctx, thread._id, ["pending", "streaming"])) !== undefined) {
         return;
     }
 
-    const chunks: Chunk[] = [];
-    let cursor: string | undefined;
-
-    for (let pages = 0; pages < MAX_CHUNK_PAGES; pages += 1) {
-        const read = await ctx.db.persistentChunks.findMany({ cursor, limit: CHUNK_PAGE, orderBy: [{ seq: "desc" }], where: { streamId: stream._id } });
-
-        chunks.push(...read.page);
-        cursor = read.continueCursor ?? undefined;
-
-        if (read.isDone || read.page.some(({ event }) => event?.kind === "plan")) {
-            break;
-        }
-    }
-
-    const state = checkpointStateOf(chunks);
+    const { page } = await ctx.db.persistentChunks.findMany({ limit: NEWEST_CHUNKS, orderBy: [{ seq: "desc" }], where: { streamId: stream._id } });
+    // A plan older than the page goes after it: the chunks stay newest first.
+    const plan =
+        planSeq === undefined || page.some((chunk) => chunk.seq === planSeq)
+            ? null
+            : await ctx.db.persistentChunks.findFirst({ where: { seq: planSeq, streamId: stream._id } });
+    const state = checkpointStateOf(plan ? [...page, plan] : page);
 
     if (state) {
         await patchById(ctx.db, "acpSessions", session._id, {
@@ -241,17 +236,23 @@ export const recordWorkCheckpoint = async (
 
 /**
  * The work state a switch from `session` carries, or `undefined` when the checkpoint does not describe the path ending at
- * `leaf`: a branch without its turn, a `/clear` after it, or a reply edited in place since.
+ * `leaf` (a branch without its turn, a `/clear` after it, a reply edited in place since) or the files it speaks of may have
+ * changed back: a restore (not a dry run) is open, or one ended that the agent has not been told of.
  */
 export const workStateOfSession = async (
-    ctx: Pick<QueryCtx, "db">,
+    ctx: Pick<MutationCtx, "db">,
     thread: Doc<"threads">,
     session: Doc<"acpSessions">,
     leaf: Doc<"messages">,
 ): Promise<WorkState | undefined> => {
     const { checkpoint } = session;
 
-    if (!checkpoint || checkpoint.summaryEpoch !== (thread.summaryEpoch ?? 0)) {
+    if (!checkpoint || session.restoreNoticePending === true || checkpoint.summaryEpoch !== (thread.summaryEpoch ?? 0)) {
+        return undefined;
+    }
+
+    // A turn typed on the computer is not held back by an open restore, so it can have written the state after the restore was asked for.
+    if (await hasOpenRestoreApply(ctx, session.deviceId, thread._id, Date.now())) {
         return undefined;
     }
 

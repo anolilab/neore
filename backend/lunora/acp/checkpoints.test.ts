@@ -62,6 +62,7 @@ const send = await import("./send");
 const gdpr = await import("./gdpr");
 const { RESTORE_NOTICE } = await import("./lib/restore-notice");
 const { editTargetOf } = await import("./lib/edit-target");
+const { workStateOfSession } = await import("./lib/work-checkpoint");
 const { deleteSessionsOfThread } = await import("./functions");
 const { resolveLeafRow, walkPath } = await import("../agent/branch-rows");
 
@@ -608,11 +609,31 @@ describe("the list of paths", () => {
 
         await run(async (ctx) => await ctx.db.patch("acpSessions", _id, { checkpoint }));
 
+        const carried = async () => {
+            const state = (await session(threadId)) as never;
+
+            return await run(async (ctx) => {
+                const thread = await ctx.db.get("threads", threadId);
+                const message = await ctx.db.get("messages", messageId);
+
+                return await workStateOfSession(ctx, thread, state, message);
+            });
+        };
+
         const again = (await plan(threadId, messageId)) as { callId: string };
 
-        expect((await session(threadId)).checkpoint).toBeDefined();
+        // A dry run that is still open changes no file, so it holds nothing back.
+        expect(await carried()).toBeDefined();
         await answerPlan(device, again.callId);
-        expect(await apply(threadId, messageId)).toMatchObject({ sent: true });
+        const applied = (await apply(threadId, messageId)) as { callId: string };
+
+        expect((await session(threadId)).checkpoint).toBeUndefined();
+
+        // A turn typed on the computer while the restore waits writes it again: not carried while the restore is open, gone when it ends.
+        await run(async (ctx) => await ctx.db.patch("acpSessions", _id, { checkpoint }));
+
+        expect(await carried()).toBeUndefined();
+        await answer(device, applied.callId, { output: JSON.stringify({ phrase: "restore_refused" }), status: "completed" });
         expect((await session(threadId)).checkpoint).toBeUndefined();
     });
 
