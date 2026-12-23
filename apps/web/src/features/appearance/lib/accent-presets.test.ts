@@ -98,7 +98,7 @@ describe("accent presets", () => {
         };
 
         const root = block(":root");
-        const dark = block(".dark");
+        const dark = block(".dark:where(:not(.dark .dark))");
         const resolve = (value: string | undefined): string | undefined => {
             const reference = VAR_REFERENCE.exec(value ?? "")?.[1];
 
