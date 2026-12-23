@@ -39,28 +39,15 @@ const NotFound = () => {
     }, []);
 
     return (
-        <div className="relative flex min-h-svh w-full items-center justify-center overflow-hidden" style={{ backgroundColor: "#191919" }}>
+        <div className="dark relative flex min-h-svh w-full items-center justify-center overflow-hidden" style={{ backgroundColor: "var(--brand-ink)" }}>
             {/* Dot grid background */}
             <div
                 className="absolute inset-0"
                 style={{
-                    backgroundImage: "radial-gradient(circle, rgba(202,255,0,0.12) 1px, transparent 1px)",
+                    backgroundImage: "radial-gradient(circle, rgba(244,244,242,0.14) 1px, transparent 1px)",
                     backgroundSize: "40px 40px",
                     maskImage: "radial-gradient(ellipse 70% 70% at 50% 50%, black 30%, transparent 100%)",
                     WebkitMaskImage: "radial-gradient(ellipse 70% 70% at 50% 50%, black 30%, transparent 100%)",
-                }}
-            />
-
-            {/* Ambient lime glow behind number */}
-            <div
-                className="pointer-events-none absolute"
-                style={{
-                    background: "radial-gradient(ellipse at center, rgba(202,255,0,0.06) 0%, transparent 70%)",
-                    height: "400px",
-                    left: "50%",
-                    top: "50%",
-                    transform: "translate(-50%, -65%)",
-                    width: "600px",
                 }}
             />
 
@@ -72,10 +59,10 @@ const NotFound = () => {
                     <span
                         className="block leading-none font-black"
                         style={{
-                            color: "#caff00",
+                            color: "var(--brand-frost)",
                             fontFamily: '"Geist Pixel Square", "Geist Variable", monospace',
                             fontSize: "clamp(96px, 20vw, 192px)",
-                            textShadow: glitchActive ? "5px 0 #ff0066, -5px 0 #00ddff" : "0 0 60px rgba(202,255,0,0.35), 0 0 120px rgba(202,255,0,0.12)",
+                            textShadow: glitchActive ? "5px 0 var(--spectrum-red), -5px 0 var(--spectrum-cyan)" : "none",
                             transform: glitchActive ? "translateX(2px)" : "none",
                             transition: glitchActive ? "none" : "text-shadow 0.4s ease",
                         }}
@@ -91,7 +78,7 @@ const NotFound = () => {
                                 className="pointer-events-none absolute inset-0 block leading-none font-black"
                                 style={{
                                     clipPath: "polygon(0 18%, 100% 18%, 100% 36%, 0 36%)",
-                                    color: "#ff0066",
+                                    color: "var(--spectrum-red)",
                                     fontFamily: '"Geist Pixel Square", "Geist Variable", monospace',
                                     fontSize: "clamp(96px, 20vw, 192px)",
                                     opacity: 0.85,
@@ -106,7 +93,7 @@ const NotFound = () => {
                                 className="pointer-events-none absolute inset-0 block leading-none font-black"
                                 style={{
                                     clipPath: "polygon(0 62%, 100% 62%, 100% 80%, 0 80%)",
-                                    color: "#00ddff",
+                                    color: "var(--spectrum-cyan)",
                                     fontFamily: '"Geist Pixel Square", "Geist Variable", monospace',
                                     fontSize: "clamp(96px, 20vw, 192px)",
                                     opacity: 0.85,
@@ -120,14 +107,14 @@ const NotFound = () => {
                 </div>
 
                 {/* Thin separator */}
-                <div className="animate-in fade-in zoom-in-0 fill-mode-both h-px w-40 origin-center bg-[#caff00]/35 delay-400 duration-550 motion-reduce:animate-none" />
+                <div className="animate-in fade-in zoom-in-0 fill-mode-both bg-brand-frost/35 h-px w-40 origin-center delay-400 duration-550 motion-reduce:animate-none" />
 
                 {/* Text */}
                 <div className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both flex flex-col items-center gap-2 delay-500 duration-500 motion-reduce:animate-none">
-                    <p className="text-xl font-semibold tracking-tight" style={{ color: "#f2f2f2", fontFamily: '"Geist Variable", sans-serif' }}>
+                    <p className="text-xl font-semibold tracking-tight" style={{ color: "var(--brand-frost)", fontFamily: '"Geist Variable", sans-serif' }}>
                         <Trans>Page not found</Trans>
                     </p>
-                    <p className="max-w-xs text-sm leading-relaxed" style={{ color: "#6b6b6b", fontFamily: '"Geist Variable", sans-serif' }}>
+                    <p className="max-w-xs text-sm leading-relaxed" style={{ color: "var(--brand-steel)", fontFamily: '"Geist Variable", sans-serif' }}>
                         <Trans>This page doesn&apos;t exist or may have been moved.</Trans>
                     </p>
                 </div>
@@ -136,7 +123,7 @@ const NotFound = () => {
                 <div className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both flex flex-col items-center gap-3 delay-650 duration-500 motion-reduce:animate-none">
                     <p
                         className="text-xs tracking-widest uppercase"
-                        style={{ color: "#3c3c3c", fontFamily: '"Geist Variable", sans-serif', letterSpacing: "0.15em" }}
+                        style={{ color: "var(--brand-steel)", fontFamily: '"Geist Variable", sans-serif', letterSpacing: "0.15em" }}
                     >
                         <Trans>Quick navigation</Trans>
                     </p>
@@ -146,18 +133,18 @@ const NotFound = () => {
                                 className="group flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors duration-200"
                                 key={to}
                                 onMouseEnter={(e) => {
-                                    (e.currentTarget as HTMLElement).style.borderColor = "rgba(202,255,0,0.4)";
-                                    (e.currentTarget as HTMLElement).style.color = "#f2f2f2";
-                                    (e.currentTarget as HTMLElement).style.backgroundColor = "rgba(202,255,0,0.04)";
+                                    (e.currentTarget as HTMLElement).style.borderColor = "rgba(244,244,242,0.4)";
+                                    (e.currentTarget as HTMLElement).style.color = "var(--brand-frost)";
+                                    (e.currentTarget as HTMLElement).style.backgroundColor = "rgba(244,244,242,0.06)";
                                 }}
                                 onMouseLeave={(e) => {
-                                    (e.currentTarget as HTMLElement).style.borderColor = "rgba(202,255,0,0.12)";
-                                    (e.currentTarget as HTMLElement).style.color = "#6b6b6b";
+                                    (e.currentTarget as HTMLElement).style.borderColor = "rgba(244,244,242,0.16)";
+                                    (e.currentTarget as HTMLElement).style.color = "var(--brand-steel)";
                                     (e.currentTarget as HTMLElement).style.backgroundColor = "transparent";
                                 }}
                                 style={{
-                                    borderColor: "rgba(202,255,0,0.12)",
-                                    color: "#6b6b6b",
+                                    borderColor: "rgba(244,244,242,0.16)",
+                                    color: "var(--brand-steel)",
                                     fontFamily: '"Geist Variable", sans-serif',
                                 }}
                                 to={to}
@@ -172,11 +159,11 @@ const NotFound = () => {
 
                 {/* Divider */}
                 <div className="animate-in fade-in fill-mode-both flex w-48 items-center gap-3 delay-800 duration-400 motion-reduce:animate-none">
-                    <div className="h-px flex-1" style={{ backgroundColor: "rgba(202,255,0,0.08)" }} />
-                    <span className="text-xs" style={{ color: "#3c3c3c", fontFamily: '"Geist Variable", sans-serif' }}>
+                    <div className="h-px flex-1" style={{ backgroundColor: "rgba(244,244,242,0.14)" }} />
+                    <span className="text-xs" style={{ color: "var(--brand-steel)", fontFamily: '"Geist Variable", sans-serif' }}>
                         <Trans>or</Trans>
                     </span>
-                    <div className="h-px flex-1" style={{ backgroundColor: "rgba(202,255,0,0.08)" }} />
+                    <div className="h-px flex-1" style={{ backgroundColor: "rgba(244,244,242,0.14)" }} />
                 </div>
 
                 {/* Primary CTA */}

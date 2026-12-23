@@ -9,7 +9,7 @@ export const UseCasesIndexPage = () => {
     const { i18n, t } = useLingui();
 
     return (
-        <div className="min-h-screen overflow-x-hidden bg-black text-white">
+        <div className="dark min-h-screen overflow-x-hidden bg-black text-white">
             <Navbar />
 
             <main className="mx-auto max-w-6xl px-4 pt-32 pb-20 sm:px-6 lg:px-8">

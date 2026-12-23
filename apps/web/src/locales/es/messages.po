@@ -19766,6 +19766,14 @@ msgstr "Renderizado de texto dentro de las imágenes líder del sector"
 msgid "Inherit from Organization"
 msgstr "Heredar de la organización"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink"
+msgstr "Tinta"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink (default)"
+msgstr "Tinta (predeterminado)"
+
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx
 #: src/features/workflow/templates/index.ts
 #: src/features/workflow/types/index.ts
@@ -21271,12 +21279,12 @@ msgid "Like General, but also specifies output format, validation rules, and exa
 msgstr "Como General, pero además especifica el formato de salida, reglas de validación y ejemplos."
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime"
-msgstr "Lima"
+#~ msgid "Lime"
+#~ msgstr "Lima"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime (default)"
-msgstr "Lima (predeterminado)"
+#~ msgid "Lime (default)"
+#~ msgstr "Lima (predeterminado)"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"

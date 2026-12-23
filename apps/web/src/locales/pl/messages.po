@@ -19766,6 +19766,14 @@ msgstr "Wiodące w branży renderowanie tekstu wewnątrz obrazów"
 msgid "Inherit from Organization"
 msgstr "Dziedzicz z organizacji"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink"
+msgstr "Atrament"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink (default)"
+msgstr "Atrament (domyślny)"
+
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx
 #: src/features/workflow/templates/index.ts
 #: src/features/workflow/types/index.ts
@@ -21271,12 +21279,12 @@ msgid "Like General, but also specifies output format, validation rules, and exa
 msgstr "Jak Ogólny, ale określa też format wyjścia, zasady walidacji i przykłady."
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime"
-msgstr "Limonkowy"
+#~ msgid "Lime"
+#~ msgstr "Limonkowy"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime (default)"
-msgstr "Limonkowy (domyślny)"
+#~ msgid "Lime (default)"
+#~ msgstr "Limonkowy (domyślny)"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"

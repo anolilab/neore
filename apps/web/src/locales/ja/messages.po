@@ -19766,6 +19766,14 @@ msgstr "業界をリードする画像内テキストレンダリング"
 msgid "Inherit from Organization"
 msgstr "組織の設定を継承"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink"
+msgstr "インク"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink (default)"
+msgstr "インク（既定）"
+
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx
 #: src/features/workflow/templates/index.ts
 #: src/features/workflow/types/index.ts
@@ -21271,12 +21279,12 @@ msgid "Like General, but also specifies output format, validation rules, and exa
 msgstr "一般と同様ですが、出力形式、検証ルール、例も指定します。"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime"
-msgstr "ライム"
+#~ msgid "Lime"
+#~ msgstr "ライム"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime (default)"
-msgstr "ライム（既定）"
+#~ msgid "Lime (default)"
+#~ msgstr "ライム（既定）"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"

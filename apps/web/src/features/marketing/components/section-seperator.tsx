@@ -6,11 +6,11 @@ const SectionSeperator: FC<{ hideBottom?: boolean; hideTop?: boolean }> = ({ hid
             <>
                 <div
                     aria-hidden="true"
-                    className="border-brand-chartreuse pointer-events-none absolute top-0 left-0 -mt-px -ml-[0.5px] h-3 w-3 border-t border-l"
+                    className="border-brand-graphite pointer-events-none absolute top-0 left-0 -mt-px -ml-[0.5px] h-3 w-3 border-t border-l"
                 />
                 <div
                     aria-hidden="true"
-                    className="border-brand-chartreuse pointer-events-none absolute top-0 right-0 -mt-px -mr-[0.5px] h-3 w-3 border-t border-r"
+                    className="border-brand-graphite pointer-events-none absolute top-0 right-0 -mt-px -mr-[0.5px] h-3 w-3 border-t border-r"
                 />
             </>
         )}
@@ -18,11 +18,11 @@ const SectionSeperator: FC<{ hideBottom?: boolean; hideTop?: boolean }> = ({ hid
             <>
                 <div
                     aria-hidden="true"
-                    className="border-brand-chartreuse pointer-events-none absolute bottom-0 left-0 -mt-px -ml-[0.5px] h-3 w-3 border-b border-l"
+                    className="border-brand-graphite pointer-events-none absolute bottom-0 left-0 -mt-px -ml-[0.5px] h-3 w-3 border-b border-l"
                 />
                 <div
                     aria-hidden="true"
-                    className="border-brand-chartreuse pointer-events-none absolute right-0 bottom-0 -mt-px -mr-[0.5px] h-3 w-3 border-r border-b"
+                    className="border-brand-graphite pointer-events-none absolute right-0 bottom-0 -mt-px -mr-[0.5px] h-3 w-3 border-r border-b"
                 />
             </>
         )}
