@@ -6,7 +6,10 @@
  * No imports: the web app reads it too.
  */
 
-/** Name words that send something out or pay. Compared whole: `payments` and `sent` are not on the list. */
+/**
+ * Name words that send something out or pay, compared whole (`sent` is not on the list). The nouns `message` and `payment`
+ * are here too: naming one counts (`create_message`, `process_payment`) unless a harmless verb comes first (`list_payments`).
+ */
 const SEND_PAY_WORDS: ReadonlySet<string> = new Set([
     "broadcast",
     "buy",
@@ -16,11 +19,16 @@ const SEND_PAY_WORDS: ReadonlySet<string> = new Set([
     "donate",
     "forward",
     "invite",
+    "message",
+    "messages",
     "notify",
     "order",
     "pay",
+    "payment",
+    "payments",
     "payout",
     "post",
+    "postmessage",
     "publish",
     "purchase",
     "refund",
@@ -28,9 +36,12 @@ const SEND_PAY_WORDS: ReadonlySet<string> = new Set([
     "respond",
     "send",
     "sendemail",
+    "sendinvoice",
     "sendmail",
     "sendmessage",
+    "sendsms",
     "share",
+    "submit",
     "subscribe",
     "transfer",
     "tweet",
@@ -60,9 +71,16 @@ const HARMLESS_VERBS: ReadonlySet<string> = new Set([
     "view",
 ]);
 
+/** A verb and a noun that commit money only together: `create_subscription`, `finalize_invoice`, in either order. */
+const PAYING_PAIRS: ReadonlyArray<{ nouns: ReadonlyArray<string>; verbs: ReadonlyArray<string> }> = [
+    { nouns: ["subscription", "subscriptions"], verbs: ["add", "create", "start"] },
+    { nouns: ["invoice", "invoices"], verbs: ["finalise", "finalize"] },
+];
+
 /** Tools of our catalogued connectors (`connectors/seed.ts`) that send, though their name has none of the words. */
 const CATALOGUE_SEND_TOOLS: ReadonlySet<string> = new Set([
     // GitHub: each submits a review on a pull request.
+    "create_and_submit_pull_request_review",
     "create_pull_request_review",
     "pull_request_review_write",
     // Slack: sends the message later.
@@ -98,12 +116,16 @@ export const isSendOrPayTool = (toolName: string): boolean => {
 
     const first = words.find((word) => SEND_PAY_WORDS.has(word) || HARMLESS_VERBS.has(word));
 
-    if (first === undefined) {
-        return false;
+    // `get_and_send_report` still sends.
+    if (words.some((word, index) => (word === "and" || word === "then") && SEND_PAY_WORDS.has(words[index + 1] ?? ""))) {
+        return true;
     }
 
-    // `get_and_send_report` still sends.
-    return SEND_PAY_WORDS.has(first) || words.some((word, index) => (word === "and" || word === "then") && SEND_PAY_WORDS.has(words[index + 1] ?? ""));
+    if (first !== undefined) {
+        return SEND_PAY_WORDS.has(first);
+    }
+
+    return PAYING_PAIRS.some(({ nouns, verbs }) => words.some((word) => verbs.includes(word)) && words.some((word) => nouns.includes(word)));
 };
 
 /**
