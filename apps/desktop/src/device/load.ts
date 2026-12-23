@@ -83,13 +83,18 @@ export const createLoadMonitor = (system: LoadSystem) => {
     let previous: { at: number; cpu: LoadReading["cpu"] } | undefined;
     let sampling: Promise<LoadWarnings> | undefined;
 
+    /** Nothing seen before counts any more. */
+    const startOver = (): void => {
+        latches = { cpu: createLatch(LOAD_LIMITS.cpu), disk: createLatch(LOAD_LIMITS.disk), memory: createLatch(LOAD_LIMITS.memory) };
+        previous = undefined;
+    };
+
     const take = async (): Promise<LoadWarnings> => {
         const { cpu, diskFreeBytes, memory } = await system.read();
         const at = system.now();
 
         if (previous !== undefined && (at < previous.at || at - previous.at > LOAD_STALE_MS)) {
-            latches = { cpu: createLatch(LOAD_LIMITS.cpu), disk: createLatch(LOAD_LIMITS.disk), memory: createLatch(LOAD_LIMITS.memory) };
-            previous = undefined;
+            startOver();
         }
 
         const total = previous === undefined ? 0 : cpu.total - previous.cpu.total;
@@ -125,6 +130,11 @@ export const createLoadMonitor = (system: LoadSystem) => {
         sample: async (): Promise<LoadWarnings> => {
             if (previous !== undefined && isWithin(previous.at, LOAD_MIN_INTERVAL_MS - 1)) {
                 return warnings;
+            }
+
+            // Noticed before the read: the clock may have passed the old sample again by the time it returns.
+            if (previous !== undefined && system.now() < previous.at) {
+                startOver();
             }
 
             sampling ??= takeAndForget();

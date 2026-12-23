@@ -67,23 +67,26 @@ export const showHiddenLoadWarnings = (deviceId: string): void => {
     write(new Set([...read()].filter((key) => !key.startsWith(`${deviceId}:`))));
 };
 
-const subscribe = (listener: () => void): (() => void) => {
-    // Another window of this browser changed the choice: read it again, so the next write builds on it.
-    const onStorage = (event: StorageEvent): void => {
-        if (event.key !== STORAGE_KEY) {
-            return;
-        }
+// Another window of this browser changed the choice: read it again, so the next write builds on it.
+const onStorage = (event: StorageEvent): void => {
+    if (event.key !== STORAGE_KEY) {
+        return;
+    }
 
-        cache.hidden = undefined;
+    cache.hidden = undefined;
+
+    for (const listener of listeners) {
         listener();
-    };
+    }
+};
 
+const subscribe = (listener: () => void): (() => void) => {
     listeners.add(listener);
+    // Kept once added, so a change made while no warning is on screen is not missed. Adding it again does nothing.
     globalThis.addEventListener("storage", onStorage);
 
     return () => {
         listeners.delete(listener);
-        globalThis.removeEventListener("storage", onStorage);
     };
 };
 

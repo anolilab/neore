@@ -97,6 +97,29 @@ describe("load warnings", () => {
         await expect(monitor.sample()).resolves.toMatchObject({ lowDisk: false });
     });
 
+    it("starts over after a clock set back, even when the clock passes the old sample during the read", async () => {
+        let at = 1_000_000;
+        let readTakesMs = 0;
+        let diskFreeBytes = GIB;
+        const monitor = createLoadMonitor({
+            now: () => at,
+            read: async (): Promise<LoadReading> => {
+                at += readTakesMs;
+
+                return { cpu: { busy: 0, total: 0 }, diskFreeBytes, memory: undefined };
+            },
+        });
+
+        await expect(monitor.sample()).resolves.toMatchObject({ lowDisk: true });
+
+        at -= 10_000;
+        readTakesMs = 20_000;
+        // Between the two disk lines: only a warning still latched from before would stay on.
+        diskFreeBytes = 6 * GIB;
+
+        await expect(monitor.sample()).resolves.toMatchObject({ lowDisk: false });
+    });
+
     it("answers without the disk while its read hangs, and starts no second one", async () => {
         vi.useFakeTimers();
 

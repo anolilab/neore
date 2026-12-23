@@ -63,4 +63,14 @@ describe("a computer's load warnings", () => {
         expect(screen.queryByText(LOW_DISK)).toBeNull();
         expect(screen.getByText(LOW_MEMORY)).toBeDefined();
     });
+
+    it("takes over a choice made while no warning was on screen", () => {
+        render(<DeviceLoadWarnings device={device("tower")} restorable />).unmount();
+
+        localStorage.setItem("neore.hidden-load-warnings", JSON.stringify(["tower:lowDisk"]));
+        globalThis.dispatchEvent(new StorageEvent("storage", { key: "neore.hidden-load-warnings" }));
+        render(<DeviceLoadWarnings device={device("tower")} restorable />);
+
+        expect(screen.queryByText(LOW_DISK)).toBeNull();
+    });
 });
