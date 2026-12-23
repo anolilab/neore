@@ -220,20 +220,20 @@ the agent's own line `folders above the approved folder opened up for the shell:
 | administrator | `C:\work\proj`                                  | 2 of 2 | works                                                                                                                        | identical / identical                                               |
 | standard user | `C:\Users\neoretest\proj` (the user)            | 1 of 3 | **fails**: `Access is denied`, folders above: `C:\Users\neoretest` visible, `C:\Users` and `C:\` not; the command is not run | identical / identical                                               |
 | standard user | `C:\Users\Public\neore-proj` (an administrator) | 0 of 3 | **fails**: `Access is denied`, `C:\Users\Public` not visible                                                                 | identical / identical                                               |
-| standard user | `C:\work-std\proj` (the user)                   | 1 of 2 | **works** (`C:\` was not opened, and does not need to be)                                                                    | identical / identical                                               |
+| standard user | `C:\work-std\proj` (the user)                   | 1 of 2 | **works** for `Set-Location` and a listing (`C:\` was not opened, and does not need to be for that; see the options section) | identical / identical                                               |
 | standard user | `C:\work\proj` (an administrator)               | 0 of 2 | **fails**: `Access is denied`, `C:\work` not visible                                                                         | identical / identical                                               |
 
 The first not-opened folder is always `C:\`, with `5 (Access is denied. (os error 5))`; `C:\Users` and `C:\Users\Public` are not
 opened either. The same on Windows 11 and Windows 10, with the same counts. **So a standard user gets Tier B only for an approved
 folder whose every ancestor below the drive root is one that user may change** (a folder the user made at the top of the drive), and
-**not for a project in the home folder, in `Public` (measured with a folder an administrator had made there; a folder the user makes
-there was not measured) or in a folder an administrator made**, which is the usual place of a project. The
+**not for a project in the home folder, in `Public` (a folder an administrator made there, and one the user made: both measured, see
+"Standard user in a home folder: options") or in a folder an administrator made**, which is the usual place of a project. The
 grant of the folder itself and the restore work (the user owns it), and the descriptor of every ancestor that was changed during a
 session was restored exactly: during a session the ancestor holds one extra entry for the session's profile with `0x1000A0`, not
 inherited, and on `C:\` the `AutoInherited` flag is off until the restore puts it back. The agent says why in its message ("the
 shell could not enter the working folder ... [folders above the approved folder opened up for the shell: 1 of 3 (first not opened:
-`C:\`: 5 ...)]"). It was not measured what the "Require sandbox" **off** fallback does with this failure, because the probe ran
-with the fallback off.
+`C:\`: 5 ...)]"). The "Require sandbox" **off** fallback does not change it: measured in the next section, the command is refused
+all the same.
 
 ### Other measured limits (what a repeat of this has to know)
 
@@ -273,15 +273,134 @@ remove any mapped drive; run each suite **in the interactive session** (a schedu
 administrator; for the standard user an autologon session, or a secondary logon from the administrator's session when the autologon
 does not take) with the variables of the CI job; write the descriptor text of the folders above before and after.
 
+## Standard user in a home folder: options
+
+A design study of 2026-12-23. **Nothing in the product changed**; the owner picks. The numbers come from the same two guests as above
+(Windows 11 25H2 `26200.8037` as an autologon session, Windows 10 22H2 `19045.2965` through a secondary logon from the administrator's
+session, one at a time) with a **throwaway patched build, not committed**: environment switches that add capabilities at launch and
+at profile creation, take the folders to open from another path (or none), and give the shell another working folder. Every case ran
+as: session that ends, session that is killed, recovery at the next start, with the descriptor text of every folder it can touch
+saved before and after each step (`C:\Users\Public`'s is unreadable to the standard user, the same text before and after). **All
+descriptors were identical** in every case; two Windows 10 snapshots differed only because the approved folder did not exist yet
+at the first one (its own new descriptor appears, no ancestor differs). **One finding on the way:** the Windows 10 diagnostic run
+named an approved folder that did not exist (a mistake of the setup); its end said "the session's changes could not all be undone"
+(`os error 2` on that folder), the journal stayed, and the next two starts refused Tier B ("a crashed session's changes ... could not
+all be undone") until the folder existed again and the following start recovered. No descriptor was left. Whether a folder that is
+removed after its approval can reach this in the product was not checked.
+
+### Why the command fails
+
+- **The step is PowerShell's `Set-Location`, not the process.** The wrapper's `SetCurrentDirectory` runs first and the error names the
+  next step (`Set-Location ... folder visible: True ... folders above: C:\Users\<name>=True C:\Users=False C:\=False`). Inside the
+  container `Directory.Exists` is true for the project and for the profile folder (after its grant) and false for `C:\Users`.
+- **The check is `FILE_READ_ATTRIBUTES` on the ancestor itself, not traverse.** Measured with `CreateFileW` of one right at a time,
+  inside the container: on `C:\`, `C:\Users`, `C:\Users\Public`, `C:\work` an open for attributes, traverse, list or
+  `READ_CONTROL` is `ERROR_ACCESS_DENIED`, on the approved folder and the folder with the session's entry it opens. Files below
+  `C:\Users` are still read and written by their full path with no entry on `C:\Users`: **the bypass-traverse privilege does apply to
+  the container** (`whoami /priv` inside it: `SeChangeNotifyPrivilege` Enabled; same on both systems), so a path walk is not checked
+  for traverse. Which call of the provider opens each ancestor was not traced.
+- **The token.** `launcher.rs` passes no capability unless the network is "everything" (then `internetClient`, `S-1-15-3-1`).
+  `whoami /groups` in the container lists the person's groups and the Low mandatory label; it does not list the package SID or
+  `ALL APPLICATION PACKAGES` (not shown by it, so only their effect was seen). The effect is direct for the second: with an entry for
+  `ALL APPLICATION PACKAGES` on `C:\Users` (option C) the shell entered the home folder, so the token carries that SID.
+- **The default descriptors, dumped on both guests.** `C:\Users`: `SYSTEM` and `Administrators` full, `Users` and `Everyone` read and
+  execute, **no entry for `ALL APPLICATION PACKAGES` or any package**. The profile folder: `SYSTEM`, `Administrators`, the person.
+  `C:\`: the same plus `Authenticated Users`. A container is checked a second time against only its own SIDs (package, capabilities,
+  `ALL APPLICATION PACKAGES`), so the `Everyone` and `Users` entries do not count and nothing matches.
+- **Who may fix it.** An entry needs `WRITE_DAC` on the ancestor. `C:\Users` is owned by `SYSTEM` and the person has no `WRITE_DAC`
+  there, so the grant of `grant_each` fails with 5 (the line in the agent's message) and the shell cannot enter.
+- **A folder the person makes in `Public` fails too**: `0 of 3` opened, `Set-Location` denied, on both systems (`C:\Users\Public` is
+  not the person's to change, whoever made the folder below it).
+- **`C:\` is not what stops `Set-Location`.** `C:\work-std\proj` works with `C:\` unopened. **But that passing row is only
+  `Set-Location` and a listing**: in a clean folder at the top of the drive (and in the home folder with the entry of option C)
+  `Rename-Item`, `Remove-Item` (relative names) and `cmd /c dir` end in `Access is denied`, on Windows 10 in clean runs and on Windows
+  11 in the same two steps of runs that had leftover test files. These steps were not run as an administrator, whose suites pass
+  and who opens `C:\`. With the folder as the root of a drive letter (option A) rename, delete and `cmd /c dir` worked on both. The
+  cause was not traced; the reading that fits is that these steps walk up to the drive root, which the container cannot open.
+- **`GetFinalPathNameByHandle` of the current folder fails with 5 in every case**, option A and the passing row included, so the
+  drive-root reading does not explain it. Unexplained, and not shown to be specific to a standard user (not run as an administrator).
+- **The "Require sandbox" off fallback does not help.** `shell.rs` takes the fallback only for `SpawnError::Confinement`; this one
+  is exit `20052` after the spawn. Measured with `fallback_unsandboxed: true` (Windows 11 only): the same refusal, the command was
+  not run.
+
+### Capabilities that Windows 11 already puts on these folders (measured, not usable)
+
+The three entries of the system's own descriptors on Windows 11 25H2 (`C:\` `0x1000A1`, `C:\Users` `0x100021`, every profile folder
+`0x100020`) are the named capabilities `isolatedWin32-volumeRootMinimal`, `-profilesRootMinimal` and `-userProfileMinimal`:
+`DeriveCapabilitySidsFromName` gave exactly those SIDs. Giving them to the container would open the three folders with no
+entry from us. **`CreateProcess` refuses them** (`os error 87`) from an unpackaged caller, both as `SECURITY_CAPABILITIES` of the
+start and when they were also named at `CreateAppContainerProfile`; the same call accepted `internetClient` and a capability derived
+from an ordinary name (`S-1-15-3-1024-...`), so the `S-1-15-3-65536` range looks reserved for packaged Win32 app isolation. **Windows
+10 has none of these entries** (dumped). Not tried: giving `neore-host` a package identity, or building the token with
+`NtCreateLowBoxToken`. Also: the entries grant list on `C:\` and `C:\Users` (`0x1`), which would break "the names of nothing".
+
+### The options
+
+**A. A drive letter for the approved folder** (`subst`-like, `DefineDosDevice`): the shell's working folder is `W:\`, a letter the
+session maps to the approved folder; its only folder above is the root of `W:`, so **no folder above is changed at all** (`0 of 0`).
+Measured on both systems: the home folder case passed every step of the probe line (listing, recursive listing, write, read, make
+folder, rename, delete, `cmd /c dir`, `Resolve-Path`, and `Remove-Item` of a file by its real path), a sibling of the project is
+`Access is denied`, a write outside is denied, descriptors identical, also after a killed session. **What this does not cover:** the
+mapping was made by `subst` in the test script, outside the session, so the product's own mapping, its journal entry and its recovery
+were not exercised (the `subst` mapping did survive a killed session: `W:` stayed until the script removed it); only PowerShell
+built-ins and `cmd` ran, no `git` or `node`, and no direct `[IO.File]::Move` or `Delete` on a real path; the run's own temp folder
+stays a real path under `C:\Users` (`<data folder>/confine/tmp-...`), so a `cd` into it still fails; on Windows 10 the mapping and the
+shell shared one secondary-logon session (a drive letter belongs to a logon session). Still denied (as in every real-path case):
+`Set-Location C:\Users\<name>\proj` by the real full path (a model that types `cd <real path>`) and `GetFinalPathNameByHandle`;
+full-path reads, writes and listings of the real folder work.
+- *Code:* a free-letter choice (not in use, not a network or removable drive); `DefineDosDeviceW` at the first grant, removal at the
+  end; a journal entry for the mapping and its removal in `recover`; `ancestors::of` skipped for a mapped root; `NEORE_SHELL_CWD`
+  and the launcher's folder become `W:\`; the shell and the
+  file tools now name one folder two ways, so the tool text must say so or the output paths be translated; one letter per approved
+  folder the shell is meant to enter. About a week with tests. *Security:* the container reaches what it reached before and nothing
+  more; the mapping only renames, and a process that remaps the letter gives the container no access, because its entries are on the
+  real folders. The mapping is visible to the person's other processes in that logon session (the documented behaviour of drive
+  letters; not measured). *After a crash:* the mapping until sign-out or the next start's recovery, plus what the journal already
+  covers. *Exact restore:* nothing above the folder is touched, so there is less to restore. *Versions:* any Windows with Tier B;
+  measured on 10 22H2 and 11 25H2. *Not measured:* an approved folder on a network share, a machine with every letter taken.
+
+**B. A junction at a folder the person owns** (`C:\neore-work\p1` to the real folder; the shell enters the junction). Measured on
+Windows 11 only. The junction has a descriptor of its own that the journal's grant (by the identity of the target) never reaches, so
+with only the folder above opened the shell could not see it (`folder visible: False`). With a hand-made entry for
+`ALL APPLICATION PACKAGES` (`S,RA,X`, inherited) on the work folder the shell entered with no ancestor changed, **but `Remove-Item` and
+`cmd /c del` were denied**, by relative and by real path: the same denial as every real-path case (the passing row), which option A
+does not have (`Remove-Item` of the same file by its real path passed from `W:\`). It needs a new code path (an entry on the
+reparse point itself) and leaves a junction on disk after a crash, for no gain over a real path. Not recommended.
+
+**C. One elevated step, once: `ALL APPLICATION PACKAGES` gets `SYNCHRONIZE | FILE_READ_ATTRIBUTES | FILE_TRAVERSE` on `C:\Users`**,
+this folder only (`icacls C:\Users /grant "*S-1-15-2-1:(S,RA,X)"`). Measured on both systems: the home folder case then works
+(`Set-Location`, listing, write; `1 of 3` opened, `C:\` still not), and `icacls /remove` brought the `C:\Users` descriptor back
+**identical** (compared as text). It is a **standing change of the machine that every container sees** (attributes and traverse of
+`C:\Users`, no listing), needs an administrator and a prompt, **cannot be in the journal** (it is not the session's profile, whose
+SID is new each time, so the entry must be for `ALL APPLICATION PACKAGES`) and stays after a crash until an administrator removes it
+(the installer's removal must do it). `Public` and a folder in `C:\work` need their own entries, and the missing `C:\` still breaks
+rename, delete and `cmd /c dir` (above). *Code:* small, an elevated helper and a probe; the cost is the product and policy decision.
+*Versions:* all; measured on both.
+
+**D. Say it, and let the setting work.** No change of what the container can reach. At the add-folder step and on the failure, name
+the cause ("a standard user cannot give the sandbox access to `C:\Users`") instead of the provider's `Access is denied`, offer a folder
+the person makes at the top of a drive, and make `could not enter the working folder` a `SpawnError::Confinement` so that "Require
+sandbox" off runs the command unconfined with the existing note (today it is refused, measured). *Security:* none gained or lost;
+the unconfined run is the person's own choice, as now. *Exact restore:* unaffected. *Effort:* small. It does not make the folder
+usable (see the real-path limits above). *Versions:* all.
+
+**Recommendation.** A, with D's wording as the answer when no letter is free or the folder is on a share; keep C as an opt-in for a
+managed fleet if one asks. A is the only option measured on both systems that passed every step of the probe line without elevation
+and changes no permission above the folder; it also removes the rename, delete and `cmd` failures of the real-path case, within the
+limits listed under A (its own mapping, `git` and `node` are not measured). D is worth doing alone first: it is small and turns a
+wrong error into a right one. **Questions for the owner:** (1) may the shell and the tool text name
+the project as `W:\` while the file tools say `C:\Users\<name>\proj`, and should an administrator, for whom nothing is wrong today,
+keep real paths? (2) one letter per approved folder, or only the folder the shell starts in? (3) is the real-path failure of rename,
+delete and `cmd /c dir` for a standard user in a folder at the top of the drive a bug to fix now, since the passing row above looks
+fine without it? (4) is C wanted for managed machines, with the removal on uninstall?
+
 ## Not measured
 
 - **Tier A on x64** (the container): `processmodel.dll` is absent on 26200.8037 and no cumulative update was offered through the update
   API; installing one by hand was not tried, so whether it carries the container is open. Also not run: x64 Windows 11 Home,
   Enterprise or an Insider build, and Tier A on arm64 as a standard user.
-- A folder the standard user makes under `C:\Users\Public` (the measured one was an administrator's).
 - **ARM64 with a standard user**, and ARM64 on Windows 10: the host here is x86-64, so no ARM64 machine could be run.
-- The "Require sandbox" **off** fallback for the standard user's failure, and a standard user whose approved folder is under a
-  folder the user may change (the passing row) on a machine with a managed policy.
+- A standard user whose approved folder is under a folder the user may change (the passing row) on a machine with a managed policy.
 - The network `On` tier in both tiers (the specification's `allow` and the `internetClient` capability are written from the schema,
   not exercised; in Tier B it is internet only); a long-lived container reused across commands.
 - Antivirus other than Defender's default, and group policy on a managed machine; no exclusion or policy was set on either machine.
