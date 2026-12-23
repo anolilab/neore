@@ -124,6 +124,8 @@ const SYSTEM_DB_IMPORTERS = [
     "project-notes/suggestions.ts",
     // The one insert of the sharing history: the writers have decided who may act, and a `system` event has no session to own the row.
     "sharing-history/record.ts",
+    // The wider owner views of the sharing history: each proves the organization or project role first, then reads past the policy.
+    "sharing-history/functions.ts",
 ].toSorted(byName);
 
 /** `relative()` with POSIX separators, so the keys below hold on Windows too. */

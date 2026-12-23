@@ -31058,6 +31058,13 @@
           ],
           "unique": false
         },
+        "by_item_and_at": {
+          "fields": [
+            "itemId",
+            "at"
+          ],
+          "unique": false
+        },
         "by_organization_and_at": {
           "fields": [
             "organizationId",

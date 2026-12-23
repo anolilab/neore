@@ -153,6 +153,8 @@ const NEVER_LIVE: ReadonlySet<string> = new Set<ApiPath>([
     "project_notes_functions:listProjectNotes",
     "projects_functions:listProjectRepos",
     "projects_functions:listProjectRuleFiles",
+    // `.global()` rows written from other people's shards: the history views read again each time they open.
+    "sharing_history_functions:listSharingHistory",
     "skills_marketplace:browseSkills",
     "skills_marketplace:searchSkills",
     "workflow_gallery:browseGallery",

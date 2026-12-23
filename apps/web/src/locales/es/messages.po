@@ -961,18 +961,10 @@ msgstr "{activeCount, plural, one {# activo} other {# activos}}"
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, one {Tienes # mensajería conectada} other {Tienes # mensajerías conectadas}}"
 
-#: src/features/sub-agents/components/sub-agents-panel.tsx
-#~ msgid "{activeCount} active"
-#~ msgstr "{activeCount} activos"
-
 #. placeholder {0}: enabledServers.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount} de {0} servidores MCP activos"
-
-#: src/features/sub-agents/components/sub-agents-panel.tsx
-#~ msgid "{activeCount} running"
-#~ msgstr "{activeCount} en ejecución"
 
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
@@ -1435,10 +1427,6 @@ msgstr "{label} quitado de destacados"
 msgid "{label}, {count}"
 msgstr "{label}, {count}"
 
-#: src/features/chat/thread/teammate-steer-panel.tsx
-#~ msgid "{left, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
-#~ msgstr "{left, plural, one {Se añadirá en el siguiente paso dentro de # segundo, salvo que lo impidas.} other {Se añadirá en el siguiente paso dentro de # segundos, salvo que lo impidas.}}"
-
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, one {Solicita como máximo # revisor a la vez.} other {Solicita como máximo # revisores a la vez.}}"
@@ -1479,10 +1467,6 @@ msgstr "hace {minutes} min"
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "{minutes}m remaining"
 msgstr "Quedan {minutes} min"
-
-#: src/features/chat/thread/composer.tsx
-#~ msgid "{modeLabel} mode — click to change"
-#~ msgstr "Modo {modeLabel}: haz clic para cambiarlo"
 
 #: src/features/chat/thread/thread.tsx
 msgid "{modelCount, plural, one {Ask # model anything...} other {Ask # models anything...}}"
@@ -2287,6 +2271,10 @@ msgstr "Una herramienta integrada por su nombre, la herramienta de un servidor c
 msgid "a change is waiting to be read"
 msgstr "hay un cambio pendiente de leer"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "A chat"
+msgstr "Un chat"
+
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "A chat in stateless mode cannot be filed."
 msgstr "Un chat en modo sin estado no se puede añadir a una colección."
@@ -2598,6 +2586,10 @@ msgstr "Un proyecto contiene como máximo {limit} archivos de reglas. Elimina un
 msgid "A project you cannot see"
 msgstr "Un proyecto que no puedes ver"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "A project's rule files"
+msgstr "Archivos de reglas de un proyecto"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Una dirección http o https pública. La primera comprobación solo registra el aspecto de la página. Solo se lee el primer 1 MiB de una página."
@@ -2687,6 +2679,10 @@ msgstr "Un chat compartido o temporal no puede iniciar un chat lateral."
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "Un breve resumen cada mañana de lo que terminó, lo que está en curso y lo que te necesita. Cuenta para tu uso diario."
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "A skill"
+msgstr "Una habilidad"
+
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "A skill is a reusable set of instructions you can run with a slash command."
 msgstr "Una habilidad es un conjunto reutilizable de instrucciones que puedes ejecutar con un comando de barra."
@@ -2706,10 +2702,6 @@ msgstr "Solo una sugerencia. Añade tú mismo la etiqueta en {hostLabel} si est�
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
 msgstr ""
-
-#: src/features/settings/components/chat/precheck-fields.tsx
-#~ msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read."
-#~ msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
@@ -2884,13 +2876,13 @@ msgstr "Acceso"
 msgid "Access 200+ models (Claude, GPT-4, Gemini, Llama) through a single API"
 msgstr "Accede a más de 200 modelos (Claude, GPT-4, Gemini, Llama) con una sola API"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Access changed"
+msgstr "Acceso modificado"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Access for {name}"
 msgstr "Acceso para {name}"
-
-#: src/features/onboarding/components/onboarding-dialog.tsx
-#~ msgid "Access GPT-4, Claude, Gemini, and more from a single conversation. Switch models mid-thread to compare answers."
-#~ msgstr "Accede a GPT-4, Claude, Gemini y más desde una sola conversación. Cambia de modelo a mitad de conversación para comparar respuestas."
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Access key ID"
@@ -2899,6 +2891,10 @@ msgstr "ID de clave de acceso"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Access on Neore"
 msgstr "Accede en Neore"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Access removed"
+msgstr "Acceso retirado"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Access to real-time information from X/Twitter data"
@@ -3153,10 +3149,6 @@ msgstr "Añadir adjunto"
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Add background"
 msgstr "Añadir fondo"
-
-#: src/features/settings/components/chat/usage-settings.tsx
-#~ msgid "Add budget alert"
-#~ msgstr "Añadir alerta de presupuesto"
 
 #: src/features/evals/components/case-form-dialog.tsx
 #: src/features/evals/components/dataset-panel.tsx
@@ -3531,6 +3523,7 @@ msgstr "Ajustar"
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/sharing-history/lib/describe-event.ts
 #: src/routes/admin/route.tsx
 msgid "Admin"
 msgstr "Admin"
@@ -3764,10 +3757,6 @@ msgstr "Respuestas del agente"
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Agent builder"
 msgstr "Creador de agentes"
-
-#: src/features/settings/components/chat/agent-settings.tsx
-#~ msgid "Agent Capabilities"
-#~ msgstr "Capacidades del agente"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -4081,10 +4070,6 @@ msgstr "todos archivados"
 msgid "All categories"
 msgstr "Todas las categorías"
 
-#: src/features/chat/tags/thread-category-filter.tsx
-#~ msgid "All Categories"
-#~ msgstr "Todas las categorías"
-
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "All changes saved"
 msgstr "Todos los cambios guardados"
@@ -4106,6 +4091,10 @@ msgstr "Todas las comprobaciones han pasado."
 msgid "All Directions"
 msgstr "Todas las direcciones"
 
+#: src/features/sharing-history/components/history-filters.tsx
+msgid "All events"
+msgstr "Todos los eventos"
+
 #. placeholder {0}: counts?.length ?? 0
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "All files ({0})"
@@ -4126,6 +4115,10 @@ msgstr "Todos los iconos"
 #: src/features/download/components/download-page.tsx
 msgid "All installers"
 msgstr "Todos los instaladores"
+
+#: src/features/sharing-history/components/history-filters.tsx
+msgid "All items"
+msgstr "Todos los elementos"
 
 #: src/features/admin/components/feedback-admin-page.tsx
 msgid "All kinds"
@@ -4256,14 +4249,6 @@ msgid "Allow \"delete_files\" from the drafts server?"
 msgstr "¿Permitir «delete_files» desde el servidor de borradores?"
 
 #: src/features/chat/thread/tool-approval.tsx
-#~ msgid "Allow {tool} for 1 hour"
-#~ msgstr "Permitir {tool} durante 1 hora"
-
-#: src/features/chat/thread/tool-approval.tsx
-#~ msgid "Allow {tool} for today"
-#~ msgstr "Permitir {tool} durante hoy"
-
-#: src/features/chat/thread/tool-approval.tsx
 msgid "Allow for 1 hour"
 msgstr "Permitir durante 1 hora"
 
@@ -4388,6 +4373,10 @@ msgstr "Un ID de clave de acceso empieza por AKIA y tiene 20 caracteres"
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "An admin acting as you cannot change this default."
 msgstr "Un administrador que actúa como tú no puede cambiar este valor predeterminado."
+
+#: src/features/sharing-history/components/history-list.tsx
+msgid "An administrator acted for this person"
+msgstr "Un administrador actuó en nombre de esta persona"
 
 #: src/features/settings/connectors/connector-card.tsx
 msgid "An administrator needs to register an OAuth app for this connector before it can be used."
@@ -4924,10 +4913,6 @@ msgstr "Aprobado: ejecutando herramienta"
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Approved {0}"
 msgstr "Aprobado {0}"
-
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-#~ msgid "Approved {0}."
-#~ msgstr "{0} aprobado."
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Approved {approvalSaved}."
@@ -6375,10 +6360,6 @@ msgid "Bring your own API keys for any supported provider. Keys are encrypted at
 msgstr "Usa tus propias claves de API con cualquier proveedor compatible. Las claves se cifran en reposo y nunca se registran."
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
-#~ msgid "Bring your own API keys to use your own accounts and rate limits."
-#~ msgstr "Usa tus propias claves de API para trabajar con tus propias cuentas y límites de uso."
-
-#: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Bring your own bot tokens for Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams and WeChat messenger integration. Your bot tokens are used to receive and send messages on your behalf."
 msgstr "Usa tus propios tokens de bot para la integración de mensajería con Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams y WeChat. Tus tokens de bot se usan para recibir y enviar mensajes en tu nombre."
 
@@ -6539,11 +6520,6 @@ msgstr "Búlgaro"
 msgid "Bulgarian (Bulgaria)"
 msgstr "Búlgaro (Bulgaria)"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx
-#: src/features/chat/thread-list/thread-list-header.tsx
-#~ msgid "Bulk actions"
-#~ msgstr "Acciones en lote"
-
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Bulleted list"
@@ -6565,6 +6541,10 @@ msgstr "Negocios"
 msgid "Business Card"
 msgstr "Tarjeta de visita"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "By {name}"
+msgstr "Por {name}"
+
 #. placeholder {0}: model.provider
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "by <0>{0}</0>"
@@ -6573,6 +6553,10 @@ msgstr "de <0>{0}</0>"
 #: src/features/pages/components/page-version-panel.tsx
 msgid "by a collaborator"
 msgstr "por un colaborador"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "By a deleted account"
+msgstr "Por una cuenta eliminada"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "By day, newest first."
@@ -6599,6 +6583,10 @@ msgstr "Por modelo, los de más tokens de prompt primero."
 #: src/features/pages/components/page-version-panel.tsx
 msgid "by you"
 msgstr "por ti"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "By you"
+msgstr "Por ti"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 msgid "By:"
@@ -7134,10 +7122,6 @@ msgstr "Cambiar el objetivo fijado: {0}"
 msgid "Change the prompt and settings, then run it or use it in the composer"
 msgstr "Cambia el prompt y los ajustes, y luego ejecútalo o úsalo en el editor"
 
-#: src/features/chat/thread/media-gallery-view.tsx
-#~ msgid "Change the prompt and settings, then use them in the composer"
-#~ msgstr "Cambia el prompt y los ajustes y luego úsalos en el editor"
-
 #: src/features/canvas/components/canvas-toolbar.tsx
 msgid "Change tone"
 msgstr "Cambiar tono"
@@ -7355,6 +7339,10 @@ msgstr "Chatea con la IA desde un bot de app personalizada de Feishu o Lark, en 
 msgid "Chat, create, <0>and build.</0>"
 msgstr "Chatea, crea <0>y construye.</0>"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Chat: {title}"
+msgstr "Chat: {title}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "chatgpt"
 msgstr "chatgpt"
@@ -7368,6 +7356,7 @@ msgid "ChatGPT gives you one model family. Neore gives you 30+ models from 12 pr
 msgstr "ChatGPT te da una sola familia de modelos. Neore te da más de 30 modelos de 12 proveedores: chat, generación de imágenes, creación de video, un editor de lienzo, ejecución de código e investigación profunda. Los mismos 20 $/mes, pero con GPT-5 además de Claude, Gemini, FLUX, Runway y 25 más."
 
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
+#: src/features/sharing-history/components/history-filters.tsx
 msgid "Chats"
 msgstr "Chats"
 
@@ -7673,10 +7662,6 @@ msgstr "Elige qué archivos mostrar y dónde añadir. Las nuevas subidas van a l
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Choose which of your MCP servers and connected apps the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
 msgstr "Elige qué servidores MCP y apps conectadas pueden usar los chats de este proyecto. Es tu propia elección y nadie más la ve. Solo puede limitar lo que usa un chat."
-
-#: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "Choose which tools the assistant may use on its own, which need your approval, and which are off."
-#~ msgstr "Elige qué herramientas puede usar el asistente por su cuenta, cuáles necesitan tu aprobación y cuáles están desactivadas."
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Chrome and Edge may ask to allow this site to access devices on your local network. Choose Allow, or the requests fail."
@@ -8920,10 +8905,6 @@ msgstr "Condición (expresión de JavaScript)"
 msgid "Conditional branching"
 msgstr "Ramificación condicional"
 
-#: src/features/settings/components/chat/agent-settings.tsx
-#~ msgid "Configure advanced AI agent modules for enhanced task execution"
-#~ msgstr "Configura módulos avanzados del agente de IA para ejecutar mejor las tareas"
-
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Configure chat behavior and preferences."
 msgstr "Configura el comportamiento y las preferencias del chat."
@@ -9166,10 +9147,6 @@ msgstr "Conecta la extensión de navegador Anole"
 msgid "Connect the host to keep this fresh."
 msgstr "Conecta el host para mantener esto actualizado."
 
-#: src/features/settings/connectors/connectors-page.tsx
-#~ msgid "Connect third-party services to extend AI capabilities with your data and tools."
-#~ msgstr "Conecta servicios de terceros para ampliar las capacidades de la IA con tus datos y herramientas."
-
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Connect this server first."
 msgstr "Conecta antes este servidor."
@@ -9193,10 +9170,6 @@ msgstr "Conecta tu cuenta de {label} para ver qué necesita tu revisión, qué e
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Connect your Git host in settings to link a pull request."
 msgstr "Conecta tu host de Git en los ajustes para vincular una pull request."
-
-#: src/features/settings/connectors/messenger/messenger-page.tsx
-#~ msgid "Connect your messenger accounts to send messages to the AI from your favorite chat apps. The AI will auto-respond on the platform, and all conversations are synced to your thread list."
-#~ msgstr "Conecta tus cuentas de mensajería para enviar mensajes a la IA desde tus apps de chat favoritas. La IA responderá automáticamente en la plataforma y todas las conversaciones se sincronizan con tu lista de conversaciones."
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx
 msgid "Connect your messenger platforms to chat with AI directly from Telegram, Slack, Discord, WhatsApp, LINE, Feishu/Lark, Microsoft Teams or WeChat. Messages appear in your thread list with the platform tag."
@@ -10877,10 +10850,6 @@ msgstr "Crear organización"
 msgid "Create PR"
 msgstr "Crear PR"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx
-#~ msgid "Create project"
-#~ msgstr "Crear proyecto"
-
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Create Project"
 msgstr "Crear proyecto"
@@ -11251,10 +11220,6 @@ msgstr "Personalización"
 msgid "Customize"
 msgstr "Personalizar"
 
-#: src/features/chat/thread/media-gallery-view.tsx
-#~ msgid "Customize and regenerate"
-#~ msgstr "Personalizar y regenerar"
-
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
 msgstr "Personaliza los atajos de teclado para acciones comunes. Haz clic en \"Grabar\" y pulsa la combinación de teclas que quieras."
@@ -11354,10 +11319,6 @@ msgstr "Gasto diario y volumen de solicitudes"
 #: src/features/chat/sidebar/usage-card.tsx
 msgid "Daily Usage"
 msgstr "Uso diario"
-
-#: src/features/auth/components/settings/account-settings-cards.tsx
-#~ msgid "Danger Zone"
-#~ msgstr "Zona de peligro"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Danish"
@@ -12822,6 +12783,10 @@ msgstr "No usar tus instrucciones predeterminadas en este proyecto"
 msgid "Done"
 msgstr "Listo"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Done automatically"
+msgstr "Hecho automáticamente"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Done on {device}"
 msgstr "Hecho en {device}"
@@ -12975,10 +12940,6 @@ msgstr "Descargar PNG"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Download Removed Hosts"
 msgstr "Descargar hosts eliminados"
-
-#: src/features/settings/components/privacy/data-export.tsx
-#~ msgid "Download started"
-#~ msgstr "Descarga iniciada"
 
 #: src/features/chat/header/thread-download-button.tsx
 msgid "Download Text"
@@ -13308,24 +13269,8 @@ msgid "Each run is added to the last run's thread, and the agent sees the earlie
 msgstr "Cada ejecución se añade al hilo de la anterior, y el agente ve las ejecuciones previas."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
-#~ msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat."
-#~ msgstr ""
-
-#: src/features/settings/components/chat/event-trigger-fields.tsx
-#~ msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held for a short time while the run is queued, and a run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
-#~ msgstr ""
-
-#: src/features/settings/components/chat/event-trigger-fields.tsx
-#~ msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
-#~ msgstr ""
-
-#: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off or its being paused, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
 msgstr ""
-
-#: src/features/settings/components/chat/event-trigger-fields.tsx
-#~ msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
-#~ msgstr ""
 
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Each run starts its own thread."
@@ -14562,10 +14507,6 @@ msgstr "eventos"
 msgid "Events to {0} will stop. Its subscriptions are deleted, and approving the host again does not restore them."
 msgstr "Los eventos a {0} se detendrán. Sus suscripciones se eliminan, y volver a aprobar el host no las restaura."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-#~ msgid "Events to this host will stop."
-#~ msgstr "Los eventos a este host se detendrán."
-
 #: src/features/tasks/hooks/use-schedule-label.ts
 msgid "Every {weekday} at {time} UTC"
 msgstr "Cada {weekday} a las {time} UTC"
@@ -14659,6 +14600,10 @@ msgstr "Generación de imágenes fotorrealistas para el día a día con una cali
 #: src/features/marketing/data/models-data.ts
 msgid "everyday use"
 msgstr "uso diario"
+
+#: src/features/sharing-history/components/history-filters.tsx
+msgid "Everyone"
+msgstr "Todos"
 
 #: src/features/chat/group/group-mode.ts
 msgid "Everyone answers"
@@ -15978,14 +15923,6 @@ msgid "Failed to update the case"
 msgstr "No se pudo actualizar el caso"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "Failed to update the image and video setting"
-#~ msgstr ""
-
-#: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "Failed to update the image, video and speech setting"
-#~ msgstr "No se pudo actualizar la configuración de imágenes, vídeos, música y voz"
-
-#: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Failed to update the image, video, music and speech setting"
 msgstr ""
 
@@ -16640,14 +16577,6 @@ msgstr "Filtrar por proveedor"
 msgid "Filter by role"
 msgstr "Filtrar por rol"
 
-#: src/features/chat/tags/thread-tag-filter.tsx
-#~ msgid "Filter by tag"
-#~ msgstr "Filtrar por etiqueta"
-
-#: src/features/chat/tags/thread-tag-filter.tsx
-#~ msgid "Filter by tag ({activeCount} selected)"
-#~ msgstr "Filtrar por etiqueta ({activeCount} seleccionadas)"
-
 #: src/features/admin/components/admin-dashboard-stats.tsx
 #: src/features/admin/components/users-management-card.tsx
 msgid "Filter by type"
@@ -16970,6 +16899,14 @@ msgstr "Fuente actualizada"
 msgid "Font weight"
 msgstr "Grosor de fuente"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "For {name}"
+msgstr "Para {name}"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "For a deleted account"
+msgstr "Para una cuenta eliminada"
+
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "For detailed information including conversations and messages, please use the Data Export feature."
 msgstr "Para obtener información detallada, incluidas conversaciones y mensajes, usa la función de exportación de datos."
@@ -17021,6 +16958,10 @@ msgstr "Para el servicio systemd que configura el instalador. Si en su lugar eje
 #: src/features/chat/prompt-improvement/components/apply-preset-menu.tsx
 msgid "For this model"
 msgstr "Para este modelo"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "For you"
+msgstr "Para ti"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Forest"
@@ -17554,10 +17495,6 @@ msgstr "Genera imágenes y vídeos con los principales modelos de imagen y víde
 #: src/features/workflow/templates/index.ts
 msgid "Generate images with consistent character appearance"
 msgstr "Genera imágenes con una apariencia de personaje coherente"
-
-#: src/features/onboarding/components/onboarding-dialog.tsx
-#~ msgid "Generate images with FLUX and Stable Diffusion, create videos with Runway and Luma — all from the same chat."
-#~ msgstr "Genera imágenes con FLUX y Stable Diffusion, crea videos con Runway y Luma, todo desde el mismo chat."
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "Generate random seed"
@@ -20117,6 +20054,10 @@ msgstr "Invitaciones pendientes de respuesta"
 msgid "Invite a new member to join your organization"
 msgstr "Invita a un nuevo miembro a unirse a tu organización"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Invite accepted"
+msgstr "Invitación aceptada"
+
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Invite Accepted!"
 msgstr "¡Invitación aceptada!"
@@ -20124,6 +20065,10 @@ msgstr "¡Invitación aceptada!"
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Invite by link"
 msgstr "Invitar con enlace"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Invite created"
+msgstr "Invitación creada"
 
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Invite Error"
@@ -20151,6 +20096,7 @@ msgid "Invite new members. They join once they accept the invitation."
 msgstr "Invita a nuevos miembros. Se unirán cuando acepten la invitación."
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/sharing-history/lib/describe-event.ts
 msgid "Invite revoked"
 msgstr "Invitación revocada"
 
@@ -20530,14 +20476,6 @@ msgid "Keep Permanently"
 msgstr "Conservar permanentemente"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "Keep sensitive terms out of image and video prompts"
-#~ msgstr ""
-
-#: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "Keep sensitive terms out of image, video and speech"
-#~ msgstr "Mantener los términos sensibles fuera de imágenes, vídeos, música y voz"
-
-#: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Keep sensitive terms out of image, video, music and speech"
 msgstr ""
 
@@ -20609,6 +20547,10 @@ msgstr "Jemer"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Khmer (Cambodia)"
 msgstr "Jemer (Camboya)"
+
+#: src/features/sharing-history/components/history-filters.tsx
+msgid "Kind of event"
+msgstr "Tipo de evento"
 
 #: src/lib/model-descriptions.ts
 msgid "Kling 2.6 text-to-video with native audio via direct API"
@@ -22497,10 +22439,6 @@ msgstr "Gestiona tus preferencias de consentimiento para cookies y tratamiento d
 msgid "Manage your organizations and memberships"
 msgstr "Gestiona tus organizaciones y membresías"
 
-#: src/routes/dashboard/settings/privacy.tsx
-#~ msgid "Manage your privacy settings and data rights"
-#~ msgstr "Gestiona tu configuración de privacidad y tus derechos sobre los datos"
-
 #: src/features/prompts/components/prompt-header.tsx
 msgid "Manage your system prompts for threads. Use them via slash commands or set as default for new threads."
 msgstr "Gestiona tus prompts de sistema para las conversaciones. Úsalos con comandos de barra o establécelos como predeterminados para las conversaciones nuevas."
@@ -22722,10 +22660,6 @@ msgstr "Servidor MCP: {0}"
 #: src/features/settings/lib/settings-navigation.ts
 msgid "MCP Servers"
 msgstr "Servidores MCP"
-
-#: src/features/settings/components/chat/mcp-settings.tsx
-#~ msgid "MCP servers provide additional tools that the AI can use during conversations. Tools from connected servers are automatically available when chatting."
-#~ msgstr "Los servidores MCP ofrecen herramientas adicionales que la IA puede usar durante las conversaciones. Las herramientas de los servidores conectados están disponibles automáticamente al chatear."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -23151,10 +23085,6 @@ msgstr "Mensajes: {messageCount}"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Messaging apps"
 msgstr "Apps de mensajería"
-
-#: src/features/settings/connectors/messenger/messenger-platform-card.tsx
-#~ msgid "messenger"
-#~ msgstr "mensajería"
 
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
@@ -24711,10 +24641,6 @@ msgstr "Coincidencia siguiente"
 msgid "Next option"
 msgstr "Opción siguiente"
 
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Next output mode"
-#~ msgstr "Siguiente modo de salida"
-
 #: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Next page"
@@ -25156,6 +25082,10 @@ msgstr "ya no está disponible"
 msgid "No longer shared"
 msgstr "Ya no se comparte"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "No longer shared with the organization"
+msgstr "Ya no se comparte con la organización"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "No longer shared with your organization"
 msgstr "Ya no se comparte con tu organización"
@@ -25451,6 +25381,10 @@ msgstr "No se encontraron sesiones"
 msgid "No shared chats match your search."
 msgstr "Ningún chat compartido coincide con tu búsqueda."
 
+#: src/features/sharing-history/components/history-list.tsx
+msgid "No sharing events."
+msgstr "No hay eventos de uso compartido."
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "No sheets found in spreadsheet"
 msgstr "No se encontraron hojas en la hoja de cálculo"
@@ -25499,10 +25433,6 @@ msgstr "No se detectó voz. Modo manos libres detenido."
 #: src/components/model-picker/model-picker.tsx
 msgid "No starred models"
 msgstr "No hay modelos destacados"
-
-#: src/features/chat/sidebar/thread-sidebar.tsx
-#~ msgid "No summary available. Click \"Generate\" to create one."
-#~ msgstr "No hay ningún resumen disponible. Haz clic en \"Generar\" para crear uno."
 
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
@@ -25688,10 +25618,6 @@ msgstr "Ninguno activo"
 #: src/features/chat/header/commit-reasons.ts
 msgid "None of this chat's files has a change to commit."
 msgstr "Ningún archivo de este chat tiene cambios para hacer commit."
-
-#: src/features/sub-agents/components/sub-agents-panel.tsx
-#~ msgid "None running"
-#~ msgstr "Ninguno en ejecución"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Normal"
@@ -25937,10 +25863,6 @@ msgstr "No se guarda, instala ni activa nada hasta que decidas guardar."
 #: src/features/home/components/home-page.tsx
 msgid "Nothing is waiting on you."
 msgstr "Nada te está esperando."
-
-#: src/features/settings/components/chat/bots-settings.tsx
-#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
-#~ msgstr "No se inicia nada nuevo: ni respuestas, ni tareas, ni rutinas, ni contestaciones de mensajería. Las respuestas en curso se detienen tras el paso actual y continúan al reanudar."
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
@@ -27383,6 +27305,7 @@ msgstr "Los clics normales se comprueban y luego se ejecutan de verdad. Una pág
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 #: src/features/settings/lib/settings-navigation.ts
+#: src/features/sharing-history/components/sharing-history-card.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-item.tsx
 msgid "Organization"
@@ -27574,10 +27497,6 @@ msgstr "La salida no se carga en esta vista."
 #: src/features/chat/thread/composer.tsx
 msgid "Output mode"
 msgstr "Modo de salida"
-
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Output Mode"
-#~ msgstr "Modo de salida"
 
 #: src/features/chat/thread/host-activity.tsx
 msgid "Output of {title}"
@@ -28198,6 +28117,10 @@ msgstr "Persa"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Persian (Iran)"
 msgstr "Persa (Irán)"
+
+#: src/features/sharing-history/components/history-filters.tsx
+msgid "Person"
+msgstr "Persona"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "persona"
@@ -29010,10 +28933,6 @@ msgstr "Coincidencia anterior"
 msgid "Previous option"
 msgstr "Opción anterior"
 
-#: src/features/chat/thread/composer.tsx
-#~ msgid "Previous output mode"
-#~ msgstr "Modo de salida anterior"
-
 #: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Previous page"
@@ -29645,6 +29564,14 @@ msgstr "Enlace público"
 msgid "Public link copied to clipboard!"
 msgstr "¡Enlace público copiado al portapapeles!"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Public link turned off"
+msgstr "Enlace público desactivado"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Public link turned on"
+msgstr "Enlace público activado"
+
 #: src/features/workflow/components/gallery/publish-dialog.tsx
 msgid "Publish"
 msgstr "Publicar"
@@ -30058,6 +29985,7 @@ msgid "Read"
 msgstr "Lectura"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/sharing-history/lib/describe-event.ts
 msgid "Read & Write"
 msgstr "Lectura y escritura"
 
@@ -30082,6 +30010,7 @@ msgid "Read only"
 msgstr "Solo lectura"
 
 #: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/sharing-history/lib/describe-event.ts
 msgid "Read Only"
 msgstr "Solo lectura"
 
@@ -31381,10 +31310,6 @@ msgstr "Restablecer zoom"
 msgid "Reset zoom (100%)"
 msgstr "Restablecer zoom (100%)"
 
-#: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
-#~ msgid "Reset zoom (currently {zoomPercent}%)"
-#~ msgstr "Restablecer zoom (actualmente {zoomPercent}%)"
-
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx
 msgid "Resize {label} column"
 msgstr "Cambiar el tamaño de la columna {label}"
@@ -31748,10 +31673,6 @@ msgstr "Revisión solicitada en una pull request"
 msgid "Review requests in {0}"
 msgstr "Solicitudes de revisión en {0}"
 
-#: src/features/chat/goal/composer-goal.tsx
-#~ msgid "Review rounds: {maxRounds}. Change"
-#~ msgstr "Rondas de revisión: {maxRounds}. Cambiar"
-
 #: src/features/develop/components/review-panel.tsx
 msgid "Review submitted"
 msgstr "Revisión enviada"
@@ -32021,12 +31942,17 @@ msgid "Rule file {0}"
 msgstr "Archivo de reglas {0}"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/sharing-history/components/history-filters.tsx
 msgid "Rule files"
 msgstr "Archivos de reglas"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "Rule files saved."
 msgstr "Archivos de reglas guardados."
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Rule files: {title}"
+msgstr "Archivos de reglas: {title}"
 
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Rule name is required"
@@ -32802,14 +32728,6 @@ msgstr "Buscar en el contenido de los mensajes"
 msgid "Search message content..."
 msgstr "Buscar en el contenido de los mensajes..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx
-#~ msgid "Search messages"
-#~ msgstr "Buscar mensajes"
-
-#: src/features/chat/thread-list/thread-list-dock.tsx
-#~ msgid "Search messages ({focusSearchShortcut})"
-#~ msgstr "Buscar mensajes ({focusSearchShortcut})"
-
 #: ../../packages/ui/src/components/ai-elements/mic-selector.tsx
 msgid "Search microphones..."
 msgstr "Buscar micrófonos..."
@@ -32907,14 +32825,6 @@ msgstr "Buscar ajustes"
 msgid "Search settings..."
 msgstr "Buscar ajustes..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx
-#~ msgid "Search shared chats"
-#~ msgstr "Buscar chats compartidos"
-
-#: src/features/chat/thread-list/thread-list-dock.tsx
-#~ msgid "Search shared chats ({focusSearchShortcut})"
-#~ msgstr "Buscar chats compartidos ({focusSearchShortcut})"
-
 #: src/features/chat/thread-list/search-bar.tsx
 msgid "Search shared chats by title or owner"
 msgstr "Buscar chats compartidos por título o propietario"
@@ -32956,18 +32866,10 @@ msgstr "Busca en los mensajes del hilo abierto y resalta las coincidencias. Déj
 msgid "Search thread titles and summaries"
 msgstr "Buscar en los títulos y resúmenes de los hilos"
 
-#: src/features/chat/thread-list/search-bar.tsx
-#~ msgid "Search thread titles..."
-#~ msgstr "Buscar títulos de conversaciones..."
-
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Search threads"
 msgstr "Buscar conversaciones"
-
-#: src/features/chat/thread-list/thread-list-dock.tsx
-#~ msgid "Search threads ({focusSearchShortcut})"
-#~ msgstr "Buscar hilos ({focusSearchShortcut})"
 
 #: src/components/command-palette.tsx
 msgid "Search threads, navigate, or perform actions..."
@@ -33453,10 +33355,6 @@ msgstr "Enviar comentarios"
 msgid "Send from any mode"
 msgstr "Enviar desde cualquier modo"
 
-#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
-#~ msgid "Send from any mode (in a chat, then open the next thread)"
-#~ msgstr "Enviar desde cualquier modo (en un chat, y luego abrir el siguiente hilo)"
-
 #. placeholder {0}: labels.sendAndNextThread
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Send from any mode (in a chat: {0})"
@@ -33511,11 +33409,6 @@ msgstr "Enviar respuesta ahora"
 #: src/features/projects/components/team-note-form.tsx
 msgid "Send suggestion"
 msgstr "Enviar sugerencia"
-
-#. placeholder {0}: defaultShortcut("sendAndNextThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
-#~ msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread ({0}). The default key works only while Enter sends; in the other send modes it stays unbound until you record another key."
-#~ msgstr "Envía el mensaje y abre la siguiente conversación de la barra lateral, o un chat nuevo después de la última. Mientras se genera una respuesta, pone el mensaje en cola o lo dirige a ella como un envío normal, y te quedas en la conversación ({0}). La tecla predeterminada solo funciona mientras Intro envía; en los demás modos de envío queda sin asignar hasta que grabes otra tecla."
 
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Send the message, then open the next thread in the sidebar, or a new chat after the last one. While a reply is running it queues or steers the message like a plain send and stays in the thread. It is off until you record a key; Cmd/Ctrl+Enter works for it only while Enter sends."
@@ -33966,6 +33859,10 @@ msgstr "Compartido con {nameList}"
 msgid "Shared with me"
 msgstr "Compartidas conmigo"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Shared with the organization"
+msgstr "Compartido con la organización"
+
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "Shared with you"
 msgstr "Compartido contigo"
@@ -33979,6 +33876,16 @@ msgstr "Compartida con tu organización"
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Shares its address with another of your servers, so it cannot be chosen on its own. Give it an address of its own to choose it."
 msgstr "Comparte su dirección con otro de tus servidores, así que no se puede elegir por sí solo. Dale una dirección propia para elegirlo."
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Sharing changed"
+msgstr "Uso compartido modificado"
+
+#: src/features/chat/sharing/thread-share-button.tsx
+#: src/features/sharing-history/components/sharing-history-card.tsx
+#: src/features/sharing-history/components/thread-history-dialog.tsx
+msgid "Sharing history"
+msgstr "Historial de uso compartido"
 
 #: src/features/marketing/data/models-data.ts
 msgid "sharp detail"
@@ -34142,6 +34049,10 @@ msgstr "Mostrar más carpetas"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Show more projects"
 msgstr "Mostrar más proyectos"
+
+#: src/features/sharing-history/components/history-list.tsx
+msgid "Show older events"
+msgstr "Mostrar eventos anteriores"
 
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Show open"
@@ -34596,6 +34507,10 @@ msgstr "Habilidad actualizada"
 msgid "Skill: {skillName}"
 msgstr "Habilidad: {skillName}"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Skill: {title}"
+msgstr "Habilidad: {title}"
+
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "SKILL.md"
 msgstr "SKILL.md"
@@ -34608,6 +34523,7 @@ msgstr "habilidades"
 #: src/features/layout/components/sidebar-shortcut.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
+#: src/features/sharing-history/components/history-filters.tsx
 #: src/features/skills/components/bundle-export-dialog.tsx
 #: src/features/skills/components/skill-header.tsx
 msgid "Skills"
@@ -34830,7 +34746,12 @@ msgstr "Enlace de instantánea"
 msgid "Snapshot link copied. It cannot be shown again, so keep it somewhere safe."
 msgstr "Enlace de la instantánea copiado. No se puede volver a mostrar, así que guárdalo en un lugar seguro."
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "Snapshot link created"
+msgstr "Enlace de instantánea creado"
+
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/sharing-history/lib/describe-event.ts
 msgid "Snapshot link revoked"
 msgstr "Enlace de instantánea revocado"
 
@@ -38070,10 +37991,6 @@ msgstr "No se pudo leer la respuesta del ordenador. Inténtalo de nuevo o actual
 msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
 msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx
-#~ msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
-#~ msgstr "La condición se comprueba sin consultar a un modelo; el agente se ejecuta solo cuando se cumple. Puedes mantener activados {MAX_ACTIVE_EVENT_WATCHERS} disparadores de eventos a la vez."
-
 #: src/routes/dashboard/settings/connectors/callback.tsx
 msgid "The connection could not be completed."
 msgstr "No se pudo completar la conexión."
@@ -38703,14 +38620,6 @@ msgid "The PDF could not be downloaded."
 msgstr "No se pudo descargar el PDF."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "The placeholders stand in for your sensitive terms in image and video prompts and in text to speech. The model that draws, films or voices them never sees the words, so the picture, clip or voice may not show or say them. Off by default."
-#~ msgstr "Los marcadores sustituyen tus términos sensibles en los prompts de imagen, vídeo y música y en texto a voz. El modelo que dibuja, filma, compone o locuta nunca ve las palabras, así que la imagen, el clip, la pista o la voz puede que no las muestren ni las digan. Desactivado por defecto."
-
-#: src/features/settings/components/chat/tool-permissions-settings.tsx
-#~ msgid "The placeholders stand in for your sensitive terms in image and video prompts. The model that draws or films them never sees the words, so the picture or clip may not show them. Off by default."
-#~ msgstr ""
-
-#: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr ""
 
@@ -38934,6 +38843,10 @@ msgstr "La parte de los tokens de prompt que los proveedores sirvieron desde su 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The shared folder is not available on this computer."
 msgstr "La carpeta compartida no está disponible en este ordenador."
+
+#: src/features/sharing-history/components/history-list.tsx
+msgid "The sharing history could not be loaded."
+msgstr "No se pudo cargar el historial de uso compartido."
 
 #: src/features/vault/components/site-logins.tsx
 msgid "The sign-in page must be an https:// address on the same site, with no username or password in it."
@@ -39283,10 +39196,6 @@ msgstr "Esta cuenta ha alcanzado su límite de hosts aprobados. Quite uno para a
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being deleted, so its hosts can't be changed."
 msgstr "Esta cuenta se está eliminando, así que sus hosts no se pueden cambiar."
-
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
-#~ msgid "This account is being deleted, so no host can be approved."
-#~ msgstr "Esta cuenta se está eliminando, así que no se puede aprobar ningún host."
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "This account is being merged, so its hosts can't be changed right now."
@@ -39771,10 +39680,6 @@ msgstr "No se puede leer esta carpeta."
 msgid "This folder could not be read"
 msgstr "No se pudo leer esta carpeta"
 
-#: src/features/chat/host/host-fork.tsx
-#~ msgid "This fork is still being made. Try again in a moment."
-#~ msgstr "Esta bifurcación aún se está creando. Inténtalo de nuevo en un momento."
-
 #: src/features/develop/components/guide-tab.tsx
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
 msgstr "Esta guía se escribió para un commit anterior. El {requestNoun} ha cambiado desde entonces: vuelve a escribirla para ver el cambio tal como está ahora."
@@ -40166,10 +40071,6 @@ msgstr "Esta revisión es demasiado larga para conservarla: admite como máximo 
 msgid "This run is no longer available."
 msgstr "Esta ejecución ya no está disponible."
 
-#: src/features/chat/thread/media-gallery-view.tsx
-#~ msgid "This runs after the current generation finishes."
-#~ msgstr "Se ejecutará cuando termine la generación actual."
-
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
@@ -40366,11 +40267,6 @@ msgstr "Se eliminarán de forma permanente {0} recuerdos retirados, incluidos lo
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "This will permanently delete all {0} memories and their daily digests."
 msgstr "Se eliminarán de forma permanente los {0} recuerdos y sus resúmenes diarios."
-
-#. placeholder {0}: clearable.total
-#: src/features/settings/components/personalization/memory-settings.tsx
-#~ msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
-#~ msgstr "Se eliminarán de forma permanente los {0} recuerdos y sus resúmenes diarios. La IA empezará a aprender de cero a partir de tu próxima conversación."
 
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "This will permanently delete all memories and their daily digests."
@@ -41334,6 +41230,7 @@ msgstr "Prueba a ajustar los términos de búsqueda."
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/components/personalization/retired-memories.tsx
 #: src/features/settings/components/personalization/sensitive-terms-settings.tsx
+#: src/features/sharing-history/components/history-list.tsx
 #: src/features/tasks/components/draft-task-dialog.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
 #: src/features/vault/components/site-logins.tsx
@@ -41536,6 +41433,10 @@ msgstr "Escribir en \"{selector}\""
 #: src/features/chat/lock/thread-lock-dialog.tsx
 msgid "Type it again"
 msgstr "Escríbelo de nuevo"
+
+#: src/features/sharing-history/components/history-filters.tsx
+msgid "Type of item"
+msgstr "Tipo de elemento"
 
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Type some visible text to save this message."
@@ -42352,11 +42253,6 @@ msgstr "Panel de uso"
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx
 msgid "Use {0, plural, one {# reference} other {# references}}"
 msgstr "Usar {0, plural, one {# referencia} other {# referencias}}"
-
-#. placeholder {0}: skill.name
-#: src/features/skills/components/skill-builder-review.tsx
-#~ msgid "Use {0} instead"
-#~ msgstr "Usar {0} en su lugar"
 
 #: src/features/workflow/components/nodes/text-node.tsx
 msgid "Use {templateVariable} for variables from connected nodes..."
@@ -43328,10 +43224,6 @@ msgstr "Espera tras dispararse (minutos)"
 msgid "Wait for the agent to be ready, then try again."
 msgstr "Espera a que el agente esté listo e inténtalo de nuevo."
 
-#: src/features/chat/thread/media-gallery-view.tsx
-#~ msgid "Wait for the current generation to finish."
-#~ msgstr "Espera a que termine la generación actual."
-
 #: src/features/chat/compaction/use-compact-thread.ts
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/fork/use-fork-chat.ts
@@ -44000,6 +43892,14 @@ msgstr "Quién responde"
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Who can open it"
 msgstr "Quién puede abrirla"
+
+#: src/features/sharing-history/components/thread-history-dialog.tsx
+msgid "Who changed access to this chat."
+msgstr "Quién cambió el acceso a este chat."
+
+#: src/features/sharing-history/components/sharing-history-card.tsx
+msgid "Who shared, unshared or changed access, kept for 24 months."
+msgstr "Quién compartió, dejó de compartir o cambió el acceso; se conserva 24 meses."
 
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
 msgid "Whose usage"
@@ -45288,6 +45188,10 @@ msgstr "Tu versión sin guardar"
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Your watched repositories could not be loaded."
 msgstr "No se pudieron cargar tus repositorios vigilados."
+
+#: src/features/sharing-history/components/sharing-history-card.tsx
+msgid "Yours"
+msgstr "Tuyos"
 
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "YouTube"
