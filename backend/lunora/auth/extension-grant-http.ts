@@ -21,6 +21,7 @@ import { getAuth } from "../auth";
 import { PUBLIC_ORIGIN, TRUSTED_EXTENSION_REDIRECT_URIS } from "../env";
 import { parseTrustedExtensionRedirectUris } from "../lib/extension-origins";
 import { authLogger } from "../lib/logger";
+import { readTextWithin } from "../lib/sign-request";
 import {
     authorizeExtension,
     createExtensionGrantStore,
@@ -31,6 +32,9 @@ import {
 } from "./extension-grant";
 
 const trustedRedirectUris = parseTrustedExtensionRedirectUris(TRUSTED_EXTENSION_REDIRECT_URIS);
+
+/** Three of these routes take no session, and every body is a few short strings. */
+const MAX_BODY_BYTES = 16 * 1024;
 
 /** Tokens and codes must never be cached by anything between here and the extension. */
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -51,7 +55,8 @@ const errorResponse = (error: unknown): Response => {
 /** The JSON body, validated; a malformed one is `invalid_request`, not a 500. */
 const readBody = async <T>(request: Request, parse: (value: unknown) => T): Promise<T> => {
     try {
-        return parse(await request.json());
+        // Past the cap there is nothing to parse, which the catch answers like any other malformed body.
+        return parse(JSON.parse((await readTextWithin(request, MAX_BODY_BYTES)) ?? ""));
     } catch {
         throw new ExtensionGrantError("invalid_request", "Malformed request body.");
     }
