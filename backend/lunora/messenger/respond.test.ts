@@ -35,6 +35,10 @@ const state = vi.hoisted(() => {
         /** The rows the memory page answers with, and the users it was asked for. */
         memoryReads: [] as string[],
         memoryRows: [] as Record<string, unknown>[],
+        /** What Telegram was asked to list in a chat's menu, and whether it takes it or the call throws. */
+        menuOk: true,
+        menus: [] as { chatId: string; commands: string[]; token: string }[],
+        menuThrows: false,
         mutations: [] as { args: unknown; path: string }[],
         noticeDue: true,
         /** Runs when the bot keys are read: a pairing reset that lands during that read. */
@@ -109,6 +113,15 @@ vi.mock("./platforms/telegram", async (importOriginal) => {
 
             return state.telegram;
         },
+        setTelegramCommands: async (token: string, chatId: string, commands: { command: string }[]) => {
+            state.menus.push({ chatId, commands: commands.map((entry) => entry.command), token });
+
+            if (state.menuThrows) {
+                throw new Error("telegram is unreachable");
+            }
+
+            return state.menuOk;
+        },
     };
 });
 
@@ -153,7 +166,7 @@ vi.mock("../lib/storage-read", () => {
     };
 });
 
-const { answerChatCommand, answerMemoryCommand, memoryDigestText, respondToInbound } = await import("./respond");
+const { answerChatCommand, answerMemoryCommand, memoryDigestText, registerCommandMenu, respondToInbound } = await import("./respond");
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -310,6 +323,9 @@ beforeEach(() => {
     state.runs = [];
     state.sentMedia = [];
     state.sentText = [];
+    state.menuOk = true;
+    state.menuThrows = false;
+    state.menus = [];
     state.releaseError = undefined;
     state.runClaim = 1234;
     state.setting = null;
@@ -880,6 +896,53 @@ describe("/stop of a reply being written", () => {
 
         expect(state.sentText).toStrictEqual([{ chatId: "chat-1", platform: "telegram", text: "Here is your picture." }]);
         expect(logged).toHaveBeenCalledWith(expect.stringContaining("run marker"), expect.any(Error));
+
+        logged.mockRestore();
+    });
+});
+
+describe("Telegram command menu", () => {
+    const args = { connectionId: "connection-1" as never, platform: "telegram", platformChatId: "chat-1", platformUserId: "contact-1", userId: "owner" };
+
+    it("lists the commands in the paired chat's menu", async () => {
+        await registerCommandMenu(ctx(), args);
+
+        expect(state.menus).toStrictEqual([{ chatId: "chat-1", commands: ["help", "new", "stop", "status", "memory"], token: "tg" }]);
+    });
+
+    it("sets nothing for another platform, a connection that moved to another contact or chat, or one that is gone", async () => {
+        // A Slack connection paired as a Slack contact is not a Telegram chat, whatever the bot keys hold.
+        state.memoryConnection = { ...state.memoryConnection, platform: "slack" };
+        await registerCommandMenu(ctx(), { ...args, platform: "slack" });
+        state.memoryConnection = { platform: "telegram", platformChatId: "chat-1", platformUserId: "contact-1", status: "active", userId: "owner" };
+        await registerCommandMenu(ctx(), { ...args, platformUserId: "someone-else" });
+        await registerCommandMenu(ctx(), { ...args, platformChatId: "chat-9" });
+        state.memoryConnection = null;
+        await registerCommandMenu(ctx(), args);
+
+        expect(state.menus).toStrictEqual([]);
+    });
+
+    it("sets nothing when the pairing is reset while the bot keys are read", async () => {
+        state.onKeyRead = () => {
+            state.memoryConnection = { ...state.memoryConnection, platformUserId: undefined };
+        };
+
+        await registerCommandMenu(ctx(), args);
+
+        expect(state.menus).toStrictEqual([]);
+    });
+
+    it("logs a refusal or a failed call, and neither throws", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        state.menuOk = false;
+        await expect(registerCommandMenu(ctx(), args)).resolves.toBeUndefined();
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining("did not take the command menu"));
+
+        state.menuThrows = true;
+        await expect(registerCommandMenu(ctx(), args)).resolves.toBeUndefined();
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining("Failed to set the Telegram command menu"), expect.anything());
 
         logged.mockRestore();
     });

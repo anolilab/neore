@@ -34,7 +34,7 @@ import { memoryLogger } from "../lib/logger";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
 import type { ChatCommand } from "./lib/chat-commands";
 import { failureCause } from "./lib/failure-cause";
-import { helpText, isPairedDirectChat, statusNotice, statusText } from "./lib/chat-commands";
+import { helpText, isPairedDirectChat, statusNotice, statusText, TELEGRAM_MENU_COMMANDS } from "./lib/chat-commands";
 import type { Delivery } from "./lib/platform-media";
 import { requireKey } from "./lib/platform-media";
 import { MEMORY_DIGEST_FAILED_NOTICE } from "./lib/memory-command";
@@ -47,7 +47,7 @@ import { sendFeishuMessage } from "./platforms/feishu";
 import { sendLineMessage } from "./platforms/line";
 import { sendSlackMessage } from "./platforms/slack";
 import { sendTeamsMessage } from "./platforms/teams";
-import { sendTelegramMessage } from "./platforms/telegram";
+import { sendTelegramMessage, setTelegramCommands } from "./platforms/telegram";
 import { sendWeChatMessage, WECHAT_SERVICE_WINDOW_MS, WECHAT_TEXT_MAX } from "./platforms/wechat";
 import { sendWhatsAppMessage, WHATSAPP_SERVICE_WINDOW_MS } from "./platforms/whatsapp";
 
@@ -567,6 +567,46 @@ const stillPairedAs = async (ctx: Pick<ActionCtx, "runQuery">, args: PairedComma
 
     return connection !== null && connection.platformChatId === args.platformChatId;
 };
+
+/**
+ * List the commands in the paired Telegram chat's menu. A courtesy after pairing: nothing is set once the pairing changed (checked again
+ * after the bot keys are read), and a failure is logged by its name and code and never retried or surfaced.
+ */
+export const registerCommandMenu = async (ctx: Pick<ActionCtx, "runQuery">, args: PairedCommandArgs): Promise<void> => {
+    if (args.platform !== "telegram" || !(await stillPairedAs(ctx, args))) {
+        return;
+    }
+
+    try {
+        const messengerKeys = await ctx.runQuery(internal.auth.functions.getDecryptedMessengerKeysQuery, { userId: args.userId });
+
+        if (!(await stillPairedAs(ctx, args))) {
+            return;
+        }
+
+        if (!(await setTelegramCommands(requireKey(messengerKeys, "telegram_bot_token", "Telegram bot token"), args.platformChatId, TELEGRAM_MENU_COMMANDS))) {
+            console.error("[Messenger] Telegram did not take the command menu");
+        }
+    } catch (error) {
+        console.error("[Messenger] Failed to set the Telegram command menu", failureCause(error));
+    }
+};
+
+/** Scheduled by pairing for a Telegram connection (`pairing.ts#checkSenderPairing`). */
+export const setCommandMenu = internalAction
+    .input({
+        connectionId: v.id("messengerConnections"),
+        platform: v.string(),
+        platformChatId: v.string(),
+        platformUserId: v.string(),
+        userId: v.string(),
+    })
+    .output(v.null())
+    .action(async ({ args, ctx }) => {
+        await registerCommandMenu(ctx, args);
+
+        return null;
+    });
 
 /**
  * The `/memory` reply (`lib/memory-command.ts`): the owner's memory digest, that memory is off, or, when the read
