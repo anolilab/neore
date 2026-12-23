@@ -325,6 +325,9 @@ export const RATE_LIMIT_CONFIGS = {
     // lapses (five minutes), so a person gets a few a minute, not a stream. Provisional, not measured.
     "hosts/files:free": Ratelimit.fixedWindow(30, MINUTE),
     "hosts/files:premium": Ratelimit.fixedWindow(30, MINUTE),
+    // A paired computer's request for a gateway token (`acp/gateway-token.ts`), per verified device: one per session start, so a few a
+    // minute is a busy hour. Each one that passes writes a ledger row and calls the gateway. Provisional, not measured.
+    "hosts/gateway-token": Ratelimit.fixedWindow(20, MINUTE),
     // Host turn output (`acp/http.ts`), per verified device: a turn posts at most four batches a second,
     // and a device runs a handful of sessions.
     "hosts/ingest:free": Ratelimit.fixedWindow(3000, MINUTE),

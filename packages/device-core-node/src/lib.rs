@@ -1056,17 +1056,29 @@ impl DeviceCore {
 
     /// `acpSpawnPlan` on a worker thread: an installed npm agent's files are hashed first, which can take long
     /// on a big dependency tree, so the app's main thread must not do it.
+    ///
+    /// `gatewayToken` and `gatewayUrl` are the token a mint gave this session and the gateway's address (the desktop's
+    /// build-time constant), both or neither, for Neore's own agent in a folder on the gateway route: the core refuses
+    /// them anywhere else. The token comes back only in the plan's `secrets` and `secretsLine`.
     #[napi]
     pub fn acp_spawn_plan_async<'env>(
         &self,
         env: &'env Env,
         agent_key: String,
         folder: Option<String>,
+        gateway_token: Option<String>,
+        gateway_url: Option<String>,
     ) -> Result<PromiseRaw<'env, String>> {
         let state = Arc::clone(&self.state);
+        let gateway = device_core::agent_policy::GatewayStart::from_parts(
+            gateway_token.as_deref(),
+            gateway_url.as_deref(),
+        )
+        .map_err(Error::from_reason)?;
 
         blocking(env, move || {
-            let plan = state.acp_spawn_plan(&agent_key, folder.as_deref())?;
+            let plan =
+                state.acp_spawn_plan_with(&agent_key, folder.as_deref(), gateway.as_ref())?;
 
             serde_json::to_string(&plan).map_err(|error| error.to_string())
         })
@@ -1125,6 +1137,9 @@ impl DeviceCore {
 
     /// Starts an approved agent on a connected server under `handle`, a number the caller chose and has not used. Its
     /// output and end arrive as `hostAgent` and `hostAgentEnded` events. Returns the plan (JSON).
+    ///
+    /// `gatewayToken` and `gatewayUrl`: as for `acpSpawnPlanAsync`; they go to the server in fields of the start request of
+    /// their own and are refused for any agent but Neore's own on the gateway route.
     #[napi]
     pub fn host_agent_start(
         &self,
@@ -1132,10 +1147,23 @@ impl DeviceCore {
         handle: f64,
         agent_key: String,
         folder: String,
+        gateway_token: Option<String>,
+        gateway_url: Option<String>,
     ) -> Result<String> {
+        let gateway = device_core::agent_policy::GatewayStart::from_parts(
+            gateway_token.as_deref(),
+            gateway_url.as_deref(),
+        )
+        .map_err(Error::from_reason)?;
         let plan = self
             .state
-            .host_agent_start(&device_id, request_id(handle)?, &agent_key, &folder)
+            .host_agent_start_with(
+                &device_id,
+                request_id(handle)?,
+                &agent_key,
+                &folder,
+                gateway.as_ref(),
+            )
             .map_err(Error::from_reason)?;
 
         to_json(&plan)

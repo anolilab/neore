@@ -37,6 +37,7 @@ fn host_policy(root: &Path) -> AgentPolicy {
         login_path: None,
         secrets: Some(Secrets::Stdin),
         data_dir: None,
+        gateway_url: None,
     }
 }
 

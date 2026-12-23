@@ -216,6 +216,14 @@ impl Provider for OpenAi {
             }
 
             if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
+                // A server that fails in the middle of a reply (the gateway does) ends it with this reason, then its usage and
+                // `[DONE]`, and no error frame: that is a failed call, not a short answer.
+                if reason == "error" {
+                    return Err(ProviderError::Transient(
+                        "the model stopped with an error".into(),
+                    ));
+                }
+
                 finish = Some(match reason {
                     "tool_calls" | "function_call" => Stop::ToolUse,
                     "length" => Stop::Length,

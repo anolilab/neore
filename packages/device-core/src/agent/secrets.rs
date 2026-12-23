@@ -48,6 +48,15 @@ impl Vars {
             .filter(|value| !value.trim().is_empty())
     }
 
+    /// A value that came on the first line of standard input and nowhere else: never the agent's environment, which a
+    /// person's own launch may fill and which a tool of the same user could read. A name the line did not carry is `None`.
+    pub fn line_secret(&self, name: &str) -> Option<String> {
+        self.held
+            .get(name)
+            .filter(|value| !value.trim().is_empty())
+            .cloned()
+    }
+
     /// Every value the agent holds as a key or a token: those of the line, and the environment's key variables when
     /// the agent reads them from there.
     pub fn secret_values(&self) -> Vec<String> {

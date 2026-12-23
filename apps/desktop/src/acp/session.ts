@@ -245,6 +245,12 @@ export interface SessionOptions {
     lifecycle?: { ended: () => void; turnEnded: () => void; turnStarted: () => void };
     /** Where the session says what it measured (child buffering). */
     log?: (message: string) => void;
+
+    /**
+     * A fixed line the session says once, at the start of its first reply, in the transcript and to the backend (the gateway route was asked for and not given:
+     * `gateway-token.ts`). The app's words: it never carries the backend's or the agent's text.
+     */
+    notice?: string;
     /** Told what the session and its turns do, so they can be saved on the backend (`ingest.ts`). */
     observer?: SessionObserver;
     /** Called when anything the window shows changed. Coalescing is the caller's. */
@@ -334,6 +340,9 @@ export class AgentSession {
 
     /** The agent holds account guidance (a prompt of this session carried it, or the history it loads may): what it says or prints from then on may quote it, so no failure of it is reported as the agent worded it. */
     private guidanceSent: boolean;
+
+    /** Whether the options' `notice` has been said (the first turn's reply starts with it). */
+    private noticeSaid = false;
 
     private current: Turn | undefined;
 
@@ -1147,6 +1156,18 @@ export class AgentSession {
         this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
     }
 
+    /** The session's notice, once, as the first words of the first reply: the same path the agent's own text takes, so the window and the backend show it alike. */
+    private sayNotice(turn: Turn): void {
+        const { notice } = this.options;
+
+        if (notice === undefined || this.noticeSaid) {
+            return;
+        }
+
+        this.noticeSaid = true;
+        turn.append("text", `${notice}\n\n`);
+    }
+
     private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff);
 
@@ -1157,6 +1178,7 @@ export class AgentSession {
         this.turns.push(turn);
         this.current = turn;
         this.status = "busy";
+        this.sayNotice(turn);
         this.cancelRequested = false;
         this.options.lifecycle?.turnStarted();
         this.observe((observer) => {

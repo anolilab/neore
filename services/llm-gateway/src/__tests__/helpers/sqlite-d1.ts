@@ -28,11 +28,46 @@ export const migratedDatabase = (): DatabaseSync => {
 
 type SqlValue = bigint | null | number | string;
 
-/** The statement surface the gateway uses: bind, all, first, run (with `meta.changes`). */
+/** A prepared statement as `d1FromSqlite` makes it: what `batch` needs to run it again inside its transaction. */
+interface SqliteStatement {
+    sql: string;
+    values: SqlValue[];
+}
+
+/**
+ * The statement surface the gateway uses: bind, all, first, run (with `meta.changes`), and `batch`. A batch runs in one
+ * transaction, as D1's does: it commits when every statement succeeded and rolls back when one throws. `changes()` in a
+ * statement sees the one before it, as in D1.
+ */
 export const d1FromSqlite = (db: DatabaseSync): D1Database =>
     ({
+        batch: async (statements: SqliteStatement[]) => {
+            db.exec("BEGIN");
+
+            try {
+                const results = statements.map(({ sql, values }) => {
+                    const prepared = db.prepare(sql);
+
+                    if (prepared.columns().length > 0) {
+                        return { meta: { changes: 0 }, results: prepared.all(...values), success: true };
+                    }
+
+                    const { changes } = prepared.run(...values);
+
+                    return { meta: { changes: Number(changes) }, results: [], success: true };
+                });
+
+                db.exec("COMMIT");
+
+                return results;
+            } catch (error) {
+                db.exec("ROLLBACK");
+
+                throw error;
+            }
+        },
         prepare: (sql: string) => {
-            const statement = (values: SqlValue[]) => {
+            const statement = (values: SqlValue[]): Record<string, unknown> & SqliteStatement => {
                 return {
                     all: async () => {
                         return { results: db.prepare(sql).all(...values), success: true };
@@ -44,6 +79,8 @@ export const d1FromSqlite = (db: DatabaseSync): D1Database =>
 
                         return { meta: { changes: Number(changes) }, success: true };
                     },
+                    sql,
+                    values,
                 };
             };
 

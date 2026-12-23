@@ -738,14 +738,15 @@ jobs:
             # whose Unix-only files are empty on Windows, where
             # the `agent_windows_*` files run in the steps below: paths, PowerShell, the process's own security descriptor and its job). The
             # rest of the suite (the ungated `agent_policy` and `agent_host` tests included) runs without the feature in the main step above,
-            # so only what the feature adds runs here: the `agent::` and `net::` unit tests and the one launch test that needs the agent built in.
+            # so only what the feature adds runs here: the `agent::` and `net::` unit tests and every `agent_host::launch::tests::` test (several
+            # of them need the agent built in), and `agent_gateway` drives the gateway route against a local fake gateway.
             # NEORE_REQUIRE_SANDBOX stays unset on Windows: it has no sandbox until the confinement slice.
             - name: "Run the agent feature's tests"
               timeout-minutes: 20
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_patch --test agent_search --test agent_outline_plan --test agent_process --test agent_parallel --test agent_parallel_tools --test agent_session --test agent_hardening --test agent_start --test agent_host_stdio --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net:: agent_host::launch::tests::the_sentinel_is_this_hosts_own_binary"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_gateway --test agent_guard --test agent_patch --test agent_search --test agent_outline_plan --test agent_process --test agent_parallel --test agent_parallel_tools --test agent_session --test agent_hardening --test agent_start --test agent_host_stdio --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net:: agent_host::launch::tests::"
 
             # The addon's own tests (its terminal and slot handling). Its test binary does not link on
             # Windows (the N-API symbols are the host's), where the addon is built and smoke-tested by the desktop job instead.

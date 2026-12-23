@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use super::AgentParams;
 use crate::agent_policy::{
-    check_sentinel, first_party, prepare, AgentPolicy, Secrets, ShellPolicy,
+    check_gateway_start, check_sentinel, first_party, prepare, AgentPolicy, GatewayStart, Secrets,
+    ShellPolicy,
 };
 use crate::sandbox::NetworkTier;
 
@@ -51,7 +52,16 @@ pub(super) fn plan_launch(
 ) -> Result<Launch, String> {
     check_sentinel(&params.command, &params.args)?;
 
+    // Both fields or neither: the host judges the token and the address itself, whatever the desktop checked.
+    let gateway = GatewayStart::from_parts(
+        params.gateway_token.as_deref(),
+        params.gateway_url.as_deref(),
+    )?;
+
     if !first_party(&params.command, &params.args) {
+        // A token is Neore's own agent's: handing one to any other program would put a credential in its hands.
+        check_gateway_start(false, true, &env, gateway.as_ref())?;
+
         return Ok(Launch {
             args: params.args.clone(),
             env,
@@ -76,8 +86,9 @@ pub(super) fn plan_launch(
         secrets: Some(Secrets::Stdin),
         // A host has no settings file of the person's.
         data_dir: None,
+        gateway_url: None,
     };
-    let prepared = prepare(&params.args, &mut env, &policy)?;
+    let prepared = prepare(&params.args, &mut env, policy, gateway.as_ref())?;
 
     Ok(Launch {
         args: prepared.args,
@@ -89,6 +100,7 @@ pub(super) fn plan_launch(
 
 #[cfg(all(test, unix))]
 mod tests {
+    use super::super::tests::params;
     use super::*;
     use crate::agent_policy::SENTINEL_COMMAND;
     use crate::test_dir::TestDir;
@@ -100,15 +112,12 @@ mod tests {
 
         std::fs::create_dir_all(&root).unwrap();
 
-        let params = AgentParams {
-            allow_shell_network: false,
-            allow_unsandboxed_shell: false,
-            args: args.iter().map(|&arg| arg.to_owned()).collect(),
-            command: command.into(),
-            cwd: root.to_string_lossy().into_owned(),
-            env: BTreeMap::new(),
-            roots: vec![root.to_string_lossy().into_owned()],
-        };
+        let params = params(
+            command,
+            args,
+            &root.to_string_lossy(),
+            &root.to_string_lossy(),
+        );
 
         (base, root, params)
     }
@@ -220,6 +229,150 @@ mod tests {
         assert_eq!(policy.shell.network, NetworkTier::Off);
         assert_eq!(policy.login_path, None);
         assert_eq!(launch.preamble.as_deref(), Some("{}\n"));
+    }
+
+    const MINTED: &str = "gk_test_planted";
+    const GATEWAY: &str = "https://gateway.example";
+
+    fn route_env() -> BTreeMap<String, String> {
+        let mut env = person_env();
+
+        env.insert("NEORE_MODEL_ROUTE".into(), "gateway".into());
+        env
+    }
+
+    #[cfg(feature = "agent")]
+    #[test]
+    fn a_gateway_token_goes_on_the_line_and_its_address_into_the_policy_never_into_the_environment()
+    {
+        let (_dir, root, mut params) = request("gateway", SENTINEL_COMMAND, &["agent"]);
+
+        params.gateway_token = Some(MINTED.into());
+        params.gateway_url = Some(GATEWAY.into());
+
+        let launch = plan_launch(&params, &root, route_env(), || None).unwrap();
+
+        // On the first line with the person's keys, under the one name the agent reads.
+        let line: serde_json::Value =
+            serde_json::from_str(launch.preamble.as_deref().unwrap()).unwrap();
+
+        assert_eq!(line["NEORE_GATEWAY_TOKEN"], MINTED);
+        assert_eq!(line["ANTHROPIC_API_KEY"], "sk-test-planted");
+
+        // Nowhere else: not the environment, not the arguments (the policy holds the address), not a Debug.
+        assert!(launch.env.values().all(|value| !value.contains(MINTED)));
+        assert!(launch
+            .env
+            .keys()
+            .all(|name| !name.eq_ignore_ascii_case("NEORE_GATEWAY_TOKEN")));
+        assert!(launch.args.iter().all(|arg| !arg.contains(MINTED)));
+        assert!(!format!("{launch:?}").contains(MINTED));
+        assert_eq!(
+            AgentPolicy::parse(&launch.args[2])
+                .unwrap()
+                .gateway_url
+                .as_deref(),
+            Some(GATEWAY)
+        );
+        // The route variable is a setting: it stays.
+        assert_eq!(
+            launch.env.get("NEORE_MODEL_ROUTE").map(String::as_str),
+            Some("gateway")
+        );
+    }
+
+    #[cfg(feature = "agent")]
+    #[test]
+    fn a_gateway_token_the_host_cannot_vouch_for_is_refused_naming_nothing() {
+        let own = |token: Option<&str>, url: Option<&str>, env: BTreeMap<String, String>| {
+            let (_dir, root, mut params) = request("gateway-refused", SENTINEL_COMMAND, &["agent"]);
+
+            params.gateway_token = token.map(str::to_owned);
+            params.gateway_url = url.map(str::to_owned);
+
+            plan_launch(&params, &root, env, || None)
+        };
+
+        // The control: both, and the route chosen, is a launch.
+        assert!(own(Some(MINTED), Some(GATEWAY), route_env()).is_ok());
+
+        for (what, result) in [
+            (
+                "a token with no address",
+                own(Some(MINTED), None, route_env()),
+            ),
+            (
+                "an address with no token",
+                own(None, Some(GATEWAY), route_env()),
+            ),
+            (
+                "the route not chosen",
+                own(Some(MINTED), Some(GATEWAY), person_env()),
+            ),
+            (
+                "an address that is not https",
+                own(Some(MINTED), Some("http://gateway.example"), route_env()),
+            ),
+            (
+                "an address with a path",
+                own(
+                    Some(MINTED),
+                    Some("https://gateway.example/v1"),
+                    route_env(),
+                ),
+            ),
+            (
+                "a token with a space",
+                own(Some("gk_test planted"), Some(GATEWAY), route_env()),
+            ),
+            (
+                "a token too short",
+                own(Some("gk"), Some(GATEWAY), route_env()),
+            ),
+        ] {
+            let error = result.unwrap_err();
+
+            assert!(
+                !error.contains(MINTED) && !error.contains("gk_test"),
+                "{what}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_gateway_token_is_refused_for_any_program_but_neores_own_agent() {
+        let (_dir, root, mut params) = request("gateway-other", "/opt/agent/bin/agent", &["--acp"]);
+
+        params.gateway_token = Some(MINTED.into());
+        params.gateway_url = Some(GATEWAY.into());
+
+        let error = plan_launch(&params, &root, route_env(), || panic!("not asked")).unwrap_err();
+
+        assert!(error.contains("only for Neore's own agent"), "{error}");
+        assert!(!error.contains(MINTED));
+
+        // Either half alone is refused too: nothing of it is quietly dropped.
+        params.gateway_url = None;
+        assert!(plan_launch(&params, &root, route_env(), || panic!("not asked")).is_err());
+    }
+
+    #[test]
+    fn the_start_request_carries_the_token_in_fields_of_its_own() {
+        let params: AgentParams = serde_json::from_value(serde_json::json!({
+            "args": ["agent"], "command": SENTINEL_COMMAND, "cwd": "/srv/app", "env": {}, "roots": ["/srv"],
+            "gatewayToken": MINTED, "gatewayUrl": GATEWAY,
+        }))
+        .unwrap();
+
+        assert_eq!(params.gateway_token.as_deref(), Some(MINTED));
+        assert_eq!(params.gateway_url.as_deref(), Some(GATEWAY));
+        // A request from an older desktop has neither.
+        let older: AgentParams = serde_json::from_value(serde_json::json!({
+            "args": ["agent"], "command": SENTINEL_COMMAND, "cwd": "/srv/app", "roots": ["/srv"],
+        }))
+        .unwrap();
+
+        assert!(older.gateway_token.is_none() && older.gateway_url.is_none());
     }
 
     /// A host built without the agent has no subcommand to start: it says so and starts nothing.

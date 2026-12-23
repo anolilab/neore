@@ -51,6 +51,7 @@ import { dropBranchLinks, settleForkFallback } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
 import { pendingHandoffOf } from "./lib/pending-handoff";
 import { endStartingSession } from "./lib/calls";
+import { revokeTokensOfSession } from "./lib/gateway-token";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordFirstSignedUse } from "../devices/lib/state";
 import { notifyQuietly } from "../notifications/notify";
@@ -144,6 +145,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
 
         if ((!thread || thread.deleted) && existing.status !== "ended") {
             await ctx.db.patch("acpSessions", existing._id, { status: "ended", updatedAt: now });
+            await revokeTokensOfSession(ctx, existing, now);
 
             return { ended: true, next: 0, outcome: "applied", threadId: existing.threadId as string };
         }

@@ -31,6 +31,11 @@ fn takes_https_only_and_loopback_only_with_the_dev_flag() {
         "https://neore.ai/path?x=1",
         "https://neore.ai/api/auth",
         "https://neore.ai/app/",
+        // A malformed authority is not this machine, development flag or not (it read as `[::1]` and `localhost` before).
+        "http://[::1]evil.test",
+        "http://localhost:abc",
+        "http://localhost:99999",
+        "http://localhost:80:80",
         "",
     ] {
         for dev in [false, true] {

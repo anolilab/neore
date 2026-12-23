@@ -16,7 +16,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { eraseCheckpointsOfThread } from "./lib/checkpoint-rows";
 import { newestHostStream } from "./lib/host-streams";
 import { isHostRunThread } from "./lib/host-thread";
-import { resumableFork } from "./lib/sessions";
+import { deleteSessionRow, resumableFork } from "./lib/sessions";
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vWorktreeState } from "./validators";
 
 const MAX_LISTED_SESSIONS = 50;
@@ -111,7 +111,7 @@ export const deleteSessionsOfThread = internalMutation
         const { page } = threadId ? await ctx.db.acpSessions.findMany({ where: { threadId } }) : { page: [] };
 
         for (const session of page) {
-            await ctx.db.delete("acpSessions", session._id);
+            await deleteSessionRow(ctx, session, Date.now());
         }
 
         // The thread's checkpoint rows go with it, and any list of paths a dry run left unread.

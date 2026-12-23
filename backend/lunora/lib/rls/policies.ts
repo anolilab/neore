@@ -168,6 +168,7 @@ const orgShared = (options: { orgAdminWrites: boolean }): TableRules => {
 const OWNER_TABLES = [
     "account",
     "acpCheckpoints",
+    "acpGatewayTokens",
     "acpSessions",
     "aiUserPreferences",
     "bots",

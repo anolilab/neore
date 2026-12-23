@@ -48,6 +48,7 @@ const startWith = async (env: Record<string, string>, nativeSessionId?: string, 
     });
 
     await manager.startSession("fake", "Fake Agent", scratch.work, {
+        folderId: "f1",
         sessionId: "web-1",
         threadId: "t1",
         ...(nativeSessionId !== undefined && { nativeSessionId }),
@@ -164,11 +165,11 @@ describe("a fork whose source session is on this computer", () => {
             startupTimeoutMs: 8000,
         });
 
-        const sourceId = await manager.startSession("fake", "Fake Agent", scratch.work, { nativeSessionId: "s-new", sessionId: "web-src", threadId: "t-src" });
+        const sourceId = await manager.startSession("fake", "Fake Agent", scratch.work, { folderId: "f1", nativeSessionId: "s-new", sessionId: "web-src", threadId: "t-src" });
 
         await expect.poll(() => manager.snapshot(sourceId).status, { timeout: 8000 }).toBe("idle");
         await before(sourceId);
-        await manager.startSession("fake", "Fake Agent", scratch.work, { forkSessionId: "s-new", sessionId: "web-fork", threadId: "t-fork" });
+        await manager.startSession("fake", "Fake Agent", scratch.work, { folderId: "f1", forkSessionId: "s-new", sessionId: "web-fork", threadId: "t-fork" });
 
         return opened.find((info) => info.fork !== undefined);
     };

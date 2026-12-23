@@ -194,12 +194,12 @@ describe("Neore's own agent on a server", () => {
 
         const { servers } = setup();
 
-        await servers.get(SERVER).acp.startSession("fake", "Neore on build-box", scratch.work, { sessionId: "session-own", threadId: "thread-own" });
+        await servers.get(SERVER).acp.startSession("fake", "Neore on build-box", scratch.work, { folderId: "f1", sessionId: "session-own", threadId: "thread-own" });
         expect(events).toEqual(["check", "start"]);
 
         events = [];
         ownAgent = false;
-        await servers.get(SERVER).acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-other", threadId: "thread-other" });
+        await servers.get(SERVER).acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-other", threadId: "thread-other" });
         expect(events).toEqual(["start"]);
     });
 
@@ -208,7 +208,7 @@ describe("Neore's own agent on a server", () => {
         checkRefusal = "Neore's own coding agent is not started on build-box: its host software could not be checked without asking you";
 
         const { servers } = setup();
-        const refused = servers.get(SERVER).acp.startSession("fake", "Neore on build-box", scratch.work, { sessionId: "session-own", threadId: "thread-own" });
+        const refused = servers.get(SERVER).acp.startSession("fake", "Neore on build-box", scratch.work, { folderId: "f1", sessionId: "session-own", threadId: "thread-own" });
 
         await expect(refused).rejects.toThrow("could not be checked without asking you");
         expect(events).toEqual(["check"]);
@@ -220,7 +220,7 @@ describe("coding agents on a server", () => {
     it("runs the turn through the server's host and posts it to the ingest signed as that server", async () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
-        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
         runtime.acp.send(sessionId, "hello", "turn-1");
 
@@ -254,7 +254,7 @@ describe("coding agents on a server", () => {
     it("hands a server's agent the guidance as a block of its own in front of the typed text, and posts the typed text alone", async () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
-        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
 
         // The send command's path: the server's own early sends, not the manager.
         expect(runtime.early.submit({ context: "GUIDANCE-TEXT", sessionId, text: "hello", turnId: "turn-1" }, { callId: "c1", expiresAt: Date.now() + 60_000, threadId: "thread-1" })).toBe(
@@ -276,7 +276,7 @@ describe("coding agents on a server", () => {
     it("takes a guidance block of the largest size down the connection whole, and a send without one stays a single block", async () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
-        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-1", threadId: "thread-1" });
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-1", threadId: "thread-1" });
         const largest = `${"rule line\n".repeat(6553)}${"x".repeat(64 * 1024 - 65_530)}`;
 
         expect(Buffer.byteLength(largest)).toBe(64 * 1024);
@@ -308,7 +308,7 @@ describe("coding agents on a server", () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
 
-        await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-2", threadId: "thread-2" });
+        await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-2", threadId: "thread-2" });
         servers.killAll();
 
         expect(stopped).toEqual([1]);
@@ -357,7 +357,7 @@ describe("coding agents on a server", () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
 
-        await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-3", threadId: "thread-3" });
+        await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-3", threadId: "thread-3" });
         expect(runtime.acp.summaries()[0]?.status).not.toBe("ended");
 
         // The server's record still covers the pair: nothing is closed.
@@ -373,7 +373,7 @@ describe("coding agents on a server", () => {
     it("ends a removed server's live turns through the normal end path before its secret is gone", async () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
-        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-4", threadId: "thread-4" });
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-4", threadId: "thread-4" });
 
         runtime.acp.send(sessionId, "tool", "turn-4");
         await expect.poll(() => posts.some(({ post }) => post.turnId === "turn-4"), { timeout: 8000 }).toBe(true);
@@ -469,7 +469,7 @@ describe("coding agents on a server", () => {
     it("refuses a turn on a server while its removal is under way, so no session outlives the runtime it is dropped with", async () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
-        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-5", threadId: "thread-5" });
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-5", threadId: "thread-5" });
 
         runtime.acp.send(sessionId, "tool", "turn-5");
         await expect.poll(() => posts.some(({ post }) => post.turnId === "turn-5"), { timeout: 8000 }).toBe(true);
@@ -491,7 +491,7 @@ describe("coding agents on a server", () => {
         await servers.remove(SERVER);
         secretGone = true;
 
-        await expect(runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-6", threadId: "thread-6" })).rejects.toThrow(
+        await expect(runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-6", threadId: "thread-6" })).rejects.toThrow(
             "being removed",
         );
     });
@@ -506,14 +506,14 @@ describe("coding agents on a server", () => {
 
         // Same runtime, same poster and turn file; a start is accepted again.
         expect(servers.get(SERVER)).toBe(runtime);
-        await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-9", threadId: "thread-9" });
+        await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-9", threadId: "thread-9" });
         servers.killAll();
     });
 
     it("joins an overlapping removal of the same server, so one removal runs and its live turn ends once", async () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);
-        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-7", threadId: "thread-7" });
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-7", threadId: "thread-7" });
 
         runtime.acp.send(sessionId, "tool", "turn-7");
         await expect.poll(() => posts.some(({ post }) => post.turnId === "turn-7"), { timeout: 8000 }).toBe(true);

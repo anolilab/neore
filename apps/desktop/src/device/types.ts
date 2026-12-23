@@ -269,7 +269,8 @@ export interface DeviceCore {
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
     /** The signed result of an `acp_restore`: one closed JSON document (a plan's rows, or a phrase with counts). Throws for anything else. */
     acpSignList: (envelope: string, signature: string, body: string) => string;
-    acpSpawnPlanAsync: (agentKey: string, folder: string | null) => Promise<string>;
+    /** `gatewayToken` and `gatewayUrl`: both or neither, for Neore's own agent on the gateway route; the core refuses them anywhere else. */
+    acpSpawnPlanAsync: (agentKey: string, folder: string | null, gatewayToken?: string | null, gatewayUrl?: string | null) => Promise<string>;
     /** A coding agent's terminals (`acp/terminals.ts`), run by Rust in the shell sandbox; JSON strings. */
     acpTerminalAvailable: (folder: string) => boolean;
     acpTerminalKill: (handle: number) => void;
@@ -301,7 +302,7 @@ export interface DeviceCore {
     hostAcpUpdate: (deviceId: string, update: string) => string;
     /** Checks a server's host binary before Neore's own agent starts there (ssh, off the main thread, never asks the person); rejects with a plain message. Any other agent passes at once. */
     hostAgentCheckAsync: (deviceId: string, agentKey: string, folder: string) => Promise<string>;
-    hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string) => string;
+    hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string, gatewayToken?: string | null, gatewayUrl?: string | null) => string;
     hostAgentStop: (handle: number) => void;
     hostAgentWrite: (handle: number, bytes: Buffer) => void;
     hostBrowse: (deviceId: string, path: string, after?: string) => Promise<string>;

@@ -20,6 +20,7 @@ use crate::acp::{
     changes_program, folder_id, folder_label, validate_agent, validate_env_var, AcpAgent,
     AcpAgentView, AcpConsent, AcpUpdate, SpawnPlan, MAX_AGENTS, MAX_CONSENTS, MAX_ENV_VARS,
 };
+use crate::agent_policy::{check_gateway_start, GatewayStart};
 use crate::ssh::{base64_encode_unpadded, AgentExit, AgentSink, RunningAgents};
 use crate::store::Host;
 
@@ -362,12 +363,22 @@ impl DeviceState {
         // The server's `neore-host` resolves the sentinel (to the binary serving the connection), appends `--policy`
         // itself and moves the secret variables out of the environment onto the agent's standard input: this plan holds
         // the saved command and arguments and the person's variables, and nothing more.
+        let first_party = crate::acp::first_party(&agent.command, &agent.args);
+        let gateway_route = check_gateway_start(first_party, true, &env.0, None)?;
+
+        // The request is for Neore's own agent: a variable set for it must not reach another agent, whose host would refuse the
+        // name if it is an older one.
+        if !first_party {
+            env.0.remove(crate::agent_policy::MODEL_ROUTE_NAME);
+        }
+
         let plan = SpawnPlan {
             args: agent.args.clone(),
             command: agent.command.clone(),
             cwd: folder.to_owned(),
+            gateway_route,
             env,
-            first_party: crate::acp::first_party(&agent.command, &agent.args),
+            first_party,
             scratch: false,
             secret_names: secret_names.into_iter().collect(),
             secrets: None,
@@ -446,7 +457,24 @@ impl DeviceState {
         agent_key: &str,
         folder: &str,
     ) -> Result<SpawnPlan, String> {
+        self.host_agent_start_with(device_id, handle, agent_key, folder, None)
+    }
+
+    /// [`Self::host_agent_start`] with the gateway token a mint gave this session, in a field of the start request of its
+    /// own (never one of the person's variables, so the variable limit neither drops nor counts it). The host writes it to
+    /// the agent's standard input. Refused, never ignored, unless the agent is Neore's own and the person chose the gateway
+    /// route for it, so a token cannot reach an agent that was not meant to have it.
+    pub fn host_agent_start_with(
+        &self,
+        device_id: &str,
+        handle: u64,
+        agent_key: &str,
+        folder: &str,
+        gateway: Option<&GatewayStart>,
+    ) -> Result<SpawnPlan, String> {
         let (plan, host) = self.acp_host_spawn_plan(device_id, agent_key, folder)?;
+
+        check_gateway_start(plan.first_party, true, &plan.env.0, gateway)?;
 
         // The first-party agent starts from the server's own host binary, which must be the one this build ships. Checked
         // by `host_agent_check` (ssh, off the main thread) just before; this call runs no ssh and only takes its mark.
@@ -465,12 +493,17 @@ impl DeviceState {
 
         // The shell settings of this server ride along: the host builds the first-party agent's policy from them (a request
         // that leaves them out requires a sandbox and blocks the network). Other agents ignore them.
-        let params = json!({
+        let mut params = json!({
             "allowShellNetwork": host.allow_shell_network,
             "allowUnsandboxedShell": host.allow_unsandboxed_shell,
             "args": plan.args, "command": plan.command, "cwd": plan.cwd,
             "env": plan.env.0, "roots": host.roots,
         });
+
+        if let Some(gateway) = gateway {
+            params["gatewayToken"] = json!(gateway.token);
+            params["gatewayUrl"] = json!(gateway.url);
+        }
         let relay = Arc::new(AgentRelay {
             agents: Arc::clone(&self.ssh.agents),
             handle,
@@ -945,6 +978,15 @@ mod tests {
         assert!(state
             .sign_turn(r#"{"v":1,"kind":"call","deviceId":"ha-turn-host"}"#)
             .is_err());
+
+        // The gateway token routes take plain turn payloads (`backend/lunora/acp/gateway-token-http.ts`): no signing code of
+        // their own, so a mint's payload is signed like any post, for the device it names.
+        let mint = r#"{"check":"gateway_mint","deviceId":"ha-turn-host","folderId":"f1","issuedAt":1,"kind":"turn","mintId":"m1","sessionId":"s1","v":1}"#;
+
+        assert_eq!(
+            state.sign_turn(mint).unwrap(),
+            envelope::sign(HOST_SECRET, Domain::Turn, mint)
+        );
     }
 
     #[test]
@@ -1394,6 +1436,123 @@ mod tests {
         assert_eq!(started[0]["args"], json!(["agent"]));
         assert_eq!(started[0]["allowUnsandboxedShell"], true);
         assert_eq!(started[0]["allowShellNetwork"], true);
+    }
+
+    /// A fake mint: the token and the gateway's address a desktop build has.
+    fn minted() -> GatewayStart {
+        GatewayStart::checked("gk_test_planted", "https://gateway.example").unwrap()
+    }
+
+    #[test]
+    fn a_gateway_token_goes_to_the_server_in_fields_of_its_own_and_only_on_the_chosen_route() {
+        use crate::install::BinaryStatus;
+
+        let (state, link, _dir, host) = first_party_server("fp-gateway", "neore");
+        let set = |name: &str, value: &str| {
+            state
+                .host_acp_update(
+                    &host,
+                    AcpUpdate::SetEnv {
+                        agent_key: Some("neore".into()),
+                        name: name.into(),
+                        value: value.into(),
+                    },
+                )
+                .unwrap();
+        };
+
+        *state.ssh.binary_status.lock().unwrap() = Some(Ok(BinaryStatus::Current));
+        state.host_agent_check(&host, "neore", "/srv/app").unwrap();
+
+        // The route not chosen: refused, naming nothing, and the pass of the check is not used up by the refusal.
+        assert!(
+            !state
+                .acp_host_spawn_plan(&host, "neore", "/srv/app")
+                .unwrap()
+                .0
+                .gateway_route
+        );
+
+        let error = state
+            .host_agent_start_with(&host, 1, "neore", "/srv/app", Some(&minted()))
+            .unwrap_err();
+
+        assert!(!error.contains("gk_test"), "{error}");
+        assert!(link.started.lock().unwrap().is_empty());
+
+        // The person chose it (an ordinary variable of the agent, which stays in the environment the plan sends).
+        set("NEORE_MODEL_ROUTE", "gateway");
+
+        let (plan, _) = state
+            .acp_host_spawn_plan(&host, "neore", "/srv/app")
+            .unwrap();
+
+        assert!(plan.gateway_route);
+
+        let returned = state
+            .host_agent_start_with(&host, 1, "neore", "/srv/app", Some(&minted()))
+            .unwrap();
+        let started = link.started.lock().unwrap();
+
+        // In fields of the start request of their own: not among the person's variables, so their limit neither counts nor drops it.
+        assert_eq!(started[0]["gatewayToken"], "gk_test_planted");
+        assert_eq!(started[0]["gatewayUrl"], "https://gateway.example");
+        assert!(!started[0]["env"].to_string().contains("gk_test_planted"));
+        assert_eq!(started[0]["env"]["NEORE_MODEL_ROUTE"], "gateway");
+        // And not in what the desktop keeps to mask output with: the plan it gets back names the route, not the token.
+        assert!(!serde_json::to_string(&returned)
+            .unwrap()
+            .contains("gk_test_planted"));
+        assert!(!format!("{returned:?}").contains("gk_test_planted"));
+    }
+
+    #[test]
+    fn a_gateway_token_is_refused_for_any_server_agent_but_neores_own() {
+        let (state, link, _dir, host) = first_party_server("fp-gateway-other", "neore");
+
+        state
+            .host_acp_update(
+                &host,
+                serde_json::from_value(json!({
+                    "op": "saveAgent", "key": "plain", "label": "Plain", "command": "/bin/plain", "args": [],
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        state
+            .host_acp_update(
+                &host,
+                AcpUpdate::Grant {
+                    agent_key: "plain".into(),
+                    folder: "/srv/app".into(),
+                },
+            )
+            .unwrap();
+        // The person set the route variable for this agent too: the token still does not go to it.
+        state
+            .host_acp_update(
+                &host,
+                AcpUpdate::SetEnv {
+                    agent_key: Some("plain".into()),
+                    name: "NEORE_MODEL_ROUTE".into(),
+                    value: "gateway".into(),
+                },
+            )
+            .unwrap();
+
+        let error = state
+            .host_agent_start_with(&host, 1, "plain", "/srv/app", Some(&minted()))
+            .unwrap_err();
+
+        assert!(!error.contains("gk_test"), "{error}");
+        assert!(link.started.lock().unwrap().is_empty());
+        let (other, _) = state
+            .acp_host_spawn_plan(&host, "plain", "/srv/app")
+            .unwrap();
+
+        // An older host refuses the name, so it never goes to a server's other agents.
+        assert!(!other.gateway_route);
+        assert!(!other.env.0.contains_key("NEORE_MODEL_ROUTE"));
     }
 
     /// Two starts of one agent on one server that overlap (the desktop starts a requested session without awaiting the

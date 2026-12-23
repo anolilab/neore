@@ -32,6 +32,7 @@
 //! | `NEORE_AGENT_MODEL` | a model id, `anthropic:<id>` or `openai:<id>` (a bare id when one provider is set up), for a provider with no list-models call; it leads the list |
 //! | `NEORE_AGENT_PRICE` | `<input>,<output>` US dollars per million tokens: the only price a cost is computed from when the provider's list gives none |
 //! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none (default 128000) |
+//! | `NEORE_MODEL_ROUTE` | `gateway` asks for Neore's gateway as a model route; it takes effect only with a minted token on the first line of standard input (`NEORE_GATEWAY_TOKEN`, never from the environment) and the gateway address of the policy (`gateway.rs`) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
 //! | `NEORE_AGENT_ARMS` | a comma list of tool arms to switch on, none by default (`s4a`: `apply_patch`); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
@@ -46,6 +47,7 @@
 mod acp;
 mod anthropic;
 mod context;
+mod gateway;
 mod git;
 mod harden;
 mod locks;
@@ -64,7 +66,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::agent_policy::{clean_path, AgentPolicy, Secrets};
+use crate::agent_policy::{clean_path, AgentPolicy, Secrets, GATEWAY_TOKEN_NAME};
 use crate::launch;
 use secrets::{read_preamble, Vars};
 
@@ -86,7 +88,9 @@ pub use tools::{
 };
 
 /// The configuration the process's variables describe.
-fn config_from(vars: &Vars) -> Result<Config, String> {
+///
+/// `gateway_url` is the policy's: the one address a gateway token may be sent to.
+fn config_from(vars: &Vars, gateway_url: Option<&str>) -> Result<Config, String> {
     let variable = |name: &str| vars.get(name);
     let mut config = Config::new(Vec::new());
     let limits = Limits {
@@ -95,6 +99,23 @@ fn config_from(vars: &Vars) -> Result<Config, String> {
         read: config.idle.max(config.first_byte) + Duration::from_secs(10),
         total: config.total + Duration::from_secs(10),
     };
+
+    // The gateway route leads the list (a session that has one starts on its models) and exists only with all of: the
+    // person's request, a token from the first line of standard input and the starter's address for it.
+    if gateway::requested(vars) {
+        match (vars.line_secret(GATEWAY_TOKEN_NAME), gateway_url) {
+            (Some(token), Some(url)) => {
+                let route = gateway::Gateway::new(url, token, limits)
+                    .map_err(|reason| format!("the gateway route: {reason}"))?;
+
+                config.providers.push(Arc::new(route));
+            }
+            _ => eprintln!(
+                "neore-host agent: the gateway route was asked for (NEORE_MODEL_ROUTE=gateway) but this session was not given \
+                 one; using your own keys"
+            ),
+        }
+    }
 
     if let Some(key) = variable("ANTHROPIC_API_KEY") {
         let base =
@@ -115,7 +136,7 @@ fn config_from(vars: &Vars) -> Result<Config, String> {
         config.providers.push(Arc::new(provider));
     }
 
-    config.setup_hint = "set ANTHROPIC_API_KEY, or OPENAI_API_KEY (or OPENAI_BASE_URL for a local server) in this agent's variables".into();
+    config.setup_hint = "set ANTHROPIC_API_KEY, or OPENAI_API_KEY (or OPENAI_BASE_URL for a local server) in this agent's variables (a session may also be given the gateway route, NEORE_MODEL_ROUTE=gateway, but only some are)".into();
     config.model_hint =
         "set NEORE_AGENT_MODEL to a model id such as anthropic:<id> or openai:<id>".into();
     config.typed_model = variable("NEORE_AGENT_MODEL");
@@ -241,6 +262,10 @@ pub fn main() -> ExitCode {
         .as_ref()
         .ok()
         .and_then(|policy| policy.login_path.clone());
+    let gateway_url = policy
+        .as_ref()
+        .ok()
+        .and_then(|policy| policy.gateway_url.clone());
     let resolved = policy.and_then(|policy| policy.resolve());
 
     // The login shell's PATH the starter found (else the one this process has), without a relative entry or one inside an
@@ -272,7 +297,7 @@ pub fn main() -> ExitCode {
         }
     };
     let kit = Toolkit::with_arms(resolved, scrubber.clone(), arms);
-    let mut config = match config_from(&vars) {
+    let mut config = match config_from(&vars, gateway_url.as_deref()) {
         Ok(config) => config,
         Err(reason) => {
             eprintln!("neore-host agent: {reason}");
@@ -338,5 +363,60 @@ mod tests {
 
         assert_eq!(config.tools.len(), 5);
         assert!(config.context.is_some());
+    }
+
+    fn vars_of(line: &str) -> Vars {
+        read_preamble(&mut std::io::Cursor::new(format!("{line}\n"))).unwrap()
+    }
+
+    fn names(config: &Config) -> Vec<&str> {
+        config
+            .providers
+            .iter()
+            .map(|provider| provider.name())
+            .collect()
+    }
+
+    #[test]
+    fn the_gateway_leads_the_providers_when_the_request_the_token_and_the_address_all_came() {
+        let both = r#"{"NEORE_GATEWAY_TOKEN":"gk_test_planted","NEORE_MODEL_ROUTE":"gateway","OPENAI_API_KEY":"sk-test-planted"}"#;
+        let config = config_from(&vars_of(both), Some("https://gateway.example")).unwrap();
+
+        assert_eq!(names(&config), ["gateway", "openai"]);
+    }
+
+    #[test]
+    fn a_missing_part_leaves_the_own_keys_alone() {
+        let token = r#""NEORE_GATEWAY_TOKEN":"gk_test_planted""#;
+        let route = r#""NEORE_MODEL_ROUTE":"gateway""#;
+        let key = r#""OPENAI_API_KEY":"sk-test-planted""#;
+
+        for (what, line, url) in [
+            (
+                "no request",
+                format!("{{{token},{key}}}"),
+                Some("https://gateway.example"),
+            ),
+            (
+                "another request",
+                format!(r#"{{{token},"NEORE_MODEL_ROUTE":"direct",{key}}}"#),
+                Some("https://gateway.example"),
+            ),
+            (
+                "no token",
+                format!("{{{route},{key}}}"),
+                Some("https://gateway.example"),
+            ),
+            (
+                "an empty token",
+                format!(r#"{{"NEORE_GATEWAY_TOKEN":"  ",{route},{key}}}"#),
+                Some("https://gateway.example"),
+            ),
+            ("no address", format!("{{{token},{route},{key}}}"), None),
+        ] {
+            let config = config_from(&vars_of(&line), url).unwrap();
+
+            assert_eq!(names(&config), ["openai"], "{what}");
+        }
     }
 }

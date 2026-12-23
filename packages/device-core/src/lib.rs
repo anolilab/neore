@@ -66,6 +66,7 @@ pub mod mcp_import;
 pub mod media;
 #[cfg(any(feature = "agent", feature = "mcp-bridge"))]
 pub mod net;
+pub mod origin;
 pub mod outbox;
 pub mod powershell;
 pub mod protect;

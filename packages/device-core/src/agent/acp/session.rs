@@ -186,23 +186,39 @@ impl Agent {
                 .collect()
         };
 
-        json!([
-            {
-                "id": "model", "name": "Model", "category": "model", "type": "select",
-                "currentValue": session.model,
-                "options": list(session.models.iter().map(|m| (m.value.clone(), m.name.clone())).collect()),
-            },
-            {
+        let mut options = vec![json!({
+            "id": "model", "name": "Model", "category": "model", "type": "select",
+            "currentValue": session.model,
+            "options": list(session.models.iter().map(|m| (m.value.clone(), m.name.clone())).collect()),
+        })];
+
+        // Only for a model whose provider takes it: the picker must not offer what the provider would ignore.
+        if self.offers_effort(&session.model) {
+            options.push(json!({
                 "id": "effort", "name": "Reasoning effort", "category": "thought_level", "type": "select",
                 "currentValue": session.effort.id(),
                 "options": list(Effort::ALL.iter().map(|e| (e.id().to_owned(), e.id().to_owned())).collect()),
-            },
-            {
-                "id": "mode", "name": "Mode", "category": "mode", "type": "select",
-                "currentValue": session.mode,
-                "options": list(MODES.iter().map(|(id, name)| ((*id).to_owned(), (*name).to_owned())).collect()),
-            },
-        ])
+            }));
+        }
+
+        options.push(json!({
+            "id": "mode", "name": "Mode", "category": "mode", "type": "select",
+            "currentValue": session.mode,
+            "options": list(MODES.iter().map(|(id, name)| ((*id).to_owned(), (*name).to_owned())).collect()),
+        }));
+
+        Value::Array(options)
+    }
+
+    /// Whether the provider of `model` (`provider:id`) takes a reasoning effort.
+    fn offers_effort(&self, model: &str) -> bool {
+        let name = model.split_once(':').map_or("", |(name, _)| name);
+
+        self.cfg
+            .providers
+            .iter()
+            .find(|provider| provider.name() == name)
+            .is_none_or(|provider| provider.has_effort())
     }
 
     pub(super) fn new_session(&mut self, id: Value, params: &Value) {
@@ -276,6 +292,11 @@ impl Agent {
                 .to_owned()
         };
         let (config, value) = (text("configId"), text("value"));
+        let effort_offered = params
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .and_then(|sid| self.sessions.get(sid))
+            .is_some_and(|session| self.offers_effort(&session.model));
         let Some(session) = params
             .get("sessionId")
             .and_then(Value::as_str)
@@ -289,7 +310,7 @@ impl Agent {
 
                 true
             }
-            "effort" => Effort::parse(&value)
+            "effort" if effort_offered => Effort::parse(&value)
                 .map(|effort| session.effort = effort)
                 .is_some(),
             "mode" if MODES.iter().any(|(known, _)| *known == value) => {

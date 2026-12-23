@@ -155,7 +155,10 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   cancel, on its stdin ending and on SIGTERM. A server's agents and approvals live on its `Host` row, the core picks the secret by
   the DEVICE a payload names (`acp_prepare`/`acp_sign`/`sign_turn`), and a server's poster is its own. `TurnChanges` and media read
   the desktop's disk, so they are off for a server (`folderIsRemote`): a new reader of the agent's folder must stay off for it too.
-  The agent's environment is built on the server, not copied from the desktop.
+  The agent's environment is built on the server, not copied from the desktop. The one thing besides the person's variables that
+  the desktop sends it is the session's minted gateway token and the gateway's address, in two fields of the `agent` request
+  (`AgentParams.gateway_token`, `gateway_url`; "The gateway route" below): the host refuses them for any program but Neore's own
+  agent, and writes the token to that agent's first stdin line.
 
 - **No write waits on a pipe** (`device-core/src/outbox.rs`): `neore-host` writes its stdout, and the desktop writes
   ssh's stdin, through one writer thread with a byte-bounded queue. The host's request reader and the app's synchronous
@@ -426,3 +429,61 @@ The calls a model writes in one reply run together only with the `s4b` arm (`Con
 - **What a call touches** (`toolkit/footprint.rs`, the one table). A file is named by `locks::key` of the path the confinement resolves (`fs::resolve_for_write`), without the `\\?\` prefix and case-folded where the volume folds it, so two spellings of a file are one claim, and a read and a write of one file meet; the patch's "named twice" check uses the same key. A command and every `process` call touch everything (`Exclusive`), and are judged before the session's folder is, so they keep their place when it no longer resolves. Two `plan` calls conflict with each other only, because the plan updates go out in completion order. A path that does not resolve is a scan (a read: scratch files and refusals) or alone (a write). A tool that declares nothing runs alone.
 - **Cancel.** A cancel (or the end of the input) ends the loop at once; every call has a result ("cancelled before it ran" or "finished"), and the claims, which live in the loop, go with it. `Tool::cancel_session` ends the cancelled session's background processes and, because only one turn runs at a time, every command run of the turn; another session's processes are left alone.
 - **Not built.** The sequential path is not folded into this loop (it stays until the arm has been judged); a call that waits for an earlier one holds back the calls after it, since questions must stay in call order.
+
+## The gateway route
+
+The older rule was that no Neore credential reaches a coding agent: a computer gives it the person's own variables, a server
+gets the person's variables and fixed literals, and nothing the backend issued is in either. S5b amends it for Neore's own agent
+and for one credential. **Why that is not an agent login:** a login would be Neore holding or relaying a provider account; this
+is a credential Neore issues itself for its own gateway, scoped to one route (`POST /v1/chat/completions`), capped by a budget
+the backend's ledger holds against the member's credits, valid 8 hours, stored hash-only at the gateway and revoked when the
+session ends. It signs nobody in, refreshes nothing and names no account, and the desktop's rule that Neore reads no agent
+credential store or provider login endpoint (`apps/desktop/AGENTS.md`, "Agent sign-in") is not touched.
+
+- **Who asks.** Only a session the web started in an organization can have a token (the backend's mint judges it:
+  `docs/agents/backend-acp.md`, "Gateway tokens for host sessions"). The person *asks* with `NEORE_MODEL_ROUTE=gateway`, set like
+  any variable of the agent. It is the one `NEORE_`-prefixed name `agent_env::validate_env_var` lets through
+  (`SETTABLE_NEORE_NAMES`); `NEORE_GATEWAY_TOKEN` stays reserved, so no variable of a person's can hold a token.
+- **The core's part.** `SpawnPlan.gateway_route` says the agent is Neore's own and the request is set, which is all the desktop
+  can learn (the view holds names only), and it asks the backend for a token only then. The desktop gives the token and the
+  gateway's address back to `acp_spawn_plan_with` (the addon's `acpSpawnPlanAsync`) or `host_agent_start_with`
+  (`hostAgentStart`); every starter judges the one rule, `agent_policy::check_gateway_start`, and refuses a token for another
+  agent, for a probe, or when the route was not chosen. A variable of every agent's (`NEORE_MODEL_ROUTE` set globally) is left
+  out of another agent's plan, on a computer and on a server. `prepare` puts the token on the first line under
+  `NEORE_GATEWAY_TOKEN` and the address into the policy (`gatewayUrl`), and drops anything the person had under that name in
+  any letter case, so a token only ever comes from a mint. On a computer the plan's `secrets` holds it, so the desktop's masking
+  covers stderr, permission text and recorded frames. A server's plan holds none: the desktop's spawner masks the token it hands the host
+  (`docs/agents/desktop-gateway-token.md`, "Where the token goes").
+- **The address.** `check_gateway_url`: `https://host[:port]`, or `http://` for localhost, `127.0.0.1` or `[::1]`; no user name,
+  path, query or fragment. It is a build constant of the desktop (`NEORE_GATEWAY_URL`), checked by the addon and the host
+  (`GatewayStart::from_parts`, which also refuses a token without an address and the reverse) and by the policy parser
+  (`AgentPolicy::parse` refuses a `gatewayUrl` the check would not return unchanged), so a person's variable, a folder or the
+  page cannot choose where a token goes. The host and port are read by `origin.rs`, which the headless pairing's backend address
+  uses too.
+- **The server.** `host_agent_start_with` puts `gatewayToken` and `gatewayUrl` in the request (the person's variables are capped
+  at `MAX_ENV_VARS`, these are not among them). `plan_launch` refuses them for any other program, either alone, a route that was
+  not chosen and a token the agent would not accept, then `prepare`s as on a computer. `AgentParams` has no `Debug`, and an
+  older host that does not know the fields ignores them, so the agent finds no token and offers no route.
+- **The agent** (`agent/gateway.rs`). The route is a provider named `gateway` that wraps an unchanged OpenAI-compatible client at
+  `<address>/v1`, first in the model list. Its list is the gateway's public `GET /v1/models?mode=text&tools=true&enabled=true` (no
+  key sent; prices per million tokens there, per token in the agent): priced models only (a budgeted key is refused an unpriced
+  one), no legacy one, best `tier` first and then by id, at most 50, so the first is the same every time and a good model is not
+  cut by the cap. It offers no reasoning-effort option (the gateway forwards none; `Provider::has_effort`). It exists only with
+  the request, a token from the line (`Vars::line_secret`, never the environment: a person's own launch cannot give it one) and
+  the policy's address. What the gateway answers is read from the status (`ProviderError::Refused { status, code, .. }`), never
+  from the words: **401 or 403** end the route for the session (no later call is sent with that token and the turn says so);
+  **402** is the gateway holding the call at its worst case and finding no room, so that turn fails and the next may pass;
+  **400 with the guardrail's code** (`prompt_injection_detected`, `pii_detected`) fails the turn as `blocked`, tells the person
+  to rewrite the prompt, and takes the turn (the prompt and what the turn had done) out of the conversation so later turns are
+  not refused for it; a stream the gateway ends with `finish_reason: "error"` is a failed call (`openai.rs`), asked again when
+  nothing was shown. The agent does not move a conversation to another provider (a model id only means something to the
+  provider that listed it); a session that outlives the token goes on with a model of the person's own key, chosen by the
+  person, if they set one.
+- **Not closed.**
+  - A token is in the memory of the desktop's main process from the mint until the agent has it and, for a server, crosses the
+    ssh connection to the host as part of the request; neither is more protected than the person's keys on those paths.
+  - **A server's plan holds no `secrets`** (the host moves the keys, on its side), so the token is masked on the desktop by its spawner, which builds the
+    mask from the plan and the token it hands the host (`remote-process.ts`); the agent's own `Scrubber` masks it on the server too.
+  - The gateway's guardrail also **masks personal data** (emails, card-like numbers) in every system and user message, in the
+    person's prompts and in `AGENTS.md`/`CLAUDE.md` guidance too, on this route, with no notice to the person or the model.
+  - The model list is the gateway's, whose tiers and prices are the gateway's own; no list of preferred models is kept here.

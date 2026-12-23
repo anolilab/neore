@@ -23,6 +23,7 @@ import type { AcpCommand, Answered, AppliedCall } from "../acp/commands";
 import { acceptedWith, CONTEXT_OFF, HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { commitAndPush, detailOf, FOLDER_NOT_APPROVED, PAIRING_CHANGED } from "../acp/commit";
 import { CONTEXT_SWITCHED_OFF, EarlySends, NEVER_OPENED } from "../acp/early-sends";
+import { gatewayRequests, GatewayTokens, spawnPlanWith } from "../acp/gateway-token";
 import { HookApprovals } from "../acp/hooks/approvals";
 import { CHECKPOINT_POSTING } from "../acp/host-events";
 import { AcpImporter } from "../acp/import";
@@ -51,7 +52,7 @@ import { WorktreeSweep } from "../acp/worktree-sweep";
 import { HostFiles } from "../host-files";
 import { writeAuditLine } from "../host-files/audit";
 import type { LocalFolders } from "../open-folder";
-import { backendOrigin } from "../site";
+import { backendOrigin, gatewayOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
@@ -140,6 +141,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         core?: DeviceCore;
         coreError?: unknown;
         early?: EarlySends;
+        gateway?: GatewayTokens;
         host?: HostPoster;
         importer?: AcpImporter;
         installer?: AgentInstaller;
@@ -151,6 +153,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         sweep?: WorktreeSweep;
         transport?: HostTransport;
     } = {};
+    /** The gateway's address from this build (`NEORE_GATEWAY_URL`): the only one a token is ever given to; `undefined` when the build has none. Read once. */
+    const gatewayUrl = gatewayOrigin();
     /** Every site window that has made a trusted relay call and is still open: progress and changes go to each. */
     const sites = new Set<WebContents>();
     /** Relayed device calls and agent installs under way: a quit would cut them off (`onRunningWork`). */
@@ -415,6 +419,32 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.host;
     };
 
+    /**
+     * This computer's gateway tokens (`gateway-token.ts`): the revokes a run left owed are sent as soon as the computer is paired. None for a build with no
+     * gateway address. The requests are signed by the core like a turn post.
+     */
+    const requireGateway = (core: DeviceCore): GatewayTokens | undefined => {
+        if (gatewayUrl === undefined) {
+            return undefined;
+        }
+
+        const requests = gatewayRequests({
+            deviceId: () => (JSON.parse(core.status()) as { deviceId: string | null }).deviceId ?? undefined,
+            endpoint: new URL("hosts/ingest", backendOrigin()),
+            log: (message) => console.error(message),
+            sign: (payload) => core.signTurn(payload),
+        });
+
+        state.gateway ??= new GatewayTokens({
+            log: (message) => console.error(message),
+            requests,
+            stateFile: path.join(app.getPath("userData"), "acp-gateway-owed.json"),
+            url: gatewayUrl,
+        });
+
+        return state.gateway;
+    };
+
     try {
         const created = createLocalTransport(app.getPath("userData"), onEvent, hostBundleDirectory());
 
@@ -424,6 +454,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         // Register the handlers anyway: they reject with the reason, and the shell keeps running.
         state.coreError = error;
         console.error("[neore-desktop] device execution unavailable", error);
+    }
+
+    // The run before may have left revokes owed (a quit, an offline end): they are read now and sent as soon as the computer is paired.
+    if (state.core !== undefined) {
+        requireGateway(state.core);
     }
 
     // The shell's own view of its folders, for `open-folder.ts`: read at call time, so a consent given later counts. Never sent to a page.
@@ -507,12 +542,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const host = requireHost(core);
 
         const hookApprovalsFile = path.join(app.getPath("userData"), "acp-hook-approvals.json");
+        const gatewayTokens = requireGateway(core);
 
         // The core decides what may start: it refuses an unregistered agent and a folder that is not allowed.
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
             gate: coreGate(core),
+            ...gatewayTokens !== undefined && { gateway: gatewayTokens },
             hooks: { approvals: new HookApprovals(hookApprovalsFile) },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
             log: (message) => console.error(message),
@@ -524,7 +561,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             openPreviewWindow,
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
-            plan: async (agentKey, folder) => JSON.parse(await core.acpSpawnPlanAsync(agentKey, folder)) as SpawnPlan,
+            // The token is the core's to place: on the first stdin line, in the plan's `secrets` for masking, never in the environment.
+            plan: async (agentKey, folder, gateway) => (await spawnPlanWith(core, agentKey, folder, gateway)) as SpawnPlan,
             registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
             spawn: spawnAgent,
@@ -580,6 +618,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             core,
             finished: async (callId, strict) => await state.commands?.finished(callId, strict),
             gate: coreGate(core),
+            ...gatewayUrl !== undefined && { gatewayUrl },
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
@@ -1076,6 +1115,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     const pairAndOpenSessions = async (deviceId: string, secret: string, accountLabel: string): Promise<boolean> =>
         await exclusive(async () => {
+            // A pairing to another account can no longer sign for the sessions of this one: their tokens are given back first.
+            const current = (JSON.parse(requireCore().status()) as { deviceId: string | null }).deviceId;
+
+            if (current !== null && current !== deviceId) {
+                await (state.acp?.endGatewaySessions() ?? state.gateway?.settleAll());
+            }
+
             const paired = await requireTransport().pair(deviceId, secret, accountLabel);
 
             // Sessions opened before pairing stayed on this computer; they open on the backend now.
@@ -1100,6 +1146,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 }
 
                 state.host?.paired();
+                state.gateway?.kick();
             }
 
             return paired;
@@ -1401,6 +1448,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 if (unpair === true) {
                     await Promise.all([state.early?.withdrawContext(CONTEXT_SWITCHED_OFF), state.servers?.withdrawAllContext(CONTEXT_SWITCHED_OFF)]);
                     await state.commands?.settleRevocations();
+                    // The computer's own sessions on the organization's model route end and give their tokens back while the core can still sign the revokes;
+                    // a session on the person's own keys, and another agent's, keeps running.
+                    await (state.acp?.endGatewaySessions() ?? state.gateway?.settleAll());
                     await state.servers?.removeAll();
                     await flushHost();
                 }

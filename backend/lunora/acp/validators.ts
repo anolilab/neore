@@ -188,6 +188,9 @@ export const vLastRestore = v.object({
 
 export const vAcpSessionStatus = v.union(v.literal("starting"), v.literal("idle"), v.literal("busy"), v.literal("offline"), v.literal("ended"));
 
+/** Where a gateway token stands in the ledger: not yet stored at the gateway, given out, or refused (`schema.ts#acpGatewayTokens`). */
+export const vGatewayTokenState = v.union(v.literal("pending"), v.literal("active"), v.literal("revoked"));
+
 /**
  * One event of a host turn, as the desktop posts it. `text` and `reasoning` become the chunk's text; every
  * other kind is kept on its chunk as `event`, so each event takes exactly one `(turnId, seq)` slot.

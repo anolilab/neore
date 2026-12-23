@@ -1036,6 +1036,8 @@ export const generateExportFile = internalAction
                 async (cursor) => await context.runQuery(internal.acp.gdpr.collectAcpSessionsForExport, { cursor, userId: args.userId }),
                 MAX_EXPORT_BYTES,
             ));
+        // The gateway token ledger of host sessions (`acp/gdpr.ts`), read once beside them and counted against the same read budget.
+        const acpGatewayTokens = await context.runQuery(internal.acp.gdpr.collectGatewayTokensForExport, { userId: args.userId });
         const readBytes = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
         // The plugin installs and links (`plugins/gdpr.ts`), read here a page per query so no workflow step result carries them, within
@@ -1046,7 +1048,7 @@ export const generateExportFile = internalAction
             slots: [],
             truncated: false,
         };
-        const pluginsBudget = pluginsReadBudget(readBytes(acpSessions));
+        const pluginsBudget = pluginsReadBudget(readBytes(acpSessions) + readBytes(acpGatewayTokens));
         let pluginReadBytes = 0;
 
         for (let cursor: string | undefined; ;) {
@@ -1086,7 +1088,7 @@ export const generateExportFile = internalAction
         // short, so a set too large for what is left fails with PAYLOAD_TOO_LARGE (a floor keeps a small set exportable even past
         // the ACP sessions); their projects' details past the budget are marked as left out. The trigger history, which
         // is cut oldest first, reads only from what is left after both.
-        const earlierReadBytes = readBytes(acpSessions) + pluginReadBytes;
+        const earlierReadBytes = readBytes(acpSessions) + readBytes(acpGatewayTokens) + pluginReadBytes;
         // The user's repository rows with their projects' details (`projects/gdpr.ts`), read here a page per query.
         const repositories = await collectAllRepositories(
             async (cursor) => await context.runQuery(internal.projects.gdpr.collectProjectRepositoriesForExport, { cursor, userId: args.userId }),
@@ -1264,6 +1266,7 @@ export const generateExportFile = internalAction
             ),
         );
         const exportData = {
+            acpGatewayTokens,
             acpSessions,
             bots: args.bots ?? { bots: [] },
             browser,

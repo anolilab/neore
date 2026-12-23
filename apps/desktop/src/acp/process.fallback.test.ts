@@ -19,7 +19,7 @@ vi.mock(import("node:os"), async (importOriginal) => {
 const SLEEP = /sleep$/;
 
 const plan = (): SpawnPlan => {
-    return { args: ["30"], command: "sleep", cwd: process.cwd(), env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, firstParty: false, scratch: false, secretNames: [] };
+    return { args: ["30"], command: "sleep", cwd: process.cwd(), env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, firstParty: false, gatewayRoute: false, scratch: false, secretNames: [] };
 };
 
 let agent: AgentProcess | undefined;

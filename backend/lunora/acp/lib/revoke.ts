@@ -2,6 +2,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { endLiveHostTurns } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
+import { revokeTokensOfDevice } from "./gateway-token";
 import { endSessionRow } from "./sessions";
 
 const SESSION_BATCH = 200;
@@ -33,4 +34,7 @@ export const endHostSessionsOfDevice = async (ctx: MutationCtx, deviceId: Id<"de
 
         cursor = isDone ? undefined : (continueCursor ?? undefined);
     } while (cursor !== undefined);
+
+    // A token whose session row is already gone (or whose session ended some other way) ends with its computer too.
+    await revokeTokensOfDevice(ctx, deviceId, now);
 };

@@ -21,6 +21,7 @@ import type { Readable, Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { requireSupported } from "./agent-platform";
+import type { GatewayGrant } from "./gateway-token";
 import type { SpawnPlan } from "./types";
 
 /** How long a polite stop waits before the group is killed. */
@@ -35,7 +36,7 @@ const DENIAL_SETTLE_MS = 500;
 /** What is kept of an agent's stderr, for an error message. */
 export const STDERR_KEEP_BYTES = 4096;
 /** Secrets shorter than this are not worth scrubbing: they would garble ordinary text. */
-export const MIN_SCRUBBED_LENGTH = 4;
+const MIN_SCRUBBED_LENGTH = 4;
 
 /** Whether the platform runs coding agents in general (third-party ones included). False on Windows. */
 export const acpSupported = process.platform !== "win32";
@@ -56,8 +57,11 @@ export interface AgentProcess {
     stop: () => Promise<void>;
 }
 
-/** Starts the agent `agentKey` as planned. The plan alone says what to run; the key tells a spawner that runs agents elsewhere which of its own to ask for. */
-export type Spawner = (plan: SpawnPlan, agentKey: string) => AgentProcess;
+/**
+ * Starts the agent `agentKey` as planned. The plan alone says what to run; the key tells a spawner that runs agents elsewhere which of its own to ask for.
+ * `gateway` is a minted token for a server's agent: this computer's plan already holds it (in `secrets` and `secretsLine`), a server's does not.
+ */
+export type Spawner = (plan: SpawnPlan, agentKey: string, gateway?: GatewayGrant) => AgentProcess;
 
 /**
  * The values `scrub` replaces: those of the variables the user set that are in the environment, and every value of `plan.secrets` (Neore's own agent's keys, which

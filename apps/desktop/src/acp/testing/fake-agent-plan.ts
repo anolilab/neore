@@ -22,6 +22,7 @@ export const fakeAgentPlan = (options: FakeAgentPlanOptions): SpawnPlan => {
         cwd: options.cwd,
         env: { FAKE_AGENT_LOG: options.logFile, PATH: process.env.PATH ?? "", ...options.env },
         firstParty: false,
+        gatewayRoute: false,
         scratch: false,
         secretNames: options.secretNames ?? [],
     };

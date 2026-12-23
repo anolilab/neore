@@ -14,6 +14,7 @@ import path from "node:path";
 
 import { isFirstPartyAgent } from "./agent-platform";
 import { EarlySends, SERVER_REMOVED } from "./early-sends";
+import { gatewayRequests, GatewayTokens } from "./gateway-token";
 import type { RunningTurn } from "./ingest";
 import { HostPoster } from "./ingest";
 import type { SleepLock } from "./keep-awake";
@@ -46,6 +47,8 @@ export interface ServerAgentsOptions {
     /** A command's receipt can leave the log (`commands.ts`); `strict` throws a failed write. */
     finished: (callId: string, strict?: boolean) => Promise<void> | void;
     gate: PermissionGate;
+    /** The gateway's address, a build constant (`site.ts#gatewayOrigin`); absent: no server session asks for a gateway token. */
+    gatewayUrl?: string;
     /** The epoch of the consent for account guidance of a server, as it stands now (what a held message is judged against as its session opens). */
     guidanceEpoch?: (deviceId: string) => number;
     log?: (message: string) => void;
@@ -352,10 +355,29 @@ export class ServerAgents {
             sign: (payload) => options.core.signTurn(payload),
             stateFile: path.join(options.userData, `acp-host-turns-${deviceId}.json`),
         });
+        // The server's gateway tokens, signed as the server (its own poster's device and secret). A server's plan never holds the token: it goes to the host in
+        // the start request, from the spawner.
+        const requests = gatewayRequests({
+            deviceId: () => deviceId,
+            endpoint: new URL("hosts/ingest", options.backendOrigin()),
+            fetch: options.fetch,
+            log: options.log,
+            sign: (payload) => options.core.signTurn(payload),
+        });
+        const gateway =
+            options.gatewayUrl === undefined
+                ? undefined
+                : new GatewayTokens({
+                      log: options.log,
+                      requests,
+                      stateFile: path.join(options.userData, `acp-gateway-owed-${deviceId}.json`),
+                      url: options.gatewayUrl,
+                  });
         const acp = new AcpManager({
             appVersion: options.appVersion,
             folderIsRemote: true,
             gate: options.gate,
+            ...gateway !== undefined && { gateway },
             hostInfo: (agentKey, folder) => {
                 const consent = this.record(deviceId).acpConsents.find((candidate) => candidate.agentKey === agentKey && candidate.folderPath === folder);
 

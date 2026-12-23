@@ -14,6 +14,8 @@ import { reportFromHandshake } from "./capabilities";
 import type { CheckpointRoot, Checkpoints } from "./checkpoints";
 import { rootIdOf } from "./checkpoints";
 import { ForkHeldError } from "./fork-held";
+import type { GatewayGrant, GatewayStart, GatewayTokens } from "./gateway-token";
+import { GATEWAY_NOTICE } from "./gateway-token";
 import type { HookApprovals } from "./hooks/approvals";
 import type { HookFs } from "./hooks/fs";
 import { nodeHookFs } from "./hooks/fs";
@@ -190,6 +192,8 @@ export interface ManagerOptions {
     /** The most a prompt typed here keeps its reservation of the chat while its turn start is not acknowledged by the backend (default 2 minutes). */
     forkTurnPostMs?: number;
     gate?: PermissionGate;
+    /** The gateway tokens of the web-started sessions of Neore's own agent (`gateway-token.ts`). Absent: no session asks for one. */
+    gateway?: GatewayTokens;
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
     hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
@@ -202,6 +206,7 @@ export interface ManagerOptions {
     observer?: SessionObserver;
     /** Told that the window should read the sessions again. */
     onChange: () => void;
+
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
     openPreviewWindow?: (target: OpenablePreview) => PreviewWindowHandle;
 
@@ -211,8 +216,11 @@ export interface ManagerOptions {
      */
     openSessions?: { closed: (sessionId: string) => void; opened: (sessionId: string) => boolean };
 
-    /** `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. */
-    plan: (agentKey: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan;
+    /**
+     * `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. `gateway` is a minted token and the gateway's address,
+     * given only for Neore's own agent on the gateway route (the core refuses it anywhere else); a plan made with it holds the token in `secrets`.
+     */
+    plan: (agentKey: string, folder: string | null, gateway?: GatewayGrant) => Promise<SpawnPlan> | SpawnPlan;
     /** The platform the agents' commands are judged for (default this one); a test injects its own. */
     platform?: NodeJS.Platform;
     /** Whether `agentKey` is Neore's own agent, from the core's view as it is now (its `firstParty` flag): judged before anything is planned or closed. */
@@ -449,7 +457,7 @@ export class AcpManager {
         agentKey: string,
         agentLabel: string,
         folder: string,
-        remote?: { forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string },
+        remote?: { folderId: string; forkSessionId?: string; guidanceMayBeHeld?: boolean; nativeSessionId?: string; sessionId: string; threadId: string },
     ): Promise<string> {
         // Before anything is closed: a start refused for a sign-out, or for a platform that cannot run the agent, must not end
         // the thread's session either.
@@ -480,6 +488,9 @@ export class AcpManager {
         let runner: HookRunner | undefined;
         let session: AgentSession;
 
+        // The one ask of this start for a gateway token (`gateway-token.ts`); a start that is not web-started, or has no gateway, has none.
+        const ask = this.options.gateway?.forStart(remote);
+
         try {
             // Spawned and registered in the continuation that checked the plan is current: a revocation queued behind
             // the plan finds the session and closes it, instead of missing a process not registered yet.
@@ -491,7 +502,7 @@ export class AcpManager {
                 // The plan is made off the main thread: a sign-out or the server's removal can have begun meanwhile.
                 this.refuseSpawn(agentKey);
 
-                const child = this.spawn(plan, agentKey);
+                const child = this.spawn(plan, agentKey, ask?.grant);
                 const folderInfo = this.options.hostInfo?.(agentKey, plan.cwd);
                 const { hooks } = this.options;
                 // The fields only a remote, a resumed or a host-run session has.
@@ -527,12 +538,16 @@ export class AcpManager {
                                 // Once per session object, whatever ended it, a failed start included.
                                 if (remote !== undefined) {
                                     this.options.openSessions?.closed(remote.sessionId);
+                                    // A normal end, a stop, a crash, a settings change and a sign-out all end here: the token is given back.
+                                    this.options.gateway?.release(remote.sessionId);
                                 }
                             },
                             turnEnded: () => runner?.turnEnded(),
                             turnStarted: () => runner?.turnStarted(),
                         },
                         log: this.options.log,
+                        // A start that asked for a token and went on without one says so, once, in the session itself.
+                        ...ask?.withoutRoute === true && { notice: GATEWAY_NOTICE },
                         onChange: () => this.sessionChanged(),
                         process: child,
                         startupTimeoutMs: this.options.startupTimeoutMs,
@@ -575,7 +590,14 @@ export class AcpManager {
                 }
 
                 return created;
-            });
+            }, ask);
+        } catch (error) {
+            // A start that failed with a token asked for never reaches a session's end: the revoke is owed here.
+            if (remote !== undefined) {
+                this.options.gateway?.release(remote.sessionId);
+            }
+
+            throw error;
         } finally {
             if (holding) {
                 this.starting -= 1;
@@ -817,6 +839,21 @@ export class AcpManager {
         await Promise.all(keys.map(async (key) => await this.closeAgent(key)));
     }
 
+    /**
+     * Ends the sessions a gateway token was asked for, and gives every token back, while the core can still sign the revoke: the pairing is going (an unpair, or a
+     * pairing to another account), and a token cannot be revoked once the computer has no device to sign as. Sessions on the person's own keys, and other agents', keep running.
+     */
+    public async endGatewaySessions(): Promise<void> {
+        const { gateway } = this.options;
+
+        if (gateway === undefined) {
+            return;
+        }
+
+        await Promise.all(gateway.live().map(async (sessionId) => await this.sessions.get(sessionId)?.close()));
+        await gateway.settleAll();
+    }
+
     /** Ends every open session of one agent: its account is about to change (a sign-out). */
     public async closeAgent(agentKey: string): Promise<void> {
         const closing: Promise<void>[] = [];
@@ -1011,6 +1048,9 @@ export class AcpManager {
             }
         }
 
+        // The tokens go back too, sent and not waited for (`will-quit` cannot await): what is not answered stays in the file of owed revokes for the next launch.
+        this.options.gateway?.releaseAll();
+
         // The turns die with their agents, so this manager no longer keeps the computer awake.
         this.options.sleepLock?.report(this, false);
     }
@@ -1101,11 +1141,11 @@ export class AcpManager {
      * session it would become is not yet there for `closeUnapproved` to close. `start` runs in the same continuation as the
      * last check, so nothing can revoke the plan between that check and what `start` does with it.
      */
-    private async planCurrent<Started>(agentKey: string, folder: string | null, start: (plan: SpawnPlan) => Started): Promise<Started> {
+    private async planCurrent<Started>(agentKey: string, folder: string | null, start: (plan: SpawnPlan) => Started, ask?: GatewayStart): Promise<Started> {
         this.planning.set(agentKey, (this.planning.get(agentKey) ?? 0) + 1);
 
         try {
-            return await this.planUntilCurrent(agentKey, folder, start);
+            return await this.planUntilCurrent(agentKey, folder, start, ask);
         } finally {
             const left = (this.planning.get(agentKey) ?? 1) - 1;
 
@@ -1117,11 +1157,24 @@ export class AcpManager {
         }
     }
 
-    private async planUntilCurrent<Started>(agentKey: string, folder: string | null, start: (plan: SpawnPlan) => Started): Promise<Started> {
+    /**
+     * The core's plan; for a start that may ask for a gateway token, the plan that carries it. A start that cannot ask is handed the core's own promise, so the
+     * check that the approvals did not change runs in the continuation right after the plan, with nothing awaited between.
+     */
+    private planFor(agentKey: string, folder: string | null, ask: GatewayStart | undefined): Promise<SpawnPlan> | SpawnPlan {
+        return ask === undefined ? this.options.plan(agentKey, folder) : ask.plan(this.options.plan, agentKey, folder);
+    }
+
+    private async planUntilCurrent<Started>(
+        agentKey: string,
+        folder: string | null,
+        start: (plan: SpawnPlan) => Started,
+        ask?: GatewayStart,
+    ): Promise<Started> {
         for (let attempt = 0; ; attempt += 1) {
             const before = this.revocations.get(agentKey) ?? 0;
             // eslint-disable-next-line no-await-in-loop -- each plan depends on the approvals as they are now
-            const plan = await this.options.plan(agentKey, folder);
+            const plan = await this.planFor(agentKey, folder, ask);
 
             if (before === (this.revocations.get(agentKey) ?? 0)) {
                 try {
@@ -1481,8 +1534,8 @@ export class AcpManager {
         );
     }
 
-    private spawn(plan: SpawnPlan, agentKey: string): AgentProcess {
-        const child = this.options.spawn(plan, agentKey);
+    private spawn(plan: SpawnPlan, agentKey: string, gateway?: GatewayGrant): AgentProcess {
+        const child = this.options.spawn(plan, agentKey, ...gateway === undefined ? [] : [gateway]);
 
         this.processes.add(child);
         this.forgetWhenExited(child);

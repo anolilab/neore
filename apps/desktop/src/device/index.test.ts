@@ -164,6 +164,7 @@ const manager = await import("../acp/manager");
 const { CONTEXT_SWITCHED_OFF } = await import("../acp/early-sends");
 const { dialog } = await import("electron");
 const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
+const { Scratch } = await import("../acp/testing/harness");
 const { REGISTRY_URL } = await import("../acp/registry");
 const { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } = await import("./channels");
 
@@ -271,9 +272,10 @@ const makeCore = () => {
         acpSignList: vi.fn((_envelope: string, _signature: string, body: string) =>
             JSON.stringify({ payload: JSON.stringify({ list: body, outcome: "accepted" }), signature: "signed" }),
         ),
-        acpSpawnPlanAsync: vi.fn(async (): Promise<string> => {
+        acpSpawnPlanAsync: vi.fn(async (_agentKey?: string, _folder?: string | null, _gatewayToken?: string | null, _gatewayUrl?: string | null): Promise<string> => {
             throw new Error("that folder is not allowed");
         }),
+        acpTerminalAvailable: vi.fn((_folder: string) => false),
         acpUpdate: vi.fn(() => JSON.stringify({ agents: [], consents: [], envNames: [] })),
         acpView: vi.fn(() =>
             JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], consents: [], envNames: [] }),
@@ -289,7 +291,8 @@ const makeCore = () => {
         folderFilesCheck: vi.fn((_payload: string, _signature: string) => JSON.stringify({ folderId: "f1", folderLabel: "neore" })),
         guidanceEpoch: vi.fn((): number => 0),
         hostAcpUpdate: vi.fn((_deviceId: string, _update: string) => JSON.stringify({ agents: [], consents: [] })),
-        hostAgentStart: vi.fn((_deviceId: string, _handle: number, _agentKey: string, _folder: string): string => {
+        hostAgentCheckAsync: vi.fn(async (_deviceId: string, _agentKey: string, _folder: string): Promise<string> => ""),
+        hostAgentStart: vi.fn((_deviceId: string, _handle: number, _agentKey: string, _folder: string, _gatewayToken?: string | null, _gatewayUrl?: string | null): string => {
             throw new Error("this computer is not connected to build-box");
         }),
         hostAgentStop: vi.fn(),
@@ -1078,6 +1081,142 @@ describe("coding agents on a server", () => {
         await vi.waitFor(() => expect(core.acpSpawnPlanAsync).toHaveBeenCalledWith("claude", "/srv/app"));
         expect(core.acpHostSpawnPlan).not.toHaveBeenCalled();
         expect(core.hostAgentStart).not.toHaveBeenCalled();
+    });
+
+    describe("a web-started session on the gateway route", () => {
+        /** Obviously fake. */
+        const TOKEN = "gk_test_planted";
+        /** The build's gateway address: no `NEORE_GATEWAY_URL` is defined for a test, so it is the development default. */
+        const GATEWAY = "http://localhost:8787";
+        const OWN_PLAN = JSON.stringify({ args: [], command: "agent", cwd: "/srv/app", env: {}, firstParty: true, gatewayRoute: true, scratch: false, secretNames: [] });
+        let backendPosts: { check?: string; deviceId?: string; folderId?: string; sessionId?: string; url: string }[];
+
+        beforeEach(() => {
+            backendPosts = [];
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async (url: unknown, init?: { body?: string }) => {
+                    const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                    backendPosts.push({ ...(JSON.parse(payload) as object), url: String(url) });
+
+                    if (String(url).endsWith("/hosts/gateway-token")) {
+                        return Response.json({ budget: 5, expiresAt: 1, token: TOKEN });
+                    }
+
+                    return Response.json(String(url).endsWith("/revoke") ? { revoked: 1 } : { ended: false, next: 0, threadId: "thread-1" });
+                }),
+            );
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "desk-1", platform: "macos" }));
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        });
+
+        const mintAndRevoke = (): { check?: string; deviceId?: string; folderId?: string; sessionId?: string }[] =>
+            backendPosts.filter((post) => post.url.endsWith("/hosts/gateway-token") || post.url.endsWith("/hosts/gateway-token/revoke"));
+
+        describe("with the session still running when the pairing goes", () => {
+            let scratch: InstanceType<typeof Scratch>;
+            /** How many requests had reached the backend when the core was asked to change the pairing. */
+            let postsWhenPairingChanged: number | undefined;
+
+            beforeEach(async () => {
+                scratch = new Scratch();
+                postsWhenPairingChanged = undefined;
+
+                const actual = await vi.importActual<typeof import("../acp/process")>("../acp/process");
+                // A plan as the core makes it for Neore's own agent: the scripted agent stands in for it, and takes the first stdin line (the keys) the plan names.
+                const plan = JSON.stringify({
+                    ...scratch.plan({ FAKE_AGENT_KEYS_ON_STDIN: "1" }, scratch.work),
+                    firstParty: true,
+                    gatewayRoute: true,
+                    secretNames: [],
+                    secrets: {},
+                    secretsLine: "{}\n",
+                });
+
+                core.acpPrepare.mockReturnValue(prepared({ deviceId: "desk-1", server: null }));
+                core.acpSpawnPlanAsync.mockImplementation(async () => plan);
+                core.acpSessionOpened.mockReturnValue(true);
+                core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [] }));
+                core.settingsUpdate.mockImplementation(() => {
+                    postsWhenPairingChanged = backendPosts.length;
+
+                    return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+                });
+                core.pair.mockImplementation(async () => {
+                    postsWhenPairingChanged = backendPosts.length;
+
+                    return true;
+                });
+                spawnAgent.mockImplementationOnce((plan_, key) => actual.spawnAgent(plan_, key));
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+                await vi.waitFor(() => expect(core.acpSessionOpened).toHaveBeenCalledWith("s9"));
+                expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint"]);
+            });
+
+            afterEach(async () => {
+                await invoke(LOCAL_CHANNEL.acpSessions, localEvent());
+                scratch.dispose();
+            });
+
+            it("is ended and its token given back, signed, before an unpair clears the pairing", async () => {
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+                // The revoke reached the backend before the core was asked to forget the pairing, and the session is over.
+                expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint", "gateway_revoke"]);
+                expect(backendPosts.indexOf(mintAndRevoke()[1] as never)).toBeLessThan(postsWhenPairingChanged ?? -1);
+                expect(mintAndRevoke()[1]).toMatchObject({ deviceId: "desk-1", sessionId: "s9" });
+                await vi.waitFor(() => expect(core.acpSessionClosed).toHaveBeenCalledWith("s9"));
+            });
+
+            it("is left alone by a pairing of the same device: the account does not change, so nothing is revoked by the time the core is asked to pair", async () => {
+                await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-1", secret: "b".repeat(64) });
+
+                expect(postsWhenPairingChanged).toBe(1);
+            });
+
+            it("is ended and its token given back before a pairing to another account is made", async () => {
+                // Another account: its token is the old account's, and the new pairing cannot revoke it.
+                await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "other", deviceId: "desk-2", secret: "c".repeat(64) });
+                expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint", "gateway_revoke"]);
+                expect(backendPosts.indexOf(mintAndRevoke()[1] as never)).toBeLessThan(postsWhenPairingChanged ?? -1);
+                expect(mintAndRevoke()[1]).toMatchObject({ deviceId: "desk-1", sessionId: "s9" });
+                await vi.waitFor(() => expect(core.acpSessionClosed).toHaveBeenCalledWith("s9"));
+            });
+        });
+
+        it("on this computer asks for a token, makes the core's plan with it and the build's gateway address, and gives it back when the start fails", async () => {
+            core.acpPrepare.mockReturnValue(prepared({ deviceId: "desk-1", server: null }));
+            core.acpSpawnPlanAsync.mockImplementation(async () => OWN_PLAN);
+            // The process cannot start (no real agent here): the start fails after the plan, which is when the token is owed back.
+            spawnAgent.mockImplementationOnce(() => {
+                throw new Error("could not start");
+            });
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            await vi.waitFor(() => expect(core.acpSpawnPlanAsync).toHaveBeenCalledWith("claude", "/srv/app", TOKEN, GATEWAY));
+            // The first plan is made without a token: it is what says the route was chosen.
+            expect(core.acpSpawnPlanAsync).toHaveBeenNthCalledWith(1, "claude", "/srv/app");
+            // Signed by the core for this computer, naming the session and the folder the backend sent.
+            expect(core.signTurn).toHaveBeenCalledWith(expect.stringContaining('"check":"gateway_mint"'));
+            await vi.waitFor(() => expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint", "gateway_revoke"]));
+            expect(mintAndRevoke()[0]).toMatchObject({ deviceId: "desk-1", folderId: "f1", sessionId: "s9" });
+            expect(mintAndRevoke()[1]).toMatchObject({ deviceId: "desk-1", sessionId: "s9" });
+        });
+
+        it("on a server hands the token and address to the host in the start's own arguments, signed as that server", async () => {
+            core.settingsGet.mockReturnValue(JSON.stringify(SERVER_VIEW));
+            core.acpPrepare.mockReturnValue(prepared({ deviceId: "srv-1", server: "build-box" }));
+            core.acpHostSpawnPlan.mockReturnValue(OWN_PLAN);
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            await vi.waitFor(() => expect(core.hostAgentStart).toHaveBeenCalledWith("srv-1", 1, "claude", "/srv/app", TOKEN, GATEWAY));
+            expect(core.acpSpawnPlanAsync).not.toHaveBeenCalled();
+            await vi.waitFor(() => expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint", "gateway_revoke"]));
+            expect(mintAndRevoke()[0]).toMatchObject({ deviceId: "srv-1", folderId: "f1", sessionId: "s9" });
+        });
     });
 
     describe("a message held with account guidance", () => {

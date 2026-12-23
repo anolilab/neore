@@ -142,6 +142,16 @@ pub enum ProviderError {
     Transient(String),
     /// The request was larger than the model's context.
     ContextTooLong(String),
+    /// The provider answered the request with this HTTP status and refused it. The status is data: a caller that treats one
+    /// status as more than a failed turn (a key that no longer works) reads it, never the words. `code` is the body's own
+    /// `error.code` when it is a short word.
+    Refused {
+        status: u16,
+        code: Option<String>,
+        message: String,
+    },
+    /// The provider refused the text of the request itself and will refuse it again whenever it is sent.
+    Blocked(String),
     Fatal(String),
 }
 
@@ -169,6 +179,12 @@ pub trait Provider: Send + Sync {
 
     /// The provider's own list of models. An `Err` is reported to the person only as "no list"; a typed id still works.
     fn list_models(&self) -> Result<Vec<ModelInfo>, String>;
+
+    /// Whether the provider takes the reasoning effort the person picks. One that does not is not offered the option and is
+    /// never sent the field.
+    fn has_effort(&self) -> bool {
+        true
+    }
 }
 
 /// The longest an error body is read, and the longest a message made from it is.
@@ -305,17 +321,36 @@ pub fn classify(status: u16, body: &str, secrets: &[&str]) -> ProviderError {
         ));
     }
 
+    let refused = |message: String| ProviderError::Refused {
+        status,
+        code: error_code(body),
+        message,
+    };
+
     match status {
-        401 | 403 => ProviderError::Fatal(format!(
+        401 | 403 => refused(format!(
             "the provider refused the key (HTTP {status}){detail}"
         )),
         408 | 409 | 425 | 429 | 500..=599 => {
             ProviderError::Transient(format!("the model is busy (HTTP {status}){detail}"))
         }
-        _ => ProviderError::Fatal(format!(
+        _ => refused(format!(
             "the provider rejected the request (HTTP {status}){detail}"
         )),
     }
+}
+
+/// The body's `error.code`, when it is a short word of lower-case letters, digits and `_`: a name, never free text.
+fn error_code(body: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(body).ok()?;
+    let code = value.pointer("/error/code")?.as_str()?;
+
+    (!code.is_empty()
+        && code.len() <= 64
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'))
+    .then(|| code.to_owned())
 }
 
 /// Sends one request and returns the body of a success, or the classified failure.
@@ -508,8 +543,28 @@ mod tests {
             classify(529, "", &[]),
             ProviderError::Transient(_)
         ));
-        assert!(matches!(classify(401, "", &[]), ProviderError::Fatal(_)));
-        assert!(matches!(classify(400, "", &[]), ProviderError::Fatal(_)));
+        // A refusal carries its status as data, and the body's own error code when it is a short word.
+        assert!(matches!(
+            classify(401, "", &[]),
+            ProviderError::Refused {
+                status: 401,
+                code: None,
+                ..
+            }
+        ));
+        assert!(matches!(
+            classify(400, "", &[]),
+            ProviderError::Refused { status: 400, .. }
+        ));
+        assert!(matches!(
+            classify(400, r#"{"error":{"code":"pii_detected","message":"x"}}"#, &[]),
+            ProviderError::Refused { status: 400, code: Some(code), .. } if code == "pii_detected"
+        ));
+        // Free text is not a code.
+        assert!(matches!(
+            classify(400, r#"{"error":{"code":"Not a code (HTTP 403)"}}"#, &[]),
+            ProviderError::Refused { code: None, .. }
+        ));
         assert!(matches!(
             classify(
                 400,
