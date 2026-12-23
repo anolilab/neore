@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 
 import { browserExportPrefix } from "../browser/export-pages";
-import { projectNotesExportKey, storeProjectNotesExport } from "./export";
+import { storeProjectNotesExport } from "./export";
+import { projectNotesExportKey } from "./limits";
 
 type Handler = { handler: (ctx: unknown, args: unknown) => Promise<unknown> };
 

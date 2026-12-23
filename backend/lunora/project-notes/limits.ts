@@ -58,3 +58,12 @@ export type NoteLevel = (typeof NOTE_LEVELS)[number];
 
 /** Whether `level` reaches `needed`. */
 export const levelAtLeast = (level: NoteLevel, needed: NoteLevel): boolean => NOTE_LEVELS.indexOf(level) >= NOTE_LEVELS.indexOf(needed);
+
+/** Where a run's team notes are stored for the export file: under its browser prefix, deleted with the browser pages. */
+export const projectNotesExportKey = (prefix: string): string => `${prefix}project-notes.json`;
+
+/**
+ * The most the stored section can be. A row is at most about 2 KB with its fields, so this holds several thousand notes a person
+ * wrote; past it the write fails and so does the export, which never completes with some left out.
+ */
+export const PROJECT_NOTES_EXPORT_MAX_BYTES = 16 * 1024 * 1024;

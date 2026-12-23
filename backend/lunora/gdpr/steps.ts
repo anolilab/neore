@@ -5,7 +5,7 @@ import { MAX_COLLECTIONS_PER_USER } from "../chat/collections/logic";
 import { viewText } from "../chat/lib/sensitive-terms";
 import { readStoredTerms } from "../chat/sensitive-terms-store";
 import { readStoredText } from "../lib/storage-read";
-import { projectNotesExportKey } from "../project-notes/export";
+import { projectNotesExportKey } from "../project-notes/limits";
 import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
     CHAT_FILE_METADATA_CHUNK,

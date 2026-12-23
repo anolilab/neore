@@ -27,7 +27,7 @@ import type { BrowserExportCursor } from "../../browser/gdpr";
 import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from "../../browser/export-pages";
 import { type RevocationResume, revocationsExportObjectKey, revocationsExportPageKey, storeRevocationPages } from "../../public-api/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
-import { projectNotesExportKey } from "../../project-notes/export";
+import { projectNotesExportKey } from "../../project-notes/limits";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
