@@ -93,7 +93,13 @@ vi.mock("@/lib/lunora/crpc", () => {
             return { isAuthenticated: chat.authenticated };
         },
         useCRPC: () => {
-            return { chat: { steering: { withdrawSteer: options() }, streaming: { getActiveStreamForThread: options() } } };
+            return {
+                chat: {
+                    steering: { withdrawSteer: options() },
+                    streaming: { getActiveStreamForThread: options() },
+                    teammate_steering: { withdrawHeldSteer: options() },
+                },
+            };
         },
     };
 });

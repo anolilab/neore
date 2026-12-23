@@ -61,7 +61,7 @@ import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from 
 import type { HeldSend } from "@/features/chat/core/stores/queue-edit-store";
 import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
-import { cleanPromptText, decideAutoSend, deliveredSteerItems, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
+import { cleanPromptText, decideAutoSend, deliveredSteerItems, settledProposals, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { isForkAttempt } from "@/features/chat/fork/fork-logic";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
@@ -208,6 +208,25 @@ const useSendQueuedPrompt = () => {
 };
 
 /**
+ * A proposed message the reply's owner kept out is never sent by itself: it goes back into the draft of the chat that is
+ * open, else it waits in its own chat's paused queue.
+ */
+const returnToSender = (threadId: string, openThreadId: string | undefined, prompt: QueuedChatPrompt): void => {
+    if (threadId === openThreadId) {
+        const { composerText, setComposerText } = useChatUIStore.getState();
+
+        setComposerText(composerText.trim() === "" ? prompt.text : `${composerText}\n\n${prompt.text}`);
+
+        return;
+    }
+
+    const { enqueueNext, setPaused } = usePromptQueueStore.getState();
+
+    enqueueNext(threadId, { attachments: [], ...(prompt.draftFrom !== undefined && { draftFrom: prompt.draftFrom }), text: prompt.text });
+    setPaused(threadId, true);
+};
+
+/**
  * The queue's two actions that may have to ask the server first: sending the
  * next prompt and removing a chip. A steered prompt is withdrawn from its run
  * (`chat_steering.withdrawSteer`) before either — it may sit in the run's queue
@@ -230,6 +249,7 @@ const useQueueActions = () => {
     const { error } = useChatError();
     const queryClient = useQueryClient();
     const { mutateAsync: withdrawSteer } = useMutation(crpc.chat.steering.withdrawSteer.mutationOptions());
+    const { mutateAsync: withdrawHeldSteer } = useMutation(crpc.chat.teammate_steering.withdrawHeldSteer.mutationOptions());
     const offline = useConnectionView() === "offline";
     const busyRef = useRef(false);
     // What an `await` in here must re-read afterwards, not close over.
@@ -338,7 +358,8 @@ const useQueueActions = () => {
 
     const withdraw = useCallback(
         async (threadId: string, steer: QueuedSteer): Promise<SteerWithdrawal> => {
-            const { outcome } = await withdrawSteer({
+            const call = steer.teammate ? withdrawHeldSteer : withdrawSteer;
+            const { outcome } = await call({
                 steerId: steer.id,
                 streamId: steer.streamId as Id<"persistentStreams">,
                 threadId: threadId as Id<"threads">,
@@ -346,7 +367,16 @@ const useQueueActions = () => {
 
             return outcome;
         },
-        [withdrawSteer],
+        [withdrawHeldSteer, withdrawSteer],
+    );
+
+    /** A proposed message the reply's owner kept out, found when the queue asked what became of it. */
+    const giveBack = useCallback(
+        (threadId: string, prompt: QueuedChatPrompt) => {
+            returnToSender(threadId, latestRef.current.threadId, prompt);
+            showInfo(t`The chat's owner did not add your message to their reply, so it was not sent.`);
+        },
+        [t],
     );
 
     /** Once `busyRef` is free: runs the send that was asked for meanwhile, if the thread still allows one. */
@@ -488,6 +518,9 @@ const useQueueActions = () => {
                         }
                     },
                     remove: (id) => remove(threadId, id),
+                    vetoed: (prompt) => {
+                        giveBack(threadId, prompt);
+                    },
                     withdraw: async (steer) => await withdraw(threadId, steer),
                 });
 
@@ -526,7 +559,18 @@ const useQueueActions = () => {
                 }
             }
         },
-        [deferBehindStartingSend, holdOffline, queryClient, removeRequestedMeanwhile, replayOfflineHold, sendQueuedPrompt, sendRequestedMeanwhile, t, withdraw],
+        [
+            deferBehindStartingSend,
+            giveBack,
+            holdOffline,
+            queryClient,
+            removeRequestedMeanwhile,
+            replayOfflineHold,
+            sendQueuedPrompt,
+            sendRequestedMeanwhile,
+            t,
+            withdraw,
+        ],
     );
 
     useEffect(() => {
@@ -723,7 +767,7 @@ const QueueChip: FC<{
             {prompt.steer && (
                 <span className="text-muted-foreground flex items-center">
                     <CornerDownRightIcon aria-hidden="true" className="size-3" />
-                    <span className="sr-only">{t`Steering:`}</span>
+                    {prompt.steer.teammate ? <span className="mr-1">{t`Waiting for the owner:`}</span> : <span className="sr-only">{t`Steering:`}</span>}
                 </span>
             )}
             {editing ? (
@@ -913,6 +957,32 @@ const ComposerPromptQueue: FC = () => {
             remove(threadId, id);
         }
     }, [activeStream, queue.items, threadId]);
+
+    // What the owner of someone else's reply did with a message proposed for it: taken, kept out, or no longer takeable.
+    useEffect(() => {
+        const states = activeStream?.ownSteers;
+
+        if (!threadId || !activeStream || !states?.length) {
+            return;
+        }
+
+        const { gone, plain, vetoed } = settledProposals(queue.items, activeStream.streamId, states);
+        const { remove, settleSteer } = usePromptQueueStore.getState();
+
+        for (const id of gone) {
+            remove(threadId, id);
+        }
+
+        for (const steerId of plain) {
+            settleSteer(threadId, steerId, "refused");
+        }
+
+        for (const prompt of vetoed) {
+            remove(threadId, prompt.id);
+            returnToSender(threadId, threadId, prompt);
+            showInfo(t`The chat's owner did not add your message to their reply, so it was not sent.`);
+        }
+    }, [activeStream, queue.items, t, threadId]);
 
     // Runner: act only on a streaming -> idle transition within the same thread.
     const observedRef = useRef({ isStreaming, threadId });

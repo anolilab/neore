@@ -140,6 +140,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 
     return {
         useCRPC: () => proxy,
+        useAction: () => async () => undefined,
         useLunoraActionOptions: () => {
             return { mutationFn: async () => undefined };
         },
@@ -189,6 +190,7 @@ for (const path of [
     "@/features/chat/components/reference-picker/reference-strip",
     "./completion-sound",
     "./composer-prompt-queue",
+    "./teammate-steer-panel",
     "./reply-complete-announcement",
     "./turn-step-announcement",
 ]) {

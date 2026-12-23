@@ -8,6 +8,7 @@ import { vHostState } from "../../acp/validators";
 import { patchThread } from "../../agent/table-writes";
 import { orgReaderStreamBody } from "../../agent/org-reader-projection";
 import { meetsThreadPermission, resolveThreadReadAccess } from "../../agent/thread-read-access";
+import { TEAMMATE_STEERING } from "../../env";
 import { threadForViewer } from "../../agent/threads";
 import { vThreadDoc } from "../../agent/validators";
 import { endActiveGoals } from "../goals/rows";
@@ -353,6 +354,8 @@ export const getActiveStreamForThread = optionalAuthQuery
                  */
                 startedBy: v.optional(v.string()),
                 streamId: v.id("persistentStreams"),
+                /** Someone else's reply that takes a message from this viewer (`chat/teammate-steering.ts#proposeSteer`). */
+                takesTeammates: v.optional(v.literal(true)),
             }),
             v.null(),
         ),
@@ -390,12 +393,23 @@ export const getActiveStreamForThread = optionalAuthQuery
                   })
                 : [];
         const proposed = member !== undefined && stream.userId !== member ? steersOfSender(stream.steers as SteerEntry[] | undefined, member) : [];
+        // What the sender's composer goes by; `proposeSteer` decides. A goal, an open request or a lock still refuses there.
+        const takesTeammates =
+            TEAMMATE_STEERING &&
+            stream.openToTeammates === true &&
+            member !== undefined &&
+            stream.userId !== member &&
+            access.kind === "full" &&
+            meetsThreadPermission(access.permission, "write") &&
+            stream.pause === undefined &&
+            stream.pauseRequestedAt === undefined;
 
         return {
             streamId: stream._id,
             ...(delivered.length > 0 && { deliveredSteerIds: delivered }),
             ...(held.length > 0 && { heldSteers: held }),
             ...(proposed.length > 0 && { ownSteers: proposed }),
+            ...(takesTeammates && { takesTeammates: true as const }),
             ...(stream.hostState !== undefined && { hostState: stream.hostState }),
             ...(stream.pauseRequestedAt !== undefined && { pauseRequested: true as const }),
             // Told to those who could pause: it is derived from the owner's run settings, which an organization reader is not sent.

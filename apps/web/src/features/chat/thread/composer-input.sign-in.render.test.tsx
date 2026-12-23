@@ -76,7 +76,11 @@ const harness = vi.hoisted(() => {
         followUpSteer: false,
         showError: vi.fn(),
         showInfo: vi.fn(),
+        /** Proposes a message into someone else's reply. */
+        propose: vi.fn(async () => undefined),
         sseStreamState: null as string | null,
+        /** The running reply is someone else's and takes a message from this person. */
+        takesTeammates: false,
         threadId: undefined as string | undefined,
         view: "online" as "offline" | "online" | "reconnecting",
     };
@@ -142,7 +146,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
         },
         useChatIsRunning: () => harness.isStreaming,
         useChatIsStreaming: () => {
-            return { isStreaming: harness.isStreaming, sseStreamState: harness.sseStreamState };
+            return { isStreaming: harness.isStreaming, sseStreamState: harness.sseStreamState, takesTeammates: harness.takesTeammates };
         },
         useChatLunora: () => {
             return {};
@@ -216,6 +220,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 
     return {
         useCRPC: () => proxy,
+        useAction: () => harness.propose,
         useLunoraActionOptions: () => {
             return { mutationFn: async () => undefined };
         },
@@ -287,6 +292,7 @@ for (const path of [
     "./completion-sound",
     "@/features/chat/fork/fork-command-source",
     "./composer-prompt-queue",
+    "./teammate-steer-panel",
     "./reply-complete-announcement",
     "./turn-step-announcement",
     "./composer-long-text-prompt",
@@ -573,6 +579,20 @@ describe("ComposerInput follow-up steer default", () => {
 
         expect(items).toHaveLength(1);
         expect(items[0]).toMatchObject({ steer: { pending: true, streamId: "stream-1" }, text: "a follow-up" });
+    });
+
+    it("proposes a follow-up to the owner of someone else's reply instead of steering it", () => {
+        harness.followUpSteer = true;
+        harness.takesTeammates = true;
+
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+        expect(harness.propose).toHaveBeenCalledWith(expect.objectContaining({ streamId: "stream-1", text: "a follow-up" }));
+        expect(harness.mutate).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]).toMatchObject({ steer: { teammate: true } });
+
+        harness.takesTeammates = false;
     });
 
     it("queues the follow-up as before when the person's default is off", () => {

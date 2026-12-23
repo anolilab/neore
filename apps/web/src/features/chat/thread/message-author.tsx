@@ -40,7 +40,7 @@ const useSharedPersonName = (userId: string): string | undefined => {
 };
 
 /** The person's name, cut to one line inside a sentence; `dir="auto"` keeps a name in another script from reordering the words around it. */
-const PersonName: FC<{ userId: string }> = ({ userId }) => {
+export const PersonName: FC<{ userId: string }> = ({ userId }) => {
     const { t } = useLingui();
     const name = useSharedPersonName(userId);
 

@@ -23,7 +23,7 @@ import { internalMutation, internalQuery, type QueryCtx } from "../_generated/se
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { signInStanding } from "../auth/lib/sign-in-standing";
 import { TEAMMATE_STEERING } from "../env";
-import { authAction, authMutation, type AuthMutationCtx, rateLimit } from "../lib/crpc";
+import { authAction, authMutation, type AuthMutationCtx, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { gatewayFetch } from "../lib/services";
 import { MAX_LENGTH } from "../lib/validators";
@@ -47,6 +47,7 @@ import { ownerRequestOpen } from "./lib/owner-run-guard";
 import { epochOf } from "./lib/run-epoch";
 import { readSensitiveTermMask } from "./lib/sensitive-terms-read";
 import type { SteerEntry } from "./lib/steer-queue";
+import { notifyQuietly } from "../notifications/notify";
 import { ensureStartClaimRoute } from "./start-claim";
 import { threadGateOutcome, throwUnlessGranted } from "./lib/thread-gate";
 
@@ -192,10 +193,27 @@ export const holdTeammateSteer = internalMutation
         await patchRow(ctx.db, "persistentStreams", proposal.stream, { steers });
         // The held text and the sender's id sit on the owner's shard: the sender's erasure and data export find them by this route.
         await ensureStartClaimRoute(ctx, proposal.ownerId, args.userId);
+        // The owner may be elsewhere, and nothing is delivered while they are: one inbox row per reply tells them. No text of the
+        // message, and a locked chat is named without its title (`notify`).
+        const chat = await ctx.db.get("threads", args.threadId);
+
+        await notifyQuietly(ctx, {
+            dedupeKey: `teammate-steer:${args.streamId}`,
+            link: `/chat/${args.threadId}`,
+            title: chat?.title ?? "Chat",
+            type: "tool_approval",
+            userId: proposal.ownerId,
+        });
         ctx.log.event("chat.teammate_steer", { outcome: "held" });
 
         return null;
     });
+
+/** Whether this deployment takes teammates' messages at all, for the settings page to offer the veto window. */
+export const getTeammateSteeringEnabled = authQuery
+    .input({})
+    .output(v.boolean())
+    .query(async () => TEAMMATE_STEERING);
 
 /** A run says what it is on its own stream row (`lib/agent-run.ts#declareRunTeammateState`). */
 export const declareTeammateState = internalMutation

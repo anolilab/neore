@@ -26,6 +26,8 @@ import TabAcceptSuggestionSetting from "@/features/settings/components/account/t
 import ChatActionConfirmControls from "@/features/settings/components/chat/chat-action-confirm-settings";
 import ChatLifecycleControls from "@/features/settings/components/chat/chat-lifecycle-settings";
 
+import TeammateSteerWindowRow from "./teammate-steer-window-row";
+
 // BCP 47 defaults for each supported UI locale. Hoisted to avoid recreation on every render.
 const LOCALE_DEFAULTS: Record<string, string> = { de: "de-DE", en: "en-US" };
 
@@ -655,6 +657,12 @@ const AccountSettings: FC = () => {
                         descriptionId="follow-up-steer-description"
                         htmlFor="follow-up-steer"
                         title={t`Send while a reply is writing`}
+                    />
+                    <TeammateSteerWindowRow
+                        onChange={(seconds) => {
+                            handleUpdateSetting("teammateSteerWindowSeconds", seconds, t`Saved how long you have to stop a teammate's message`);
+                        }}
+                        seconds={userSettings?.teammateSteerWindowSeconds}
                     />
                     <SettingsRow
                         description={t`How long temporary chats are kept before being automatically deleted. Default: 24 hours.`}

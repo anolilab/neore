@@ -17,6 +17,8 @@ import { useLingui } from "@lingui/react/macro";
 import { followUpControl } from "@neore/ai/capabilities";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import { stripHiddenText } from "@neore/ai/utils";
+import { api } from "@neore/backend/api";
+import { normalizeTeammateSteer } from "@neore/backend/chat/held-steer";
 import type { Id } from "@neore/backend/dataModel";
 import { isThreadLockedError } from "@neore/client-runtime";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
@@ -94,7 +96,7 @@ import { holdComposerAutofocusOff } from "@/features/keyboard/lib/send-and-next-
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { trackEvent } from "@/lib/analytics";
-import { useCRPC } from "@/lib/lunora/crpc";
+import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 import { originalImageMegabytes } from "@/lib/upload/original-image-limits";
 
@@ -122,6 +124,7 @@ import ConnectorSignInNotice from "./connector-sign-in-notice";
 import interruptAndSend from "./interrupt-and-send";
 import { readChatMessages } from "./read-chat-messages";
 import ReplyCompleteAnnouncement from "./reply-complete-announcement";
+import TeammateSteerPanel from "./teammate-steer-panel";
 import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
@@ -845,7 +848,7 @@ const ComposerInput = ({
 
     // Context
     const { cancelStream, jwtToken, sendMessage } = useChatActions();
-    const { isMediaRunStoppable, isStreaming, sseStreamState } = useChatIsStreaming();
+    const { isMediaRunStoppable, isStreaming, sseStreamState, takesTeammates } = useChatIsStreaming();
     const lunora = useChatLunora();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
@@ -1594,6 +1597,8 @@ const ComposerInput = ({
     // reply has no step boundary) is sent after it, like a queued message. A
     // refused steer (a group chat, a reply that just ended) is simply queued.
     const { mutateAsync: steerRun } = useMutation(crpc.chat.steering.steerRun.mutationOptions());
+    // Into someone else's reply the text is proposed to its owner instead (`chat/teammate-steering.ts`).
+    const proposeSteer = useAction(api.chat.teammate_steering.proposeSteer);
     const followUp = followUpControl(useRunnerCapabilities());
     const canSteer = isThreadComposer && !isComparisonValid && Boolean(sseStreamState) && attachments.length === 0 && attachedReferences.length === 0;
     // The person's default for a send during a reply: on, a text-only send joins the reply as a steer. Absent means queue.
@@ -1648,6 +1653,15 @@ const ComposerInput = ({
         }
 
         const { enqueue, settleSteer } = usePromptQueueStore.getState();
+        const proposed = takesTeammates === true;
+
+        // The owner is shown all of a proposed message, so a longer one waits for the reply instead.
+        if (proposed && normalizeTeammateSteer(steerText).text === undefined) {
+            enqueue(threadId, { attachments: [], ...(draftFrom !== undefined && { draftFrom }), text: steerText });
+            showInfo(t`Your message is too long to add to someone else's reply. It will be sent after it.`);
+
+            return;
+        }
 
         // The id is ours, so a call whose answer never came back can still be told
         // apart from a refusal: the chip stays as a steer and the queue's withdrawal
@@ -1657,21 +1671,38 @@ const ComposerInput = ({
         // The chip exists before the call is made: the text is in the (persisted)
         // queue the moment it leaves the draft, and a prompt queued while the call
         // is out lands behind it. `pending` keeps the queue from acting on it.
-        enqueue(threadId, { attachments: [], ...(draftFrom !== undefined && { draftFrom }), steer: { id: steerId, pending: true, streamId }, text: steerText });
+        enqueue(threadId, {
+            attachments: [],
+            ...(draftFrom !== undefined && { draftFrom }),
+            steer: { id: steerId, pending: true, streamId, ...(proposed && { teammate: true }) },
+            text: steerText,
+        });
 
         const unanswered = setTimeout(settleSteer, STEER_ANSWER_MS, threadId, steerId, "accepted");
 
-        void steerRun({
-            ...draftFromField(draftFrom),
-            steerId,
-            streamId: streamId as Id<"persistentStreams">,
-            text: steerText,
-            threadId: threadId as Id<"threads">,
-        })
+        const target = { steerId, streamId: streamId as Id<"persistentStreams">, text: steerText, threadId: threadId as Id<"threads"> };
+
+        void (proposed ? proposeSteer(target) : steerRun({ ...draftFromField(draftFrom), ...target }))
             .then(() => settleSteer(threadId, steerId, "accepted"))
             .catch((error: unknown) => settleSteer(threadId, steerId, wasRefused(error) ? "refused" : "accepted"))
             .finally(() => clearTimeout(unanswered));
-    }, [canSteer, cancelStream, clear, isOffline, disabled, followUp, holdsSecretSend, promptHistory, runForkCommand, sseStreamState, steerRun, t, threadId]);
+    }, [
+        canSteer,
+        cancelStream,
+        clear,
+        isOffline,
+        disabled,
+        followUp,
+        holdsSecretSend,
+        promptHistory,
+        proposeSteer,
+        runForkCommand,
+        sseStreamState,
+        steerRun,
+        t,
+        takesTeammates,
+        threadId,
+    ]);
 
     const notifyFailedUpload = useCallback(
         (fileName: string) => {
@@ -2644,6 +2675,7 @@ const ComposerInput = ({
             {isThreadComposer && <PromptHistorySource onEntries={promptHistory.setEntries} />}
             {(isThreadComposer || !threadId) && <ForkCommandSource onChange={onForkChange} threadId={threadId} />}
             {isThreadComposer && promptSearchOpen && <ComposerPromptSearch onClose={closePromptSearch} onPick={pickSentPrompt} />}
+            {isThreadComposer && <TeammateSteerPanel />}
             {isThreadComposer && <ComposerPromptQueue />}
             {isThreadComposer && <AutoReadReplies />}
             {isThreadComposer && <CompletionSound />}
