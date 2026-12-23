@@ -100,7 +100,7 @@ export type AcpUpdate
         | { agentKey?: string; name: string; op: "setEnv"; value: string }
         | { agentKey?: string; name: string; op: "removeEnv" };
 
-export type StopReason = "cancelled" | "end_turn" | "failed" | "max_tokens" | "max_turn_requests" | "refusal";
+export type StopReason = "cancelled" | "end_turn" | "failed" | "max_tokens" | "max_turn_requests" | "refusal" | "usage_limit";
 
 /** `cancelled` and `declined` are ours: ACP has neither, so a cancel ends every open call as the first, a "no" the second. */
 export type ToolStatus = "cancelled" | "completed" | "declined" | "failed" | "in_progress" | "pending";
@@ -114,6 +114,8 @@ export interface ToolState {
 
 export interface TurnState {
     id: string;
+    /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
+    resetAt?: number;
     /** Set once the turn ended; unset while it runs. */
     stopReason?: StopReason;
     /** The agent's reply. Cut at `MAX_TURN_TEXT` characters; `truncated` says so. */

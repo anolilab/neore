@@ -2178,6 +2178,19 @@ describe("a person pauses the reply", () => {
         expect(enqueued).toHaveLength(0);
     });
 
+    it("leaves a coding agent's turn alone: its usage limit has its own offer, so it gets no Pause and no pause notice", async () => {
+        const { getActiveStreamForThread } = await import("./streaming");
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", ids.streamId as never, { producer: "host" }));
+
+        await expect(askPause()).resolves.toStrictEqual({ result: "unsupported" });
+
+        const active = await asOwner().query(getActiveStreamForThread as never, { threadId: ids.threadId } as never);
+
+        expect(active).toMatchObject({ pausable: false });
+        expect(active).not.toHaveProperty("pause");
+    });
+
     it("refuses a collaborator pausing the owner's reply", async () => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: ids.threadId, userId: "guest-1" });

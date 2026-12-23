@@ -1,6 +1,7 @@
 /** One turn's output on its way to the backend, in order, one batch at a time (`ingest.ts` has the rules). */
 import type { HostEvent, PostResult, TurnSummary } from "./host-events";
 import { jitteredBackoff, turnEndEvent, wireBytes } from "./host-events";
+import type { UsageLimit } from "./usage-limit";
 
 /** At most one post per turn in this interval. */
 export const POST_INTERVAL_MS = 250;
@@ -23,7 +24,7 @@ const withoutSummary = (events: HostEvent[]): HostEvent[] | undefined => {
         return undefined;
     }
 
-    return events.map((event) => event.kind === "turn_end" ? { kind: "turn_end", reason: event.reason, ...event.error !== undefined && { error: event.error } } : event);
+    return events.map((event) => event.kind === "turn_end" ? { ...event, summary: undefined } : event);
 };
 
 const jsonLength = (event: HostEvent): number => JSON.stringify(event).length;
@@ -163,12 +164,12 @@ export class TurnChannel {
     }
 
     /** Queues the end of the turn. The channel takes nothing after it. */
-    public end(reason: "cancelled" | "failed" | "finished" | "interrupted", error?: string, summary?: TurnSummary): void {
+    public end(reason: "cancelled" | "failed" | "finished" | "interrupted", error?: string, summary?: TurnSummary, usageLimit?: UsageLimit): void {
         if (this.sealed) {
             return;
         }
 
-        this.enqueue(turnEndEvent(reason, error, summary));
+        this.enqueue(turnEndEvent(reason, error, summary, usageLimit));
         this.sealed = true;
     }
 

@@ -60,6 +60,7 @@ const calls = await import("./calls");
 const send = await import("./send");
 const switchModule = await import("./switch");
 const { sessionOfThread } = await import("./lib/sessions");
+const { usageLimitOfferHandler } = await import("./usage-limit-offer");
 const { endStartingSession } = await import("./lib/calls");
 
 registerModule(registry, "acp_calls", calls);
@@ -2310,5 +2311,147 @@ describe("/clear on a coding agent's thread", () => {
             data: { code: "CONTEXT_CLEAR_ALREADY_MADE" },
         });
         expect(await sessionsOf(threadId)).toHaveLength(2);
+    });
+});
+
+describe("offered after a usage limit", () => {
+    /** A prompt sent to the thread's agent, which then stops on its account's usage limit. */
+    const stopOnLimit = async (device: Device, threadId: string, text: string) => {
+        await sendText(threadId, text);
+
+        const [call] = (await rows("deviceCalls", { toolName: "acp_send" })).toSorted((a, b) => b._creationTime - a._creationTime);
+        const { sessionId, turnId } = JSON.parse(call?.input as string) as { sessionId: string; turnId: string };
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, {
+                    deviceId: device.deviceId,
+                    events: [
+                        { kind: "turn_start", text },
+                        { kind: "turn_end", reason: "failed", usageLimit: { resetAt: 1_800_000_000_000 } },
+                    ],
+                    firstSeq: 0,
+                    sessionId,
+                    threadId,
+                    turnId,
+                }),
+        );
+    };
+
+    const offerOn = async (threadId: string, userId = ownerId) =>
+        await run(async (ctx) => await usageLimitOfferHandler(ctx, { threadId: threadId as never, userId }));
+
+    it("offers a switch with the reset time, then the stopped prompt on the next agent of the same thread", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await expect(offerOn(threadId)).resolves.toBeNull();
+        await stopOnLimit(device, threadId, "fix the build");
+
+        await expect(offerOn(threadId)).resolves.toMatchObject({ agentKey: "claude", kind: "switch", resetAt: 1_800_000_000_000 });
+        await expect(offerOn(threadId, await insertUser())).resolves.toBeNull();
+
+        await switchTo(threadId, hostTarget(device, CODEX));
+
+        await expect(offerOn(threadId)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
+    });
+
+    it("offers the stopped prompt in the cloud chat a switch to a model made", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await stopOnLimit(device, threadId, "fix the build");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
+    });
+
+    it("still offers the stopped prompt after the source chat has moved on", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await stopOnLimit(device, threadId, "fix the build");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ["Date"] });
+        await converse(threadId, 1, 40, 20);
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
+    });
+
+    it("re-runs nothing of a source chat that was locked after the switch, without its proof", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await stopOnLimit(device, threadId, "fix the build");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+        const hashed = await hashPasscode("1234", 1000);
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun" });
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId as never, { lockedAt: 1 });
+            await ctx.db.insert("threadPasscodes", {
+                createdAt: 1,
+                epoch: newPasscodeEpoch(),
+                failedAttempts: 0,
+                hash: hashed.hash,
+                iterations: hashed.iterations,
+                salt: hashed.salt,
+                threadId,
+                updatedAt: 1,
+                userId: ownerId,
+            });
+        });
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toBeNull();
+    });
+
+    it("keeps the not-typed mark of a re-run prompt", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(send.sendToHost, {
+                    notTyped: { draft: "assistantText" },
+                    plan: "free",
+                    requestId: "r1",
+                    text: "write the guide",
+                    threadId,
+                    userId: ownerId,
+                }),
+        );
+
+        const prompt = (await rows("messages", { threadId })).find((message) => message.text === "write the guide");
+
+        expect(prompt?.message.content).toMatchObject([{ providerOptions: { neore: { notTyped: { draft: "assistantText" } } } }]);
+    });
+});
+
+describe("a host edit of a marked prompt", () => {
+    /** A prompt sent with `notTyped`, finished, then edited with `editMarks`: the content the edit was saved with. */
+    const editedContent = async (notTyped: Row, editMarks: Row = {}) => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const sendPrompt = async (requestId: string, extra: Row) =>
+            await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId, text: requestId, threadId, userId: ownerId, ...extra }));
+        const promptOf = async (text: string) => (await rows("messages", { threadId })).find((message) => message.text === text) as Row;
+
+        await sendPrompt("first", { notTyped });
+        await finishSentTurn(device, threadId);
+        await expect(sendPrompt("edited", { fromMessageId: (await promptOf("first"))._id, ...editMarks })).resolves.toMatchObject({ outcome: "sent" });
+
+        return (await promptOf("edited")).message.content as unknown;
+    };
+
+    it("keeps the replaced prompt's not-typed mark", async () => {
+        await expect(editedContent({ draft: "extension" })).resolves.toMatchObject([{ providerOptions: { neore: { notTyped: { draft: "extension" } } } }]);
+    });
+
+    it("saves plain text, with no empty mark, when neither side is marked", async () => {
+        await expect(editedContent({}, { notTyped: {} })).resolves.toBe("edited");
     });
 });

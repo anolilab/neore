@@ -943,6 +943,10 @@ msgstr "{activeCount}/{0} 个 MCP 服务器已启用"
 msgid "{address}: {reason}"
 msgstr "{address}：{reason}"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentLabel} in {folderLabel} on {computer}"
+msgstr "{computer} 上 {folderLabel} 中的 {agentLabel}"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} 上的 {agentLabel}"
@@ -950,6 +954,10 @@ msgstr "{repo} 上的 {agentLabel}"
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} 已在 {computerName} 上退出登录。请在该电脑上打开 Neore，并在“设备”中登录。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端模型继续，费用计入相应账户。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -7296,6 +7304,10 @@ msgstr "请选择每行一条记忆的 .txt 文件，或包含记忆列表的 .j
 msgid "Choose a .txt or .json file."
 msgstr "请选择 .txt 或 .json 文件。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Choose a cloud model…"
+msgstr "选择云端模型…"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "选择模型"
@@ -10229,6 +10241,10 @@ msgstr "无法发送更改。"
 msgid "Could not send the message."
 msgstr "无法发送消息。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not send the message. Please try again."
+msgstr "无法发送消息，请重试。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not send your answer."
 msgstr "无法发送你的回答。"
@@ -10296,6 +10312,10 @@ msgstr "无法停止子智能体。"
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Could not stop the worker."
 msgstr "无法停止工作进程。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not switch the agent. Please try again."
+msgstr "无法切换代理，请重试。"
 
 #: src/features/chat/model-settings/use-model-combobox.ts
 msgid "Could not switch the model. Please try again."
@@ -31405,6 +31425,10 @@ msgstr "运行历史"
 msgid "Run History"
 msgstr "运行历史"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Run it again"
+msgstr "再次运行"
+
 #: src/features/evals/components/run-detail.tsx
 msgid "Run progress"
 msgstr "运行进度"
@@ -35064,6 +35088,14 @@ msgstr "已停止"
 msgid "Stopped at budget"
 msgstr "因预算停止"
 
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit."
+msgstr "因代理达到使用上限而停止。"
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit. It resets {time}."
+msgstr "因代理达到使用上限而停止。将于 {time} 重置。"
+
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped by you"
 msgstr "已被你停止"
@@ -35760,6 +35792,10 @@ msgstr "旋涡状焦外，复古"
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
 msgstr "切换账号"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Switch agent"
+msgstr "切换代理"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch AI model"
@@ -38038,6 +38074,10 @@ msgstr "无法导入该技能。"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "此机器人的聊天会列出并可通过斜杠命令运行的技能，以及其新聊天开始所在的项目。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "The stopped message has not been run on this agent."
+msgstr "停止的消息尚未在此代理上运行。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
