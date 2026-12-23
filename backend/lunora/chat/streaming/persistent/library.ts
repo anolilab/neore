@@ -1500,7 +1500,7 @@ export const claimRunResume = internalMutation
     });
 
 /**
- * Retry now:: every live stream of the thread that is waiting out a rate limit resumes at once. The wait is ended by
+ * "Retry now": every live stream of the thread that is waiting out a rate limit resumes at once. The wait is ended by
  * queueing the same resume the pause queued — the claim (`claimRunResume`) lets the first of the two run it and drops the
  * other. Asking again once the wait has ended queues nothing, except for a pause whose resume is overdue by
  * {@link RESUME_OVERDUE_MS}: it was lost, and another is queued (the claim keeps two from both running). Returns whether

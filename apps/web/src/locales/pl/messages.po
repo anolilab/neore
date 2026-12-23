@@ -25425,8 +25425,12 @@ msgid "Nothing is waiting on you."
 msgstr "Nic na ciebie nie czeka."
 
 #: src/features/settings/components/chat/bots-settings.tsx
-msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
-msgstr "Nic nowego nie rusza: żadnych odpowiedzi, zadań, rutyn ani odpowiedzi w komunikatorach. Trwające odpowiedzi zatrzymają się po bieżącym kroku i będą kontynuowane po wznowieniu."
+#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgstr "Nic nowego nie rusza: żadnych odpowiedzi, zadań, rutyn ani odpowiedzi w komunikatorach. Trwające odpowiedzi zatrzymają się po bieżącym kroku i będą kontynuowane po wznowieniu."
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
+msgstr "Nic nowego nie rusza: żadnych odpowiedzi, zadań, rutyn ani odpowiedzi w komunikatorach. Trwające odpowiedzi zatrzymują się po bieżącym kroku, gdy to możliwe. Odpowiedzi w czatach grupowych, po zatwierdzeniu narzędzia lub po wysłaniu do nich wiadomości, Twoje odpowiedzi w cudzych czatach oraz już trwające zadania i rutyny dobiegają do końca. Codzienne podsumowania, refleksja pamięci, pytania na boku i wiadomości do agenta programistycznego na Twoim komputerze nie są wstrzymywane."
 
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
@@ -30525,6 +30529,10 @@ msgstr "Powtórz powitalną prezentację, aby przejrzeć najważniejsze funkcje 
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Replies"
 msgstr "Odpowiedzi"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people's chats finish on their own."
+msgstr "Trwające odpowiedzi w czatach grupowych, po zatwierdzeniu narzędzia, po wysłanej do nich wiadomości lub w cudzych czatach dobiegają do końca."
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Replies and spend per day over the last 53 weeks"
@@ -37158,6 +37166,10 @@ msgstr "Czat został rozwidlony."
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "Czat nie będzie już przypięty. Możesz go ponownie przypiąć z listy."
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "The chat's owner paused this bot. You can send again when they resume it."
+msgstr "Właściciel czatu wstrzymał tego bota. Możesz wysłać ponownie po jego wznowieniu."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."

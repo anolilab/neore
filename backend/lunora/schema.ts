@@ -425,6 +425,8 @@ export const schema = defineSchema({
             }),
         ),
         modelOverrides: v.optional(v.any()),
+        // When a pause of everything, or of a bot, last ended (`chat/pause-release.ts#notePauseEnded`).
+        pauseEndedAt: v.optional(v.number()),
         // The person paused everything of theirs (`chat/pause-scope.ts`). Server-written only: `auth/fields.ts` omits it.
         pausedAllAt: v.optional(v.number()),
         providerApiKeys: v.optional(v.any()),
@@ -4507,6 +4509,8 @@ export const schema = defineSchema({
         // The highest round whose review has been claimed (`chat/goals/internal.ts#claimGoalRound`):
         // the review job is queued at least once, and only the delivery that claims a round reviews it.
         claimedRound: v.optional(v.number()),
+        // The round whose review waits for a pause of the bot or of everything to end (`chat/pause-release.ts`).
+        reviewHeld: v.optional(v.number()),
         config: vGoalRunConfig,
         costMicrodollars: v.number(),
         createdAt: v.number(),
@@ -5084,6 +5088,20 @@ export const schema = defineSchema({
         .index("by_triggerId_status", ["triggerId", "status"])
         // Finds the prompts past their expiry, so the sweep never rescans rows it already cleared.
         .index("by_promptExpiresAt", ["promptExpiresAt"]),
+
+    // A routine run that waits for a pause of its bot or of everything to end (`triggers/held-runs.ts`).
+    heldTriggerRuns: defineTable({
+        // `executeTrigger`'s own arguments, replayed once on release.
+        args: v.any(),
+        createdAt: v.number(),
+        // Hash of the delivery: a repeat is kept once.
+        key: v.string(),
+        triggerId: v.id("triggers"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_triggerId", ["triggerId"])
+        .index("by_userId", ["userId"]),
 
     triggers: defineTable({
         // Set when the routine belongs to a bot: the run uses the bot's model and instructions.

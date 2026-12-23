@@ -179,6 +179,7 @@ const OWNER_TABLES = [
     "dailyBriefState",
     "deviceCalls",
     "deviceCode",
+    "heldTriggerRuns",
     "mcpEventWatermarks",
     "mcpEvents",
     "devicePairingRevocations",

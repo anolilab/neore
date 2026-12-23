@@ -1187,12 +1187,9 @@ const runChatStartOnShard = async (
         threadSwitched = ownThread?.activeAgent !== undefined;
     }
 
-    // Nothing new starts for a paused bot or person. A resend of a saved send is still answered as a duplicate.
-    const pausedRefusal = resend ? undefined : await pausedSendRefusal(context, { botId: threadBotId, threadId: validThreadId, userId });
-
-    if (pausedRefusal) {
-        return pausedRefusal;
-    }
+    // Nothing new starts for a paused bot or person. Answered after the claim, like the owner's open request below: a resend of a
+    // finished send stays a duplicate, while one that would still start its run is refused.
+    const pausedRefusal = await pausedSendRefusal(context, { botId: threadBotId, threadId: validThreadId, userId });
 
     // A chat whose bot was deleted is a plain chat again, so the bot rules apply only to a bot that still exists.
     const bot = threadBotId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId: threadBotId, userId }) : null;
@@ -1380,6 +1377,16 @@ const runChatStartOnShard = async (
             },
             { status: 409 },
         );
+    }
+
+    if (pausedRefusal && startOutcome?.outcome !== "duplicate") {
+        if (startOutcome?.outcome === "claimed") {
+            await context
+                .runMutation(internal.chat.start_claim.releaseChatStart, { claim: startOutcome.claim })
+                .catch((error: unknown) => chatLogger.error("[chat] Could not release a refused send's claim; it lapses on its own", error));
+        }
+
+        return pausedRefusal;
     }
 
     // A resend whose saved record is gone (its claim lapsed between the read and this claim) is a new send to the claim, with

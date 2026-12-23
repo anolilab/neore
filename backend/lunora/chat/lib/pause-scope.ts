@@ -6,6 +6,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
+import { systemDb } from "../../lib/rls/scope";
 import { PAUSED_CODE } from "./paused-code";
 
 export type PauseScope = "all" | "bot";
@@ -39,20 +40,23 @@ export const pauseScopeOf = async (ctx: Pick<QueryCtx, "db">, { botId, userId }:
  * sub-agent's included, whoever runs; their pause of everything holds only their own runs, never a collaborator's.
  */
 export const pauseScopeOfThread = async (ctx: Pick<QueryCtx, "db">, threadId: string, runnerId?: string): Promise<PauseScope | undefined> => {
-    const thread = await ctx.db.get("threads", threadId as Id<"threads">);
+    // A decision, not data for the caller: a collaborator's request must see the owner's bot is paused, which their own
+    // row policies hide.
+    const db = systemDb(ctx) as QueryCtx["db"];
+    const thread = await db.get("threads", threadId as Id<"threads">);
     const ownerId = thread?.userId;
 
     if (ownerId === undefined) {
         return undefined;
     }
 
-    if ((runnerId ?? ownerId) === ownerId && (await everythingPausedAt(ctx, ownerId)) !== undefined) {
+    if ((runnerId ?? ownerId) === ownerId && (await everythingPausedAt({ db }, ownerId)) !== undefined) {
         return "all";
     }
 
     // Loaded lazily: the bot module is deep in the run path this one is read from.
     const { findRunBot } = await import("../../bots/functions");
-    const bot = await findRunBot(ctx as QueryCtx, { threadId, userId: ownerId });
+    const bot = await findRunBot({ db } as QueryCtx, { threadId, userId: ownerId });
 
     return bot?.pausedAt === undefined ? undefined : "bot";
 };
@@ -67,4 +71,21 @@ export const assertNotPaused = async (ctx: Pick<QueryCtx, "db">, args: { botId?:
     if (scope !== undefined) {
         throwPaused(scope);
     }
+};
+
+/** When the pause `scope` holding `threadId` (or `botId`, for a new chat) began, on this shard. */
+export const pausedSinceOf = async (
+    ctx: Pick<QueryCtx, "db">,
+    { botId, scope, threadId, userId }: { botId?: string; scope: PauseScope; threadId?: string; userId: string },
+): Promise<number | undefined> => {
+    const thread = threadId === undefined ? null : await ctx.db.get("threads", threadId as Id<"threads">);
+
+    if (scope === "all") {
+        return await everythingPausedAt(ctx, thread?.userId ?? userId);
+    }
+
+    const id = thread?.botId ?? botId;
+    const bot = id === undefined ? null : await ctx.db.get("bots", id as Id<"bots">);
+
+    return bot?.pausedAt;
 };

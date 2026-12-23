@@ -19,6 +19,8 @@ vi.mock("../_generated/internal", async (importOriginal) => mappedReferences(awa
 
 const state = vi.hoisted(() => {
     return {
+        noticeDue: true,
+        paused: false,
         afterRun: undefined as (() => void) | undefined,
         charge: "charged" as "charged" | "limit" | "unavailable",
         /** Whether this chat has already been told its replies come from an AI. */
@@ -168,6 +170,9 @@ const ctx = () =>
                 case "messenger_functions:chargeReplyToolRound": {
                     return state.charge;
                 }
+                case "messenger_functions:claimPausedNotice": {
+                    return state.noticeDue;
+                }
                 case "messenger_functions:claimThreadReply": {
                     return { claimed: true };
                 }
@@ -193,7 +198,7 @@ const ctx = () =>
                     return null;
                 }
                 case "chat_pause_scope:pauseScopeForSend": {
-                    return { ownThread: true };
+                    return { ownThread: true, ...(state.paused && { scope: "all", since: 1 }) };
                 }
                 case "memory_functions:getUserTimeZone": {
                     return null;
@@ -272,6 +277,8 @@ beforeEach(() => {
     state.memoryEnabled = true;
     state.memoryReadError = undefined;
     state.memoryReads = [];
+    state.noticeDue = true;
+    state.paused = false;
     state.memoryRows = [{ lastConfirmedAt: NOW, memory: "Likes tea", pinned: false, type: "preference" }];
     state.mutations = [];
     state.telegram = true;
@@ -730,5 +737,22 @@ describe("/help and /status answers", () => {
         await answerCommand("help", { inboundAt: NOW - 25 * HOUR, platform: "whatsapp" });
 
         expect(state.sentText).toStrictEqual([]);
+    });
+});
+
+describe("messenger while paused", () => {
+    it("says so once and runs nothing", async () => {
+        state.paused = true;
+
+        await respond();
+
+        expect(state.sentText).toHaveLength(1);
+        expect(state.runs).toHaveLength(0);
+        expect(mutationPaths()).not.toContain("messenger_functions:claimThreadReply");
+
+        state.noticeDue = false;
+        await respond();
+
+        expect(state.sentText).toHaveLength(1);
     });
 });

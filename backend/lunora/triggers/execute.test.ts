@@ -1219,7 +1219,7 @@ describe("a routine that checks first", () => {
 });
 
 describe("a run queued before its owner paused", () => {
-    it("is looked at again later instead of running or being dropped", async () => {
+    it("is kept for the end of the pause instead of running or being dropped", async () => {
         const base = ctx() as any;
         const paused = {
             ...base,
@@ -1232,7 +1232,8 @@ describe("a run queued before its owner paused", () => {
 
         await (executeTrigger as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(paused, { triggerId: "trigger-1" });
 
-        expect(state.scheduled).toMatchObject([{ args: { triggerId: "trigger-1" }, name: "executeTrigger" }]);
+        expect(state.mutations).toMatchObject([{ args: { args: { triggerId: "trigger-1" }, triggerId: "trigger-1" }, name: "holdTriggerRun" }]);
+        expect(state.scheduled).toStrictEqual([]);
         expect(state.queries).not.toContain("getBotForRun");
     });
 });

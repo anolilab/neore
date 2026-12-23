@@ -494,7 +494,7 @@ const BotsSettings = () => {
                             }
                         />
                     }
-                    description={t`Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume.`}
+                    description={t`Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused.`}
                     htmlFor={pauseAllId}
                     title={t`Pause everything`}
                 />

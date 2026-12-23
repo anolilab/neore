@@ -25425,8 +25425,12 @@ msgid "Nothing is waiting on you."
 msgstr "没有等待你处理的事项。"
 
 #: src/features/settings/components/chat/bots-settings.tsx
-msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
-msgstr "不会开始任何新内容：包括回复、任务、例行程序和即时通讯应答。正在进行的回复会在当前步骤后停止，继续后接着运行。"
+#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgstr "不会开始任何新内容：包括回复、任务、例行程序和即时通讯应答。正在进行的回复会在当前步骤后停止，继续后接着运行。"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
+msgstr "不会开始任何新内容：包括回复、任务、例行程序和即时通讯应答。正在进行的回复会尽可能在当前步骤后停止。群聊回复、工具批准后的回复、中途发送过消息的回复、你在他人聊天中的回复，以及已在运行的任务和例行程序会继续完成。每日简报、记忆反思、旁支提问以及发给你电脑上编程代理的消息不会暂停。"
 
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
@@ -30525,6 +30529,10 @@ msgstr "重新播放欢迎导览，回顾 Neore 的核心功能。"
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Replies"
 msgstr "回复"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people's chats finish on their own."
+msgstr "群聊中、工具批准后、中途发送过消息或他人聊天中正在进行的回复会自行完成。"
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Replies and spend per day over the last 53 weeks"
@@ -37158,6 +37166,10 @@ msgstr "已复刻该聊天。"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "对话将不再置顶。你可以在列表中重新置顶。"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "The chat's owner paused this bot. You can send again when they resume it."
+msgstr "聊天所有者已暂停此机器人。恢复后你可以再次发送。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."

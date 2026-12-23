@@ -2,7 +2,8 @@
  * A reply the person paused (`chat/run-pause.ts`) holds the work it delegated too: its queued sub-agent runs do not start and
  * no result is posted into the chat while it stands. Only the thread owner's own reply holds anything (only theirs can
  * delegate), and only the runs sent since it started: a collaborator's pause, an earlier reply's queue and a message the
- * owner sent a worker directly go on. Ending the pause releases or cancels them in the same transaction.
+ * owner sent a worker directly go on. Ending the pause releases or cancels them in the same transaction. A pause of a bot
+ * or of everything (`pause-scope.ts`) holds every queued run it covers on top of that, and never cancels one.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -40,19 +41,18 @@ export const isThreadHeld = async (ctx: Pick<QueryCtx, "db">, threadId: string):
 export const isSentByReply = (run: Pick<Doc<"subAgentRuns">, "createdAt" | "dispatchedBy">, since: number): boolean =>
     run.dispatchedBy !== "user" && run.createdAt >= since;
 
-/** Held by the reply that sent it, or by a pause of its owner's (their bot, or everything), which holds every queued run it covers. */
-export const isRunHeld = async (
-    ctx: Pick<QueryCtx, "db">,
-    run: Pick<Doc<"subAgentRuns">, "createdAt" | "dispatchedBy" | "parentThreadId">,
-): Promise<boolean> => {
-    if ((await pauseScopeOfThread(ctx, run.parentThreadId)) !== undefined) {
-        return true;
-    }
+type HeldRun = Pick<Doc<"subAgentRuns">, "createdAt" | "dispatchedBy" | "parentThreadId">;
 
+/** Held by the paused reply that sent it, whatever else holds it. */
+export const isRunHeldByReply = async (ctx: Pick<QueryCtx, "db">, run: HeldRun): Promise<boolean> => {
     const since = await heldSince(ctx, run.parentThreadId);
 
     return since !== undefined && isSentByReply(run, since);
 };
+
+/** Held by the reply that sent it, or by a pause of its owner's (their bot, or everything), which holds every queued run it covers. */
+export const isRunHeld = async (ctx: Pick<QueryCtx, "db">, run: HeldRun): Promise<boolean> =>
+    (await pauseScopeOfThread(ctx, run.parentThreadId)) !== undefined || (await isRunHeldByReply(ctx, run));
 
 export type EndedPause = Pick<Doc<"persistentStreams">, "_creationTime" | "threadId" | "userId">;
 

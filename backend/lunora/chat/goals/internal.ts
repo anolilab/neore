@@ -18,7 +18,6 @@
  */
 import { v } from "lunorash/server";
 
-import { internal } from "../../_generated/internal";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { internalMutation, internalQuery } from "../../_generated/server";
@@ -47,11 +46,7 @@ import {
 import { activeGoalsOf, endActiveGoals, endGoalsOfStream, giveThreadBack, hasLiveStream, runPromptId, stopGoalRow } from "./rows";
 import { GOAL_CONTINUATION_AGENT } from "./shared";
 import { vGoalRunConfig, vGoalStopReason } from "./validators";
-import { enqueueJob } from "../../lib/job-queue";
 import { pauseScopeOfThread } from "../lib/pause-scope";
-
-/** How often a goal held by a pause looks whether it may go on. */
-const PAUSED_GOAL_RECHECK_MS = 5 * 60 * 1000;
 
 /** How far back from the thread's end a round's rows are looked for. A round is at most a few dozen steps. */
 const ROUND_ROWS_SCAN = 200;
@@ -261,9 +256,9 @@ export const claimGoalRound = internalMutation
             return null;
         }
 
-        // Paused: the next round is not started. The review is looked at again, so the goal goes on after the pause.
+        // Paused: the next round is not started. The end of the pause queues this review again (`pause-release.ts`).
         if ((await pauseScopeOfThread(ctx, goal.threadId)) !== undefined) {
-            await enqueueJob(internal.chat.goals.execute.reviewGoalRound, args, { delayMs: PAUSED_GOAL_RECHECK_MS });
+            await ctx.db.patch("threadGoals", goal._id, { reviewHeld: args.round });
 
             return null;
         }

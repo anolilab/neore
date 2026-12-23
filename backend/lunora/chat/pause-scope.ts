@@ -11,12 +11,11 @@ import { internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
-import { releaseScopeHeldRuns } from "../sub-agents/functions";
 import { loadTaskAccount } from "../tasks/account";
-import { releaseHeldTasks } from "../tasks/internal";
-import { everythingPausedAt, type PauseScope, pauseScopeOf, pauseScopeOfThread } from "./lib/pause-scope";
+import { resolveThreadReadAccess } from "../agent/thread-read-access";
+import { everythingPausedAt, pausedSinceOf, type PauseScope, pauseScopeOf, pauseScopeOfThread } from "./lib/pause-scope";
+import { notePauseEnded, releasePausedWork } from "./pause-release";
 import { pauseThreadReplies } from "./run-pause";
-import { resumePausedRuns } from "./streaming/persistent/library";
 
 const requireAccount = async (ctx: MutationCtx, userId: string): Promise<void> => {
     const account = await loadTaskAccount(ctx, userId);
@@ -66,26 +65,6 @@ const holdReplies = async (ctx: MutationCtx, userId: string): Promise<void> => {
     }
 };
 
-/** Releases what no remaining pause covers, in the transaction that lifts the pause. Each step is safe to repeat. */
-const releasePausedWork = async (ctx: MutationCtx, userId: string): Promise<void> => {
-    const streams = await liveStreams(ctx);
-
-    for (const stream of streams) {
-        if (stream.pauseScoped !== true || (await pauseScopeOfThread(ctx, stream.threadId, stream.userId)) !== undefined) {
-            continue;
-        }
-
-        await patchRow(ctx.db, "persistentStreams", stream, { pauseRequestedAt: undefined, pauseScoped: undefined });
-
-        if (stream.pauseHeld === true) {
-            await resumePausedRuns(ctx, { resumedBy: stream.userId, streamId: stream._id, threadId: stream.threadId });
-        }
-    }
-
-    await releaseScopeHeldRuns(ctx, userId);
-    await releaseHeldTasks(ctx, userId);
-};
-
 /**
  * Pausing keeps the time of the first pause. A resume names the pause it saw (`since`): one that lands after the person
  * resumed and paused again does nothing.
@@ -121,7 +100,13 @@ export const setEverythingPaused = authMutation
             await patchRow(ctx.db, "aiUserPreferences", preferences, { pausedAllAt: paused ? (current ?? ctx.now) : undefined });
         }
 
-        await (paused ? holdReplies(ctx, userId) : releasePausedWork(ctx, userId));
+        if (paused) {
+            await holdReplies(ctx, userId);
+        } else {
+            await notePauseEnded(ctx, userId);
+            await releasePausedWork(ctx, userId);
+        }
+
         ctx.log.event("chat.set_everything_paused", { paused });
 
         return { applied: true };
@@ -149,7 +134,13 @@ export const setBotPaused = authMutation
         }
 
         await patchRow(ctx.db, "bots", bot, { pausedAt: paused ? (bot.pausedAt ?? ctx.now) : undefined });
-        await (paused ? holdReplies(ctx, userId) : releasePausedWork(ctx, userId));
+        if (paused) {
+            await holdReplies(ctx, userId);
+        } else {
+            await notePauseEnded(ctx, userId);
+            await releasePausedWork(ctx, userId);
+        }
+
         ctx.log.event("chat.set_bot_paused", { paused });
 
         return { applied: true };
@@ -157,24 +148,38 @@ export const setBotPaused = authMutation
 
 /** What the signed-in person has paused, and since when: everything, and the bot of the chat they are in. */
 export const getPauseState = authQuery
-    .input({ botId: v.optional(v.string().max(MAX_LENGTH.id)) })
-    .output(v.object({ botSince: v.optional(v.number()), everythingSince: v.optional(v.number()) }))
-    .query(async ({ args: { botId }, ctx }) => {
+    .input({ botId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.optional(v.string().max(MAX_LENGTH.id)) })
+    .output(v.object({ botSince: v.optional(v.number()), byOwner: v.optional(v.literal(true)), everythingSince: v.optional(v.number()) }))
+    .query(async ({ args: { botId, threadId }, ctx }) => {
         const { userId } = ctx.user;
         const everythingSince = await everythingPausedAt(ctx, userId);
         const bot = botId === undefined ? null : await ctx.db.get("bots", botId as Id<"bots">);
         const botSince = bot?.userId === userId ? bot.pausedAt : undefined;
 
-        return { ...(botSince !== undefined && { botSince }), ...(everythingSince !== undefined && { everythingSince }) };
+        // A collaborator learns that the owner's bot is paused, only in a chat they may read in full.
+        const access = threadId === undefined ? null : await resolveThreadReadAccess(ctx, threadId as Id<"threads">, userId);
+        const byOwner =
+            access?.kind === "full" &&
+            access.via !== "organization" &&
+            access.thread.userId !== userId &&
+            (await pauseScopeOfThread(ctx, access.thread._id, userId)) === "bot";
+
+        return {
+            ...(botSince !== undefined && { botSince }),
+            ...(byOwner && { byOwner: true as const }),
+            ...(everythingSince !== undefined && { everythingSince }),
+        };
     });
 
 /** For the HTTP routes: what holds a send of `userId`'s into `threadId`, or into a new chat with `botId`, on this shard. */
 export const pauseScopeForSend = internalQuery
     .input({ botId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.optional(v.string().max(MAX_LENGTH.id)), userId: v.string() })
-    .output(v.object({ ownThread: v.boolean(), scope: v.optional(v.union(v.literal("all"), v.literal("bot"))) }))
-    .query(async ({ args: { botId, threadId, userId }, ctx }): Promise<{ ownThread: boolean; scope?: PauseScope }> => {
+    .output(v.object({ ownThread: v.boolean(), scope: v.optional(v.union(v.literal("all"), v.literal("bot"))), since: v.optional(v.number()) }))
+    .query(async ({ args: { botId, threadId, userId }, ctx }): Promise<{ ownThread: boolean; scope?: PauseScope; since?: number }> => {
         const thread = threadId === undefined ? null : await ctx.db.get("threads", threadId as Id<"threads">);
         const scope = threadId === undefined || thread === null ? await pauseScopeOf(ctx, { botId, userId }) : await pauseScopeOfThread(ctx, threadId, userId);
 
-        return { ownThread: thread === null || thread.userId === userId, ...(scope !== undefined && { scope }) };
+        const since = scope === undefined ? undefined : await pausedSinceOf(ctx, { botId, scope, threadId, userId });
+
+        return { ownThread: thread === null || thread.userId === userId, ...(scope !== undefined && { scope }), ...(since !== undefined && { since }) };
     });

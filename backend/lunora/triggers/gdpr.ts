@@ -9,6 +9,7 @@ import { v } from "lunorash/server";
 import { internalQuery, type MutationCtx } from "../_generated/server";
 import { BATCH, type BatchResult, full } from "../gdpr/batch";
 import { MAX_LENGTH } from "../lib/validators";
+import { deleteHeldTriggerRuns, MAX_HELD_RUNS_PER_TRIGGER } from "./held-runs";
 import { MAX_PAYLOAD_LENGTH, sliceUnits } from "./webhook-template";
 
 /** What reading `row` costs against the export action's read budget, counted as the whole row's JSON. */
@@ -36,6 +37,7 @@ export const eraseTriggersForUser = async (ctx: MutationCtx, userId: string): Pr
             continue;
         }
 
+        await deleteHeldTriggerRuns(ctx, trigger._id);
         await ctx.db.delete("triggers", trigger._id);
     }
 
@@ -140,6 +142,14 @@ export const collectTriggerRunsForExport = internalQuery
             .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", triggerId))
             .order("desc")
             .paginate({ cursor: cursor ?? null, numItems: EXPORT_RUN_PAGE });
+        // Deliveries still waiting out a pause, with the first page only.
+        const held =
+            (cursor ?? null) === null
+                ? await ctx.db
+                      .query("heldTriggerRuns")
+                      .withIndex("by_triggerId", (q) => q.eq("triggerId", triggerId))
+                      .take(MAX_HELD_RUNS_PER_TRIGGER)
+                : [];
         // A thread watcher's run quotes the thread, and so does a routine that checks a thread first. A check-first run says so itself
         // (`quotesThread`, recorded with its prompt), so a source added or removed later changes nothing about runs already made. A run that
         // did not say (an event watcher's, which records none) falls back to the watched thread.
@@ -148,25 +158,36 @@ export const collectTriggerRunsForExport = internalQuery
         return {
             cursor: page.isDone ? null : page.continueCursor,
             // What this page read, whole rows included, the trigger's own row too: the export action's queries share one read budget.
-            readBytes: page.page.reduce((sum, run) => sum + rowBytes(run), rowBytes(trigger)),
-            runs: page.page.map((run) => {
-                // A thread watcher's run quotes the watched thread in its payload and prompt, and the owner may no longer
-                // have access to that thread: neither is exported, as with a pending run (`withoutPendingPayload`).
-                const quotes = run.quotesThread ?? watchesThread;
-                const payload = quotes ? null : (run.payload ?? null);
+            readBytes: [...page.page, ...held].reduce((sum, row) => sum + rowBytes(row), rowBytes(trigger)),
+            runs: [
+                ...held.map((row) => {
+                    const payload = watchesThread ? null : ((row.args as { payload?: string }).payload ?? null);
 
-                return {
-                    completedAt: run.completedAt ?? null,
-                    deliverTo: run.deliverTo ?? null,
-                    error: run.error ?? null,
-                    // Cut on a code point, so an emoji at the boundary is kept whole or left out, never halved.
-                    payload: payload === null ? null : sliceUnits(payload, MAX_PAYLOAD_LENGTH),
-                    payloadTruncated: payload !== null && payload.length > MAX_PAYLOAD_LENGTH,
-                    prompt: quotes ? null : (run.prompt ?? null),
-                    startedAt: run.startedAt,
-                    status: run.status,
-                    threadId: run.threadId ?? null,
-                };
-            }),
+                    return {
+                        payload: payload === null ? null : sliceUnits(payload, MAX_PAYLOAD_LENGTH),
+                        startedAt: row.createdAt,
+                        status: "held",
+                    };
+                }),
+                ...page.page.map((run) => {
+                    // A thread watcher's run quotes the watched thread in its payload and prompt, and the owner may no longer
+                    // have access to that thread: neither is exported, as with a pending run (`withoutPendingPayload`).
+                    const quotes = run.quotesThread ?? watchesThread;
+                    const payload = quotes ? null : (run.payload ?? null);
+
+                    return {
+                        completedAt: run.completedAt ?? null,
+                        deliverTo: run.deliverTo ?? null,
+                        error: run.error ?? null,
+                        // Cut on a code point, so an emoji at the boundary is kept whole or left out, never halved.
+                        payload: payload === null ? null : sliceUnits(payload, MAX_PAYLOAD_LENGTH),
+                        payloadTruncated: payload !== null && payload.length > MAX_PAYLOAD_LENGTH,
+                        prompt: quotes ? null : (run.prompt ?? null),
+                        startedAt: run.startedAt,
+                        status: run.status,
+                        threadId: run.threadId ?? null,
+                    };
+                }),
+            ],
         };
     });

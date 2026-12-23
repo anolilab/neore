@@ -428,6 +428,14 @@ export const deleteBot = authMutation
         // Its tombstone tells the memory list the bot is gone.
         await markBotOwnerDeleted(context, bot._id, context.now);
 
+        // What waited for its pause is released with it: a deleted bot holds nothing and can never be resumed.
+        if (bot.pausedAt !== undefined) {
+            const { notePauseEnded, releasePausedWork } = await import("../chat/pause-release");
+
+            await notePauseEnded(context, userId);
+            await releasePausedWork(context, userId);
+        }
+
         context.log.event("bots.delete_bot", {});
 
         return null;

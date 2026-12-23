@@ -41,6 +41,7 @@ vi.mock("../lib/job-queue", () => {
 });
 
 const { getPauseState, setBotPaused, setEverythingPaused } = await import("./pause-scope");
+const { claimRound } = await import("../tasks/internal");
 
 let OWNER: string;
 
@@ -246,5 +247,43 @@ describe("the rules of a pause", () => {
         await expect(harness.withIdentity({ userId: guest } as never).mutation(setEverythingPaused as never, { paused: true } as never)).rejects.toThrow(
             "needs an account",
         );
+    });
+});
+
+describe("who else a pause of a bot reaches", () => {
+    it("tells a collaborator the owner paused the bot, and only where they may read the chat", async () => {
+        const guest = await insert("user", { createdAt: 0, email: "c@example.com", emailVerified: true, name: "C", updatedAt: 0 });
+        const stateOfGuest = async () => await harness.withIdentity({ userId: guest } as never).query(getPauseState as never, { threadId: botThread } as never);
+
+        await bot(true);
+
+        await expect(stateOfGuest()).resolves.toStrictEqual({});
+
+        await insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: botThread, userId: guest });
+
+        await expect(stateOfGuest()).resolves.toStrictEqual({ byOwner: true });
+    });
+
+    it("holds a task that would continue in the paused bot's chat", async () => {
+        const taskId = await insert("tasks", {
+            activeCycle: "c1",
+            attemptCount: 0,
+            createdAt: 0,
+            dependsOn: [],
+            description: "",
+            lastRunThreadId: botThread,
+            runDestination: "continue_thread",
+            status: "queued",
+            title: "T",
+            updatedAt: Date.now(),
+            userId: OWNER,
+        });
+
+        await bot(true);
+
+        await expect(
+            harness.run(async (ctx: any) => await ctx.runMutation(claimRound, { cycle: "c1", origin: "manual", round: 0, taskId })),
+        ).resolves.toBeNull();
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("tasks", taskId as never))).resolves.toMatchObject({ status: "queued" });
     });
 });

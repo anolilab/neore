@@ -25428,8 +25428,12 @@ msgid "Nothing is waiting on you."
 msgstr "Nothing is waiting on you."
 
 #: src/features/settings/components/chat/bots-settings.tsx
-msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
-msgstr "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgstr "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
+msgstr "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
 
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
@@ -30528,6 +30532,10 @@ msgstr "Replay the welcome tour to review the core features of Neore."
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Replies"
 msgstr "Replies"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people's chats finish on their own."
+msgstr "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people's chats finish on their own."
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Replies and spend per day over the last 53 weeks"
@@ -37161,6 +37169,10 @@ msgstr "The chat was forked."
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "The chat will no longer be pinned. You can pin it again from the list."
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "The chat's owner paused this bot. You can send again when they resume it."
+msgstr "The chat's owner paused this bot. You can send again when they resume it."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."

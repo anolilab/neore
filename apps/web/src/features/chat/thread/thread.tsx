@@ -418,7 +418,9 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                 ) : (
                                     <ComposerStub onActivate={onActivateComposer} />
                                 ))}
-                            {!worker && !isWorkerLoading && sessionData && <PausedBanner botId={thread?.botId} className="mb-2 w-full" />}
+                            {!worker && !isWorkerLoading && sessionData && (
+                                <PausedBanner botId={thread?.botId} className="mb-2 w-full" threadId={isNewThread ? undefined : threadId} />
+                            )}
                             {!worker &&
                                 !isWorkerLoading &&
                                 (composerActive ? (

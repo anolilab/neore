@@ -53,9 +53,6 @@ const RELEASE_LOST_NOTE =
 /** A run error only the owner's settings can cure; it repeats until they do, so it counts toward pausing the trigger. */
 export const isUserFixableRunError = (error: unknown): error is AgentRunError => error instanceof AgentRunError && USER_FIXABLE_RUN_ERRORS.has(error.kind);
 
-/** How often a run held by a pause looks whether it may start. */
-const PAUSED_RUN_RECHECK_MS = 5 * 60 * 1000;
-
 export const executeTrigger = internalAction
     .input({
         // The webhook delivery's replay claim, given back if admission refuses the delivery. A manual run has none.
@@ -241,14 +238,14 @@ export const executeTrigger = internalAction
 
         const { userId } = trigger;
 
-        // A run already queued when the pause landed waits for it to end: it is looked at again, never dropped. Slots and
-        // deliveries that fall inside the pause are not queued at all (`schedule.ts`, `events.ts`, `http.ts`).
+        // Paused: a webhook delivery, and a run already queued, are kept and run once when the pause ends (`held-runs.ts`).
+        // Schedule slots and watcher checks that fall inside it are not queued at all (`schedule.ts`, `events.ts`).
         const held = await beforeRun(
             async () => await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { ...(trigger.botId && { botId: trigger.botId }), userId }),
         );
 
         if (held?.scope !== undefined) {
-            await ctx.scheduler.runAfter(PAUSED_RUN_RECHECK_MS, internal.triggers.execute.executeTrigger, args);
+            await beforeRun(async () => await ctx.runMutation(internal.triggers.held_runs.holdTriggerRun, { args, triggerId }));
 
             return;
         }

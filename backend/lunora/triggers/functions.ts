@@ -38,6 +38,7 @@ import {
 } from "../lib/claim-once";
 import { encryptKey } from "../lib/encryption";
 import { patchRow, withoutUndefined } from "../lib/patch";
+import { deleteHeldTriggerRuns } from "./held-runs";
 import type { PayloadFilter } from "./filters";
 import { assertValidFilters, evaluateFilters, MAX_FILTER_VALUE_LENGTH, MAX_FILTERS, MAX_PATH_LENGTH, MAX_WEBHOOK_BODY_BYTES } from "./filters";
 import type { WebhookPreset } from "./presets";
@@ -1241,6 +1242,7 @@ export const deleteTriggerRows = async (
     const { deleted, more } = await deleteRunBatch(context, triggerId);
 
     // Delete the trigger
+    await deleteHeldTriggerRuns(context, triggerId);
     await context.db.delete("triggers", triggerId);
 
     // Retried with no cap: once the trigger row is gone, nothing else would find these runs again.

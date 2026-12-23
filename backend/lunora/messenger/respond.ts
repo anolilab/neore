@@ -265,6 +265,9 @@ const sendToolReplyMedia = async (
     return await sendReplyMedia(ctx, { ...options, sendText: async (text) => await sendPlatformMessage(delivery, text, keys) });
 };
 
+/** What a sender is told, once, while the assistant is paused. */
+const PAUSED_NOTICE = "This assistant is paused and will not reply to this message.";
+
 /**
  * Answer one inbound message: complete its media, then run the agent (with the
  * connection's tools when the owner enabled them) and send the text and any
@@ -275,13 +278,6 @@ export const respondToInbound = async (ctx: ActionCtx, args: RespondArgs): Promi
     const { platform } = delivery;
 
     try {
-        // Paused (the bot, or everything of the owner's): no reply, like a paused connection. The message is saved already.
-        const paused = await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { threadId, userId });
-
-        if (paused?.scope !== undefined) {
-            return;
-        }
-
         // Decrypt the user's messenger bot tokens (BYOK)
         const messengerKeys = await ctx.runQuery(internal.auth.functions.getDecryptedMessengerKeysQuery, {
             userId,
@@ -294,6 +290,21 @@ export const respondToInbound = async (ctx: ActionCtx, args: RespondArgs): Promi
             attachments !== undefined &&
             attachments.length > 0 &&
             !(await completeMediaMessage(ctx, { attachments, caption, keys: messengerKeys, messageId, platform, threadId, userId }));
+
+        // Paused (the bot, or everything of the owner's): the message and its media are saved, the sender is told once, and
+        // nothing is answered later.
+        const paused = await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { threadId, userId });
+
+        if (paused?.scope !== undefined) {
+            if (
+                isReplyWindowOpen(delivery) &&
+                (await ctx.runMutation(internal.messenger.functions.claimPausedNotice, { since: paused.since ?? 0, threadId, userId }))
+            ) {
+                await sendPlatformMessage(delivery, PAUSED_NOTICE, messengerKeys);
+            }
+
+            return;
+        }
 
         // Outside a customer-service window the platform will refuse the reply,
         // so do not spend the owner's model budget producing one.

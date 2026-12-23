@@ -42,7 +42,7 @@ import { resolveLeafRow } from "../agent/branch-rows";
 import { addMessagesHandler, getMaxMessage } from "../agent/messages";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { isThreadStreaming } from "../agent/thread-streaming";
-import { type EndedPause, isRunHeld, isSentByReply, isThreadHeld } from "../chat/lib/held-run";
+import { type EndedPause, isRunHeld, isRunHeldByReply, isSentByReply, isThreadHeld } from "../chat/lib/held-run";
 import { clearAwaitingInput, insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { hostOrganizationRefusal } from "../acp/lib/organization-cap";
 import { sessionOfThread } from "../acp/lib/sessions";
@@ -1202,10 +1202,14 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
 const HELD_RUNS_RELEASED = 50;
 
 /**
- * The queued runs `stream`'s pause held and nothing holds now: none unless it was the thread owner's reply. Newest first, so
- * cancelling never moves a worker's line on to a run that is about to be cancelled too.
+ * The queued runs sent by `stream`'s reply that `stillHeld` does not keep: none unless it was the thread owner's reply. Newest
+ * first, so cancelling never moves a worker's line on to a run that is about to be cancelled too.
  */
-const runsHeldBy = async (ctx: Pick<MutationCtx, "db">, stream: EndedPause): Promise<RunDoc[]> => {
+const runsOfEndedPause = async (
+    ctx: Pick<MutationCtx, "db">,
+    stream: EndedPause,
+    stillHeld: (ctx: Pick<MutationCtx, "db">, run: RunDoc) => Promise<boolean>,
+): Promise<RunDoc[]> => {
     const thread = await ctx.db.get("threads", stream.threadId as Id<"threads">);
 
     if (thread?.userId !== stream.userId) {
@@ -1217,15 +1221,15 @@ const runsHeldBy = async (ctx: Pick<MutationCtx, "db">, stream: EndedPause): Pro
         .withIndex("by_parentThreadId_and_status", (q) => q.eq("parentThreadId", stream.threadId).eq("status", "queued"))
         .order("desc")
         .take(HELD_RUNS_RELEASED);
-    const held: RunDoc[] = [];
+    const ended: RunDoc[] = [];
 
     for (const run of queued) {
-        if (isSentByReply(run, stream._creationTime) && !(await isRunHeld(ctx, run))) {
-            held.push(run);
+        if (isSentByReply(run, stream._creationTime) && !(await stillHeld(ctx, run))) {
+            ended.push(run);
         }
     }
 
-    return held;
+    return ended;
 };
 
 /**
@@ -1233,7 +1237,7 @@ const runsHeldBy = async (ctx: Pick<MutationCtx, "db">, stream: EndedPause): Pro
  * transaction that cleared the hold, so no reaper finds a released run without its new window.
  */
 export const releaseHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Promise<void> => {
-    const held = await runsHeldBy(ctx, stream);
+    const held = await runsOfEndedPause(ctx, stream, isRunHeld);
 
     for (const run of held) {
         // The wait was not the run's: the reaper scheduled before the pause finds it not yet due.
@@ -1247,35 +1251,28 @@ export const releaseHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Pro
     await releaseHeldResults(ctx, stream.threadId);
 };
 
-/** Queued runs of one person read when their pause of a bot, or of everything, ends. */
-const SCOPE_RUNS_RELEASED = 500;
-
 /**
- * A pause of a bot or of everything ended: the person's queued runs that nothing else holds are put on the queue again, in the
- * transaction that lifted the pause. A run already on the queue is claimed once, so a second job is a no-op.
+ * Puts one queued run back on the queue when nothing holds it any more, with a new reaper window. A run already on the
+ * queue is claimed once, so a second job is a no-op.
  */
-export const releaseScopeHeldRuns = async (ctx: MutationCtx, userId: string): Promise<void> => {
-    const queued = await ctx.db
-        .query("subAgentRuns")
-        .withIndex("by_user_and_status", (q) => q.eq("userId", userId).eq("status", "queued"))
-        .take(SCOPE_RUNS_RELEASED);
-
-    for (const run of queued) {
-        if (await isRunHeld(ctx, run)) {
-            continue;
-        }
-
-        if (run.mode !== "worker") {
-            await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
-        }
-
-        await startQueuedRun(ctx, run);
+export const releaseQueuedRun = async (ctx: MutationCtx, run: RunDoc): Promise<void> => {
+    if (await isRunHeld(ctx, run)) {
+        return;
     }
+
+    if (run.mode !== "worker") {
+        await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
+    }
+
+    await startQueuedRun(ctx, run);
 };
 
-/** A held pause expired or its owner stopped the reply: the queued runs it held are ended, and held results posted. */
+/**
+ * A held pause expired or its owner stopped the reply: the queued runs it sent are ended, and held results posted. A pause
+ * of the bot or of everything keeps none of them: they would start, and be charged, on resume.
+ */
 export const cancelHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Promise<void> => {
-    const held = await runsHeldBy(ctx, stream);
+    const held = await runsOfEndedPause(ctx, stream, isRunHeldByReply);
 
     for (const run of held) {
         await cancelSubAgentRun(ctx, run._id);
@@ -2297,6 +2294,21 @@ export const reapSubAgentRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
     // A run held by its lead's pause has not started: its clock starts when the pause ends (`releaseHeldRuns` queues a new reaper).
     if (run?.status === "queued" && (await isRunHeld(ctx, run))) {
         return;
+    }
+
+    // A pause ended lately and its release has not reached this run yet: its window starts from then.
+    if (run?.status === "queued" && run.mode !== "worker") {
+        const preferences = await ctx.db
+            .query("aiUserPreferences")
+            .withIndex("by_userId", (q) => q.eq("userId", run.userId))
+            .first();
+        const due = preferences?.pauseEndedAt === undefined ? 0 : preferences.pauseEndedAt + SUB_AGENT_STALE_MS;
+
+        if (now < due) {
+            await ctx.scheduler.runAfter(due - now, internal.sub_agents.functions.reapRun, { runId });
+
+            return;
+        }
     }
 
     if (run?.mode !== "worker") {

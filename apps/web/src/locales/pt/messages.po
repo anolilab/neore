@@ -25425,8 +25425,12 @@ msgid "Nothing is waiting on you."
 msgstr "Nada está esperando por você."
 
 #: src/features/settings/components/chat/bots-settings.tsx
-msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
-msgstr "Nada de novo começa: nem respostas, tarefas, rotinas ou respostas de mensageiros. As respostas em andamento param após a etapa atual e continuam quando você retomar."
+#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgstr "Nada de novo começa: nem respostas, tarefas, rotinas ou respostas de mensageiros. As respostas em andamento param após a etapa atual e continuam quando você retomar."
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
+msgstr "Nada de novo começa: nem respostas, tarefas, rotinas ou respostas de mensageiros. As respostas em andamento param após a etapa atual quando possível. Respostas em conversas de grupo, após a aprovação de uma ferramenta ou após uma mensagem enviada dentro delas, suas respostas em conversas de outras pessoas e tarefas ou rotinas já em execução terminam. Resumos diários, reflexão da memória, perguntas paralelas e mensagens a um agente de programação no seu computador não são pausados."
 
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
@@ -30525,6 +30529,10 @@ msgstr "Reveja o tour de boas-vindas para conhecer os principais recursos do Neo
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Replies"
 msgstr "Respostas"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people's chats finish on their own."
+msgstr "Respostas já em andamento em conversas de grupo, após a aprovação de uma ferramenta, após uma mensagem que você enviou dentro delas ou em conversas de outras pessoas terminam sozinhas."
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Replies and spend per day over the last 53 weeks"
@@ -37158,6 +37166,10 @@ msgstr "O chat foi copiado."
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "O chat não ficará mais fixado. Você pode fixá-lo novamente na lista."
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "The chat's owner paused this bot. You can send again when they resume it."
+msgstr "O proprietário da conversa pausou este bot. Você poderá enviar novamente quando ele for retomado."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."

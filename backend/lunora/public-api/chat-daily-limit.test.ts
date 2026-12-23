@@ -180,6 +180,23 @@ describe("send_message through the real path", () => {
     });
 });
 
+describe("send_message while everything is paused", () => {
+    it("is a conflict that says why, not an internal error", async () => {
+        const client = await connect();
+
+        try {
+            await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: 1, userId: "owner" }));
+
+            const refused = await client.callTool({ arguments: { idempotencyKey: "paused-1", prompt: "hello" }, name: "create_thread" });
+
+            expect(refused.isError).toBe(true);
+            expect(JSON.stringify(refused)).toContain("is paused");
+        } finally {
+            await client.close();
+        }
+    });
+});
+
 describe("POST /chat with a clientMessageId", () => {
     const countMessages = async (): Promise<number> =>
         await harness.run(async (ctx: any) => {

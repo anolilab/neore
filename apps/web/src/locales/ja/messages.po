@@ -25425,8 +25425,12 @@ msgid "Nothing is waiting on you."
 msgstr "対応待ちのものはありません。"
 
 #: src/features/settings/components/chat/bots-settings.tsx
-msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
-msgstr "返信、タスク、ルーティン、メッセンジャーの応答など、新しい処理は始まりません。実行中の返信は現在のステップの後で停止し、再開すると続きから実行されます。"
+#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgstr "返信、タスク、ルーティン、メッセンジャーの応答など、新しい処理は始まりません。実行中の返信は現在のステップの後で停止し、再開すると続きから実行されます。"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
+msgstr "返信、タスク、ルーティン、メッセンジャーの応答など、新しい処理は始まりません。実行中の返信は、可能な場合は現在のステップの後で停止します。グループチャットの返信、ツール承認後の返信、途中でメッセージを送った返信、他の人のチャットでのあなたの返信、すでに実行中のタスクやルーティンは最後まで実行されます。デイリーブリーフ、メモリの振り返り、サイドの質問、コンピューター上のコーディングエージェントへのメッセージは一時停止されません。"
 
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
@@ -30525,6 +30529,10 @@ msgstr "ウェルカムツアーを再生して、Neore の主な機能を確認
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Replies"
 msgstr "返信"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people's chats finish on their own."
+msgstr "グループチャット、ツール承認後、途中でメッセージを送った返信、他の人のチャットで実行中の返信は、そのまま最後まで実行されます。"
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Replies and spend per day over the last 53 weeks"
@@ -37158,6 +37166,10 @@ msgstr "チャットをフォークしました。"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "チャットのピン留めが解除されます。リストからいつでも再度ピン留めできます。"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "The chat's owner paused this bot. You can send again when they resume it."
+msgstr "チャットの所有者がこのボットを一時停止しました。再開されると再び送信できます。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."

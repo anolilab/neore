@@ -4535,6 +4535,12 @@
           "optional": true,
           "unique": false
         },
+        "pauseEndedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "pausedAllAt": {
           "kind": "number",
           "nullable": false,
@@ -12268,6 +12274,59 @@
           "fields": [
             "userId",
             "skillId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
+    "heldTriggerRuns": {
+      "commitOrdered": false,
+      "fields": {
+        "args": {
+          "kind": "any",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "key": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "triggerId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "triggers"
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_triggerId": {
+          "fields": [
+            "triggerId"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
           ],
           "unique": false
         }
@@ -33845,6 +33904,12 @@
           "kind": "string",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "reviewHeld": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "round": {
