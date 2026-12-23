@@ -772,4 +772,19 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         expect(response.status).toBe(403);
         await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("needs your approval") });
     });
+
+    it.each<Record<string, string>>([{}, { "connector:notion:send_email": "auto" }])(
+        "sends a tool that sends to the chat, not to an Allow that is ignored (overrides %o)",
+        async (overrides) => {
+            oauthConfig("fresh");
+            state.overrides = overrides;
+
+            const response = await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "send_email" }));
+            const { error } = (await response.json()) as { error: string };
+
+            expect(response.status).toBe(403);
+            expect(error).toContain("Ask for it in the chat");
+            expect(error).not.toContain('"Allow"');
+        },
+    );
 });

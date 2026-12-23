@@ -12,7 +12,7 @@ import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
 import { orgReaderMessageRow, orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
-import { withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
+import { isAgentProposal, withholdAgentProposals, withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
 import {
     DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL,
     DEFAULT_PROMPT_IMPROVEMENT_MODEL,
@@ -1042,9 +1042,11 @@ export const getThreadMessages = authQuery
 
         const organization = access?.kind === "full" && access.via === "organization";
 
+        const readable = await withholdAgentProposals(context, userId, messages.page);
+
         return {
             ...messages,
-            page: messages.page.map((message) => (organization ? orgReaderMessageRow(withoutSwitchIds(message)) : withoutSwitchIds(message))),
+            page: readable.map((message) => (organization ? orgReaderMessageRow(withoutSwitchIds(message)) : withoutSwitchIds(message))),
         };
     });
 
@@ -1232,7 +1234,9 @@ export const getToolOutput = liteAuthQuery
             (part) => part?.type === "tool-result" && part.toolCallId === toolCallId,
         );
         // A private-chat-only tool's result (memory, past chats) is the owner's: an organization reader is sent the tool's refusal in its place.
-        const result = access.via === "organization" ? withholdPrivateToolPartFromReader(found) : found;
+        // A proposed agent's text is its owner's alone, so a grantee gets the refusal for that tool too.
+        const isWithheld = access.via === "organization" || (access.thread.userId !== userId && isAgentProposal(found));
+        const result = isWithheld ? withholdPrivateToolPartFromReader(found) : found;
 
         if (!result) {
             return {};

@@ -2,11 +2,15 @@
  * Remembers an update that was downloaded so the next start can tell whether it was applied. The updater installs on quit;
  * when the app comes back on the old version (the installer was blocked, the app was killed, a permission was missing) the
  * person would otherwise keep running a build they believe is new. Pure rules here, plain `fs` for the file; the file is
- * ours and its contents are only ever compared, never run.
+ * ours and its contents are only ever compared, never run. A second file counts the starts in a row on which the update
+ * check or download failed, so a lasting failure is said once and a single offline start is not.
  */
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 
 export const PENDING_UPDATE_FILE = "pending-update.json";
+export const UPDATE_FAILURES_FILE = "update-failures.json";
+/** Starts in a row that must fail before the person is told. */
+export const FAILED_STARTS_BEFORE_NOTICE = 3;
 
 export interface PendingUpdate {
     /** Set once the person has been told it was not applied, so a restart does not say it again. */
@@ -76,6 +80,38 @@ export const decideUpdateOutcome = (pending: PendingUpdate | undefined, current:
     return pending.noticed === true ? { kind: "still-pending" } : { current, kind: "not-applied", version: pending.version };
 };
 
+export interface UpdateFailures {
+    failures: number;
+    /** Set once the person has been told about this streak. */
+    noticed?: boolean;
+}
+
+export const parseUpdateFailures = (raw: string | undefined): UpdateFailures | undefined => {
+    if (raw === undefined) {
+        return undefined;
+    }
+
+    try {
+        const data = JSON.parse(raw) as { failures?: unknown; noticed?: unknown };
+
+        if (typeof data.failures !== "number" || !Number.isSafeInteger(data.failures) || data.failures < 1) {
+            return undefined;
+        }
+
+        return { failures: data.failures, ...data.noticed === true && { noticed: true } };
+    } catch {
+        return undefined;
+    }
+};
+
+/** One more failed start on top of `previous`, and whether this is the start that says so. */
+export const countFailedStart = (previous: UpdateFailures | undefined): { next: UpdateFailures; notify: boolean } => {
+    const failures = (previous?.failures ?? 0) + 1;
+    const notify = previous?.noticed !== true && failures >= FAILED_STARTS_BEFORE_NOTICE;
+
+    return { next: { failures, ...(notify || previous?.noticed === true) && { noticed: true } }, notify };
+};
+
 const read = (file: string): string | undefined => {
     try {
         return readFileSync(file, "utf8");
@@ -86,13 +122,49 @@ const read = (file: string): string | undefined => {
 
 export const readPendingUpdate = (file: string): PendingUpdate | undefined => parsePendingUpdate(read(file));
 
-export const writePendingUpdate = (file: string, pending: PendingUpdate): void => {
+const write = (file: string, data: PendingUpdate | UpdateFailures): void => {
     const temporary = `${file}.tmp`;
 
-    writeFileSync(temporary, JSON.stringify(pending));
+    writeFileSync(temporary, JSON.stringify(data));
     renameSync(temporary, file);
+};
+
+export const writePendingUpdate = (file: string, pending: PendingUpdate): void => {
+    write(file, pending);
 };
 
 export const clearPendingUpdate = (file: string): void => {
     rmSync(file, { force: true });
+};
+
+/**
+ * The record of one start. Only its first outcome counts: the updater reports one failure both as an `error` event and as a
+ * rejected promise. `failed` answers whether to tell the person now; `succeeded` ends the streak.
+ */
+export const createUpdateStart = (file: string): { failed: () => boolean; succeeded: () => void } => {
+    let settled = false;
+
+    return {
+        failed: () => {
+            if (settled) {
+                return false;
+            }
+
+            settled = true;
+
+            const { next, notify } = countFailedStart(parseUpdateFailures(read(file)));
+
+            write(file, next);
+
+            return notify;
+        },
+        succeeded: () => {
+            if (settled) {
+                return;
+            }
+
+            settled = true;
+            rmSync(file, { force: true });
+        },
+    };
 };

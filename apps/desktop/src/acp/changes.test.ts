@@ -30,7 +30,27 @@ const io = (): FileIo => {
     };
 };
 
-const recorder = () => new TurnChanges(work, (text) => text, io());
+const recorder = (files: FileIo = io()) => new TurnChanges(work, (text) => text, files);
+
+/** Every file holds `content`, with no disk behind it: reading them takes only microtasks, so {@link drained} sees the last one. */
+const memoryIo = (content: string | Buffer): FileIo => {
+    return {
+        ...nodeIo,
+        readRegular: async (file) => {
+            reads.push(file);
+
+            return Buffer.from(content);
+        },
+        realpath: async (file) => file,
+    };
+};
+
+/** Runs after every queued microtask, so after all the reads a `memoryIo` recorder will start. */
+const drained = async (): Promise<void> => {
+    await new Promise((resolve) => {
+        setImmediate(resolve);
+    });
+};
 
 const diffCall = (id: string, file: string, oldText: string | null, newText: string, status = "completed") => {
     return { content: [{ newText, oldText, path: path.isAbsolute(file) ? file : path.join(work, file), type: "diff" }], status, toolCallId: id };
@@ -345,43 +365,31 @@ describe("a path the backend would refuse", () => {
 });
 
 describe("what a turn may hold", () => {
+    const named = (names: string[]) =>
+        names.map((name) => {
+            return { path: path.join(work, name) };
+        });
+
     it("stops reading files once the turn names more than it lists", async () => {
-        const locations = await Promise.all(
-            Array.from({ length: MAX_SUMMARY_FILES + 50 }, async (_, index) => {
-                const file = path.join(work, `f${String(index)}.txt`);
-
-                await writeFile(file, "x\n");
-
-                return { path: file };
-            }),
-        );
-        const changes = recorder();
+        const locations = named(Array.from({ length: MAX_SUMMARY_FILES + 50 }, (_, index) => `f${String(index)}.txt`));
+        const changes = recorder(memoryIo("x\n"));
 
         changes.note({ id: "1", kind: "edit", status: "pending" }, { kind: "edit", locations, status: "pending", toolCallId: "1" });
-        await expect.poll(() => reads.length).toBe(MAX_SUMMARY_FILES);
-        await changes.summary();
+        await drained();
 
         expect(reads).toHaveLength(MAX_SUMMARY_FILES);
     });
 
     it("does not let files it dropped use up the slots", async () => {
-        const names = Array.from({ length: 150 }, (_, index) => `bin${String(index)}.dat`);
-
-        await Promise.all(names.map(async (name) => await writeFile(path.join(work, name), Buffer.from([0, 1]))));
-
-        const changes = recorder();
-
-        const locations = names.map((name) => {
-            return { path: path.join(work, name) };
-        });
+        const locations = named(Array.from({ length: 150 }, (_, index) => `bin${String(index)}.dat`));
+        const changes = recorder(memoryIo(Buffer.from([0, 1])));
 
         changes.note({ id: "1", kind: "edit", status: "pending" }, { kind: "edit", locations, status: "pending", toolCallId: "1" });
         changes.note({ id: "1", kind: "edit", status: "completed" }, { status: "completed", toolCallId: "1" });
-        await expect.poll(() => reads.length).toBe(300);
         // The binary files are let go once the reads are in.
-        await new Promise((resolve) => {
-            setTimeout(resolve, 50);
-        });
+        await drained();
+
+        expect(reads).toHaveLength(300);
 
         for (let index = 0; index < 100; index += 1) {
             changes.note({ id: `d${String(index)}`, kind: "edit", status: "completed" }, diffCall(`d${String(index)}`, `new${String(index)}.md`, null, "x\n"));
@@ -393,27 +401,14 @@ describe("what a turn may hold", () => {
     });
 
     it("counts the bytes it is about to read: files past the turn's room are not read", async () => {
-        const big = "x".repeat(900 * 1024);
-        const locations = await Promise.all(
-            Array.from({ length: 24 }, async (_, index) => {
-                const file = path.join(work, `big${String(index)}.txt`);
-
-                await writeFile(file, big);
-
-                return { path: file };
-            }),
-        );
-        const changes = recorder();
+        const locations = named(Array.from({ length: 24 }, (_, index) => `big${String(index)}.txt`));
+        const changes = recorder(memoryIo("x".repeat(900 * 1024)));
 
         changes.note({ id: "1", kind: "edit", status: "pending" }, { kind: "edit", locations, status: "pending", toolCallId: "1" });
-        await expect.poll(() => reads.length).toBeGreaterThan(16);
-        await new Promise((resolve) => {
-            setTimeout(resolve, 100);
-        });
+        await drained();
 
         // 900 KiB a file against 16 MiB: the read that crosses the cap is the last.
-        expect(reads.length).toBeGreaterThan(16);
-        expect(reads.length).toBeLessThanOrEqual(19);
+        expect(reads).toHaveLength(19);
     });
 
     it("measures a side in UTF-8 bytes: a text under the cap in characters and over it in bytes is left out", async () => {

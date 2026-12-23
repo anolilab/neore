@@ -1,0 +1,32 @@
+diff --git a/android/src/main/java/com/externalkeyboard/views/TextInputFocusWrapper/TextInputFocusWrapper.java b/android/src/main/java/com/externalkeyboard/views/TextInputFocusWrapper/TextInputFocusWrapper.java
+index 5273d5d54f809be6b3cfdee295df5aede2e288df..998cff0f18949124a740021f1d7912ba4eb1ca2e 100644
+--- a/android/src/main/java/com/externalkeyboard/views/TextInputFocusWrapper/TextInputFocusWrapper.java
++++ b/android/src/main/java/com/externalkeyboard/views/TextInputFocusWrapper/TextInputFocusWrapper.java
+@@ -370,8 +370,11 @@ public class TextInputFocusWrapper extends FocusHighlightBase implements View.On
+         consumeActivationEnterUp = false;
+         return true;
+       }
++      // Only a key pressed on a hardware keyboard submits: a soft keyboard that reports its Return key as a
++      // key event (FLAG_SOFT_KEYBOARD) keeps inserting a newline.
+       if (this.multiline && event.getAction() == KeyEvent.ACTION_DOWN
+-          && keyCode == KeyEvent.KEYCODE_ENTER && !event.isShiftPressed()) {
++          && keyCode == KeyEvent.KEYCODE_ENTER && !event.isShiftPressed()
++          && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) {
+         Editable editableText = reactEditText.getText();
+         String text = editableText == null ? "" : String.valueOf(editableText);
+         EventHelper.multiplyTextSubmit((ReactContext) context, getId(), text);
+diff --git a/ios/Views/RNCEKVTextInputFocusWrapper/RNCEKVTextInputFocusWrapper.mm b/ios/Views/RNCEKVTextInputFocusWrapper/RNCEKVTextInputFocusWrapper.mm
+index 251de538a27de7590296451b448fcfbd7c62a626..802ada1a1ab2d923dac7ea0dd9c4349aabef23ab 100644
+--- a/ios/Views/RNCEKVTextInputFocusWrapper/RNCEKVTextInputFocusWrapper.mm
++++ b/ios/Views/RNCEKVTextInputFocusWrapper/RNCEKVTextInputFocusWrapper.mm
+@@ -226,7 +226,9 @@ Class<RCTComponentViewProtocol> TextInputFocusWrapperCls(void)
+       BOOL isShiftPressed = (key.modifierFlags & UIKeyModifierShift) != 0;
+       
+       if(textView && textView.isFirstResponder) {
+-        if(!isShiftPressed && isEnter) {
++        // An Enter that confirms composing (marked) text is the keyboard's, not a submit.
++        BOOL isComposing = textView.markedTextRange != nil;
++        if(!isShiftPressed && isEnter && !isComposing) {
+           [self onMultiplyTextSubmitHandler: (UIView*)textView];
+           if(self.blurOnSubmit) {
+             [textView resignFirstResponder];

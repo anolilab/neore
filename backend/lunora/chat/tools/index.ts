@@ -11,6 +11,7 @@ import canvasAITool from "./canvas-ai";
 import codeExecutionTool from "./code-execution";
 import codeSearchTool from "./code-search";
 import companySearchTool from "./company-search";
+import { createAgentTool } from "../../skills/agent-creation";
 import createDesignTool from "./create-design";
 import createDocumentTool from "./create-document";
 import createPresentationTool from "./create-presentation";
@@ -75,6 +76,7 @@ import wolframAlphaTool from "./wolfram-alpha";
 import xSearchTool from "./x-search";
 import youtubeSearchTool from "./youtube-search";
 
+export { createAgentTool } from "../../skills/agent-creation";
 export type { AcademicResult } from "./academic-search";
 // Re-export all tools
 export { default as academicSearchTool } from "./academic-search";
@@ -203,6 +205,8 @@ export enum ToolName {
     CoinDataByContract = "coinDataByContract",
     CoinOhlc = "coinOhlc",
     CompanySearch = "companySearch",
+    // Proposing a reusable agent (a skill)
+    CreateAgent = "createAgent",
 
     CreateDesign = "createDesign",
 
@@ -366,6 +370,7 @@ export const getAllTools = () => {
         [ToolName.CoinDataByContract]: coinDataByContractTool,
         [ToolName.CoinOhlc]: coinOhlcTool,
         [ToolName.CompanySearch]: companySearchTool,
+        [ToolName.CreateAgent]: createAgentTool,
         [ToolName.CreateDesign]: createDesignTool,
         [ToolName.CreateDocument]: createDocumentTool,
         [ToolName.CreatePresentation]: createPresentationTool,

@@ -22,6 +22,7 @@ import { internal } from "../_generated/internal";
 import { BETTER_AUTH_SECRET, PUBLIC_ORIGIN } from "../env";
 import { inShard } from "../lib/http-shard";
 import { httpLogger } from "../lib/logger";
+import { readTextWithin } from "../lib/sign-request";
 import { errorResponse, fromProcedureError, PublicApiError } from "./errors";
 import type { IdempotencyRecord, IdempotencyStore } from "./idempotency";
 import { IDEMPOTENCY_FAMILY, IDEMPOTENCY_HEADER, IDEMPOTENCY_TTL_MS, parseIdempotencyKey, withIdempotency } from "./idempotency";
@@ -84,16 +85,11 @@ const applyKeyRateLimit = async (ctx: HttpActionCtx, identity: ApiKeyIdentity, i
 };
 
 const readCappedText = async (request: Request): Promise<string> => {
-    // Content-Length is only checked up front: a chunked body is read in full before the cap below applies.
+    // A declared length is refused before a byte is read; a chunked body is cut off at the cap while it streams.
     const declared = Number(request.headers.get("Content-Length") ?? "0");
+    const raw = declared > MAX_BODY_BYTES ? null : await readTextWithin(request, MAX_BODY_BYTES);
 
-    if (declared > MAX_BODY_BYTES) {
-        throw new PublicApiError("payload_too_large", `Request bodies are limited to ${String(MAX_BODY_BYTES)} bytes.`);
-    }
-
-    const raw = await request.text();
-
-    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {
+    if (raw === null) {
         throw new PublicApiError("payload_too_large", `Request bodies are limited to ${String(MAX_BODY_BYTES)} bytes.`);
     }
 

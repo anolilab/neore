@@ -38,13 +38,14 @@ import {
     HANDOFF_SUMMARY_SYSTEM,
     HandoffTooLargeError,
     handoffTokens,
-    planHandoff,
+    planWithSection,
     summaryPromptOf,
     type HandoffKind,
     type HandoffLimits,
     type HandoffTurn,
 } from "../agent/handoff";
 import { assembleHandoffContext, deltaOrphans, needsEarlierHandoff } from "../agent/handoff-context";
+import { renderWorkState, workStateOfPath } from "../agent/work-state";
 import { collectHandoffSource, findDividerLeaving, pathTokens, replyWindowRows, rowCharacters, rowsSince } from "../agent/handoff-source";
 import { getMaxMessage } from "../agent/messages";
 import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
@@ -421,12 +422,14 @@ const vPlan = v.object({
     mode: v.optional(vAgentSwitchMode),
     omittedEarlier: v.optional(v.boolean()),
     turns: v.optional(v.array(vTurn)),
+    /** The previous agent's task list as the handoff's quoted section (`agent/work-state.ts`); absent when it held none. */
+    workState: v.optional(v.string()),
 });
 
 /** Whether handing these turns over takes a summary call. A thread too large to hand over is reported by the action. */
-const needsSummary = (newestFirst: HandoffTurn[], limits: HandoffLimits): boolean => {
+const needsSummary = (newestFirst: HandoffTurn[], limits: HandoffLimits, workState: string | undefined): boolean => {
     try {
-        return planHandoff(newestFirst, limits).older.length > 0;
+        return planWithSection(newestFirst, limits, workState).plan.older.length > 0;
     } catch (error) {
         if (error instanceof HandoffTooLargeError) {
             return false;
@@ -451,6 +454,7 @@ export const planAgentSwitchHandler = async (
     mode?: "delta" | "full" | "portable";
     omittedEarlier?: boolean;
     turns?: HandoffTurn[];
+    workState?: string;
 }> => {
     const checked = await checkSwitch(ctx, args);
 
@@ -467,9 +471,23 @@ export const planAgentSwitchHandler = async (
 
     const source = await collectHandoffSource(ctx, checked.thread._id, checked.leaf, { stopAtId: boundaryId });
     const contextWindow = windowOf(checked);
-    const base = { agent: checked.from, contextWindow, leafId: checked.leaf._id, mode, omittedEarlier: source.omittedEarlier, turns: source.turns };
+    const { incomplete, state } = await workStateOfPath(ctx, checked.thread._id, checked.leaf);
 
-    if (!needsSummary(source.turns, handoffLimitsFor(contextWindow))) {
+    // A replay that did not reach the top would show a wrong frontier: the handoff carries none, and the log says it was cut short.
+    ctx.log.event("chat.agent_switch_work_state", { incomplete, shown: state !== undefined, tasks: state?.entries.length ?? 0, threadId: checked.thread._id });
+
+    const workState = renderWorkState(state, "cloud");
+    const base = {
+        agent: checked.from,
+        contextWindow,
+        leafId: checked.leaf._id,
+        mode,
+        omittedEarlier: source.omittedEarlier,
+        turns: source.turns,
+        ...(workState && { workState }),
+    };
+
+    if (!needsSummary(source.turns, handoffLimitsFor(contextWindow), workState)) {
         return base;
     }
 
@@ -640,10 +658,12 @@ const buildHandoff = async (
     }
 
     const limits = handoffLimitsFor(plan.contextWindow);
-    const { older, tail } = planHandoff(turns, limits);
+    // The section takes room from the tail, never from the budget; a turn that cannot fit beside it drops it.
+    const { plan: split, section: workState } = planWithSection(turns, limits, plan.workState);
+    const { older, tail } = split;
 
     if (older.length === 0) {
-        return { mode: kind, summarized: false, text: assertWithinBudget(composeHandoff({ kind, tail }), limits) };
+        return { mode: kind, summarized: false, text: assertWithinBudget(composeHandoff({ kind, tail, ...(workState && { workState }) }), limits) };
     }
 
     if (plan.allowance === false) {
@@ -660,7 +680,7 @@ const buildHandoff = async (
 
     const summary = capSummary(await summarise(older, plan.omittedEarlier === true, limits), limits);
 
-    return { mode: kind, summarized: true, text: assertWithinBudget(composeHandoff({ kind, summary, tail }), limits) };
+    return { mode: kind, summarized: true, text: assertWithinBudget(composeHandoff({ kind, summary, tail, ...(workState && { workState }) }), limits) };
 };
 
 /**

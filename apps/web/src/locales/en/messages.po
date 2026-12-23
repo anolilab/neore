@@ -1424,6 +1424,10 @@ msgstr "{modelCount, plural, one {Ask # model anything...} other {Ask # models a
 msgid "{months}mo ago"
 msgstr "{months}mo ago"
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+msgstr "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, one {# more} other {# more}}"
@@ -2363,6 +2367,10 @@ msgstr "A modern AI chat application supporting Claude, GPT, Gemini and more wit
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
 msgstr "A moment arrives"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "A new agent is waiting for the chat owner to approve."
+msgstr "A new agent is waiting for the chat owner to approve."
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
@@ -4964,6 +4972,10 @@ msgstr "Arrange selection in a grid (G)"
 msgid "Arrive:"
 msgstr "Arrive:"
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Arrow"
+msgstr "Arrow"
+
 #: ../../packages/ui/src/components/keyboard-shortcuts.tsx
 msgid "Arrow Down"
 msgstr "Arrow Down"
@@ -6820,6 +6832,7 @@ msgid "Catch up {pullRequest} with {base}"
 msgstr "Catch up {pullRequest} with {base}"
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
@@ -7908,6 +7921,10 @@ msgstr "Code"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Code block"
 msgstr "Code block"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Code block."
+msgstr "Code block."
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Code execution"
@@ -10622,6 +10639,10 @@ msgstr "Create Team"
 msgid "Create teams to organize members into groups"
 msgstr "Create teams to organize members into groups"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Create this agent?"
+msgstr "Create this agent?"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Create Trigger"
 msgstr "Create Trigger"
@@ -11992,6 +12013,7 @@ msgid "Describe your workflow... e.g., 'Generate an image from text, upscale it,
 msgstr "Describe your workflow... e.g., 'Generate an image from text, upscale it, then remove the background'"
 
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -12058,6 +12080,10 @@ msgstr "Designing a system or a change that spans several parts."
 #: src/features/download/components/download-page.tsx
 msgid "Desktop"
 msgstr "Desktop"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "Desktop (1280 px)"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
@@ -12733,6 +12759,20 @@ msgstr "Draw image"
 #: src/features/workflow/components/nodes/mask-section.tsx
 msgid "Draw Mask"
 msgstr "Draw Mask"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on {attachmentName}"
+msgstr "Draw on {attachmentName}"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+#: src/features/chat/thread/composer-image-draw-dialog.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on image"
+msgstr "Draw on image"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Drawing area"
+msgstr "Drawing area"
 
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Drawing tools"
@@ -14299,11 +14339,6 @@ msgstr "Every request must be signed. Send <0>X-Neore-Timestamp</0> (the current
 msgid "Every Sunday at midnight"
 msgstr "Every Sunday at midnight"
 
-#: src/features/chat/thread/composer-permission-mode.tsx
-#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
-msgid "Every tool runs without asking, except those that need your answer"
-msgstr "Every tool runs without asking, except those that need your answer"
-
 #: src/features/marketing/data/models-data.ts
 msgid "everyday"
 msgstr "everyday"
@@ -14777,6 +14812,7 @@ msgstr "Extra instructions"
 msgid "Extra Tall"
 msgstr "Extra Tall"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Extra tools"
 msgstr "Extra tools"
@@ -16451,6 +16487,10 @@ msgstr "Fisheye"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Fisheye, extreme distortion"
 msgstr "Fisheye, extreme distortion"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "Fit panel"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
@@ -19547,6 +19587,7 @@ msgstr "Instruction files"
 msgid "instructions"
 msgstr "instructions"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -22267,6 +22308,10 @@ msgstr "Maximum number of users to delete per cleanup run."
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "Maximum reasoning depth for complex architectures"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "May run without asking"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
 msgstr "MCP"
@@ -23592,6 +23637,7 @@ msgstr "name"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -25286,6 +25332,10 @@ msgstr "Not approved on this computer."
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
 msgstr "Not attached:"
+
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
+msgstr "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
 
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -27720,6 +27770,10 @@ msgstr "Personal information is now visible"
 msgid "Personalization"
 msgstr "Personalization"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "Phone (390 px)"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "Phone number ID from WhatsApp > API Setup"
@@ -28443,6 +28497,10 @@ msgstr "Preview of next-gen reasoning capabilities"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "Preview of next-generation capabilities"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "Preview width"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
@@ -30615,6 +30673,10 @@ msgstr "Reply paused"
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
 msgstr "Reply ready"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Reply text"
+msgstr "Reply text"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
@@ -34081,6 +34143,10 @@ msgstr "Slack Signing Secret"
 msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 msgstr "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Slash command"
+msgstr "Slash command"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Slide {currentSlide} of {totalSlides}"
 msgstr "Slide {currentSlide} of {totalSlides}"
@@ -36050,9 +36116,14 @@ msgstr "Tab to the zoom buttons, then plus and minus zoom, zero resets, and arro
 msgid "Table"
 msgstr "Table"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "Tablet (768 px)"
+
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -36513,6 +36584,7 @@ msgstr "text"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
+#: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -36605,6 +36677,10 @@ msgstr "Text the answer must contain (case-insensitive)"
 #: src/features/evals/components/case-fields.tsx
 msgid "Text the answer must not contain"
 msgstr "Text the answer must not contain"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Text to add, then press Enter"
+msgstr "Text to add, then press Enter"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -36962,6 +37038,10 @@ msgstr "The agent is finishing a browser action, which can take over a minute. T
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is not available."
 msgstr "The agent is not available."
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
@@ -37405,6 +37485,10 @@ msgstr "The desktop app's menu may take this key combination before Neore sees i
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "The desktop could not complete that. Try again."
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "The details of the extra tools could not be loaded."
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -38986,6 +39070,10 @@ msgstr "This host was approved again since you opened this prompt. Confirm to re
 msgid "This host's pull requests cannot be opened from here. The branch is pushed."
 msgstr "This host's pull requests cannot be opened from here. The branch is pushed."
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "This image could not be opened"
+msgstr "This image could not be opened"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"
 msgstr "This image has been flagged for review"
@@ -40073,6 +40161,11 @@ msgstr "Tools run on their own settings; a quick check can clear low-risk calls"
 msgid "Tools run without asking"
 msgstr "Tools run without asking"
 
+#: src/features/chat/thread/composer-permission-mode.tsx
+#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
+msgid "Tools run without asking, except those that need your answer and connected tools that send or pay"
+msgstr "Tools run without asking, except those that need your answer and connected tools that send or pay"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."
 msgstr "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."
@@ -40407,6 +40500,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -43010,6 +43104,10 @@ msgstr "Where thoughts<0/><1>become actions.</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "Where you stay in control"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."

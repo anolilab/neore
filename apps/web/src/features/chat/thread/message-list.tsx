@@ -48,6 +48,8 @@ import { parseMessageHash, parseMessageHashPosition, resolveJumpMessageId, shoul
 import { RateLimitPauseNotice } from "./rate-limit-pause-notice";
 import { RunPauseControl } from "./run-pause-control";
 import { selectStreamIdToShow, selectStreamTokenFor } from "./stream-to-show";
+import type { StreamedReplyHandle } from "./streamed-reply-announcement";
+import StreamedReplyAnnouncement from "./streamed-reply-announcement";
 import { StreamingPlaceholder, ThinkingPlaceholder } from "./streaming-placeholder";
 
 /**
@@ -136,6 +138,11 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
     });
 
     const listRef = useRef<HTMLDivElement>(null);
+    const announcerRef = useRef<StreamedReplyHandle>(null);
+    // Stable, so the memoized placeholder is not re-rendered by it.
+    const announceStreamedText = useCallback((streamId: string, text: string) => {
+        announcerRef.current?.push(streamId, text);
+    }, []);
 
     // Each jump's generation: a newer request, or unmounting, stops an older jump still re-centring its row.
     const jumpGenerationRef = useRef(0);
@@ -426,6 +433,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                                 {...(gatewayUrl && streamTokenToShow && { gatewayUrl, streamToken: streamTokenToShow })}
                                 key={streamIdToShow}
                                 maxWidth={maxWidth}
+                                onText={announceStreamedText}
                                 streamId={streamIdToShow}
                             />
                         )}
@@ -452,6 +460,14 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                     </div>
                 )}
             </div>
+
+            <StreamedReplyAnnouncement
+                active={showPlaceholder}
+                finalText={lastMessage?.role === "assistant" ? lastMessage.text : undefined}
+                key={threadId}
+                ref={announcerRef}
+                threadId={threadId}
+            />
         </>
     );
 });

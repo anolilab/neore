@@ -1425,6 +1425,10 @@ msgstr "{modelCount, plural, other {# 個のモデルに何でも質問...}}"
 msgid "{months}mo ago"
 msgstr "{months} か月前"
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+msgstr "{more, plural, other {他に # 件のツールは表示されていません。}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, other {ほか # 件}}"
@@ -2364,6 +2368,10 @@ msgstr "Claude、GPT、Gemini などに対応し、ドキュメントキャン�
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
 msgstr "ある時刻になったとき"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "A new agent is waiting for the chat owner to approve."
+msgstr "新しいエージェントがチャット所有者の承認を待っています。"
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
@@ -4965,6 +4973,10 @@ msgstr "選択項目をグリッド状に整列 (G)"
 msgid "Arrive:"
 msgstr "到着:"
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Arrow"
+msgstr "矢印"
+
 #: ../../packages/ui/src/components/keyboard-shortcuts.tsx
 msgid "Arrow Down"
 msgstr "下矢印"
@@ -6821,6 +6833,7 @@ msgid "Catch up {pullRequest} with {base}"
 msgstr "{pullRequest} を {base} に追いつかせる"
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
@@ -7905,6 +7918,10 @@ msgstr "コード"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Code block"
 msgstr "コードブロック"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Code block."
+msgstr "コードブロック。"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Code execution"
@@ -10619,6 +10636,10 @@ msgstr "チームを作成"
 msgid "Create teams to organize members into groups"
 msgstr "チームを作成して、メンバーをグループに整理します"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Create this agent?"
+msgstr "このエージェントを作成しますか？"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Create Trigger"
 msgstr "トリガーを作成"
@@ -11989,6 +12010,7 @@ msgid "Describe your workflow... e.g., 'Generate an image from text, upscale it,
 msgstr "ワークフローを説明してください...例：「テキストから画像を生成し、アップスケールしてから背景を除去する」"
 
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -12055,6 +12077,10 @@ msgstr "複数の部分にまたがるシステムや変更を設計します。
 #: src/features/download/components/download-page.tsx
 msgid "Desktop"
 msgstr "デスクトップ"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "デスクトップ (1280 px)"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
@@ -12730,6 +12756,20 @@ msgstr "画像を描く"
 #: src/features/workflow/components/nodes/mask-section.tsx
 msgid "Draw Mask"
 msgstr "マスクを描画"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on {attachmentName}"
+msgstr "{attachmentName} に描き込む"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+#: src/features/chat/thread/composer-image-draw-dialog.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on image"
+msgstr "画像に描き込む"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Drawing area"
+msgstr "描画エリア"
 
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Drawing tools"
@@ -14296,11 +14336,6 @@ msgstr "すべてのリクエストに署名が必要です。<0>X-Neore-Timesta
 msgid "Every Sunday at midnight"
 msgstr "毎週日曜日の午前 0 時"
 
-#: src/features/chat/thread/composer-permission-mode.tsx
-#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
-msgid "Every tool runs without asking, except those that need your answer"
-msgstr "回答が必要なものを除き、すべてのツールは確認せずに実行されます"
-
 #: src/features/marketing/data/models-data.ts
 msgid "everyday"
 msgstr "日常"
@@ -14774,6 +14809,7 @@ msgstr "追加の指示"
 msgid "Extra Tall"
 msgstr "特大"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Extra tools"
 msgstr "追加ツール"
@@ -16448,6 +16484,10 @@ msgstr "魚眼"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Fisheye, extreme distortion"
 msgstr "魚眼、極端な歪み"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "パネルに合わせる"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
@@ -19544,6 +19584,7 @@ msgstr "指示ファイル"
 msgid "instructions"
 msgstr "指示"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -22264,6 +22305,10 @@ msgstr "1 回のクリーンアップで削除するユーザーの最大数で�
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "複雑なアーキテクチャ向けの最大の推論深度"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "確認なしで実行される場合があります"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
 msgstr "MCP"
@@ -23589,6 +23634,7 @@ msgstr "名前"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -25283,6 +25329,10 @@ msgstr "このコンピューターでは承認されていません。"
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
 msgstr "添付されなかったファイル："
+
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
+msgstr "この実行では使用できませんでした: {list}。これらのツールは送信や支払いができるため承認が必要ですが、承認できる人がいませんでした。"
 
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -27717,6 +27767,10 @@ msgstr "個人情報を表示しました"
 msgid "Personalization"
 msgstr "パーソナライズ"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "スマートフォン (390 px)"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "WhatsApp > API Setup にある Phone number ID"
@@ -28440,6 +28494,10 @@ msgstr "次世代の推論機能のプレビュー"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "次世代機能のプレビュー"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "プレビューの幅"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
@@ -30612,6 +30670,10 @@ msgstr "返信を一時停止中"
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
 msgstr "返信の準備ができました"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Reply text"
+msgstr "返信の本文"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
@@ -34078,6 +34140,10 @@ msgstr "Slack Signing Secret"
 msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 msgstr "Slack のスレッドは保持されます。Slack スレッド内の返信は、Neore Chat の同じスレッドに残ります。"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Slash command"
+msgstr "スラッシュコマンド"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Slide {currentSlide} of {totalSlides}"
 msgstr "スライド {currentSlide} / {totalSlides}"
@@ -36047,9 +36113,14 @@ msgstr "Tab キーでズームボタンに移動し、プラスとマイナス�
 msgid "Table"
 msgstr "テーブル"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "タブレット (768 px)"
+
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -36510,6 +36581,7 @@ msgstr "テキスト"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
+#: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -36602,6 +36674,10 @@ msgstr "回答に含まれるべきテキスト（大文字と小文字を区別
 #: src/features/evals/components/case-fields.tsx
 msgid "Text the answer must not contain"
 msgstr "回答に含まれてはいけないテキスト"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Text to add, then press Enter"
+msgstr "追加するテキストを入力して Enter を押してください"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -36959,6 +37035,10 @@ msgstr "エージェントがブラウザー操作を終えるところです。
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is not available."
 msgstr "エージェントは利用できません。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "このエージェントは自分だけが利用でき、最初は無効になっています。使うには「スキル」で有効にしてください。編集や削除もそこで行えます。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
@@ -37402,6 +37482,10 @@ msgstr "デスクトップアプリのメニューが、Neore に届く前にこ
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "デスクトップでその処理を完了できませんでした。もう一度お試しください。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "追加ツールの詳細を読み込めませんでした。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -38983,6 +39067,10 @@ msgstr "このプロンプトを開いた後に、このホストが再度承認
 msgid "This host's pull requests cannot be opened from here. The branch is pushed."
 msgstr "このホストのプルリクエストはここから開けません。ブランチはプッシュ済みです。"
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "This image could not be opened"
+msgstr "この画像を開けませんでした"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"
 msgstr "この画像はレビュー対象としてフラグが付けられています"
@@ -40070,6 +40158,11 @@ msgstr "ツールはそれぞれの設定で実行され、簡易チェックで
 msgid "Tools run without asking"
 msgstr "ツールは確認なしで実行されます"
 
+#: src/features/chat/thread/composer-permission-mode.tsx
+#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
+msgid "Tools run without asking, except those that need your answer and connected tools that send or pay"
+msgstr "ツールは確認なしで実行されます。ただし、回答が必要なものと、送信や支払いを行う接続ツールは除きます"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."
 msgstr "承認が必要なツールは、カードを承認できる人がいないため、メッセージングアプリでは提供されません。"
@@ -40404,6 +40497,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -43007,6 +43101,10 @@ msgstr "思考が<0/><1>行動に変わる場所。</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "コントロールを保てる場面"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "ツールが事前に確認するかどうかは、エージェント実行時の設定とチャットのモードにも左右されます。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."

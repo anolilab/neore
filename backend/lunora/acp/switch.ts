@@ -31,6 +31,7 @@ import { agentKeyOf, sameAgent } from "../agent/agent-switch-logic";
 import { type HostAgentRef, type SwitchAgentRef, vSwitchAgentRef } from "../agent/agent-switch-validators";
 import { composeHandoff, composeTailHandoff, handoffLimitsFor, HandoffTooLargeError, HANDOFF_REFUSED_TOO_LARGE, jsonBytes } from "../agent/handoff";
 import { collectHandoffSource, findDividerEntering, findDividerLeaving } from "../agent/handoff-source";
+import { renderWorkState, workStateOfPath } from "../agent/work-state";
 import { getMaxMessage } from "../agent/messages";
 import { insertAgentSwitchRow, insertContextResetRow, insertThread, insertThreadRelationship, patchAgentSwitchRow, patchThread } from "../agent/table-writes";
 import { resetForTip } from "../agent/context-reset";
@@ -156,6 +157,23 @@ const currentAgent = async (ctx: MutationCtx, thread: Doc<"threads">, leaf: Doc<
 const OMITTED_HANDOFF = composeHandoff({ kind: "portable", omittedTurns: 0, tail: [] });
 
 /**
+ * The section a handoff carries of a cloud thread's task list, or `undefined`. A computer's own plan is not read here, and a
+ * host-run thread has no such list; a replay that did not reach the top gives none and is logged as such.
+ */
+const workStateFor = async (ctx: MutationCtx, thread: Doc<"threads">, leaf: Doc<"messages">, target: ResolvedTarget): Promise<string | undefined> => {
+    if (isHostRunThread(thread)) {
+        return undefined;
+    }
+
+    const { incomplete, state } = await workStateOfPath(ctx, thread._id, leaf);
+    const workState = renderWorkState(state, target.kind === "host" ? "host" : "cloud");
+
+    ctx.log.event("acp.agent_switch_work_state", { incomplete, shown: workState !== undefined, threadId: thread._id });
+
+    return workState;
+};
+
+/**
  * The newest turns of the thread as the handoff text of a switch to `target`; empty when the thread has no turn with text.
  * A switch that reattaches the agent's own session (`lenient`) stores it only for the load that fails, so one too large to
  * hand over does not refuse a switch that does not need it: the stored fallback is then a frame that says the earlier
@@ -193,8 +211,10 @@ const handoffFor = async (
             : refuse(HANDOFF_REFUSED_TOO_LARGE, "The conversation handed over is too long to hand on again. Send a message first.");
     }
 
+    const workState = await workStateFor(ctx, thread, leaf, target);
+
     try {
-        return composeTailHandoff(source.turns, maxBytes, source.omittedEarlier);
+        return composeTailHandoff(source.turns, maxBytes, source.omittedEarlier, "portable", workState);
     } catch (error) {
         if (error instanceof HandoffTooLargeError) {
             return options.lenient ? OMITTED_HANDOFF : refuse(error.code, error.message);

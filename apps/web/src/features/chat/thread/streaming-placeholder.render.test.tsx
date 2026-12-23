@@ -72,7 +72,7 @@ const wait = (ms: number) =>
         setTimeout(resolve, ms);
     });
 
-const mount = () => {
+const mount = (onText?: (streamId: string, text: string) => void) => {
     const body = new ReadableStream<Uint8Array>({
         start(controller) {
             harness.push = (line) => controller.enqueue(encoder.encode(`${line}\n`));
@@ -93,7 +93,7 @@ const mount = () => {
 
     render(
         <QueryClientProvider client={new QueryClient()}>
-            <StreamingPlaceholder gatewayUrl="https://gateway.test" streamId="stream-1" streamToken="token" />
+            <StreamingPlaceholder gatewayUrl="https://gateway.test" onText={onText} streamId="stream-1" streamToken="token" />
         </QueryClientProvider>,
     );
 };
@@ -246,5 +246,16 @@ describe("streaming placeholder render cost", () => {
         harness.finish?.();
 
         await vi.waitFor(() => expect(harness.lastText).toBe("ab"));
+    });
+
+    it("tells the announcer the answer text as it grows, without the reasoning", async () => {
+        const onText = vi.fn<(streamId: string, text: string) => void>();
+
+        mount(onText);
+        harness.push?.(JSON.stringify({ reasoning: "think", text: "a" }));
+        harness.push?.(JSON.stringify({ text: "b" }));
+        harness.finish?.();
+
+        await vi.waitFor(() => expect(onText).toHaveBeenLastCalledWith("stream-1", "ab"));
     });
 });

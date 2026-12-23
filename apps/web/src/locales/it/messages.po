@@ -1425,6 +1425,10 @@ msgstr "{modelCount, plural, one {Chiedi qualsiasi cosa a # modello...} other {C
 msgid "{months}mo ago"
 msgstr "{months} mesi fa"
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+msgstr "{more, plural, one {# altro strumento non è elencato.} other {Altri # strumenti non sono elencati.}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, one {# altro} other {altri #}}"
@@ -2364,6 +2368,10 @@ msgstr "Un'app di chat AI moderna che supporta Claude, GPT, Gemini e altri, con 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
 msgstr "Arriva un momento"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "A new agent is waiting for the chat owner to approve."
+msgstr "Un nuovo agente è in attesa dell’approvazione del proprietario della chat."
 
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
@@ -4965,6 +4973,10 @@ msgstr "Disponi la selezione in una griglia (G)"
 msgid "Arrive:"
 msgstr "Arrivo:"
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Arrow"
+msgstr "Freccia"
+
 #: ../../packages/ui/src/components/keyboard-shortcuts.tsx
 msgid "Arrow Down"
 msgstr "Freccia giù"
@@ -6821,6 +6833,7 @@ msgid "Catch up {pullRequest} with {base}"
 msgstr "Allinea {pullRequest} con {base}"
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
@@ -7905,6 +7918,10 @@ msgstr "Codice"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Code block"
 msgstr "Blocco di codice"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Code block."
+msgstr "Blocco di codice."
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Code execution"
@@ -10619,6 +10636,10 @@ msgstr "Crea team"
 msgid "Create teams to organize members into groups"
 msgstr "Crea team per organizzare i membri in gruppi"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Create this agent?"
+msgstr "Creare questo agente?"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Create Trigger"
 msgstr "Crea trigger"
@@ -11989,6 +12010,7 @@ msgid "Describe your workflow... e.g., 'Generate an image from text, upscale it,
 msgstr "Descrivi il tuo workflow... ad es. \"Genera un'immagine da un testo, aumentane la risoluzione, poi rimuovi lo sfondo\""
 
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -12055,6 +12077,10 @@ msgstr "Progettare un sistema o una modifica che coinvolge più parti."
 #: src/features/download/components/download-page.tsx
 msgid "Desktop"
 msgstr "Desktop"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "Desktop (1280 px)"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
@@ -12730,6 +12756,20 @@ msgstr "Disegna immagine"
 #: src/features/workflow/components/nodes/mask-section.tsx
 msgid "Draw Mask"
 msgstr "Disegna maschera"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on {attachmentName}"
+msgstr "Disegna su {attachmentName}"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+#: src/features/chat/thread/composer-image-draw-dialog.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on image"
+msgstr "Disegna sull’immagine"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Drawing area"
+msgstr "Area di disegno"
 
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Drawing tools"
@@ -14296,11 +14336,6 @@ msgstr "Ogni richiesta deve essere firmata. Invia <0>X-Neore-Timestamp</0> (l’
 msgid "Every Sunday at midnight"
 msgstr "Ogni domenica a mezzanotte"
 
-#: src/features/chat/thread/composer-permission-mode.tsx
-#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
-msgid "Every tool runs without asking, except those that need your answer"
-msgstr "Ogni strumento viene eseguito senza chiedere, tranne quelli che richiedono la tua risposta"
-
 #: src/features/marketing/data/models-data.ts
 msgid "everyday"
 msgstr "quotidiano"
@@ -14774,6 +14809,7 @@ msgstr "Istruzioni aggiuntive"
 msgid "Extra Tall"
 msgstr "Molto alta"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Extra tools"
 msgstr "Strumenti aggiuntivi"
@@ -16448,6 +16484,10 @@ msgstr "Fisheye"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Fisheye, extreme distortion"
 msgstr "Fisheye, distorsione estrema"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "Adatta al pannello"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
@@ -19544,6 +19584,7 @@ msgstr "File di istruzioni"
 msgid "instructions"
 msgstr "istruzioni"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -22264,6 +22305,10 @@ msgstr "Numero massimo di utenti da eliminare per ogni pulizia."
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "Massima profondità di ragionamento per architetture complesse"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "Potrebbe essere eseguito senza chiedere"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
 msgstr "MCP"
@@ -23589,6 +23634,7 @@ msgstr "nome"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -25283,6 +25329,10 @@ msgstr "Non approvato su questo computer."
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
 msgstr "Non allegato:"
+
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
+msgstr "Non disponibili in questa esecuzione: {list}. Questi strumenti possono inviare o pagare, quindi richiedono la tua approvazione, e non c’era nessuno per darla."
 
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -27717,6 +27767,10 @@ msgstr "Le informazioni personali ora sono visibili"
 msgid "Personalization"
 msgstr "Personalizzazione"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "Telefono (390 px)"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "Phone number ID da WhatsApp > API Setup"
@@ -28440,6 +28494,10 @@ msgstr "Anteprima delle capacità di ragionamento di nuova generazione"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "Anteprima delle capacità di nuova generazione"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "Larghezza anteprima"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
@@ -30612,6 +30670,10 @@ msgstr "Risposta in pausa"
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
 msgstr "Risposta pronta"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Reply text"
+msgstr "Testo della risposta"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
@@ -34078,6 +34140,10 @@ msgstr "Slack Signing Secret"
 msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 msgstr "I thread di Slack vengono mantenuti: le risposte in un thread di Slack restano nella stessa conversazione di Neore Chat."
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Slash command"
+msgstr "Comando slash"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Slide {currentSlide} of {totalSlides}"
 msgstr "Slide {currentSlide} di {totalSlides}"
@@ -36047,9 +36113,14 @@ msgstr "Premi Tab per raggiungere i pulsanti dello zoom: più e meno ingrandisco
 msgid "Table"
 msgstr "Tabella"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "Tablet (768 px)"
+
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -36510,6 +36581,7 @@ msgstr "testo"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
+#: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -36602,6 +36674,10 @@ msgstr "Testo che la risposta deve contenere (senza distinzione tra maiuscole e 
 #: src/features/evals/components/case-fields.tsx
 msgid "Text the answer must not contain"
 msgstr "Testo che la risposta non deve contenere"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Text to add, then press Enter"
+msgstr "Testo da aggiungere, poi premi Invio"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -36959,6 +37035,10 @@ msgstr "L'agente sta completando un'azione nel browser, che può durare più di 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is not available."
 msgstr "L’agente non è disponibile."
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "L’agente è visibile solo a te e all’inizio è disattivato. Attivalo in Abilità per usarlo; lì puoi anche modificarlo o eliminarlo."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
@@ -37402,6 +37482,10 @@ msgstr "Il menu dell'app desktop potrebbe intercettare questa combinazione di ta
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "Il desktop non è riuscito a completarlo. Riprova."
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "Impossibile caricare i dettagli degli strumenti aggiuntivi."
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -38983,6 +39067,10 @@ msgstr "Questo host è stato approvato di nuovo da quando hai aperto questa rich
 msgid "This host's pull requests cannot be opened from here. The branch is pushed."
 msgstr "Le pull request di questo host non si possono aprire da qui. Il branch è stato inviato con push."
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "This image could not be opened"
+msgstr "Impossibile aprire questa immagine"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"
 msgstr "Questa immagine è stata segnalata per la revisione"
@@ -40070,6 +40158,11 @@ msgstr "Gli strumenti girano con le loro impostazioni; un controllo rapido può 
 msgid "Tools run without asking"
 msgstr "Gli strumenti vengono eseguiti senza chiedere"
 
+#: src/features/chat/thread/composer-permission-mode.tsx
+#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
+msgid "Tools run without asking, except those that need your answer and connected tools that send or pay"
+msgstr "Gli strumenti vengono eseguiti senza chiedere, tranne quelli che richiedono una tua risposta e gli strumenti collegati che inviano o pagano"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."
 msgstr "Gli strumenti che richiedono la tua approvazione non vengono offerti nelle app di messaggistica, perché lì nessuno può approvare una scheda."
@@ -40404,6 +40497,7 @@ msgstr "Prova a modificare i termini di ricerca."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -43007,6 +43101,10 @@ msgstr "Dove i pensieri<0/><1>diventano azioni.</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "Dove resti tu al comando"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "Il fatto che uno strumento chieda prima dipende anche dalle tue impostazioni e dalla modalità della chat quando l’agente viene eseguito."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."

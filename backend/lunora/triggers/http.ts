@@ -70,6 +70,7 @@ import { hmacSha256Hex, isWithinWindow, SIGNED_REQUEST_WINDOW_MS, secretsMatch, 
 import { decryptKey } from "../lib/encryption";
 import { httpScheduler } from "../lib/http-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
+import { readBodyWithin } from "../lib/sign-request";
 import { decodeStrict, evaluateFilters, MAX_WEBHOOK_BODY_BYTES } from "./filters";
 import { randomFrameId, renderWebhookPrompt } from "./webhook-template";
 import type { WebhookSignatureScheme } from "./validators";
@@ -194,26 +195,14 @@ const handleTriggerWebhook = async (context: HttpActionCtx, request: Request, tr
             );
         }
 
-        // 2. Read the request body (enforce 1MB size limit to prevent DoS)
-        // Content-Length is only checked up front: a chunked body is read in full before the cap below applies.
+        // 2. Read the request body, at most 1MB of it: counted while it streams, so a body that omits or understates its
+        //    length is cut off at the cap, not buffered whole. The signature covers the bytes the sender sent, so those
+        //    are kept and verified, not a decoded string: `text()` strips a BOM and replaces invalid UTF-8.
         const contentLength = request.headers.get("content-length");
+        const declaredTooLarge = contentLength !== null && Number.parseInt(contentLength, 10) > MAX_WEBHOOK_BODY_BYTES;
+        const rawBody = declaredTooLarge ? null : await readBodyWithin(request.body, MAX_WEBHOOK_BODY_BYTES);
 
-        if (contentLength && Number.parseInt(contentLength, 10) > MAX_WEBHOOK_BODY_BYTES) {
-            return Response.json(
-                { error: "Payload too large" },
-                {
-                    headers: { "Content-Type": "application/json" },
-                    status: 413,
-                },
-            );
-        }
-
-        // The signature covers the bytes the sender sent. Verify those, not a decoded
-        // string: `text()` strips a BOM and replaces invalid UTF-8, so a body that is
-        // not clean UTF-8 would never match the signature it was signed with.
-        const rawBody = new Uint8Array(await request.arrayBuffer());
-
-        if (rawBody.byteLength > MAX_WEBHOOK_BODY_BYTES) {
+        if (rawBody === null) {
             return Response.json(
                 { error: "Payload too large" },
                 {

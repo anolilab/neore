@@ -174,8 +174,13 @@ output:
 
 The server starts the first time the assistant uses one of its tools
 and stops after 10 idle minutes or when you quit the app. Only add
-commands you trust — local MCP servers are **not sandboxed** and run
-with your full access to the computer.
+commands you trust. On macOS and Linux a local MCP server starts in the
+same operating-system sandbox as shell commands (see below): it can
+change only your shared folders and a private folder of its own. Where
+there is no sandbox (Windows, or Linux without Landlock), the server is
+not started unless you turn off
+**Require sandbox for shell commands and local MCP servers**, and then it
+runs with your full access to the computer.
 
 ## Shell sandbox
 
@@ -191,7 +196,10 @@ sandbox. A sandboxed command:
   `~/.config`, `~/.gitconfig`, other dotfiles or your documents. On
   macOS, file names and sizes there stay visible, but not their
   contents
-- **can still use the network** — network access is not restricted
+- reaches the network, where supported, only as far as its network
+  setting allows: **Off**
+  (the default for shell commands), **Common dependencies only** (not
+  available on Linux) or **On**
 
 Because the home folder is hidden, some tools behave differently
 inside the sandbox:
@@ -210,7 +218,7 @@ inside the sandbox:
 | macOS   | The built-in `sandbox-exec`                                  |
 | Windows | None. Commands are stopped together with everything they started when the run ends, and capped at 4 GB of memory |
 
-**Require sandbox for shell commands**
+**Require sandbox for shell commands and local MCP servers**
 
 This checkbox, under **Shell sandbox** in the desktop app's settings
 window, is **on by default**. It decides what happens on a computer
@@ -308,7 +316,8 @@ You can end a pairing from either side:
 **Issue:** Shell commands are refused with "shell commands must run
 sandboxed"
 - **Solution:** This computer has no sandbox (Windows, or Linux
-  without Landlock) and **Require sandbox for shell commands** is on.
+  without Landlock) and
+  **Require sandbox for shell commands and local MCP servers** is on.
   Turn it off in the desktop app's settings window only if you are
   comfortable approving commands that run with your full access.
 

@@ -6,7 +6,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { query } from "../lib/crpc";
 import { assertRunHeld, vRunHold } from "../chat/lib/run-epoch";
-import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
+import { withholdAgentProposals, withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { takeWaitedResults } from "../sub-agents/waits";
 import { getAuthUserIdentity } from "../auth";
 import { getSession } from "../auth/session";
@@ -1205,7 +1205,9 @@ export const listMessagesByThreadIdInternal = internalQuery
         const messages = await listMessagesByThreadIdHandler(ctx, args);
         const rows = messages.page as unknown as Doc<"messages">[];
 
-        return { ...messages, page: (forRunOf === undefined ? rows : labelOthersRows(rows, forRunOf)).map((item) => publicMessage(item)) };
+        const shown = forRunOf === undefined ? rows : labelOthersRows(await withholdAgentProposals(ctx, forRunOf, rows), forRunOf);
+
+        return { ...messages, page: shown.map((item) => publicMessage(item)) };
     });
 
 /**
@@ -1342,7 +1344,9 @@ export const listMessagesByThreadIdAdmitted = internalQuery
         const rows = messages.page as unknown as Doc<"messages">[];
         const viewed = viewer === undefined ? rows : await viewRowsFor(ctx, viewer, rows);
 
-        return { ...messages, page: (forRunOf === undefined ? viewed : labelOthersRows(viewed, forRunOf)).map((item) => publicMessage(item)) };
+        const shown = forRunOf === undefined ? viewed : labelOthersRows(await withholdAgentProposals(ctx, forRunOf, viewed), forRunOf);
+
+        return { ...messages, page: shown.map((item) => publicMessage(item)) };
     });
 
 /**

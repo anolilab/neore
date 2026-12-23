@@ -24,9 +24,22 @@ import cn from "@neore/ui/utils/cn";
 import { formatNumber } from "@neore/ui/utils/locale-format";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { AlertTriangleIcon, EditIcon, InfoIcon, XIcon } from "lucide-react";
+import { AlertTriangleIcon, EditIcon, InfoIcon, PencilIcon, XIcon } from "lucide-react";
 import type { ChangeEvent, DragEvent, FC } from "react";
-import { memo, startTransition, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+    lazy,
+    memo,
+    startTransition,
+    Suspense,
+    useCallback,
+    useEffect,
+    useImperativeHandle,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import useInviteOnly from "@/features/auth/hooks/use-invite-only";
@@ -87,6 +100,7 @@ import { buildChatTranscript, chatReferenceFileName } from "./chat-reference";
 import CompletionSound from "./completion-sound";
 import type { TextFileResult } from "./composer-draft-file";
 import { appendPastedText, attachLongPaste, draftFitsAsFile, insertPastedText, moveDraftToFile, pasteHasText, undoLongPaste } from "./composer-draft-file";
+import { isAnnotatableImage } from "./composer-draw-ops";
 import type { ComposerInputAreaRef } from "./composer-input-area";
 import ComposerInputArea from "./composer-input-area";
 import ComposerLongTextPrompt from "./composer-long-text-prompt";
@@ -271,6 +285,8 @@ export interface ComposerInputRef {
 /**
  * Attachment preview component - inner component with translations.
  */
+const ComposerImageDrawDialog = lazy(() => import("./composer-image-draw-dialog"));
+
 const AttachmentPreviewInner: FC<{
     attachment: PendingAttachment;
     onEdit?: () => void;
@@ -295,6 +311,7 @@ const AttachmentPreviewInner: FC<{
 
     // Only create a blob URL when file reference changes, not on every render.
     const imageUrl = useMemo(() => (isImage && hasBytes ? URL.createObjectURL(attachment.file) : undefined), [isImage, hasBytes, attachment.file]);
+    const canDrawOn = Boolean(onEdit) && isImage && !isUploading && attachment.file.size > 0;
 
     useEffect(
         () => () => {
@@ -421,6 +438,25 @@ const AttachmentPreviewInner: FC<{
                             <span className="text-2xl">📄</span>
                         </div>
                     )}
+                    {canDrawOn && (
+                        <Tooltip>
+                            <TooltipTrigger
+                                render={
+                                    <button
+                                        aria-label={t`Draw on ${attachmentName}`}
+                                        className="group focus-visible:ring-ring absolute inset-0 flex items-end justify-start rounded-lg p-0.5 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                                        onClick={onEdit}
+                                        type="button"
+                                    >
+                                        <span className="rounded bg-white/90 p-0.5 text-gray-800 shadow-sm group-hover:bg-white">
+                                            <PencilIcon aria-hidden="true" className="size-3" />
+                                        </span>
+                                    </button>
+                                }
+                            />
+                            <TooltipContent>{t`Draw on image`}</TooltipContent>
+                        </Tooltip>
+                    )}
                     {isUploading && (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/30">
                             <span className="text-xs text-white">{attachment.progress ? `${attachment.progress}%` : "..."}</span>
@@ -485,7 +521,7 @@ const AttachmentItem = memo<{
     const handleRemove = useCallback(() => removeAttachment(attachment.id), [removeAttachment, attachment.id]);
     const handleEdit = useCallback(() => setEditingAttachmentId(attachment.id), [setEditingAttachmentId, attachment.id]);
     const handleRetry = useCallback(() => retryAttachment(attachment), [retryAttachment, attachment]);
-    const canEdit = attachment.restoredSize === undefined && isEditable(attachment.file);
+    const canEdit = attachment.restoredSize === undefined && (isEditable(attachment.file) || isAnnotatableImage(attachment.file));
 
     return <AttachmentPreview attachment={attachment} onEdit={canEdit ? handleEdit : undefined} onRemove={handleRemove} onRetry={handleRetry} />;
 });
@@ -2484,7 +2520,18 @@ const ComposerInput = ({
             {!compact && <ComposerLongTextPrompt minLines={10} onConvert={handleConvertToAttachment} text={text} threshold={500} />}
 
             {/* Text attachment editor dialog */}
-            {!compact && editingAttachment && editingAttachment.file && (
+            {!compact && editingAttachment && isAnnotatableImage(editingAttachment.file) && (
+                <Suspense fallback={null}>
+                    <ComposerImageDrawDialog
+                        file={editingAttachment.file}
+                        onClose={() => setEditingAttachmentId(null)}
+                        onDraw={(newFile) => {
+                            handleAttachmentUpdate(editingAttachment.id, newFile);
+                        }}
+                    />
+                </Suspense>
+            )}
+            {!compact && editingAttachment && editingAttachment.file && !isAnnotatableImage(editingAttachment.file) && (
                 <TextAttachmentEditorDialog
                     file={editingAttachment.file}
                     onOpenChange={(open) => {

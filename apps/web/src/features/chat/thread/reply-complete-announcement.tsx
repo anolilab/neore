@@ -5,7 +5,9 @@
  * "Reply complete: " followed by the start of the reply, cut short by
  * `replySnippet`. A reply with no text says only "Reply complete". The region stays
  * mounted for the whole thread, since the streaming placeholder unmounts the moment the
- * stream ends and a live region that appears already filled is not announced.
+ * stream ends and a live region that appears already filled is not announced. A
+ * reply that was read out as it streamed (`streamed-reply-announcement.tsx`) gets
+ * only the phrase, not its start a second time.
  *
  * Independent of the opt-in completion sound. Like it, only a reply that
  * STREAMED while this was mounted counts (opening a thread announces nothing),
@@ -19,6 +21,7 @@ import { useState } from "react";
 import { useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import { findFinishedReply, latestAssistantId, latestSettledAssistantId } from "@/features/chat/voice-mode/reply-speech";
 
+import { useStreamedReplyStore } from "./streamed-reply-store";
 import { announcedReplyText } from "./turn-announcements";
 
 interface AnnouncementState {
@@ -49,6 +52,7 @@ const ReplyCompleteAnnouncement: FC = () => {
     const { t } = useLingui();
     const { isStreaming, messages } = useChatMessages();
     const { threadId } = useChatThread();
+    const readOut = useStreamedReplyStore((store) => threadId !== undefined && store.readOut[threadId] === true);
     const [state, setState] = useState<AnnouncementState>({
         announced: false,
         baselineId: latestSettledAssistantId(messages),
@@ -91,7 +95,7 @@ const ReplyCompleteAnnouncement: FC = () => {
     // The translated phrase is kept whole and the snippet follows it, so a localized
     // reader hears their own "Reply complete" rather than a new English-only message.
     const phrase = t`Reply complete`;
-    const announcement = state.reply ? `${phrase}: ${state.reply}` : phrase;
+    const announcement = state.reply && !readOut ? `${phrase}: ${state.reply}` : phrase;
 
     return (
         <span aria-live="polite" className="sr-only" role="status">

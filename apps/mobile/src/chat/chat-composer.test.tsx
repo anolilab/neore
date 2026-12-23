@@ -12,16 +12,42 @@ import { createDraftStore } from "./draft-store";
 // The native primitives as plain DOM elements: what is measured here is which components render, not how they look.
 // eslint-disable-next-line no-restricted-syntax -- react-native's primitives cannot load in Node; there is nothing to inject
 vi.mock(import("react-native"), () => ({
-    Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
-            <button disabled={disabled} onClick={onPress} type="button">
+    // iOS: the newline may come before the submit, so the tests can send both orders.
+    Platform: { OS: "ios" },
+    Pressable: ({ accessibilityLabel, children, disabled, onPress }: { accessibilityLabel?: string; children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
+            <button aria-label={accessibilityLabel} disabled={disabled} onClick={onPress} type="button">
                 {children}
             </button>
     ),
     Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
-    TextInput: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
-            <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
-    ),
     View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}) as never);
+
+/** What the composer gives the keyboard wrapper's input, which the tests read and call. */
+interface KeyboardInputProps {
+    onSubmitEditing?: (event: { nativeEvent: { text: string } }) => void;
+    submitBehavior?: string;
+}
+
+const keyboard = vi.hoisted(() => {
+    return { props: undefined as KeyboardInputProps | undefined };
+});
+
+// eslint-disable-next-line no-restricted-syntax -- the keyboard wrapper is a native view; the box is a plain textarea here, and the wrapper's own events are called by the tests
+vi.mock(import("react-native-external-keyboard"), () => ({
+    K: {
+        Input: ({
+            accessibilityLabel,
+            onChangeText,
+            onSubmitEditing,
+            submitBehavior,
+            value,
+        }: KeyboardInputProps & { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => {
+            keyboard.props = { onSubmitEditing, submitBehavior };
+
+            return <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />;
+        },
+    },
 }) as never);
 
 const dictation = vi.hoisted(() => {
@@ -61,7 +87,7 @@ const keepStore = (store: DraftStore) => {
 const MessageList = () => <ul />;
 
 /** The chat screen's wiring: it owns the draft store, the composer subscribes to it. */
-const ChatScreen = ({ onSend }: { onSend: () => void }) => {
+const ChatScreen = ({ isSendBlocked = false, onSend, onStop }: { isSendBlocked?: boolean; onSend: () => void; onStop?: () => void }) => {
     const [draft] = useState(createDraftStore);
 
     useEffect(() => {
@@ -73,16 +99,16 @@ const ChatScreen = ({ onSend }: { onSend: () => void }) => {
             <Profiler id="message-list" onRender={countListRender}>
                 <MessageList />
             </Profiler>
-            <ChatComposer control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={false} onSend={onSend} safeBottom={0} sendReason={undefined} />
+            <ChatComposer control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={isSendBlocked} onSend={onSend} safeBottom={0} sendReason={undefined} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} />
         </>
     );
 };
 
 const mounted: { container?: HTMLElement; root?: Root } = {};
 
-const mount = (onSend: () => void) => {
+const mount = (onSend: () => void, isSendBlocked = false) => {
     act(() => {
-        mounted.root?.render(<ChatScreen onSend={onSend} />);
+        mounted.root?.render(<ChatScreen isSendBlocked={isSendBlocked} onSend={onSend} />);
     });
 };
 
@@ -94,6 +120,13 @@ const messageBox = (): HTMLTextAreaElement => {
     }
 
     return box;
+};
+
+/** The keyboard wrapper's report of a hardware Enter without Shift. */
+const submitEditing = () => {
+    act(() => {
+        keyboard.props?.onSubmitEditing?.({ nativeEvent: { text: messageBox().value } });
+    });
 };
 
 /** Types as a person does: the browser sets the value, then reports the input, which React turns into `onChange`. */
@@ -169,6 +202,118 @@ describe(ChatComposer, () => {
 
         expect(messageBox().value).toBe("given back");
         expect(renders.list).toBe(1);
+    });
+});
+
+describe("while a reply runs", () => {
+    beforeEach(() => {
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+    });
+
+    const buttons = (): string[] => [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.textContent ?? "");
+
+    it("shows Stop where Send is, and Send beside it only while it could send the typed text", () => {
+        const onStop = vi.fn();
+
+        act(() => {
+            mounted.root?.render(<ChatScreen onSend={() => {}} onStop={onStop} />);
+        });
+
+        expect(buttons()).toStrictEqual(["Stop"]);
+
+        act(() => {
+            mounted.container?.querySelector<HTMLButtonElement>("button[aria-label='Stop reply']")?.click();
+        });
+
+        expect(onStop).toHaveBeenCalledOnce();
+
+        typeInto(messageBox(), "Also this");
+
+        expect(buttons()).toStrictEqual(["Stop", "Send"]);
+
+        act(() => {
+            mounted.root?.render(<ChatScreen isSendBlocked onSend={() => {}} onStop={onStop} />);
+        });
+
+        expect(buttons()).toStrictEqual(["Stop"]);
+    });
+});
+
+describe("a hardware keyboard's Enter", () => {
+    beforeEach(() => {
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+    });
+
+    /** The chat screen's send: it reads the draft and clears it. */
+    const sendFromDraft = (sent: string[]) => () => {
+        sent.push(rendered.store?.get().trim() ?? "");
+        rendered.store?.set("");
+    };
+
+    it("sends the message once and leaves the box empty, whichever of the submit and the newline comes first", () => {
+        const sent: string[] = [];
+
+        mount(sendFromDraft(sent));
+        typeInto(messageBox(), "Hello");
+        submitEditing();
+        typeInto(messageBox(), "Hello\n");
+
+        expect(sent).toStrictEqual(["Hello"]);
+        expect(messageBox().value).toBe("");
+
+        typeInto(messageBox(), "Again");
+        typeInto(messageBox(), "Again\n");
+        submitEditing();
+
+        expect(sent).toStrictEqual(["Hello", "Again"]);
+        expect(messageBox().value).toBe("");
+    });
+
+    it("keeps a newline that comes with no submit, as Shift+Enter and the on-screen Return key do", () => {
+        const onSend = vi.fn();
+
+        mount(onSend);
+        typeInto(messageBox(), "one");
+        typeInto(messageBox(), "one\n");
+        typeInto(messageBox(), "one\ntwo");
+
+        expect(onSend).not.toHaveBeenCalled();
+        expect(messageBox().value).toBe("one\ntwo");
+    });
+
+    it("sends nothing and loses no text while a send is blocked", () => {
+        const onSend = vi.fn();
+
+        mount(onSend, true);
+        typeInto(messageBox(), "Hold on");
+        submitEditing();
+        typeInto(messageBox(), "Hold on\n");
+
+        expect(onSend).not.toHaveBeenCalled();
+        expect(messageBox().value).toBe("Hold on");
+        expect(rendered.store?.get()).toBe("Hold on");
+    });
+
+    it("leaves the on-screen Return key to insert a newline by asking the box for the newline behavior", () => {
+        mount(() => {});
+
+        expect(keyboard.props?.submitBehavior).toBe("newline");
     });
 });
 

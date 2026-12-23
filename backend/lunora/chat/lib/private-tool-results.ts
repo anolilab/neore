@@ -35,6 +35,18 @@ const PROCEDURE_ID_SHAPE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 const listed = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
 const RULES: Record<PrivateTool, Rule> = {
+    // The call's input is the text of the owner's agent: it is stored empty. A refusal's reason can repeat part of it (the slug), so
+    // it is replaced; a created result holds an id, never text, and stays.
+    createAgent: {
+        chat: "requested",
+        holdsPrivateText: (output) => output.reason !== undefined,
+        input: () => {
+            return { description: "", instructions: "", name: "", slug: "" };
+        },
+        refusal: () => {
+            return { reason: "The chat is no longer the person's alone.", status: "refused" };
+        },
+    },
     // What a confirmed call deleted stays told as a count, as the tool tells a refusal that came after the delete. A
     // confirm's input names each memory by id and the text the user was shown: only the ids stay.
     forget: {
@@ -190,6 +202,39 @@ const modelContentOf = (message: unknown): unknown[] => {
     return Array.isArray(content) ? content : [];
 };
 
+/** Whether a stored part is a `createAgent` call or result. */
+export const isAgentProposal = (part: unknown): boolean => ruleOf(part) !== undefined && (part as SavedPart).toolName === "createAgent";
+
+/**
+ * Stored rows as `readerId` may read them: a proposed agent's text is its owner's alone, so anyone else (a grantee of a chat shared
+ * after the call was saved) gets the call cut as a save in a shared chat would cut it. `readerId` is `null` for a reader with no
+ * person or an impersonating session. Reads a thread only when a row carries such a call.
+ */
+export const withholdAgentProposals = async <ROW extends { message?: unknown; threadId?: string }>(
+    ctx: Pick<QueryCtx, "db">,
+    readerId: string | null,
+    rows: ROW[],
+): Promise<ROW[]> =>
+    await Promise.all(
+        rows.map(async (row) => {
+            const content = modelContentOf(row.message);
+
+            if (content.every((part) => !isAgentProposal(part))) {
+                return row;
+            }
+
+            const thread = await ctx.db.get("threads", row.threadId as Id<"threads">);
+
+            if (readerId !== null && thread?.userId === readerId) {
+                return row;
+            }
+
+            const cut = content.map((part) => (isAgentProposal(part) ? withholdPrivateToolPartFromReader(part) : part));
+
+            return { ...row, message: { ...(row.message as object), content: cut } };
+        }),
+    );
+
 /** Whether any of the model's `messages` carries a call or result of a private-chat-only tool. */
 export const carriesPrivateTool = (messages: ReadonlyArray<unknown>): boolean =>
     messages.some((message) => modelContentOf(message).some((part) => ruleOf(part) !== undefined));
@@ -210,7 +255,9 @@ export const withholdPrivateReplay = (messages: ReadonlyArray<unknown>, readable
                   content: modelContentOf(message).map((part) => {
                       const saved = part as SavedPart;
                       const rule = ruleOf(part);
-                      const allowed = saved.toolName === "scheduleFollowUp" ? readable.chat : readable.chat && readable.memory;
+                      // Neither call holds memory text: memory being off leaves it.
+                      const allowed =
+                          saved.toolName === "createAgent" || saved.toolName === "scheduleFollowUp" ? readable.chat : readable.chat && readable.memory;
 
                       if (!rule || allowed) {
                           return part;

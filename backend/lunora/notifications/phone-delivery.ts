@@ -133,7 +133,7 @@ export const TOOL_APPROVAL_CATEGORY = "tool_approval";
 
 /**
  * The action set for a tool whose approval is only read in the chat: deny alone. `forget` names memories and `scheduleFollowUp` a
- * schedule and a prompt that the lock screen does not show, so the alert offers no Approve, and a tap opens the chat, whose card lists them. An app that has not
+ * schedule and a prompt, and `createAgent` the instructions, that the lock screen does not show, so the alert offers no Approve, and a tap opens the chat, whose card lists them. An app that has not
  * registered this category shows no actions at all. The phone app also names its answers `channel: "push-action"`, and `respondToToolApproval`
  * refuses such an approve for these tools (`chat/lib/approved-in-the-chat.ts`): the channel is the client's own word, so that keeps the honest
  * app from approving what it cannot show, and is no boundary against the owner's own account.

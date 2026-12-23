@@ -97,3 +97,4 @@ ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` bef
   bookkeeping.
 - A new run thread is filed in `tasks.projectId` from `onThread` (so a failed run is filed too); a deleted project leaves it unfiled.
 - `tasks.reasoningEffort` is on the chat's 0-100 scale (the effort slider) and wins over the skill's; a coding-agent task takes none.
+- A tool that sends or pays is left out of a task run (nobody can approve it) and named on that round's `taskRuns.unavailableTools`, written before generation so a failed run has it too. Triggers build no server tools.

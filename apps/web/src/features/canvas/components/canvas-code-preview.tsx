@@ -8,7 +8,7 @@
 import { useLingui } from "@lingui/react/macro";
 import cn from "@neore/ui/utils/cn";
 import { ExternalLinkIcon, RotateCwIcon } from "lucide-react";
-import type { FC } from "react";
+import type { ChangeEvent, FC } from "react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
@@ -20,6 +20,8 @@ import { ARTIFACT_PREVIEW_PATH, encodePreviewFragment, isPreviewShellReadyMessag
 import type { PreviewLanguage, PreviewMessage } from "../lib/preview-srcdoc";
 import { buildPreviewSrcdoc, isPreviewMessage, PREVIEW_MESSAGE_SOURCE } from "../lib/preview-srcdoc";
 import { createViolationDeduper } from "../lib/preview-violation-dedupe";
+import type { PreviewWidth } from "../lib/preview-width";
+import { isPreviewWidth, PREVIEW_WIDTHS, readPreviewWidth, writePreviewWidth } from "../lib/preview-width";
 
 /** Re-render cadence while the artifact streams in, so the frame is not rebuilt per token. */
 const STREAMING_DEBOUNCE_MS = 600;
@@ -58,6 +60,7 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
     });
     const [pending, setPending] = useState<FrameSlot | undefined>(undefined);
     const [messages, setMessages] = useState<ConsoleEntry[]>([]);
+    const [width, setWidth] = useState<PreviewWidth>(readPreviewWidth);
     const nextKeyRef = useRef(1);
     const nextMessageIdRef = useRef(0);
     const framesRef = useRef(new Map<number, HTMLIFrameElement>());
@@ -231,6 +234,15 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
         globalThis.open(`${ARTIFACT_PREVIEW_PATH}#${encodePreviewFragment(html)}`, "_blank", "noopener,noreferrer");
     }, []);
 
+    const handleWidthChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
+        const { value } = event.target;
+
+        if (isPreviewWidth(value)) {
+            setWidth(value);
+            writePreviewWidth(value);
+        }
+    }, []);
+
     const errorCount = messages.filter((message) => message.level === "error").length;
     const warningCount = messages.length - errorCount;
     const slots = pending ? [active, pending] : [active];
@@ -250,6 +262,17 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                     {statusText}
                 </span>
                 <div className="flex items-center gap-1">
+                    <select
+                        aria-label={t`Preview width`}
+                        className="border-border bg-background text-foreground focus-visible:ring-ring h-7 rounded-md border px-1 text-xs focus-visible:ring-2 focus-visible:outline-none"
+                        onChange={handleWidthChange}
+                        value={width}
+                    >
+                        <option value="fit">{t`Fit panel`}</option>
+                        <option value="desktop">{t`Desktop (1280 px)`}</option>
+                        <option value="tablet">{t`Tablet (768 px)`}</option>
+                        <option value="phone">{t`Phone (390 px)`}</option>
+                    </select>
                     <TooltipIconButton onClick={handleReload} tooltip={t`Reload preview`}>
                         <RotateCwIcon aria-hidden="true" className="size-4" />
                     </TooltipIconButton>
@@ -258,33 +281,40 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
                     </TooltipIconButton>
                 </div>
             </div>
-            <div className="relative min-h-0 flex-1">
-                {/* Keyed list: when `pending` is promoted it keeps its key, so React
-                    moves nothing and the loaded frame is not reloaded. */}
-                {slots.map((slot) => {
-                    const isVisible = slot.key === active.key;
+            <div className="bg-muted/40 min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
+                {/* Only the style changes with the width, so the loaded page is resized, not reloaded. */}
+                <div className="relative mx-auto h-full" style={{ width: PREVIEW_WIDTHS[width] }}>
+                    {/* Keyed list: when `pending` is promoted it keeps its key, so React
+                        moves nothing and the loaded frame is not reloaded. */}
+                    {slots.map((slot) => {
+                        const isVisible = slot.key === active.key;
 
-                    return (
-                        <iframe
-                            aria-hidden={isVisible ? undefined : true}
-                            className={cn("absolute inset-0 size-full border-0", language === "svg" ? "bg-background" : "bg-white", !isVisible && "invisible")}
-                            key={slot.key}
-                            ref={(element) => {
-                                if (element) {
-                                    framesRef.current.set(slot.key, element);
-                                } else {
-                                    framesRef.current.delete(slot.key);
-                                }
-                            }}
-                            // allow-scripts WITHOUT allow-same-origin: the frame gets an opaque
-                            // origin. Combining the two would let the artifact remove its own sandbox.
-                            sandbox="allow-scripts"
-                            src={ARTIFACT_PREVIEW_PATH}
-                            tabIndex={isVisible ? undefined : -1}
-                            title={t`Preview of ${title}`}
-                        />
-                    );
-                })}
+                        return (
+                            <iframe
+                                aria-hidden={isVisible ? undefined : true}
+                                className={cn(
+                                    "absolute inset-0 size-full border-0",
+                                    language === "svg" ? "bg-background" : "bg-white",
+                                    !isVisible && "invisible",
+                                )}
+                                key={slot.key}
+                                ref={(element) => {
+                                    if (element) {
+                                        framesRef.current.set(slot.key, element);
+                                    } else {
+                                        framesRef.current.delete(slot.key);
+                                    }
+                                }}
+                                // allow-scripts WITHOUT allow-same-origin: the frame gets an opaque
+                                // origin. Combining the two would let the artifact remove its own sandbox.
+                                sandbox="allow-scripts"
+                                src={ARTIFACT_PREVIEW_PATH}
+                                tabIndex={isVisible ? undefined : -1}
+                                title={t`Preview of ${title}`}
+                            />
+                        );
+                    })}
+                </div>
             </div>
             {messages.length > 0 && (
                 <details className="max-h-48 shrink-0 overflow-auto border-t text-xs">
