@@ -149,7 +149,9 @@ const markReleasePending = async (ctx: MutationCtx, userId: string, at: number |
         .first();
 
     if (preferences === null) {
-        await (at === undefined ? undefined : ctx.db.insert("aiUserPreferences", { releasePendingAt: at, userId }));
+        if (at !== undefined) {
+            await ctx.db.insert("aiUserPreferences", { releasePendingAt: at, userId });
+        }
     } else if (at !== undefined || preferences.releasePendingAt !== undefined) {
         await patchRow(ctx.db, "aiUserPreferences", preferences, { releasePendingAt: at });
     }
