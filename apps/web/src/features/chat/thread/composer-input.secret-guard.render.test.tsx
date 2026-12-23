@@ -254,6 +254,7 @@ const { default: ComposerInput } = await import("./composer-input");
 /** The dialog is a lazy chunk: its first load can be slow on a busy machine. */
 const SLOW = 5000;
 const SAVED_IN_DRAFT = /^use I saved my .* API key\. for staging$/u;
+const SAVED_AFTER_TEXT = /^run test 42 I saved my .* API key\.$/u;
 const SAVED_ALONE = /^I saved my .* API key\.$/u;
 
 const LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -513,7 +514,7 @@ describe("ComposerInput with the attach flag on", () => {
         fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "openai" } });
         fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
 
-        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(/^run test 42 I saved my .* API key\.$/u), { timeout: SLOW });
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_AFTER_TEXT), { timeout: SLOW });
     });
 
     it("keeps the dialog open while a save is in flight, so its success can still clean the draft", async () => {
