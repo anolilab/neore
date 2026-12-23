@@ -2136,6 +2136,48 @@ describe("a person pauses the reply", () => {
         expect(enqueued).toHaveLength(0);
     });
 
+    it("keeps the reset time of a paused limit wait while its early resume is still queued", async () => {
+        modelState.model = planned([rateLimited()]);
+
+        await run();
+
+        const { pause } = await readState();
+
+        await askPause();
+        await resume();
+
+        await expect(readState()).resolves.toMatchObject({ pause: { retryAt: pause!.retryAt } });
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("persistentStreams", ids.streamId as never))).resolves.toMatchObject({
+            pauseHeld: true,
+        });
+    });
+
+    it("cancels the queued run in the person's Stop itself, without starting it", async () => {
+        modelState.model = planned([toolCallStep("echo", "call-1"), textStep("Done.")]);
+        await askPause();
+        await run();
+
+        const runId = await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("subAgentRuns", {
+                    createdAt: Date.now() + 1000,
+                    depth: 1,
+                    mode: "worker",
+                    parentThreadId: ids.threadId,
+                    status: "queued",
+                    task: "T",
+                    updatedAt: Date.now(),
+                    userId: OWNER,
+                }),
+        );
+
+        enqueued.length = 0;
+        await harness.run(async (ctx: any) => await ctx.runMutation(stopActiveForThread, { refuseOwnerRunFor: OWNER, threadId: ids.threadId }));
+
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("subAgentRuns", runId))).resolves.toMatchObject({ status: "cancelled" });
+        expect(enqueued).toHaveLength(0);
+    });
+
     it("refuses a collaborator pausing the owner's reply", async () => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: ids.threadId, userId: "guest-1" });

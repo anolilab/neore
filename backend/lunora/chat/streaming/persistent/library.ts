@@ -26,7 +26,7 @@ import { assertCurrentRun, epochOf, RUN_REPLACED } from "../../lib/run-epoch";
 import { runStreamingAgentFields } from "../../lib/streaming-run-args";
 import { streamLockedAfterStart } from "../../lib/thread-gate";
 import { type OpenToolProgress, openToolProgress } from "../../lib/mcp-progress";
-import { HELD_PAUSE_TTL_MS, releaseHeldWork } from "../../lib/held-run";
+import { cancelHeldWork, HELD_PAUSE_TTL_MS, releaseHeldWork } from "../../lib/held-run";
 import { discardPausedThreadSecrets, discardThreadSecrets, replyKeyOfStream } from "../../lib/secret-requests";
 import { recordRunEnd } from "../../../public-api/events-log";
 import { findPendingRequestOnLatestTurn } from "../../lib/tool-approval-claim";
@@ -492,8 +492,10 @@ export const stopActiveForThread = internalMutation
                 ...(stream.pauseHeld === true && { pauseHeld: undefined }),
             });
 
+            // A person's Stop ends what the pause held with the reply, here: released first, it could start and be charged before
+            // the caller's own cancel of the delegated runs. Any other stop releases it.
             if (stream.pauseHeld === true) {
-                await releaseHeldWork(ctx, stream.threadId);
+                await (args.refuseOwnerRunFor === undefined ? releaseHeldWork(ctx, stream) : cancelHeldWork(ctx, stream));
             }
 
             // No run is left to end this reply and drop what it was holding: one that never started, or one waiting out a limit.
@@ -1157,7 +1159,7 @@ export const endPausedRun = async (ctx: MutationCtx, stream: Doc<"persistentStre
     await patchRow(ctx.db, "persistentStreams", stream, { pausedRun: undefined, pauseHeld: undefined, status: "done", ...(steers && { steers }) });
 
     if (stream.pauseHeld === true) {
-        await releaseHeldWork(ctx, stream.threadId);
+        await releaseHeldWork(ctx, stream);
     }
 
     // A stopped wait gives its chat back: the snooze the pause put on it ends with the pause.
@@ -1477,7 +1479,7 @@ export const claimRunResume = internalMutation
         });
 
         if (stream.pauseHeld === true) {
-            await releaseHeldWork(ctx, stream.threadId);
+            await releaseHeldWork(ctx, stream);
         }
 
         const done = stream.pausedRun;
@@ -1504,6 +1506,8 @@ export const claimRunResume = internalMutation
  */
 export const retryPausedRunsNow = internalMutation
     .input({
+        /** Only the pause the person saw: a reply paused again since is left as it is. */
+        pauseId: v.optional(v.string().max(MAX_LENGTH.short)),
         /** The person asking: a reply its person paused is resumed only by them or the thread's owner. */
         resumedBy: v.optional(v.string().max(MAX_LENGTH.id)),
         /** Only this paused reply, when the caller means one reply's own wait (a manual Resume); absent: every paused reply of the thread. */
@@ -1525,7 +1529,7 @@ export const retryPausedRunsNow = internalMutation
             }
 
             // An interrupted run's resume is the watchdog's (`interrupted.ts`): there is no wait to end early.
-            if (!pause || stream.pauseCause !== undefined) {
+            if (!pause || stream.pauseCause !== undefined || (args.pauseId !== undefined && pause.id !== args.pauseId)) {
                 continue;
             }
 
@@ -1544,7 +1548,12 @@ export const retryPausedRunsNow = internalMutation
 
             const due = { ...pause, retryAt: ctx.now };
 
-            await ctx.db.patch("persistentStreams", stream._id, { pause: due, ...(early && { earlySteps: [...(stream.earlySteps ?? []), pause.from] }) });
+            // A reply its person paused keeps its reset time until the resume claims it: the send guard reads it
+            // (`ownerRequestOpen`), and a job that is late or lost must not lift that.
+            await ctx.db.patch("persistentStreams", stream._id, {
+                ...(stream.pauseHeld !== true && { pause: due }),
+                ...(early && !stream.earlySteps?.includes(pause.from) && { earlySteps: [...(stream.earlySteps ?? []), pause.from] }),
+            });
             await enqueueRunResume(due, 0);
             resumes.push(stream);
             resumed = true;

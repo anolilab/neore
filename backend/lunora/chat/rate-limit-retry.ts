@@ -45,11 +45,8 @@ export const retryRateLimitedRun = authMutation
             throw new LunoraError("FORBIDDEN", "Only the person whose reply this is, or the chat's owner, can resume it.");
         }
 
-        if (pauseId !== undefined && stream?.pause?.id !== pauseId) {
-            return { resumed: false };
-        }
-
         const resumed = await ctx.runMutation(internal.chat.streaming.persistent.library.retryPausedRunsNow, {
+            ...(pauseId !== undefined && { pauseId }),
             resumedBy: userId,
             threadId,
             ...(streamId !== undefined && { streamId }),
