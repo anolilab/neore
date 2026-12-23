@@ -20162,6 +20162,14 @@ msgstr "Rendu du texte dans les images à la pointe du secteur"
 msgid "Inherit from Organization"
 msgstr "Hériter de l’organisation"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink"
+msgstr "Encre"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink (default)"
+msgstr "Encre (par défaut)"
+
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx
 #: src/features/workflow/templates/index.ts
 #: src/features/workflow/types/index.ts
@@ -21698,12 +21706,12 @@ msgid "Like General, but also specifies output format, validation rules, and exa
 msgstr "Comme Général, mais précise aussi le format de sortie, les règles de validation et des exemples."
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime"
-msgstr "Citron vert"
+#~ msgid "Lime"
+#~ msgstr "Citron vert"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime (default)"
-msgstr "Citron vert (par défaut)"
+#~ msgid "Lime (default)"
+#~ msgstr "Citron vert (par défaut)"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"

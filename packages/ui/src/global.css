@@ -48,57 +48,69 @@
 
 :root {
     /* ── Brand palette ─────────────────────────────────────── */
-    --brand-lime: #caff00; /* Electric Lime Surge */
-    --brand-chartreuse: #baea01; /* Solar Chartreuse */
-    --brand-white: #ffffff; /* Pure Ice White */
-    --brand-frost: #f2f2f2; /* Frosted Mist */
-    --brand-silver: #d8d8d8; /* Silver Veil */
-    --brand-cloud: #cccccc; /* Urban Cloud */
-    --brand-steel: #c2c2c2; /* Steel Mist */
-    --brand-graphite: #636363; /* Graphite Ash – WCAG AA 5.4:1 on #f2f2f2 */
-    --brand-iron: #3c3c3c; /* Iron Smoke */
-    --brand-charcoal: #212121; /* Deep Charcoal */
-    --brand-obsidian: #191919; /* Obsidian Black */
-    --brand-black: #000000; /* Absolute Black */
-    --brand-ink: #0e0f11; /* Night Ink: the dark canvas, a near-black with a cool cast */
+    /* Ink on paper, or paper on ink. The rules are in DESIGN.md; docs/brand/index.html shows them. */
+    --brand-ink: #0e0f11;
+    --brand-white: #ffffff; /* Paper */
+    --brand-frost: #f4f4f2; /* Paper in the dark: text and the main action on ink */
+    --brand-silver: #dcdcd9;
+    --brand-cloud: #cccccc;
+    --brand-steel: #a6a8ad; /* Quiet text on ink */
+    --brand-graphite: #5c5d61; /* Quiet text on paper: 6.6:1 on white, 6:1 on the canvas */
+    --brand-iron: #3a3b3f;
+    --brand-charcoal: #1d1e21;
+    --brand-obsidian: var(--brand-ink); /* The older name, still used by the marketing pages */
+    --brand-black: #000000;
+
+    /*
+     * The spectrum, violet to red. It is brand art and nothing else: never a button, a link, a focus ring or a state.
+     * docs/brand/spectrum.js draws it as slats; a single colour from it may fill a whole illustration.
+     */
+    --spectrum-violet: #3a14b8;
+    --spectrum-blue: #2f6df2;
+    --spectrum-cyan: #4fdcf0;
+    --spectrum-green: #6df09a;
+    --spectrum-yellow: #f2e04e;
+    --spectrum-orange: #f79a2e;
+    --spectrum-red: #e8365c;
 
     /* ── Design tokens ─────────────────────────────────────── */
     --radius: 0.625rem;
-    --background: #f0efeb;
-    --foreground: var(--brand-obsidian);
-    --card: #fffefc;
-    --card-foreground: var(--brand-obsidian);
-    --popover: #fffefc;
-    --popover-foreground: var(--brand-obsidian);
-    --primary: var(--brand-lime);
-    --primary-foreground: var(--brand-obsidian);
-    /* The accent as TEXT or an icon on the page. The lime is a fill: as text on white it is ~1.2:1. */
-    --primary-text: #3f6212;
-    --secondary: #ebe9e4;
-    --secondary-foreground: var(--brand-obsidian);
-    --muted: #ebe9e4;
+    --background: #f4f4f2;
+    --foreground: var(--brand-ink);
+    --card: #ffffff;
+    --card-foreground: var(--brand-ink);
+    --popover: #ffffff;
+    --popover-foreground: var(--brand-ink);
+    --primary: var(--brand-ink);
+    --primary-foreground: var(--brand-white);
+    /* The accent as TEXT or an icon on the page. Ink reads as plain text, so a link in it is underlined (see `a` below). */
+    --primary-text: var(--primary);
+    --secondary: #e9e9e6;
+    --secondary-foreground: var(--brand-ink);
+    --muted: #e9e9e6;
     --muted-foreground: var(--brand-graphite);
-    --accent: #ebe9e4;
-    --accent-foreground: var(--brand-obsidian);
+    --accent: #e9e9e6;
+    --accent-foreground: var(--brand-ink);
     /* Red. At L 0.5 the text is 4.8:1 even on its own 10% tint (AA is 4.5:1); the earlier 0.55 was 4.1:1 there. */
     --destructive: oklch(0.5 0.22 25);
     --border: var(--brand-silver);
-    /* 3:1 on white for the switch track and input borders (WCAG 1.4.11); the Steel Mist this was is 1.7:1. */
-    --input: #8c8c8c;
-    --ring: var(--brand-graphite);
-    --chart-1: oklch(0.871 0.15 154.449);
-    --chart-2: oklch(0.723 0.219 149.579);
-    --chart-3: oklch(0.627 0.194 149.214);
-    --chart-4: oklch(0.527 0.154 150.069);
-    --chart-5: oklch(0.448 0.119 151.328);
-    --sidebar: #f0efeb;
+    /* 3:1 on white for the switch track and input borders (WCAG 1.4.11); a lighter grey fails it. */
+    --input: #85868a;
+    --ring: var(--brand-ink);
+    /* Five series, told apart by hue and lightness, also with a colour-vision deficiency. Each is 3:1 on the panel. */
+    --chart-1: #2f6df2;
+    --chart-2: #d9630a;
+    --chart-3: #0f9488;
+    --chart-4: #6d3fe0;
+    --chart-5: #d92652;
+    --sidebar: #f4f4f2;
     --sidebar-foreground: var(--brand-graphite);
-    --sidebar-primary: var(--brand-obsidian);
+    --sidebar-primary: var(--brand-ink);
     --sidebar-primary-foreground: var(--brand-white);
-    --sidebar-accent: #ebe9e4;
-    --sidebar-accent-foreground: var(--brand-obsidian);
+    --sidebar-accent: #e9e9e6;
+    --sidebar-accent-foreground: var(--brand-ink);
     --sidebar-border: var(--brand-silver);
-    --sidebar-ring: var(--brand-graphite);
+    --sidebar-ring: var(--brand-ink);
 
     --destructive-foreground: var(--color-red-400);
     --info: var(--color-blue-500);
@@ -115,47 +127,48 @@
      * (segmented controls, search fields, code blocks). `surface-raised`, `surface-well` and `surface-edge` below
      * apply them; the tokens are here so a component can pick one part.
      */
-    --surface-main: #fffefc; /* the inset panel the page content sits in */
-    --surface-panel: #fffefc;
-    --surface-row: #f8f7f4; /* thread cards: a hair off the canvas */
-    --surface-row-hover: #fffefc;
-    --surface-row-active: #fffefc;
-    --surface-rail: #e8e7e2;
-    --surface-well: #e7e5df;
+    --surface-main: #ffffff; /* the inset panel the page content sits in */
+    --surface-panel: #ffffff;
+    --surface-row: #fafaf9; /* thread cards: a hair off the canvas */
+    --surface-row-hover: #ffffff;
+    --surface-row-active: #ffffff;
+    --surface-rail: #ecece9;
+    --surface-well: #ebebe8;
     /* Code sits on white in light mode: the highlighter's light theme is tuned for white (its red is 4.5:1 there, not on grey). */
-    --surface-code: #fffefc;
+    --surface-code: #ffffff;
     /* The frame around the code well: a step below it, so the white well reads without a drop shadow and the code stays on white. */
-    --surface-code-frame: #f6f5f2;
+    --surface-code-frame: #f7f7f5;
     --surface-well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.06), inset 0 0 0 1px rgb(0 0 0 / 0.05);
-    --surface-edge: rgb(40 32 16 / 0.09);
+    --surface-edge: rgb(14 15 17 / 0.1);
     --surface-edge-top: rgb(255 255 255 / 0.9);
     --surface-drop: 0 1px 1px rgb(0 0 0 / 0.04), 0 6px 16px -10px rgb(0 0 0 / 0.14);
     /* A card on the chat panel: the panel's own fill, told apart by the hairline `--border` alone. */
     --surface-flat: var(--surface-panel);
-    /* The open thread's card: the accent fading from its top-left corner. */
-    --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 70%);
+    /* The open thread's card: the accent fading from its top-left corner. Ink is strong, so it takes less than a colour. */
+    --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 6%, transparent), transparent 70%);
     /* Text and icons for "needs you": 5:1 on white and on the row surface. */
     --attention: #a15c00;
 }
 
-/* An accent preset's light primary is already dark enough to read as text (`accent-presets.ts`). */
-:root[data-accent] {
-    --primary-text: var(--primary);
+/* A chosen accent is a colour, so its glow can be stronger than the ink's. `:where()` lets high contrast still remove it. */
+:root:where(:not(.dark)[data-accent]:not([data-accent="default"])) {
+    --surface-glow: radial-gradient(90% 140% at 0% 0%, color-mix(in oklab, var(--primary) 22%, transparent), transparent 70%);
 }
 
 /*
- * The default Button's label: black on the brand lime and on every preset, as before. The OS accent can be dark, so
- * there it follows the computed foreground (white or obsidian, `system-accent-tokens.ts`; high contrast included).
+ * The default Button's label: paper on ink, or ink on paper. The accent presets keep the black label they always had.
+ * The OS accent can be dark, so there it follows the computed foreground (white or ink, `system-accent-tokens.ts`;
+ * high contrast included).
  * Its hover: the fill at 80% over the surface. The OS accent overrides it with a solid shade that keeps the label's
  * contrast (`accent-presets.css`, `contrast-presets.css`).
  */
 :root {
-    --primary-label: #000000;
+    --primary-label: var(--primary-foreground);
     --primary-hover: color-mix(in oklab, var(--primary) 80%, transparent);
 }
 
-:root[data-accent="system"] {
-    --primary-label: var(--primary-foreground);
+:root[data-accent]:not([data-accent="default"], [data-accent="system"]) {
+    --primary-label: #000000;
 }
 
 /* Not again on a dark part of a dark page: there it would undo the accent and the contrast the person chose, which sit on `:root`. */
@@ -166,11 +179,11 @@
     --card-foreground: var(--brand-frost);
     --popover: #1a1c20;
     --popover-foreground: var(--brand-frost);
-    --primary: var(--brand-lime);
-    --primary-foreground: var(--brand-obsidian);
-    /* Again here, for a dark part of a light page: from `:root` it would inherit the light values. */
+    --primary: var(--brand-frost);
+    --primary-foreground: var(--brand-ink);
+    /* Again here, for a dark part of a light page: from `:root` it would inherit the light values, ink on ink. */
     --primary-text: var(--primary);
-    --primary-label: #000000;
+    --primary-label: var(--primary-foreground);
     --primary-hover: color-mix(in oklab, var(--primary) 80%, transparent);
     --secondary: #23262b;
     --secondary-foreground: var(--brand-frost);
@@ -182,12 +195,12 @@
     --destructive: oklch(0.78 0.17 25);
     --border: rgb(214 224 255 / 8%);
     --input: oklch(1 0 0 / 30%);
-    --ring: #8c8c8c; /* 5.9:1 on --brand-ink, 4.8:1 on the old charcoal; graphite was 2.7:1, under WCAG 1.4.11's 3:1. Mirrored in apps/web accent-presets.ts */
-    --chart-1: oklch(0.871 0.15 154.449);
-    --chart-2: oklch(0.723 0.219 149.579);
-    --chart-3: oklch(0.627 0.194 149.214);
-    --chart-4: oklch(0.527 0.154 150.069);
-    --chart-5: oklch(0.448 0.119 151.328);
+    --ring: var(--brand-frost);
+    --chart-1: #4d86f7;
+    --chart-2: #e07f1f;
+    --chart-3: #17a398;
+    --chart-4: #9474f5;
+    --chart-5: #ee5275;
     --sidebar: var(--brand-ink);
     /* Used as a surface in dark mode (`dark:bg-sidebar-foreground`): the inset main panel. */
     --sidebar-foreground: #121316;
@@ -196,7 +209,7 @@
     --sidebar-accent: #23262b;
     --sidebar-accent-foreground: var(--brand-frost);
     --sidebar-border: rgb(214 224 255 / 7%);
-    --sidebar-ring: oklch(0.5 0 0);
+    --sidebar-ring: var(--brand-frost);
 
     --destructive-foreground: var(--color-red-400);
     --info: var(--color-blue-500);
@@ -287,8 +300,6 @@
     --color-warning-foreground: var(--warning-foreground);
 
     /* ── Brand palette (Tailwind utilities) ──────────────── */
-    --color-brand-lime: var(--brand-lime);
-    --color-brand-chartreuse: var(--brand-chartreuse);
     --color-brand-white: var(--brand-white);
     --color-brand-frost: var(--brand-frost);
     --color-brand-silver: var(--brand-silver);
@@ -299,6 +310,13 @@
     --color-brand-charcoal: var(--brand-charcoal);
     --color-brand-obsidian: var(--brand-obsidian);
     --color-brand-black: var(--brand-black);
+    --color-spectrum-violet: var(--spectrum-violet);
+    --color-spectrum-blue: var(--spectrum-blue);
+    --color-spectrum-cyan: var(--spectrum-cyan);
+    --color-spectrum-green: var(--spectrum-green);
+    --color-spectrum-yellow: var(--spectrum-yellow);
+    --color-spectrum-orange: var(--spectrum-orange);
+    --color-spectrum-red: var(--spectrum-red);
 
     --shadow-complex: 0 10px 10px -5px #17171705, 0 6px 6px -3px #1717170a, 0 3px 3px -1.5px #1717170a, 0 1px 1px -0.5px #1717170a, 0 0 0 1px #17171705;
 }
@@ -399,6 +417,13 @@ svg:has(~ [data-slot="input-control"]) {
         @apply bg-background text-foreground m-0 font-sans;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* The default accent is ink, the colour of the text around it, so a link in it needs its underline to be seen. */
+    a:where([class~="text-primary-text"]) {
+        text-decoration: underline;
+        text-decoration-color: color-mix(in oklab, currentcolor 40%, transparent);
+        text-underline-offset: 4px;
     }
 
     code {

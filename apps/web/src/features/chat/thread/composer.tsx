@@ -148,7 +148,7 @@ const COMPOSER_MODE_OPTIONS: ComposerModeOption[] = [
 const MODE_ICON_COLOR: Record<ComposerMode, string> = {
     audio: "text-rose-500 dark:text-rose-400",
     image: "text-violet-500 dark:text-violet-400",
-    text: "text-lime-600 dark:text-[#caff00]",
+    text: "text-foreground",
     video: "text-sky-500 dark:text-sky-400",
 };
 

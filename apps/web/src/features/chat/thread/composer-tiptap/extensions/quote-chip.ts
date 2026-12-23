@@ -171,8 +171,7 @@ const QuoteChip = Node.create<QuoteChipOptions>({
             fullText.textContent = String(node.attrs.text ?? "");
             source.type = "button";
             // 44px on a touch screen (WCAG 2.5.5), the chip's own size on a pointer.
-            source.className =
-                "text-primary inline-flex shrink-0 items-center underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+            source.className = "text-primary inline-flex shrink-0 items-center underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11";
             paint();
             source.addEventListener("click", () => {
                 // The list mounts a windowed-out reply and pages in an older one, and says so when it is not in the thread.

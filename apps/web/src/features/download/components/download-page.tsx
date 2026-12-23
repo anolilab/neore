@@ -63,7 +63,7 @@ const DownloadPage = () => {
         <div className="bg-brand-white text-brand-obsidian min-h-screen">
             <Navbar theme="light" />
 
-            <main className="border-brand-silver container mx-auto border-x">
+            <main className="border-brand-silver container mx-auto border-x" data-nav-theme="light">
                 <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24 lg:px-10">
                     <p className="text-primary-text mb-4 font-mono text-xs font-medium tracking-widest uppercase">
                         <Trans>Desktop</Trans>

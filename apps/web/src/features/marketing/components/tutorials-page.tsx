@@ -175,7 +175,7 @@ const TutorialsPage = () => {
     const filteredTutorials = activeCategory === "all" ? TUTORIALS : TUTORIALS.filter((tutorial) => tutorial.category === activeCategory);
 
     return (
-        <div className="min-h-screen bg-black text-white">
+        <div className="dark min-h-screen bg-black text-white">
             <Navbar />
 
             <main className="mx-auto max-w-6xl px-4 pt-32 pb-20 sm:px-6 lg:px-8">

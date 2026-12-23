@@ -20161,6 +20161,14 @@ msgstr "Industry-leading text rendering inside images"
 msgid "Inherit from Organization"
 msgstr "Inherit from Organization"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink"
+msgstr "Ink"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink (default)"
+msgstr "Ink (default)"
+
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx
 #: src/features/workflow/templates/index.ts
 #: src/features/workflow/types/index.ts
@@ -21697,12 +21705,12 @@ msgid "Like General, but also specifies output format, validation rules, and exa
 msgstr "Like General, but also specifies output format, validation rules, and examples."
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime"
-msgstr "Lime"
+#~ msgid "Lime"
+#~ msgstr "Lime"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime (default)"
-msgstr "Lime (default)"
+#~ msgid "Lime (default)"
+#~ msgstr "Lime (default)"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"
