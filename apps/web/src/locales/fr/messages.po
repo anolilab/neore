@@ -1868,6 +1868,10 @@ msgstr "{userName} est en train de modifier"
 msgid "{value, plural, one {After # second} other {After # seconds}}"
 msgstr "{value, plural, one {Après # seconde} other {Après # secondes}}"
 
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
+msgstr "{wait, plural, one {Il sera ajouté après # seconde, sauf si vous l'en empêchez.} other {Il sera ajouté après # secondes, sauf si vous l'en empêchez.}}"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, one {# mot} other {# mots}}"
@@ -34722,6 +34726,10 @@ msgstr "Quelqu’un"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Someone else has control of this browser."
 msgstr "Quelqu'un d'autre contrôle ce navigateur."
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone wants to add to your reply"
+msgstr "Quelqu'un souhaite ajouter un message à votre réponse"
 
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx

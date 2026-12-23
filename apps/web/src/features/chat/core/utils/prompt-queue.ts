@@ -229,7 +229,7 @@ export const settleQueuedSteer = <A>(state: PromptQueueState<A>, steerId: string
         return state;
     }
 
-    const { id, streamId } = target.steer;
+    const { id, streamId, teammate } = target.steer;
 
     return {
         ...state,
@@ -242,7 +242,7 @@ export const settleQueuedSteer = <A>(state: PromptQueueState<A>, steerId: string
 
             delete plain.steer;
 
-            return outcome === "refused" ? plain : { ...plain, steer: { id, streamId } };
+            return outcome === "refused" ? plain : { ...plain, steer: { id, streamId, ...(teammate && { teammate }) } };
         }),
     };
 };

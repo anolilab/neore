@@ -250,7 +250,7 @@ describe("proposeSteer", () => {
 
         const rows = await harness.run(async (ctx: any) => await ctx.db.query("notifications").collect());
 
-        expect(rows).toMatchObject([{ link: `/chat/${threadId}`, title: "T", type: "tool_approval", userId: OWNER }]);
+        expect(rows).toMatchObject([{ link: `/chat/${threadId}`, title: "T", type: "teammate_message", userId: OWNER }]);
         expect(rows).toHaveLength(1);
         expect(JSON.stringify(rows)).not.toContain("secret plans");
     });

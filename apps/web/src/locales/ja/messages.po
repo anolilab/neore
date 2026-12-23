@@ -1868,6 +1868,10 @@ msgstr "{userName} が編集中"
 msgid "{value, plural, one {After # second} other {After # seconds}}"
 msgstr "{value, plural, other {#秒後}}"
 
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
+msgstr "{wait, plural, other {止めなければ、#秒後に追加されます。}}"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, other {# 語}}"
@@ -34722,6 +34726,10 @@ msgstr "誰か"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Someone else has control of this browser."
 msgstr "このブラウザーは別の人が操作しています。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone wants to add to your reply"
+msgstr "あなたの返信に追加したい人がいます"
 
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx

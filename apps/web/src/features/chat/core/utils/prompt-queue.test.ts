@@ -196,6 +196,13 @@ describe("messages proposed for someone else's reply", () => {
         expect(restored?.items[0]?.steer).toStrictEqual({ id: "steer-a", streamId: "stream-1", teammate: true });
     });
 
+    it("is still a proposal once the server has answered, so the reply's word on it applies", () => {
+        const settled = settleQueuedSteer({ items: [proposal("a", { pending: true })], paused: false }, "steer-a", "accepted");
+
+        expect(settled.items[0]?.steer).toStrictEqual({ id: "steer-a", streamId: "stream-1", teammate: true });
+        expect(settledProposals(settled.items, "stream-1", [{ status: "vetoed", steerId: "steer-a" }]).vetoed).toHaveLength(1);
+    });
+
     it("never sends one the owner kept out, hands it back and goes on", async () => {
         const items = [proposal("a"), item("b")];
         const vetoed = vi.fn();

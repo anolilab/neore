@@ -39,7 +39,8 @@
     "widen-oauth-client-source-on-connectors",
     "widen-oauth-client-source-on-mcp-grants",
     "widen-oauth-client-source-on-states",
-    "widen-pull-request-watch-triggers"
+    "widen-pull-request-watch-triggers",
+    "widen-teammate-message-notifications"
   ],
   "tables": {
     "account": {
@@ -15664,6 +15665,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"task_stuck\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"teammate_message\""
             },
             {
               "kind": "literal",

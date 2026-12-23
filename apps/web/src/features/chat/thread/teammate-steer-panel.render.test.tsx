@@ -12,6 +12,8 @@ const AUTHOR_NAME = /Ana Writer/u;
 const env = vi.hoisted(() => {
     return {
         calls: { accept: [] as unknown[], ack: [] as unknown[], veto: [] as unknown[] },
+        /** The ids of the messages whose text is not all on screen. */
+        clipped: new Set<string>(),
         held: [] as Record<string, unknown>[],
         seenAt: 0,
         visibility: "visible" as DocumentVisibilityState,
@@ -97,6 +99,9 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
         },
     };
 });
+vi.mock("@/features/chat/thread/is-wholly-visible", () => {
+    return { isWhollyVisible: (element?: HTMLElement) => element !== undefined && !env.clipped.has(element.dataset.heldSteer ?? "") };
+});
 vi.mock("@/features/chat/thread/message-author", () => {
     return { PersonName: () => "Ana Writer" };
 });
@@ -116,6 +121,7 @@ describe(TeammateSteerPanel, () => {
         vi.useFakeTimers({ now: NOW });
         env.calls = { accept: [], ack: [], veto: [] };
         env.held = [held()];
+        env.clipped.clear();
         env.seenAt = NOW;
         env.visibility = "visible";
         vi.spyOn(document, "visibilityState", "get").mockImplementation(() => env.visibility);
@@ -170,6 +176,21 @@ describe(TeammateSteerPanel, () => {
         await settle(0);
 
         expect(env.calls.ack).toHaveLength(1);
+    });
+
+    it("confirms only the messages whose whole text is on screen", async () => {
+        env.held = [held(), held({ authorId: "writer-2", id: "writer-2:s1", text: "a long one" })];
+        env.clipped.add("writer-2:s1");
+        render(<TeammateSteerPanel />);
+        await settle(0);
+
+        expect(env.calls.ack).toStrictEqual([{ ids: ["writer-1:s1"], streamId: "s1", threadId: THREAD_ID }]);
+
+        env.calls.ack = [];
+        env.clipped.add("writer-1:s1");
+        await settle(20_000);
+
+        expect(env.calls.ack).toStrictEqual([]);
     });
 
     it.each([

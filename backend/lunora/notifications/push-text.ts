@@ -18,6 +18,7 @@ const HEADLINES: Record<string, { failure?: string; success: string }> = {
     sub_agent: { failure: "Sub-agent failed", success: "Sub-agent finished" },
     task: { failure: "Task failed", success: "Task finished" },
     task_stuck: { success: "A task is stuck" },
+    teammate_message: { success: "Someone wants to add to your reply" },
     tool_approval: { success: "A tool call needs your approval" },
     trigger: { failure: "Trigger run failed", success: "Trigger run finished" },
     usage_alert: { success: "A usage alert was triggered" },

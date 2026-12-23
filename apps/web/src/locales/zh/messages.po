@@ -1868,6 +1868,10 @@ msgstr "{userName} 正在编辑"
 msgid "{value, plural, one {After # second} other {After # seconds}}"
 msgstr "{value, plural, other {# 秒后}}"
 
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
+msgstr "{wait, plural, other {如果您不阻止，# 秒后将添加。}}"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, other {# 个词}}"
@@ -34722,6 +34726,10 @@ msgstr "某人"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Someone else has control of this browser."
 msgstr "其他人正在控制此浏览器。"
+
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone wants to add to your reply"
+msgstr "有人想向您的回复中添加内容"
 
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx

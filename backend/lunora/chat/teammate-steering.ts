@@ -201,7 +201,7 @@ export const holdTeammateSteer = internalMutation
             dedupeKey: `teammate-steer:${args.streamId}`,
             link: `/chat/${args.threadId}`,
             title: chat?.title ?? "Chat",
-            type: "tool_approval",
+            type: "teammate_message",
             userId: proposal.ownerId,
         });
         ctx.log.event("chat.teammate_steer", { outcome: "held" });

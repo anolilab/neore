@@ -64,6 +64,7 @@ import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/c
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, settledProposals, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { isForkAttempt } from "@/features/chat/fork/fork-logic";
+import { isOwnerLive, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
@@ -208,14 +209,21 @@ const useSendQueuedPrompt = () => {
 };
 
 /**
- * A proposed message the reply's owner kept out is never sent by itself: it goes back into the draft of the chat that is
- * open, else it waits in its own chat's paused queue.
+ * A proposed message the reply's owner kept out is never sent by itself: it goes back into its chat's draft while that is
+ * the live one, else it waits in its chat's paused queue. Asked at the time of writing, never of an earlier render.
  */
-const returnToSender = (threadId: string, openThreadId: string | undefined, prompt: QueuedChatPrompt): void => {
-    if (threadId === openThreadId) {
-        const { composerText, setComposerText } = useChatUIStore.getState();
+const returnToSender = (threadId: string, prompt: QueuedChatPrompt): void => {
+    if (isOwnerLive(threadId)) {
+        // The chat's parked draft first, or writing into the empty composer would hide it.
+        restoreLiveComposerFor(threadId);
+
+        const { composerText, setComposerDraftFrom, setComposerText } = useChatUIStore.getState();
 
         setComposerText(composerText.trim() === "" ? prompt.text : `${composerText}\n\n${prompt.text}`);
+
+        if (prompt.draftFrom !== undefined) {
+            setComposerDraftFrom(prompt.draftFrom);
+        }
 
         return;
     }
@@ -373,7 +381,7 @@ const useQueueActions = () => {
     /** A proposed message the reply's owner kept out, found when the queue asked what became of it. */
     const giveBack = useCallback(
         (threadId: string, prompt: QueuedChatPrompt) => {
-            returnToSender(threadId, latestRef.current.threadId, prompt);
+            returnToSender(threadId, prompt);
             showInfo(t`The chat's owner did not add your message to their reply, so it was not sent.`);
         },
         [t],
@@ -979,7 +987,7 @@ const ComposerPromptQueue: FC = () => {
 
         for (const prompt of vetoed) {
             remove(threadId, prompt.id);
-            returnToSender(threadId, threadId, prompt);
+            returnToSender(threadId, prompt);
             showInfo(t`The chat's owner did not add your message to their reply, so it was not sent.`);
         }
     }, [activeStream, queue.items, t, threadId]);
