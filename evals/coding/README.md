@@ -8,6 +8,7 @@ for the desktop's host channel is `apps/desktop/src/acp/eval/`.
 evals/coding/
 ├── lib.mjs              # helpers the Node checks import (`load()`, `pass()`)
 ├── rust.mjs             # `rustCheck()`: what the ten Rust checks share
+├── polyglot/            # adapter for an outside benchmark: pinned fetch script, one shared check (README inside)
 ├── repos/<repo>/        # the fixture repositories: no dependencies, no network, nothing installed
 │   ├── ts-tasks/        #   Node strips the types: `node --test`
 │   ├── py-inventory/    #   standard library only: `python3 -m unittest discover -s tests`
@@ -79,6 +80,9 @@ settings in `dry-run.ts`; its file says `DRY RUN` and is written to the system's
 # a small dry run
 EVAL_ACP_TASKS=ts-01-tag-case,s6 EVAL_ACP_RUNS=2 pnpm --filter @neore/desktop eval:acp
 ```
+
+- **An outside benchmark** (`polyglot/README.md`): `EVAL_ACP_POLYGLOT=<a folder fetched by polyglot/fetch.mjs>` replaces the first-party tasks with that benchmark's exercises, converted at run time
+  (`EVAL_ACP_POLYGLOT_LIMIT=20` is a stratified smoke slice); its records add `benchmarkPass`, the benchmark's first-attempt pass, and its file names the benchmark and skips the plan's 36-task count.
 
 The eval needs the workspace packages built first (`pnpm build:packages`): the runner drives the desktop's own ACP client, which
 imports them. Its checks need `node`, Python (`python3`; `python` on Windows) and (for the Rust tasks) `cargo`.

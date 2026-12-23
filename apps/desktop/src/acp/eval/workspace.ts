@@ -123,12 +123,16 @@ export const checkCommand = (script: string): { args: string[]; command: string 
 };
 
 /** How a toolchain is asked whether it runs: the command and its argument. */
-const PROBES: Record<string, [string, string]> = { cargo: ["cargo", "--version"], python3: [PYTHON, "--version"] };
+const PROBES: Record<string, [string, string]> = { cargo: ["cargo", "--version"], go: ["go", "version"], python3: [PYTHON, "--version"] };
 
-/** The toolchain a task's check needs beyond Node, which is always there: Python for a `.py` check, cargo for a Rust task. */
+/** The toolchain a task's check needs beyond Node, which is always there: Python for a `.py` check or a `py` task, cargo for a Rust task, go for a Go one (the polyglot tasks, `polyglot.ts`, are `.mjs` checks that run them). */
 const toolOf = (task: EvalTask): string | undefined => {
-    if (path.extname(task.check) === ".py") {
+    if (path.extname(task.check) === ".py" || task.tags.includes("py")) {
         return "python3";
+    }
+
+    if (task.tags.includes("go")) {
+        return "go";
     }
 
     return task.tags.includes("rs") ? "cargo" : undefined;

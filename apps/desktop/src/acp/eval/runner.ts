@@ -103,6 +103,12 @@ export interface RunRecord {
     arm: string;
     /** Cache tokens the agent reported over the run (only while it priced them at the input rate: `neore/cacheTokens`). */
     cacheTokens?: CacheTokens;
+
+    /**
+     * Only on a run of a task from an outside benchmark (`task.benchmark`): whether the run passes by that benchmark's own definition. For the polyglot benchmark
+     * that is the first attempt (its second attempt, the test errors fed back, is not used), so it equals `success`; it is absent when the run could not be judged.
+     */
+    benchmarkPass?: boolean;
     /** Why the run could not be judged: its check could not run (a missing toolchain) or this machine failed. The agent's work was not judged. */
     checkError?: string;
     /** True when the agent said it priced cached tokens at the input rate, so the dollar cost is approximate (`neore/costApproximate` in a usage update's `_meta`). */
@@ -625,6 +631,11 @@ export const runOnce = async (task: EvalTask, arm: EvalArm, run: number, config:
 
         if (record.error === undefined && !record.timedOut) {
             record = { ...record, ...judged(task, workdir) };
+        }
+
+        // A run of an outside benchmark's task says whether it passes by that benchmark's own definition; one that never started or could not be judged says nothing.
+        if (task.benchmark !== undefined && ran(record)) {
+            record = { ...record, benchmarkPass: record.success };
         }
     } catch (error) {
         record = { ...record, checkError: error instanceof Error ? error.message : String(error) };

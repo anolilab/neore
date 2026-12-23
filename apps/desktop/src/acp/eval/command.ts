@@ -17,24 +17,29 @@
  * | `EVAL_ACP_PROMPT_TIMEOUT_MS` | how long one prompt may run, default 10 minutes |
  * | `EVAL_ACP_AGENT_KIND` | dry: `first-party` runs Neore's own agent (`neore-host agent`) through the core's spawn plan against a scripted model, instead of the fake agent |
  * | `EVAL_ACP_ARM` | dry first-party run (see `EVAL_ACP_AGENT_KIND`): an arm (`s2`, `s3a`, `s4a` or `s4b`, `arms.ts`) to run beside the agent without it, and compared with it by rule 6 (`s3a`: by its own success statistic). The tasks tagged `s3a` run the 60-call long session against a small window. A live run names arms in its agents file |
+ * | `EVAL_ACP_POLYGLOT` | a fetched copy of the polyglot benchmark (`evals/coding/polyglot/`): its exercises, converted at run time, replace the first-party tasks; `EVAL_ACP_TASKS` still narrows them |
+ * | `EVAL_ACP_POLYGLOT_LANGUAGES`, `_LIMIT`, `_SEED` | with `EVAL_ACP_POLYGLOT`: a comma list of `go,python,rust`; a stratified slice of that many exercises (20 is the smoke test); which ones the slice draws, default 1 |
  * | `EVAL_ACP_HOST_BUNDLE` | the folder with `neore-host` and its `manifest.json` (default `NEORE_HOST_BUNDLE`, then `apps/desktop/host-bundle`) |
  * | `EVAL_ACP_NETWORK` | the first-party agent's shell network tier: `off` (default), `dependencies` or `on` |
  * | `EVAL_ACP_ALLOW_UNCONFINED` | `1`: where this machine has no shell sandbox, run the first-party agent's commands unconfined anyway ("Require sandbox" off). The file records it |
  */
 import { readFileSync } from "node:fs";
+import path from "node:path";
 
 import { agentSupported } from "../agent-platform";
 import type { ArmName } from "./arms";
 import { ARM_NAMES, describeArm, isArmName } from "./arms";
 import type { BaselineFile } from "./baseline";
-import { buildBaseline, writeBaseline } from "./baseline";
+import { buildBaseline, defaultOutputFolder, writeBaseline } from "./baseline";
 import { armIdOf, dryArmPair, dryArms, dryFirstPartyArm } from "./dry-run";
 import type { CoreLoader, FirstPartySettings } from "./first-party";
 import { hostBundleFrom, isNetworkTier, NETWORK_TIERS } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
+import type { PolyglotLoaded } from "./polyglot";
+import { loadPolyglot, passCounts } from "./polyglot";
 import type { AgentFacts, EvalArm, EvalConfig, RunBudget, RunRecord } from "./runner";
 import { EvalStopError, plannedRuns, runEval } from "./runner";
-import type { EvalTask } from "./tasks";
+import type { BenchmarkInfo, EvalTask } from "./tasks";
 import { loadTasks, validateTasks } from "./tasks";
 import type { ToolProbe } from "./workspace";
 import { toolProblems } from "./workspace";
@@ -239,47 +244,88 @@ export const evalCommand = async (env: NodeJS.ProcessEnv, options: EvalCommandOp
     }
 
     const comparison = comparisonNamed(env, settings.arms) ?? settings.comparison;
-    const all = loadTasks();
-    const problems = validateTasks(all);
-
-    if (problems.length > 0) {
-        throw new Error(`the task set is not as the plan requires: ${problems.join("; ")}`);
-    }
-
-    const tasks = selectTasks(all, env.EVAL_ACP_TASKS);
-    const missing = toolProblems(tasks, probe);
-
-    // Before any run is paid for: a check that cannot run would otherwise be recorded as the agent failing.
-    if (missing.length > 0) {
-        throw new Error(`cannot start, the checks of the selected tasks need tools this machine lacks: ${missing.join("; ")}`);
-    }
-
-    const runs = numberOf(env, "EVAL_ACP_RUNS") ?? 5;
-    const config = {
-        arms: settings.arms,
-        budget: settings.budget,
-        onRecord: (record: RunRecord, done: number, total: number) => {
-            log(
-                `${String(done)}/${String(total)} ${record.arm} ${record.taskId} #${String(record.run)}: ${record.success ? "ok" : "failed"}, ${String(record.turns)} turns${record.costUsd === undefined ? "" : `, $${record.costUsd.toFixed(4)}`}`,
-            );
-        },
-        promptTimeoutMs: numberOf(env, "EVAL_ACP_PROMPT_TIMEOUT_MS"),
-        requireCost: settings.requireCost,
-        runMaxCostUsd: numberOf(env, "EVAL_ACP_RUN_MAX_COST_USD"),
-        runs,
-        seed: numberOf(env, "EVAL_ACP_SEED") ?? 1,
-        tasks,
-    };
-
-    const closeArms = async (): Promise<void> => {
-        await Promise.all(settings.arms.map(async (arm) => arm.close?.()));
-    };
+    const polyglot = polyglotFrom(env, log);
 
     try {
-        return await runPrepared(settings, config, { comparison, env, log, mode, runs, tasks });
+        // The plan's counts are the first-party set's; the tasks of an outside benchmark are as many as the person selected.
+        const all = polyglot?.tasks ?? loadTasks();
+        const problems = polyglot === undefined ? validateTasks(all) : [];
+
+        if (problems.length > 0) {
+            throw new Error(`the task set is not as the plan requires: ${problems.join("; ")}`);
+        }
+
+        const tasks = selectTasks(all, env.EVAL_ACP_TASKS);
+
+        if (tasks.length === 0) {
+            throw new Error("no task is selected");
+        }
+
+        const missing = toolProblems(tasks, probe);
+
+        // Before any run is paid for: a check that cannot run would otherwise be recorded as the agent failing.
+        if (missing.length > 0) {
+            throw new Error(`cannot start, the checks of the selected tasks need tools this machine lacks: ${missing.join("; ")}`);
+        }
+
+        const runs = numberOf(env, "EVAL_ACP_RUNS") ?? 5;
+        const config = {
+            arms: settings.arms,
+            budget: settings.budget,
+            onRecord: (record: RunRecord, done: number, total: number) => {
+                log(
+                    `${String(done)}/${String(total)} ${record.arm} ${record.taskId} #${String(record.run)}: ${record.success ? "ok" : "failed"}, ${String(record.turns)} turns${record.costUsd === undefined ? "" : `, $${record.costUsd.toFixed(4)}`}`,
+                );
+            },
+            promptTimeoutMs: numberOf(env, "EVAL_ACP_PROMPT_TIMEOUT_MS"),
+            requireCost: settings.requireCost,
+            runMaxCostUsd: numberOf(env, "EVAL_ACP_RUN_MAX_COST_USD"),
+            runs,
+            seed: numberOf(env, "EVAL_ACP_SEED") ?? 1,
+            tasks,
+        };
+
+        const closeArms = async (): Promise<void> => {
+            await Promise.all(settings.arms.map(async (arm) => arm.close?.()));
+        };
+
+        try {
+            return await runPrepared(settings, config, { comparison, env, log, mode, runs, tasks });
+        } finally {
+            await closeArms();
+        }
     } finally {
-        await closeArms();
+        polyglot?.dispose();
     }
+};
+
+/**
+ * The tasks of the polyglot benchmark, when `EVAL_ACP_POLYGLOT` names a fetched copy of it (`evals/coding/polyglot/fetch.mjs`): converted at run time into a
+ * folder of the system's temp folder, selected by `EVAL_ACP_POLYGLOT_LANGUAGES` (comma list of go, python, rust), `EVAL_ACP_POLYGLOT_LIMIT` (a stratified slice of
+ * that many exercises) and `EVAL_ACP_POLYGLOT_SEED`; the usual `EVAL_ACP_TASKS` then narrows it further. Undefined when it is not asked for.
+ */
+const polyglotFrom = (env: NodeJS.ProcessEnv, log: (line: string) => void): PolyglotLoaded | undefined => {
+    const folder = env.EVAL_ACP_POLYGLOT;
+
+    if (folder === undefined || folder === "") {
+        return undefined;
+    }
+
+    const languages = env.EVAL_ACP_POLYGLOT_LANGUAGES?.split(",")
+        .map((name) => name.trim())
+        .filter(Boolean);
+    const loaded = loadPolyglot(folder, { ...(languages !== undefined && { languages }), limit: numberOf(env, "EVAL_ACP_POLYGLOT_LIMIT"), seed: numberOf(env, "EVAL_ACP_POLYGLOT_SEED") });
+    const counts = Object.entries(loaded.convertible)
+        .map(([language, count]) => `${language} ${String(count)}`)
+        .join(", ");
+
+    log(`polyglot: ${String(loaded.tasks.length)} exercises selected of ${String(Object.values(loaded.convertible).reduce((sum, count) => sum + count, 0))} that can be converted (${counts})`);
+
+    for (const skip of loaded.skipped) {
+        log(`polyglot: left out ${skip.id}: ${skip.reason}`);
+    }
+
+    return loaded;
 };
 
 interface Prepared {
@@ -290,6 +336,12 @@ interface Prepared {
     runs: number;
     tasks: EvalTask[];
 }
+
+/** An outside benchmark's own pass rate, per agent and language, on the runs that could be judged: what that benchmark itself would report. */
+const passLines = (records: ReadonlyArray<RunRecord>, tasks: ReadonlyArray<EvalTask>, benchmark: BenchmarkInfo | undefined): string[] =>
+    benchmark === undefined
+        ? []
+        : passCounts(records, tasks).map((entry) => `${benchmark.name} ${entry.arm} ${entry.language}: ${String(entry.passed)}/${String(entry.runs)} runs pass (${benchmark.pass.split(":", 1)[0] ?? ""})`);
 
 /** One line per agent about how it starts, loud where it is not confined. */
 const factLines = (facts: ReadonlyArray<AgentFacts>): string[] =>
@@ -321,9 +373,12 @@ const runPrepared = async (settings: ModeSettings, config: EvalConfig, prepared:
 
     log(`${mode} run: ${String(plannedRuns(config))} runs (${String(tasks.length)} tasks x ${String(settings.arms.length)} arms x ${String(runs)} runs)`);
 
+    const benchmark = tasks.find((task) => task.benchmark !== undefined)?.benchmark;
+
     const finish = (records: ReadonlyArray<RunRecord>, stoppedBecause?: string): CommandResult => {
         const file = buildBaseline({
             agents,
+            ...(benchmark !== undefined && { benchmark }),
             comparison,
             complete: stoppedBecause === undefined,
             mode: mode === "live" ? "live" : "dry",
@@ -332,9 +387,11 @@ const runPrepared = async (settings: ModeSettings, config: EvalConfig, prepared:
             stoppedBecause,
             tasks,
         });
-        const path = records.length === 0 ? undefined : writeBaseline(file, env.EVAL_ACP_OUT);
+        // An outside benchmark's file goes in a folder of its own: it is not a baseline of the first-party set.
+        const out = env.EVAL_ACP_OUT ?? (benchmark === undefined ? undefined : path.join(defaultOutputFolder(file.mode), benchmark.name));
+        const written = records.length === 0 ? undefined : writeBaseline(file, out);
 
-        return { file, path };
+        return { file, path: written };
     };
 
     try {
@@ -342,7 +399,7 @@ const runPrepared = async (settings: ModeSettings, config: EvalConfig, prepared:
 
         log(`wrote ${result.path ?? "nothing"}`);
 
-        for (const line of [...summaryLines(result.file), ...result.file.notes.map((note) => `WARNING ${note}`), ...result.file.problems.map((problem) => `note: ${problem}`)]) {
+        for (const line of [...summaryLines(result.file), ...passLines(result.file.records, tasks, benchmark), ...result.file.notes.map((note) => `WARNING ${note}`), ...result.file.problems.map((problem) => `note: ${problem}`)]) {
             log(line);
         }
 
@@ -354,9 +411,9 @@ const runPrepared = async (settings: ModeSettings, config: EvalConfig, prepared:
         return result;
     } catch (error) {
         if (error instanceof EvalStopError) {
-            const { path } = finish(error.records, `${error.reason}: ${error.message}`);
+            const { path: partial } = finish(error.records, `${error.reason}: ${error.message}`);
 
-            throw new Error(`STOPPED (${error.reason}): ${error.message}${path === undefined ? "" : `. The runs so far are in ${path}`}`, { cause: error });
+            throw new Error(`STOPPED (${error.reason}): ${error.message}${partial === undefined ? "" : `. The runs so far are in ${partial}`}`, { cause: error });
         }
 
         throw error;
