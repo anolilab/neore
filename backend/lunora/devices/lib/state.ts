@@ -16,6 +16,7 @@ import {
     MIN_FILES_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
+    SHELL_JOB_STOP_TOOL,
 } from "./constants";
 
 /** The calls that answer when their work ends, long after the claim window: they keep their open-call slot until their deadline. */
@@ -169,6 +170,12 @@ const ACP_TOOL_NAMES: ReadonlySet<string> = new Set(ACP_TOOLS);
 
 /** A coding-agent call (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`), not a device tool. */
 export const isAcpTool = (toolName: string): boolean => ACP_TOOL_NAMES.has(toolName);
+
+/**
+ * Whether an open call uses the device's budget of chat actions. A coding-agent call has its own, and a stop of a
+ * background command has none: unanswered stops must not keep the next action out.
+ */
+export const usesActionBudget = (call: Pick<Doc<"deviceCalls">, "toolName">): boolean => !isAcpTool(call.toolName) && call.toolName !== SHELL_JOB_STOP_TOOL;
 
 /** How long a call may wait for its device to claim it. */
 export const claimWindowMs = (toolName: string): number => (isAcpTool(toolName) ? ACP_CLAIM_WINDOW_MS : DEVICE_CLAIM_WINDOW_MS);

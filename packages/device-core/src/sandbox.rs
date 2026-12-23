@@ -41,7 +41,7 @@ use std::process::Command;
 use serde::{Deserialize, Serialize};
 
 /// How far a sandboxed program may reach into the network.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 pub enum NetworkTier {
     /// No network (macOS and Linux; Windows has no sandbox to enforce it).

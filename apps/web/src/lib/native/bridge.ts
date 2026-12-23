@@ -70,6 +70,8 @@ export interface NativeDeviceRelay {
     openSettings: () => Promise<void>;
     pair: (pairing: { accountLabel: string; deviceId: string; secret: string }) => Promise<boolean>;
     status: () => Promise<NativeDeviceStatus | null>;
+    /** Stops the shell commands left running in the background. Absent in a shell that runs none. */
+    stopShellJobs?: () => Promise<void>;
 }
 
 /** What a person ticked in the review on their computer: the whole of what the page learns about a server. */

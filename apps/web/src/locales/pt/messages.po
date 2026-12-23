@@ -1088,6 +1088,10 @@ msgstr "{days} d"
 msgid "{days}d ago"
 msgstr "há {days} d"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached, so nothing was stopped."
+msgstr "Não é possível contatar {device}, então nada foi parado."
+
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
 msgstr "{done} de {total} entradas processadas"
@@ -34938,6 +34942,10 @@ msgstr "Ainda conectando ao servidor..."
 msgid "still running"
 msgstr "ainda em execução"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}"
+msgstr "Ainda em execução em segundo plano em {device}"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "Informações sobre ações e moedas"
@@ -34985,6 +34993,10 @@ msgstr "Parar e limpar a fila"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Stop browser session"
 msgstr "Parar sessão do navegador"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stop command"
+msgstr "Parar comando"
 
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-input-area.tsx
@@ -35070,6 +35082,10 @@ msgstr "Interrompido: você enviou uma nova mensagem"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "Interrompido."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stopping the background command…"
+msgstr "Parando o comando em segundo plano…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -37088,6 +37104,10 @@ msgstr "Não foi possível iniciar o agente de código."
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The collection \"{name}\" will be removed. Its chats are not deleted."
 msgstr "A coleção “{name}” será removida. Os chats dela não serão excluídos."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command could not be stopped. Try again."
+msgstr "Não foi possível parar o comando. Tente novamente."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
