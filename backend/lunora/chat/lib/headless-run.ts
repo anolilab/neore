@@ -409,9 +409,10 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               permissionKeys: NO_PERMISSION_KEYS,
               requiresApproval: [],
               tools: {},
+              unattendedSendOrPay: [],
           };
 
-    if ("unattendedSendOrPay" in toolResult && toolResult.unattendedSendOrPay?.length) {
+    if (toolResult.unattendedSendOrPay?.length) {
         await options.onToolsUnavailable?.(toolResult.unattendedSendOrPay)?.catch((error: unknown) => {
             console.warn("[headless-run] could not record the tools the run went without", error);
         });
