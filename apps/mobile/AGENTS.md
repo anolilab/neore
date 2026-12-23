@@ -88,3 +88,12 @@
   resumes it never does. So a project screen reads its own project once per refresh tick and once per minted token while it
   waits (a tick can come before the renewal lands). Answered → `reportRead("succeeded")`; refused → the screen stays blocked and shows the error; a project the answer says is missing still counts as answered, but its new-chat control stays off until a newer live answer (the read is `primary: true`: a lagging replica must not say a project is gone);
   a network failure, a timeout or an unauthorized read reports nothing. Upstream: `docs/agents/lunora-upstream.md`.
+- **Hardware Enter** (`src/chat/hardware-enter.ts`, `chat-composer.tsx`) — the message box is `K.Input` from `react-native-external-keyboard`
+  with `submitBehavior="newline"` (so the on-screen Return key and focus stay as they were). On a hardware Enter without Shift the
+  wrapper reports a submit (with the field's text at the key press) AND the field still inserts a newline. Android reports the
+  submit first, so a newline that arrived earlier is Shift+Enter text and never pairs; the iOS order is unknown, so there a newline
+  that came first and matches the submit's text also pairs. A send happens only on such a pair within `ENTER_PAIR_WINDOW_MS`, and the
+  newline is then not kept, nor is one that trails an already sent text (a blocked or empty Enter drops it too, losing no text). A
+  submit alone (composed text confirmed) sends nothing; a newline alone (Shift+Enter) is text. The dependency is patched
+  (`patches/react-native-external-keyboard@2.0.2.patch`: no submit from an Android soft keyboard's key event or from iOS marked text). It
+  needs a native build (runtime version policy `fingerprint`: no OTA); `supportsTablet` is off, so no iPad focus effects.
