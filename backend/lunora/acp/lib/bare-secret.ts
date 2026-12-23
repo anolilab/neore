@@ -17,9 +17,12 @@ const SHORT_SECRET_FLAG = /(?:^|[-_])(?:pass|auth)$/i;
 const NEGATED_FLAG = /^no-/i;
 /** What follows a flag in a sentence about it (`Add the --token flag`). */
 const PROSE_AFTER_FLAG = new Set(
-    "a an and argument flag for from handling in is must of on option or parameter parsing should support the to value when with".split(" "),
+    "a an and argument arguments as bug correctly flag flags for from handling in is must of on option optional options or parameter parsing required should support the to value values when with".split(
+        " ",
+    ),
 );
-const isProse = (word: string): boolean => PROSE_AFTER_FLAG.has(word.toLowerCase());
+const AFTER_A_WORD = /[^a-z]$/i;
+const isProse = (word: string): boolean => PROSE_AFTER_FLAG.has(word.toLowerCase().replace(AFTER_A_WORD, ""));
 
 /** Signing in, `sshpass` and the MongoDB tools: their `-p` is the password, whatever it reads like. */
 const LOGIN_DASH_P = /\b(?:login|sshpass|mongo\w*)\b[^\n;&|]*?\s-p(?:=|\s*)(?!-)([^\s;&|]+)/i;
@@ -28,10 +31,10 @@ const ATTACHED_DASH_P = /\b(?:mysql\w*|mariadb[\w-]*)\b[^\n;&|]*?\s-p[^\s-]/i;
 /** Programs whose `-p` is a package, a project or a path. */
 const OTHER_DASH_P = /\b(?:cargo|cp|mkdir|patch|pytest|tar|tsc)\b/;
 /** Any other `-p value`: a port, a path or a name, unless the value reads as a password. */
-const DASH_P_VALUE = /(?<!\S)-p(?:=|\s+)(\S+)/g;
+const DASH_P_VALUE = /(?<![\w-])-p(?:=|\s+)(\S+)/g;
 
 /** A name and a password joined by a colon after `-u`, `-su`, `--user` or `--proxy-user`. */
-const USER_PAIR = /(?<!\S)(?:-[a-tv-z]*u|--(?:proxy-)?user)(?:=|\s*)["']?([^\s"':=]+):([^\s"']+)/gi;
+const USER_PAIR = /(?<![\w-])(?:-[a-tv-z]*u|--(?:proxy-)?user)(?:=|\s*)["']?([^\s"':=]+):([^\s"']+)/gi;
 const DIGITS = /^\d+$/;
 
 /** `scheme://name:password@host`, the name possibly empty; a port and a path are not a password. */
@@ -42,6 +45,7 @@ const LONG_USER_NAME = 20;
 /** `name:password@host` with no scheme, as one word: matched per word, so a long title is read once. */
 const BARE_CREDENTIALS = /^(?!(?:npm|jsr|workspace|mailto|file):)[^/:=@]+:[^/@]+@([\w.-]+)/i;
 const BETWEEN_WORDS = /[\s"']+/;
+const FINAL_DOT = /\.$/;
 /** What makes the part after the `@` a machine: a name or an IP address, not a version or a digest. */
 const HOST_NAME = /^(?!sha\d)(?:[a-z][\w-]*(?:\.[\w-]+)*|(?:\d{1,3}\.){3}\d{1,3})$/i;
 
@@ -52,6 +56,8 @@ const ENVIRONMENT_NAME = /^[A-Z_][A-Z\d_]*$/;
 const SECRET_PART = /(?:PASS|PASSWORD|PASSWD|PASSPHRASE|PASSCODE|PWD|PW|PIN|SECRET|TOKEN|KEY|AUTH|CREDENTIALS?|CREDS)\d*$/;
 /** Names that say so in any spelling; a lower-case `key=` or `sortKey=` is code. */
 const SPELLED_SECRET = /(?:passw(?:or)?d|passphrase|pwd|secret|token|api_?key)$/i;
+/** `AUTH_URL`, `TOKEN_LIMIT`: about a secret, not one. Credentials inside an address are found on their own. */
+const ABOUT_A_SECRET = /_(?:ENABLED|LIMIT|MODE|URL)$/;
 const SWITCH_VALUE = /^(?:0|1|true|false|yes|no|on|off)$/i;
 const REFERENCE = /^\$\{?[a-z_]\w*\}?$/i;
 const A_PATH = /^\.{0,2}\//;
@@ -85,6 +91,10 @@ const MAX_RANDOM_CLASS_RUN = 2;
 const MIN_HEX_KEY = 32;
 const COMMIT_HASH = 40;
 const HEX = /^[\da-f]+$/i;
+/** A long word of lower-case letters and digits switches less often; this many groups of digits in it is no name. */
+const LONG_PART = 20;
+const DIGIT_GROUPS = /\d+/g;
+const MANY_DIGIT_GROUPS = 4;
 
 const isRandomToken = (run: string): boolean => {
     if (HEX.test(run)) {
@@ -93,6 +103,10 @@ const isRandomToken = (run: string): boolean => {
 
     const parts = run.split(TOKEN_PARTS);
     const joined = parts.join("");
+
+    if (parts.some((part) => part.length >= LONG_PART && LETTER.test(part) && (part.match(DIGIT_GROUPS)?.length ?? 0) >= MANY_DIGIT_GROUPS)) {
+        return true;
+    }
 
     // `us-east-1a-x86-v2` switches often too, but in parts too short to be a token's.
     return (
@@ -108,8 +122,9 @@ const isSecretFlag = ([, name = "", value = ""]: RegExpMatchArray): boolean => {
     return !NEGATED_FLAG.test(bare) && !isProse(value) && [SECRET_FLAG_END, SECRET_KEY_FLAG_END, SHORT_SECRET_FLAG].some((pattern) => pattern.test(bare));
 };
 
-/** `-u 1000:1000` and `-u node:node` name a user and a group. */
-const isUserPair = ([, name = "", secret = ""]: RegExpMatchArray): boolean => name !== secret && !(DIGITS.test(name) && DIGITS.test(secret));
+/** `-u 1000:1000`, `-u node:node` and `-u $(id -u):$(id -g)` name a user and a group. */
+const isUserPair = ([, name = "", secret = ""]: RegExpMatchArray): boolean =>
+    name !== secret && !secret.startsWith("$") && !(DIGITS.test(name) && DIGITS.test(secret));
 
 const isSecretAssignment = ([, name = "", quoted = ""]: RegExpMatchArray): boolean => {
     const value = quoted.replaceAll(WRAPPING_QUOTES, "");
@@ -127,7 +142,9 @@ const isSecretAssignment = ([, name = "", quoted = ""]: RegExpMatchArray): boole
         return false;
     }
 
-    return (value.length >= MIN_NAMED_VALUE && name.split("_").some((part) => SECRET_PART.test(part))) || looksLikePassword(value, MIN_UNNAMED_VALUE);
+    const named = !ABOUT_A_SECRET.test(name) && name.split("_").some((part) => SECRET_PART.test(part));
+
+    return (named && value.length >= MIN_NAMED_VALUE) || looksLikePassword(value, MIN_UNNAMED_VALUE);
 };
 
 const anyMatch = (text: string, pattern: RegExp, judge: (match: RegExpExecArray) => boolean): boolean => {
@@ -157,7 +174,8 @@ const hasAddressCredentials = (text: string): boolean => {
         ADDRESS_CREDENTIALS.test(text) ||
         looksLikePassword(user) ||
         user.length >= LONG_USER_NAME ||
-        text.split(BETWEEN_WORDS).some((word) => HOST_NAME.test(BARE_CREDENTIALS.exec(word)?.[1] ?? ""))
+        // The dot that ends a sentence is not part of the host's name.
+        text.split(BETWEEN_WORDS).some((word) => HOST_NAME.test((BARE_CREDENTIALS.exec(word)?.[1] ?? "").replace(FINAL_DOT, "")))
     );
 };
 
