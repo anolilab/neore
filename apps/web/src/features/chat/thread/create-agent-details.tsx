@@ -6,23 +6,14 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import type { AgentInput } from "@neore/backend/agent-creation-input";
 import type { FC } from "react";
-
-export interface CreateAgentInput {
-    additionalTools?: string[];
-    category?: string;
-    description: string;
-    instructions: string;
-    name: string;
-    slug: string;
-    tags?: string[];
-}
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
 
 /** The saved call's input as an agent, or `null` when it is not one (a card never guesses). */
-export const readCreateAgentInput = (input: unknown): CreateAgentInput | null => {
-    const value = (input ?? {}) as Partial<CreateAgentInput>;
+export const readCreateAgentInput = (input: unknown): AgentInput | null => {
+    const value = (input ?? {}) as Partial<AgentInput>;
 
     if (typeof value.name !== "string" || typeof value.slug !== "string" || typeof value.description !== "string" || typeof value.instructions !== "string") {
         return null;
@@ -39,7 +30,7 @@ export const readCreateAgentInput = (input: unknown): CreateAgentInput | null =>
     };
 };
 
-const CreateAgentDetails: FC<{ agent: CreateAgentInput; isOwner: boolean }> = ({ agent, isOwner }) => {
+const CreateAgentDetails: FC<{ agent: AgentInput; isOwner: boolean }> = ({ agent, isOwner }) => {
     const { t } = useLingui();
 
     if (!isOwner) {

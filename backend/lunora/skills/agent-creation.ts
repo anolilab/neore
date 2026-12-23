@@ -7,6 +7,7 @@
  * - The write re-checks the account, the chat and the text, and creates through `insertSkill`, the same path as the editor (slug
  *   rules, free-plan limit, bookkeeping rows), under the `skills/create` rate limit.
  */
+import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 import z from "zod/v4";
 
@@ -58,11 +59,7 @@ const vCreateResult = v.object({
     status: v.union(v.literal("already_handled"), v.literal("created"), v.literal("refused")),
 });
 
-export interface CreateAgentResult {
-    reason?: string;
-    skillId?: string;
-    status: "already_handled" | "created" | "refused";
-}
+export type CreateAgentResult = Infer<typeof vCreateResult>;
 
 const refused = (reason: string): CreateAgentResult => {
     return { reason, status: "refused" };
