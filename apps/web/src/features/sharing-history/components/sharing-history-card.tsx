@@ -18,10 +18,12 @@ const SharingHistoryCard = ({ className, classNames }: SettingsCardProperties) =
     const { authClient } = useAuth();
     const { t } = useLingui();
     const { data: organization, isPending: organizationPending } = useActiveOrganization(authClient);
-    const { data: session } = useSession(authClient);
+    const { data: session, isPending: sessionPending } = useSession(authClient);
     const [chosen, setChosen] = useState<"mine" | "organization">("organization");
     const [filters, setFilters] = useState<SharingHistoryFilters>({});
 
+    // Who the person is decides which view they get: nothing is read before both are known.
+    const isPending = organizationPending || sessionPending;
     const members = organization?.members ?? [];
     const isOwner = members.some((member) => member.userId === session?.user.id && member.role === "owner");
     const view = isOwner ? chosen : "mine";
@@ -34,23 +36,25 @@ const SharingHistoryCard = ({ className, classNames }: SettingsCardProperties) =
             className={className}
             classNames={classNames}
             description={t`Who shared, unshared or changed access, kept for 24 months.`}
-            isPending={organizationPending}
+            isPending={isPending}
             title={t`Sharing history`}
         >
-            <CardContent className="flex flex-col gap-3">
-                <Tabs onValueChange={(value: string) => setChosen(value === "mine" ? "mine" : "organization")} value={view}>
-                    {isOwner && (
-                        <TabsList>
-                            <TabsTrigger value="organization">{t`Organization`}</TabsTrigger>
-                            <TabsTrigger value="mine">{t`Yours`}</TabsTrigger>
-                        </TabsList>
-                    )}
-                    <TabsContent className="flex flex-col gap-3" value={view}>
-                        <HistoryFilters filters={filters} onChange={setFilters} people={people} />
-                        <HistoryList filters={filters} scope={{ view }} />
-                    </TabsContent>
-                </Tabs>
-            </CardContent>
+            {!isPending && (
+                <CardContent className="flex flex-col gap-3">
+                    <Tabs onValueChange={(value: string) => setChosen(value === "mine" ? "mine" : "organization")} value={view}>
+                        {isOwner && (
+                            <TabsList>
+                                <TabsTrigger value="organization">{t`Organization`}</TabsTrigger>
+                                <TabsTrigger value="mine">{t`Yours`}</TabsTrigger>
+                            </TabsList>
+                        )}
+                        <TabsContent className="flex flex-col gap-3" value={view}>
+                            <HistoryFilters filters={filters} onChange={setFilters} people={people} />
+                            <HistoryList filters={filters} scope={{ view }} />
+                        </TabsContent>
+                    </Tabs>
+                </CardContent>
+            )}
         </SettingsCard>
     );
 };
