@@ -46,8 +46,8 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
 const KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
 
 /**
- * The first field of a `findTools` result that carries no user-added server's description (`chat/lib/tool-discovery.ts`):
- * only connector descriptions, or names alone. First, so nothing a server wrote can precede or forge it.
+ * The first field of a `findTools` result that lists connector tools only, no name or description from a server the user
+ * added (`chat/lib/tool-discovery.ts`). First, so nothing a server wrote can precede or forge it.
  */
 export const OWN_TEXT_FIELD = "ownText";
 
@@ -77,7 +77,7 @@ export const taintOfTool = (toolName: string): DeviceTaintSource | null => {
     return KNOWLEDGE_TOOLS.has(toolName) ? "knowledge" : "web";
 };
 
-/** `findTools` is judged by its result, which can carry a user-added MCP server's descriptions; every other tool by its name. */
+/** `findTools` is judged by its result, which can carry a user-added MCP server's tool names and descriptions; every other tool by its name. */
 const taintOfResult = (toolName: string, output: unknown): DeviceTaintSource | null => {
     if (toolName !== "findTools") {
         return taintOfTool(toolName);

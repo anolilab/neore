@@ -9,8 +9,8 @@
  * What is loaded is read from the messages a step is sent (the calls the model made), never kept anywhere else, so a run
  * resumed after a pause or a crash, and the chat's later turns, offer the same tools while those calls are in the history.
  *
- * A found tool's description is text its server wrote. A result carrying one from a server the user added taints the run like
- * any other MCP result (`devices/lib/taint.ts`); connector descriptions and names alone do not.
+ * A server writes its tools' names and descriptions. A result listing any tool of a server the user added, by name alone
+ * too, taints the run like any other MCP result (`devices/lib/taint.ts`); a result of connector tools only does not.
  */
 import { estimateTokensFromCharacters } from "@neore/ai/models";
 import { asSchema, tool as defineTool, type ToolSet } from "ai";
@@ -28,6 +28,9 @@ const DEFER_TOOLS_ABOVE_TOKENS = 5000;
 const MAX_MATCHES = 8;
 
 const DESCRIPTION_CHARACTERS = 200;
+
+/** A name a search may list or load: a server's tool name is any string, of any length, with newlines. */
+const LISTABLE_NAME = /^[\w.-]{1,64}$/u;
 
 export interface DeferredTool {
     description: string;
@@ -57,6 +60,7 @@ export const searchDeferredTools = (deferred: ReadonlyArray<DeferredTool>, query
     const terms = [...new Set(words(query))];
 
     return deferred
+        .filter((tool) => LISTABLE_NAME.test(tool.name))
         .map((tool) => {
             const name = words(tool.name);
             const description = words(tool.description);
@@ -86,13 +90,10 @@ const findToolsTool = (deferred: ReadonlyArray<DeferredTool>, servers: ReadonlyA
         execute: async ({ query }): Promise<FindToolsOutput> => {
             const found = searchDeferredTools(deferred, query);
 
-            if (found.length === 0) {
-                return asOwnText({ found: false, names: deferred.map((tool) => tool.name) });
-            }
+            const names = found.length > 0 ? found.map((tool) => tool.name) : deferred.map((tool) => tool.name).filter((name) => LISTABLE_NAME.test(name));
+            const output: FindToolsOutput = found.length > 0 ? { found: true, tools: found } : { found: false, names };
 
-            const ownText = found.every((tool) => tool.description === "" || firstParty.has(tool.name));
-
-            return ownText ? asOwnText({ found: true, tools: found }) : { found: true, tools: found };
+            return names.every((name) => firstParty.has(name)) ? asOwnText(output) : output;
         },
         inputSchema: z.object({ query: z.string().min(1).max(200) }),
         toModelOutput: ({ output }) => toonEncodeOutput(output),
@@ -102,7 +103,7 @@ const findToolsTool = (deferred: ReadonlyArray<DeferredTool>, servers: ReadonlyA
  * Adds `findTools` and marks `serverTools` (name to server name) as deferred when their definitions are over
  * {@link DEFER_TOOLS_ABOVE_TOKENS}; otherwise `tools` comes back as it was. The deferred ones go last, so the tools offered
  * up front stay the request's unchanged prefix when one is loaded. `firstParty` names the connector tools; every other
- * server tool's description is third-party text.
+ * server tool's name and description are third-party text.
  */
 export const deferServerTools = async (
     tools: ToolSet,
