@@ -344,3 +344,29 @@ What `backend/lunora/chat/AGENTS.md` states as the rule, in detail:
 - **Places no link names** (`chat/lib/snapshot-slots.ts#reclaimOrphanSlotsPage`, run daily by `sweepOrphanSnapshotSlots` in pages of `SNAPSHOT_ORPHAN_PAGE`, each page its own run with the cursor in its arguments, as `sweepOrphanedEraseMarkers` chains): a place a create claimed and never used (it died before its link) and one a build that does not know places leaves when it removes the link (a rollback) would lapse only with its expiry, up to 30 days. A live place (the lapsed are `sweepExpiredSnapshots`'s) is taken only when no link names it by `slotId` (the `by_slotId` index: whoever made the link, so a link a merge moved is found whether its place is under the guest or the account) AND its `claimedAt` is older than the create's writer deadline plus the erasure's margin (`SNAPSHOT_ORPHAN_GRACE_MS`, `snapshot-lease.ts`: 120 s), so a create still inside its deadline never loses its place; a merge stamps `claimedAt` anew when it moves a place, so a place waiting for its link is inside the grace. A page is 2 reads and at most 20 deletes (42 of the 50 statements). No schema field: the deadline is the one the create already carries.
 
 - **Cap repair** (`chat/lib/snapshot-cap-repair.ts`, run as `repairSnapshotMakerCaps`, started once from the first page of the daily `sweepOrphanSnapshotSlots` and chaining itself by cursor; no new cron): a placed link cannot exceed range 0..49 (the unique index), so the only way a maker reaches 51 live links is a placeless one a build from before places inserted whose create died before its recount. A page is `SNAPSHOT_REPAIR_PAGE` placeless links (`slotId` unset; the cursor's query carries no time, expiry and age are filtered in memory), then per maker one read of their live links. Only SETTLED links count (made longer ago than `SNAPSHOT_ORPHAN_GRACE_MS`): a younger link may belong to a create that is still about to recount, and counting it would revoke an old link of a maker who did nothing wrong. A maker with fewer settled links than the cap is never touched (a placeless link below it costs nothing and lapses with its expiry). At or above it: the surplus is revoked first, the newest 50 kept and the oldest removed by the guest merge's order (`newestFirst`, through `deleteSnapshotRows`: body, place, link last), whether or not the oldest holds a place; then each placeless link left is given the lowest free place (`claimMakerSlotForLink`, one round of `placeMakerSlot` that leaves the link itself out of both counts, or it would answer `full` at the cap) and its `slotId` patched; a link already gone or placed is skipped, a claim that answers `full` or `busy` leaves the link for the next day. Each step is charged its worst case against `SNAPSHOT_REPAIR_BUDGET` (44 of an invocation's 50 `.global()` statements, as the removal batch); a call that ends on the budget after writing something owes the SAME page, one that wrote nothing moves on, so a chain always ends. A place claimed for a link that is revoked before its patch is a place no link names: the orphan reclaim takes it after its grace. Every decision is made from what is read, so a repeated or cut-off call finishes the job and a create running at the same time is safe (places come from the unique index, a young link is never looked at). One read of a maker's links is at most twice the cap: a maker above that is trimmed over several calls.
+
+## A teammate's message into the owner's running reply
+
+A teammate with write access proposes it (`proposeSteer`); the owner sees it and vetoes or accepts it. It is held on the
+run's `persistentStreams` row. Nothing delivers it yet.
+
+**Why it is not the run user's steer.** The owner's run holds the owner's tools, keys and answers, so a teammate's text
+is untrusted input there. It gets its own states, its own caps (so it cannot use up the owner's) and a namespaced id.
+It is `held`, never `queued`: `takeQueuedSteers` takes every queued entry, including in an older build during a rollout.
+
+**Why an action.** The sender's sensitive terms are stored on the sender's shard, which a mutation cannot read, and
+`insertSteerRow` answers `null` for an author it cannot mask. So the text is masked before it is stored, and the owner
+reads the label. It is also content-checked: the gateway filters every user message of every model call, so a flagged
+one in the chat would fail the owner's later replies. Nothing is masked or checked before the preflight query has
+authorized the call, and the writing mutation checks everything again.
+
+**Only a run that says so.** `userId` does not prove a run is the owner's: a tool-approval continuation is created under
+the owner's id whoever's turn it continues. So a proposal is held only for a stream with `openToTeammates`, which the
+run itself sets.
+
+**What a run must do before it sets `openToTeammates`** (none does): be started by the owner (proven, not assumed from a
+missing `startedBy`), not by an API key or an impersonating session; take a due entry only when the owner accepted it,
+or confirmed seeing it again after their window ended (`ackedAt >= seenAt + windowMs`, and recently); and from that
+take on treat the whole reply as not the owner's alone: every tool call asks, nothing that spends the owner's standing
+runs, and nothing of it is mined into memory or learned procedures, in the live run, an approval continuation, crash
+recovery and a regeneration from that message alike.

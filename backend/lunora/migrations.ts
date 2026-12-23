@@ -680,3 +680,15 @@ export const widenOAuthClientSourceOnStates = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A steer entry gained the fields of a teammate's held message (`chat/lib/held-steer.ts`: `authorId`, the owner's window and
+ * viewing times) and the states `held`, `vetoed` and `lapsed`. Only optional keys and a wider union, so every stored entry still
+ * fits and reads as the run user's own, as before. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addTeammateSteerFields = defineMigration({
+    id: "add-teammate-steer-fields",
+    table: "persistentStreams",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

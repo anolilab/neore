@@ -22,6 +22,7 @@ import { interruptionMessage, planInterruption, RUN_STALE_MS, RUN_WATCH_MS, RUN_
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { recordRunEnd } from "../../../public-api/events-log";
 import { assertCurrentRun, assertRunHeld, epochOf, RUN_REPLACED } from "../../lib/run-epoch";
+import { lapseHeldSteers } from "../../lib/held-steer";
 import type { SteerEntry } from "../../lib/steer-queue";
 import { runStreamingAgentFields } from "../../lib/streaming-run-args";
 import { endPausedRun, enqueueRunResume, isEmptyPlaceholder, isLiveStream, isSuperseded, removeEmptyPending, STREAM_TTL_MS } from "./library";
@@ -435,7 +436,10 @@ export const inspectRun = internalMutation
             status: 0,
         };
 
+        const heldLapsed = lapseHeldSteers(stream.steers as SteerEntry[] | undefined);
+
         await patchRow(ctx.db, "persistentStreams", stream, {
+            ...(heldLapsed && { steers: heldLapsed }),
             beatAt: now,
             expiresAt: Math.max(stream.expiresAt, now + STREAM_TTL_MS),
             interruptions,
