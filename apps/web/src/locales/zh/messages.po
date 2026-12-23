@@ -20162,6 +20162,14 @@ msgstr "业界领先的图内文字渲染"
 msgid "Inherit from Organization"
 msgstr "继承组织设置"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink"
+msgstr "墨色"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink (default)"
+msgstr "墨色（默认）"
+
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx
 #: src/features/workflow/templates/index.ts
 #: src/features/workflow/types/index.ts
@@ -21698,12 +21706,12 @@ msgid "Like General, but also specifies output format, validation rules, and exa
 msgstr "与“通用”类似，但还会指定输出格式、验证规则和示例。"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime"
-msgstr "青柠"
+#~ msgid "Lime"
+#~ msgstr "青柠"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime (default)"
-msgstr "青柠（默认）"
+#~ msgid "Lime (default)"
+#~ msgstr "青柠（默认）"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"

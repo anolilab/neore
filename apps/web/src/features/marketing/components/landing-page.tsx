@@ -457,7 +457,7 @@ const SectionBadge = ({ className, index, light = false, title }: { className?: 
             })}
         >
             <motion.div
-                className="bg-primary w-1"
+                className={clsx("w-1", light ? "bg-brand-obsidian" : "bg-primary")}
                 transition={{ duration: 0.4, ease: "easeOut" }}
                 variants={{ hidden: { height: 0 }, visible: { height: 16 } }}
             />

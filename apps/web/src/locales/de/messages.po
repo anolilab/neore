@@ -20162,6 +20162,14 @@ msgstr "Branchenführendes Text-Rendering in Bildern"
 msgid "Inherit from Organization"
 msgstr "Von Organisation übernehmen"
 
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink"
+msgstr "Tinte"
+
+#: src/features/appearance/components/appearance-controls.tsx
+msgid "Ink (default)"
+msgstr "Tinte (Standard)"
+
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx
 #: src/features/workflow/templates/index.ts
 #: src/features/workflow/types/index.ts
@@ -21698,12 +21706,12 @@ msgid "Like General, but also specifies output format, validation rules, and exa
 msgstr "Wie Allgemein, legt aber zusätzlich Ausgabeformat, Validierungsregeln und Beispiele fest."
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime"
-msgstr "Limette"
+#~ msgid "Lime"
+#~ msgstr "Limette"
 
 #: src/features/appearance/components/appearance-controls.tsx
-msgid "Lime (default)"
-msgstr "Limette (Standard)"
+#~ msgid "Lime (default)"
+#~ msgstr "Limette (Standard)"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Limit height of long code blocks"

@@ -140,7 +140,7 @@ describe("botColorFor", () => {
         expect(new Set(names.map((name) => botColorFor(name))).size).toBeGreaterThan(1);
     });
 
-    it("uses the brand lime for a speaker with no name", () => {
-        expect(botColorFor(undefined)).toBe("#caff00");
+    it("uses the brand green for a speaker with no name", () => {
+        expect(botColorFor(undefined)).toBe("#6df09a");
     });
 });

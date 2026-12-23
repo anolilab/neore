@@ -28,14 +28,14 @@ const RadioGroup = ({ className, onValueChange, onValueChangeWithDetails, ...pro
 const RadioGroupItem = ({ className, ...props }: RadioPrimitive.Root.Props) => (
     <RadioPrimitive.Root
         className={cn(
-            "border-input text-primary-text dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/30 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 data-checked:bg-primary data-checked:border-primary group/radio-group-item peer relative flex aspect-square size-4 shrink-0 rounded-full border transition-none outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:ring-[2px] disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-[2px]",
+            "border-input text-primary-text dark:bg-input/30 focus-visible:border-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 data-checked:bg-primary data-checked:border-primary group/radio-group-item peer relative flex aspect-square size-4 shrink-0 rounded-full border transition-none outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-[2px]",
             className,
         )}
         data-slot="radio-group-item"
         {...props}
     >
         <RadioPrimitive.Indicator
-            className="group-aria-invalid/radio-group-item:text-destructive flex size-4 items-center justify-center text-white"
+            className="group-aria-invalid/radio-group-item:text-destructive text-primary-foreground flex size-4 items-center justify-center"
             data-slot="radio-group-indicator"
         >
             <CircleIcon className="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 fill-current" />
