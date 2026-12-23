@@ -87,6 +87,9 @@ const decide = async (userId: string, projectId: string, fields: Record<string, 
         id: string;
     };
 
+const CONTROL_OR_EMPTY = /CONTROL_CHARACTERS|MISSING/u;
+const CLEAN_FIELDS = { body: "b", title: "t", why: "w" };
+
 /** A token the backend's detector knows. */
 const SECRET = `ghp_${"a1B2c3D4e5F6g7H8i9J0".repeat(2).slice(0, 36)}`;
 
@@ -130,6 +133,21 @@ describe("the text of a note", () => {
 
         // A title is one line.
         expect(() => checkNoteText({ body: "b", title: "a\nb" })).toThrowError(expect.objectContaining({ data: expect.objectContaining({ field: "title" }) }));
+    });
+
+    it("refuses a control character at an edge as it does inside, before the edges are trimmed", () => {
+        for (const bad of ["\u{B}ab", "ab\u{C}", "a\u{B}b", "\u{C}", "\rab"]) {
+            for (const field of ["title", "body", "why"] as const) {
+                const input = { ...CLEAN_FIELDS, [field]: bad };
+
+                expect(() => checkNoteText(input), `${field} ${JSON.stringify(bad)}`).toThrowError(
+                    expect.objectContaining({ data: expect.objectContaining({ code: expect.stringMatching(CONTROL_OR_EMPTY), field }) }),
+                );
+            }
+        }
+
+        // Ordinary surrounding spaces, tabs and line breaks stay valid, and are trimmed.
+        expect(checkNoteText({ body: "  \n b \t\n", title: "  t  ", why: " w " })).toStrictEqual({ body: "b", title: "t", why: "w" });
     });
 
     it("saves what was cleaned and a list shows it clean, even for a row stored with hidden characters", async () => {
@@ -203,6 +221,13 @@ describe("the caps of a project's notes", () => {
 
         expect(shown.notes).toHaveLength(MAX_ACTIVE_NOTES);
         expect(shown.truncated).toBe(true);
+        // The newest 120, not the oldest: the first ten written (the oldest) are the ones left out.
+        const titles = new Set(shown.notes.map((entry) => entry.title));
+
+        expect(titles.has("Note 129")).toBe(true);
+        expect(titles.has("Note 10")).toBe(true);
+        expect(titles.has("Note 9")).toBe(false);
+        expect(titles.has("Note 0")).toBe(false);
     });
 
     it("allows exactly the 120th, and a retired row frees a place", async () => {
@@ -422,6 +447,23 @@ describe("the switch, the levels and a move to another organization", () => {
         expect(await rowsOf(harness, "projectNotes", { organizationId: OTHER_ORG })).toHaveLength(13);
         expect((await list(OWNER, projectId))!.notes).toHaveLength(13);
         await expect(note(OWNER, projectId)).resolves.toHaveProperty("id");
+    });
+
+    it("starts the re-stamp again when the owner repeats the call after a hand-off that failed once the state row was written", async () => {
+        const { projectId, stateId } = await world(harness);
+
+        await seedNote(harness, projectId, { organizationId: "org-0", title: "Left behind" });
+        // The state already names the project's organization: the first call wrote it, and its hand-off to the scheduler failed.
+        expect(await rowById(harness, "projectNoteState", stateId)).toMatchObject({ organizationId: "org-1" });
+        expect(harness.scheduler.list().filter((job: any) => job.functionPath === "project_notes_jobs:restampProjectNotes")).toHaveLength(0);
+
+        await as(OWNER).mutation(setTeamNotesEnabled as never, { enabled: true, projectId } as never);
+
+        const jobs = harness.scheduler.list().filter((job: any) => job.functionPath === "project_notes_jobs:restampProjectNotes");
+
+        expect(jobs).toHaveLength(1);
+        await harness.run((async (ctx: any) => await ctx.runMutation(restampProjectNotes as never, { organizationId: "org-1", projectId } as never)) as never);
+        expect(await rowsOf(harness, "projectNotes", { organizationId: "org-0" })).toHaveLength(0);
     });
 
     it("leaves a re-stamp for a project that moved again to the call that move queued, and repairs rows an earlier cut-short one left", async () => {

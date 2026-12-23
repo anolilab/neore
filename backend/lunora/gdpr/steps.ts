@@ -5,6 +5,7 @@ import { MAX_COLLECTIONS_PER_USER } from "../chat/collections/logic";
 import { viewText } from "../chat/lib/sensitive-terms";
 import { readStoredTerms } from "../chat/sensitive-terms-store";
 import { readStoredText } from "../lib/storage-read";
+import { projectNotesExportKey } from "../project-notes/export";
 import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
     CHAT_FILE_METADATA_CHUNK,
@@ -354,17 +355,6 @@ export const collectSharingHistory = internalAction.input({ userId: v.string() }
 
     return [...asActor, ...asSubject].toSorted((left, right) => left.at - right.at);
 });
-
-/**
- * The team notes and decisions the user wrote, in their own words: kind, status, dates and, while they can still read the project, its
- * title. Notes by others are not the user's to receive (`project-notes/export.ts`).
- */
-export const collectProjectNotes = internalAction
-    .input({ userId: v.string() })
-    .action(
-        async ({ args: { userId }, ctx: context }) =>
-            await readAllPages(async (cursor) => await context.runQuery(internal.project_notes.export.listProjectNotesForExport, { cursor, userId })),
-    );
 
 export const collectConversations = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
     // OPTIMIZED: Use paginated approach to handle large datasets safely
@@ -988,8 +978,8 @@ export const generateExportFile = internalAction
         pages: v.optional(v.any()),
         profile: v.any(),
         // The sharing history the user is part of (`collectSharingHistory`). Optional for the same in-flight-replay reason.
-        // The team notes the user wrote (`collectProjectNotes`). Optional for the same in-flight-replay reason.
-        projectNotes: v.optional(v.any()),
+        // The workflow stored the team notes the user wrote under `browserPrefix` (`project-notes/export.ts#storeProjectNotesExport`): read here.
+        projectNotesStored: v.optional(v.boolean()),
         prompts: v.any(),
         // AI guides of pull requests (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
         pullRequestGuides: v.optional(v.any()),
@@ -1219,6 +1209,16 @@ export const generateExportFile = internalAction
             args.learnedSkillsStored === true && browserPrefix !== undefined
                 ? (JSON.parse(await readStoredText(context.storage, learnedSkillsExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
                 : [];
+
+        // The team notes the user wrote, from the object the workflow stored, never through this action's arguments.
+        if (args.projectNotesStored === true && browserPrefix === undefined) {
+            throw new Error("The team notes were stored without a prefix to read them from");
+        }
+
+        const projectNotes =
+            args.projectNotesStored === true && browserPrefix !== undefined
+                ? (JSON.parse(await readStoredText(context.storage, projectNotesExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
+                : [];
         const taskSuggestionPages = args.taskSuggestionPages ?? 0;
 
         // The task suggestions, every page the workflow stored under the run's prefix (`tasks/export-pages.ts`), read from their objects.
@@ -1311,7 +1311,7 @@ export const generateExportFile = internalAction
             pages: args.pages ?? { comments: [], favorites: [], grants: [], pages: [] },
             plugins,
             profile: args.profile,
-            projectNotes: args.projectNotes ?? [],
+            projectNotes,
             projectRepositories,
             projects: ownedWithRules.projects,
             prompts: args.prompts,

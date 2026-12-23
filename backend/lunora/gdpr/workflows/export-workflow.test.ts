@@ -358,6 +358,23 @@ describe("data export workflow: grant revisions", () => {
         expect(generated).not.toHaveProperty("learnedSkills");
     });
 
+    it("stores the team notes under the run's prefix, and hands the export file only that they are there", async () => {
+        stubs["project_notes_export:storeProjectNotesExport"] = () => {
+            return { stored: true };
+        };
+
+        await execute();
+
+        const generated = ran("gdpr_steps:generateExportFile")[0]?.args;
+        const prefix = generated?.["browserPrefix"] as string;
+
+        // No step result or dispatch body carries a note: the workflow never reads them itself.
+        expect(ran("project_notes_export:listProjectNotesForExport")).toStrictEqual([]);
+        expect(ran("project_notes_export:storeProjectNotesExport").map((call) => call.args["key"])).toStrictEqual([`${prefix}project-notes.json`]);
+        expect(generated).toMatchObject({ projectNotesStored: true });
+        expect(generated).not.toHaveProperty("projectNotes");
+    });
+
     it("stores every page a step at a time under the run's prefix, and hands the export file only how many there are", async () => {
         stubs["agent_gdpr:storeGrantRevisionsExportPage"] = pagesWithCursors(3);
 

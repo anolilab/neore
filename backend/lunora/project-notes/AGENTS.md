@@ -47,7 +47,8 @@ folder stores them, decides access and erases them; nothing here puts a note in 
   call and has no room for more (`GLOBAL_CALL_QUERIES`), so these tables are in `GLOBAL_USER_TABLES_NOT_REASSIGNED`. Where the new
   account already holds a grant on a project, its grant wins and the guest's is dropped.
 - The export (`export.ts`, apart from `gdpr.ts` so the project delete does not import `projects/functions`) holds only what the
-  person wrote.
+  person wrote. `storeProjectNotesExport` reads it a page at a time and stores one object under the run's prefix: retired rows keep what a
+  person wrote past any cap on active ones, so it can pass what a workflow step's result or the file step's dispatch body carries.
 
 ## STILL TO BUILD
 

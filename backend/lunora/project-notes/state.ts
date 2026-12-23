@@ -76,8 +76,11 @@ export const setNotesEnabled = async (ctx: MutationCtx, access: NoteAccess, opti
         throw new LunoraError("CONFLICT", "The team notes were changed meanwhile. Reload them and try again.");
     }
 
-    if (moved) {
-        // Idempotent and paged: a failed hand-off to the scheduler throws to the caller, who repeats the call.
+    // Whenever the notes are turned on, not only on the call that saw the move: a hand-off that failed after the state row was
+    // written leaves the state naming the project's organization already, and the owner's repeat is what finishes the re-stamp.
+    if (moved || options.enabled) {
+        // Idempotent and paged (rows that already match are left alone): a failed hand-off to the scheduler throws to the caller, who
+        // repeats the call.
         await ctx.scheduler.runAfter(0, internal.project_notes.jobs.restampProjectNotes, { organizationId, projectId: project._id });
     }
 

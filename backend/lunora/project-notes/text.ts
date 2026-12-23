@@ -39,6 +39,7 @@ const LINE_SEPARATORS = /[\u{2028}\u{2029}]/gu;
 const CARRIAGE_RETURN_LINE_FEED = /\r\n/gu;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 const ALLOWED_IN_BODY = /[\n\t]/gu;
+const PLAIN_WHITESPACE: ReadonlySet<string> = new Set([" ", "\t", "\n"]);
 
 /** What the block's own frame looks like once case, spaces, underscores and hyphens are gone: a note that holds it could close or spoof the block. */
 const FRAME_MARKERS = ["<teamnotes", "</teamnotes", "teamnotes:"] as const;
@@ -59,9 +60,12 @@ export const byteLength = (text: string): number => encoder.encode(text).length;
 export const noteRefusal = (code: ProjectNoteRefusal, message: string, field?: string): LunoraError =>
     new LunoraError("BAD_REQUEST", message, { data: { code, ...(field !== undefined && { field }) } });
 
+/** `text` without hidden characters and its line breaks normalised, not yet trimmed. */
+const normalised = (text: string): string =>
+    text.replaceAll(CARRIAGE_RETURN_LINE_FEED, "\n").replaceAll(LINE_SEPARATORS, "\n").replaceAll(HIDDEN_CHARACTERS, "");
+
 /** `text` without hidden characters, its line breaks normalised, trimmed: what a reader and the model see. */
-export const withoutHiddenCharacters = (text: string): string =>
-    text.replaceAll(CARRIAGE_RETURN_LINE_FEED, "\n").replaceAll(LINE_SEPARATORS, "\n").replaceAll(HIDDEN_CHARACTERS, "").trim();
+export const withoutHiddenCharacters = (text: string): string => normalised(text).trim();
 
 interface FieldRules {
     field: string;
@@ -99,15 +103,39 @@ export interface NoteTextFindings {
     secretIn?: string;
 }
 
-const checkField = (raw: string, rules: FieldRules, findings: NoteTextFindings): string => {
-    const text = withoutHiddenCharacters(raw);
+/** `text` without its leading and trailing spaces, tabs and line breaks: the whitespace a note may hold, which a control check lets through. */
+const trimPlain = (text: string): string => {
+    let start = 0;
+    let end = text.length;
 
-    if (text === "") {
+    while (start < end && PLAIN_WHITESPACE.has(text[start]!)) {
+        start += 1;
+    }
+
+    while (end > start && PLAIN_WHITESPACE.has(text[end - 1]!)) {
+        end -= 1;
+    }
+
+    return text.slice(start, end);
+};
+
+const checkField = (raw: string, rules: FieldRules, findings: NoteTextFindings): string => {
+    // The controls are looked for after the hidden characters and line breaks are normalised and before the edges are trimmed, so a
+    // vertical tab or a form feed is refused at an end as it is inside: `trim` would otherwise drop it unseen.
+    const plain = trimPlain(normalised(raw));
+
+    if (plain === "") {
         throw noteRefusal(rules.missing, `The ${rules.field} is empty.`, rules.field);
     }
 
-    if (CONTROL_CHARACTER.test(rules.multiline ? text.replaceAll(ALLOWED_IN_BODY, "") : text)) {
+    if (CONTROL_CHARACTER.test(rules.multiline ? plain.replaceAll(ALLOWED_IN_BODY, "") : plain)) {
         throw noteRefusal(PROJECT_NOTE_REFUSALS.CONTROL_CHARACTERS, `The ${rules.field} holds a control character.`, rules.field);
+    }
+
+    const text = plain.trim();
+
+    if (text === "") {
+        throw noteRefusal(rules.missing, `The ${rules.field} is empty.`, rules.field);
     }
 
     if (byteLength(text) > rules.maxBytes) {

@@ -132,7 +132,13 @@ export const listProjectNotes = authQuery
         }
 
         const db = systemDb(context);
-        const { page } = await db.projectNotes.findMany({ consistency: "primary", limit: NOTES_LIST_LIMIT, where: { projectId, status: "active" } });
+        // Newest first, so a project past its cap (concurrent creates can pass a soft check) shows its newest rows and says there are more.
+        const { page } = await db.projectNotes.findMany({
+            consistency: "primary",
+            limit: NOTES_LIST_LIMIT,
+            orderBy: [{ updatedAt: "desc" }],
+            where: { projectId, status: "active" },
+        });
         const truncated = page.length > MAX_ACTIVE_NOTES;
         const rows: NoteRow[] = page.slice(0, MAX_ACTIVE_NOTES) as NoteRow[];
 
