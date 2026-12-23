@@ -1,0 +1,51 @@
+# Head-to-head: Neore's agent against two third-party agents
+
+Runs the coding eval (`apps/desktop/src/acp/eval`, see `../README.md`) with the same tasks, the same model (`claude-sonnet-5-6`) and the same prompt text for
+Neore's own agent, opencode and Claude Code. The third-party agents are not confined by Neore's sandbox, so each run starts one in a Linux container on
+this Mac (docker through colima) that sees only the run's task folder.
+
+| File                                | What it is                                                                                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Dockerfile`                        | One image per agent (`--target claude`, `--target opencode`): the registry's linux-aarch64 binary, sha256-checked, plus node, python3, cargo, go, git                                       |
+| `launch.sh`                         | The agents-file command: `docker run` with the flags below, ACP over stdin and stdout, the agent's stream copied to `$H2H_STATE/acp/`                                                       |
+| `proxy.mjs`                         | Metering proxy (127.0.0.1 only): forwards to the API, writes the usage numbers of every request, never a header or a body                                                                   |
+| `agents.template.json`              | The agents file: `claude-code`, `opencode` and `neore` (first-party, through the same proxy)                                                                                                |
+| `run.sh`                            | Starts the proxy with the key, builds the agents file, runs `eval:acp` live with `TMPDIR` under the output folder                                                                           |
+| `summarize.py`                      | Tables from the harness files and the proxy logs: success with intervals, turns, tokens by type, cost, wall time, paired differences by task                                                |
+| `proxy.test.mjs`, `launch.test.mjs` | `node --test evals/coding/head-to-head/proxy.test.mjs evals/coding/head-to-head/launch.test.mjs`: pricing, caps, nothing secret in the log; the real key never in the container's arguments |
+
+## Versions
+
+- Claude Code is the registry's `claude-acp` 0.119.2 (`@agentclientprotocol/claude-agent-acp`), whose release archive carries Claude Code 2.1.355.
+- opencode is the registry's `opencode` 2.6.7.
+- Both are read from `cdn.agentclientprotocol.com/registry/v1/latest/registry.json`; the Dockerfile refuses an archive whose sha256 differs.
+
+## Container flags
+
+`--rm -i --init --label h2h=1 --user <host uid>:<host gid> --cap-drop ALL --security-opt no-new-privileges --memory 4g --memory-swap 4g --cpus 2 --pids-limit 512
+--read-only`, tmpfs for the empty `/home/agent` (1 GB) and `/tmp` (2 GB, both `exec`), the default bridge network, and one bind mount: the task folder at its own
+absolute path. The home starts empty each run: nothing of the host's home, `~/.claude`, `~/.config`, `~/.ssh` or `~/.aws` is mounted.
+
+colima mounts only `$HOME` into its VM, so the eval's working copies must be under `$HOME`: `run.sh` sets `TMPDIR` to `<out>/tmp`, and `launch.sh` refuses a folder
+that is not a `neore-eval-*` or `neore-polyglot-*` folder under that root.
+
+## Key and cost
+
+The real key is read by `run.sh` into the proxy's environment and nowhere else. The agents get a placeholder key and a base address on the proxy
+(`http://host.docker.internal:<port>/r/<agent>__<working copy name>`), so the proxy's log has one line per request with the tokens by type, tagged by run.
+Prices are the list prices of the pilot ($2 / $10 per MTok, cache read $0.10, 5-minute cache write $2.50, 1-hour write assumed $4). A response from another
+model (opencode's small-model calls, for one) is priced as the main model and so is an upper bound; the lines name the model. The proxy refuses (403) a run past
+`H2H_RUN_MAX_USD` and everything past `H2H_TOTAL_MAX_USD`. It never retries and never works around a limit: a 429 or a 5xx goes back to the agent as it came.
+
+Over ACP both agents also report their own dollar cost, which the harness records; in the smoke the Claude Code figure equals the proxy's to four places.
+
+## Run
+
+```sh
+docker build -f evals/coding/head-to-head/Dockerfile --target claude   -t neore-h2h-claude   "$(mktemp -d)"   # an empty folder is the build context
+docker build -f evals/coding/head-to-head/Dockerfile --target opencode -t neore-h2h-opencode "$(mktemp -d)"
+H2H_KEY_FILE=<file holding the key> H2H_OUT=<new folder> H2H_AGENT_IDS="claude-code opencode" \
+  EVAL_ACP_RUNS=2 EVAL_ACP_TASKS=ts-01-tag-case EVAL_ACP_MAX_RUNS=4 EVAL_ACP_MAX_COST_USD=3 evals/coding/head-to-head/run.sh
+```
+
+The eval needs the workspace packages and, for the first-party agent, the `device-core-node` addon and a host bundle (`../README.md`).
