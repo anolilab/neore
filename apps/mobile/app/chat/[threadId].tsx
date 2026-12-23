@@ -660,11 +660,11 @@ const Chat = () => {
     });
 
     // Only a chat on screen speaks: a covered one has no controls in view, and a late notice would interrupt the screen being used.
-    const announceWhenShown = useCallback((message: string): void => {
+    const announceWhenShown = (message: string): void => {
         if (isFocusedRef.current) {
             AccessibilityInfo.announceForAccessibility(message);
         }
-    }, []);
+    };
     const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: status === "signed-in" && hasToken ? threadId : undefined });
 
     useEffect(() => {
