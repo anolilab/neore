@@ -14,8 +14,8 @@ import { createDraftStore } from "./draft-store";
 vi.mock(import("react-native"), () => ({
     // iOS: the newline may come before the submit, so the tests can send both orders.
     Platform: { OS: "ios" },
-    Pressable: ({ children, disabled, onPress }: { children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
-            <button disabled={disabled} onClick={onPress} type="button">
+    Pressable: ({ accessibilityLabel, children, disabled, onPress }: { accessibilityLabel?: string; children: ReactNode; disabled?: boolean; onPress?: () => void }) => (
+            <button aria-label={accessibilityLabel} disabled={disabled} onClick={onPress} type="button">
                 {children}
             </button>
     ),
@@ -87,7 +87,7 @@ const keepStore = (store: DraftStore) => {
 const MessageList = () => <ul />;
 
 /** The chat screen's wiring: it owns the draft store, the composer subscribes to it. */
-const ChatScreen = ({ isSendBlocked = false, onSend }: { isSendBlocked?: boolean; onSend: () => void }) => {
+const ChatScreen = ({ isSendBlocked = false, onSend, onStop }: { isSendBlocked?: boolean; onSend: () => void; onStop?: () => void }) => {
     const [draft] = useState(createDraftStore);
 
     useEffect(() => {
@@ -99,7 +99,7 @@ const ChatScreen = ({ isSendBlocked = false, onSend }: { isSendBlocked?: boolean
             <Profiler id="message-list" onRender={countListRender}>
                 <MessageList />
             </Profiler>
-            <ChatComposer control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={isSendBlocked} onSend={onSend} safeBottom={0} sendReason={undefined} />
+            <ChatComposer control={{ disabled: false, reason: undefined }} draft={draft} isSendBlocked={isSendBlocked} onSend={onSend} safeBottom={0} sendReason={undefined} stop={onStop && { control: { disabled: false, reason: undefined }, isStopping: false, onStop }} />
         </>
     );
 };
@@ -202,6 +202,48 @@ describe(ChatComposer, () => {
 
         expect(messageBox().value).toBe("given back");
         expect(renders.list).toBe(1);
+    });
+});
+
+describe("while a reply runs", () => {
+    beforeEach(() => {
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+    });
+
+    const buttons = (): string[] => [...mounted.container?.querySelectorAll("button") ?? []].map((button) => button.textContent ?? "");
+
+    it("shows Stop where Send is, and Send beside it only while it could send the typed text", () => {
+        const onStop = vi.fn();
+
+        act(() => {
+            mounted.root?.render(<ChatScreen onSend={() => {}} onStop={onStop} />);
+        });
+
+        expect(buttons()).toStrictEqual(["Stop"]);
+
+        act(() => {
+            mounted.container?.querySelector<HTMLButtonElement>("button[aria-label='Stop reply']")?.click();
+        });
+
+        expect(onStop).toHaveBeenCalledOnce();
+
+        typeInto(messageBox(), "Also this");
+
+        expect(buttons()).toStrictEqual(["Stop", "Send"]);
+
+        act(() => {
+            mounted.root?.render(<ChatScreen isSendBlocked onSend={() => {}} onStop={onStop} />);
+        });
+
+        expect(buttons()).toStrictEqual(["Stop"]);
     });
 });
 
