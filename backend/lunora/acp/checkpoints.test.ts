@@ -592,6 +592,30 @@ describe("the list of paths", () => {
         return { callId, device, messageId, threadId };
     };
 
+    it("drop the work a switch would carry once files are to be put back, and not for a dry run", async () => {
+        const { callId, device, messageId, threadId } = await planned();
+
+        await answerPlan(device, callId);
+
+        const { _id } = await session(threadId);
+        const checkpoint = {
+            capturedAt: 1,
+            entries: [{ status: "done", title: "Add the table" }],
+            lastChecks: [],
+            promptMessageId: messageId,
+            summaryEpoch: 0,
+        };
+
+        await run(async (ctx) => await ctx.db.patch("acpSessions", _id, { checkpoint }));
+
+        const again = (await plan(threadId, messageId)) as { callId: string };
+
+        expect((await session(threadId)).checkpoint).toBeDefined();
+        await answerPlan(device, again.callId);
+        expect(await apply(threadId, messageId)).toMatchObject({ sent: true });
+        expect((await session(threadId)).checkpoint).toBeUndefined();
+    });
+
     it("is kept by a dry run that answered, read through a query, and blanked when the client acknowledges it", async () => {
         const { callId, device, threadId } = await planned();
 

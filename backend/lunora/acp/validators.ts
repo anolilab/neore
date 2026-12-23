@@ -139,10 +139,10 @@ export const vAcpWorkCheckpoint = v.object({
         .array(v.object({ status: v.union(v.literal("done"), v.literal("in_progress"), v.literal("open")), title: v.string().max(200) }))
         .check((entries) => entries.length <= 20, { message: "Too many tasks" }),
     lastChecks: v.array(v.object({ exit: v.number(), label: v.string().max(200) })).check((checks) => checks.length <= 3, { message: "Too many checks" }),
-    // The newest row of the path when the turn ended: the state is that path's alone.
-    leafMessageId: v.string(),
     // Tasks left out of `entries`, so the handoff can still count them.
     omitted: v.optional(v.object({ done: v.number(), open: v.number() })),
+    // The turn's own prompt row: the state belongs to the paths that hold it, whatever branch was shown when the turn ended.
+    promptMessageId: v.string(),
     // `threads.summaryEpoch` then: an in-place edit moves it.
     summaryEpoch: v.number(),
 });

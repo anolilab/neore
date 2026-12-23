@@ -77,8 +77,7 @@ import type { WorktreeAsk } from "./lib/worktree";
 import { worktreeOptionFor } from "./lib/worktree-option";
 import { readableProject } from "../projects/functions";
 import { liveHostStream } from "./lib/waiting-requests";
-import { dropWorkCheckpoint } from "./lib/drop-work-checkpoint";
-import { workStateOfSession } from "./lib/work-checkpoint";
+import { moveWorkCheckpoint, workStateOfSession } from "./lib/work-checkpoint";
 import { isWorkerThread } from "../sub-agents/worker-thread";
 
 type Device = Doc<"devices">;
@@ -700,8 +699,7 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
             userId,
         });
 
-        // The handoff above holds what it said; the session this switch leaves keeps none.
-        await dropWorkCheckpoint(ctx, current.session);
+        await moveWorkCheckpoint(ctx, { from: current.session, leaf, thread });
 
         if (current.session && current.session.status !== "ended") {
             await endSessionRow(ctx, current.session, now);

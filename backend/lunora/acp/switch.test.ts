@@ -2633,16 +2633,21 @@ const PLAN = planEvent(["Add the table", "completed"], ["Wire the query", "in_pr
 const hostTurn = async (device: Device, threadId: string, events: Row[], end: "failed" | "finished" | "interrupted" | null = "finished") => {
     const session = await run(async (ctx) => await sessionOfThread(ctx, threadId as never));
     const turnId = crypto.randomUUID();
-    const post = {
-        deviceId: device.deviceId,
-        events: [{ kind: "turn_start", text: "carry on" }, ...events, { kind: "text", text: "ok" }, ...(end ? [{ kind: "turn_end", reason: end }] : [])],
-        firstSeq: 0,
-        sessionId: session!.hostSessionId,
-        threadId,
-        turnId,
-    };
+    const all = [{ kind: "turn_start", text: "carry on" }, ...events, { kind: "text", text: "ok" }, ...(end ? [{ kind: "turn_end", reason: end }] : [])];
+    let post: Row = {};
 
-    await run(async (ctx) => await ctx.runMutation(applyHostEvents, post as never));
+    for (let firstSeq = 0; firstSeq < all.length; firstSeq += 50) {
+        post = {
+            deviceId: device.deviceId,
+            events: all.slice(firstSeq, firstSeq + 50),
+            firstSeq,
+            sessionId: session!.hostSessionId,
+            threadId,
+            turnId,
+        };
+
+        await run(async (ctx) => await ctx.runMutation(applyHostEvents, post as never));
+    }
 
     return { post, turnId };
 };
@@ -2655,11 +2660,11 @@ const carriedState = async (threadId: string) =>
     await run(async (ctx) => {
         const thread = await ctx.db.get("threads", threadId);
         const session = await sessionOfThread(ctx, threadId as never);
-        const [leaf] = (await ctx.db.messages.findMany({ where: { threadId } })).page.toSorted(
-            (a: Row, b: Row) => b.order - a.order || b.stepOrder - a.stepOrder,
-        );
+        const { page } = await ctx.db.messages.findMany({ where: { threadId } });
+        const shown = (page as Row[]).find((message) => message._id === thread.activeLeafMessageId);
+        const [leaf] = shown ? [shown] : (page as Row[]).toSorted((a, b) => b.order - a.order || b.stepOrder - a.stepOrder);
 
-        return await workStateOfSession(ctx, thread, session!, leaf);
+        return await workStateOfSession(ctx, thread, session!, leaf as never);
     });
 
 const handoffOfFork = async (threadId: string | undefined): Promise<string> => (await dividers(threadId as string))[0]?.handoff ?? "";
@@ -2808,14 +2813,6 @@ describe("the work a coding agent's last turn left", () => {
         ],
         ["a reply was edited in place", async (threadId: string) => await run(async (ctx) => await ctx.db.patch("threads", threadId, { summaryEpoch: 1 }))],
         [
-            "files were put back",
-            async (threadId: string) => {
-                const session = await sessionRow(threadId);
-
-                await run(async (ctx) => await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: true }));
-            },
-        ],
-        [
             "the path moved past it",
             async (threadId: string) => {
                 await converse(threadId, 12, 10, 100);
@@ -2846,6 +2843,48 @@ describe("the work a coding agent's last turn left", () => {
                     await workStateOfSession(ctx, await ctx.db.get("threads", threadId), (await sessionOfThread(ctx, threadId as never))!, elsewhere as never),
             ),
         ).toBeUndefined();
+    });
+
+    it("is still carried on from an agent that never ran a turn of its own", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await hostTurn(device, threadId, [PLAN]);
+        await switchTo(threadId, hostTarget(device));
+        await openStartedSession(device, threadId);
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        expect(await handoffOfFork(forkedThreadId)).toContain("> open: Add the page");
+    });
+
+    it("belongs to the turn's own branch when another is shown as it ends", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const earlier = (await rows("messages", { threadId })).find((message) => message.stepOrder === 1) as Row;
+        const { post } = await hostTurn(device, threadId, [PLAN], null);
+
+        // What picking an earlier version while the reply runs does to the thread.
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: earlier._id }));
+
+        const end = { ...post, events: [{ kind: "turn_end", reason: "finished" }], firstSeq: (post.events as Row[]).length };
+
+        await run(async (ctx) => await ctx.runMutation(applyHostEvents, end as never));
+
+        expect((await sessionRow(threadId)).checkpoint).toBeDefined();
+        expect(await carriedState(threadId)).toBeUndefined();
+    });
+
+    it("finds a plan posted long before the turn ended", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const talk = Array.from({ length: 450 }, () => {
+            return { kind: "text", text: "." };
+        });
+
+        await hostTurn(device, threadId, [PLAN, ...talk]);
+
+        expect((await sessionRow(threadId)).checkpoint?.entries).toHaveLength(3);
     });
 
     it("never carries a secret into the session row, the divider or the computer", async () => {

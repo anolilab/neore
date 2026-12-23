@@ -116,6 +116,17 @@ describe("checkpointStateOf", () => {
         ]);
     });
 
+    it("keeps two commands apart that shorten to the same words", () => {
+        const state = checkpointStateOf(
+            chunksOf(tool("1", "pnpm --filter web test"), output("1", { code: 1 }), tool("2", "pnpm --filter ui lint"), output("2", { code: 0 })),
+        );
+
+        expect(state?.lastChecks).toStrictEqual([
+            { exit: 0, label: "pnpm" },
+            { exit: 1, label: "pnpm" },
+        ]);
+    });
+
     it("has nothing for a turn with no plan and no finished command", () => {
         expect(checkpointStateOf(chunksOf({ kind: "text", text: "hello" }, tool("1", "Edit a file", "edit"), output("1")))).toBeUndefined();
         expect(checkpointStateOf(chunksOf(plan()))).toBeUndefined();

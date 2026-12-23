@@ -5,13 +5,13 @@
  *
  * The turn bookkeeping is the field itself: every turn that begins drops it (`createHostStream`) and only the computer's
  * own `turn_end` writes one. A turn that never ends that way (the computer crashed, the agent was killed, the turn was
- * reaped, revoked or stopped from here) leaves none, so an earlier turn's state is never carried as current.
+ * reaped, revoked or stopped from here) leaves none, so an earlier turn's state is never carried as current. A restore of
+ * the folder's files drops it too (`checkpoints.ts`): it can undo what the plan says is done.
  *
  * Everything here is text a coding agent wrote: titles and commands go through `redactSecrets`, and output is never read.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { leafRowOf } from "../../agent/agent-switch";
 import { walkPath } from "../../agent/branch-rows";
 import { isContextResetRow } from "../../agent/context-reset-shape";
 import {
@@ -28,16 +28,22 @@ import {
 import { viewText } from "../../chat/lib/sensitive-terms";
 import { patchById } from "../../lib/patch";
 import { redactSecrets } from "../../lib/secret-redaction";
+import { dropWorkCheckpoint } from "./drop-work-checkpoint";
 import { newestHostStream } from "./host-streams";
+import { sessionOfThread } from "./sessions";
 
 type Checkpoint = NonNullable<Doc<"acpSessions">["checkpoint"]>;
 type Chunk = Pick<Doc<"persistentChunks">, "event">;
 type ChunkEvent = NonNullable<Doc<"persistentChunks">["event"]>;
 
-/** The newest chunks of a turn that are read for its plan and commands. */
-const READ_CHUNKS = 200;
+/**
+ * A turn's chunks are read newest first, a page at a time, until one holds a plan: an agent posts its plan early and then
+ * works for a long while. A plan further back than this many pages is not found.
+ */
+const CHUNK_PAGE = 200;
+const MAX_CHUNK_PAGES = 5;
 
-/** Rows looked at for the checkpoint's own: nothing but a divider or two can follow the last turn. */
+/** Rows looked at for the turn's prompt: nothing but its reply and a divider or two can follow the last turn. */
 const SCAN_ROWS = 20;
 
 /** The desktop cuts a tool call's title here, so a title this long may have lost the part that says what else it ran. */
@@ -172,11 +178,12 @@ export const checkpointStateOf = (newestFirst: ReadonlyArray<Chunk>): Pick<Check
 
         const label = tool && (output?.exit !== undefined || tool.toolKind === "execute") ? checkLabelOf(tool.title) : undefined;
 
-        if (label === undefined || seen.has(label)) {
+        // By the whole command, not its short form: two commands that shorten alike are not one.
+        if (tool === undefined || label === undefined || seen.has(tool.title)) {
             continue;
         }
 
-        seen.add(label);
+        seen.add(tool.title);
 
         if (output?.exit?.code !== undefined) {
             lastChecks.push({ exit: output.exit.code, label });
@@ -209,23 +216,32 @@ export const recordWorkCheckpoint = async (
         return;
     }
 
-    const { page } = await ctx.db.persistentChunks.findMany({ limit: READ_CHUNKS, orderBy: [{ seq: "desc" }], where: { streamId: stream._id } });
-    const state = checkpointStateOf(page);
-    // Read again: the reply just saved is the path's newest row.
-    const current = state && (await ctx.db.get("threads", thread._id));
-    const leaf = current ? await leafRowOf(ctx, current) : null;
+    const chunks: Chunk[] = [];
+    let cursor: string | undefined;
 
-    if (state && current && leaf) {
+    for (let pages = 0; pages < MAX_CHUNK_PAGES; pages += 1) {
+        const read = await ctx.db.persistentChunks.findMany({ cursor, limit: CHUNK_PAGE, orderBy: [{ seq: "desc" }], where: { streamId: stream._id } });
+
+        chunks.push(...read.page);
+        cursor = read.continueCursor ?? undefined;
+
+        if (read.isDone || read.page.some(({ event }) => event?.kind === "plan")) {
+            break;
+        }
+    }
+
+    const state = checkpointStateOf(chunks);
+
+    if (state) {
         await patchById(ctx.db, "acpSessions", session._id, {
-            checkpoint: { ...state, capturedAt: now, leafMessageId: leaf._id as string, summaryEpoch: current.summaryEpoch ?? 0 },
+            checkpoint: { ...state, capturedAt: now, promptMessageId: stream.messageId, summaryEpoch: thread.summaryEpoch ?? 0 },
         });
     }
 };
 
 /**
- * The work state a switch from `session` carries, or `undefined` when the checkpoint no longer describes the path ending
- * at `leaf`: another branch, a `/clear` after it, a reply edited in place since, or files put back from a file checkpoint
- * (which can undo what the plan says is done).
+ * The work state a switch from `session` carries, or `undefined` when the checkpoint does not describe the path ending at
+ * `leaf`: a branch without its turn, a `/clear` after it, or a reply edited in place since.
  */
 export const workStateOfSession = async (
     ctx: Pick<QueryCtx, "db">,
@@ -235,7 +251,7 @@ export const workStateOfSession = async (
 ): Promise<WorkState | undefined> => {
     const { checkpoint } = session;
 
-    if (!checkpoint || session.restoreNoticePending === true || checkpoint.summaryEpoch !== (thread.summaryEpoch ?? 0)) {
+    if (!checkpoint || checkpoint.summaryEpoch !== (thread.summaryEpoch ?? 0)) {
         return undefined;
     }
 
@@ -246,7 +262,7 @@ export const workStateOfSession = async (
             return undefined;
         }
 
-        if ((row._id as string) === checkpoint.leafMessageId) {
+        if ((row._id as string) === checkpoint.promptMessageId) {
             const { capturedAt, entries, lastChecks, omitted } = checkpoint;
 
             return { capturedAt, entries, lastChecks, ...(omitted && { omitted }) };
@@ -254,4 +270,27 @@ export const workStateOfSession = async (
     }
 
     return undefined;
+};
+
+/**
+ * A switch that stays in the thread: the state moves from the session it leaves to the one it opened, which holds it until
+ * a turn of its own begins. So a switch on from an agent that never ran still carries it.
+ */
+export const moveWorkCheckpoint = async (
+    ctx: MutationCtx,
+    args: { from: Doc<"acpSessions"> | undefined; leaf: Doc<"messages">; thread: Doc<"threads"> },
+): Promise<void> => {
+    const { from, leaf, thread } = args;
+
+    if (from?.checkpoint === undefined) {
+        return;
+    }
+
+    const next = await sessionOfThread(ctx, thread._id);
+
+    if (next && next._id !== from._id && (await workStateOfSession(ctx, thread, from, leaf))) {
+        await patchById(ctx.db, "acpSessions", next._id, { checkpoint: from.checkpoint });
+    }
+
+    await dropWorkCheckpoint(ctx, from);
 };

@@ -3660,12 +3660,6 @@
               },
               "refined": true
             },
-            "leafMessageId": {
-              "kind": "string",
-              "nullable": false,
-              "optional": false,
-              "unique": false
-            },
             "omitted": {
               "kind": "object",
               "nullable": false,
@@ -3685,6 +3679,12 @@
                   "unique": false
                 }
               }
+            },
+            "promptMessageId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
             },
             "summaryEpoch": {
               "kind": "number",

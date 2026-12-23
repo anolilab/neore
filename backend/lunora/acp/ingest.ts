@@ -662,7 +662,17 @@ const applyTurnPost = async (
                 { changes: end.summary?.files.length ? end.summary : undefined, error: end.error, reason: end.reason, usageLimit: end.usageLimit },
                 now,
             );
-            await recordWorkCheckpoint(ctx, { reason: end.reason, session, stream, thread }, now);
+
+            // What a later switch would carry is worth less than the reply and the turn's end: a failure here costs only the former.
+            try {
+                await recordWorkCheckpoint(ctx, { reason: end.reason, session, stream, thread }, now);
+            } catch (error) {
+                logger.warn("acp: the turn's work checkpoint was not kept", {
+                    error: error instanceof Error ? error.message : String(error),
+                    sessionId: session._id,
+                    threadId: thread._id,
+                });
+            }
         }
 
         return { ended: true, next: seq, outcome: "applied" };

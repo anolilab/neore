@@ -1,6 +1,7 @@
 /**
- * Removes a session's work checkpoint (`acp/lib/work-checkpoint.ts`): when a turn begins, and when a switch ends the
- * session it read it from. Its own file, so the stream writes that call it load nothing else.
+ * Removes a session's work checkpoint (`acp/lib/work-checkpoint.ts`): when a turn begins, when the folder's files are to
+ * be restored, and when a switch moves it to the next session. Its own file, so the stream writes that call it load
+ * nothing else.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
