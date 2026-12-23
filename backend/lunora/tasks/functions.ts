@@ -16,6 +16,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { assertNotPaused } from "../chat/lib/pause-scope";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchById, patchRow } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
@@ -875,6 +876,8 @@ export const runTask = authMutation
         // A manual run starts clean; a reviewer's note belongs to "retry with note".
         await patchById(ctx.db, "tasks", task._id, { reviewNote: undefined });
 
+        await assertNotPaused(ctx, { userId });
+
         const landed = await startTask(ctx, task, "manual", statusMap(await loadUserTasks(ctx, userId)), now);
 
         if (!landed) {
@@ -972,6 +975,8 @@ export const reviewTask = authMutation
         const reviewNote = optionalText(args.note, TASK_NOTE_MAX, "Note");
 
         await patchById(ctx.db, "tasks", task._id, { reviewNote });
+
+        await assertNotPaused(ctx, { userId });
 
         const landed = await startTask(ctx, task, "retry", statusMap(await loadUserTasks(ctx, userId)), now);
 

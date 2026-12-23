@@ -56,6 +56,7 @@ const { runChatStart } = await import("./http");
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "agent_threads", await import("../agent/threads"));
 registerModule(registry, "chat_functions", await import("./functions"));
+registerModule(registry, "chat_pause_scope", await import("./pause-scope"));
 registerModule(registry, "chat_reference_message", await import("./reference-message"));
 registerModule(registry, "chat_start_claim", await import("./start-claim"));
 registerModule(registry, "chat_streaming", await import("./streaming"));

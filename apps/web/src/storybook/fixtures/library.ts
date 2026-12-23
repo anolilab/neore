@@ -512,6 +512,7 @@ export const vaultFixtures = (files: VaultFile[] = VAULT_FILES): LunoraFixture[]
         ],
         userId: "user_pro",
     } as never),
+    lunora(api.chat.pause_scope.getPauseState, {}),
     lunora(api.bots.functions.listBots, []),
 ];
 

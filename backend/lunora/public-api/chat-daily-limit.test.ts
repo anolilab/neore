@@ -73,6 +73,7 @@ registerModule(registry, "auth_functions", await import("../auth/functions"));
 registerModule(registry, "chat_daily_charge", await import("../chat/daily-charge"));
 registerModule(registry, "source_control_pr_watch_wake_lease", await import("../source-control/pr-watch-wake-lease"));
 registerModule(registry, "chat_functions", await import("../chat/functions"));
+registerModule(registry, "chat_pause_scope", await import("../chat/pause-scope"));
 registerModule(registry, "chat_start_claim", await import("../chat/start-claim"));
 registerModule(registry, "chat_streaming", await import("../chat/streaming"));
 registerModule(registry, "chat_streaming_persistent_library", await import("../chat/streaming/persistent/library"));
@@ -173,6 +174,23 @@ describe("send_message through the real path", () => {
 
             expect(sent.isError).toBe(false);
             expect(await dailyRemaining()).toBe(before - 2);
+        } finally {
+            await client.close();
+        }
+    });
+});
+
+describe("send_message while everything is paused", () => {
+    it("is a conflict that says why, not an internal error", async () => {
+        const client = await connect();
+
+        try {
+            await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: 1, userId: "owner" }));
+
+            const refused = await client.callTool({ arguments: { idempotencyKey: "paused-1", prompt: "hello" }, name: "create_thread" });
+
+            expect(refused.isError).toBe(true);
+            expect(JSON.stringify(refused)).toContain("is paused");
         } finally {
             await client.close();
         }

@@ -425,7 +425,13 @@ export const schema = defineSchema({
             }),
         ),
         modelOverrides: v.optional(v.any()),
+        // The person paused everything of theirs (`chat/pause-scope.ts`). Server-written only: `auth/fields.ts` omits it.
+        pausedAllAt: v.optional(v.number()),
+        // When a pause of everything, or of a bot, last ended (`chat/pause-release.ts#notePauseEnded`).
+        pauseEndedAt: v.optional(v.number()),
         providerApiKeys: v.optional(v.any()),
+        // A release of paused work went on to a queued job and has not finished (`chat/pause-release.ts`).
+        releasePendingAt: v.optional(v.number()),
         searchIncludeSourcesByDefault: v.optional(v.boolean()),
         searchProvider: v.optional(v.string()),
         selectedModel: v.optional(v.string()),
@@ -553,6 +559,8 @@ export const schema = defineSchema({
         instructionsByImpersonator: v.optional(v.literal(true)),
         model: v.string(),
         name: v.string(),
+        // The person paused the bot: nothing new starts for it (`chat/lib/pause-scope.ts`).
+        pausedAt: v.optional(v.number()),
         // The mode a new chat with this bot starts in (`chat/lib/thread-permission-mode.ts`); absent = the default. A run
         // nobody watches takes it only when it asks more (`unattendedMode` in `chat/lib/tool-permissions.ts`).
         permissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
@@ -1893,6 +1901,21 @@ export const schema = defineSchema({
         .index("by_user_and_skill", ["userId", "skillId"])
         .index("by_thread", ["threadId"]),
 
+    // A routine run that waits for a pause of its bot or of everything to end (`triggers/held-runs.ts`).
+    heldTriggerRuns: defineTable({
+        // `executeTrigger`'s own arguments, replayed once on release.
+        args: v.any(),
+        createdAt: v.number(),
+        // Hash of the delivery: a repeat is kept once.
+        key: v.string(),
+        triggerId: v.id("triggers"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_createdAt", ["createdAt"])
+        .index("by_triggerId_key", ["triggerId", "key"])
+        .index("by_userId", ["userId"]),
+
     /**
      * Claim-once rows (`lib/claim-once.ts`): one per messenger event, trigger
      * webhook delivery or queue job that must happen at most once. `scope` names
@@ -2445,7 +2468,6 @@ export const schema = defineSchema({
         .index("by_attemptedAt", ["attemptedAt"])
         .index("by_connectionId", ["connectionId"])
         .index("by_userId", ["userId"]),
-
     messengerConnections: defineTable({
         connectedAt: v.number(),
         // Set while the routines and tasks that named this connection are still being cleared after it was unpaired: it is not
@@ -2517,6 +2539,7 @@ export const schema = defineSchema({
         .index("by_userId_readAt_createdAt", ["userId", "readAt", "createdAt"])
         .index("by_userId_dedupeKey", ["userId", "dedupeKey"])
         .index("by_createdAt", ["createdAt"]),
+
     // One open connector OAuth flow. `state` is the SHA-256 of the value sent to
     // the provider; `flow` carries what completion needs (PKCE verifier and any
     // DCR client secret encrypted). Single-use: completion deletes the row.
@@ -2899,6 +2922,8 @@ export const schema = defineSchema({
         pauseRequestedAt: v.optional(v.number()),
         // The provider gave no reset time, so the pause's `retryAt` is the default wait, not a reset (`pauseRunForRateLimit`).
         pauseResetUnreported: v.optional(v.literal(true)),
+        // The pause was made by pausing a bot or everything (`chat/pause-scope.ts`), so resuming that releases it.
+        pauseScoped: v.optional(v.literal(true)),
         // The snooze a rate-limit pause put on its chat (`pauseRunForRateLimit`): the reset time it set, and the value it replaced
         // (absent if none), so lifting it restores the owner's own snooze.
         pauseSnooze: v.optional(v.object({ previousUntil: v.optional(v.number()), until: v.number() })),
@@ -3086,6 +3111,72 @@ export const schema = defineSchema({
     })
         .index("by_projectId", ["projectId"])
         .index("by_knowledgeFileId", ["knowledgeFileId"]),
+
+    // What the owner of an organization project lets one member do with its team notes (`project-notes/grants.ts`). Absent, the
+    // state's `defaultLevel` applies. `memberId` is the organization `member` row's id when the level was set, so a member who left and
+    // came back (a new row) does not get an old level back. `organizationId` and `ownerId` copy the project's: served only while they
+    // match it, and used to erase. Access is decided by `noteAccessOf`, never by these copies.
+    projectNoteGrants: defineTable({
+        level: v.union(v.literal("hidden"), v.literal("read"), v.literal("suggest"), v.literal("edit")),
+        memberId: v.string(),
+        organizationId: v.string(),
+        ownerId: v.string(),
+        projectId: v.id("projects"),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .global()
+        .index("by_project_user", ["projectId", "userId"], { unique: true })
+        .index("by_user", ["userId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_project", ["projectId"]),
+
+    // A project's shared notes and decisions, one small capped row each (`project-notes/`). Not rows of `memories`: nothing of
+    // memory's reflection, decay or retrieval sees them. `authorId` and `updatedById` are "" once their account is erased (`patch`
+    // refuses `undefined`, and a `null` on an optional `.global()` column reads back as `null`); readers treat "" as none.
+    projectNotes: defineTable({
+        authorGone: v.optional(v.boolean()),
+        authorId: v.optional(v.string()),
+        body: v.string(),
+        createdAt: v.number(),
+        decidedOn: v.optional(v.string()),
+        kind: v.union(v.literal("decision"), v.literal("note")),
+        organizationId: v.string(),
+        ownerId: v.string(),
+        projectId: v.id("projects"),
+        retiredAt: v.optional(v.number()),
+        retiredById: v.optional(v.string()),
+        retiredReason: v.optional(v.union(v.literal("author"), v.literal("owner"), v.literal("rejected"), v.literal("superseded"))),
+        standing: v.optional(v.boolean()),
+        status: v.union(v.literal("active"), v.literal("retired"), v.literal("suggested")),
+        supersedesId: v.optional(v.id("projectNotes")),
+        title: v.string(),
+        updatedAt: v.number(),
+        updatedById: v.optional(v.string()),
+        why: v.optional(v.string()),
+    })
+        .global()
+        .index("by_project_status", ["projectId", "status", "kind", "updatedAt"])
+        .index("by_author", ["authorId"])
+        .index("by_owner", ["ownerId"])
+        .index("by_supersedes", ["supersedesId"]),
+
+    // The switch and defaults of a project's team notes, one row per project (`project-notes/state.ts`): absent or `enabled: false`
+    // means no member gets notes. `revision` moves on every change to the project's notes, grants or switch, so a cached copy of the
+    // notes can be told stale. `deletingAt` marks a project delete in progress; a sweep finishes one a failure left.
+    projectNoteState: defineTable({
+        defaultLevel: v.union(v.literal("hidden"), v.literal("read"), v.literal("suggest"), v.literal("edit")),
+        deletingAt: v.optional(v.number()),
+        enabled: v.boolean(),
+        organizationId: v.string(),
+        ownerId: v.string(),
+        projectId: v.id("projects"),
+        revision: v.number(),
+    })
+        .global()
+        .index("by_project", ["projectId"], { unique: true })
+        .index("by_deleting_at", ["deletingAt"])
+        .index("by_owner", ["ownerId"]),
 
     // The repositories a coding-agent run in a project picks from (`projects/repositories.ts`), one row each, so a
     // change to one never rewrites another or the project. Global, like `projects`: a member reads them from
@@ -3526,7 +3617,6 @@ export const schema = defineSchema({
         .index("key", ["key"])
         // `auth/rate-limit-sweep.ts` deletes rows past every limiter window.
         .index("by_lastRequest", ["lastRequest"]),
-
     /**
      * Backing table for `@lunora/ratelimit`'s `createDbStore`.
      *
@@ -3551,6 +3641,7 @@ export const schema = defineSchema({
         .index("by_key", ["key"])
         // `lib/rate-limit-sweep.ts` deletes rows past every limit's retention.
         .index("by_ts", ["ts"]),
+
     /**
      * A value the agent asked the user for with `requestSecret` (an API key, a token),
      * kept behind the opaque `ref` the agent sees. `encryptedValue` is BYOK-style
@@ -4353,7 +4444,6 @@ export const schema = defineSchema({
         .index("teamId", ["teamId"])
         .index("organizationId", ["organizationId"])
         .triggers((t) => auditTriggersFor(t, "teamSettings", AUDIT_TABLES["teamSettings"]!)),
-
     temporaryThreads: defineTable({
         expiresAt: v.number(),
         retentionHours: v.optional(v.number()),
@@ -4376,6 +4466,7 @@ export const schema = defineSchema({
         .index("by_thread", ["threadId"])
         .index("by_expiresAt", ["expiresAt"])
         .index("by_userId_expiresAt", ["userId", "expiresAt"]),
+
     threadAccess: defineTable({
         expiresAt: v.optional(v.number()),
         grantedAt: v.number(),
@@ -4420,7 +4511,6 @@ export const schema = defineSchema({
         .index("by_thread_and_user", ["threadId", "userId"], { unique: true })
         .index("by_user_and_owner", ["userId", "ownerId"])
         .index("by_owner", ["ownerId"]),
-
     // A person's named set of their own chats, across projects (`chat/collections/`). Sharded with `threads`: a member holds its id
     // in `threads.collectionId`, and every write here runs on the owner's shard. A collection holds no archive or snooze state of its
     // own; those stay on each member.
@@ -4497,6 +4587,7 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
+
     threadGoals: defineTable({
         // The highest round whose review has been claimed (`chat/goals/internal.ts#claimGoalRound`):
         // the review job is queued at least once, and only the delivery that claims a round reviews it.
@@ -4510,6 +4601,8 @@ export const schema = defineSchema({
         organizationId: v.optional(v.string()),
         // The user row that opened the latest round; the review reads the rows after it.
         promptMessageId: v.string(),
+        // The round whose review waits for a pause of the bot or of everything to end (`chat/pause-release.ts`).
+        reviewHeld: v.optional(v.number()),
         // Reviews recorded so far.
         round: v.number(),
         // The user's own message that started the goal: where the thread shows it.

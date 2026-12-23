@@ -161,6 +161,24 @@ describe(ingestAttachments, () => {
         expect(result.text).toBe("[Voice message transcript]\nturn left at the bakery");
     });
 
+    it("stores a voice note sent while paused without transcribing or charging it", async () => {
+        platform.downloads.set("voice", BYTES("audio/ogg"));
+
+        const result = await ingestAttachments(context(), {
+            attachments: [{ kind: "voice", ref: "voice" }],
+            keys: {},
+            paused: true,
+            platform: "telegram",
+            threadId: "thread1",
+            userId: "owner",
+        });
+
+        expect(transcriptions).toHaveLength(0);
+        expect(audioQuota.charged).toHaveLength(0);
+        expect(result.fileIds).toStrictEqual(["file:voice-message.ogg"]);
+        expect(result.text).toContain("assistant was paused");
+    });
+
     it("charges each transcription to the owner's daily audio quota, and skips it once that is spent", async () => {
         platform.downloads.set("v1", BYTES("audio/ogg"));
         platform.downloads.set("v2", BYTES("audio/ogg"));

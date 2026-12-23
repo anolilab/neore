@@ -46,6 +46,7 @@ import {
 import { activeGoalsOf, endActiveGoals, endGoalsOfStream, giveThreadBack, hasLiveStream, runPromptId, stopGoalRow } from "./rows";
 import { GOAL_CONTINUATION_AGENT } from "./shared";
 import { vGoalRunConfig, vGoalStopReason } from "./validators";
+import { pauseScopeOfThread } from "../lib/pause-scope";
 
 /** How far back from the thread's end a round's rows are looked for. A round is at most a few dozen steps. */
 const ROUND_ROWS_SCAN = 200;
@@ -252,6 +253,13 @@ export const claimGoalRound = internalMutation
         const goal = await ctx.db.get("threadGoals", args.goalId);
 
         if (!goal || goal.status !== "active" || goal.round !== args.round - 1 || (goal.claimedRound ?? 0) >= args.round) {
+            return null;
+        }
+
+        // Paused: the next round is not started. The end of the pause queues this review again (`pause-release.ts`).
+        if ((await pauseScopeOfThread(ctx, goal.threadId)) !== undefined) {
+            await ctx.db.patch("threadGoals", goal._id, { reviewHeld: args.round });
+
             return null;
         }
 

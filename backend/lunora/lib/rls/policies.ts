@@ -179,6 +179,7 @@ const OWNER_TABLES = [
     "dailyBriefState",
     "deviceCalls",
     "deviceCode",
+    "heldTriggerRuns",
     "mcpEventWatermarks",
     "mcpEvents",
     "devicePairingRevocations",
@@ -355,6 +356,36 @@ const RULES: Record<string, TableRules> = {
     },
     pageVersions: pageScoped,
     persistentStreams: threadScoped({ hasUserId: true }),
+    // A project's team notes (`project-notes/`): a person reads the rows they wrote, and the project's owner all of them. Which MEMBER may read
+    // which note is `noteAccessOf`'s decision (`project-notes/access.ts`), made on the primary at each use, never these rows' own `ownerId`,
+    // `authorId` or `organizationId` copies; a procedure reads the others' rows past this policy only after it. Every write is a
+    // `systemDb` write after that decision, so no client write passes.
+    projectNoteGrants: {
+        delete: () => false,
+        insert: () => false,
+        read: (_scope, userId) => {
+            return { OR: [{ ownerId: userId }, { userId }] };
+        },
+        update: () => false,
+    },
+
+    projectNotes: {
+        delete: () => false,
+        insert: () => false,
+        read: (_scope, userId) => {
+            return { OR: [{ authorId: userId }, { ownerId: userId }] };
+        },
+        update: () => false,
+    },
+    projectNoteState: {
+        delete: () => false,
+        insert: () => false,
+        read: (_scope, userId) => {
+            return { ownerId: userId };
+        },
+        update: () => false,
+    },
+
     // Owner, org member, or the public gallery (`isPublic`, served as a projection).
     projects: {
         delete: (scope, row) => ownsRow(scope, row),
@@ -367,7 +398,6 @@ const RULES: Record<string, TableRules> = {
         },
         update: (scope, row) => ownsRow(scope, row),
     },
-
     // ── Organization-shared ──
     prompts: orgShared({ orgAdminWrites: false }),
     // The sharing history (`sharing-history/`): a person reads the rows they are part of, as actor, subject or owner. The views of an

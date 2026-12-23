@@ -31,6 +31,8 @@ export interface RateLimitPause {
     awaitsPerson?: boolean;
     /** The person paused the reply: it is no rate limit, and it waits for them. */
     byPerson?: boolean;
+    /** A paused bot's or a pause of everything: resumed there, so the reply offers only Stop. */
+    byScope?: boolean;
     /** A person's pause only: which pause this is. */
     id?: string;
     /** `false`: this viewer may not resume the person's pause. */
@@ -154,7 +156,7 @@ export const RateLimitPauseNoticeView: FC<RateLimitPauseNoticeViewProps> = ({ ca
             </p>
             {canControl && (
                 <div className="flex items-center gap-2">
-                    {pause.mayResume !== false && (
+                    {pause.mayResume !== false && pause.byScope !== true && (
                         <Button className="h-6 gap-1.5 text-xs" disabled={!canResume || isRetrying} onClick={onRetryNow} size="sm" variant="outline">
                             <RefreshCw aria-hidden="true" className="size-3" />
                             {awaitsPerson ? <Trans>Resume</Trans> : <Trans>Retry now</Trans>}

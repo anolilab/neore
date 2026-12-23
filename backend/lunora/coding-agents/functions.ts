@@ -21,6 +21,7 @@ import { addMessagesHandler, getMaxMessage } from "../agent/messages";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { callerSignInStanding } from "../auth/lib/caller-session";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
+import { assertNotPaused } from "../chat/lib/pause-scope";
 import { enqueueJob } from "../lib/job-queue";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
@@ -477,6 +478,8 @@ export const startSetupFix = authMutation
         if (!run || run.userId !== ctx.user.userId) {
             throw new LunoraError("NOT_FOUND", "Run not found");
         }
+
+        await assertNotPaused(ctx, { userId: ctx.user.userId });
 
         const step = setupFixStep(run, await linkedFixStatus(ctx, run));
 

@@ -52,6 +52,7 @@ import { Route as AuthSignUpRouteImport } from './routes/auth/sign-up'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
+import { Route as OauthClientDotjsonRouteImport } from './routes/oauth/client[.]json'
 import { Route as PageManifestPageIdRouteImport } from './routes/page-manifest/$pageId'
 import { Route as chatChatIndexRouteImport } from './routes/(chat)/chat/index'
 import { Route as chatChatThreadIdRouteImport } from './routes/(chat)/chat/$threadId'
@@ -294,6 +295,11 @@ const DocsSplatRoute = DocsSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => DocsRouteRoute,
 } as any)
+const OauthClientDotjsonRoute = OauthClientDotjsonRouteImport.update({
+  id: '/oauth/client.json',
+  path: '/oauth/client.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PageManifestPageIdRoute = PageManifestPageIdRouteImport.update({
   id: '/page-manifest/$pageId',
   path: '/page-manifest/$pageId',
@@ -478,6 +484,7 @@ export interface FileRoutesByFullPath {
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
   '/docs/$': typeof DocsSplatRoute
+  '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
   '/admin/': typeof AdminIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
@@ -543,6 +550,7 @@ export interface FileRoutesByTo {
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
   '/docs/$': typeof DocsSplatRoute
+  '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
   '/admin': typeof AdminIndexRoute
   '/dashboard': typeof DashboardIndexRoute
@@ -616,6 +624,7 @@ export interface FileRoutesById {
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
   '/docs/$': typeof DocsSplatRoute
+  '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
   '/(public)/': typeof publicIndexRoute
   '/admin/': typeof AdminIndexRoute
@@ -690,6 +699,7 @@ export interface FileRouteTypes {
     | '/auth/sign-out'
     | '/auth/sign-up'
     | '/docs/$'
+    | '/oauth/client.json'
     | '/page-manifest/$pageId'
     | '/admin/'
     | '/dashboard/'
@@ -755,6 +765,7 @@ export interface FileRouteTypes {
     | '/auth/sign-out'
     | '/auth/sign-up'
     | '/docs/$'
+    | '/oauth/client.json'
     | '/page-manifest/$pageId'
     | '/admin'
     | '/dashboard'
@@ -827,6 +838,7 @@ export interface FileRouteTypes {
     | '/auth/sign-out'
     | '/auth/sign-up'
     | '/docs/$'
+    | '/oauth/client.json'
     | '/page-manifest/$pageId'
     | '/(public)/'
     | '/admin/'
@@ -876,6 +888,7 @@ export interface RootRouteChildren {
   publicGuestRoute: typeof publicGuestRoute
   publicImpressumRoute: typeof publicImpressumRoute
   ApiScribeTokenRoute: typeof ApiScribeTokenRoute
+  OauthClientDotjsonRoute: typeof OauthClientDotjsonRoute
   PageManifestPageIdRoute: typeof PageManifestPageIdRoute
   publicIndexRoute: typeof publicIndexRoute
   publicInviteInviteTokenRoute: typeof publicInviteInviteTokenRoute
@@ -1193,6 +1206,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/docs/$'
       preLoaderRoute: typeof DocsSplatRouteImport
       parentRoute: typeof DocsRouteRoute
+    }
+    '/oauth/client.json': {
+      id: '/oauth/client.json'
+      path: '/oauth/client.json'
+      fullPath: '/oauth/client.json'
+      preLoaderRoute: typeof OauthClientDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/page-manifest/$pageId': {
       id: '/page-manifest/$pageId'
@@ -1587,6 +1607,7 @@ const rootRouteChildren: RootRouteChildren = {
   publicGuestRoute: publicGuestRoute,
   publicImpressumRoute: publicImpressumRoute,
   ApiScribeTokenRoute: ApiScribeTokenRoute,
+  OauthClientDotjsonRoute: OauthClientDotjsonRoute,
   PageManifestPageIdRoute: PageManifestPageIdRoute,
   publicIndexRoute: publicIndexRoute,
   publicInviteInviteTokenRoute: publicInviteInviteTokenRoute,

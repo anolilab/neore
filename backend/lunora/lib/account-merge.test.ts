@@ -206,6 +206,7 @@ const REFERENCES: MergeReferences = {
     probeHeld: ref("claimHeld"),
     reassignFollows: ref("reassignThreadFollowsPage"),
     reassignGlobal: ref("reassignGlobalRows"),
+    reassignNotes: ref("reassignProjectNoteRowsPage"),
     reassignPins: { __lunoraRef: "chat_pins_functions:reassignUserPinsOnThread" },
     releaseLease: ref("releaseMergeLease"),
     releaseProbe: ref("releaseKey"),
@@ -280,6 +281,7 @@ const fakeShards = (
         follows = 0,
         followsRemain = false,
         handOverDone = true,
+        notes = 0,
         onGuestDeletion,
         pins = [],
         stuck = false,
@@ -288,6 +290,8 @@ const fakeShards = (
         followsRemain?: boolean;
         /** Whether the contributor hand-over reports every entry decided. */
         handOverDone?: boolean;
+        /** How many rows of the guest's project notes, grants and switches there are (`pageSize` move per call). */
+        notes?: number;
         onGuestDeletion?: (pins: FakePin[], routes: FakePin[]) => void;
         pins?: FakePin[];
         /** A guest shard whose deletes take nothing, so its clear never empties it. */
@@ -295,6 +299,8 @@ const fakeShards = (
     } = {},
 ) => {
     let followsLeft = follows;
+    let notesLeft = notes;
+    const noteCallAt: string[] = [];
     /** Owner shards whose pin move finds an erasure of either account begun. */
     const erasingAt = new Set<string>();
     const deferringAt = new Set<string>();
@@ -468,6 +474,14 @@ const fakeShards = (
 
                 return { done: true, reassigned: 0 } as never;
             }
+            case "reassignProjectNoteRowsPage": {
+                const moved = Math.min(pageSize, notesLeft);
+
+                noteCallAt.push(followsLeft === 0 ? "after the follows" : "before the follows");
+                notesLeft -= moved;
+
+                return { hasMore: notesLeft > 0, moved } as never;
+            }
             case "reassignThreadFollowsPage": {
                 const moved = Math.min(pageSize, followsLeft);
 
@@ -531,6 +545,7 @@ const fakeShards = (
         erasingAt,
         followPageCalls: () => followPageCalls,
         keptGuests,
+        noteCallAt: () => noteCallAt,
         pinRows,
         pinsLeft,
         reassigned,
@@ -857,6 +872,16 @@ describe("mergeGuestInto", () => {
 
         expect(followPageCalls()).toBe(3);
         expect(moved).toBe(1 + 5);
+        expect(deletedGuests).toStrictEqual([{ left: 0, shardKey: "guest", userId: "guest" }]);
+    });
+
+    it("moves the guest's project notes, grants and switches a page per call, after its follows, until none are left", async () => {
+        const { call, deletedGuests, noteCallAt } = fakeShards({ guest: {} }, 2, { follows: 3, notes: 5 });
+
+        const { moved } = await mergeToEnd(call, "guest", "user");
+
+        expect(noteCallAt()).toStrictEqual(["after the follows", "after the follows", "after the follows"]);
+        expect(moved).toBe(3 + 5);
         expect(deletedGuests).toStrictEqual([{ left: 0, shardKey: "guest", userId: "guest" }]);
     });
 
@@ -4563,6 +4588,7 @@ describe("mergeGuestInto across two real shards", () => {
                 case "reassignGlobalRows": {
                     return { done: true, reassigned: 0 } as never;
                 }
+                case "reassignProjectNoteRowsPage":
                 case "reassignThreadFollowsPage": {
                     return { hasMore: false, moved: 0 } as never;
                 }
@@ -6685,6 +6711,7 @@ describe("the account-move markers a merge holds", () => {
                 case "reassignGlobalRows": {
                     return { done: true, reassigned: 0 } as never;
                 }
+                case "reassignProjectNoteRowsPage":
                 case "reassignThreadFollowsPage": {
                     return { hasMore: false, moved: 0 } as never;
                 }
@@ -7526,6 +7553,7 @@ describe("what a finished merge leaves behind", () => {
                 case "reassignGlobalRows": {
                     return { done: true, reassigned: 0 } as never;
                 }
+                case "reassignProjectNoteRowsPage":
                 case "reassignThreadFollowsPage": {
                     return { hasMore: false, moved: 0 } as never;
                 }
@@ -7610,6 +7638,7 @@ describe("what a finished merge leaves behind", () => {
                 case "reassignGlobalRows": {
                     return { done: true, reassigned: 0 } as never;
                 }
+                case "reassignProjectNoteRowsPage":
                 case "reassignThreadFollowsPage": {
                     return { hasMore: false, moved: 0 } as never;
                 }

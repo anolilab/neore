@@ -174,9 +174,18 @@ const decodeInlineText = (bytes: MediaBytes): string => new TextDecoder().decode
  */
 export const ingestAttachments = async (
     context: ActionCtx,
-    options: { attachments: InboundAttachment[]; caption?: string; keys: Record<string, string>; platform: string; threadId: string; userId: string },
+    options: {
+        attachments: InboundAttachment[];
+        caption?: string;
+        keys: Record<string, string>;
+        /** The assistant is paused: a recording is stored, not transcribed, so nothing is charged. */
+        paused?: boolean;
+        platform: string;
+        threadId: string;
+        userId: string;
+    },
 ): Promise<IngestedMessage> => {
-    const { attachments, caption, keys, platform, threadId, userId } = options;
+    const { attachments, caption, keys, paused, platform, threadId, userId } = options;
     const lines: string[] = caption?.trim() ? [caption.trim()] : [];
     const fileIds: Id<"chatFiles">[] = [];
     const parts: StoredMediaPart[] = [];
@@ -241,6 +250,8 @@ export const ingestAttachments = async (
         if (isAudio(attachment, mediaType)) {
             if (attachment.transcript) {
                 lines.push(voiceLine(attachment.transcript));
+            } else if (paused === true) {
+                lines.push(voiceLine(null, "it arrived while the assistant was paused"));
             } else if (transcriptions >= MESSENGER_MAX_TRANSCRIPTIONS) {
                 lines.push(voiceLine(null, `only ${String(MESSENGER_MAX_TRANSCRIPTIONS)} recordings are transcribed per message`));
             } else if (bytes.byteLength > MESSENGER_TRANSCRIBE_MAX_BYTES) {

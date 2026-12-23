@@ -281,6 +281,8 @@ const vRunPause = v.object({
     awaitsPerson: v.optional(v.boolean()),
     /** The person paused the run (`chat/run-pause.ts`); it is no rate limit. */
     byPerson: v.optional(v.boolean()),
+    /** The pause is a paused bot's or a pause of everything (`chat/pause-scope.ts`): it is lifted there, not on the reply. */
+    byScope: v.optional(v.boolean()),
     /** A person's pause only: which pause this is, for Resume to name. */
     id: v.optional(v.string()),
     /** `false`: this viewer may not resume the person's pause (not their reply, not their chat). */
@@ -372,6 +374,7 @@ export const getActiveStreamForThread = optionalAuthQuery
                         ...(stream.pauseHeld === true &&
                             stream.userId !== ctx.user?.userId &&
                             access.thread.userId !== ctx.user?.userId && { mayResume: false }),
+                        ...(stream.pauseScoped === true && { byScope: true }),
                         ...(stream.pauseResetUnreported === true && { resetUnreported: true }),
                         ...(stream.pause.provider !== undefined && { provider: stream.pause.provider }),
                         reason: stream.pause.reason,

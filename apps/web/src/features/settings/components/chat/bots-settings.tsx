@@ -25,6 +25,7 @@ import SettingsRow from "@/components/settings/settings-row";
 import ChangedByAdminMark from "@/features/admin/components/changed-by-admin-mark";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { usePauseState } from "@/features/chat/core/hooks/use-pause-state";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
 import type { BotSkillsTarget } from "@/features/settings/components/chat/bot-skills-dialog";
@@ -188,9 +189,14 @@ const BotsSettings = () => {
     const updateMutation = useMutation(crpc.bots.functions.updateBot.mutationOptions());
     const keepMutation = useMutation(crpc.bots.functions.keepBotInstructions.mutationOptions());
     const chatMutation = useMutation(crpc.chat.functions.createThread.mutationOptions());
+    const pauseBotMutation = useMutation(crpc.chat.pause_scope.setBotPaused.mutationOptions());
+    const pauseAllMutation = useMutation(crpc.chat.pause_scope.setEverythingPaused.mutationOptions());
+    const pauseAllId = useId();
     // The server refuses a mode change from an admin acting as the owner; held off too while the session is not read yet.
     const impersonating = useImpersonating();
     const { data: authSession, isPending: sessionPending } = useAuthSession();
+    const { everythingSince } = usePauseState(undefined);
+    const isGuest = authSession?.user.isAnonymous === true;
 
     const [draft, setDraft] = useState<BotDraft>(emptyDraft);
     // Bumped on each create, so the next bot's tool fields start fresh instead of bringing back the last bot's lists.
@@ -473,6 +479,27 @@ const BotsSettings = () => {
                 </p>
             </form>
 
+            <SettingsCard title={t`Pause`}>
+                <SettingsRow
+                    control={
+                        <Switch
+                            checked={everythingSince !== undefined}
+                            disabled={isGuest || pauseAllMutation.isPending}
+                            id={pauseAllId}
+                            onCheckedChange={(paused: boolean) =>
+                                pauseAllMutation.mutate(
+                                    { paused, ...(!paused && { since: everythingSince }) },
+                                    { onError: () => toast.error(t`Could not change the pause. Please try again.`) },
+                                )
+                            }
+                        />
+                    }
+                    description={t`Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused.`}
+                    htmlFor={pauseAllId}
+                    title={t`Pause everything`}
+                />
+            </SettingsCard>
+
             <SettingsCard title={t`Your bots`}>
                 {isLoading && (
                     <p className="text-muted-foreground py-3 text-sm" role="status">
@@ -487,6 +514,7 @@ const BotsSettings = () => {
                                 {/* A marked bot's name is shown whole, as its instructions below: the owner sees all they keep. */}
                                 <p className={bot.instructionsByImpersonator ? "font-medium break-words" : "truncate font-medium"}>{bot.name}</p>
                                 {bot.description && <p className="text-muted-foreground truncate text-sm">{bot.description}</p>}
+                                {bot.pausedAt !== undefined && <p className="text-xs font-medium">{t`Paused`}</p>}
                                 {bot.computerEnabled && <p className="text-muted-foreground text-xs">{t`Has a computer`}</p>}
                                 {bot.toolSelection && <p className="text-muted-foreground text-xs">{t`Custom tools`}</p>}
                                 {bot.skillSelection && <p className="text-muted-foreground text-xs">{t`Custom skills`}</p>}
@@ -512,6 +540,21 @@ const BotsSettings = () => {
                                     onChange={(permissionMode) => handleModeChange(bot._id, permissionMode)}
                                     value={bot.permissionMode ?? DEFAULT_THREAD_PERMISSION_MODE}
                                 />
+                                <Button
+                                    aria-label={bot.pausedAt === undefined ? t`Pause ${bot.name}` : t`Resume ${bot.name}`}
+                                    disabled={isGuest || pauseBotMutation.isPending}
+                                    onClick={() =>
+                                        pauseBotMutation.mutate(
+                                            { botId: bot._id as Id<"bots">, paused: bot.pausedAt === undefined, since: bot.pausedAt },
+                                            { onError: () => toast.error(t`Could not change the pause. Please try again.`) },
+                                        )
+                                    }
+                                    size="sm"
+                                    type="button"
+                                    variant="outline"
+                                >
+                                    {bot.pausedAt === undefined ? t`Pause` : t`Resume`}
+                                </Button>
                                 <Button
                                     aria-label={t`Tools for ${bot.name}`}
                                     disabled={impersonating}

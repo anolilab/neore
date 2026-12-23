@@ -6,7 +6,8 @@ import { recordRunEnd } from "../../../public-api/events-log";
 import { remindPendingApprovals } from "../../lib/approval-reminder";
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { type SteerEntry, withoutQueuedText } from "../../lib/steer-queue";
-import { cancelHeldWork } from "../../lib/held-run";
+import { cancelHeldWork, HELD_PAUSE_TTL_MS } from "../../lib/held-run";
+import { pauseScopeOfThread } from "../../lib/pause-scope";
 import { purgeExpiredToolApprovalRuns } from "../../lib/tool-approval-cleanup";
 import { releaseThread } from "./host";
 
@@ -27,6 +28,13 @@ export const cleanupExpiredStreams = internalMutation.input({}).mutation(async (
         // is only the backstop for when the shard tick has not reached it.
         if (stream.producer === "host") {
             await expireHostStream(ctx, stream, now);
+
+            continue;
+        }
+
+        // A reply held by a pause of its bot or of everything waits as long as the pause does.
+        if (stream.pauseScoped === true && (await pauseScopeOfThread(ctx, stream.threadId, stream.userId)) !== undefined) {
+            await patchRow(ctx.db, "persistentStreams", stream, { expiresAt: now + HELD_PAUSE_TTL_MS });
 
             continue;
         }

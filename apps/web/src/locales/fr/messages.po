@@ -9746,6 +9746,10 @@ msgstr "Impossible de modifier le mode d'autorisation du bot."
 msgid "Could not change the model. Please try again."
 msgstr "Impossible de changer de modèle. Réessayez."
 
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Could not change the pause. Please try again."
+msgstr "Impossible de modifier la pause. Veuillez réessayer."
+
 #: src/features/chat/thread/composer-permission-mode.tsx
 msgid "Could not change the permission mode. Please try again."
 msgstr "Impossible de modifier le mode d’autorisation. Veuillez réessayer."
@@ -10175,6 +10179,10 @@ msgstr "Impossible de restaurer. Veuillez réessayer."
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "Could not resume its own session, so the conversation was handed over"
 msgstr "Impossible de reprendre sa propre session, la conversation a donc été transmise"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Could not resume. Please try again."
+msgstr "Impossible de reprendre. Veuillez réessayer."
 
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "Could not retry. Please try again."
@@ -14322,6 +14330,10 @@ msgstr "Tout ce qu’inclut Pro"
 #: src/features/marketing/components/landing-page.tsx
 msgid "Everything in Team"
 msgstr "Tout ce qu’inclut Team"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Everything is paused. Nothing new starts until you resume."
+msgstr "Tout est en pause. Rien de nouveau ne démarre tant que vous n’avez pas repris."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Everything you need to know about Neore Gateway."
@@ -25443,6 +25455,14 @@ msgstr "Rien n’est enregistré, installé ni activé tant que vous n’avez pa
 msgid "Nothing is waiting on you."
 msgstr "Rien ne vous attend."
 
+#: src/features/settings/components/chat/bots-settings.tsx
+#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgstr "Rien de nouveau ne démarre : ni réponses, ni tâches, ni routines, ni réponses de messagerie. Les réponses en cours s’arrêtent après l’étape actuelle et continuent à la reprise."
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
+msgstr "Rien de nouveau ne démarre : ni réponses, ni tâches, ni routines, ni réponses de messagerie. Les réponses en cours s’arrêtent après l’étape actuelle lorsque c’est possible. Les réponses des discussions de groupe, celles qui suivent l’approbation d’un outil ou un message envoyé en cours de route, vos réponses dans les discussions d’autrui et les tâches ou routines déjà lancées vont à leur terme. Les résumés quotidiens, la réflexion de la mémoire, les questions annexes et les messages à un agent de code sur votre ordinateur ne sont pas mis en pause."
+
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
 msgstr "Rien à arrêter : cette exécution était déjà terminée."
@@ -27485,10 +27505,21 @@ msgstr "Chemin"
 #: ../../packages/ui/src/components/file-renderers/audio-waveform-player.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/chat/thread/run-pause-control.tsx
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Pause"
 msgstr "Pause"
 
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Pause {0}"
+msgstr "Mettre {0} en pause"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Pause everything"
+msgstr "Tout mettre en pause"
+
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Paused"
 msgstr "En pause"
@@ -30529,6 +30560,10 @@ msgstr "Relancez la visite de bienvenue pour revoir les fonctionnalités princip
 msgid "Replies"
 msgstr "Réponses"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people’s chats finish on their own."
+msgstr "Les réponses déjà en cours dans les discussions de groupe, après l’approbation d’un outil, après un message envoyé en cours de route ou dans les discussions d’autrui vont à leur terme."
+
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Replies and spend per day over the last 53 weeks"
 msgstr "Réponses et dépenses par jour sur les 53 dernières semaines"
@@ -30929,11 +30964,18 @@ msgstr "Résultat non remis"
 msgid "Result per server"
 msgstr "Résultat par serveur"
 
+#: src/features/chat/thread/paused-banner.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Resume"
 msgstr "Reprendre"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Resume {0}"
+msgstr "Reprendre {0}"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume after a usage limit"
@@ -33986,6 +34028,10 @@ msgstr "Fichiers qui ne sont pas des exports de conversations ignorés : {0}"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Skipped: another server has this name"
 msgstr "Ignoré : un autre serveur porte ce nom"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: paused"
+msgstr "ignorée : en pause"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: still running"
@@ -37176,6 +37222,10 @@ msgstr "Le chat a été dupliqué."
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "Le chat ne sera plus épinglé. Vous pouvez le réépingler depuis la liste."
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "The chat’s owner paused this bot. You can send again when they resume it."
+msgstr "Le propriétaire de la discussion a mis ce bot en pause. Vous pourrez envoyer à nouveau après la reprise."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "L'état du chat n'a pas pu être lu : les messages en file attendent."
@@ -38450,6 +38500,10 @@ msgstr "Cette action est irréversible. L’organisation et toutes les données 
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "Cet agent ne peut pas reprendre sa propre session, la conversation a donc été transmise"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "This bot is paused. Nothing new starts for it until you resume."
+msgstr "Ce bot est en pause. Rien de nouveau ne démarre pour lui tant que vous n’avez pas repris."
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them."
 msgstr "Les compétences ou le projet principal de ce bot ont été modifiés ailleurs. Fermez cette boîte de dialogue et rouvrez-la pour les voir."
@@ -38964,6 +39018,10 @@ msgstr "Ce texte dépasse {maxPasteChars} caractères. Collez-le par parties et 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "Ce nom de branche n'est pas valide."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This is paused, so nothing new starts. Your message is still in the composer."
+msgstr "C’est en pause, donc rien de nouveau ne démarre. Votre message est toujours dans la zone de saisie."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This is the default branch; start a branch for this work first."

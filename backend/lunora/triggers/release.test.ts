@@ -118,6 +118,7 @@ type Scheduled = { claim?: Claim; payload?: string; releaseUnlessRun?: boolean; 
 let harness: Harness;
 
 beforeAll(async () => {
+    registerModule(world.registry, "chat_pause_scope", await import("../chat/pause-scope"));
     registerModule(world.registry, "triggers_functions", await import("./functions"));
     registerModule(world.registry, "lib_claim_once", await import("../lib/claim-once"));
     // The real release, failing while `world.releaseFailures` lasts.

@@ -219,6 +219,7 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
         lunora(api.chat.functions.getThreadTemporaryStatus, null),
         lunora(api.chat.goals.functions.getThreadGoal, null),
         lunora(api.chat.group.functions.getGroupChat, null),
+        lunora(api.chat.pause_scope.getPauseState, {}),
         lunora(api.chat.sharing.getThreadAccess, { isOwner: true, isPublic: false, permission: options.permission ?? "admin", users: [] }),
         lunora(api.chat.sharing.getThreadInvites, []),
         lunora(api.chat.streaming.getActiveStreamForThread, options.activeStream ? { streamId: STREAM_ID, ...options.activeStream } : null),

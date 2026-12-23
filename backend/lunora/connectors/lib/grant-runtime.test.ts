@@ -139,6 +139,26 @@ describe("obtainAccessToken", () => {
         await expect(decryptConnectorTokens(stored.current)).resolves.toStrictEqual({ accessToken: "new", refreshToken: "rt1" });
     });
 
+    it("refreshes a hosted-metadata client as a public client: its URL as the client id, no secret, no basic auth", async () => {
+        const grant = await grantFor({ accessToken: "old", refreshToken: "rt1" }, Date.now() - 1);
+        const metadataGrant: ConnectorGrant = {
+            ...grant,
+            oauthClient: { ...grant.oauthClient, clientId: "https://app.example.com/oauth/client.json", clientSource: "metadata" },
+        };
+        const stored = { current: grant.encryptedTokens };
+        const fetch = vi.fn<OAuthFetch>(async () => Response.json({ access_token: "new", expires_in: 3600 }));
+
+        await expect(obtainAccessToken(fakeCtx(stored).ctx, metadataGrant, fetch)).resolves.toMatchObject({ accessToken: "new" });
+
+        const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+        const body = new URLSearchParams(String(init.body));
+
+        expect(body.get("client_id")).toBe("https://app.example.com/oauth/client.json");
+        expect(body.get("grant_type")).toBe("refresh_token");
+        expect(body.has("client_secret")).toBe(false);
+        expect(new Headers(init.headers).has("Authorization")).toBe(false);
+    });
+
     it("defers to a concurrent refresher that won the compare-and-set", async () => {
         const grant = await grantFor({ accessToken: "old", refreshToken: "rt1" }, Date.now() - 1);
         const winner = await encryptConnectorTokens({ accessToken: "winner", refreshToken: "rt-winner" });
