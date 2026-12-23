@@ -41,6 +41,7 @@ import { showError } from "@/lib/toast";
 import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";
 import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
 import { nextFiring, usableTimeZone } from "./follow-up-schedule";
+import StackMergeDetails, { readStackMergeInput } from "./stack-merge-details";
 
 type Decision = "always" | "approve" | "deny" | "hour" | "today";
 
@@ -426,6 +427,27 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
 
     // A follow-up the agent proposes: the exact schedule and prompt that will be stored, approved or denied once, never allowed ahead.
     const followUp = !mcp && tool === "scheduleFollowUp" ? readFollowUpInput(part.input) : null;
+
+    // A merge of a stacked pull request lands every one it lists: the card shows that list, the only one the run may merge, once.
+    const stackMerge = !mcp && tool === "mergePullRequest" ? readStackMergeInput(part.input) : null;
+
+    if (stackMerge !== null) {
+        return (
+            <ToolApprovalCard
+                approvalId={part.approval?.id}
+                canAllowForAPeriod={false}
+                details={<StackMergeDetails stack={stackMerge} />}
+                heading={
+                    stackMerge.pullRequests.length === 1 ? t`Merge this pull request?` : t`Merge these ${String(stackMerge.pullRequests.length)} pull requests?`
+                }
+                input={part.input}
+                isOwner={isOwner}
+                onceOnly
+                threadId={threadId}
+                tool={tool}
+            />
+        );
+    }
 
     if (followUp !== null) {
         return <FollowUpApproval approvalId={part.approval?.id} followUp={followUp} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;

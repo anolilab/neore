@@ -48,8 +48,20 @@
   `BUILTIN_TOOLS_NEEDING_A_PERSON` with `needsApproval: true` hard-coded, so no override, grant or headless run skips
   the person, and it merges only the head the approved call names.
 
+- **Stack merge** (`stack-merge*.ts`, `drivers/github-stack.ts`) — merging a pull request of a stack lands every open one below it,
+  so the person confirms that list (each with its head) and the base branch and commit; the host's call (`merge-async`) pins only the
+  top head, so `stackChange` (pure, shared by web and the agent) re-reads the stack in `beforeWrite`, immediately before the PUT, and
+  refuses (`stack_changed`, nothing sent) on any difference in members, order, heads or base. The driver trusts no order: members must
+  form the chain of branches and match the host's `size`, else the read throws. `bypass_rules` is the literal `false` in the driver
+  and is no argument anywhere; `merge_action` is left to the host. A push below the top, or to the base, after the PUT and before
+  the host runs the merge is not caught. A 409 is followed only when the waiting merge has our head, method and no bypass. The answer is where the background merge stands (`pending` with
+  the host's id, `enqueued` is final and not a merge, `failed` with untrusted reason); `merged` only when the host says so, then each
+  confirmed pull request shown merged at its head is recorded (`recordMergedPullRequest`). Status reads are person-driven, bounded
+  (`getStackMergeResult`). Auto-merge is refused for a stacked pull request. The agent merges a stack only with `stack` naming the
+  exact list readPullRequest's `stack.merge` gave; the card shows it, once only.
+
 - **PR watch wake** (`pr-watch-poll.ts` records, `pr-watch-wake.ts` delivers) — the poller only records owed reasons in
-  `watchPending`. `startWatchWake` is an ACTION: it calls `claimWatchWake` (the lease `watchWakeLeaseUntil`, longer than a queue job
+  `watchPending`. A new trigger needs its key in the `watch` object (schema, `gdpr.ts`), its reason in `watchPending`, a marker in `markersOf`, and a silent baseline for watches already running (`extended`). The base tip is one extra request per poll (`pull.base.sha` does not follow the branch); a merge keeps the watch until its wake is delivered. `startWatchWake` is an ACTION: it calls `claimWatchWake` (the lease `watchWakeLeaseUntil`, longer than a queue job
   may run), and only after that commits enqueues `runWatchWake` on the jobs queue under a claim-once id; a failed enqueue releases the
   lease. In the job, `beginWatchWake` re-checks the lease (its own, still in the future), the watch, the thread (owner, lock, deletion,
   no reply streaming, still the owner's alone) and charges the round to the daily limits in the same transaction that records the

@@ -14,6 +14,7 @@ import type { FileEntry, HostView, McpServer, McpServerStatus, NetworkTier, Prom
 import { initAcp } from "./acp-page";
 import type { ConfirmedUnder } from "./guidance-switch";
 import { confirmationEpochs, failureText, GuidanceFailures } from "./guidance-switch";
+import { initLoadCard } from "./load-card";
 import { initMcpCommands } from "./mcp-commands-panel";
 import { initMcpImport } from "./mcp-import-panel";
 import { serverAgentsSection } from "./server-agents";
@@ -1414,4 +1415,5 @@ window.addEventListener("focus", () => refreshPrompt());
 refreshPrompt();
 initAcp();
 initMcpImport();
+initLoadCard();
 initMcpCommands();

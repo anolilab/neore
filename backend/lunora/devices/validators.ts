@@ -69,6 +69,8 @@ export const vDeviceView = v.object({
     contextPush: v.optional(v.boolean()),
     createdAt: v.number(),
     lastSeenAt: v.optional(v.number()),
+    /** The warnings of the computer's latest beat; unset when it raised none. Show only while the device is online and `reportedAt` is as recent. */
+    load: v.optional(v.object({ highCpu: v.boolean(), lowDisk: v.boolean(), lowMemory: v.boolean(), reportedAt: v.number() })),
     name: v.string(),
     platform: vDevicePlatform,
     /** Unset: offered in any chat. A list: only threads of these (still existing) projects; empty: nowhere. */

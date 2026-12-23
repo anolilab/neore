@@ -9,9 +9,11 @@
  */
 
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
+import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 
+import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import type {
     ChatActionsContextValue,
     ChatMessagesContextValue,
@@ -19,9 +21,12 @@ import type {
     ChatThreadContextValue,
 } from "@/features/chat/core/context/chat-context";
 import ChatContextProviders from "@/features/chat/core/context/chat-context-providers";
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ModelId } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useLunora } from "@/lib/lunora/crpc";
+
+import { handOffLandingMessage } from "../stores/landing-store";
 
 const EMPTY_MESSAGES: [] = [];
 
@@ -62,6 +67,8 @@ interface LandingChatProviderProps {
  */
 const LandingChatProvider = ({ children }: LandingChatProviderProps) => {
     const lunora = useLunora();
+    const navigate = useNavigate();
+    const { mustSignIn } = useInviteOnly();
     const selectedModel = useModelStore((state) => state.selectedModel);
 
     // Model - use selected model from store or default
@@ -96,12 +103,28 @@ const LandingChatProvider = ({ children }: LandingChatProviderProps) => {
             lunora,
             regenerate: async () => undefined,
             reloadMessage: async () => undefined,
-            // The landing page sends nothing: nothing started.
-            sendMessage: async () => {
+            // The landing page has no thread to send in: the text goes to a new chat as its draft, in the picked mode and model.
+            sendMessage: async (text, _attachments, options) => {
+                const { setComposerText, setIsSubmitting } = useChatUIStore.getState();
+
+                setComposerText(text);
+                setIsSubmitting(false);
+
+                // The signed-out chat reads the draft alone; a hand-off left unread there would come back after sign-in.
+                if (!mustSignIn) {
+                    try {
+                        handOffLandingMessage(text, options?.draftFrom);
+                    } catch {
+                        // No sessionStorage: the draft is still in the composer.
+                    }
+                }
+
+                await navigate({ search: mustSignIn ? {} : { initialMessage: true }, to: "/chat" });
+
                 return { refused: false, started: false };
             },
         };
-    }, [lunora]);
+    }, [lunora, mustSignIn, navigate]);
 
     return (
         <ChatContextProviders actions={actionsValue} messages={MESSAGES_VALUE} streaming={STREAMING_VALUE} thread={threadValue}>

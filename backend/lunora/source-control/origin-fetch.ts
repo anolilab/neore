@@ -15,6 +15,12 @@ export class HostApiError extends Error {
     /** The host's own words for a refused write, untrusted text; set only for a write the host answered. */
     public readonly detail: string | undefined;
 
+    /**
+     * The host's whole error body of a write it answered 409, untrusted: a driver reads a field of it (the id of a merge already waiting).
+     * Not enumerable, so a logged error does not print it; never shown.
+     */
+    declare public readonly hostBody: string | undefined;
+
     public readonly rateLimited: boolean;
 
     public readonly status: number;
@@ -22,10 +28,11 @@ export class HostApiError extends Error {
     /** A write that may have reached the host: the answer never arrived, so the host may have acted on it. */
     public readonly unconfirmed: boolean;
 
-    public constructor(message: string, status: number, rateLimited = false, extra: { detail?: string; unconfirmed?: boolean } = {}) {
+    public constructor(message: string, status: number, rateLimited = false, extra: { detail?: string; hostBody?: string; unconfirmed?: boolean } = {}) {
         super(message);
         this.name = "HostApiError";
         this.detail = extra.detail;
+        Object.defineProperty(this, "hostBody", { enumerable: false, value: extra.hostBody });
         this.rateLimited = rateLimited;
         this.status = status;
         this.unconfirmed = extra.unconfirmed ?? false;
@@ -179,7 +186,10 @@ export const createBoundRequester = ({
                     return await assertOk(response, "Host API error", { includeBody: method !== "GET" || response.status === 403 });
                 } catch (error) {
                     throw error instanceof HttpError
-                        ? new HostApiError(error.message, error.status, isRateLimited(response, error.body), { detail: messageOf(error.body) })
+                        ? new HostApiError(error.message, error.status, isRateLimited(response, error.body), {
+                              detail: messageOf(error.body),
+                              ...(error.status === 409 && { hostBody: error.body }),
+                          })
                         : error;
                 }
             }

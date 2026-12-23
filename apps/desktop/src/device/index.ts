@@ -58,6 +58,7 @@ import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
 import { deviceDiagnostics, serverDiagnostics } from "./diagnostics";
+import { createLoadMonitor, systemLoad } from "./load";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
 import { McpImport } from "./mcp-import";
@@ -166,6 +167,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     /** Relayed device calls and agent installs under way: a quit would cut them off (`onRunningWork`). */
     const inFlight = { calls: 0, installs: 0 };
     const localUrl = pathToFileURL(LOCAL_PAGE).href;
+
+    /** Low memory, low disk and a busy processor, sampled when the page asks before a heartbeat. */
+    const load = createLoadMonitor(systemLoad());
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
     const worktreeLocks = new WorktreeLocks();
@@ -1231,6 +1235,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return pairAndOpenSessions(deviceId, secret, accountLabel);
     });
 
+    relay(DEVICE_CHANNEL.loadReport, async () => {
+        const warnings = await load.sample();
+
+        return requireTransport().loadReport(warnings);
+    });
+
     relay(DEVICE_CHANNEL.manifest, async (_event, deviceId) => {
         const target = readOptionalDeviceId(deviceId);
         const signed = await requireTransport().manifest(target);
@@ -1502,6 +1512,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return await requireSavedSessions().forgetAllOn(pairedServers().find((candidate) => candidate.deviceId === id) ?? { deviceId: id, name: id });
     });
+
+    local(LOCAL_CHANNEL.loadWarnings, () => load.current());
 
     local(LOCAL_CHANNEL.settingsGet, () => requireTransport().settingsGet());
 

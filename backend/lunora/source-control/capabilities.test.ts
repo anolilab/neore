@@ -16,6 +16,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "inbox.readyToMerge": true,
     "merge.auto": true,
     "merge.now": true,
+    "merge.stack": true,
     "pullRequest.checks": true,
     "pullRequest.commits": true,
     "pullRequest.create": true,

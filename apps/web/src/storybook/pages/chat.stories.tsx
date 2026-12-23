@@ -237,7 +237,8 @@ export const PaneStateReadFails: Story = {
 export const Streaming: Story = {
     play: async ({ canvas }) => {
         // The streamed reply has started to render (its first line is in the body before the stream hangs).
-        await expect(await canvas.findByText(/Meet the new Neore/i, undefined, STATE_WAIT)).toBeInTheDocument();
+        // The screen-reader log repeats that line, so it is left out of the match.
+        await expect(await canvas.findByText(/Meet the new Neore/i, { ignore: ".sr-only *, script, style" }, STATE_WAIT)).toBeInTheDocument();
     },
     parameters: {
         msw: {

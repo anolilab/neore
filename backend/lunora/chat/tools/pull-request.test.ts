@@ -115,6 +115,49 @@ describe("a merge without approval", () => {
     });
 });
 
+describe("the merge tool's input for a stack", () => {
+    const accepts = (input: object) =>
+        (mergePullRequestTool.inputSchema as unknown as { safeParse: (value: unknown) => { success: boolean } }).safeParse(input).success;
+    const stack = {
+        baseBranch: "main",
+        baseSha: "0".repeat(40),
+        pullRequests: [
+            { headSha: "1".repeat(40), number: 6 },
+            { headSha: "a".repeat(40), number: 7 },
+        ],
+        stackNumber: 9,
+    };
+
+    it("names every pull request that lands with its head, and the base, for the person to approve", () => {
+        expect(accepts({ headSha: "a".repeat(40), stack })).toBe(true);
+        expect(accepts({ headSha: "a".repeat(40), stack: { ...stack, pullRequests: [{ number: 6 }] } })).toBe(false);
+        expect(accepts({ headSha: "a".repeat(40), stack: { ...stack, baseSha: undefined } })).toBe(false);
+    });
+
+    it("has no way to ask the host to bypass its rules, nor to pick another merge action", () => {
+        expect(accepts({ bypass_rules: true, headSha: "a".repeat(40), stack })).toBe(false);
+        expect(accepts({ bypassRules: true, headSha: "a".repeat(40), stack })).toBe(false);
+        expect(accepts({ headSha: "a".repeat(40), merge_action: "direct_merge", stack })).toBe(false);
+        expect(accepts({ headSha: "a".repeat(40), stack: { ...stack, bypassRules: true } })).toBe(false);
+    });
+
+    it("still asks a person, with a stack named too: the approval is hard-coded", async () => {
+        const { tools } = applyToolPermissions(SET, () => undefined, { "builtin:mergePullRequest": "auto" });
+        const merge = tools.mergePullRequest!;
+        const { needsApproval } = merge;
+
+        expect(
+            typeof needsApproval === "function"
+                ? await (needsApproval as (this: unknown, input: unknown, options: unknown) => Promise<boolean>).call(
+                      merge,
+                      { headSha: "a".repeat(40), stack },
+                      { messages: [], toolCallId: "call-1" },
+                  )
+                : needsApproval,
+        ).toBe(true);
+    });
+});
+
 describe("the edit tool's input", () => {
     const accepts = (input: object) =>
         (editPullRequestTool.inputSchema as unknown as { safeParse: (value: unknown) => { success: boolean } }).safeParse(input).success;

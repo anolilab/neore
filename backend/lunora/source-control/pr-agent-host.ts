@@ -17,11 +17,25 @@ import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import type { HostDriver } from "./driver";
 import { DESCRIPTION_CHANGED_REASON } from "./drivers/github";
+import { stackOrUnreadable } from "./drivers/github-stack";
 import { HostApiError } from "./origin-fetch";
 import { requireAddress } from "./pr-threads";
 import type { ReadFailure } from "./read-host";
 import { readFromHost } from "./read-host";
-import type { CheckLog, CheckRun, CursorPage, MergeMethod, PullRequestDetail, PullRequestEdit, PullRequestRef, ReviewThread } from "./types";
+import type { StackChange } from "./stack-merge";
+import { stackChange, stackLanding } from "./stack-merge";
+import type {
+    CheckLog,
+    CheckRun,
+    ConfirmedStack,
+    CursorPage,
+    MergeMethod,
+    PullRequestDetail,
+    PullRequestEdit,
+    PullRequestRef,
+    PullRequestStack,
+    ReviewThread,
+} from "./types";
 import { MERGE_METHODS, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
 import type { WriteOutcome } from "./write-host";
 import { writeToHost } from "./write-host";
@@ -216,10 +230,12 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
     const { ref } = picked;
 
     const outcome = await readFromHost(driver, await dependencies.token(), async (request) => {
-        const [detail, reviews, threads] = await Promise.all([
+        const [detail, reviews, threads, stack] = await Promise.all([
             driver.getPullRequest(request, ref),
             driver.listReviews(request, ref),
             readThreadsWithin(async (after) => await driver.listThreads(request, ref, after), from),
+            // A merge of a stacked pull request lands the open ones below it: the agent needs the list to ask the person about it.
+            stackOrUnreadable(async () => (await driver.readStack?.(request, ref)) ?? null),
         ]);
         const body = agentBody(detail);
         const shownReviews = reviews.items.slice(0, AGENT_MAX_REVIEWS);
@@ -250,6 +266,7 @@ export const readPullRequestForAgent = async (dependencies: PullRequestAgentDepe
                 }),
                 ...truncatedMarker(reviews.total - shownReviews.length),
             },
+            stack: stackForAgent(stack, ref.number),
         };
     });
 
@@ -752,16 +769,136 @@ export const pickMergeMethod = (allowed: MergeMethod[], asked: MergeMethod | und
     return allowed.includes("squash") ? "squash" : MERGE_METHODS.find((method) => allowed.includes(method));
 };
 
+/** Longest title of a stack member handed to the model: untrusted text, named only so the person can tell the pull requests apart. */
+const STACK_TITLE_MAX_CHARS = 200;
+
+/**
+ * A stack as the agent reads it: every member from the bottom up, and `merge`, the exact list a merge of this pull request lands, to be
+ * passed as the merge call's `stack` (the person approves that list), or why it cannot be merged now.
+ */
+export const stackForAgent = (stack: PullRequestStack | "unreadable" | null, number: number) => {
+    if (stack === null) {
+        return null;
+    }
+
+    // The pull request is in a stack the host did not list in full: it cannot be merged from here, and the rest of the read stands.
+    if (stack === "unreadable") {
+        return { members: [], merge: { refused: "unreadable" as const } };
+    }
+
+    const plan = stackLanding(stack, number);
+
+    return {
+        members: stack.members.map((member) => {
+            return {
+                draft: member.draft,
+                headSha: member.headSha,
+                number: member.number,
+                state: member.state,
+                title: cap(member.title, STACK_TITLE_MAX_CHARS).text,
+            };
+        }),
+        merge:
+            plan.status === "ok"
+                ? {
+                      baseBranch: stack.baseBranch,
+                      baseSha: stack.baseSha,
+                      pullRequests: plan.landing.map((member) => {
+                          return { headSha: member.headSha, number: member.number };
+                      }),
+                      stackNumber: stack.number,
+                  }
+                : { refused: plan.problem },
+    };
+};
+
+type StackMergeAgentOutcome =
+    | { change: StackChange; status: "stack_changed" }
+    | { reason: string | null; status: "merge_failed" }
+    | { stack: ReturnType<typeof stackForAgent>; status: "stack_needs_list" }
+    | { status: "merge_enqueued" | "merge_pending" | "not_stacked" };
+
+/**
+ * Merges a stacked pull request and the open ones below it, exactly as the approved call lists them: the stack is read again right before
+ * the host call, and anything that differs (a member, the order, a head, the base) refuses it with nothing sent. The host merges in the
+ * background, so the answer is where it stands; only a host that says merged is reported merged.
+ */
+const mergeStackForAgent = async (
+    driver: HostDriver,
+    token: GithubTokenOutcome,
+    ref: PullRequestRef,
+    confirmed: ConfirmedStack,
+    method: MergeMethod,
+): Promise<AgentWriteOutcome<{ sha: string | null }> | StackMergeAgentOutcome> => {
+    const { mergeStack, readStack } = driver;
+
+    if (mergeStack === undefined || readStack === undefined || !isHostCapabilityAvailable(driver.view.capabilities, "merge.stack")) {
+        return { status: "unsupported" };
+    }
+
+    const top = confirmed.pullRequests.at(-1);
+
+    if (top?.number !== ref.number) {
+        return { change: "membership", status: "stack_changed" };
+    }
+
+    let change: StackChange | undefined;
+    let sent = false;
+    const written = await writeToHost(driver, token, async (request) => {
+        change = undefined;
+        sent = false;
+
+        const background = await mergeStack(request, ref, { headSha: top.headSha, method }, async () => {
+            change = stackChange(await readStack(request, ref), ref.number, confirmed);
+
+            if (change !== undefined) {
+                throw new HostApiError("The stack is not the one that was approved", 409);
+            }
+
+            sent = true;
+        });
+
+        return { background };
+    });
+
+    if (change !== undefined) {
+        return { change, status: "stack_changed" };
+    }
+
+    if (written.status !== "ok") {
+        return !sent && written.status === "unconfirmed" ? { status: "host_error" } : written;
+    }
+
+    const { background } = written;
+
+    switch (background.state) {
+        case "enqueued": {
+            return { status: "merge_enqueued" };
+        }
+        case "failed": {
+            return { reason: background.reason, status: "merge_failed" };
+        }
+        case "merged": {
+            return { sha: background.sha, status: "ok" };
+        }
+        default: {
+            return { status: "merge_pending" };
+        }
+    }
+};
+
 /**
  * Merges the pull request at the head the approved call names. The host refuses a head that moved; a pull request that
- * is not open, or whose head is not the one named, is refused here first so the person is told plainly.
+ * is not open, or whose head is not the one named, is refused here first so the person is told plainly. A pull request in a stack lands
+ * every open one below it, so it merges only with `stack`, the exact list the person approved; a call without one is told the list.
  */
 export const mergeForAgent = async (
     dependencies: PullRequestAgentDependencies,
     wanted: WantedPullRequest,
     headSha: string,
     method: MergeMethod | undefined,
-): Promise<AgentWriteOutcome<{ sha: string | null }> | { status: "head_moved" | "method_not_allowed" | "not_open" }> => {
+    stack?: ConfirmedStack,
+): Promise<AgentWriteOutcome<{ sha: string | null }> | StackMergeAgentOutcome | { status: "head_moved" | "method_not_allowed" | "not_open" }> => {
     const picked = await target(dependencies, wanted);
 
     if (picked.status !== "ok") {
@@ -778,7 +915,7 @@ export const mergeForAgent = async (
     const state = await readFromHost(driver, token, async (request) => {
         const [detail, merge] = await Promise.all([driver.getPullRequest(request, picked.ref), driver.getMergeStatus(request, picked.ref)]);
 
-        return { headSha: detail.headSha, methods: merge.methods, state: detail.state };
+        return { headSha: detail.headSha, methods: merge.methods, stack: merge.stack, state: detail.state };
     });
 
     if (state.status !== "ok") {
@@ -797,6 +934,17 @@ export const mergeForAgent = async (
 
     if (chosen === undefined) {
         return { status: "method_not_allowed" };
+    }
+
+    if (state.stack !== null) {
+        return stack === undefined
+            ? { stack: stackForAgent(state.stack, picked.ref.number), status: "stack_needs_list" }
+            : await mergeStackForAgent(driver, token, picked.ref, stack, chosen);
+    }
+
+    // A list approved for a pull request that is in no stack is not what the person was shown: nothing is merged.
+    if (stack !== undefined) {
+        return { status: "not_stacked" };
     }
 
     return await writeToHost(driver, token, async (request) => await driver.mergePullRequest(request, picked.ref, { headSha, method: chosen }));

@@ -1,13 +1,13 @@
 import { i18n } from "@lingui/core";
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, userEvent, waitFor } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as DevelopRoute } from "@/routes/_shortcut/develop";
 import { chatFixtures } from "@/storybook/fixtures/chat";
 import type { DevelopReviewOptions } from "@/storybook/fixtures/develop-review";
-import { CHECKS_EMPTY, COMMITS, developReviewFixtures, DRAFT, GUIDE, HEAD_SHA, MERGE_BLOCKED } from "@/storybook/fixtures/develop-review";
+import { CHECKS_EMPTY, COMMITS, developReviewFixtures, DRAFT, GUIDE, HEAD_SHA, MERGE_BLOCKED, MERGE_STACKED } from "@/storybook/fixtures/develop-review";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
@@ -231,5 +231,26 @@ export const MergeBlockedAutoOn: Story = {
     parameters: { msw: { handlers: handlers({ merge: MERGE_BLOCKED }) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("button", { name: "Turn off auto-merge" }, PAGE_WAIT)).toBeVisible();
+    },
+};
+
+export const MergeStacked: Story = {
+    args: { levels: LEVELS, url: at("description") },
+    parameters: { msw: { handlers: handlers({ merge: MERGE_STACKED }) } },
+    play: async ({ canvas }) => {
+        // Every pull request that lands is listed, from the bottom up; the one already merged is not.
+        const list = await canvas.findByRole("list", { name: /All of these land/u }, PAGE_WAIT);
+
+        await expect(
+            within(list)
+                .getAllByRole("listitem")
+                .map((item) => item.textContent?.slice(0, 4)),
+        ).toEqual(["#480", "#481", "#482"]);
+        await expect(canvas.queryByRole("button", { name: "Merge when ready" })).toBeNull();
+        await userEvent.click(await canvas.findByRole("button", { name: "Merge all 3" }, PAGE_WAIT));
+
+        const note = await screen.findByText("from the bottom up: #480 (2222222), #481 (3333333), #482 (9f2c1d7)", { exact: false }, PAGE_WAIT);
+
+        await waitFor(() => expect(note).toBeVisible(), PAGE_WAIT);
     },
 };

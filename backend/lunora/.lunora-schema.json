@@ -36,7 +36,8 @@
     "widen-not-typed-steer-drafts",
     "widen-oauth-client-source-on-connectors",
     "widen-oauth-client-source-on-mcp-grants",
-    "widen-oauth-client-source-on-states"
+    "widen-oauth-client-source-on-states",
+    "widen-pull-request-watch-triggers"
   ],
   "tables": {
     "account": {
@@ -8534,6 +8535,38 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "loadReportedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "loadWarnings": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "highCpu": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "lowDisk": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "lowMemory": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            }
+          }
         },
         "manifest": {
           "kind": "array",
@@ -28870,6 +28903,24 @@
           "optional": true,
           "unique": false,
           "fields": {
+            "approvals": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "baseHeadSha": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "baseKey": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "baselined": {
               "kind": "boolean",
               "nullable": false,
@@ -28888,6 +28939,12 @@
               "optional": true,
               "unique": false
             },
+            "extended": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "headSha": {
               "kind": "string",
               "nullable": false,
@@ -28900,7 +28957,25 @@
               "optional": true,
               "unique": false
             },
+            "merged": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "passedHeadSha": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
             "reviewId": {
+              "kind": "string",
+              "nullable": false,
+              "optional": true,
+              "unique": false
+            },
+            "settledHeadSha": {
               "kind": "string",
               "nullable": false,
               "optional": true,
@@ -28960,6 +29035,20 @@
                 "nullable": false,
                 "optional": false,
                 "unique": false,
+                "literal": "\"approval\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"base\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
                 "literal": "\"checks\""
               },
               {
@@ -28974,7 +29063,28 @@
                 "nullable": false,
                 "optional": false,
                 "unique": false,
+                "literal": "\"merged\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"passed\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
                 "literal": "\"review\""
+              },
+              {
+                "kind": "literal",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "literal": "\"settled\""
               }
             ]
           }
@@ -29085,6 +29195,18 @@
               "optional": false,
               "unique": false,
               "fields": {
+                "approval": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "base": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
                 "checks": {
                   "kind": "string",
                   "nullable": false,
@@ -29097,7 +29219,25 @@
                   "optional": true,
                   "unique": false
                 },
+                "merged": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "passed": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
                 "review": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false
+                },
+                "settled": {
                   "kind": "string",
                   "nullable": false,
                   "optional": true,
@@ -29127,6 +29267,20 @@
                     "nullable": false,
                     "optional": false,
                     "unique": false,
+                    "literal": "\"approval\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"base\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
                     "literal": "\"checks\""
                   },
                   {
@@ -29141,7 +29295,28 @@
                     "nullable": false,
                     "optional": false,
                     "unique": false,
+                    "literal": "\"merged\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"passed\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
                     "literal": "\"review\""
+                  },
+                  {
+                    "kind": "literal",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "literal": "\"settled\""
                   }
                 ]
               }

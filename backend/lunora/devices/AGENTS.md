@@ -33,3 +33,8 @@
   list; the paths live only in Rust (`device-core/src/global_instructions.rs`), keep the two id lists in step.
   No chat reaches them: `parseManifestTools` drops the two names, `createDeviceCall` refuses them, and Rust refuses
   one whose envelope names a `threadId`.
+- **Load warnings** (low memory, low disk, busy processor; `lib/load.ts`): three booleans and nothing measured, signed
+  by the Rust core (`load` domain) and sent with the desktop's own heartbeat; a beat that raises none clears them.
+  Judged in `apps/desktop/src/device/load.ts`. For the owner's screens only: no agent or model context reads
+  `loadWarnings`. A screen shows them through `currentLoadWarnings` (online AND fresh). Servers over SSH and machines
+  paired by code send none.
