@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { urlCarriesLogin } from "@neore/backend/url-login";
 import { Avatar, AvatarFallback, AvatarImage } from "@neore/ui/components/avatar";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
@@ -103,6 +104,9 @@ export const MCPServerList: FC<MCPServerListProps> = ({
                                     <p className="text-muted-foreground truncate text-xs" title={server.url}>
                                         {server.url}
                                     </p>
+                                    {urlCarriesLogin(server.url) && (
+                                        <p className="text-destructive text-xs">{t`Not connected: put the login in a header, not in the address`}</p>
+                                    )}
                                     {server.headers && server.headers.length > 0 && (
                                         <p className="text-muted-foreground text-xs">
                                             {t`${server.headers.length} custom headers`}

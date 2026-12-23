@@ -25483,6 +25483,10 @@ msgstr "未确认"
 msgid "Not confirmed in 60 days"
 msgstr "60 天内未获确认"
 
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "Not connected: put the login in a header, not in the address"
+msgstr ""
+
 #: src/features/develop/components/guide-view.tsx
 msgid "Not covered by the guide"
 msgstr "指南未涵盖"

@@ -22,6 +22,7 @@ import { levelOfConnection, toolOfferedAt } from "../../connectors/access-levels
 import { getConnectorMcpServers, withMcpServerGrants } from "../../connectors/lib/grant-runtime";
 import { toolsLogger } from "../../lib/logger";
 import { withoutUndefined } from "../../lib/patch";
+import { urlCarriesLogin } from "../../lib/url-login";
 import type { DeviceToolsResult } from "./device-tools";
 import { buildDeviceTools } from "./device-tools";
 import type { AutoApprovals } from "./low-risk-approval";
@@ -182,6 +183,8 @@ export interface BuildAgentToolsResult {
      * without re-deriving it from the runtime name.
      */
     permissionKeys: Record<string, string>;
+    /** Servers this run would have connected to whose address carries a login: refused at connect (`assertSafeMcpUrl`), so none of their tools is offered. */
+    refusedServers?: string[];
     /** The runtime names of the tools a resume may call again after a worker died inside one (`repeatable-tools.ts`). */
     repeatable: string[];
     /** The runtime names of the tools whose permission is `ask`: each call needs an approval (`applyToolPermissions`). */
@@ -428,6 +431,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     selectedServers = [...selectedServers, ...(snapshot ? connectorServers.filter((s) => snapshot.mcpServerNames.includes(s.name)) : connectorServers)];
     selectedServers = selectedServers.filter((server) => botMayKeep(server));
 
+    const refusedServers = selectedServers.filter((server) => urlCarriesLogin(server.url)).map((server) => server.name);
     const noDevices: DeviceToolsResult = { descriptors: new Map(), tools: {} };
     const [mcpResult, deviceResult] = await Promise.all([
         // An outside agent's (public API) event mapping drops progress chunks, so its runs write none.
@@ -666,6 +670,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         mcpToolFingerprints,
         mcpToolOrigins,
         permissionKeys,
+        ...(refusedServers.length > 0 && { refusedServers }),
         repeatable: Object.keys(tools).filter((name) => isSafeToRepeat(name, describe(name))),
         requiresApproval,
         tools,

@@ -449,3 +449,27 @@ describe("buildAgentTools with the owner's learned procedures", () => {
         expect(Object.keys(tools)).toContain("procedure_read");
     });
 });
+
+describe("buildAgentTools naming a saved server whose address carries a login", () => {
+    const WITH_LOGIN = "https://user:secret@old.example/mcp"; // secret-scanner:allow
+
+    const refused = async (): Promise<string[] | undefined> => {
+        const { refusedServers } = await buildAgentTools(ctx(), { model: "m", organizationId: null, searchMode: "web", threadId: "thread-1", userId: "owner" });
+
+        return refusedServers;
+    };
+
+    it("names an enabled one, so the run can tell the person why its tools are missing", async () => {
+        extraServers = [{ enabled: true, name: "old", protocol: "http", url: WITH_LOGIN }];
+
+        expect(await refused()).toStrictEqual(["old"]);
+    });
+
+    it("names none when no server carries a login, or the one that does is switched off", async () => {
+        expect(await refused()).toBeUndefined();
+
+        extraServers = [{ enabled: false, name: "old", protocol: "http", url: WITH_LOGIN }];
+
+        expect(await refused()).toBeUndefined();
+    });
+});

@@ -27,6 +27,7 @@ import { internalQuery } from "../_generated/server";
 import schema from "../schema";
 import { scriptedModel, textStep, toolCallStep } from "./group/test-models";
 import { CAP_WRAP_UP_INSTRUCTION } from "./lib/cap-wrap-up";
+import { REFUSED_SERVERS_NOTE } from "./lib/system-context-kinds";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -53,6 +54,8 @@ const { autoState, groupState, modelState, prefsState, registry, skillState, too
             /** The action ctx the tools were built with: the tools get it as their `ToolCtx`. */
             ctx: undefined as { runTurn?: unknown } | undefined,
             options: undefined as { untrustedContext?: Promise<boolean> | boolean } | undefined,
+            /** The tools left out a saved server whose address carries a login. */
+            refusedServers: false,
             removesInstructionRead: false,
             /** The tools' own gates removed `procedure_read`. */
             removesProcedureRead: false,
@@ -166,7 +169,16 @@ vi.mock("./lib/agent-tools", async (importOriginal) => {
                     ...(procedures.length > 0 && !toolsState.removesProcedureRead && { procedure_read: { description: "read", inputSchema: {} } }),
                 };
 
-                return { autoApprovals: {}, mcpClients: [], mcpLabels: {}, mcpServerNames: [], permissionKeys: {}, repeatable: [], tools };
+                return {
+                    autoApprovals: {},
+                    mcpClients: [],
+                    mcpLabels: {},
+                    mcpServerNames: [],
+                    permissionKeys: {},
+                    ...(toolsState.refusedServers && { refusedServers: ["Quokka Docs"] }),
+                    repeatable: [],
+                    tools,
+                };
             },
         ),
     };
@@ -297,6 +309,7 @@ beforeEach(async () => {
     toolsState.tools = undefined;
     toolsState.ctx = undefined;
     toolsState.options = undefined;
+    toolsState.refusedServers = false;
     toolsState.removesInstructionRead = false;
 
     harness = lunoraTest(schema as never);
@@ -427,6 +440,30 @@ describe("runStreamingAgent: the turn its tools see", () => {
 
         expect(toolsState.ctx).toBeDefined();
         expect(toolsState.ctx?.runTurn).toBeUndefined();
+    });
+});
+
+describe("runStreamingAgent: a saved server left out for its address", () => {
+    it("tells the model its tools are missing and why, with a kind of its own, and no server name", async () => {
+        toolsState.allowTools = true;
+        toolsState.refusedServers = true;
+
+        await run({ impersonated: false });
+
+        const { system } = firstCall();
+
+        expect(system).toContain(REFUSED_SERVERS_NOTE);
+        expect(system).not.toContain("Quokka");
+        expect(toolsState.ctx?.runTurn).toMatchObject({ systemContext: expect.arrayContaining(["refused-servers"]) });
+    });
+
+    it("adds neither when no server was left out", async () => {
+        toolsState.allowTools = true;
+
+        await run({ impersonated: false });
+
+        expect(firstCall().system).not.toContain(REFUSED_SERVERS_NOTE);
+        expect(toolsState.ctx?.runTurn).not.toMatchObject({ systemContext: expect.arrayContaining(["refused-servers"]) });
     });
 });
 
