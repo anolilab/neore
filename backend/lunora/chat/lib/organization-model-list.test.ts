@@ -2,7 +2,7 @@
  * An organization's model list on every run path: merged into the run's rules, refused for a user's own endpoint, and failing closed
  * when its policy cannot be read. The list is read for the thread's owner's membership, once per call, and not at all for a personal run.
  */
-import { getModelRejectionReason, MODEL_REGISTRY, parseCustomModelId } from "@neore/ai/models";
+import { DEFAULT_SPEECH_MODEL, getModelRejectionReason, MODEL_LOOKUP, MODEL_REGISTRY, parseCustomModelId, resolveWorkflowModel } from "@neore/ai/models";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hostOrganizationRefusalCode } from "../../acp/lib/organization-cap";
@@ -402,6 +402,16 @@ describe("media and voice models", () => {
         // Both lists must allow it.
         await expect(assertOrganizationAllowsModel(ctxOf({ allowed: [MINI], kind: "list", providers: ["fal"] }).ctx, fal)).rejects.toMatchObject(refusal);
         await expect(assertOrganizationAllowsModel(ctxOf({ allowed: [fal.modelId], kind: "list", providers: ["fal"] }).ctx, fal)).resolves.toBeUndefined();
+    });
+
+    it("lets a provider-only list name the default speech and transcription models' provider, which resolve in the registry", async () => {
+        for (const modelId of [DEFAULT_SPEECH_MODEL, resolveWorkflowModel("transcription", undefined)]) {
+            expect(MODEL_LOOKUP.get(modelId)?.provider).toBe("fal");
+            await expect(assertOrganizationAllowsModel(ctxOf({ kind: "list", providers: ["fal"] }).ctx, { ...call, modelId })).resolves.toBeUndefined();
+            await expect(assertOrganizationAllowsModel(ctxOf({ kind: "list", providers: ["openrouter"] }).ctx, { ...call, modelId })).rejects.toMatchObject({
+                code: "FORBIDDEN",
+            });
+        }
     });
 
     it("refuses when the policy cannot be read", async () => {
