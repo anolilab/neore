@@ -128,6 +128,7 @@ import { vDispatchSource, vHostRunnerRequest, vSubAgentRoleName, vSubAgentRunMod
 import type { SubAgentRoleName, SubAgentRunRole } from "./roles";
 import { isRoleModelAllowed, resolveHostRoleLaunch, resolveRoleLaunch } from "./roles";
 import { delegationProjectId, effectiveRoleSettings, roleModelRefusal } from "./role-settings";
+import { takingReplyOutcome } from "./waits";
 
 type RunDoc = Doc<"subAgentRuns">;
 
@@ -448,7 +449,9 @@ const startQueuedRun = async (ctx: MutationCtx, run: Pick<RunDoc, "_id" | "mode"
         return;
     }
 
-    await enqueueJob(internal.sub_agents.execute.runSubAgent, { runId: run._id });
+    // Their own queue: a lead waiting for this run holds a jobs-queue invocation, and a queue adds no consumer while a
+    // batch is processing, so on the same queue the run could sit behind its own waiter.
+    await enqueueJob(internal.sub_agents.execute.runSubAgent, { runId: run._id }, { queue: "subAgents" });
 
     if (run.mode !== "worker") {
         await ctx.scheduler.runAfter(SUB_AGENT_STALE_MS, internal.sub_agents.functions.reapRun, { runId: run._id });
@@ -1592,7 +1595,7 @@ export const releaseHeldResults = async (ctx: MutationCtx, childThreadId: string
             .take(HELD_RESULTS_RELEASED);
 
         for (const row of nested) {
-            if (row.resultPostedAt === undefined && row.postFailed === undefined && postsBack(row)) {
+            if (row.resultPostedAt === undefined && row.resultTakenAt === undefined && row.postFailed === undefined && postsBack(row)) {
                 await schedulePostCheck(ctx, row, 0, { attempt: 0 }, { coalesce: true });
             }
         }
@@ -1615,7 +1618,14 @@ export const releaseHeldResults = async (ctx: MutationCtx, childThreadId: string
 export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">, attempt: number, failures = 0, waits = 0): Promise<boolean> => {
     const run = await ctx.db.get("subAgentRuns", runId);
 
-    if (!run || isActiveSubAgentStatus(run.status) || run.resultPostedAt !== undefined || run.postFailed !== undefined || !postsBack(run)) {
+    if (
+        !run ||
+        isActiveSubAgentStatus(run.status) ||
+        run.resultPostedAt !== undefined ||
+        run.resultTakenAt !== undefined ||
+        run.postFailed !== undefined ||
+        !postsBack(run)
+    ) {
         return false;
     }
 
@@ -1638,11 +1648,29 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
         return false;
     }
 
-    // A paused lead takes no result however long it stays paused: the post waits, without spending its attempts.
+    // A paused lead takes no result however long it stays paused: the post waits, without spending its attempts. Ahead of the
+    // wait's own check below, which would count a paused reply as live and spend one at every look.
     if (await isThreadHeld(ctx, run.parentThreadId)) {
         await schedulePostCheck(ctx, run, heldPostDelayMs(waits), { attempt, failures, waits: waits + 1 });
 
         return false;
+    }
+
+    // A wait returned this result to a reply (`waits.ts`): it is delivered only if that reply comes to a good end.
+    if (run.resultTakenBy !== undefined) {
+        const reply = await takingReplyOutcome(ctx, run.parentThreadId, run.resultTakenBy);
+
+        if (reply === "live") {
+            await schedulePostCheck(ctx, run, postRetryDelayMs(attempt), { attempt: attempt + 1, failures });
+
+            return false;
+        }
+
+        if (reply === "kept") {
+            await patchById(ctx.db, "subAgentRuns", run._id, { resultTakenAt: Date.now() });
+
+            return false;
+        }
     }
 
     if (attempt < SUB_AGENT_POST_MAX_ATTEMPTS && (await isThreadStreaming(ctx, run.parentThreadId))) {
@@ -2482,7 +2510,7 @@ const markResultsGone = async (ctx: MutationCtx, threadId: string, from: { curso
         read += page.page.length;
 
         for (const run of page.page) {
-            if (run.resultPostedAt === undefined && run.postFailed === undefined) {
+            if (run.resultPostedAt === undefined && run.resultTakenAt === undefined && run.postFailed === undefined) {
                 await patchById(ctx.db, "subAgentRuns", run._id, { postFailed: GONE_PARENT_REASON });
             }
         }

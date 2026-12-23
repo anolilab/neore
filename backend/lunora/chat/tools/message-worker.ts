@@ -56,7 +56,7 @@ A worker handles one message at a time, in the order sent: a message sent while 
 
         return {
             message:
-                "The message was sent. The worker's result will be posted to this conversation as a separate message when it finishes. Do not wait for it or guess its result.",
+                "The message was sent. The worker's result will be posted to this conversation as a separate message when it finishes. Do not guess its result: wait for it with waitForSubAgents only if your answer depends on it.",
             runId: sent.runId,
             state: sent.state,
             status: "sent",

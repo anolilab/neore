@@ -4119,6 +4119,11 @@ export const schema = defineSchema({
         // When the result was written to the parent thread, in the same transaction as the message.
         // The post waits while the parent is still streaming (`sub-agents/functions.ts:postRunResult`).
         resultPostedAt: v.optional(v.number()),
+        // When the reply that waited for the result ended well, so it is delivered there (`sub-agents/waits.ts`): set instead
+        // of `resultPostedAt`, and nothing is posted.
+        resultTakenAt: v.optional(v.number()),
+        // The reply (`replyKey`) whose saved wait answer holds the result; posted after all if that reply does not end well.
+        resultTakenBy: v.optional(v.string()),
         // The approval id the run last resumed with (`resumeRunForAnswer`): its continuation streams under that key.
         resumedBy: v.optional(v.string()),
         // The role the run launched with, resolved at admission (`sub-agents/roles.ts`).

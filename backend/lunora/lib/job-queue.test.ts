@@ -66,6 +66,20 @@ describe("enqueueJob", () => {
         expect(jobsQueueMessages.map((message) => message.delaySeconds)).toStrictEqual([4, 2, undefined]);
     });
 
+    it("sends on the queue it is given", async () => {
+        const queue = env.QUEUE_JOBS;
+
+        try {
+            (env as { QUEUE_JOBS?: unknown }).QUEUE_JOBS = undefined;
+
+            await enqueueJob(internal.sub_agents.execute.runSubAgent, { runId: "r" as never }, { queue: "subAgents" });
+
+            expect(jobsQueueMessages).toHaveLength(1);
+        } finally {
+            env.QUEUE_JOBS = queue;
+        }
+    });
+
     it("fails loudly without the binding instead of dropping the job", async () => {
         const queue = env.QUEUE_JOBS;
 

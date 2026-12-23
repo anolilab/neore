@@ -22,6 +22,19 @@ export const canNest = (depth: number): boolean => depth < SUB_AGENT_MAX_DEPTH;
 /** The delegate tool's name (`chat/tools/delegate-to-sub-agent.ts`), kept here so this module stays import-free. */
 export const SUB_AGENT_TOOL_NAME = "delegateToSubAgent";
 
+/** The lead's wait for its sub-agents (`chat/tools/wait-for-sub-agents.ts`). */
+export const WAIT_FOR_SUB_AGENTS_TOOL_NAME = "waitForSubAgents";
+/** Run ids one wait takes: the fan-out cap, and a few ended ones beside it. */
+export const WAIT_FOR_SUB_AGENTS_MAX_RUNS = 10;
+export const WAIT_FOR_SUB_AGENTS_MIN_SECONDS = 10;
+export const WAIT_FOR_SUB_AGENTS_DEFAULT_SECONDS = 2 * 60;
+export const WAIT_FOR_SUB_AGENTS_MAX_SECONDS = 3 * 60;
+/** All waits of one run end this long after it built its tools: a wait holds a queue invocation others need. */
+export const WAIT_FOR_SUB_AGENTS_BUDGET_MS = 4 * 60_000;
+/** Replies waiting at once, all users together: a quarter of the jobs queue's consumers (`wait-slots.ts`). */
+export const WAIT_FOR_SUB_AGENTS_MAX_WAITING = 5;
+export const WAIT_FOR_SUB_AGENTS_POLL_MS = 2000;
+
 /** The tool a lead uses to message a worker it started; the delegation consent covers it. */
 export const MESSAGE_WORKER_TOOL_NAME = "messageWorker";
 
@@ -486,13 +499,14 @@ export type RunDelivery = "failed" | "none" | "pending" | "posted";
 
 /**
  * Where a run's result stands with the lead. `posted` is the receipt (`resultPostedAt`, written with the
- * message); `failed` is a post that gave up; `pending` is an ended run still waiting for the lead's stream
+ * message) or a wait that returned it to the lead (`resultTakenAt`); `failed` is a post that gave up; `pending` is an ended run still waiting for the lead's stream
  * or a lock to lift. A run the lead did not ask for owes nothing.
  */
 export const runDelivery = (run: {
     mode?: "run" | "worker";
     postFailed?: string;
     resultPostedAt?: number;
+    resultTakenAt?: number;
     status: SubAgentStatus;
     toolCallId?: string;
 }): RunDelivery => {
@@ -500,7 +514,7 @@ export const runDelivery = (run: {
         return "none";
     }
 
-    if (run.resultPostedAt !== undefined) {
+    if (run.resultPostedAt !== undefined || run.resultTakenAt !== undefined) {
         return "posted";
     }
 

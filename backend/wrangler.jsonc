@@ -102,7 +102,8 @@
     "queues": {
         "producers": [
             { "binding": "QUEUE_JOBS", "queue": "neore-backend-jobs" },
-            { "binding": "QUEUE_JOBS_DEAD_LETTERS", "queue": "neore-backend-jobs-dlq" }
+            { "binding": "QUEUE_JOBS_DEAD_LETTERS", "queue": "neore-backend-jobs-dlq" },
+            { "binding": "QUEUE_SUB_AGENTS", "queue": "neore-backend-sub-agents" }
         ],
         "consumers": [
             {
@@ -114,7 +115,16 @@
                 "retry_delay": 5,
                 "dead_letter_queue": "neore-backend-jobs-dlq"
             },
-            { "queue": "neore-backend-jobs-dlq", "max_batch_size": 10, "max_retries": 0 }
+            { "queue": "neore-backend-jobs-dlq", "max_batch_size": 10, "max_retries": 0 },
+            {
+                "queue": "neore-backend-sub-agents",
+                "max_batch_size": 10,
+                "max_batch_timeout": 1,
+                "max_concurrency": 20,
+                "max_retries": 2,
+                "retry_delay": 5,
+                "dead_letter_queue": "neore-backend-jobs-dlq"
+            }
         ]
     },
 
@@ -128,7 +138,8 @@
             "queues": {
                 "producers": [
                     { "binding": "QUEUE_JOBS", "queue": "neore-backend-jobs-preview" },
-                    { "binding": "QUEUE_JOBS_DEAD_LETTERS", "queue": "neore-backend-jobs-dlq-preview" }
+                    { "binding": "QUEUE_JOBS_DEAD_LETTERS", "queue": "neore-backend-jobs-dlq-preview" },
+                    { "binding": "QUEUE_SUB_AGENTS", "queue": "neore-backend-sub-agents-preview" }
                 ]
             },
             "services": [
