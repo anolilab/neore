@@ -48,19 +48,15 @@ const LOAD_DEADLINE_MS = 2000;
 
 /** `undefined` outside the shell, in one too old to measure, and when it could not answer in time. */
 export const getNativeDeviceLoad = async (): Promise<NativeSigned | undefined> => {
-    let deadline: ReturnType<typeof setTimeout> | undefined;
-
     try {
         return await Promise.race([
             getDeviceBridge()?.loadReport?.(),
             new Promise<undefined>((resolve) => {
-                deadline = setTimeout(resolve, LOAD_DEADLINE_MS);
+                setTimeout(resolve, LOAD_DEADLINE_MS);
             }),
         ]);
     } catch {
         return undefined;
-    } finally {
-        clearTimeout(deadline);
     }
 };
 
