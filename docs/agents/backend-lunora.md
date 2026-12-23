@@ -10,7 +10,7 @@ anyone editing handlers here:
 - `.global()` (D1) tables **cannot** use `ctx.db.query(t).withIndex(...)` — that
   reader is DO-only and throws at runtime. Use the facade:
   `ctx.db.<table>.findFirst({ where })` / `.findMany({ where, orderBy, limit })`.
-  **This is caught by a test, not by the compiler.**
+  **This is caught by a test, not by the compiler** (anolilab/lunora#2152).
   `lib/global-table-reader.test.ts` reads the `.global()` tables out of `schema.ts`
   and fails naming the offending call site, so it follows a table that becomes
   `.global()` with no edit here.

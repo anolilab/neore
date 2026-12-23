@@ -47,8 +47,8 @@ Sign-up requires an invitation, and anonymous (guest) sign-in is refused. `@luno
     503 when `LUNORA_ADMIN_TOKEN` is unset — never open.
     (`auth/seed-invitations-http.ts`.) **`lunora run` cannot do this**: a
     client RPC to an internal function answers `FUNCTION_NOT_FOUND` whatever token
-    it carries, which is why the route exists. `allowFirstUser` is upstream's
-    alternative and deliberately NOT used — it races concurrent sign-ups and
+    it carries, which is why the route exists (anolilab/lunora#2151). `allowFirstUser` is
+    upstream's alternative and deliberately NOT used — it races concurrent sign-ups and
     leaves the window between deploy and the owner signing up open. The e2e suite
     seeds through `POST /e2e/invitations` (`auth/e2e-seed-http.ts`,
     `apps/web/e2e/seed.ts`), which is 404 unless `ENVIRONMENT=development`,

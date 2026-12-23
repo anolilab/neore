@@ -18,7 +18,8 @@ Rules for agents writing tests and for review bots reviewing them. Change this f
 
 ## How
 
-- Cross-shard behaviour shows only in e2e: the harness is one database for every shard (`backend/lunora/AGENTS.md`).
+- Cross-shard behaviour shows only in e2e: the harness is one database for every shard (`backend/lunora/AGENTS.md`;
+  anolilab/lunora#2154).
 - Time: fake timers and an injected clock, never a real wait or a wall-clock comparison. A test that crosses an hour or
   day boundary pins the clock.
 - No per-test timeout and no `retry`. A flaky test is fixed, not retried or skipped without a written reason.
