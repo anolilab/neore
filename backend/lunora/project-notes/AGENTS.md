@@ -1,7 +1,7 @@
 # PROJECT NOTES — AGENT NOTES
 
 Notes and decisions the members of an organization project share, with a level per member that the project owner sets. This
-folder stores them, decides access and erases them; nothing here puts a note in a run yet (no prompt, no agent tool). The page
+folder stores them, decides access, puts them in a run's prompt and erases them; no agent tool writes one. The page
 is `apps/web/src/features/projects/components/project-team-notes.tsx`, a section of the Edit Project dialog of an organization
 project; its two list queries are `NEVER_LIVE`.
 
@@ -58,7 +58,28 @@ project; its two list queries are `NEVER_LIVE`.
   person wrote. `storeProjectNotesExport` reads it a page at a time and stores one object under the run's prefix: retired rows keep what a
   person wrote past any cap on active ones, so it can pass what a workflow step's result or the file step's dispatch body carries.
 
+## IN A RUN
+
+- **Where** (`load.ts#loadTeamNotes`): wherever `PROJECT CONTEXT:` goes, after it: chat and group runs (`loadRunContext`), edits
+  (`streamAsync`) and task runs (`tasks/execute.ts`). A new path that adds project text adds this too. Triggers, sub-agents and
+  messenger replies load no project, so none.
+- **Who**: the run's user AND, when someone else started the turn (`startedBy`: a resumed group turn runs as the owner), that person
+  must be above `hidden` with the switch on; the owner too gets nothing with it off. Labels are relative to the starter.
+- **The block is untrusted text** (`frame.ts`): one escaped line an entry, so none can close it. It counts as untrusted context
+  (no quick approval) and adds the `team-notes` context kind, which the saved-login allowlist lacks and `run-refusal.ts` refuses.
+- **What fits** (`select.ts`): standing decisions, then decisions and then notes that share a salient term with a prompt of 3
+  words or more; an entry too long for the room is skipped, never cut. Beside personal memory at most 3 entries and 1,500
+  characters, and memory gives up that many of its 8 places; alone 6 and 3,000. A decision of the largest size does not fit
+  1,500 characters.
+- **Cache** (`cache.ts`): the rows as one reader sees them, no author id, keyed by the state row's revision and the reader in the
+  `.global()` `actionCache` under the project's name, 60 s; a project's erase drops its entries. A project without the switch
+  costs 1 statement.
+- **A paused run** saves its prompt and the project: the continuation sends the block only while the people may still read and
+  every entry line reads the same in the rows now (`teamNotesStillCurrent`), else it goes without. Never by the revision, which a
+  write racing another can leave unmoved (the cache tolerates that for its 60 s). A resume after a rate limit, a hold or a dead
+  worker reads the notes anew, and stays untrusted if the run had any (`execute.ts`).
+
 ## STILL TO BUILD
 
-Reading notes into a run, the agent's proposals, the grant prune on member removal, and the orphan sweep (a deleted
-organization's rows).
+The agent's proposals, sending notes to coding agents on a paired computer, the grant prune on member removal, and the orphan
+sweep (a deleted organization's rows).

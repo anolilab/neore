@@ -25565,8 +25565,8 @@ msgid "Notes and decisions"
 msgstr "笔记与决策"
 
 #: src/features/projects/components/project-team-notes.tsx
-msgid "Notes and decisions for everyone who works on this project. Chats do not read them yet."
-msgstr "供参与本项目的所有人使用的笔记与决策。聊天暂时还不会读取它们。"
+msgid "Notes and decisions for everyone who works on this project. Chats in this project read them."
+msgstr "供参与本项目的所有人使用的笔记与决策。本项目中的聊天会读取它们。"
 
 #: src/features/projects/components/team-note-form.tsx
 msgid "Nothing"

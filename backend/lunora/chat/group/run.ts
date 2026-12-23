@@ -189,6 +189,8 @@ interface TurnContext {
     /** Who started the turn: the user it runs as, or on a resumed turn the one its snapshot names (`ToolCtx.startedBy`). */
     startedBy: string | undefined;
     streamId: string;
+    /** The project of the team notes block in `extraContext`, for a paused speaker's snapshot. */
+    teamNotesProjectId?: string;
     threadId: string;
     turnStartedAt: number;
     userId: string;
@@ -504,6 +506,7 @@ const runSpeaker = async (
             searchMode,
             shouldAutoContinue: turn.shouldAutoContinue,
             ...(turn.startedBy !== undefined && { startedBy: turn.startedBy }),
+            ...(turn.teamNotesProjectId && { projectId: turn.teamNotesProjectId }),
             toolNames: Object.keys(toolResult.tools),
             toolPermissionKeys: toolResult.permissionKeys,
         };
@@ -739,10 +742,13 @@ const loadTurnContext = async (
         organizationId: policyOrganizationOf(thread, args.organizationId),
         promptText: args.promptText,
         researchDepth: args.researchDepth,
+        // A turn resumed after an approval runs as the owner: team notes go by the person who started it too.
+        ...(args.startedBy !== undefined && { startedBy: args.startedBy }),
         threadId,
         threadLanguage: thread.language,
         userId,
     });
+    const teamNotesProjectId = runContext.hasTeamNotes ? runContext.threadSettings?.projectId : undefined;
 
     return {
         agentPrefs,
@@ -767,6 +773,7 @@ const loadTurnContext = async (
         shouldAutoContinue: args.shouldAutoContinue,
         startedBy: args.startedBy,
         streamId: args.streamId,
+        ...(teamNotesProjectId && { teamNotesProjectId }),
         threadId,
         turnStartedAt: args.turnStartedAt,
         userId,

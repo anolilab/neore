@@ -85,6 +85,7 @@ import { vDraftFrom, vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { paginatedOf } from "../lib/output-validators";
 import { getAuthUserIdentity } from "../auth";
 import { readableProject } from "../projects/functions";
+import { loadTeamNotes, NO_TEAM_NOTES } from "../project-notes/load";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { headersForConnectionTest } from "../auth/lib/mcp-secret-headers";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
@@ -5822,6 +5823,11 @@ export const streamAsync = internalAction
             projectContext = project?.textWithoutInstructions ?? project?.text ?? undefined;
         }
 
+        // The project's team notes, as a chat run gets them; an edit reads no personal memory.
+        const teamNotes = appThread?.projectId
+            ? await loadTeamNotes(context, { besideMemory: false, projectId: appThread.projectId, searchText: prompt ?? "", userId })
+            : NO_TEAM_NOTES;
+
         // Get model definition
         const modelDefinition = MODEL_LOOKUP.get(model);
         const supportsReasoningEffort =
@@ -5851,12 +5857,16 @@ export const streamAsync = internalAction
         }
 
         // Build effective system prompt - combine base instructions with additional context
-        if (projectContext || threadCustomSystemPrompt) {
+        if (projectContext || teamNotes.block || threadCustomSystemPrompt) {
             const baseInstructions = agent.options.instructions || "";
             const additionalParts: string[] = [];
 
             if (projectContext) {
                 additionalParts.push(`PROJECT CONTEXT:\n${projectContext}`);
+            }
+
+            if (teamNotes.block) {
+                additionalParts.push(teamNotes.block);
             }
 
             if (threadCustomSystemPrompt) {

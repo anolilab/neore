@@ -24,6 +24,7 @@ import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
+import { loadTeamNotes, NO_TEAM_NOTES } from "../project-notes/load";
 import { wrapUntrusted } from "../coding-agents/agent-output";
 import { chainSourceKey } from "../sub-agents/logic";
 import type { VerifierVerdict } from "./logic";
@@ -166,6 +167,13 @@ const runAgent = async (
 
     // Re-read right before the run uses it: access lost since the claim files nothing and gives no instructions.
     const project = claim.projectId ? await ctx.runQuery(internal.tasks.internal.runProjectFor, { taskId: round.taskId }) : null;
+    // The project's team notes, matched against what the task asks; a task reads no personal memory.
+    const teamNotes = project
+        ? await loadTeamNotes(ctx, { besideMemory: false, projectId: project.projectId, searchText: claim.instructions, userId })
+        : NO_TEAM_NOTES;
+    const withTeamNotes = (context: string | undefined): string | undefined =>
+        [context === undefined ? undefined : `PROJECT CONTEXT:\n${context}`, teamNotes.block].filter(Boolean).join("\n\n") || undefined;
+    const system = withTeamNotes(project?.context);
 
     const { text, threadId } = await runHeadlessAgent(ctx, {
         beforeThread: ensureAccountLive,
@@ -193,7 +201,7 @@ const runAgent = async (
         ...(claim.reasoningEffort !== undefined && { reasoningEffort: claim.reasoningEffort }),
         skill,
         // The project's own instructions, framed as a chat in the project gets them (`chat/lib/agent-run.ts`).
-        ...(project?.context && { system: `PROJECT CONTEXT:\n${project.context}` }),
+        ...(system !== undefined && { system }),
         // Its `auto` rule files, listed after it and read with `instruction_read`, as in a chat in the project.
         ...(project?.instructions && {
             projectInstructions: {
@@ -201,7 +209,7 @@ const runAgent = async (
                 projectId: project.projectId,
                 // The `system` instead, for a run that ends up listing none: its other files then get the list's share.
                 ...(project.contextWithoutInstructions !== undefined && {
-                    systemWithoutInstructions: `PROJECT CONTEXT:\n${project.contextWithoutInstructions}`,
+                    systemWithoutInstructions: withTeamNotes(project.contextWithoutInstructions),
                 }),
             },
         }),
