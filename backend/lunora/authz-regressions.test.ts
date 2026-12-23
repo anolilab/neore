@@ -276,6 +276,24 @@ describe("thread sharing", () => {
         expect(grantee.users).toHaveLength(1);
         expect(grantee.users.every((user) => user.email === "")).toBe(true);
     });
+
+    it("getThreadAccess names the owner to a grantee, never to the owner themself", async () => {
+        const ownerId = await run(
+            async (context) => (await context.db.insert("user", { createdAt: 0, email: "ada@example.com", name: "Ada", updatedAt: 0 })) as string,
+        );
+        const threadId = await newThread(ownerId);
+
+        await run(async (context) => {
+            await context.db.insert("threadAccess", { grantedAt: 0, grantedBy: ownerId, permission: "read", threadId, userId: GRANTEE });
+        });
+
+        const read = async (userId: string) =>
+            (await as(userId).query(procedureAt("chat_sharing", "getThreadAccess"), { threadId } as never)) as { ownerName?: string };
+        const [grantee, owner] = await Promise.all([read(GRANTEE), read(ownerId)]);
+
+        expect(grantee.ownerName).toBe("Ada");
+        expect(owner.ownerName).toBeUndefined();
+    });
 });
 
 describe("slides", () => {

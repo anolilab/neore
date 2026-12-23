@@ -151,7 +151,7 @@ describe("leaving held", () => {
     it("tells a sender about their own entries only, by the id they chose and without text", () => {
         const entries = hold(one(), "other", "a")!;
 
-        expect(steersOfSender(entries, "writer")).toStrictEqual([{ status: "held", steerId: "a", windowMs: 8000 }]);
+        expect(steersOfSender(entries, "writer", 0)).toStrictEqual([{ status: "held", steerId: "a", windowMs: 8000 }]);
     });
 });
 
@@ -178,5 +178,21 @@ describe("the owner's window", () => {
         ["8", 0],
     ])("reads %s as %s ms", (stored, windowMs) => {
         expect(steerWindowMs(stored)).toBe(windowMs);
+    });
+});
+
+describe("the time a sender is told is left", () => {
+    const held = { authorId: "writer", id: "writer:a", status: "held" as const, text: "hi", windowMs: 8000 };
+    const left = (entry: Record<string, unknown>, now: number) => steersOfSender([{ ...held, ...entry }], "writer", now)[0]?.remainingMs;
+
+    it("counts down the owner's current viewing and stops at zero", () => {
+        expect(left({ ackedAt: 1000, seenAt: 1000 }, 4000)).toBe(5000);
+        expect(left({ ackedAt: 9000, seenAt: 1000 }, 12_000)).toBe(0);
+    });
+
+    it("is unknown before the owner looked, after they stopped, and without a timer", () => {
+        expect(left({}, 4000)).toBeUndefined();
+        expect(left({ ackedAt: 1000, seenAt: 1000 }, 1000 + ACK_FRESH_MS + 1)).toBeUndefined();
+        expect(left({ ackedAt: 1000, seenAt: 1000, windowMs: 0 }, 2000)).toBeUndefined();
     });
 });

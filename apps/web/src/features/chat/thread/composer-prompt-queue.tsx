@@ -72,7 +72,10 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 
 import { permissionModeSaveKey, usePermissionModeSaving } from "./composer-permission-mode";
+import { useChatOwnerName } from "./message-author";
 import QueueChipOptions from "./queue-chip-options";
+import type { OwnerWait } from "./teammate-wait-label";
+import TeammateWaitLabel from "./teammate-wait-label";
 import useQueuedModelChoice, { useQueuedModelChoiceState } from "./use-queued-model-choice";
 import { skillSlugOf } from "./use-queued-skill-controls";
 
@@ -274,6 +277,7 @@ const useQueueActions = () => {
     const queryClient = useQueryClient();
     const { mutateAsync: withdrawSteer } = useMutation(crpc.chat.steering.withdrawSteer.mutationOptions());
     const { mutateAsync: withdrawHeldSteer } = useMutation(crpc.chat.teammate_steering.withdrawHeldSteer.mutationOptions());
+    const ownerName = useChatOwnerName();
     const offline = useConnectionView() === "offline";
     const busyRef = useRef(false);
     // What an `await` in here must re-read afterwards, not close over.
@@ -398,9 +402,16 @@ const useQueueActions = () => {
     const giveBack = useCallback(
         (threadId: string, prompt: QueuedChatPrompt) => {
             returnToSender(threadId, prompt);
-            showInfo(t`The chat's owner did not add your message to their reply, so it was not sent.`);
+            // The name read is the shown chat's, so a message handed back to another chat names no one.
+            const name = threadId === currentThreadId ? ownerName : undefined;
+
+            showInfo(
+                name === undefined
+                    ? t`The chat's owner did not add your message to their reply, so it was not sent.`
+                    : t`${name} did not add your message to their reply, so it was not sent.`,
+            );
         },
-        [t],
+        [currentThreadId, ownerName, t],
     );
 
     /** Once `busyRef` is free: runs the send that was asked for meanwhile, if the thread still allows one. */
@@ -694,6 +705,7 @@ const QueueChip: FC<{
     onEditStop: (id: string) => void;
     onMove: (id: string, step: -1 | 1) => void;
     onRemove: (id: string) => void;
+    ownerWait: OwnerWait | undefined;
     position: number;
     prompt: QueuedChatPrompt;
 }> = ({
@@ -710,6 +722,7 @@ const QueueChip: FC<{
     onEditStop,
     onMove,
     onRemove,
+    ownerWait,
     position,
     prompt,
 }) => {
@@ -791,7 +804,7 @@ const QueueChip: FC<{
             {prompt.steer && (
                 <span className="text-muted-foreground flex items-center">
                     <CornerDownRightIcon aria-hidden="true" className="size-3" />
-                    {prompt.steer.teammate ? <span className="mr-1">{t`Waiting for the owner:`}</span> : <span className="sr-only">{t`Steering:`}</span>}
+                    {prompt.steer.teammate ? <TeammateWaitLabel wait={ownerWait} /> : <span className="sr-only">{t`Steering:`}</span>}
                 </span>
             )}
             {editing ? (
@@ -949,9 +962,26 @@ const ComposerPromptQueue: FC = () => {
     const wasModeSaving = useRef(modeSaving);
     const crpc = useCRPC();
     // The same query (and key) the chat context reads, so no second subscription.
-    const { data: activeStream } = useQuery(
+    const { data: activeStream, dataUpdatedAt } = useQuery(
         crpc.chat.streaming.getActiveStreamForThread.queryOptions(threadId && threadId !== "default" ? { threadId: threadId as Id<"threads"> } : skipToken),
     );
+
+    // The veto window of a message still waiting for the reply's owner; `dataUpdatedAt` is when its time left was read.
+    const ownerWaitOf = (prompt: QueuedChatPrompt): OwnerWait | undefined => {
+        const { steer } = prompt;
+
+        if (!steer?.teammate || steer.streamId !== activeStream?.streamId) {
+            return undefined;
+        }
+
+        const state = activeStream.ownSteers?.find((own) => own.steerId === steer.id);
+
+        if (state?.status !== "held" || !state.windowMs) {
+            return undefined;
+        }
+
+        return { ...(state.remainingMs !== undefined && { deadline: dataUpdatedAt + state.remainingMs }), windowMs: state.windowMs };
+    };
 
     // Not before Lunora confirms the session: the chat layout paints before that (`OptimisticAuthGate`), and a queue
     // left by a session that has since ended is not this visitor's to read.
@@ -1455,6 +1485,7 @@ const ComposerPromptQueue: FC = () => {
                                 onEditStop={handleEditStop}
                                 onMove={handleMove}
                                 onRemove={handleRemove}
+                                ownerWait={ownerWaitOf(prompt)}
                                 position={index + 1}
                                 prompt={prompt}
                             />

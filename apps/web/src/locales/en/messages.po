@@ -1551,6 +1551,10 @@ msgstr "{name} could not be reached"
 msgid "{name} could not read the files."
 msgstr "{name} could not read the files."
 
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "{name} did not add your message to their reply, so it was not sent."
+msgstr "{name} did not add your message to their reply, so it was not sent."
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} did not answer in time. Open the desktop app on it and try again."
 msgstr "{name} did not answer in time. Open the desktop app on it and try again."
@@ -43025,6 +43029,10 @@ msgstr "Waiting for the agent…"
 msgid "Waiting for the owner"
 msgstr "Waiting for the owner"
 
+#: src/features/chat/thread/teammate-wait-label.tsx
+msgid "Waiting for the owner ({seconds} s):"
+msgstr "Waiting for the owner ({seconds} s):"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Waiting for the owner to answer"
 msgstr "Waiting for the owner to answer"
@@ -43033,7 +43041,7 @@ msgstr "Waiting for the owner to answer"
 msgid "Waiting for the owner to approve"
 msgstr "Waiting for the owner to approve"
 
-#: src/features/chat/thread/composer-prompt-queue.tsx
+#: src/features/chat/thread/teammate-wait-label.tsx
 msgid "Waiting for the owner:"
 msgstr "Waiting for the owner:"
 

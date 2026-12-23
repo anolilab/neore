@@ -335,6 +335,8 @@ export const getActiveStreamForThread = optionalAuthQuery
                 ownSteers: v.optional(
                     v.array(
                         v.object({
+                            /** Left of the owner's veto window while they are looking; absent while no time is running. */
+                            remainingMs: v.optional(v.number()),
                             status: v.union(v.literal("delivered"), v.literal("held"), v.literal("lapsed"), v.literal("vetoed"), v.literal("withdrawn")),
                             steerId: v.string(),
                             windowMs: v.optional(v.number()),
@@ -392,7 +394,7 @@ export const getActiveStreamForThread = optionalAuthQuery
                       return { ...entry, text: viewText(entry.text) };
                   })
                 : [];
-        const proposed = member !== undefined && stream.userId !== member ? steersOfSender(stream.steers as SteerEntry[] | undefined, member) : [];
+        const proposed = member !== undefined && stream.userId !== member ? steersOfSender(stream.steers as SteerEntry[] | undefined, member, ctx.now) : [];
         // What the sender's composer goes by; `proposeSteer` decides. A goal, an open request or a lock still refuses there.
         const takesTeammates =
             TEAMMATE_STEERING &&

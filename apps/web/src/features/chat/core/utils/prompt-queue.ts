@@ -440,8 +440,12 @@ export type SteerWithdrawal = "accepted" | "delivered" | "lapsed" | "unknown" | 
 
 /** What a reply says about the viewer's proposed messages (`getActiveStreamForThread`'s `ownSteers`). */
 export interface ProposedSteerState {
+    /** Left of the owner's veto window when this was read; absent while no time is running. */
+    remainingMs?: number;
     status: "delivered" | "held" | "lapsed" | "vetoed" | "withdrawn";
     steerId: string;
+    /** The owner's veto window; `0` or absent when only their accept adds the message. */
+    windowMs?: number;
 }
 
 /**

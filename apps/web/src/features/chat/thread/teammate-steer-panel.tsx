@@ -19,6 +19,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { isWhollyVisible } from "@/features/chat/thread/is-wholly-visible";
 import { PersonName } from "@/features/chat/thread/message-author";
+import { useSecondsLeft } from "@/features/chat/thread/use-seconds-left";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
@@ -106,31 +107,6 @@ const useViewingAcks = (held: ReadonlyArray<HeldSteer>, list: RefObject<HTMLDivE
     }, [ackHeldSteer, list, shown, streamId, threadId]);
 
     return viewing;
-};
-
-/** Whole seconds until the message may be added, ticking while any are left; `undefined` before it was seen. */
-const useSecondsLeft = (deadline: number | undefined): number | undefined => {
-    const [now, setNow] = useState(() => Date.now());
-
-    useEffect(() => {
-        if (deadline === undefined) {
-            return undefined;
-        }
-
-        const tick = (): void => {
-            setNow(Date.now());
-        };
-
-        tick();
-
-        const interval = setInterval(tick, 500);
-
-        return () => {
-            clearInterval(interval);
-        };
-    }, [deadline]);
-
-    return deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
 };
 
 const Countdown: FC<{ entry: HeldSteer; viewing: Viewing }> = ({ entry, viewing }) => {
