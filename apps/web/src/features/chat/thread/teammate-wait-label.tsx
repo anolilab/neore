@@ -9,6 +9,8 @@ import { useSecondsLeft } from "@/features/chat/thread/use-seconds-left";
 export interface OwnerWait {
     /** When the running window ends (epoch ms); absent while the owner is not looking. */
     deadline?: number;
+    /** When the owner's viewing counts as broken unless confirmed again (epoch ms): the window then starts over. */
+    expiresAt?: number;
     windowMs: number;
 }
 
@@ -16,7 +18,8 @@ export interface OwnerWait {
 const TeammateWaitLabel: FC<{ wait: OwnerWait | undefined }> = ({ wait }) => {
     const { t } = useLingui();
     const left = useSecondsLeft(wait?.deadline);
-    const seconds = left ?? (wait && Math.ceil(wait.windowMs / 1000));
+    const fresh = useSecondsLeft(wait?.expiresAt);
+    const seconds = (fresh === 0 ? undefined : left) ?? (wait && Math.ceil(wait.windowMs / 1000));
 
     return <span className="mr-1">{seconds === undefined ? t`Waiting for the owner:` : t`Waiting for the owner (${seconds} s):`}</span>;
 };

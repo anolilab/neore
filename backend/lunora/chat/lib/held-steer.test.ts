@@ -185,6 +185,12 @@ describe("the time a sender is told is left", () => {
     const held = { authorId: "writer", id: "writer:a", status: "held" as const, text: "hi", windowMs: 8000 };
     const left = (entry: Record<string, unknown>, now: number) => steersOfSender([{ ...held, ...entry }], "writer", now)[0]?.remainingMs;
 
+    it("says how long the viewing stays true without another confirmation", () => {
+        const [state] = steersOfSender([{ ...held, ackedAt: 3000, seenAt: 1000 }], "writer", 4000);
+
+        expect(state).toMatchObject({ confirmedAt: 3000, freshForMs: ACK_FRESH_MS - 1000, remainingMs: 5000 });
+    });
+
     it("counts down the owner's current viewing and stops at zero", () => {
         expect(left({ ackedAt: 1000, seenAt: 1000 }, 4000)).toBe(5000);
         expect(left({ ackedAt: 9000, seenAt: 1000 }, 12_000)).toBe(0);

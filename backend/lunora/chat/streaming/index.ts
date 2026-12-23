@@ -335,7 +335,9 @@ export const getActiveStreamForThread = optionalAuthQuery
                 ownSteers: v.optional(
                     v.array(
                         v.object({
-                            /** Left of the owner's veto window while they are looking; absent while no time is running. */
+                            /** The veto window while the owner is looking (`lib/held-steer.ts#vetoTime`); absent while no time runs. */
+                            confirmedAt: v.optional(v.number()),
+                            freshForMs: v.optional(v.number()),
                             remainingMs: v.optional(v.number()),
                             status: v.union(v.literal("delivered"), v.literal("held"), v.literal("lapsed"), v.literal("vetoed"), v.literal("withdrawn")),
                             steerId: v.string(),

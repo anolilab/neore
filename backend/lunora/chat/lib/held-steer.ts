@@ -184,18 +184,27 @@ export const heldForOwner = (
 
 /**
  * How long the owner may still stop a held timed message, as of `now`: nothing once they accepted it, else what is left of
- * the window of their current viewing. `undefined` while no viewing is running, or with no timer on the message.
+ * the window of their current viewing. Empty while no viewing is running, or with no timer on the message.
+ *
+ * A viewing breaks by the owner saying nothing, which writes nothing and so reaches no reader: `freshForMs` tells the
+ * sender how long this stays true unless confirmed again. `confirmedAt` differs on each confirmation, so each one is a
+ * changed result and is sent.
  */
-const vetoTimeLeft = ({ acceptedAt, ackedAt, seenAt, status, windowMs = 0 }: SteerEntry, now: number): number | undefined => {
+const vetoTime = (
+    { acceptedAt, ackedAt, seenAt, status, windowMs = 0 }: SteerEntry,
+    now: number,
+): { confirmedAt?: number; freshForMs?: number; remainingMs?: number } => {
     if (status !== "held" || windowMs <= 0) {
-        return undefined;
+        return {};
     }
 
     if (acceptedAt !== undefined) {
-        return 0;
+        return { remainingMs: 0 };
     }
 
-    return seenAt !== undefined && ackedAt !== undefined && now - ackedAt <= ACK_FRESH_MS ? Math.max(0, seenAt + windowMs - now) : undefined;
+    return seenAt !== undefined && ackedAt !== undefined && now - ackedAt <= ACK_FRESH_MS
+        ? { confirmedAt: ackedAt, freshForMs: ackedAt + ACK_FRESH_MS - now, remainingMs: Math.max(0, seenAt + windowMs - now) }
+        : {};
 };
 
 /** A sender's own entries: what became of each, by the id they chose, and no text (their client has it). */
@@ -203,17 +212,22 @@ export const steersOfSender = (
     entries: ReadonlyArray<SteerEntry> | undefined,
     authorId: string,
     now: number,
-): { remainingMs?: number; status: "delivered" | "held" | "lapsed" | "vetoed" | "withdrawn"; steerId: string; windowMs?: number }[] =>
+): {
+    confirmedAt?: number;
+    freshForMs?: number;
+    remainingMs?: number;
+    status: "delivered" | "held" | "lapsed" | "vetoed" | "withdrawn";
+    steerId: string;
+    windowMs?: number;
+}[] =>
     (entries ?? []).flatMap((item) => {
         if (item.authorId !== authorId || item.status === "queued") {
             return [];
         }
 
-        const remainingMs = vetoTimeLeft(item, now);
-
         return [
             {
-                ...(remainingMs !== undefined && { remainingMs }),
+                ...vetoTime(item, now),
                 status: item.status,
                 steerId: senderSteerId(item),
                 ...(item.windowMs !== undefined && { windowMs: item.windowMs }),

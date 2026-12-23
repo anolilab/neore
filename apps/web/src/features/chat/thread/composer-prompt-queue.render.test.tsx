@@ -1724,6 +1724,23 @@ describe("composer prompt queue", () => {
             expect(screen.getByRole("listitem").textContent).toContain("Waiting for the owner (0 s):");
         });
 
+        it("goes back to the whole window once the owner's viewing lapses", () => {
+            vi.useFakeTimers();
+            chat.isStreaming = true;
+            propose();
+            replySays({ freshForMs: 4000, remainingMs: 6000, status: "held", windowMs: 8000 });
+
+            render(<ComposerPromptQueue />);
+
+            expect(screen.getByRole("listitem").textContent).toContain("Waiting for the owner (6 s):");
+
+            act(() => {
+                vi.advanceTimersByTime(5000);
+            });
+
+            expect(screen.getByRole("listitem").textContent).toContain("Waiting for the owner (8 s):");
+        });
+
         it("shows no seconds for a message only the owner's accept adds", () => {
             chat.isStreaming = true;
             propose();

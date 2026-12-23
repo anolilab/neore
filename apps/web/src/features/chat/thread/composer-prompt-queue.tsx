@@ -980,7 +980,11 @@ const ComposerPromptQueue: FC = () => {
             return undefined;
         }
 
-        return { ...(state.remainingMs !== undefined && { deadline: dataUpdatedAt + state.remainingMs }), windowMs: state.windowMs };
+        return {
+            ...(state.remainingMs !== undefined && { deadline: dataUpdatedAt + state.remainingMs }),
+            ...(state.freshForMs !== undefined && { expiresAt: dataUpdatedAt + state.freshForMs }),
+            windowMs: state.windowMs,
+        };
     };
 
     // Not before Lunora confirms the session: the chat layout paints before that (`OptimisticAuthGate`), and a queue
