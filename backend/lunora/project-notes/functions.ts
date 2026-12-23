@@ -208,7 +208,8 @@ export const listMemberNoteLevels = authQuery
                 continueCursor: v.union(v.string(), v.null()),
                 defaultLevel: vLevel,
                 enabled: v.boolean(),
-                grants: v.array(v.object({ level: vLevel, updatedAt: v.number(), userId: v.string() })),
+                // `memberId` is the member row a level was set for: it applies to no later one (`noteAccessOf`).
+                grants: v.array(v.object({ level: vLevel, memberId: v.string(), updatedAt: v.number(), userId: v.string() })),
                 isDone: v.boolean(),
             }),
         ),
@@ -233,7 +234,7 @@ export const listMemberNoteLevels = authQuery
             defaultLevel: access.state?.defaultLevel ?? "read",
             enabled: access.state?.enabled === true && access.serving,
             grants: result.page.map((row) => {
-                return { level: row.level, updatedAt: row.updatedAt, userId: row.userId };
+                return { level: row.level, memberId: row.memberId, updatedAt: row.updatedAt, userId: row.userId };
             }),
             isDone: result.isDone,
         };
@@ -329,7 +330,8 @@ export const createProjectDecision = authMutation
 
 /**
  * Changes the title and body of a note (the owner any; a member at `edit` only their own), or of the caller's own waiting
- * suggestion at `suggest` or above, a suggested decision's reason included. An active decision cannot be changed.
+ * suggestion at `suggest` or above, a suggested decision's reason included. An active decision cannot be changed. `updatedAt`,
+ * when given, is the version the text was written from: a row changed since is refused (CONFLICT) rather than overwritten.
  */
 export const updateProjectNote = authMutation
     .use(rateLimit("projects/update"))
@@ -338,6 +340,7 @@ export const updateProjectNote = authMutation
         noteId: v.id("projectNotes"),
         projectId: v.id("projects"),
         title: v.string().max(NOTE_TITLE_MAX_BYTES),
+        updatedAt: v.optional(v.number()),
         why: v.optional(v.string().max(NOTE_WHY_MAX_BYTES)),
     })
     .output(v.object({ success: v.boolean() }))
@@ -353,7 +356,7 @@ export const updateProjectNote = authMutation
             ...(args.why !== undefined && { why: args.why }),
         });
 
-        await updateNoteRow(context, access, userId, args.noteId, text);
+        await updateNoteRow(context, access, userId, args.noteId, text, args.updatedAt);
 
         return { success: true };
     });

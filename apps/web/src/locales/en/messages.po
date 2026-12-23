@@ -37767,6 +37767,10 @@ msgstr "The editor is not ready yet"
 msgid "The endpoint listed no models — add model ids by hand"
 msgstr "The endpoint listed no models — add model ids by hand"
 
+#: src/features/projects/components/team-note-form.tsx
+msgid "The entry this replaces is no longer there. This will be saved on its own."
+msgstr "The entry this replaces is no longer there. This will be saved on its own."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The entry this replaces was retired or already replaced."
 msgstr "The entry this replaces was retired or already replaced."
@@ -44696,6 +44700,10 @@ msgstr "Your system may take this key combination before Neore sees it, so the s
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "Your tags"
+
+#: src/features/projects/components/project-form-dialog.tsx
+msgid "Your team note is still saving."
+msgstr "Your team note is still saving."
 
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "Your Team plans will be cancelled"

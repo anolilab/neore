@@ -103,8 +103,9 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
     const ruleFilesDirty = useRef(false);
     // Whether a rule-file save is on its way: it lands whatever happens here, so closing never offers to drop it.
     const ruleFilesSaving = useRef(false);
-    // Whether a team note is being written: closing would drop it too.
+    // Whether a team note is being written: closing would drop it too. And whether one is on its way, as a rule-file save.
     const teamNoteDirty = useRef(false);
+    const teamNoteSaving = useRef(false);
     // Asking whether to drop those changes, after a close (Cancel, Escape, outside click, the close button) while they are open.
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
     // Whether that question is about a team note alone, so it is worded for one.
@@ -129,6 +130,12 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
             return;
         }
 
+        if (editingProject && teamNoteSaving.current) {
+            toast.info(t`Your team note is still saving.`);
+
+            return;
+        }
+
         if (editingProject && (ruleFilesDirty.current || teamNoteDirty.current)) {
             setDiscardingNote(!ruleFilesDirty.current);
             setConfirmingDiscard(true);
@@ -144,6 +151,12 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
         onSubmit: async ({ value }) => {
             if (editingProject && ruleFilesSaving.current) {
                 toast.info(t`Your rule files are still saving.`);
+
+                return;
+            }
+
+            if (editingProject && teamNoteSaving.current) {
+                toast.info(t`Your team note is still saving.`);
 
                 return;
             }
@@ -484,6 +497,13 @@ const ProjectFormDialog = ({ editingProject, onClose, open }: ProjectFormDialogP
                                     key={`team-notes-${editingProject._id}`}
                                     onDirtyChange={(dirty: boolean) => {
                                         teamNoteDirty.current = dirty;
+                                    }}
+                                    onSavingChange={(saving: boolean) => {
+                                        teamNoteSaving.current = saving;
+
+                                        if (saving) {
+                                            setConfirmingDiscard(false);
+                                        }
                                     }}
                                     organizationId={editingProject.organizationId}
                                     projectId={editingProject._id}

@@ -37764,6 +37764,10 @@ msgstr "L’éditeur n’est pas encore prêt"
 msgid "The endpoint listed no models — add model ids by hand"
 msgstr "Le point de terminaison n’a listé aucun modèle — ajoutez les identifiants des modèles à la main"
 
+#: src/features/projects/components/team-note-form.tsx
+msgid "The entry this replaces is no longer there. This will be saved on its own."
+msgstr "L’entrée à remplacer n’existe plus. Ceci sera enregistré séparément."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The entry this replaces was retired or already replaced."
 msgstr "L’entrée à remplacer a été retirée ou déjà remplacée."
@@ -44693,6 +44697,10 @@ msgstr "Votre système peut intercepter cette combinaison de touches avant que N
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
 msgid "Your tags"
 msgstr "Vos tags"
+
+#: src/features/projects/components/project-form-dialog.tsx
+msgid "Your team note is still saving."
+msgstr "Votre note d’équipe est encore en cours d’enregistrement."
 
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
 msgid "Your Team plans will be cancelled"
