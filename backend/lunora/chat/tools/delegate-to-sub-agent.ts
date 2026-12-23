@@ -60,7 +60,7 @@ Use it for work that splits cleanly off the conversation — researching one sid
 - tools: optional list of tool names to restrict the sub-agent to; omit it for its normal tool set. A sub-agent never gets a tool you do not have.
 - host: with persistent, run the worker on a coding agent on one of the user's computers: the computer's id and the agent and folder it offered (they must all be approved on that computer; every start asks the user). Omit it for a worker in the cloud.
 - persistent: set true to start a worker — a sub-agent whose thread the user can open and message, and that keeps its context. You can send it more work later with messageWorker, using the workerId this tool returns. Give it a short name.
-This tool returns as soon as the sub-agent has started. Its result is posted to this conversation as a separate message when it finishes; do not wait for it or claim what it found — tell the user it is working.`,
+This tool returns as soon as the sub-agent has started. By default do not wait: its result is posted to this conversation as a separate message when it finishes; do not claim what it found — tell the user it is working. Only when your answer depends on the result, and you have waitForSubAgents, call it with the runId.`,
     execute: async (context, input, options) => {
         if (!context.userId || !context.threadId) {
             return { error: "Sign in to use sub-agents.", status: "failed" };
@@ -106,8 +106,8 @@ This tool returns as soon as the sub-agent has started. Its result is posted to 
 
         return {
             message: created.workerId
-                ? `The worker started in the background (workerId ${created.workerId}). Its result will be posted to this conversation as a separate message when it finishes; message it again with messageWorker. Do not wait for it or guess its result — tell the user it is working.`
-                : "The sub-agent started in the background. Its result will be posted to this conversation as a separate message when it finishes. Do not wait for it or guess its result — tell the user it is working.",
+                ? `The worker started in the background (workerId ${created.workerId}). Its result will be posted to this conversation as a separate message when it finishes; message it again with messageWorker. Do not guess its result: wait for it with waitForSubAgents only if your answer depends on it, else tell the user it is working.`
+                : "The sub-agent started in the background. Its result will be posted to this conversation as a separate message when it finishes. Do not guess its result: wait for it with waitForSubAgents only if your answer depends on it, else tell the user it is working.",
             runId: created.runId,
             status: "started",
             ...(created.workerId && { workerId: created.workerId }),

@@ -13,8 +13,8 @@
   `watchRunBeat`, scheduled at `claimRun`, fails a run silent for 3 min with
   `INTERRUPTED_RUN_MESSAGE`: a dead worker's redelivery is refused by the claim,
   so nothing else ends it before the reaper. An interrupted run is not resumed (no
-  tool marks yet). The parent's delegate call returned at admission, so it never waits on
-  the child. The post-back is `postRunResult`, once per `resultPostedAt`, and
+  tool marks yet). The delegate call returns at admission; a lead waits only through
+  `waitForSubAgents` (next bullet). Runs go on their own `subAgents` queue. The post-back is `postRunResult`, once per `resultPostedAt`, and
   WAITS while the parent thread has a pending/streaming `persistentStreams`
   row (backoff, posts anyway after ~36 min) — otherwise it lands between the
   delegating run's own steps. The delegate tool defaults to `ask`, and a
@@ -32,6 +32,11 @@
   `acp_cancel` with `keepQueue` (signed; the core copies it into the command) so the worker's other queued messages
   survive; every other Stop leaves it out and the desktop drops what it queued.
   `functions.ts` and `acp/lib/finish.ts` load each other lazily, never statically.
+- **The lead may wait** (`chat/tools/wait-for-sub-agents.ts`, `waits.ts`): added beside the delegate tools of a
+  non-headless run with a thread, bounded per call and per run, ended early by a Stop or a child `awaiting`. A result
+  is taken over (`resultTakenAt`, nothing posted) only by the write that saves the wait's answer
+  (`takeWaitedResults` in `addMessagesHandler`); until then the post stays held by the lead's live stream. Never
+  enqueue a job a waiter depends on onto `jobs`. [reference](../../../docs/agents/sub-agents.md).
 - **A one-shot run can wait on an approval request** (`awaiting`, `markRunAwaiting`): it keeps its fan-out slot,
   and its deadline (`reapAt`) is the request's own expiry, when its reaper (`reapRun`, `oneShotReapDue`) fails it with
   `SUB_AGENT_APPROVAL_EXPIRED_MESSAGE`. A waiting run counts as active: a parent's Stop ends it, and every one-shot end

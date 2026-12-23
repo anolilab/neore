@@ -40,17 +40,17 @@ import { internal } from "../_generated/internal";
 import type { JobMessage } from "../queues";
 import { currentUserShard } from "./shard-context";
 
-/** The producer binding codegen provisions for the `jobs` export of `lunora/queues.ts`. */
-export const JOBS_QUEUE_BINDING = queueBindingName("jobs");
+/** Each queue of `lunora/queues.ts` this file sends on, by export name. Not imported from there: that module would pull in the dispatcher. */
+const QUEUE_NAMES = { jobs: "neore-backend-jobs", subAgents: "neore-backend-sub-agents" } as const;
 
 /**
- * The same producer `ctx.queues.jobs` is, built off the Worker env because most
+ * The same producer `ctx.queues.<queue>` is, built off the Worker env because most
  * callers have no `ctx` that carries it (HTTP actions, auth hooks, code that
  * learns its shard from `shard-context.ts`). A missing binding rejects the send, naming the
  * queue — it never drops an agent run silently.
  */
-const jobsQueue = (): QueueProducer =>
-    createQueueContext(Object.fromEntries(Object.entries(env)), [{ binding: JOBS_QUEUE_BINDING, exportName: "jobs", name: "neore-backend-jobs" }]).jobs;
+const producer = (queue: keyof typeof QUEUE_NAMES): QueueProducer =>
+    createQueueContext(Object.fromEntries(Object.entries(env)), [{ binding: queueBindingName(queue), exportName: queue, name: QUEUE_NAMES[queue] }])[queue]!;
 
 /**
  * `ref(args)` on the jobs queue, after `delayMs` (whole seconds; Queues delay
@@ -71,6 +71,8 @@ export const enqueueJob = async <F extends FunctionReference>(
     options: {
         delayMs?: number;
         once?: { jobId?: string; onLapse?: { args: Record<string, unknown>; ref: { __lunoraRef: string } }; userId?: string };
+        /** The queue to send on; `jobs` when unset. */
+        queue?: keyof typeof QUEUE_NAMES;
         shardKey?: string;
     } = {},
 ): Promise<void> => {
@@ -89,7 +91,7 @@ export const enqueueJob = async <F extends FunctionReference>(
           }
         : { args: args as Record<string, unknown>, functionPath: ref.__lunoraRef };
 
-    await jobsQueue().send(
+    await producer(options.queue ?? "jobs").send(
         { ...message, ...(shardKey !== undefined && { shardKey }) },
         delaySeconds === undefined || delaySeconds === 0 ? undefined : { delaySeconds },
     );

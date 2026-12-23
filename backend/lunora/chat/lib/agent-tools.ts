@@ -37,6 +37,8 @@ import type { SearchMode } from "./tool-builder";
 import { ToolName } from "../tools";
 import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
+import { waitForSubAgentsTool } from "../tools/wait-for-sub-agents";
+import { MESSAGE_WORKER_TOOL_NAME, SUB_AGENT_TOOL_NAME, WAIT_FOR_SUB_AGENTS_BUDGET_MS, WAIT_FOR_SUB_AGENTS_TOOL_NAME } from "../../sub-agents/logic";
 import { type ListedProcedure, procedureReadTool, type ProcedureReadRun } from "../tools/procedure-read";
 import { PROCEDURE_READ_TOOL } from "./person-tools";
 import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-input";
@@ -577,6 +579,12 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
 
     if (removed.length > 0 || requiresApproval.length > 0) {
         toolsLogger.debug(`[TOOLS] Permissions: ${removed.length} removed, ${requiresApproval.length} require approval`, { removed, requiresApproval });
+    }
+
+    // Beside the delegate tools of a run a person is in: a headless run never waits, so a child's queue cannot hold itself
+    // up, and it follows whatever removed those tools (permissions, a cap, a bot, an API-key run).
+    if (!headless && threadId !== undefined && (SUB_AGENT_TOOL_NAME in tools || MESSAGE_WORKER_TOOL_NAME in tools)) {
+        tools[WAIT_FOR_SUB_AGENTS_TOOL_NAME] = waitForSubAgentsTool(Date.now() + WAIT_FOR_SUB_AGENTS_BUDGET_MS) as ToolSet[string];
     }
 
     const permissionKeys = Object.fromEntries(Object.keys(tools).map((name) => [name, describe(name)?.key ?? toolPermissionKey("builtin", name)]));

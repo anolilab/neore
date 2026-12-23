@@ -7,6 +7,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx as Mu
 import { query } from "../lib/crpc";
 import { assertRunHeld, vRunHold } from "../chat/lib/run-epoch";
 import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
+import { takeWaitedResults } from "../sub-agents/waits";
 import { getAuthUserIdentity } from "../auth";
 import { getSession } from "../auth/session";
 import { labelOthersRows, maskRowsOnThisShard, viewRowsFor } from "../chat/sensitive-terms-store";
@@ -458,6 +459,15 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         }
 
         toReturn.push((await context.db.get("messages", messageId))!);
+    }
+
+    // A sub-agent result the lead waited for is in these rows now, so it is not posted as a message too.
+    if (!isFail) {
+        await takeWaitedResults(
+            context,
+            threadId,
+            toSave.flatMap((entry) => entry ?? []),
+        );
     }
 
     // A saved reply is activity on its own: readers that look at threads by `updatedAt` (the routines' quiet check)
