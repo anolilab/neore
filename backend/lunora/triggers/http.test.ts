@@ -107,10 +107,10 @@ const setup = async (trigger: Record<string, unknown> = SIGNED_TRIGGER) => {
         },
     };
 
-    const post = async (body: string | Uint8Array, headers: Record<string, string>, search = "") =>
+    const post = async (body: string | Uint8Array | Request, headers: Record<string, string>, search = "") =>
         await handleTriggerWebhook(
             context as never,
-            new Request(`https://x/triggers/webhook/t${search}`, { body: body as BodyInit, headers, method: "POST" }),
+            body instanceof Request ? body : new Request(`https://x/triggers/webhook/t${search}`, { body: body as BodyInit, headers, method: "POST" }),
             triggerId,
         );
 
@@ -994,5 +994,24 @@ describe("provider signature schemes", () => {
                 expect(keys[0]).not.toContain(UUID);
             });
         }
+    });
+});
+
+describe("trigger webhook body cap", () => {
+    it("stops reading a chunked body at the cap and answers 413", async () => {
+        const { post, scheduled } = await setup();
+        let pulled = 0;
+        const body = new ReadableStream<Uint8Array>({
+            pull: (controller) => {
+                pulled += 1;
+                controller.enqueue(new Uint8Array(256 * 1024));
+            },
+        });
+        const request = new Request("https://x/triggers/webhook/t", { body, duplex: "half", method: "POST" } as RequestInit);
+        const response = await post(request, {});
+
+        expect(response.status).toBe(413);
+        expect(scheduled).toHaveLength(0);
+        expect(pulled).toBeLessThan(10);
     });
 });
