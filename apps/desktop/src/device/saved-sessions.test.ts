@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { HERE, SavedSessionIds } from "./saved-session-ids";
+import { HERE } from "./saved-place";
+import { SavedSessionIds } from "./saved-session-ids";
 import type { SavedSessionsOptions } from "./saved-sessions";
 import { deletedNote, NO_SAVED_RECORD, removalNote, SavedSessions, succeeded, unpairNote, whyKept } from "./saved-sessions";
 

@@ -12,8 +12,9 @@
 //!   reporting is kept quiet and heapless, and the ACP pipes are not inherited by a tool. A failure is reported and the
 //!   agent goes on: the end of its standard input still ends it, and the desktop's `taskkill /T` is the backstop.
 
-/// What [`harden`] could not do; the agent goes on, and says so on standard error.
-pub fn harden() -> Vec<&'static str> {
+/// What [`harden`] could not do; the agent goes on, and `main` says so on standard error once the start is known to be a real
+/// one (this function prints nothing: `--help` and a refusal leave standard error alone).
+pub fn harden() -> Vec<String> {
     let mut failed = Vec::new();
 
     strip_loader_variables();
@@ -21,13 +22,13 @@ pub fn harden() -> Vec<&'static str> {
     #[cfg(target_os = "linux")]
     // SAFETY: a plain syscall with integer arguments.
     if unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) } != 0 {
-        failed.push("could not make the process non-dumpable");
+        failed.push("could not make the process non-dumpable".to_owned());
     }
 
     #[cfg(target_os = "macos")]
     // SAFETY: PT_DENY_ATTACH takes no address and no data.
     if unsafe { libc::ptrace(libc::PT_DENY_ATTACH, 0, std::ptr::null_mut(), 0) } != 0 {
-        failed.push("could not refuse a debugger");
+        failed.push("could not refuse a debugger".to_owned());
     }
 
     #[cfg(unix)]
@@ -39,7 +40,7 @@ pub fn harden() -> Vec<&'static str> {
 
         // SAFETY: a plain syscall with a pointer to a local struct.
         if unsafe { libc::setrlimit(libc::RLIMIT_CORE, &none) } != 0 {
-            failed.push("could not turn core dumps off");
+            failed.push("could not turn core dumps off".to_owned());
         }
     }
 
@@ -50,7 +51,7 @@ pub fn harden() -> Vec<&'static str> {
         // The order matters for the first two: the standard handles are made non-inheritable before any child can exist, so none
         // is ever given them, and the job comes before anything the agent starts, so all of it is in the job. The descriptor and
         // the crash settings do not depend on either.
-        for (done, what) in [
+        failed.extend(protection_failures([
             (
                 winproc::keep_standard_handles_to_itself(),
                 "keep its standard handles from its tools",
@@ -61,27 +62,39 @@ pub fn harden() -> Vec<&'static str> {
                 "restrict access to its process",
             ),
             (winproc::quiet_crashes(), "keep a crash report light"),
-        ] {
-            if let Err(reason) = done {
-                eprintln!("neore-host agent: could not {what}: {reason}");
-                failed.push("a Windows protection of the agent could not be switched on");
-            }
-        }
+        ]));
 
         // Every thread of the process, now and, by `thread_hardening::this_thread`, each one it starts.
         crate::winsys::enable_thread_hardening();
     }
 
     #[cfg(not(any(unix, windows)))]
-    failed.push("this operating system has no protection of the agent's memory to switch on");
+    failed.push(
+        "this operating system has no protection of the agent's memory to switch on".to_owned(),
+    );
 
     // A test poses a computer where hardening fails, to see when the agent says so (never in a build that ships).
     #[cfg(feature = "test-support")]
     if std::env::var_os("NEORE_AGENT_TEST_HARDEN_FAILURE").is_some() {
-        failed.push("hardening failed (posed by a test)");
+        failed.push("hardening failed (posed by a test)".to_owned());
     }
 
     failed
+}
+
+/// What to say about the protections that did not come up, one line each with the reason the system gave: only the steps that
+/// failed, so a success says nothing.
+#[cfg(any(windows, test))]
+fn protection_failures<E: std::fmt::Display>(
+    steps: impl IntoIterator<Item = (Result<(), E>, &'static str)>,
+) -> Vec<String> {
+    steps
+        .into_iter()
+        .filter_map(|(done, what)| {
+            done.err()
+                .map(|reason| format!("could not {what}: {reason}"))
+        })
+        .collect()
 }
 
 /// Removes every `LD_*` and `DYLD_*` variable from this process's environment. Called once, at start, before a thread
@@ -104,6 +117,27 @@ pub fn strip_loader_variables() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_protection_that_failed_comes_back_in_the_list_with_its_reason_for_main_to_print_once() {
+        let steps: [(Result<(), String>, &'static str); 3] = [
+            (Ok(()), "join its own job"),
+            (
+                Err("access denied".into()),
+                "restrict access to its process",
+            ),
+            (Err("code 5".into()), "keep a crash report light"),
+        ];
+
+        assert_eq!(
+            protection_failures(steps),
+            [
+                "could not restrict access to its process: access denied",
+                "could not keep a crash report light: code 5",
+            ]
+        );
+        assert!(protection_failures([(Ok::<(), String>(()), "join its own job")]).is_empty());
+    }
 
     #[test]
     fn loader_variables_are_removed_and_others_stay() {

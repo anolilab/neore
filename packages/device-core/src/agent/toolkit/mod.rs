@@ -105,7 +105,7 @@ fn number_arg(input: &Value, key: &str) -> Option<usize> {
 /// The folder every agent's own scratch folder is made in: `tmp` in the agent's data folder (`agent_sessions::agent_data_dir`,
 /// where its saved sessions are too).
 fn scratch_base() -> Result<PathBuf, String> {
-    crate::agent_sessions::agent_data_dir()
+    crate::agent_sessions::own_data_dir()
         .map(|dir| dir.join("tmp"))
         .ok_or_else(|| "there is no home folder to keep the agent's scratch folder in".into())
 }

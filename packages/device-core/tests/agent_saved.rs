@@ -11,6 +11,10 @@ mod acp_client;
 mod http_mock;
 #[path = "common/model_mock.rs"]
 mod model_mock;
+#[path = "common/probe.rs"]
+mod probe;
+#[path = "common/wait.rs"]
+mod wait;
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -23,8 +27,10 @@ use acp_client::{stop_reason, Client};
 use device_core::agent::{Config, Ctx, OpenAi, Scrubber, Tool, ToolSpec};
 use device_core::agent_sessions::{new_session_id, Appended, Folder, MAX_FILE, RETENTION};
 use device_core::test_dir::TestDir;
-use model_mock::{a_text, a_tool, config, limits, Mock};
+use model_mock::{a_reply_of, a_text, a_tool, config, limits, Mock};
+use probe::{answer, ask, call_of, none, probe_calls, requests, Probe, ProbeTool};
 use serde_json::{json, Value};
+use wait::wait_for;
 
 const PLANTED_KEY: &str = "sk-test-planted";
 const PLANTED_TOKEN: &str = "gk_test_planted";
@@ -725,6 +731,208 @@ fn a_call_that_was_cancelled_keeps_its_result_in_the_record() {
             "result",
             "end"
         ]
+    );
+}
+
+// The calls of one reply run together (arm `s4b`, `Config::parallel`): each result is in the record as its call ends, so a
+// process that dies with a call still going loses only that call.
+
+const NOT_RUN: &str = "interrupted before it started; it was not run";
+
+/// An agent that runs the probe tool together with the calls of a reply, saving in `folder`.
+fn together(mock: &Mock, folder: &Folder) -> (Config, Arc<Probe>) {
+    let probe = Arc::new(Probe::default());
+    let mut config = config(mock);
+
+    config.tools = vec![Arc::new(ProbeTool(Arc::clone(&probe)))];
+    config.sessions = Some(folder.clone());
+    config.parallel = true;
+
+    (config, probe)
+}
+
+fn count(kinds: &[String], kind: &str) -> usize {
+    kinds.iter().filter(|known| *known == kind).count()
+}
+
+/// What a new process sends the model after it loads `session`, as the results of the calls it was cut off in: the last message
+/// of the conversation, which a new prompt joins.
+fn results_after_load(saved: &Folder, session: &str) -> Vec<String> {
+    let after = Mock::start(vec![a_text("checked", "end_turn")]);
+    let (config, _) = agent(&after, saved);
+    let mut client = Client::start(config);
+
+    initialize(&mut client);
+    load(&mut client, session);
+    client.drive(session, "did it finish?", true);
+
+    sent(&after).pop().unwrap().1
+}
+
+#[test]
+fn the_result_of_a_call_that_ended_is_in_the_record_while_another_call_of_its_reply_still_runs() {
+    let (_dir, saved) = folder("together-ended");
+    let calls = probe_calls(&[("free", none()), ("free", json!({ "wait": "gate" }))]);
+    let mock = Mock::start(vec![a_reply_of(&calls)]);
+    let (config, probe) = together(&mock, &saved);
+    let mut client = Client::start(config);
+    let session = client.open();
+
+    client.prompt(&session, "go");
+
+    // The second call is still going (it waits for the gate), and the first one's result is already written.
+    wait_for("the first call's result in the record", || {
+        probe.has("1 ends")
+            && probe.has("2 starts")
+            && kinds_of(&saved, &session).contains(&"result".to_owned())
+    });
+
+    // The process dies here.
+    client.close_input();
+    assert!(client.has_stopped(Duration::from_secs(15)));
+    probe.open_gate();
+
+    let kinds = kinds_of(&saved, &session);
+
+    assert_eq!(count(&kinds, "start"), 2, "{kinds:?}");
+    assert_eq!(count(&kinds, "result"), 1, "{kinds:?}");
+    assert!(!kinds.contains(&"end".to_owned()), "{kinds:?}");
+
+    // A load tells the model what the finished call really gave, and that only the unfinished one is unknown.
+    assert_eq!(
+        results_after_load(&saved, &session)[..2],
+        ["result:done 1".to_owned(), format!("result:{UNKNOWN}")]
+    );
+}
+
+#[test]
+fn calls_that_ended_after_one_that_is_still_running_have_their_results_in_the_record() {
+    let (_dir, saved) = folder("together-out-of-order");
+    // The first call is the one still going; the two after it end first.
+    let calls = probe_calls(&[
+        ("free", json!({ "wait": "gate" })),
+        ("free", none()),
+        ("free", none()),
+    ]);
+    let mock = Mock::start(vec![a_reply_of(&calls)]);
+    let (config, probe) = together(&mock, &saved);
+    let mut client = Client::start(config);
+    let session = client.open();
+
+    client.prompt(&session, "go");
+    wait_for("the two later results in the record", || {
+        probe.has("1 starts")
+            && probe.has("2 ends")
+            && probe.has("3 ends")
+            && count(&kinds_of(&saved, &session), "result") == 2
+    });
+
+    client.close_input();
+    assert!(client.has_stopped(Duration::from_secs(15)));
+    probe.open_gate();
+
+    // Only the call that never ended is unknown; the others keep what they gave, in the order of the calls.
+    assert_eq!(
+        results_after_load(&saved, &session)[..3],
+        [
+            format!("result:{UNKNOWN}"),
+            "result:done 2".to_owned(),
+            "result:done 3".to_owned()
+        ]
+    );
+}
+
+#[test]
+fn a_call_the_person_declined_has_its_answer_in_the_record_while_another_call_still_runs() {
+    let (_dir, saved) = folder("together-declined");
+    let calls = probe_calls(&[("free", ask()), ("free", json!({ "wait": "gate" }))]);
+    let mock = Mock::start(vec![a_reply_of(&calls)]);
+    let (config, probe) = together(&mock, &saved);
+    let mut client = Client::start(config);
+    let session = client.open();
+
+    client.prompt(&session, "go");
+    wait_for("the question", || !requests(&client).is_empty());
+
+    let request = requests(&client).remove(0);
+
+    assert_eq!(call_of(&request), "t1");
+    answer(&client, &request, false);
+    wait_for("the second call and the first one's answer", || {
+        probe.has("2 starts") && kinds_of(&saved, &session).contains(&"result".to_owned())
+    });
+
+    client.close_input();
+    assert!(client.has_stopped(Duration::from_secs(15)));
+    probe.open_gate();
+
+    // The declined call never started, and a load must not say it was cut off: it was declined.
+    let kinds = kinds_of(&saved, &session);
+
+    assert_eq!(count(&kinds, "start"), 1, "{kinds:?}");
+    assert_eq!(count(&kinds, "result"), 1, "{kinds:?}");
+
+    let results = results_after_load(&saved, &session);
+
+    assert!(results[0].contains("declined"), "{results:?}");
+    assert_eq!(results[1], format!("result:{UNKNOWN}"));
+}
+
+#[test]
+fn a_cancel_of_calls_that_run_together_still_records_each_result() {
+    let (_dir, saved) = folder("together-cancelled");
+    let calls = probe_calls(&[
+        ("free", json!({ "wait": "gate" })),
+        ("free", json!({ "wait": "gate" })),
+    ]);
+    let mock = Mock::start(vec![a_reply_of(&calls)]);
+    let (config, probe) = together(&mock, &saved);
+    let mut client = Client::start(config);
+    let session = client.open();
+    let prompt = client.prompt(&session, "go");
+
+    wait_for("both calls", || {
+        probe.has("1 starts") && probe.has("2 starts")
+    });
+    client.write(json!({ "method": "session/cancel", "params": { "sessionId": session } }));
+    assert_eq!(stop_reason(&client.response(prompt)), "cancelled");
+    probe.open_gate();
+
+    // A cancel is an answer for every call, and the turn has its end.
+    let kinds = kinds_of(&saved, &session);
+
+    assert_eq!(count(&kinds, "start"), 2, "{kinds:?}");
+    assert_eq!(count(&kinds, "result"), 2, "{kinds:?}");
+    assert_eq!(kinds.last().unwrap(), "end", "{kinds:?}");
+}
+
+#[test]
+fn a_pipe_that_closes_on_calls_that_run_together_leaves_no_result_for_a_call_that_never_ended() {
+    let (_dir, saved) = folder("together-closed");
+    // The first call holds everything, so the second one has not begun when the pipe closes.
+    let calls = probe_calls(&[
+        ("exclusive", json!({ "wait": "gate" })),
+        ("exclusive", none()),
+    ]);
+    let mock = Mock::start(vec![a_reply_of(&calls)]);
+    let (config, probe) = together(&mock, &saved);
+    let mut client = Client::start(config);
+    let session = client.open();
+
+    client.prompt(&session, "go");
+    wait_for("the first call", || probe.has("1 starts"));
+    client.close_input();
+    assert!(client.has_stopped(Duration::from_secs(15)));
+    probe.open_gate();
+
+    let kinds = kinds_of(&saved, &session);
+
+    assert_eq!(count(&kinds, "start"), 1, "{kinds:?}");
+    assert_eq!(count(&kinds, "result"), 0, "{kinds:?}");
+    assert!(!kinds.contains(&"end".to_owned()), "{kinds:?}");
+    assert_eq!(
+        results_after_load(&saved, &session)[..2],
+        [format!("result:{UNKNOWN}"), format!("result:{NOT_RUN}")]
     );
 }
 

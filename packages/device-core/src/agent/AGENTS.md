@@ -66,6 +66,7 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 - **`s3a` numbers**: the model catalog only fills what the provider's list and the starter left out, and the numbers live in `ContextPolicy`.
 - **`s6`** adds no tool ("The loop guard arm"): the loop guard (`loop_guard.rs`, `Config::loop_guard`, `End::Loop`).
 
+- **The agent's own folder** (`agent_sessions::agent_data_dir`: `~/.neore/agent`, `%LOCALAPPDATA%\Neore\agent` on Windows; resolved once into `launch_policy::Dirs::data_dir`): a `--root` that holds it or lies inside it is refused on every platform.
 ## WINDOWS (nothing of it has run on Windows except in CI; reasoning: "The agent on Windows")
 
 - **The process**: at start the agent joins a kill-on-close job with no breakaway (so its tools die with it; per-run jobs nest inside) and replaces its process's DACL (`winproc.rs`).

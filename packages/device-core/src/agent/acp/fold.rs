@@ -129,11 +129,24 @@ fn clip(text: &str, chars: usize) -> String {
     }
 }
 
-/// Where the whole of a result is, when an earlier cut kept it in a file: such a result ends with a line that reads
-/// `[the whole result (N bytes) is in PATH; read it with …]` (`bash` says `output`, and may add `, cut at 8 MiB`). Returns
-/// the size of the whole and the path.
+/// Where the whole of a result is, when an earlier cut kept it in a file: such a result has a line that reads
+/// `[the whole result (N bytes) is in PATH; read it with …]` (`bash` says `output`, and may add `, cut at 8 MiB`) after the
+/// cut line (`[… N bytes left out …]`, in both tools). What a tool adds after that (notes on the result, a process's notes)
+/// comes behind it, so the last such line counts, and a line that looks like it counts only after a cut line.
 fn kept_whole(content: &str) -> Option<(usize, &str)> {
-    let line = content.lines().last()?.strip_prefix("[the whole ")?;
+    let lines: Vec<&str> = content.lines().collect();
+    let at = lines
+        .iter()
+        .rposition(|line| line.starts_with("[the whole "))?;
+
+    if !lines[..at]
+        .iter()
+        .any(|line| line.starts_with("[… ") && line.contains(" left out"))
+    {
+        return None;
+    }
+
+    let line = lines[at].strip_prefix("[the whole ")?;
     let size = line
         .split_once(" (")?
         .1
@@ -713,10 +726,41 @@ mod tests {
             note_of(bash).contains("gave 40000 bytes")
                 && note_of(bash).contains("/tmp/x/bash-2.txt")
         );
-        // Text that only looks like it, anywhere but the last line, is not a kept result.
+        // Text that only looks like it, with no cut line before it, is not a kept result.
         let lookalike = note_of("[the whole result (9 bytes) is in /a; read it with x]\nmore");
 
         assert!(lookalike.contains("in 2 lines") && !lookalike.contains("and the whole is in"));
+    }
+
+    #[test]
+    fn a_kept_result_keeps_its_file_when_notes_follow_the_marker() {
+        let cut = "head\n[… 91000 bytes left out of the middle …]\ntail\n[the whole result (91234 bytes) is in /home/p/.neore/agent/tmp/a/result-7.txt; read it with read_file and an offset and a limit]";
+        let process_note = "[process 3 ended: exit code 0]";
+        let notes = "\n[notes k7f2]\n- src/a.rs changed (2 lines)\n- a note: the whole thing";
+        let plain = note_of(cut);
+
+        assert!(plain.contains("gave 91234 bytes") && plain.contains("result-7.txt"));
+
+        for after in [
+            format!("{cut}\n{process_note}"),
+            format!("{cut}\n\n{notes}"),
+            format!("{cut}\n{process_note}\n{notes}"),
+        ] {
+            let note = note_of(&after);
+
+            assert!(
+                note.contains("gave 91234 bytes")
+                    && note.contains("is in /home/p/.neore/agent/tmp/a/result-7.txt."),
+                "{note}"
+            );
+            assert!(!note.contains("lines"), "{note}");
+        }
+
+        // A marker with no cut line before it is text, notes or not.
+        let bare =
+            note_of("[the whole result (9 bytes) is in /a; read it with x]\n[notes k7f2]\n- x");
+
+        assert!(bare.contains("in 3 lines") && !bare.contains("and the whole is in"));
     }
 
     fn note_of(content: &str) -> String {

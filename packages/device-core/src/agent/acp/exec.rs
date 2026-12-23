@@ -65,16 +65,55 @@ pub(super) enum Begun {
     Run(Ctx),
 }
 
+/// How a call ends, for [`Agent::settle_call`].
+pub(super) enum Fate {
+    /// The call ran, or was answered without running: its answer, which the loop guard looks at.
+    Answered(Answer),
+    /// The call did not end, and this is what the model is told. A pipe that closed (`closed`) ended the process, so the record
+    /// gets no result: a load tells the model the call was not run, or that its outcome is not known. A cancel is an answer.
+    Cut { text: &'static str, closed: bool },
+}
+
 impl Agent {
-    fn save_result(&mut self, session: &str, id: &str, content: &str, is_error: bool) {
-        self.save(
-            session,
-            Record::Result {
-                id: id.to_owned(),
-                content: content.to_owned(),
-                is_error,
-            },
-        );
+    /// The one place a call's result is made final: the loop guard looks at an answer (in the order the calls are settled),
+    /// and the text the model reads is the text that is written to the record, unless the pipe closed on a call that never
+    /// ended. `looped` says whether the guard has already stopped this reply: what follows is not looked at.
+    pub(super) fn settle_call(
+        &mut self,
+        turn: &mut Turn,
+        call: &Call,
+        fate: Fate,
+        looped: &mut bool,
+    ) -> Block {
+        let (content, is_error, keep) = match fate {
+            Fate::Answered(answer) if *looped => (answer.text, answer.is_error, true),
+            Fate::Answered(answer) => {
+                let is_error = answer.is_error;
+                let (content, stop) = self.watch(turn, &call.name, &call.input, &call.raw, answer);
+
+                *looped = stop;
+
+                (content, is_error, true)
+            }
+            Fate::Cut { text, closed } => (text.to_owned(), true, !closed),
+        };
+
+        if keep {
+            self.save(
+                &turn.session.clone(),
+                Record::Result {
+                    id: call.id.clone(),
+                    content: content.clone(),
+                    is_error,
+                },
+            );
+        }
+
+        Block::ToolResult {
+            id: call.id.clone(),
+            content,
+            is_error,
+        }
     }
 
     /// Runs the calls of one reply: together when the arm is on (`together.rs`), else one at a time, in order. Every call
@@ -95,61 +134,40 @@ impl Agent {
 
         let mut results: Vec<Block> = Vec::new();
         let mut ended = None;
+        let mut looped = false;
 
         for call in &calls {
-            let session = turn.session.clone();
-
             if let Some(end) = &ended {
-                let content = "cancelled before it ran";
+                // What never started: with a pipe that closed it has no result in the record, and a load tells the model that
+                // it was not run.
+                let fate = Fate::Cut {
+                    text: "cancelled before it ran",
+                    closed: matches!(end, End::Closed),
+                };
 
-                results.push(Block::ToolResult {
-                    id: call.id.clone(),
-                    content: content.into(),
-                    is_error: true,
-                });
-
-                // A pipe that closed ended the process: what never started has no result in the record, and a load tells the
-                // model that it was not run.
-                if !matches!(end, End::Closed) {
-                    self.save_result(&session, &call.id, content, true);
-                }
+                results.push(self.settle_call(turn, call, fate, &mut looped));
 
                 continue;
             }
 
             match self.run_tool(turn, &call.id, &call.name, &call.input) {
                 Ok(answer) => {
-                    let is_error = answer.is_error;
-                    let (content, stop) =
-                        self.watch(turn, &call.name, &call.input, &call.raw, answer);
-
-                    self.save_result(&session, &call.id, &content, is_error);
-                    results.push(Block::ToolResult {
-                        id: call.id.clone(),
-                        content,
-                        is_error,
-                    });
+                    results.push(self.settle_call(turn, call, Fate::Answered(answer), &mut looped));
 
                     // The result is in, so the history is whole; the rest of this reply's calls get their own below.
-                    if stop {
+                    if looped {
                         ended = Some(End::Loop);
                     }
                 }
                 Err(end) => {
-                    let content = "cancelled before it finished";
+                    // The call may have finished before the pipe closed, so a closed pipe leaves it no result, and a load marks
+                    // its outcome unknown instead of saying it did not finish.
+                    let fate = Fate::Cut {
+                        text: "cancelled before it finished",
+                        closed: matches!(end, End::Closed),
+                    };
 
-                    results.push(Block::ToolResult {
-                        id: call.id.clone(),
-                        content: content.into(),
-                        is_error: true,
-                    });
-
-                    // A cancel is an answer. A pipe that closed while the call ran is not: the call may have finished, so it
-                    // has no result in the record, and a load marks its outcome unknown instead of saying it did not finish.
-                    if !matches!(end, End::Closed) {
-                        self.save_result(&session, &call.id, content, true);
-                    }
-
+                    results.push(self.settle_call(turn, call, fate, &mut looped));
                     ended = Some(end);
                 }
             }
@@ -226,10 +244,8 @@ impl Agent {
         };
 
         self.tool_update(turn, id, ToolStatus::InProgress, None);
-        // Before the tool starts: a call with this line and no result is one whose effect is not known.
-        self.save(&turn.session.clone(), Record::Start { id: id.to_owned() });
 
-        let ran = self.run_on_thread(turn, Arc::clone(&tool), ctx, input.clone())?;
+        let ran = self.run_on_thread(turn, id, Arc::clone(&tool), ctx, input.clone())?;
 
         Ok(self.end_tool(turn, id, tool.as_ref(), &input, ran))
     }
@@ -390,11 +406,12 @@ impl Agent {
     pub(super) fn run_on_thread(
         &mut self,
         turn: &mut Turn,
+        id: &str,
         tool: Arc<dyn Tool>,
         ctx: Ctx,
         input: Value,
     ) -> Result<Ran, End> {
-        let run = self.spawn_tool(turn, tool, ctx, input);
+        let run = self.spawn_tool(turn, id, tool, ctx, input);
 
         loop {
             if let Some(at) = turn.done.iter().position(|(ended, _)| *ended == run) {
@@ -410,14 +427,18 @@ impl Agent {
     }
 
     /// Starts a call on a thread of its own and returns its number; its end comes back as `Ev::Tool`, and `wait` puts the
-    /// result in `turn.done`.
+    /// result in `turn.done`. The `start` line is written first, for both paths: a call with it and no result is one whose
+    /// effect is not known.
     pub(super) fn spawn_tool(
         &mut self,
         turn: &mut Turn,
+        id: &str,
         tool: Arc<dyn Tool>,
         ctx: Ctx,
         input: Value,
     ) -> u64 {
+        self.save(&turn.session.clone(), Record::Start { id: id.to_owned() });
+
         self.next_call += 1;
 
         let run = self.next_call;
