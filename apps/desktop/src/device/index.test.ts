@@ -169,9 +169,14 @@ const { REGISTRY_URL } = await import("../acp/registry");
 const { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } = await import("./channels");
 
 const SITE_ORIGIN = new URL("https://neore.example");
+/** The start-up cleanup of every instance a test registered (`onStartCleanup`): awaited by a test that must not race it. */
+const startCleanups: Promise<void>[] = [];
 const options: DeviceIpcOptions = {
     fetch: registryFetch as unknown as typeof fetch,
     isTrusted: (event) => isTrustedUrl(SITE_ORIGIN, event.senderFrame?.url),
+    onStartCleanup: (cleaned) => {
+        startCleanups.push(cleaned);
+    },
 };
 
 const siteWebContents = (url: string): WebContents => {
@@ -376,6 +381,7 @@ beforeEach(() => {
     fake.appListeners.clear();
     fake.coreEmit = undefined;
     fake.coreThrows = false;
+    startCleanups.length = 0;
     core = makeCore();
     fake.coreImpl = core;
     siteContents = siteWebContents("https://neore.example/chat");
@@ -2064,11 +2070,9 @@ describe("coding agents on a server", () => {
         it("finishes an unpair and says which saved sessions it could not delete, a server it cannot reach among them, and keeps the marker for the next start", async () => {
             open();
 
-            // The start of the instance registered in `beforeEach` (it tries what an earlier unpair left marked) is over before this unpair marks its own
-            // ids in the same file: otherwise that start would take the one delete that is made to fail.
-            await new Promise((resolve) => {
-                setTimeout(resolve, 50);
-            });
+            // The start of every instance registered so far (`beforeEach`'s and `open()`'s) tries what an earlier unpair left marked in the same file:
+            // it is over before this unpair marks its own ids, or that start would take the one delete that is made to fail.
+            await Promise.all(startCleanups);
 
             core.hostForgetSessions.mockRejectedValueOnce(new Error("unreachable"));
             core.agentSessionsForget.mockRejectedValueOnce(new Error("saved sessions could not be deleted"));

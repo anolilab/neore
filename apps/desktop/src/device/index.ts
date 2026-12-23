@@ -1123,8 +1123,11 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     };
 
     if (state.core !== undefined) {
+        const cleaned = startCleanup();
+
+        options.onStartCleanup?.(cleaned);
         // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose; `startCleanup` never rejects
-        startCleanup().catch(() => {});
+        cleaned.catch(() => {});
     }
 
     const reap = setInterval(() => {
@@ -2055,6 +2058,8 @@ export interface DeviceIpcOptions {
     onFolders?: (folders: LocalFolders) => void;
     /** Called once the core has loaded, with what a quit would stop right now, in words for the person (`quit-guard.ts`). */
     onRunningWork?: (running: () => string[]) => void;
+    /** Called with the promise of the start-up cleanup (the retry of marked deletes, then the worktree sweep's start), which never rejects; tests only. */
+    onStartCleanup?: (cleaned: Promise<void>) => void;
     /** Opens an agent's sign-in link in the system browser, after the person clicked Open. It must take `https` only and log nothing of the link. Absent in tests that do not cover it. */
     openLink?: (url: string) => void;
     /** Opens a terminal from the device window. Absent in tests that do not cover it. */
