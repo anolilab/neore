@@ -43,6 +43,9 @@ done
 curl -sf "http://127.0.0.1:$port/__h2h/stats" > /dev/null || { echo "run.sh: the proxy did not start" >&2; exit 3; }
 
 uptime > "$out/logs/load-start.txt"
+# Which proxy produced the numbers: the file's hash and the commit it was run from.
+shasum -a 256 "$here/proxy.mjs" | cut -d" " -f1 > "$out/logs/proxy-sha256.txt"
+git -C "$repo" rev-parse HEAD > "$out/logs/git-head.txt" 2>/dev/null || true
 
 cd "$repo"
 set +e

@@ -1,6 +1,6 @@
 // Run with `node --test evals/coding/head-to-head/proxy.test.mjs evals/coding/head-to-head/launch.test.mjs`. Starts proxy.mjs against a fake upstream on 127.0.0.1: no network, no real key.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,6 +11,11 @@ import { fileURLToPath } from "node:url";
 const proxyFile = fileURLToPath(new URL("proxy.mjs", import.meta.url));
 const REAL_KEY = "canary-real-key-value";
 const BODY_TEXT = "canary-request-body-text";
+const SONNET = "claude-sonnet-5-6";
+const HAIKU = "claude-haiku-5-5";
+
+// A message request: the model it names is what the proxy prices and checks; the note is text that must never reach its log.
+const bodyFor = (model = SONNET, note = BODY_TEXT) => JSON.stringify({ model, note });
 
 const freePort = () =>
     new Promise((resolve) => {
@@ -40,7 +45,7 @@ describe("proxy.mjs", () => {
     let port;
     let log;
 
-    const call = (tag, { headers = {}, body = BODY_TEXT } = {}) =>
+    const call = (tag, { headers = {}, body = bodyFor() } = {}) =>
         new Promise((resolve, reject) => {
             const request = http.request(
                 {
@@ -86,14 +91,14 @@ describe("proxy.mjs", () => {
         await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
         port = await freePort();
         log = path.join(folder, "proxy.jsonl");
-        // A run stops at $0.0020 and everything at $0.0030, so both stops are reached by a few requests of $0.0013.
+        // A run stops at $0.0020 and everything at $0.0040, so both stops are reached by a few requests of $0.0013.
         child = spawn(process.execPath, [proxyFile], {
             env: {
                 ...process.env,
                 H2H_LOG: log,
                 H2H_PORT: String(port),
                 H2H_RUN_MAX_USD: "0.0020",
-                H2H_TOTAL_MAX_USD: "0.0030",
+                H2H_TOTAL_MAX_USD: "0.0040",
                 H2H_UPSTREAM: `http://127.0.0.1:${upstream.address().port}`,
                 H2H_UPSTREAM_KEY: REAL_KEY,
             },
@@ -136,7 +141,7 @@ describe("proxy.mjs", () => {
         assert.equal(seen.at(-1).headers.authorization, undefined);
         assert.equal(seen.at(-1).headers["accept-encoding"], "identity");
         assert.equal(seen.at(-1).url, "/v1/messages?beta=true");
-        assert.equal(seen.at(-1).body, BODY_TEXT);
+        assert.equal(seen.at(-1).body, bodyFor());
     });
 
     it("prices the tokens by type at the list prices: cache reads at 0.1, 5-minute writes at 2.5", () => {
@@ -150,23 +155,24 @@ describe("proxy.mjs", () => {
         assert.ok(Math.abs(line.costUsd - 0.0013) < 1e-12, `cost ${line.costUsd}`);
     });
 
-    it("reads a whole JSON answer, prices a one-hour write at 4 and marks a model without a list price as assumed", async () => {
+    it("reads a whole JSON answer and prices haiku at its own rates: a one-hour write at $0.20", async () => {
         reply = () => ({
             body: JSON.stringify({
-                model: "claude-haiku-5-5",
+                model: HAIKU,
                 usage: { cache_creation: { ephemeral_1h_input_tokens: 100 }, cache_creation_input_tokens: 100, input_tokens: 0, output_tokens: 0 },
             }),
             status: 200,
             type: "application/json",
         });
-        await call("opencode__task-b");
+        await call("opencode__task-b", { body: bodyFor(HAIKU) });
 
         const line = lines().at(-1);
 
         assert.equal(line.cw1h, 100);
         assert.equal(line.cw5, 0);
-        assert.equal(line.priced, "assumed");
-        assert.ok(Math.abs(line.costUsd - 0.0004) < 1e-12, `cost ${line.costUsd}`);
+        assert.equal(line.model, HAIKU);
+        assert.equal(line.priced, "list");
+        assert.ok(Math.abs(line.costUsd - 0.00002) < 1e-12, `cost ${line.costUsd}`);
     });
 
     it("stops one run at its cap and everything at the total cap, with a 403 that never reaches upstream", async () => {
@@ -192,7 +198,9 @@ describe("proxy.mjs", () => {
 
         assert.equal((await call("claude__task-a")).status, 403);
         assert.equal(seen.length, before, "a refused request is not forwarded");
-        // Everything so far: 0.0013 + 0.0004 + 0.0013 = 0.0030 >= the total cap.
+        // 0.0026 + 0.00002 so far; two requests of a fresh tag take the total past its cap of 0.0040, and the next tag is refused for that.
+        assert.equal((await call("claude__task-b")).status, 200);
+        assert.equal((await call("claude__task-b")).status, 200);
         assert.equal((await call("claude__task-fresh")).status, 403);
         assert.match(JSON.stringify(lines().filter((line) => line.stop)), /total/u);
     });
@@ -239,7 +247,7 @@ describe("proxy.mjs and an upstream limit", () => {
                 });
 
                 request.on("error", reject);
-                request.end("{}");
+                request.end(bodyFor());
             });
 
             assert.deepEqual(answer, { retryAfter: "7", status: 429 });
@@ -268,9 +276,9 @@ describe("proxy.mjs, what it forwards and what it counts", () => {
     let proc;
     let port;
 
-    const request = (method, route, onResponse) =>
+    const request = (method, route, onResponse, body = bodyFor(), headers = {}) =>
         new Promise((resolve, reject) => {
-            const call = http.request({ hostname: "127.0.0.1", method, path: route, port }, (res) => {
+            const call = http.request({ headers, hostname: "127.0.0.1", method, path: route, port }, (res) => {
                 onResponse?.(res, call);
                 res.resume();
                 res.on("end", () => resolve(res.statusCode));
@@ -278,7 +286,7 @@ describe("proxy.mjs, what it forwards and what it counts", () => {
             });
 
             call.on("error", reject);
-            call.end(method === "POST" ? "{}" : undefined);
+            call.end(method === "POST" ? body : undefined);
         });
 
     before(async () => {
@@ -286,8 +294,13 @@ describe("proxy.mjs, what it forwards and what it counts", () => {
             reached.push(`${req.method} ${req.url}`);
             req.resume();
             res.writeHead(200, { "content-type": "text/event-stream" });
-            // The answer begins (its input tokens are stated) and then stalls: the agent hangs up before the end.
-            res.write(sse([{ message: { model: "claude-sonnet-5-6", usage: { input_tokens: 100, output_tokens: 1 } }, type: "message_start" }]));
+            // The answer begins (its input tokens are stated) and then stalls: the agent hangs up before the end. A silent one never states any.
+            if (req.headers["x-test-silent"] === undefined) {
+                res.write(sse([{ message: { model: SONNET, usage: { input_tokens: 100, output_tokens: 1 } }, type: "message_start" }]));
+            } else {
+                res.flushHeaders();
+            }
+
             hang = res;
         });
         await new Promise((resolve) => stuck.listen(0, "127.0.0.1", resolve));
@@ -313,6 +326,14 @@ describe("proxy.mjs, what it forwards and what it counts", () => {
         assert.deepEqual(reached, [], "nothing was forwarded");
     });
 
+    it("refuses a model with no price, and a body over the cap, before anything leaves", async () => {
+        assert.equal(await request("POST", "/r/claude__t/v1/messages", undefined, bodyFor("claude-opus-5-6")), 403);
+        assert.equal(await request("POST", "/r/claude__t/v1/messages", undefined, "not json"), 403);
+        assert.equal(await request("POST", "/r/claude__t/v1/messages", undefined, JSON.stringify({ note: "no model" })), 403);
+        assert.equal(await request("POST", "/r/claude__t/v1/messages", undefined, bodyFor(SONNET, "x".repeat(17 * 1024 * 1024))), 413);
+        assert.deepEqual(reached, [], "nothing was forwarded");
+    });
+
     it("counts a request the agent hangs up on with the usage seen so far, once", async () => {
         await request("POST", "/r/claude__t/v1/messages", (res, call) => {
             res.once("data", () => call.destroy());
@@ -335,5 +356,122 @@ describe("proxy.mjs, what it forwards and what it counts", () => {
         assert.equal(line.length, 1);
         assert.equal(line[0].in, 100);
         assert.ok(Math.abs(line[0].costUsd - 0.00021) < 1e-12);
+    });
+});
+
+describe("proxy.mjs, a request that ends without usage", () => {
+    it("is counted at an estimate of its input tokens, and says so", async () => {
+        const silent = http.createServer((req, res) => {
+            req.resume();
+            res.writeHead(200, { "content-type": "text/event-stream" });
+            res.flushHeaders();
+        });
+        const folder = mkdtempSync(path.join(tmpdir(), "h2h-proxy-est-"));
+
+        await new Promise((resolve) => silent.listen(0, "127.0.0.1", resolve));
+
+        const port = await freePort();
+        const proc = spawn(process.execPath, [proxyFile], {
+            env: {
+                ...process.env,
+                H2H_LOG: path.join(folder, "p.jsonl"),
+                H2H_PORT: String(port),
+                H2H_UPSTREAM: `http://127.0.0.1:${silent.address().port}`,
+                H2H_UPSTREAM_KEY: REAL_KEY,
+            },
+            stdio: ["ignore", "ignore", "pipe"],
+        });
+
+        try {
+            await new Promise((resolve) => proc.stderr.once("data", resolve));
+
+            const body = bodyFor(HAIKU, "y".repeat(4000));
+
+            await new Promise((resolve) => {
+                const call = http.request({ hostname: "127.0.0.1", method: "POST", path: "/r/opencode__t/v1/messages", port });
+
+                call.on("error", resolve);
+                call.on("close", resolve);
+                call.end(body);
+                // The answer's headers are not even flushed to the agent yet when it gives up.
+                setTimeout(() => call.destroy(), 300);
+            });
+
+            const lines = await new Promise((resolve) => {
+                const look = () => {
+                    const found = existsSync(path.join(folder, "p.jsonl"))
+                        ? readFileSync(path.join(folder, "p.jsonl"), "utf8")
+                              .split("\n")
+                              .filter(Boolean)
+                              .map((text) => JSON.parse(text))
+                        : [];
+
+                    found.length > 0 ? resolve(found) : setTimeout(look, 20);
+                };
+
+                look();
+            });
+
+            assert.equal(lines.length, 1);
+            assert.equal(lines[0].estimated, true);
+            assert.equal(lines[0].partial, true);
+            assert.equal(lines[0].in, Math.ceil(Buffer.byteLength(body) / 4));
+            // The input estimate at haiku's $0.10 per million.
+            assert.ok(Math.abs(lines[0].costUsd - (lines[0].in * 0.1) / 1e6) < 1e-12);
+        } finally {
+            proc.kill();
+            silent.close();
+            rmSync(folder, { force: true, recursive: true });
+        }
+    });
+});
+
+describe("proxy.mjs prices haiku by the request's whole prompt", () => {
+    it("charges the over-100k tier on a long prompt, cache reads included", async () => {
+        const answer = http.createServer((req, res) => {
+            req.resume();
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ model: HAIKU, usage: { cache_read_input_tokens: 90_000, input_tokens: 20_000, output_tokens: 1000 } }));
+        });
+        const folder = mkdtempSync(path.join(tmpdir(), "h2h-proxy-tier-"));
+
+        await new Promise((resolve) => answer.listen(0, "127.0.0.1", resolve));
+
+        const port = await freePort();
+        const proc = spawn(process.execPath, [proxyFile], {
+            env: {
+                ...process.env,
+                H2H_LOG: path.join(folder, "p.jsonl"),
+                H2H_PORT: String(port),
+                H2H_UPSTREAM: `http://127.0.0.1:${answer.address().port}`,
+                H2H_UPSTREAM_KEY: REAL_KEY,
+            },
+            stdio: ["ignore", "ignore", "pipe"],
+        });
+
+        try {
+            await new Promise((resolve) => proc.stderr.once("data", resolve));
+            await new Promise((resolve, reject) => {
+                const call = http.request({ hostname: "127.0.0.1", method: "POST", path: "/r/opencode__t/v1/messages", port }, (res) => {
+                    res.resume();
+                    res.on("end", resolve);
+                });
+
+                call.on("error", reject);
+                call.end(bodyFor(HAIKU));
+            });
+
+            const [line] = readFileSync(path.join(folder, "p.jsonl"), "utf8")
+                .split("\n")
+                .filter(Boolean)
+                .map((text) => JSON.parse(text));
+
+            // 110,000 prompt tokens: the second tier, input $0.50, cache read $0.05, output $2.50.
+            assert.ok(Math.abs(line.costUsd - (20_000 * 0.5 + 90_000 * 0.05 + 1000 * 2.5) / 1e6) < 1e-12, `cost ${line.costUsd}`);
+        } finally {
+            proc.kill();
+            answer.close();
+            rmSync(folder, { force: true, recursive: true });
+        }
     });
 });

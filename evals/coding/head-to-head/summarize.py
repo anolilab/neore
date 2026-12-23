@@ -3,6 +3,7 @@
 
   python3 -I summarize.py tasks   <claude-dir> <opencode-dir> <pilot-full-2/runs.json> [runs.json out]
   python3 -I summarize.py polyglot <claude-dir> <opencode-dir> <neore-dir> [runs.json out]
+  python3 -I summarize.py second  <claude-20x5> <opencode-20x5> <pilot runs.json> <neore-s3a-20x3> <pg-neore> <pg-claude> <pg-opencode> <runs.json out>
 
 A run folder is the `H2H_OUT` of one `run.sh`. Third-party runs are joined to their proxy lines by the working copy's name (task id plus a random
 suffix) in the order the runs started. Intervals are 95% bootstrap intervals that resample TASKS (the unit that varies), seed 1, 4000 resamples.
@@ -13,6 +14,22 @@ import math
 import random
 import sys
 from collections import defaultdict
+
+
+# US dollars per million tokens, the vendor's pricing page (read 2026-12-23): the same table as proxy.mjs. Every cost here is recomputed from the logged
+# token counts with it, so a log written by an older proxy (which priced every model as Sonnet) is priced the same way as a new one.
+PRICES = {
+    "claude-haiku-5-5": [(100_000, 0.10, 0.50, 0.01, 0.125, 0.20), (float("inf"), 0.50, 2.50, 0.05, 0.625, 1.0)],
+    "claude-sonnet-5-6": [(float("inf"), 2.0, 10.0, 0.10, 2.50, 4.0)],
+}
+
+
+def price(line):
+    """The list-price cost of one proxy line, from its token counts; a line of a model with no price is priced as Sonnet and counted by the caller."""
+    tiers = PRICES.get(line.get("model") or "claude-sonnet-5-6", PRICES["claude-sonnet-5-6"])
+    prompt = line.get("in", 0) + line.get("cr", 0) + line.get("cw", 0)
+    _, i, o, cr, w5, w1 = next(t for t in tiers if prompt <= t[0])
+    return (line.get("in", 0) * i + line.get("out", 0) * o + line.get("cr", 0) * cr + line.get("cw5", 0) * w5 + line.get("cw1h", 0) * w1) / 1e6 if line.get("status", 200) < 400 else 0.0
 
 
 def load_third(folder, agent):
@@ -33,13 +50,13 @@ def load_third(folder, agent):
         key = "neore-eval-" + r["taskId"][:24]
         tag = tags.get(key, [])
         mine = lines[tag[r["run"] - 1]] if len(tag) >= r["run"] else []
-        sonnet = [x for x in mine if x.get("priced") == "list"]
-        other = [x for x in mine if x.get("priced") == "assumed" and x.get("status") == 200]
+        sonnet = [x for x in mine if x.get("model") == "claude-sonnet-5-6"]
+        other = [x for x in mine if x.get("model") and x.get("model") != "claude-sonnet-5-6" and x.get("status") == 200]
         add = lambda xs, k: sum(x.get(k, 0) for x in xs)
         rows.append({
             "task": r["taskId"], "run": r["run"], "success": bool(r["success"]), "wall": r["wallMs"] / 1000, "turns": r["turns"],
             "in": add(mine, "in") + add(mine, "cr") + add(mine, "cw"), "uncached": add(mine, "in"), "out": add(mine, "out"), "cr": add(mine, "cr"), "cw": add(mine, "cw"),
-            "cost": add(mine, "costUsd"), "cost_sonnet": add(sonnet, "costUsd"), "cost_other": add(other, "costUsd"), "tokens_other": add(other, "in") + add(other, "cr") + add(other, "cw") + add(other, "out"),
+            "cost": sum(price(x) for x in mine), "cost_logged": add(mine, "costUsd"), "cost_sonnet": sum(price(x) for x in sonnet), "cost_other": sum(price(x) for x in other), "cost_other_logged": add(other, "costUsd"), "partial": sum(1 for x in mine if x.get("partial")), "estimated": sum(1 for x in mine if x.get("estimated")), "tokens_other": add(other, "in") + add(other, "cr") + add(other, "cw") + add(other, "out"),
             "harness_cost": r.get("costUsd"), "requests": sum(1 for x in mine if x.get("model")), "sonnet_requests": len(sonnet), "refused": sum(1 for x in mine if x.get("status") == 403), "limited": sum(1 for x in mine if x.get("status") in (429, 529)),
             "ended": "timeout" if r.get("timedOut") else ("error" if r.get("error") else "answered"), "pass": r.get("benchmarkPass", r["success"]),
             "check_error": r.get("checkError"), "error": r.get("error"),
@@ -59,29 +76,35 @@ def load_neore_pilot(path):
     return rows
 
 
-def load_neore_polyglot(folder):
+def load_neore_segments(folder, arm="neore"):
     """Neore's agent carries no per-run tag; each of its runs starts with one model-list request (no model in the answer), which cuts the log into runs.
-    The cut is trusted only when the runs' costs equal the harness's, record by record."""
+    The cut is trusted when there is one segment per record. The cost is the proxy's, repriced; the harness's own figure is kept beside it
+    (it prices cached tokens at the input rate, so it is approximate once the cache marks are on)."""
     harness = json.load(open(sorted(glob.glob(f"{folder}/results/baseline-live-*.json"))[-1]))
-    records = [r for r in harness["records"] if r["arm"] == "neore"]
+    records = [r for r in harness["records"] if r["arm"] == arm]
     segments = []
     for text in open(f"{folder}/proxy.jsonl"):
         line = json.loads(text)
-        if not line.get("model") and line.get("status") == 200:
+        if not line.get("model") and line.get("status") == 200 and not line.get("partial"):
             segments.append([])
         elif segments:
             segments[-1].append(line)
-    assert len(segments) == len(records), "the proxy log does not cut into one segment per run"
+    assert len(segments) == len(records), f"the proxy log cuts into {len(segments)} runs, the harness file has {len(records)}"
     rows = []
     for r, seg in zip(records, segments):
         add = lambda k: sum(x.get(k, 0) for x in seg)
-        assert abs(add("costUsd") - r["costUsd"]) < 2e-6, f"segment cost differs from the harness cost for {r['taskId']} #{r['run']}"
         rows.append({
-            "task": r["taskId"], "run": r["run"], "success": bool(r["success"]), "wall": r["wallMs"] / 1000, "turns": r["turns"], "cost": add("costUsd"), "harness_cost": r["costUsd"],
-            "in": add("in") + add("cr") + add("cw"), "uncached": add("in"), "out": add("out"), "cr": add("cr"), "cw": add("cw"), "requests": sum(1 for x in seg if x.get("model")),
+            "task": r["taskId"], "run": r["run"], "success": bool(r["success"]), "wall": r["wallMs"] / 1000, "turns": r["turns"], "cost": sum(price(x) for x in seg), "cost_logged": add("costUsd"),
+            "harness_cost": r["costUsd"], "in": add("in") + add("cr") + add("cw"), "uncached": add("in"), "out": add("out"), "cr": add("cr"), "cw": add("cw"),
+            "requests": sum(1 for x in seg if x.get("model")), "partial": sum(1 for x in seg if x.get("partial")), "estimated": sum(1 for x in seg if x.get("estimated")),
+            "refused": sum(1 for x in seg if x.get("status") == 403), "limited": sum(1 for x in seg if x.get("status") in (429, 529)),
             "ended": "timeout" if r.get("timedOut") else ("error" if r.get("error") else "answered"), "pass": r.get("benchmarkPass", r["success"]),
+            "check_error": r.get("checkError"), "error": r.get("error"), "detail": (r.get("detail") or "")[:300],
         })
     return rows
+
+
+load_neore_polyglot = load_neore_segments
 
 
 def mean(xs):
@@ -194,12 +217,76 @@ def extras(label, rows):
     return (
         f"- {label}: failed runs by task {dict(fails) or 'none'}; end reasons other than answered: {len(bad)}; check errors: {sum(1 for r in rows if r.get('check_error'))}; "
         f"requests refused by the proxy: {sum(r.get('refused', 0) for r in rows)}; rate-limited (429/529): {sum(r.get('limited', 0) for r in rows)}; "
-        f"cost of other-model requests (priced as the main model): ${other:.4f} in {sum(r.get('tokens_other', 0) for r in rows):,} tokens; agent-reported cost sum: "
-        f"${sum(r['harness_cost'] for r in rows if r.get('harness_cost') is not None):.2f} against proxy ${sum(r['cost'] for r in rows):.2f}"
+        f"cost of other-model requests (priced at their own rates): ${other:.4f} in {sum(r.get('tokens_other', 0) for r in rows):,} tokens; agent-reported cost sum: "
+        f"${sum(r['harness_cost'] for r in rows if r.get('harness_cost') is not None):.2f} against proxy ${sum(r['cost'] for r in rows):.2f} repriced"
+        f" (as logged ${sum(r.get('cost_logged', r['cost']) for r in rows):.2f}); requests ended early: {sum(r.get('partial', 0) for r in rows)}, counted at an estimate: {sum(r.get('estimated', 0) for r in rows)}"
     )
 
 
+def language(task):
+    return task.split("-")[1] if task.startswith("polyglot-") else "pilot"
+
+
+def by_language(named):
+    out = ["| Agent | " + " | ".join(f"{lang} (runs)" for lang in ("go", "py", "rs")) + " |", "|---|---|---|---|"]
+    for name, rows in named.items():
+        cells = []
+        for lang in ("go", "py", "rs"):
+            mine = [r for r in rows if language(r["task"]) == lang]
+            k = sum(1 for r in mine if r["pass"])
+            cells.append(f"{k}/{len(mine)} ({100 * k / len(mine):.0f}%)" if mine else "none")
+        out.append(f"| {name} | " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
+def disagreements(named):
+    """Per task: the pass rate of each agent over its repeats; the tasks every agent failed every time, and the ones the agents split on."""
+    rates = {n: by_task(rows, "pass") for n, rows in named.items()}
+    tasks = sorted(set.intersection(*(set(r) for r in rates.values())))
+    never = [t for t in tasks if all(rates[n][t] == 0 for n in rates)]
+    split = [t for t in tasks if len({round(rates[n][t], 2) for n in rates}) > 1 and t not in never]
+    lines = [f"- every agent failed every repeat of {len(never)} task(s): {', '.join(never) or 'none'}"]
+    lines.append(f"- the agents' pass rates differ on {len(split)} of {len(tasks)} tasks:")
+    for t in split:
+        lines.append(f"  - {t}: " + ", ".join(f"{n} {rates[n][t]:.0%}" for n in rates))
+    return "\n".join(lines)
+
+
+def second(argv):
+    claude20, _ = load_third(argv[0], "claude-code")
+    opencode20, _ = load_third(argv[1], "opencode")
+    neore_none = load_neore_pilot(argv[2])
+    neore_s3a20 = load_neore_segments(argv[3], "neore-s3a")
+    pg = {"neore-s3a": load_neore_segments(argv[4], "neore-s3a"), "claude-code": load_third(argv[5], "claude-code")[0], "opencode": load_third(argv[6], "opencode")[0]}
+    tasks20 = {"neore (no cache marks, first run)": neore_none, "neore-s3a (cache marks on)": neore_s3a20, "claude-code": claude20, "opencode": opencode20}
+    json.dump([{**r, "set": "pilot20", "agent": a} for a, rows in tasks20.items() for r in rows] + [{**r, "set": "polyglot91", "agent": a} for a, rows in pg.items() for r in rows], open(argv[7], "w"), indent=1)
+    print("## 20 pilot tasks\n")
+    print(HEAD)
+    for name, rows in tasks20.items():
+        print(line(name, rows))
+    print()
+    print(pair_table(tasks20))
+    print()
+    for name, rows in tasks20.items():
+        print(extras(name, rows))
+    print("\n## Polyglot, all convertible exercises but hexadecimal\n")
+    print(HEAD)
+    for name, rows in pg.items():
+        print(line(name, rows))
+    print()
+    print(by_language(pg))
+    print()
+    print(pair_table(pg))
+    print()
+    print(disagreements(pg))
+    print()
+    for name, rows in pg.items():
+        print(extras(name, rows))
+
+
 def main():
+    if sys.argv[1] == "second":
+        return second(sys.argv[2:])
     mode = sys.argv[1]
     if mode == "tasks":
         claude, _ = load_third(sys.argv[2], "claude-code")

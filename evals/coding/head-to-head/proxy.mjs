@@ -7,9 +7,13 @@
  * line per request to a JSONL file: the tag, the HTTP status, the model the response names, and the usage numbers. It never logs a
  * header or a body, never writes the key, and never retries or works around a limit: a 429 or a 5xx goes back to the agent as it came.
  *
- * It binds 127.0.0.1 only. Two stops are enforced here, because a third-party agent reports no dollar cost over ACP:
+ * It binds 127.0.0.1 only. What it enforces, because a third-party agent reports no dollar cost over ACP:
+ *   - only a tagged path, and only POST /v1/messages, POST /v1/messages/count_tokens and GET /v1/models, are forwarded (403 otherwise);
+ *   - a message call must name a model in the price table (claude-sonnet-5-6, claude-haiku-5-5), else a 403: nothing it cannot price leaves;
+ *   - a request body over 16 MB is refused with a 413;
  *   - `H2H_RUN_MAX_USD`: once one tag has cost that much (list price), further requests of the tag get a 403;
- *   - `H2H_TOTAL_MAX_USD`: once everything has cost that much, every request gets a 403.
+ *   - `H2H_TOTAL_MAX_USD`: once everything has cost that much, every request gets a 403;
+ *   - a request that ends early, or without usage, is counted once: with the usage seen so far, or at an estimate of its input tokens (`partial`, `estimated`).
  *
  * Environment: H2H_UPSTREAM_KEY (required), H2H_LOG (the JSONL file, required), H2H_PORT (default 8799),
  * H2H_RUN_MAX_USD (default 3), H2H_TOTAL_MAX_USD (default 45), H2H_UPSTREAM (default https://api.anthropic.com).
@@ -31,11 +35,22 @@ if (key === "" || logFile === "") {
     process.exit(2);
 }
 
-// US dollars per million tokens, the list prices of the pilot: input, output, cache read, cache write (5 minutes, 1 hour).
-// A model with no entry is priced as this one (an upper bound for a smaller model) and its lines say `priced: "assumed"`.
-const LIST = { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 };
+// US dollars per million tokens, from the vendor's pricing page (platform.claude.com/docs/en/about-claude/pricing, read 2026-12-23). A model that is not
+// in this table is refused before the request is forwarded: the proxy only forwards what it can price. Haiku 5.5 is priced by the request's whole prompt
+// (input, cache reads and cache writes together): up to 100,000 tokens the first tier, over it the second.
+const PRICES = {
+    "claude-haiku-5-5": [
+        { cacheRead: 0.01, cacheWrite1h: 0.2, cacheWrite5m: 0.125, input: 0.1, output: 0.5, promptUpTo: 100_000 },
+        { cacheRead: 0.05, cacheWrite1h: 1, cacheWrite5m: 0.625, input: 0.5, output: 2.5, promptUpTo: Number.POSITIVE_INFINITY },
+    ],
+    "claude-sonnet-5-6": [{ cacheRead: 0.1, cacheWrite1h: 4, cacheWrite5m: 2.5, input: 2, output: 10, promptUpTo: Number.POSITIVE_INFINITY }],
+};
 
-const costOf = (u) => (u.in * LIST.input + u.out * LIST.output + u.cr * LIST.cacheRead + u.cw5 * LIST.cacheWrite5m + u.cw1h * LIST.cacheWrite1h) / 1_000_000;
+const costOf = (model, u) => {
+    const rate = PRICES[model].find((tier) => u.in + u.cr + u.cw <= tier.promptUpTo);
+
+    return (u.in * rate.input + u.out * rate.output + u.cr * rate.cacheRead + u.cw5 * rate.cacheWrite5m + u.cw1h * rate.cacheWrite1h) / 1_000_000;
+};
 
 // The calls forwarded upstream: [method, path pattern]. Anything else is refused, so the key cannot be used for another part of the API.
 const ALLOWED = [
@@ -43,6 +58,9 @@ const ALLOWED = [
     ["POST", /^\/v1\/messages\/count_tokens$/u],
     ["GET", /^\/v1\/models(\/[\w.:-]+)?$/u],
 ];
+
+// The largest request body the proxy holds in memory to read its model from; a bigger one is refused with a 413.
+const MAX_BODY = 16 * 1024 * 1024;
 
 const spent = new Map();
 let total = 0;
@@ -138,10 +156,10 @@ const log = (line) => {
     appendFileSync(logFile, `${JSON.stringify(line)}\n`);
 };
 
-const refuse = (res, tag, why) => {
-    res.writeHead(403, { "content-type": "application/json" });
+const refuse = (res, tag, why, code = 403) => {
+    res.writeHead(code, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: { message: `head-to-head budget stop: ${why}`, type: "permission_error" }, type: "error" }));
-    log({ tag, status: 403, stop: why, t: new Date().toISOString() });
+    log({ tag, status: code, stop: why, t: new Date().toISOString() });
 };
 
 const server = http.createServer((req, res) => {
@@ -189,17 +207,61 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    const chunks = [];
+    let size = 0;
+    let tooBig = false;
+
+    req.on("data", (chunk) => {
+        size += chunk.length;
+
+        if (size > MAX_BODY) {
+            tooBig = true;
+            chunks.length = 0;
+        } else if (!tooBig) {
+            chunks.push(chunk);
+        }
+    });
+    req.on("end", () => {
+        if (tooBig) {
+            refuse(res, tag, `request body over ${MAX_BODY} bytes`, 413);
+
+            return;
+        }
+
+        forward(req, res, tag, path, Buffer.concat(chunks));
+    });
+});
+
+/** Forwards one checked request. A message call must name a model the table prices; anything else is refused before it leaves. */
+const forward = (req, res, tag, path, body) => {
+    let model = "";
+
+    if (req.method === "POST") {
+        try {
+            model = String(JSON.parse(body.toString("utf8")).model);
+        } catch {
+            // no readable model: refused below
+        }
+
+        if (!Object.hasOwn(PRICES, model)) {
+            refuse(res, tag, "the request names a model this proxy has no price for");
+
+            return;
+        }
+    }
+
     const headers = {};
 
     for (const [name, value] of Object.entries(req.headers)) {
-        // The agent's own credential is a placeholder and is dropped; the real key is set below.
-        if (!["accept-encoding", "authorization", "connection", "host", "x-api-key"].includes(name)) {
+        // The agent's own credential is a placeholder and is dropped; the real key is set below. The length is the buffered body's.
+        if (!["accept-encoding", "authorization", "connection", "content-length", "host", "transfer-encoding", "x-api-key"].includes(name)) {
             headers[name] = value;
         }
     }
 
     headers["x-api-key"] = key;
     headers["accept-encoding"] = "identity";
+    headers["content-length"] = String(body.length);
     headers.host = upstream.host;
 
     const started = Date.now();
@@ -207,9 +269,11 @@ const server = http.createServer((req, res) => {
     let status;
     let streamed = false;
     let settled = false;
+    let failure;
 
-    // Counts the request once, whichever way it ends: the answer's end, the agent hanging up, or the upstream connection failing. A request that
-    // ended early is counted with the usage seen so far (a streamed answer states its input tokens first) and says `partial`.
+    // Counts the request once, whichever way it ends: the answer's end, the agent hanging up, or the upstream connection failing. A request that ended
+    // early (`partial`) with no usage seen is counted at an estimate of its input tokens (a quarter of its body's bytes, a lower bound) and says
+    // `estimated`; a complete refusal from the API (a 429, a 4xx) was not processed and counts nothing.
     const settle = (partial) => {
         if (settled) {
             return;
@@ -217,8 +281,16 @@ const server = http.createServer((req, res) => {
 
         settled = true;
 
-        const { model, usage } = reading === undefined ? { model: "", usage: { cr: 0, cw: 0, cw1h: 0, cw5: 0, in: 0, out: 0 } } : reading.done();
-        const cost = costOf(usage);
+        const seen = reading === undefined ? { model: "", usage: { cr: 0, cw: 0, cw1h: 0, cw5: 0, in: 0, out: 0 } } : reading.done();
+        const { usage } = seen;
+        const unbilled = !partial && status >= 400;
+        const estimated = model !== "" && !unbilled && usage.in + usage.cr + usage.cw + usage.out === 0;
+
+        if (estimated) {
+            usage.in = Math.ceil(body.length / 4);
+        }
+
+        const cost = unbilled || model === "" ? 0 : costOf(model, usage);
 
         total += cost;
         requests += 1;
@@ -226,10 +298,13 @@ const server = http.createServer((req, res) => {
         log({
             ...usage,
             costUsd: cost,
-            model,
+            ...(estimated && { estimated: true }),
+            model: seen.model || model,
+            ...(seen.model !== "" && seen.model !== model && { modelMismatch: model }),
             ms: Date.now() - started,
             ...(partial && { partial: true }),
-            priced: model === "claude-sonnet-5-6" ? "list" : "assumed",
+            ...(failure !== undefined && { error: failure }),
+            priced: "list",
             status,
             stream: streamed,
             tag,
@@ -267,12 +342,10 @@ const server = http.createServer((req, res) => {
     );
 
     out.on("error", (error) => {
-        // The message of a network error holds no header or body; the code is enough. A reset after the answer began is counted as far as it got.
-        if (reading === undefined) {
-            log({ error: error.code ?? "error", status: 502, tag, t: new Date().toISOString() });
-        } else {
-            settle(true);
-        }
+        // The message of a network error holds no header or body; the code is enough.
+        failure = error.code ?? "error";
+        status ??= 502;
+        settle(true);
 
         if (!res.headersSent) {
             res.writeHead(502, { "content-type": "application/json" });
@@ -282,14 +355,11 @@ const server = http.createServer((req, res) => {
     });
     // The client going away (the harness cancelled the run) ends the upstream request too, and what came through is counted.
     res.on("close", () => {
-        if (reading !== undefined) {
-            settle(true);
-        }
-
+        settle(true);
         out.destroy();
     });
-    req.pipe(out);
-});
+    out.end(body);
+};
 
 server.listen(port, "127.0.0.1", () => {
     console.error(`h2h proxy on 127.0.0.1:${port}, run stop ${runMax} USD, total stop ${totalMax} USD`);
