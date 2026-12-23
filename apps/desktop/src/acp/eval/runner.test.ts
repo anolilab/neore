@@ -12,7 +12,7 @@ import { dryArms } from "./dry-run";
 import type { LiveAgent } from "./live";
 import { liveArm, parseLiveAgents } from "./live";
 import type { EvalArm, EvalConfig, Progress, RunRecord } from "./runner";
-import { evalGate, EvalStopError, isContextOverflow, plannedRuns, ran, runEval, seedOf, stopAfter, toSamples } from "./runner";
+import { cacheTokensOf, evalGate, EvalStopError, isContextOverflow, plannedRuns, ran, runEval, seedOf, stopAfter, toSamples } from "./runner";
 import type { EvalTask } from "./tasks";
 import { loadTasks } from "./tasks";
 import { failureOf, required } from "./test-support";
@@ -538,5 +538,34 @@ describe("the cost the agent called approximate", () => {
         expect(marked.costApproximate).toBe(true);
         expect(marked.costUsd).toBeGreaterThan(0);
         expect(plain).not.toHaveProperty("costApproximate");
+    });
+});
+
+describe("the cache tokens and the cost cap of a run", () => {
+    const usageFrame = (meta: unknown): string => JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { update: { _meta: meta, sessionUpdate: "usage_update", size: 10, used: 5 } } });
+
+    it("reads the cache tokens of a usage update and of nothing else", () => {
+        expect(cacheTokensOf(usageFrame({ "neore/cacheTokens": { creation: 7, read: 3 } }))).toEqual({ creation: 7, read: 3 });
+        expect(cacheTokensOf(usageFrame({ "neore/cacheTokens": { read: 3 } }))).toBeUndefined();
+        expect(cacheTokensOf(usageFrame({}))).toBeUndefined();
+        expect(cacheTokensOf(JSON.stringify({ method: "session/update", params: { update: { _meta: { "neore/cacheTokens": { creation: 1, read: 1 } }, sessionUpdate: "agent_message_chunk" } } }))).toBeUndefined();
+        expect(cacheTokensOf("neore/cacheTokens is not json")).toBeUndefined();
+    });
+
+    it("counts a run past its cost cap as capped, sends no later prompt and still lets the check judge it", async () => {
+        const [arm] = dryArms();
+        const records = await runEval({ arms: [required(arm, "an arm")], budget: { maxRuns: 5 }, requireCost: true, runMaxCostUsd: 1e-12, runs: 1, tasks: [byId("s3a-ts-priority")] });
+        const record = required(records[0], "a record");
+
+        expect(record.costCapped).toBe(true);
+        expect(record.error).toBeUndefined();
+        expect(record.prompts).toBeLessThan(required(byId("s3a-ts-priority").prompts.length, "prompts"));
+    }, FOUR_RUNS_MS);
+
+    it("takes the arm\x27s cache correction off the cost the budget reads", () => {
+        const record = { costExactUsd: 1, costUsd: 3 } as RunRecord;
+        const config = { arms: [], budget: { maxCostUsd: 10, maxRuns: 5 }, requireCost: false, runs: 1, tasks: [] } as EvalConfig;
+
+        expect(stopAfter(record, { errorsInARow: {}, spent: 0 }, config, []).progress.spent).toBe(1);
     });
 });

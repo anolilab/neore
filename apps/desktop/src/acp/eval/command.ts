@@ -12,6 +12,7 @@
  * | `EVAL_ACP_SEED` | base seed, default 1 |
  * | `EVAL_ACP_AGENTS` | live: the JSON file of agents (`live.ts`) |
  * | `EVAL_ACP_MAX_RUNS`, `EVAL_ACP_MAX_COST_USD` | live: the budgets, required; dry: `MAX_RUNS` defaults to 5000 |
+ * | `EVAL_ACP_RUN_MAX_COST_USD` | live: the most one run may cost, in dollars; a run past it is cancelled, marked `costCapped` and judged by its check (read from the exact cost when the route names a `cachePrice`) |
  * | `EVAL_ACP_COMPARE` | `baselineId,featureId`: also run rule 6 between two arms (a dry run compares its own two) |
  * | `EVAL_ACP_PROMPT_TIMEOUT_MS` | how long one prompt may run, default 10 minutes |
  * | `EVAL_ACP_AGENT_KIND` | dry: `first-party` runs Neore's own agent (`neore-host agent`) through the core's spawn plan against a scripted model, instead of the fake agent |
@@ -264,6 +265,7 @@ export const evalCommand = async (env: NodeJS.ProcessEnv, options: EvalCommandOp
         },
         promptTimeoutMs: numberOf(env, "EVAL_ACP_PROMPT_TIMEOUT_MS"),
         requireCost: settings.requireCost,
+        runMaxCostUsd: numberOf(env, "EVAL_ACP_RUN_MAX_COST_USD"),
         runs,
         seed: numberOf(env, "EVAL_ACP_SEED") ?? 1,
         tasks,

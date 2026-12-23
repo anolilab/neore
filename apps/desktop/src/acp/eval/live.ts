@@ -70,6 +70,14 @@ const parseRoute = (id: string, value: unknown): FirstPartyRoute => {
     }
 
     const priced = priceOf(id, price);
+    const { cachePrice } = route;
+
+    if (
+        cachePrice !== undefined &&
+        (!Array.isArray(cachePrice) || cachePrice.length !== 2 || cachePrice.some((entry) => !(typeof entry === "number" && Number.isFinite(entry) && entry > 0)))
+    ) {
+        throw new Error(`${id}: route.cachePrice is [read, write] in US dollars per million tokens, both above zero`);
+    }
 
     if (keyEnv !== undefined && (typeof keyEnv !== "string" || !VARIABLE_NAME.test(keyEnv))) {
         throw new Error(`${id}: route.keyEnv is the NAME of an environment variable (upper case letters, digits and _), never the key`);
@@ -90,6 +98,7 @@ const parseRoute = (id: string, value: unknown): FirstPartyRoute => {
 
     return {
         ...(baseUrl !== undefined && { baseUrl }),
+        ...(cachePrice !== undefined && { cachePrice: { readPerMillion: (cachePrice as number[])[0] as number, writePerMillion: (cachePrice as number[])[1] as number } }),
         ...(keyEnv !== undefined && { keyEnv }),
         model,
         price: priced,
