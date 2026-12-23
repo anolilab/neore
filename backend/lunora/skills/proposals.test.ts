@@ -15,7 +15,7 @@ import {
     PENDING_TTL_MS,
 } from "../content-proposals/limits";
 import { eraseContentProposals, listProposalsForExport } from "../content-proposals/gdpr";
-import { sweepContentProposals, voidItemProposals } from "../content-proposals/jobs";
+import { sweepContentProposals, voidItemProposals, voidUntakenProposals } from "../content-proposals/jobs";
 import { settleProposal } from "../content-proposals/rows";
 import { compareStrings } from "../lib/collections";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
@@ -23,12 +23,16 @@ import schema from "../schema";
 import { deleteSkill, setSkillOrgAccess, updateSkill } from "./functions";
 import { createSkillProposal, decideSkillProposal, getSkillProposal, listSkillProposals } from "./proposals";
 
-const { impersonation, organizations, sessionFrom } = vi.hoisted(() => {
+const { impersonation, meanwhile, organizations, sessionFrom } = vi.hoisted(() => {
     const memberOf = new Map<string, { id: string; role: string }>();
     const acting: { by: string | undefined } = { by: undefined };
 
+    // What someone else does between a decision's read and its claim or settlement, once.
+    const between: { claim?: (ctx: any) => Promise<unknown>; settle?: (ctx: any) => Promise<unknown> } = {};
+
     return {
         impersonation: acting,
+        meanwhile: between,
         organizations: memberOf,
         sessionFrom: async (context: { auth: { userId?: string | null } }) => {
             const { userId } = context.auth;
@@ -46,6 +50,30 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
         getSessionUser: sessionFrom,
         getSessionUserForQuery: sessionFrom,
         getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+vi.mock("../content-proposals/rows", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../content-proposals/rows")>();
+    const run = async (step: "claim" | "settle", ctx: unknown) => {
+        const write = meanwhile[step];
+
+        meanwhile[step] = undefined;
+        await write?.(ctx);
+    };
+
+    return {
+        ...original,
+        claimProposal: async (...args: Parameters<typeof original.claimProposal>) => {
+            await run("claim", args[0]);
+
+            return await original.claimProposal(...args);
+        },
+        settleProposal: async (...args: Parameters<typeof original.settleProposal>) => {
+            await run("settle", args[0]);
+
+            return await original.settleProposal(...args);
+        },
     };
 });
 
@@ -126,6 +154,8 @@ beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     impersonation.by = undefined;
+    meanwhile.claim = undefined;
+    meanwhile.settle = undefined;
     organizations.clear();
 
     for (const userId of [OWNER, MEMBER, OTHER]) {
@@ -455,6 +485,89 @@ describe("a skill that stops taking suggestions", () => {
 
         await expect(decide(OWNER, id, "accept")).resolves.toBe("void");
         expect(await stored("skills", skillId)).toMatchObject({ currentVersion: 1 });
+    });
+
+    it.each([{ orgAccess: "view" }, { visibility: "private" }])("writes nothing when the skill stops taking it as the accept claims (%o)", async (change) => {
+        const skillId = await skill();
+        const id = await suggest(skillId);
+
+        meanwhile.claim = async (ctx) => await ctx.db.patch("skills", skillId, change);
+
+        await expect(decide(OWNER, id, "accept")).rejects.toThrow("changed while you were approving");
+        expect(await stored("skills", skillId)).toMatchObject({ currentVersion: 1, instructions: "v1" });
+        expect(await stored("contentProposals", id)).toMatchObject({ claimedAt: 0, status: "pending" });
+    });
+
+    it("adds no replacement when an accept claims the earlier one first", async () => {
+        const skillId = await skill();
+        const id = await suggest(skillId);
+
+        meanwhile.settle = async (ctx) => await ctx.db.patch("contentProposals", id, { claimedAt: Date.now() });
+
+        await expect(suggest(skillId, MEMBER, { instructions: "v3" })).rejects.toThrow("is being applied");
+        expect(await rows("contentProposals")).toHaveLength(1);
+    });
+
+    it.each([
+        ["void", async (skillId: string) => await run(async (ctx) => await ctx.db.patch("skills", skillId, { orgAccess: "view" }))],
+        ["expired", async () => vi.setSystemTime(Date.now() + PENDING_TTL_MS + 1000)],
+        ["stale", async (skillId: string) => await run(async (ctx) => await ctx.db.patch("skills", skillId, { instructions: "moved" }))],
+    ] as const)("reports no %s decision when someone else decided first", async (_outcome, arrange) => {
+        const skillId = await skill();
+        const id = await suggest(skillId);
+
+        await arrange(skillId);
+        meanwhile.settle = async (ctx) => await ctx.db.patch("contentProposals", id, { status: "withdrawn" });
+
+        await expect(decide(OWNER, id, "reject")).rejects.toThrow("already decided");
+    });
+
+    it("walks past one page, sparing what is still taken and what is being applied", async () => {
+        const skills: string[] = [];
+        const ids: string[] = [];
+
+        for (let index = 0; index < 7; index += 1) {
+            skills.push(await skill({ slug: `walk-${String(index)}` }));
+            ids.push(await suggest(skills[index]!));
+        }
+
+        for (const index of [1, 2, 5, 6]) {
+            await run(async (ctx) => await ctx.db.patch("skills", skills[index]!, { orgAccess: "view" }));
+        }
+
+        await run(async (ctx) => await ctx.db.patch("contentProposals", ids[5]!, { claimedAt: Date.now() + 1000 }));
+        await internal(voidUntakenProposals);
+
+        // The first page is four rows; the rest wait for the scheduled cursor.
+        expect(await stored("contentProposals", ids[6]!)).toMatchObject({ status: "pending" });
+        const queued = harness.scheduler.list().find((job) => job.functionPath?.includes("voidUntakenProposals"));
+
+        expect(queued?.args).toHaveProperty("cursor");
+        await internal(voidUntakenProposals, queued?.args as Record<string, unknown>);
+
+        const statuses = await Promise.all(
+            ids.map(async (id) => {
+                const row = await stored("contentProposals", id);
+
+                return row.status;
+            }),
+        );
+
+        expect(statuses).toStrictEqual(["pending", "void", "void", "pending", "pending", "pending", "void"]);
+    });
+
+    it("voids in the daily walk what the queued job never did, and leaves what is still taken", async () => {
+        const taken = await skill();
+        const left = await skill({ slug: "left" });
+        const kept = await suggest(taken);
+        const stranded = await suggest(left, OTHER);
+
+        // Written straight to the row: no job was queued.
+        await run(async (ctx) => await ctx.db.patch("skills", left, { orgAccess: "view" }));
+        await internal(voidUntakenProposals);
+
+        expect(await stored("contentProposals", stranded)).toMatchObject({ decidedBy: "system", status: "void" });
+        expect(await stored("contentProposals", kept)).toMatchObject({ status: "pending" });
     });
 
     it("voids what was pending when it is deleted", async () => {

@@ -299,8 +299,8 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                 toast.success(t`Skill created`);
 
                 // A new skill has no level, which is view only.
-                if (values.visibility === "organization" && values.orgAccess === "edit") {
-                    await saveOrgAccess(skillId, "edit");
+                if (values.visibility === "organization" && values.orgAccess !== "view") {
+                    await saveOrgAccess(skillId, values.orgAccess);
                 }
             }
 

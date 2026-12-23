@@ -19,8 +19,14 @@ interface FormProps {
 const state = vi.hoisted(() => {
     const deferred: { resolve?: (skills: unknown[]) => void } = {};
     // The editor's row as the server has it, what the stubbed form submits over it, and the calls made, in order.
-    const editor: { choice: "edit" | "view"; current: Record<string, unknown>; writes: [string, Record<string, unknown>][] } = {
+    const editor: {
+        choice: "edit" | "suggest" | "view";
+        createAs: "organization" | "private";
+        current: Record<string, unknown>;
+        writes: [string, Record<string, unknown>][];
+    } = {
         choice: "view",
+        createAs: "private",
         current: {},
         writes: [],
     };
@@ -80,6 +86,8 @@ vi.mock("@/lib/lunora/crpc", () => {
     const client = {
         mutation: async (reference: { name: string }, args: Record<string, unknown>) => {
             state.editor.writes.push([reference.name, args]);
+
+            return "skill-new";
         },
         query: async () => state.editor.current,
     };
@@ -97,6 +105,7 @@ vi.mock("@neore/backend/api", () => {
         api: {
             skills: {
                 functions: {
+                    createSkill: { name: "createSkill" },
                     getSkill: { name: "getSkill" },
                     getSkillCount: { name: "getSkillCount" },
                     getSkills: { name: "getSkills" },
@@ -143,7 +152,16 @@ vi.mock("./skill-form-dialog", async () => {
         return (
             <div role="dialog">
                 <input aria-label="Skill name" onChange={(event: ChangeEvent<HTMLInputElement>) => setName(event.target.value)} value={name} />
-                <button onClick={() => onSubmit({ ...getSkillFormDefaults(editingSkill), orgAccess: state.editor.choice })} type="button">
+                <button
+                    onClick={() =>
+                        onSubmit({
+                            ...getSkillFormDefaults(editingSkill),
+                            ...(!editingSkill && { visibility: state.editor.createAs }),
+                            orgAccess: state.editor.choice,
+                        })
+                    }
+                    type="button"
+                >
                     Save
                 </button>
             </div>
@@ -237,5 +255,18 @@ describe("SkillList", () => {
             setSkillOrgAccess: { access: choice },
             updateSkill: { baseUpdatedAt: 2, instructions: "new" },
         });
+    });
+
+    it.each(["edit", "suggest"] as const)("sets %s access on a skill it has just created", async (choice) => {
+        state.editor.choice = choice;
+        state.editor.createAs = "organization";
+        state.editor.writes.length = 0;
+
+        render(<SkillList />);
+        fireEvent.click(screen.getByRole("button", { name: "Add Skill" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+        await waitFor(() => expect(state.editor.writes).toHaveLength(2));
+        expect(Object.fromEntries(state.editor.writes)).toMatchObject({ setSkillOrgAccess: { access: choice } });
     });
 });

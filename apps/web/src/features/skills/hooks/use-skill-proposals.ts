@@ -28,10 +28,12 @@ export const useRefreshSkillProposals = () => {
     const queryClient = useQueryClient();
 
     return async (): Promise<void> => {
-        await Promise.all([
-            queryClient.invalidateQueries({ queryKey: crpc.skills.proposals.listSkillProposals.queryKey() }),
-            queryClient.invalidateQueries({ queryKey: crpc.skills.proposals.getSkillProposal.queryKey() }),
-        ]);
+        // The key without its arguments: with them it would match only the read made with none.
+        await Promise.all(
+            [crpc.skills.proposals.listSkillProposals, crpc.skills.proposals.getSkillProposal].map(
+                async (procedure) => await queryClient.invalidateQueries({ queryKey: procedure.queryKey().slice(0, 2) }),
+            ),
+        );
     };
 };
 

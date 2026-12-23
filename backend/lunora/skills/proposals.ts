@@ -193,6 +193,9 @@ export const createSkillProposal = authMutation
                 await markAccepted(ctx, proposal, SYSTEM_ACTOR, false);
             } else if (await settleProposal(ctx, proposal, { decidedBy: userId, status: "withdrawn" })) {
                 await recordProposalEvent(ctx, proposal, { actorId: userId, id: proposal._id, kind: "proposal.withdrawn" });
+            } else {
+                // Claimed or decided since it was read: a new one beside one being applied would already be out of date.
+                throw new LunoraError("CONFLICT", "Your earlier suggestion is being applied. Try again in a moment.");
             }
         }
 
@@ -411,7 +414,8 @@ const applySuggestion = async (ctx: MutationCtx, skill: Skill, proposal: Proposa
                 currentVersion: version,
                 updatedAt: ctx.now,
             },
-            where: { currentVersion: skill.currentVersion ?? null },
+            // Still taking this suggestion: an owner lowering the level or unsharing does not move the version.
+            where: { currentVersion: skill.currentVersion ?? null, orgAccess: "suggest", organizationId: proposal.organizationId, visibility: "organization" },
         });
     } catch (error) {
         await releaseProposal(ctx, proposal._id);
@@ -510,15 +514,19 @@ export const decideSkillProposal = authMutation
 
         // It stopped taking suggestions since; the void job may not have run yet.
         if (skillAccessLevel(skill) !== "suggest" || skill.organizationId !== proposal.organizationId) {
-            await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "void" });
+            if (!(await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "void" }))) {
+                throw alreadyDecided;
+            }
 
             return { status: "void" as const };
         }
 
         if (ctx.now - proposal.createdAt > PENDING_TTL_MS) {
-            if (await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "expired" })) {
-                await recordProposalEvent(ctx, proposal, { actorId: SYSTEM_ACTOR, id: proposal._id, kind: "proposal.expired" });
+            if (!(await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "expired" }))) {
+                throw alreadyDecided;
             }
+
+            await recordProposalEvent(ctx, proposal, { actorId: SYSTEM_ACTOR, id: proposal._id, kind: "proposal.expired" });
 
             return { status: "expired" as const };
         }
@@ -534,9 +542,11 @@ export const decideSkillProposal = authMutation
         }
 
         if ((await revisionOf(skill)) !== proposal.baseRevision) {
-            if (await settleProposal(ctx, proposal, { decidedBy: userId, keepBodyFor: BODY_KEEP_MS, status: "stale" })) {
-                await recordProposalEvent(ctx, proposal, { actorId: userId, id: proposal._id, kind: "proposal.stale", viaAdmin });
+            if (!(await settleProposal(ctx, proposal, { decidedBy: userId, keepBodyFor: BODY_KEEP_MS, status: "stale" }))) {
+                throw alreadyDecided;
             }
+
+            await recordProposalEvent(ctx, proposal, { actorId: userId, id: proposal._id, kind: "proposal.stale", viaAdmin });
 
             return { status: "stale" as const };
         }

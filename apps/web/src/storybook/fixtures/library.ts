@@ -179,7 +179,9 @@ export const skillsFixtures = (options: { marketplace?: MarketplaceSkill[]; skil
     lunora(api.skills.proposals.listSkillProposals, (args) => {
         const first = (options.skills ?? SKILLS)[0];
 
-        if (!first || (args as { skillId?: string }).skillId !== undefined) {
+        const { skillId } = args as { skillId?: string };
+
+        if (!first || (skillId !== undefined && skillId !== first._id)) {
             return [];
         }
 

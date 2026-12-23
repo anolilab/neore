@@ -1,6 +1,6 @@
 /**
  * The work on the suggestion queue nobody asks for: voiding an item's pending suggestions when it stops taking them, the daily sweep
- * (expiry, text past its keep time, headers past retention) and a deleted organization's rows. Each call handles one page of one
+ * (expiry, text past its keep time, headers past retention, what an item no longer takes) and a deleted organization's rows. Each call handles one page of one
  * kind of work, so it stays inside the Worker's D1 statement budget, and schedules itself again while there may be more.
  */
 import { v } from "lunorash/server";
@@ -13,6 +13,7 @@ import { logger } from "../lib/logger";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
+import { skillAccessLevel } from "../skills/access";
 import { suggestionApplied } from "../skills/proposal-content";
 import { BODY_KEEP_MS, HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
 import { DECIDED_STATUSES, deleteProposalBody, isClaimed, type Proposal, recordProposalEvent, settleProposal } from "./rows";
@@ -129,7 +130,45 @@ export const sweepContentProposals = internalMutation
             await ctx.db.delete("contentProposals", proposal._id);
         }
 
-        return old.length > 0 ? await again() : null;
+        if (old.length > 0) {
+            return await again();
+        }
+
+        await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.voidUntakenProposals, {});
+
+        return null;
+    });
+
+/**
+ * Voids what is pending on a skill that no longer takes it. `voidItemProposals` is queued where that happens, but the queueing can
+ * fail after the skill row is written, and it passes over one being applied: this daily walk, a page a call, is what settles both.
+ */
+export const voidUntakenProposals = internalMutation
+    .input({ cursor: v.optional(v.string()) })
+    .output(v.null())
+    .mutation(async ({ args: { cursor }, ctx }) => {
+        const { continueCursor, isDone, page } = await ctx.db.contentProposals.findMany({
+            consistency: "primary",
+            cursor: cursor ?? null,
+            limit: VOID_PAGE,
+            // By the index's second column, so a later page starts where this one ended instead of re-reading every pending row.
+            orderBy: [{ createdAt: "asc" }],
+            where: { kind: "skill", status: "pending" },
+        });
+
+        for (const proposal of page) {
+            const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } });
+
+            if (!skill || skillAccessLevel(skill) !== "suggest" || skill.organizationId !== proposal.organizationId) {
+                await endUndecided(ctx, proposal, "void");
+            }
+        }
+
+        if (!isDone && continueCursor !== null) {
+            await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.voidUntakenProposals, { cursor: continueCursor });
+        }
+
+        return null;
     });
 
 /** A deleted organization's suggestions, a page a call. Safe to run twice. */
