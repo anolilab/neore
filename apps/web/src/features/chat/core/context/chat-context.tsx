@@ -656,6 +656,9 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const toastStopError = useStopErrorToast();
     const previousStreamIdRef = useRef<string | null>(null);
     const streamStartedAtRef = useRef<number | null>(null);
+    // The chat the stream being tracked belongs to. `activeStreamId` follows the open chat, so leaving a streaming chat for an idle
+    // one also reads as "no stream": that is a switch, not the stream's end, and must not announce a reply for the chat just opened.
+    const streamThreadRef = useRef<string | undefined>(undefined);
     const announceReplyReady = useReplyReadyNotice({
         copy: { body: t`Your answer in Neore has finished.`, title: t`Reply ready` },
         messages,
@@ -664,6 +667,10 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     });
 
     useEffect(() => {
+        if (activeStreamId && activeStreamId !== previousStreamIdRef.current) {
+            streamThreadRef.current = threadId;
+        }
+
         if (!previousStreamIdRef.current && activeStreamId) {
             streamStartedAtRef.current = Date.now();
         }
@@ -676,14 +683,18 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             // Desktop/mobile shell only (no-op in a browser): tell the user a long reply landed.
             const durationMs = streamStartedAtRef.current === null ? 0 : Date.now() - streamStartedAtRef.current;
 
-            // The reply may not be written yet; the notice waits for it (`use-reply-ready-notice.ts`).
-            announceReplyReady(durationMs);
+            // The reply may not be written yet; the notice waits for it (`use-reply-ready-notice.ts`). Not for a chat switch.
+            if (streamThreadRef.current === threadId) {
+                announceReplyReady(durationMs);
+            }
+
+            streamThreadRef.current = undefined;
 
             streamStartedAtRef.current = null;
         }
 
         previousStreamIdRef.current = activeStreamId;
-    }, [activeStreamId, announceReplyReady, model]);
+    }, [activeStreamId, announceReplyReady, model, threadId]);
 
     // Consider streaming active if:
     // 1. Any message has status "streaming" (legacy/fallback), OR
