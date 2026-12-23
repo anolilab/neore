@@ -22,7 +22,8 @@ How (`backend/lunora/memory/vector-scope-verify.ts`, state in `vector-scope.ts`)
   **Open:** a namespaced index delete skips an id it cannot read yet, so a memory deleted after a repair write was accepted but
   before the vector is readable can leave the vector in the index, and the binding cannot list index ids to find it later. No
   sweep or ledger is built here; the limit is filed upstream as
-  [lunora#1882](https://github.com/anolilab/lunora/issues/1882).
+  [lunora#1882](https://github.com/anolilab/lunora/issues/1882), fixed in `@lunora/bindings@alpha.155`; this has not
+  been re-checked against the fix.
 - Probe: `getByIds` also answers for a vector the index's metadata index does not cover (written before that index existed), and
   the filtered query never finds it. So a vector `getByIds` returns is also probed with the filtered query retrieval uses (its
   scope and its owning user); one the query does not return is queued for the index again. A full answer (100 hits) that lacks the vector proves nothing, since identical embeddings tie and a rewrite leaves the tie, so only a short answer counts as missing. **Cost: one query per vector** on every pass, a

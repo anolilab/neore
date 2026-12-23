@@ -5,32 +5,32 @@ repo-relative. Project-wide rules stay in the root `AGENTS.md`.
 
 ## Upstream: what is open, and what must not be re-filed
 
-**Every defect from the migration audit is fixed or declined** — that batch is
-closed out. Open from us: [#687](https://github.com/anolilab/lunora/issues/687)
-(cloud spend cap prices 35 meters against one observed; non-blocking),
-[#1882](https://github.com/anolilab/lunora/issues/1882) (a namespaced `deleteByIds` silently skips ids it cannot read yet, and the
-binding cannot list index ids; `docs/agents/memory-scope-verify.md` lives with the leftover vector this allows), and
-[#1709](https://github.com/anolilab/lunora/issues/1709) (codegen 443: `where` on an optional column rejects `null`;
-`agent/files.ts` filters with `{ isNull: true }` instead), and
+**Every defect from the migration audit is fixed or declined** — that batch is closed out. What was filed since is in the
+paragraphs below. Closed since: [#687](https://github.com/anolilab/lunora/issues/687) (cloud spend cap; only partly holds:
+[#1093](https://github.com/anolilab/lunora/pull/1093) lists the unmeasured meters, 27 of 35 still have no readback;
+non-blocking), [#1882](https://github.com/anolilab/lunora/issues/1882) (a namespaced `deleteByIds` silently skips ids it
+cannot read yet, and the binding cannot list index ids; fixed in `@lunora/bindings@alpha.155`, a breaking change: see
+[#1918](https://github.com/anolilab/lunora/pull/1918). `docs/agents/memory-scope-verify.md` was written against the old
+behaviour), and [#1709](https://github.com/anolilab/lunora/issues/1709) (codegen 443: `where` on an optional column
+rejects `null`; fixed in `@lunora/server@alpha.282`; `agent/files.ts` still filters with `{ isNull: true }`), and
 [#1883](https://github.com/anolilab/lunora/issues/1883) (a read of a global marker is not a fence for a later shard write:
-`recordStartSaved`, `backend/lunora/chat/start-claim.ts`, reads the account's `erasing` marker from `accountMoves` and then writes the
-claim on the chat owner's shard and a route in a global table, two stores in two transactions. The erasure sweeps saved send claims
-twice, with the grace the pins wait, which closes a send admitted before the marker; open is a send whose read precedes the erasure
-and whose shard write commits after the second sweep. A transaction across the global table and an owner shard, or a fence the shard
-write can check itself, would close it). Closed upstream and no longer held: [#1666](https://github.com/anolilab/lunora/issues/1666),
-[#1667](https://github.com/anolilab/lunora/issues/1667), [#1668](https://github.com/anolilab/lunora/issues/1668),
-[#1702](https://github.com/anolilab/lunora/issues/1702) (`LunoraPayment` drops `adapter`, `scoped()` replaces it),
-[#1703](https://github.com/anolilab/lunora/issues/1703) (advisor false positives, `advisor.accept`),
-[#1705](https://github.com/anolilab/lunora/issues/1705) (live provider status read, in alpha.279).
-Fixed upstream, with a choice here still in force: [#1037](https://github.com/anolilab/lunora/issues/1037)
-(`lunoraTest` now takes `queues` / `notify`; `notifications/push.test.ts` still splices one
-shared facade, since `lunora/notify.ts` makes a fresh memory store per ctx),
-[#1053](https://github.com/anolilab/lunora/issues/1053) (`stateScope` exists, but
-`lib/upload-route.ts` builds per request anyway), [#796](https://github.com/anolilab/lunora/issues/796)
-(reconnect resubscribes are paced, but first-paint seeds are not, so
-`MAX_CONCURRENT_SEEDS` stays) and [#822](https://github.com/anolilab/lunora/issues/822)
-(`rls()` dropped the SQL LIMIT on the legacy builder; fixed in `@lunora/server@alpha.145`.
-The ORM-facade reads and
+`recordStartSaved`, `backend/lunora/chat/start-claim.ts`, reads the account's `erasing` marker from `accountMoves` and
+then writes the claim on the chat owner's shard and a route in a global table, two stores in two transactions. The erasure
+sweeps saved send claims twice, with the grace the pins wait, which closes a send admitted before the marker; open is a
+send whose read precedes the erasure and whose shard write commits after the second sweep. A transaction across the global
+table and an owner shard, or a fence the shard write can check itself, would close it. Closed upstream with documentation
+only, [#1917](https://github.com/anolilab/lunora/pull/1917)). Closed upstream and no longer held:
+[#1666](https://github.com/anolilab/lunora/issues/1666), [#1667](https://github.com/anolilab/lunora/issues/1667),
+[#1668](https://github.com/anolilab/lunora/issues/1668), [#1702](https://github.com/anolilab/lunora/issues/1702)
+(`LunoraPayment` drops `adapter`, `scoped()` replaces it), [#1703](https://github.com/anolilab/lunora/issues/1703)
+(advisor false positives, `advisor.accept`), [#1705](https://github.com/anolilab/lunora/issues/1705) (live provider status
+read, in alpha.279). Fixed upstream, with a choice here still in force:
+[#1037](https://github.com/anolilab/lunora/issues/1037) (`lunoraTest` now takes `queues` / `notify`;
+`notifications/push.test.ts` still splices one shared facade, since `lunora/notify.ts` makes a fresh memory store per
+ctx), [#1053](https://github.com/anolilab/lunora/issues/1053) (`stateScope` exists, but `lib/upload-route.ts` builds per
+request anyway), [#796](https://github.com/anolilab/lunora/issues/796) (reconnect resubscribes are paced, but first-paint
+seeds are not, so `MAX_CONCURRENT_SEEDS` stays) and [#822](https://github.com/anolilab/lunora/issues/822) (`rls()` dropped
+the SQL LIMIT on the legacy builder; fixed in `@lunora/server@alpha.145`. The ORM-facade reads and
 `agent/admitted-thread-db.ts` stay, as ordinary code, not as a workaround).
 
 **Not filed yet (owner to decide):** `rls()` (`@lunora/server@alpha.273`) ignores a range on the second index field of
@@ -41,58 +41,76 @@ this is not test-only: a procedure that admits several threads reads each one's 
 (`admittedThreadDb`, `admittedThreadMessages`; `findSentNote`, `listSubAgentApprovals`).
 `agent/messages.ts#pinFollowingRowParent` is exposed.
 
-**Not filed yet (owner to decide): a failed vector upsert is not retried.** In `@lunora/do@alpha.282` the write-through
-vector sync runs after commit (`deferAfterCommit`); a failed Vectorize upsert is logged by `flushAfterCommit`, not thrown or
-re-queued, and nothing a mutation can read records it. The row then holds the new columns while the index keeps the old
-metadata, and a writer that compares against the row (the `archived` flag, `agent/thread-vector-archived.ts`) sees it as
-aligned. The remedy today is the operator's: `__lunora_admin__:backfillVectors` with `restart: true` re-upserts every
-vectorized row from its columns. An upstream retry, or a per-row "projection pending" marker, would close it.
+**Filed, open ([#2143](https://github.com/anolilab/lunora/issues/2143)): a failed vector upsert is not retried.** In
+`@lunora/do@alpha.282` the write-through vector sync runs after commit (`deferAfterCommit`); a failed Vectorize upsert is
+logged by `flushAfterCommit`, not thrown or re-queued, and nothing a mutation can read records it. The row then holds the
+new columns while the index keeps the old metadata, and a writer that compares against the row (the `archived` flag,
+`agent/thread-vector-archived.ts`) sees it as aligned. The remedy today is the operator's:
+`__lunora_admin__:backfillVectors` with `restart: true` re-upserts every vectorized row from its columns. An upstream
+retry, or a per-row "projection pending" marker, would close it.
 
-**Not filed yet (owner to decide): a subscription answer for a resume.** A reconnect the server answers with a `resume`
-frame calls no rows callback, so a live subscription cannot show the connection is back. The mobile project screen works
-around it with one direct read per refresh tick (`useProjectConfirm`, `apps/mobile/src/projects/use-projects.ts`). A
-public per-subscription `onAnswered(ok | refused)` that fires on data, `resume` and `settled` frames would replace that
-read; switch to it when it ships.
+**Filed, open ([#2144](https://github.com/anolilab/lunora/issues/2144)): a subscription answer for a resume.** A reconnect
+the server answers with a `resume` frame calls no rows callback, so a live subscription cannot show the connection is
+back. The mobile project screen works around it with one direct read per refresh tick (`useProjectConfirm`,
+`apps/mobile/src/projects/use-projects.ts`). A public per-subscription `onAnswered(ok | refused)` that fires on data,
+`resume` and `settled` frames would replace that read; switch to it when it ships.
 
-**Not filed yet (owner to decide): seed the identity store from SSR.** `@lunora/react`'s `useAuth` / `useAuthState`
-read `"loading"` on the server and while hydrating (`getServerSnapshot`), and on the client until `getCurrentUser()`
-answers, even when SSR already minted the token. `apps/web/src/features/auth/components/optimistic-auth-gate.tsx`
-works around it with the dehydrated `authStatus` and a stored signed-in hint. An upstream option to seed the store
-(status and user) from SSR would let `<Authenticated>` render on the first paint and retire that gate.
+**Filed, open ([#2145](https://github.com/anolilab/lunora/issues/2145)): seed the identity store from SSR.**
+`@lunora/react`'s `useAuth` / `useAuthState` read `"loading"` on the server and while hydrating (`getServerSnapshot`), and
+on the client until `getCurrentUser()` answers, even when SSR already minted the token.
+`apps/web/src/features/auth/components/optimistic-auth-gate.tsx` works around it with the dehydrated `authStatus` and a
+stored signed-in hint. An upstream option to seed the store (status and user) from SSR would let `<Authenticated>` render
+on the first paint and retire that gate.
 
-**Not filed yet (owner to decide): `.global()` writes and live queries.** In `@lunora/shard-engine@alpha.193`, only an
-insert into a `.global()` table re-runs the subscriptions that read it, and only on the writer's own Durable Object;
-`patch`, `replace`, `patchIf` and `delete` re-run none. No `.global()` write reaches another shard's subscriptions
-(`@lunora/do`'s `publishLiveFromAction`: "no cross-shard live fan-out"). A `.global()` shape (`defineShape`) is the one
-built-in that polls D1 (every 2s). Until then a list that other members change is read with refetches, not
-subscriptions: `projects_functions:listProjectRepos` is in `NEVER_LIVE` (`apps/web/src/lib/lunora/crpc.tsx`).
+**Fixed upstream ([#1628](https://github.com/anolilab/lunora/issues/1628)): `.global()` writes and live queries.** Every
+`.global()` write re-runs the subscriptions on the writer's own shard since `@lunora/shard-engine@alpha.201`, and other
+shards' by a changelog poll since `@lunora/sql-store@alpha.241` / `@lunora/do@alpha.292`; the latter needs `.cdc()` (the
+backend does not call it) and regenerated codegen. The pinned versions are past all three, but the workaround here has not
+been re-checked: `projects_functions:listProjectRepos` stays in `NEVER_LIVE` (`apps/web/src/lib/lunora/crpc.tsx`), and
+`features/chat/follows/use-thread-follow.ts` stays `live: false`.
 
-**Not filed yet (owner to decide): a `.global()` `patchIf` cannot be held to a query budget.** In
-`@lunora/sql-store@alpha.239` a conditional patch reads the row (`SELECT … CASE WHEN <where>`), then writes it under the
-version it read; when the write misses and the next read still matches `where`, it goes round again, up to 16 times,
-then throws `occ`. No option caps the rounds and the result (`{ applied, doc }`) does not say how many ran, so a caller
-on the 50-query Free plan cannot stop a page early on contention. A round only repeats after a commit that left `where`
-true: the grant paths (`agent/grant-revision.ts`) condition every write on `revision`, and every writer but a merge's
-own `userId`/`ownerId` move changes it, so a race costs one read more and then misses. `GRANT_PAGE_STATEMENTS` keeps 18
-of the 50 for that. A burst of commits that keep `revision` to one row can still pass the limit; the invocation then
-fails, and the merge job's redelivery continues the page. A `maxAttempts` option or a reported `attempts` count would
+**Filed, open ([#2146](https://github.com/anolilab/lunora/issues/2146)): a `.global()` `patchIf` cannot be held to a query
+budget.** In `@lunora/sql-store@alpha.239` a conditional patch reads the row (`SELECT … CASE WHEN <where>`), then writes
+it under the version it read; when the write misses and the next read still matches `where`, it goes round again, up to 16
+times, then throws `occ`. No option caps the rounds and the result (`{ applied, doc }`) does not say how many ran, so a
+caller on the 50-query Free plan cannot stop a page early on contention. A round only repeats after a commit that left
+`where` true: the grant paths (`agent/grant-revision.ts`) condition every write on `revision`, and every writer but a
+merge's own `userId`/`ownerId` move changes it, so a race costs one read more and then misses. `GRANT_PAGE_STATEMENTS`
+keeps 18 of the 50 for that. A burst of commits that keep `revision` to one row can still pass the limit; the invocation
+then fails, and the merge job's redelivery continues the page. A `maxAttempts` option or a reported `attempts` count would
 let the page stop early instead.
 
-**Not filed yet (owner to decide): a post-commit schedule handoff fails the committed write's caller.** In the installed
-`@lunora/server`, `ctx.scheduler.runAfter`/`runAt` inside a mutation only buffer the job (`withDeferredSchedules`); the
-settle after the commit hands it to the scheduler and, when that fails, keeps it in the outbox for a retry but still throws,
-so the caller sees an error for a write that committed. A `try`/`catch` around `runAfter` cannot see it. Until a settle that
-logs instead of throwing exists, a scheduling mutation's caller must be safe to retry: the host ingest's `session_open` is
-(`acp/ingest.ts#openSession` schedules `recordOpenedRunner` only while the session is `starting`, and the desktop posts the
-open again on an error, `apps/desktop/src/acp/session-link.ts`).
+**Filed, open ([#2147](https://github.com/anolilab/lunora/issues/2147)): a post-commit schedule handoff fails the
+committed write's caller.** In the installed `@lunora/server`, `ctx.scheduler.runAfter`/`runAt` inside a mutation only
+buffer the job (`withDeferredSchedules`); the settle after the commit hands it to the scheduler and, when that fails,
+keeps it in the outbox for a retry but still throws, so the caller sees an error for a write that committed. A
+`try`/`catch` around `runAfter` cannot see it. Until a settle that logs instead of throwing exists, a scheduling
+mutation's caller must be safe to retry: the host ingest's `session_open` is (`acp/ingest.ts#openSession` schedules
+`recordOpenedRunner` only while the session is `starting`, and the desktop posts the open again on an error,
+`apps/desktop/src/acp/session-link.ts`).
 
-**Not filed yet (owner to decide): removing a field without a whole-row replace.** In `@lunora/sql-store@alpha.239`,
-`patch`/`patchIf` refuse `undefined`, and a `null` on a `v.optional` `.global()` column is stored and read back as `null`,
-which the output validators reject. Removing a column is therefore a `replace`, whose OCC is checked against the row the
-replace reads itself, not the one the caller built it from, so any field another write changed after the caller's read is
-written back stale (`lib/patch.ts#patchRow`). A `patch`-with-unset (or a `replaceIf`) would close it. Until then a column
-that must be cleared under concurrency is emptied with a value its readers treat as none: `projects.runnerDeviceId` and
-friends become `""` on an organization move (`agent/projects.ts#updateProject`), as `organizationId` already does.
+**Filed, open ([#2148](https://github.com/anolilab/lunora/issues/2148)): removing a field without a whole-row replace.**
+`patch`/`patchIf` refuse `undefined`. On a sharded table a `null` on a `v.optional` column is stored and read back as
+`null`, which the output validators reject; a `.global()` table reads it back as absent, so the problem holds for sharded
+tables only. There, removing a column is a `replace`, whose OCC is checked against the row the replace reads itself, not
+the one the caller built it from, so any field another write changed after the caller's read is written back stale
+(`lib/patch.ts#patchRow`). A `patch`-with-unset (or a `replaceIf`) would close it. `projects.runnerDeviceId` and friends
+become `""` on an organization move (`agent/projects.ts#updateProject`), as `organizationId` already does; `projects` is
+`.global()`, and that choice has not been re-checked against this.
+
+**Also filed, open**, with the note on each workaround:
+
+- [#2149](https://github.com/anolilab/lunora/issues/2149): `@lunora/agent` and `@lunora/testing` pin `ai` exactly (`pnpm-workspace.yaml`).
+- [#2150](https://github.com/anolilab/lunora/issues/2150): the scheduler's default shard (`lib/shard-scheduler.ts`, `docs/agents/backend.md`).
+- [#2151](https://github.com/anolilab/lunora/issues/2151): `lunora run` cannot call an internal function (`docs/agents/backend-auth.md`).
+- [#2152](https://github.com/anolilab/lunora/issues/2152): `withIndex` on a `.global()` table type-checks and throws (`docs/agents/backend-lunora.md`).
+- [#2153](https://github.com/anolilab/lunora/issues/2153): the search analyzer is not exported (`lib/search-tokens.ts`, `chat/lib/search-terms.ts`).
+- [#2154](https://github.com/anolilab/lunora/issues/2154): `lunoraTest` cannot partition rows by shard (`docs/agents/testing.md`).
+
+[#929](https://github.com/anolilab/lunora/issues/929) and [#930](https://github.com/anolilab/lunora/issues/930) (service
+entrypoints and `ctx.services` in the test harness) are closed; the workarounds for them (`backend/AGENTS.md`) have not
+been re-checked. [#964](https://github.com/anolilab/lunora/issues/964) (the `cf` CLI and its config) is open, and is why
+`@cloudflare/vite-plugin` stays on 1.x (`pnpm-workspace.yaml`).
 
 Moving queue, mail, push and uploads onto Lunora (2026-10) filed and saw fixed,
 workarounds retired with `@lunora/cli@alpha.365`:
@@ -141,8 +159,8 @@ bound is listed only after its next write (no data exists yet).
 
 |                                                       |                                                                  |
 | ----------------------------------------------------- | ---------------------------------------------------------------- |
-| [#687](https://github.com/anolilab/lunora/issues/687) | Cloud prices 35 meters against one observed.                     |
-| [#1709](https://github.com/anolilab/lunora/issues/1709) | Codegen 443: `where` on an optional column rejects `null`.       |
+| [#687](https://github.com/anolilab/lunora/issues/687) | Closed, only partly holds: 27 of 35 cloud meters are unmeasured. |
+| [#1709](https://github.com/anolilab/lunora/issues/1709) | Fixed in server alpha.282: `where` on optional columns.          |
 | [#360](https://github.com/anolilab/lunora/issues/360) | Pluggable queue drivers; feature request, closed as not planned. |
 
 Check
