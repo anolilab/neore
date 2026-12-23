@@ -134,6 +134,7 @@ export const setBotPaused = authMutation
         }
 
         await patchRow(ctx.db, "bots", bot, { pausedAt: paused ? (bot.pausedAt ?? ctx.now) : undefined });
+
         if (paused) {
             await holdReplies(ctx, userId);
         } else {

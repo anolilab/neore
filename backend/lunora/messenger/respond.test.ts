@@ -19,8 +19,6 @@ vi.mock("../_generated/internal", async (importOriginal) => mappedReferences(awa
 
 const state = vi.hoisted(() => {
     return {
-        noticeDue: true,
-        paused: false,
         afterRun: undefined as (() => void) | undefined,
         charge: "charged" as "charged" | "limit" | "unavailable",
         /** Whether this chat has already been told its replies come from an AI. */
@@ -38,8 +36,10 @@ const state = vi.hoisted(() => {
         memoryReads: [] as string[],
         memoryRows: [] as Record<string, unknown>[],
         mutations: [] as { args: unknown; path: string }[],
+        noticeDue: true,
         /** Runs when the bot keys are read: a pairing reset that lands during that read. */
         onKeyRead: undefined as (() => void) | undefined,
+        paused: false,
         replyFiles: [] as { filename?: string; key: string; mediaType: string }[],
         runs: [] as Record<string, unknown>[],
         sentMedia: [] as { chatId: string; mediaType: string; platform: string }[],

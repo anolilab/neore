@@ -30531,7 +30531,7 @@ msgid "Replies"
 msgstr "回复"
 
 #: src/features/chat/thread/paused-banner.tsx
-msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people's chats finish on their own."
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people’s chats finish on their own."
 msgstr "群聊中、工具批准后、中途发送过消息或他人聊天中正在进行的回复会自行完成。"
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
@@ -37168,7 +37168,7 @@ msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "对话将不再置顶。你可以在列表中重新置顶。"
 
 #: src/features/chat/thread/paused-banner.tsx
-msgid "The chat's owner paused this bot. You can send again when they resume it."
+msgid "The chat’s owner paused this bot. You can send again when they resume it."
 msgstr "聊天所有者已暂停此机器人。恢复后你可以再次发送。"
 
 #: src/features/chat/host/host-composer.tsx

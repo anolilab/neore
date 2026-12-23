@@ -425,10 +425,10 @@ export const schema = defineSchema({
             }),
         ),
         modelOverrides: v.optional(v.any()),
-        // When a pause of everything, or of a bot, last ended (`chat/pause-release.ts#notePauseEnded`).
-        pauseEndedAt: v.optional(v.number()),
         // The person paused everything of theirs (`chat/pause-scope.ts`). Server-written only: `auth/fields.ts` omits it.
         pausedAllAt: v.optional(v.number()),
+        // When a pause of everything, or of a bot, last ended (`chat/pause-release.ts#notePauseEnded`).
+        pauseEndedAt: v.optional(v.number()),
         providerApiKeys: v.optional(v.any()),
         searchIncludeSourcesByDefault: v.optional(v.boolean()),
         searchProvider: v.optional(v.string()),
@@ -1899,6 +1899,20 @@ export const schema = defineSchema({
         .index("by_user_and_skill", ["userId", "skillId"])
         .index("by_thread", ["threadId"]),
 
+    // A routine run that waits for a pause of its bot or of everything to end (`triggers/held-runs.ts`).
+    heldTriggerRuns: defineTable({
+        // `executeTrigger`'s own arguments, replayed once on release.
+        args: v.any(),
+        createdAt: v.number(),
+        // Hash of the delivery: a repeat is kept once.
+        key: v.string(),
+        triggerId: v.id("triggers"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_triggerId", ["triggerId"])
+        .index("by_userId", ["userId"]),
+
     /**
      * Claim-once rows (`lib/claim-once.ts`): one per messenger event, trigger
      * webhook delivery or queue job that must happen at most once. `scope` names
@@ -2451,7 +2465,6 @@ export const schema = defineSchema({
         .index("by_attemptedAt", ["attemptedAt"])
         .index("by_connectionId", ["connectionId"])
         .index("by_userId", ["userId"]),
-
     messengerConnections: defineTable({
         connectedAt: v.number(),
         // Set while the routines and tasks that named this connection are still being cleared after it was unpaired: it is not
@@ -2523,6 +2536,7 @@ export const schema = defineSchema({
         .index("by_userId_readAt_createdAt", ["userId", "readAt", "createdAt"])
         .index("by_userId_dedupeKey", ["userId", "dedupeKey"])
         .index("by_createdAt", ["createdAt"]),
+
     // One open connector OAuth flow. `state` is the SHA-256 of the value sent to
     // the provider; `flow` carries what completion needs (PKCE verifier and any
     // DCR client secret encrypted). Single-use: completion deletes the row.
@@ -3534,7 +3548,6 @@ export const schema = defineSchema({
         .index("key", ["key"])
         // `auth/rate-limit-sweep.ts` deletes rows past every limiter window.
         .index("by_lastRequest", ["lastRequest"]),
-
     /**
      * Backing table for `@lunora/ratelimit`'s `createDbStore`.
      *
@@ -3559,6 +3572,7 @@ export const schema = defineSchema({
         .index("by_key", ["key"])
         // `lib/rate-limit-sweep.ts` deletes rows past every limit's retention.
         .index("by_ts", ["ts"]),
+
     /**
      * A value the agent asked the user for with `requestSecret` (an API key, a token),
      * kept behind the opaque `ref` the agent sees. `encryptedValue` is BYOK-style
@@ -4361,7 +4375,6 @@ export const schema = defineSchema({
         .index("teamId", ["teamId"])
         .index("organizationId", ["organizationId"])
         .triggers((t) => auditTriggersFor(t, "teamSettings", AUDIT_TABLES["teamSettings"]!)),
-
     temporaryThreads: defineTable({
         expiresAt: v.number(),
         retentionHours: v.optional(v.number()),
@@ -4384,6 +4397,7 @@ export const schema = defineSchema({
         .index("by_thread", ["threadId"])
         .index("by_expiresAt", ["expiresAt"])
         .index("by_userId_expiresAt", ["userId", "expiresAt"]),
+
     threadAccess: defineTable({
         expiresAt: v.optional(v.number()),
         grantedAt: v.number(),
@@ -4428,7 +4442,6 @@ export const schema = defineSchema({
         .index("by_thread_and_user", ["threadId", "userId"], { unique: true })
         .index("by_user_and_owner", ["userId", "ownerId"])
         .index("by_owner", ["ownerId"]),
-
     // A person's named set of their own chats, across projects (`chat/collections/`). Sharded with `threads`: a member holds its id
     // in `threads.collectionId`, and every write here runs on the owner's shard. A collection holds no archive or snooze state of its
     // own; those stay on each member.
@@ -4505,12 +4518,11 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
+
     threadGoals: defineTable({
         // The highest round whose review has been claimed (`chat/goals/internal.ts#claimGoalRound`):
         // the review job is queued at least once, and only the delivery that claims a round reviews it.
         claimedRound: v.optional(v.number()),
-        // The round whose review waits for a pause of the bot or of everything to end (`chat/pause-release.ts`).
-        reviewHeld: v.optional(v.number()),
         config: vGoalRunConfig,
         costMicrodollars: v.number(),
         createdAt: v.number(),
@@ -4520,6 +4532,8 @@ export const schema = defineSchema({
         organizationId: v.optional(v.string()),
         // The user row that opened the latest round; the review reads the rows after it.
         promptMessageId: v.string(),
+        // The round whose review waits for a pause of the bot or of everything to end (`chat/pause-release.ts`).
+        reviewHeld: v.optional(v.number()),
         // Reviews recorded so far.
         round: v.number(),
         // The user's own message that started the goal: where the thread shows it.
@@ -5088,20 +5102,6 @@ export const schema = defineSchema({
         .index("by_triggerId_status", ["triggerId", "status"])
         // Finds the prompts past their expiry, so the sweep never rescans rows it already cleared.
         .index("by_promptExpiresAt", ["promptExpiresAt"]),
-
-    // A routine run that waits for a pause of its bot or of everything to end (`triggers/held-runs.ts`).
-    heldTriggerRuns: defineTable({
-        // `executeTrigger`'s own arguments, replayed once on release.
-        args: v.any(),
-        createdAt: v.number(),
-        // Hash of the delivery: a repeat is kept once.
-        key: v.string(),
-        triggerId: v.id("triggers"),
-        userId: v.string(),
-    })
-        .shardBy("userId")
-        .index("by_triggerId", ["triggerId"])
-        .index("by_userId", ["userId"]),
 
     triggers: defineTable({
         // Set when the routine belongs to a bot: the run uses the bot's model and instructions.

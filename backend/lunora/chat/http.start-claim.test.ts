@@ -239,7 +239,6 @@ const HANDLERS: Record<string, (args: any) => Promise<unknown>> = {
     },
     "chat_functions:gateThreadAction": async (args) => await run(async (ctx) => await gateThreadActionHandler(ctx, args)),
     "chat_functions:ownerRequestOpenFor": async () => false,
-    "chat_pause_scope:pauseScopeForSend": async (args) => await run(async (ctx) => await ctx.runQuery(pauseScopeForSend, args)),
     "chat_goals_internal:startGoal": async (args) => {
         if (state.goalFails) {
             state.goalFails = false;
@@ -249,6 +248,7 @@ const HANDLERS: Record<string, (args: any) => Promise<unknown>> = {
 
         return await run(async (ctx) => await (startGoal as any).handler(withoutNestedMutations(ctx), args));
     },
+    "chat_pause_scope:pauseScopeForSend": async (args) => await run(async (ctx) => await ctx.runQuery(pauseScopeForSend, args)),
     "chat_start_claim:claimChatStart": async (args) => await run(async (ctx) => await ctx.runMutation(claimChatStart, args)),
     "chat_start_claim:recordStartTitlesScheduled": async (args) => await run(async (ctx) => await ctx.runMutation(recordStartTitlesScheduled, args)),
     "chat_start_claim:releaseChatStart": async (args) => await run(async (ctx) => await ctx.runMutation(releaseChatStart, args)),

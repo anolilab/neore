@@ -32,12 +32,12 @@ export const PausedBanner: FC<{ botId?: string | null; className?: string; threa
                 <p>
                     {scope === "all" && <Trans>Everything is paused. Nothing new starts until you resume.</Trans>}
                     {scope === "bot" && <Trans>This bot is paused. Nothing new starts for it until you resume.</Trans>}
-                    {scope === "owner" && <Trans>The chat's owner paused this bot. You can send again when they resume it.</Trans>}
+                    {scope === "owner" && <Trans>The chat’s owner paused this bot. You can send again when they resume it.</Trans>}
                 </p>
                 {scope !== "owner" && (
                     <p className="text-muted-foreground text-xs">
                         <Trans>
-                            Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people's chats finish
+                            Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people’s chats finish
                             on their own.
                         </Trans>
                     </p>

@@ -19,7 +19,7 @@ import { pauseScopeOfThread } from "./lib/pause-scope";
 import { resumePausedRuns } from "./streaming/persistent/library";
 
 /** Rows one step reads. */
-export const RELEASE_PAGE = 25;
+const RELEASE_PAGE = 25;
 
 /** Pages released in the unpause's own transaction, or in one job. */
 const PAGES_PER_TRANSACTION = 8;
@@ -30,9 +30,9 @@ type Stage = (typeof STAGES)[number];
 
 interface Position {
     cursor: string | null;
+    stage: Stage;
     /** Trigger runs started so far: they are spread out, so a resume does not start them all at once. */
     started: number;
-    stage: Stage;
 }
 
 const nextStage = (stage: Stage): Stage | undefined => STAGES[STAGES.indexOf(stage) + 1];

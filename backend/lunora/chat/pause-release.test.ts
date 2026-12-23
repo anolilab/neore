@@ -41,7 +41,7 @@ vi.mock("../lib/job-queue", () => {
     };
 });
 
-const { setEverythingPaused, getPauseState } = await import("./pause-scope");
+const { getPauseState, setEverythingPaused } = await import("./pause-scope");
 const { deleteBot } = await import("../bots/functions");
 const { cleanupExpiredStreams } = await import("./streaming/persistent/crons");
 

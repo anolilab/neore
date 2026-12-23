@@ -30531,7 +30531,7 @@ msgid "Replies"
 msgstr "Réponses"
 
 #: src/features/chat/thread/paused-banner.tsx
-msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people's chats finish on their own."
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people’s chats finish on their own."
 msgstr "Les réponses déjà en cours dans les discussions de groupe, après l’approbation d’un outil, après un message envoyé en cours de route ou dans les discussions d’autrui vont à leur terme."
 
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
@@ -37168,7 +37168,7 @@ msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "Le chat ne sera plus épinglé. Vous pouvez le réépingler depuis la liste."
 
 #: src/features/chat/thread/paused-banner.tsx
-msgid "The chat's owner paused this bot. You can send again when they resume it."
+msgid "The chat’s owner paused this bot. You can send again when they resume it."
 msgstr "Le propriétaire de la discussion a mis ce bot en pause. Vous pourrez envoyer à nouveau après la reprise."
 
 #: src/features/chat/host/host-composer.tsx
