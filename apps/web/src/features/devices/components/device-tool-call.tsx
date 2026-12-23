@@ -14,11 +14,12 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { resolveDeviceToolName } from "@neore/chat-ui/utils/device-tool-name";
+import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Loader2, Monitor } from "lucide-react";
 import type { FC } from "react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -178,6 +179,60 @@ const ExpandedBody: FC<{ part: ToolPart; toolName: string }> = ({ part, toolName
     );
 };
 
+const leftRunning = (part: ToolPart): boolean => (part.output as { backgrounded?: unknown } | undefined)?.backgrounded === true;
+
+/**
+ * A command this call left running on the computer, with its stop. Mounted only for such a call, so other rows of an old
+ * thread still open no subscription. Gone once the computer says the command ended, or past the longest it can run.
+ */
+const BackgroundJob: FC<{ device: string; toolCallId: string }> = ({ device, toolCallId }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const { data: call } = useQuery(crpc.devices.functions.getDeviceCallByToolCall.queryOptions({ toolCallId }));
+    const stop = useMutation(crpc.devices.functions.stopDeviceJob.mutationOptions());
+    const [now, setNow] = useState(() => Date.now());
+    const expiresAt = call?.jobExpiresAt;
+
+    useEffect(() => {
+        if (expiresAt === undefined) {
+            return undefined;
+        }
+
+        const timer = setTimeout(() => setNow(Date.now()), Math.max(0, expiresAt - Date.now()));
+
+        return () => clearTimeout(timer);
+    }, [expiresAt]);
+
+    if (expiresAt === undefined || expiresAt <= now) {
+        return null;
+    }
+
+    const requested = stop.data?.requested === true;
+    let problem: string | undefined;
+
+    if (stop.isError) {
+        problem = t`The command could not be stopped. Try again.`;
+    } else if (stop.data?.requested === false) {
+        problem = t`${device} can't be reached, so nothing was stopped.`;
+    }
+
+    return (
+        <div className="text-muted-foreground flex flex-wrap items-center gap-2 px-3 pb-3 text-xs">
+            <span aria-live="polite" role="status">
+                {requested ? t`Stopping the background command…` : t`Still running in the background on ${device}`}
+            </span>
+            <Button disabled={stop.isPending || requested} onClick={() => stop.mutate({ toolCallId })} size="sm" type="button" variant="outline">
+                {t`Stop command`}
+            </Button>
+            {problem !== undefined && (
+                <span className="text-red-600 dark:text-red-400" role="alert">
+                    {problem}
+                </span>
+            )}
+        </div>
+    );
+};
+
 const DeviceToolCall: FC<{ part: ToolPart }> = ({ part }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -231,6 +286,7 @@ const DeviceToolCall: FC<{ part: ToolPart }> = ({ part }) => {
                     {statusText[display]}
                 </span>
             </div>
+            {leftRunning(part) && <BackgroundJob device={device} toolCallId={part.toolCallId} />}
             {isExpanded && (
                 <div className="border-t border-gray-200 p-3 text-xs text-gray-700 dark:border-gray-700 dark:text-gray-300">
                     <ExpandedBody part={part} toolName={toolName} />

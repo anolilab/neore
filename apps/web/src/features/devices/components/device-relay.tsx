@@ -14,6 +14,7 @@ import {
     getNativeDeviceStatus,
     onNativeDeviceChanged,
     onNativeDeviceProgress,
+    stopNativeShellJobs,
 } from "@/lib/native/device-bridge";
 
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
@@ -140,6 +141,11 @@ const DeviceRelay: FC = () => {
 
                     if (!cancelled) {
                         setPaired(result.paired);
+
+                        // Removed on the web: nothing can read or stop its commands any more.
+                        if (!result.paired) {
+                            await stopNativeShellJobs();
+                        }
                     }
                 } catch {
                     // Offline or rate-limited: the next beat tries again.

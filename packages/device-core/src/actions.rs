@@ -94,6 +94,20 @@ pub struct ShellSettings {
     pub network: sandbox::NetworkTier,
 }
 
+/// A call about the commands running in the background (`jobs.rs`, desktop only).
+#[derive(PartialEq, Eq)]
+pub enum JobCall {
+    Read {
+        id: String,
+        wait: Duration,
+    },
+    Stop {
+        id: String,
+    },
+    /// Every command of the calling chat: the backend's own stop of a run.
+    StopChat,
+}
+
 /// One call, planned and checked before the user is asked, so the prompt shows
 /// exactly what will run (resolved paths, the command, the folder).
 #[derive(PartialEq)]
@@ -116,6 +130,7 @@ pub enum Action {
         sandbox_note: String,
         timeout: Duration,
     },
+    Job(JobCall),
     Mcp {
         arguments: Value,
         read_only: bool,
@@ -133,6 +148,7 @@ impl Action {
         match self {
             Action::GlobalInstructions(_) | Action::List(_) | Action::Read(_) => true,
             Action::Write { .. } | Action::Shell { .. } => false,
+            Action::Job(call) => matches!(call, JobCall::Read { .. }),
             Action::Mcp { read_only, .. } => *read_only,
         }
     }
@@ -143,9 +159,36 @@ impl Action {
             | Action::List(_)
             | Action::Read(_)
             | Action::Write { .. } => "fs",
-            Action::Shell { .. } => "shell",
+            Action::Shell { .. } | Action::Job(_) => "shell",
             Action::Mcp { .. } => "mcp",
         }
+    }
+
+    /// [`Action::detail`] of a shell command that may stay running; `now` when it was asked to start that way.
+    pub fn background_detail(&self, now: bool) -> Option<String> {
+        let Action::Shell {
+            command,
+            cwd,
+            sandbox_note,
+            timeout,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let when = if now {
+            "keeps running in the background, at most 30 minutes".to_owned()
+        } else {
+            format!(
+                "moves to the background after {} s, then runs at most 30 minutes",
+                timeout.as_secs()
+            )
+        };
+
+        Some(format!(
+            "{sandbox_note}\n\nRun in {} ({when}):\n{command}",
+            cwd.display()
+        ))
     }
 
     pub fn detail(&self) -> String {
@@ -177,6 +220,11 @@ impl Action {
                     timeout.as_secs()
                 )
             }
+            Action::Job(JobCall::Read { id, .. }) => {
+                format!("Read the output of the background command {id}")
+            }
+            Action::Job(JobCall::Stop { id }) => format!("Stop the background command {id}"),
+            Action::Job(JobCall::StopChat) => "Stop this chat's background commands".to_owned(),
             Action::Mcp {
                 arguments,
                 sandbox_note,
@@ -399,6 +447,7 @@ pub fn run(
             },
             Err(error) => Outcome::failed(error),
         },
+        Action::Job(_) => Outcome::failed("background commands are not available here"),
         Action::Mcp {
             arguments,
             sandbox,

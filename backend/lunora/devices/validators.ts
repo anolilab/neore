@@ -106,6 +106,8 @@ export const vDeviceCallView = v.object({
 export const vDeviceCallStatusView = v.object({
     _id: v.string(),
     deviceName: v.string(),
+    // Set while the call's command may still run in the background.
+    jobExpiresAt: v.optional(v.number()),
     phase: v.optional(vDeviceCallPhase),
     status: vDeviceCallStatus,
     toolName: v.string(),

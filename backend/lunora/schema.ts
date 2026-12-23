@@ -1130,6 +1130,10 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // A background command this `shell_run` call left running (`devices/lib/jobs.ts`), and when it ends at the latest.
+        // `jobExpiresAt` becomes 0 once the computer says it no longer runs.
+        jobExpiresAt: v.optional(v.number()),
+        jobId: v.optional(v.string()),
         // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
         // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
         manifestIssuedAt: v.optional(v.number()),
@@ -1155,6 +1159,7 @@ export const schema = defineSchema({
         .index("by_deviceId_status", ["deviceId", "status"])
         .index("by_userId_toolCallId", ["userId", "toolCallId"])
         .index("by_userId_createdAt", ["userId", "createdAt"])
+        .index("by_threadId_createdAt", ["threadId", "createdAt"])
         .index("by_status_deadline", ["status", "deadline"])
         .index("by_createdAt", ["createdAt"]),
     /**

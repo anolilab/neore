@@ -60,6 +60,16 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   the server copy; an asymmetric scheme was deferred to avoid new crypto
   crates. The HMAC vectors are pinned on BOTH sides — change one, update both.
 
+- **Background commands** (`jobs.rs`, `engine/shell_jobs.rs`; backend `devices/lib/jobs.ts`). A `shell_run` of an envelope with `shellJobs`
+  runs through `shell::Terminal` and is registered from its start, so a stop reaches it while the call still waits. Still running at its
+  timeout (or with `background: true`, after 2 s) it stays, and `shell_job_output` / `shell_job_stop` read and stop it without a question:
+  they start nothing and see only the calling chat's jobs. A stop of the chat also records the backend's signing time, so a `shell_run`
+  signed no later never starts, even if its prompt is approved afterwards. Compatibility: an older backend never sends `shellJobs`, so the
+  command is killed at its timeout as before; an older desktop advertises no job tools and ignores the field. Why two limits: the 30 min
+  lifetime bounds a job anyone forgot; the 10 min without a read covers what no message can reach (a finished run, a closed page, a web
+  revoke with the app closed). Known gap: if the app itself is killed, a job's process group outlives it (as a foreground command does).
+  Not done: servers over SSH (`neore-host` has no job ops) and headless machines.
+
 - **`device-core` has two halves** (ssh-environments.md). `actions.rs` plans
   and runs `fs_*`/`shell_run` from explicit inputs (folders, shell policy) and
   imports no pairing, envelope, approval or keychain; the desktop `engine.rs`

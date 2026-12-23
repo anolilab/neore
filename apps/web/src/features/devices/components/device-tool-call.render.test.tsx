@@ -1,0 +1,82 @@
+/**
+ * A device call that left its command running: the row offers a stop for as long as the backend says it may run.
+ */
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import DeviceToolCall from "./device-tool-call";
+
+const { stopDeviceJob } = vi.hoisted(() => {
+    return {
+        stopDeviceJob: vi.fn(async (_variables: unknown) => {
+            return { requested: true };
+        }),
+    };
+});
+
+// The unit-test transform does not compile Lingui macros (vi.mock is hoisted).
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                devices: {
+                    functions: {
+                        getDeviceCallByToolCall: {
+                            queryOptions: (args: unknown) => {
+                                return {
+                                    queryFn: async () => {
+                                        return { jobExpiresAt: Date.now() + 60_000 };
+                                    },
+                                    queryKey: ["call", args],
+                                };
+                            },
+                        },
+                        stopDeviceJob: {
+                            mutationOptions: () => {
+                                return { mutationFn: stopDeviceJob };
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+
+const part = {
+    input: { command: "npm run dev" },
+    output: { backgrounded: true, ok: true, output: "" },
+    state: "output-available",
+    toolCallId: "tc1",
+    type: "tool-shell_run",
+};
+
+describe("<DeviceToolCall> with a command left running", () => {
+    it("stops it on request and says so", async () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <DeviceToolCall part={part as never} />
+            </QueryClientProvider>,
+        );
+
+        const stop = await screen.findByRole("button", { name: "Stop command" });
+
+        fireEvent.click(stop);
+
+        await waitFor(() => {
+            expect(screen.getByText("Stopping the background command…")).toBeTruthy();
+        });
+        expect(stopDeviceJob.mock.calls[0]?.[0]).toStrictEqual({ toolCallId: "tc1" });
+        expect(stop.hasAttribute("disabled")).toBe(true);
+    });
+});

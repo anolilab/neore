@@ -13,11 +13,9 @@ import { HOST_DID_NOT_ANSWER, onAcpCallEnded } from "../acp/lib/calls";
 import { internal } from "../_generated/internal";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { threadHandoffTaint, threadSummaryTaint } from "../agent/thread-summary-taint";
-import { decryptKey } from "../lib/encryption";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import {
-    DEVICE_CALL_DEADLINE_MS,
     DEVICE_CALL_RETENTION_MS,
     isGlobalInstructionsTool,
     MAX_DEVICE_INPUT_BYTES,
@@ -28,7 +26,9 @@ import {
 } from "./lib/constants";
 import { isDeviceInScope, resolveThreadProject } from "./lib/scope";
 import { recordFirstSignedUse } from "./lib/state";
-import { signDevicePayload, utf8Length } from "./lib/signing";
+import { utf8Length } from "./lib/signing";
+import { insertSignedCall } from "./lib/jobs";
+import { decryptKey } from "../lib/encryption";
 import { announceNewDevice, assertRoomForDevice, insertDevice, sendDevicePairedAlert } from "./lib/register";
 import { mergeTaint } from "./lib/taint";
 import { clearMachineFromProjects } from "../projects/machine-location";
@@ -191,39 +191,16 @@ export const createDeviceCall = internalMutation
         // but the queries that load the summary and takeover into the prompt run after that snapshot, so a summary committed
         // in between reaches the model unseen by it. The fresh read is unioned in; a row the model never saw only over-asks.
         const taintedBy = mergeTaint(args.taintedBy, await threadSummaryTaint(ctx, threadId), await threadHandoffTaint(ctx, threadId));
-        const deadline = now + DEVICE_CALL_DEADLINE_MS;
-        const callId = await ctx.db.insert("deviceCalls", {
-            createdAt: now,
-            deadline,
-            deviceId,
-            deviceName: device.name,
-            envelope: "",
+        const callId = await insertSignedCall(ctx, {
+            device,
             input: args.input,
-            signature: "",
-            status: "pending",
-            taintedBy,
-            threadId,
-            toolName,
-            userId,
-            ...(args.toolCallId !== undefined && { toolCallId: args.toolCallId }),
-        });
-        const envelope = JSON.stringify({
-            callId,
-            deviceId,
-            expiresAt: deadline,
-            input: JSON.parse(args.input) as unknown,
-            issuedAt: now,
-            kind: "call",
-            nonce: crypto.randomUUID(),
+            now,
             taintedBy,
             threadId,
             threadTitle: (thread.title ?? "").slice(0, 200),
-            tool: toolName,
-            v: 1,
+            toolName,
+            ...(args.toolCallId !== undefined && { toolCallId: args.toolCallId }),
         });
-        const secret = await decryptKey(device.encryptedSecret, "device-secrets");
-
-        await ctx.db.patch("deviceCalls", callId, { envelope, signature: await signDevicePayload(secret, "call", envelope) });
 
         return { callId: callId as string };
     });
@@ -235,6 +212,7 @@ const vCallState = v.union(
         deadline: v.number(),
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
+        jobId: v.optional(v.string()),
         output: v.optional(v.string()),
         status: vDeviceCallStatus,
         truncated: v.optional(v.boolean()),
@@ -246,6 +224,7 @@ const toCallState = (call: Doc<"deviceCalls">) => {
         createdAt: call.createdAt,
         deadline: call.deadline,
         status: call.status,
+        ...(call.jobId !== undefined && { jobId: call.jobId }),
         ...(call.error !== undefined && { error: call.error }),
         ...(call.exitCode !== undefined && { exitCode: call.exitCode }),
         ...(call.output !== undefined && { output: call.output }),
