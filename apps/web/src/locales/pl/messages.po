@@ -12056,6 +12056,10 @@ msgstr "Projektowanie systemu lub zmiany obejmującej kilka części."
 msgid "Desktop"
 msgstr "Pulpit"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "Komputer (1280 px)"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
 msgstr "destrukcyjne"
@@ -16448,6 +16452,10 @@ msgstr "Rybie oko"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Fisheye, extreme distortion"
 msgstr "Rybie oko, ekstremalne zniekształcenie"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "Dopasuj do panelu"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
@@ -27717,6 +27725,10 @@ msgstr "Dane osobowe są teraz widoczne"
 msgid "Personalization"
 msgstr "Personalizacja"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "Telefon (390 px)"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "Phone number ID z WhatsApp > API Setup"
@@ -28440,6 +28452,10 @@ msgstr "Podgląd możliwości rozumowania nowej generacji"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "Podgląd możliwości nowej generacji"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "Szerokość podglądu"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
@@ -36046,6 +36062,10 @@ msgstr "Przejdź tabulatorem do przycisków powiększenia, potem plus i minus zm
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Table"
 msgstr "Tabela"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "Tablet (768 px)"
 
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
