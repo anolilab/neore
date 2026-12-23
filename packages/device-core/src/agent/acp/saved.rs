@@ -251,6 +251,8 @@ pub(super) struct Restored {
     pub(super) repairs: Vec<Record>,
     /// The next prompt joins the last message (the turn was cut off with the person's message last).
     pub(super) join_next_prompt: bool,
+    /// The message that holds the opening prompt of the turn the load found open; the history's length when none was.
+    pub(super) turn_start: usize,
     /// Why the saving of this session stopped, when it did: the record is not complete.
     pub(super) stopped: Option<String>,
 }
@@ -366,6 +368,11 @@ impl State {
                 // refused too.
                 if why == "blocked" {
                     self.history.truncate(self.turn_start);
+
+                    // A summary with no message left to head is not in the history any more.
+                    if self.history.is_empty() {
+                        self.lead = None;
+                    }
                 }
 
                 if why != "abandoned" {
@@ -377,11 +384,7 @@ impl State {
                     self.history.splice(..*cut, [fold::leading(lead)]);
                     self.lead = Some(lead.clone());
                     // Where the open turn's prompt is now: still after the splice, or inside the summary.
-                    self.turn_start = if self.turn_start >= *cut {
-                        self.turn_start - cut + 1
-                    } else {
-                        0
-                    };
+                    self.turn_start = fold::turn_start_after(self.turn_start, *cut);
                 }
             }
             Record::Resume => {
@@ -492,6 +495,12 @@ impl State {
             repairs.extend(lines);
         }
 
+        let turn_start = if self.turn_open {
+            self.turn_start
+        } else {
+            self.history.len()
+        };
+
         Ok(Restored {
             transcript: self.transcript,
             history: self.history,
@@ -501,6 +510,7 @@ impl State {
             mode: self.mode,
             repairs,
             join_next_prompt: self.join,
+            turn_start,
             stopped: self.stopped,
         })
     }
@@ -647,6 +657,14 @@ impl Agent {
         else {
             return self.out.send(error_frame(id, -32602, "cwd is required"));
         };
+        // The same judgment as `session/new`: a standalone launch works only inside its roots, so a saved session (whose folder
+        // the client names again at the load) is not a way into another one. Before the record is opened.
+        if let Some(admit) = &self.cfg.admit_cwd {
+            if let Err(reason) = admit(cwd) {
+                return self.out.send(error_frame(id, -32602, &reason));
+            }
+        }
+
         let not_found = |id: Value| error_frame(id, NOT_FOUND, "no saved session has that id");
 
         // Not the shape of an id this agent makes (also any other spelling of one that is): nothing is opened.
@@ -708,6 +726,7 @@ impl Agent {
             .unwrap_or_else(|| MODES[0].0.to_owned());
         session.history = restored.history;
         session.join_next_prompt = restored.join_next_prompt;
+        session.turn_start = restored.turn_start;
         session.fold.lead = restored.lead;
         // The reasoning blocks were not saved: what is sent never carries them, as after a compaction.
         session.fold.edited_at = session.history.len();
@@ -1376,5 +1395,95 @@ mod tests {
             .transcript
             .iter()
             .any(|message| text_of(message) == "the refused words"));
+    }
+
+    #[test]
+    fn a_turn_a_load_found_open_remembers_where_it_began_so_a_refusal_takes_all_of_it_out() {
+        let restored = restore(&lines(&cut_off())).unwrap();
+
+        // first, ok, then the open turn: its prompt, its call and the call's made-up result.
+        assert_eq!(restored.turn_start, 2);
+        assert!(restored.join_next_prompt);
+        assert_eq!(
+            texts(&restored.history[..restored.turn_start]),
+            ["first", "ok"]
+        );
+        assert!(fold::pairs(&restored.history[..restored.turn_start]).is_ok());
+
+        // Nothing is open after a finished turn: the next prompt is its own turn.
+        let finished = restore(&lines(&[header(), prompt("a"), said("b"), end()])).unwrap();
+
+        assert_eq!(finished.turn_start, finished.history.len());
+        assert!(!finished.join_next_prompt);
+    }
+
+    #[test]
+    fn a_refusal_after_a_compaction_leaves_the_summary_and_what_came_before_the_turn() {
+        let lead = Lead {
+            summary: "SUMMARY".into(),
+            prompts: vec!["one".into()],
+        };
+        let restored = restore(&lines(&[
+            header(),
+            prompt("one"),
+            said("a"),
+            end(),
+            prompt("two"),
+            said("b"),
+            Record::Splice {
+                cut: 2,
+                lead: lead.clone(),
+            },
+            Record::End {
+                why: "blocked".into(),
+            },
+            prompt("three"),
+            said("c"),
+            end(),
+        ]))
+        .unwrap();
+        let sent = texts(&restored.history);
+
+        assert!(sent[0].contains("SUMMARY"), "{sent:?}");
+        assert_eq!(&sent[1..], ["three", "c"]);
+        assert_eq!(restored.lead, Some(lead));
+    }
+
+    #[test]
+    fn a_refusal_of_a_turn_the_summary_swallowed_leaves_nothing_and_no_summary_to_head_it() {
+        let lead = Lead {
+            summary: "SUMMARY".into(),
+            prompts: vec!["one".into(), "two".into()],
+        };
+        let restored = restore(&lines(&[
+            header(),
+            prompt("one"),
+            said("a"),
+            end(),
+            prompt("two"),
+            said("b"),
+            // The summary holds the turn's opening words, so a refusal of the turn takes it out as well.
+            Record::Splice { cut: 4, lead },
+            Record::End {
+                why: "blocked".into(),
+            },
+            prompt("three"),
+            said("c"),
+            end(),
+        ]))
+        .unwrap();
+
+        assert_eq!(texts(&restored.history), ["three", "c"]);
+        assert_eq!(restored.lead, None);
+    }
+
+    #[test]
+    fn the_start_of_the_open_turn_moves_with_the_messages_a_summary_replaces() {
+        // Still after the summary: it moves up by what the summary took out, less the summary itself.
+        assert_eq!(fold::turn_start_after(6, 4), 3);
+        assert_eq!(fold::turn_start_after(4, 4), 1);
+        // Inside what the summary replaced: at the summary.
+        assert_eq!(fold::turn_start_after(3, 4), 0);
+        assert_eq!(fold::turn_start_after(0, 1), 0);
     }
 }

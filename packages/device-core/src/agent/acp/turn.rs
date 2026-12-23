@@ -69,15 +69,20 @@ impl Agent {
             .expect("the session was just found");
         // A loaded session whose turn was cut off goes on with it: the words join the last message.
         let join = std::mem::take(&mut session.join_next_prompt);
+        let carried = session.turn_start;
         let at = saved::add_prompt(&mut session.history, &prompt, join);
+
+        // Words that go on a turn a load found cut off belong to that turn, which began earlier; any other prompt opens one.
+        session.turn_start = if join { carried.min(at) } else { at };
 
         self.save(session_id, Record::Prompt { text: prompt });
 
         let end = self.run_turn(&mut turn);
 
         // A provider that refused the text of a request refuses it every time it is sent, so the turn that held it (the
-        // prompt, or what a tool brought back) leaves the conversation, or every later prompt would be refused too. A load
-        // does the same for a turn whose record ends `blocked`.
+        // prompt, or what a tool brought back) leaves the conversation, or every later prompt would be refused too: the
+        // whole turn, from its opening prompt, so no call is left without its result. A load does the same for a turn whose
+        // record ends `blocked`.
         if matches!(
             &end,
             End::Failed {
@@ -85,7 +90,7 @@ impl Agent {
                 ..
             }
         ) {
-            self.session(&turn).history.truncate(at);
+            self.session(&turn).leave_turn();
         }
 
         // The pipe closed: nothing can be answered, and the turn has no `End` in the record, which is how a load knows it was

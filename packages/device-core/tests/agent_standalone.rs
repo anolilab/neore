@@ -22,6 +22,7 @@ use std::time::Duration;
 
 use acp_binary::{Run, Start};
 use acp_client::{stop_reason, Client};
+use device_core::agent_sessions::{new_session_id, Appended, Folder};
 use device_core::test_dir::TestDir;
 
 use model_mock::{a_text, a_tool, config, tool_text, Mock, KEY};
@@ -289,6 +290,87 @@ fn a_session_outside_every_root_through_dots_or_through_a_link_is_refused() {
 }
 
 #[test]
+fn a_saved_session_is_not_loaded_into_a_folder_outside_every_root() {
+    let world = World::new("sa-load-cwd");
+    let work = world.home.join("work");
+    let sibling = world.home.join("sibling");
+    let saved = folder("sa-load-cwd-saved");
+    let sessions = Folder::at(saved.join("sessions"));
+    let id = new_session_id();
+    let mock = Mock::start(vec![]);
+
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&sibling).unwrap();
+    sessions
+        .create(
+            &id,
+            &json!({ "t": "header", "v": 1, "id": id, "cwd": &work, "at": 0 }),
+        )
+        .unwrap();
+
+    for line in [
+        json!({ "t": "prompt", "text": "an earlier request" }),
+        json!({ "t": "assistant", "message": { "role": "assistant", "blocks": [
+            { "type": "text", "text": "answered" },
+        ] } }),
+        json!({ "t": "end", "why": "end_turn" }),
+    ] {
+        assert_eq!(sessions.append(&id, &line).unwrap(), Appended::Written);
+    }
+
+    let record = sessions.path().join(format!("{id}.jsonl"));
+    let before = std::fs::read(&record).unwrap();
+    let mut env = world.env_with(&mock, KEY);
+
+    env.push((
+        "NEORE_AGENT_SESSIONS_DIR",
+        sessions.path().to_string_lossy().into_owned(),
+    ));
+
+    let mut run = start(&root_args(&work), env, None);
+
+    initialize(&mut run);
+
+    let load = |run: &mut Run, cwd: &str| {
+        let request = run.request(
+            "session/load",
+            json!({ "sessionId": id, "cwd": cwd, "mcpServers": [] }),
+        );
+
+        run.answer(request)
+    };
+
+    // A launch works only inside its roots: the load is judged as `session/new` is, and the record is not even opened.
+    for (what, cwd) in [
+        ("a sibling folder", sibling.to_string_lossy().into_owned()),
+        (
+            "a folder reached through dots",
+            format!("{}/../sibling", work.display()),
+        ),
+        ("a relative path", ".".to_owned()),
+    ] {
+        let answer = load(&mut run, &cwd);
+
+        assert!(refused(&answer), "{what} was accepted: {answer}");
+        assert_eq!(answer["error"]["code"], -32602, "{what}");
+        assert_eq!(
+            std::fs::read(&record).unwrap(),
+            before,
+            "{what}: the refused load changed the record"
+        );
+    }
+
+    // The control: the same session loads into a folder of the root.
+    let answer = load(&mut run, &work.to_string_lossy());
+
+    assert!(answer["result"].is_object(), "{answer}");
+
+    let (_, out, _) = ended(run);
+
+    only_frames(&out);
+}
+
+#[test]
 fn a_file_in_the_project_folder_is_never_read() {
     let world = World::new("sa-project");
     let project = world.home.join("project");
@@ -388,11 +470,31 @@ fn the_user_level_file_gives_the_roots_and_the_start_says_how_shell_commands_wil
         assert!(!quiet.contains("sandbox"), "{quiet}");
     }
 
-    #[cfg(not(target_os = "macos"))]
+    // Linux: a sandbox (Landlock), so the flag changes nothing; where its network filter is not available the start says the
+    // network is NOT blocked instead.
+    #[cfg(target_os = "linux")]
     assert!(
         err.contains("changes nothing here") || err.contains("NOT blocked"),
         "{err}"
     );
+
+    // Windows: the notice and the confinement line come from the same decision. Confined (a process container or an
+    // AppContainer), the flag changes nothing and nothing says the commands run bare or are refused; not confined, the start
+    // says they run with NO sandbox (the config file allows it) and the confinement line says it is off.
+    #[cfg(windows)]
+    {
+        if err.contains("Windows confinement is on") {
+            assert_eq!(err.matches("changes nothing here").count(), 1, "{err}");
+            assert!(
+                !err.contains("NO sandbox") && !err.contains("commands are refused"),
+                "{err}"
+            );
+        } else {
+            assert!(err.contains("Windows confinement is OFF"), "{err}");
+            assert_eq!(err.matches("NO sandbox").count(), 1, "{err}");
+            assert!(!err.contains("changes nothing here"), "{err}");
+        }
+    }
 }
 
 // --- keys -------------------------------------------------------------------------------------------------------

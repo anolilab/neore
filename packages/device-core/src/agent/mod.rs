@@ -89,7 +89,7 @@ use std::time::Duration;
 use crate::agent_policy::{clean_path, AgentPolicy, Resolved, Secrets, GATEWAY_TOKEN_NAME};
 use crate::agent_sessions;
 use crate::launch;
-use crate::sandbox::{self, Support};
+use crate::sandbox::Support;
 use launch_policy::{Dirs, Flags, Invocation};
 use secrets::{read_preamble, Vars};
 
@@ -299,8 +299,27 @@ struct Start {
 struct Standalone {
     /// How long a request for permission waits before the call counts as declined.
     permission_timeout: Duration,
-    /// How shell commands will run on this computer, for standard error.
-    shell_notice: Option<String>,
+    /// What the notice of how shell commands will run needs besides the computer's sandbox: the notice itself is made once
+    /// the tools' own decision is known (on Windows that is after the confinement is set up, never before).
+    notice: ShellNotice,
+}
+
+struct ShellNotice {
+    allow_unsandboxed: bool,
+    roots: Vec<PathBuf>,
+    home: Option<PathBuf>,
+}
+
+impl Standalone {
+    /// How shell commands will run on a computer whose sandbox for these tools is `support` (see [`launch_policy::shell_notice`]).
+    fn shell_notice(&self, support: &Support) -> Option<String> {
+        launch_policy::shell_notice(
+            support,
+            self.notice.allow_unsandboxed,
+            &self.notice.roots,
+            self.notice.home.as_deref(),
+        )
+    }
 }
 
 /// A start from a starter's `--policy`: a policy that is not valid still starts the agent, with every tool refusing.
@@ -326,15 +345,14 @@ fn policy_start(text: &str) -> Start {
 }
 
 /// A start from a person's own flags and config file: any doubt is a refusal, never a start with the tools off.
-fn standalone_start(flags: &Flags, dirs: &Dirs, support: &Support) -> Result<Start, String> {
+fn standalone_start(flags: &Flags, dirs: &Dirs) -> Result<Start, String> {
     let policy = launch_policy::build(flags, dirs)?;
     let resolved = policy.resolve()?;
-    let shell_notice = launch_policy::shell_notice(
-        support,
-        policy.shell.allow_unsandboxed,
-        &resolved.roots,
-        std::fs::canonicalize(&dirs.home).ok().as_deref(),
-    );
+    let notice = ShellNotice {
+        allow_unsandboxed: policy.shell.allow_unsandboxed,
+        roots: resolved.roots.clone(),
+        home: std::fs::canonicalize(&dirs.home).ok(),
+    };
 
     Ok(Start {
         resolved: Ok(resolved),
@@ -344,7 +362,7 @@ fn standalone_start(flags: &Flags, dirs: &Dirs, support: &Support) -> Result<Sta
         keys_on_stdin: policy.secrets == Some(Secrets::Stdin),
         standalone: Some(Standalone {
             permission_timeout: launch_policy::PERMISSION_TIMEOUT,
-            shell_notice,
+            notice,
         }),
     })
 }
@@ -388,9 +406,7 @@ pub fn main() -> ExitCode {
         }
         Ok(Invocation::Policy(text)) => policy_start(&text),
         Ok(Invocation::Launch(flags)) => {
-            match Dirs::from_env()
-                .and_then(|dirs| standalone_start(&flags, &dirs, &sandbox::support()))
-            {
+            match Dirs::from_env().and_then(|dirs| standalone_start(&flags, &dirs)) {
                 Ok(start) => start,
                 Err(reason) => {
                     eprintln!("neore-host agent: {reason}");
@@ -411,13 +427,6 @@ pub fn main() -> ExitCode {
 
     for failure in hardening {
         eprintln!("neore-host agent: {failure}");
-    }
-
-    if let Some(notice) = standalone
-        .as_ref()
-        .and_then(|standalone| standalone.shell_notice.as_ref())
-    {
-        eprintln!("neore-host agent: {notice}");
     }
 
     let mut input = BufReader::new(io::stdin());
@@ -457,6 +466,17 @@ pub fn main() -> ExitCode {
 
     // Windows: where the tools are confined and by what, and what a crashed session left undone, before any tool can run.
     let confinement = windows_confinement(data_dir.as_deref());
+
+    // How shell commands will run, from the decision the tools themselves take (`actions::support_for`): after the confinement
+    // is set up, since on Windows the sandbox is whatever it decided (asked earlier, the process would cache "none").
+    if let (Some(standalone), Ok(resolved)) = (&standalone, &resolved) {
+        if let Some(notice) =
+            standalone.shell_notice(&crate::actions::support_for(&resolved.confinement))
+        {
+            eprintln!("neore-host agent: {notice}");
+        }
+    }
+
     let scrubber = Scrubber::new(vars.secret_values());
     // Arms are the starter's: a name this build does not know ends the start (an eval must not run the baseline under a
     // feature's name).
@@ -684,8 +704,7 @@ mod tests {
             roots: vec![home.join("work").to_string_lossy().into_owned()],
             ..Flags::default()
         };
-        let none = Support::Unavailable("a test".into());
-        let launch = standalone_start(&flags, &dirs, &none).unwrap();
+        let launch = standalone_start(&flags, &dirs).unwrap();
         let config = applied(&launch);
 
         assert!(launch.resolved.is_ok());
@@ -716,11 +735,26 @@ mod tests {
     fn a_launch_with_nothing_usable_does_not_become_a_start_with_the_tools_off() {
         let (_home, dirs) = world("agent-start-none");
 
-        assert!(standalone_start(
-            &Flags::default(),
-            &dirs,
-            &Support::Unavailable("a test".into())
-        )
-        .is_err());
+        assert!(standalone_start(&Flags::default(), &dirs).is_err());
+    }
+
+    #[test]
+    fn the_notice_of_a_launch_is_made_from_the_sandbox_the_caller_names() {
+        let (home, dirs) = world("agent-start-notice");
+        let flags = Flags {
+            roots: vec![home.join("work").to_string_lossy().into_owned()],
+            ..Flags::default()
+        };
+        let launch = standalone_start(&flags, &dirs).unwrap();
+        let standalone = launch.standalone.as_ref().unwrap();
+
+        // The same start on a computer with no sandbox for the tools, and on one that has it: nothing about the notice was
+        // fixed when the start was parsed.
+        assert!(standalone
+            .shell_notice(&Support::Unavailable("a test".into()))
+            .is_some_and(|notice| notice.contains("refused")));
+        assert!(!standalone
+            .shell_notice(&Support::Available("a test".into()))
+            .is_some_and(|notice| notice.contains("refused") || notice.contains("NO sandbox")));
     }
 }

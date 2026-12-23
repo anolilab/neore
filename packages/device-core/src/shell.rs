@@ -1884,7 +1884,13 @@ impl Terminal {
 
                             break;
                         }
-                        None => thread::sleep(Duration::from_millis(25)),
+                        // As a foreground run's: a shell yet to say it is up is looked at often, since a command that removes the
+                        // signal's file (a confined command may delete its temp folder) must not do it between two looks.
+                        None => thread::sleep(Duration::from_millis(if spawned.awaiting_start() {
+                            5
+                        } else {
+                            25
+                        })),
                     },
                 }
             }

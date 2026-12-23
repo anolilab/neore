@@ -234,6 +234,32 @@ pub(super) fn view(
     copy
 }
 
+/// Where the first message of the open turn sits after the first `cut` messages were replaced by one: still after the summary, or
+/// inside it (then at the summary, which carries the turn's opening words). The one rule of a live compaction and of a record's
+/// `Splice`.
+pub(super) fn turn_start_after(turn_start: usize, cut: usize) -> usize {
+    if turn_start >= cut {
+        turn_start - cut + 1
+    } else {
+        0
+    }
+}
+
+impl FoldState {
+    /// The history is cut to its first `keep` messages: what the fold knew of the rest goes with them (the folded results and
+    /// the stall marks, which count messages that are no longer there, and the summary when nothing is left to hold it).
+    pub(super) fn forget_from(&mut self, keep: usize) {
+        self.spots.retain(|&(at, _)| at < keep);
+        self.edited_at = self.edited_at.min(keep);
+        self.stalled = None;
+        self.compact_stalled = None;
+
+        if keep == 0 {
+            self.lead = None;
+        }
+    }
+}
+
 /// Where the folded results sit after the first `cut` messages were replaced by one.
 pub(super) fn after_cut(spots: &HashSet<Spot>, cut: usize) -> HashSet<Spot> {
     spots
@@ -1165,5 +1191,30 @@ mod tests {
             .retain(|block| !matches!(block, Block::ToolUse { .. }));
 
         assert!(pairs(&history).is_err());
+    }
+
+    #[test]
+    fn what_a_fold_knew_of_messages_that_left_the_history_goes_with_them() {
+        let mut state = FoldState {
+            spots: HashSet::from([(1, 0), (4, 0), (6, 1)]),
+            stalled: Some(3),
+            compact_stalled: Some(9),
+            edited_at: 8,
+            lead: Some(Lead::default()),
+        };
+
+        state.forget_from(5);
+
+        assert_eq!(state.spots, HashSet::from([(1, 0), (4, 0)]));
+        assert_eq!(state.edited_at, 5);
+        assert_eq!((state.stalled, state.compact_stalled), (None, None));
+        // The summary still heads what is left.
+        assert!(state.lead.is_some());
+
+        // Nothing left: no summary either, or the next compaction would skip a message that is not there.
+        state.forget_from(0);
+
+        assert!(state.spots.is_empty() && state.lead.is_none());
+        assert_eq!(state.edited_at, 0);
     }
 }

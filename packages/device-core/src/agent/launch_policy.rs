@@ -44,9 +44,9 @@ neore-host agent: Neore's coding agent, ACP version 1 on standard input and outp
 
 --root <folder>       a folder the agent may read and write; repeatable. A session's working directory must be inside
                       one of them. Without any --root, and without \"roots\" in the config file, the agent does not start.
---allow-unsandboxed   let shell commands run where this computer has no sandbox for them (Windows has none). They then
-                      run with no confinement and the network is NOT blocked. A line on standard error says which case
-                      applies to this computer on every start.
+--allow-unsandboxed   let shell commands run where this computer has no sandbox for them (Windows, when neither its process
+                      container nor an AppContainer is available). They then run with no confinement and the network is
+                      NOT blocked. A line on standard error says which case applies to this computer on every start.
 --secrets-stdin       the model keys arrive as the first line of standard input (one JSON object of names and values)
                       and are never read from the environment.
 --policy <json>       the whole policy, built by a program that starts the agent for the desktop; it combines with
@@ -56,9 +56,9 @@ Trusted, in this order: the flags of this launch, then the user-level config fil
 (<config folder>/neore/agent.json: ~/.config on Linux, ~/Library/Application Support on macOS, %APPDATA% on Windows).
 The file may hold \"roots\" and \"allowUnsandboxed\"; it must be owned by you and writable by nobody else, or the agent
 refuses to start.
-Shell commands: with a sandbox (macOS, Linux) they can change files only in the roots and the network is off (on a
-Linux computer that cannot enforce that, the start says the network is not blocked). Without one they are refused
-unless --allow-unsandboxed is given.
+Shell commands: with a sandbox (macOS, Linux, and Windows with its process container or an AppContainer) they can change
+files only in the roots and the network is off (on a Linux computer that cannot enforce that, the start says the network is
+not blocked). Without one they are refused unless --allow-unsandboxed is given.
 Refused: any file inside a project folder (never read), a folder given by the model or by an ACP message, a root that is
 not an absolute path, does not exist, is a whole drive, your home folder or one of its parents, or holds the config
 file (by any path it is reached by) or the ~/.neore folder.

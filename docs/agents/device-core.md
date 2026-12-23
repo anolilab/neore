@@ -476,7 +476,9 @@ credential store or provider login endpoint (`apps/desktop/AGENTS.md`, "Agent si
   **402** is the gateway holding the call at its worst case and finding no room, so that turn fails and the next may pass;
   **400 with the guardrail's code** (`prompt_injection_detected`, `pii_detected`) fails the turn as `blocked`, tells the person
   to rewrite the prompt, and takes the turn (the prompt and what the turn had done) out of the conversation so later turns are
-  not refused for it; a stream the gateway ends with `finish_reason: "error"` is a failed call (`openai.rs`), asked again when
+  not refused for it: the history goes back to the turn's opening prompt (`Session::turn_start`, `leave_turn`), one rule for a
+  live turn and for a load of a record whose turn ended `blocked`, so a turn a load picked up (the next prompt joined it) leaves
+  with its calls and results, and one a compaction moved leaves what the summary holds of it (`fold::turn_start_after`); a stream the gateway ends with `finish_reason: "error"` is a failed call (`openai.rs`), asked again when
   nothing was shown. The agent does not move a conversation to another provider (a model id only means something to the
   provider that listed it); a session that outlives the token goes on with a model of the person's own key, chosen by the
   person, if they set one.

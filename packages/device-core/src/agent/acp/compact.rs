@@ -167,6 +167,7 @@ impl Agent {
                 session.fold.compact_stalled = None;
                 session.fold.edited_at = next.len();
                 session.history = next;
+                session.turn_start = fold::turn_start_after(session.turn_start, cut);
 
                 // The record keeps every message; the splice is what the model's history became.
                 self.save(&turn.session.clone(), Record::Splice { cut, lead });

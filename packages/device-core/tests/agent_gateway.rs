@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 
 use acp_binary::{Run, Start};
 use device_core::agent_policy::{preamble_line, with_policy, AgentPolicy, Secrets, ShellPolicy};
+use device_core::agent_sessions::{new_session_id, Appended, Folder};
 use device_core::test_dir::TestDir;
 use http_mock::{read_request, Request};
 use serde_json::{json, Value};
@@ -547,6 +548,175 @@ fn a_prompt_the_guardrail_blocks_is_named_and_taken_out_of_the_conversation() {
 
     assert!(sent.contains("list the files"), "{sent}");
     assert!(!sent.contains("pirate"), "{sent}");
+}
+
+/// The body of the guardrail's refusal of a request.
+fn guardrail_refusal() -> String {
+    json!({ "error": {
+        "code": "pii_detected", "type": "invalid_request_error",
+        "message": "Request blocked: personal data detected.",
+    } })
+    .to_string()
+}
+
+/// What the model was sent as the conversation: every message, role and text, flattened so a test can look for a word.
+fn conversation_of(chat: &Request) -> String {
+    chat.body["messages"].to_string()
+}
+
+#[test]
+fn a_prompt_that_goes_on_with_a_cut_off_turn_and_is_blocked_takes_the_whole_turn_out_of_the_conversation(
+) {
+    let dir = TestDir::new("gateway-route-joined-blocked").canonical();
+    let saved = TestDir::new("gateway-route-joined-blocked-saved");
+    let folder = Folder::at(saved.path().join("sessions"));
+    let id = new_session_id();
+
+    // A turn the process did not finish: its call ran and its result is the last line, so the next prompt joins the message
+    // that holds the result.
+    folder
+        .create(
+            &id,
+            &json!({ "t": "header", "v": 1, "id": id, "cwd": &*dir, "at": 0 }),
+        )
+        .unwrap();
+
+    for line in [
+        json!({ "t": "cfg", "model": "gateway:gw-model", "effort": "default", "mode": "default" }),
+        json!({ "t": "prompt", "text": "an earlier request that was answered" }),
+        json!({ "t": "assistant", "message": { "role": "assistant", "blocks": [
+            { "type": "text", "text": "answered" },
+        ] } }),
+        json!({ "t": "end", "why": "end_turn" }),
+        json!({ "t": "prompt", "text": "list what is here" }),
+        json!({ "t": "assistant", "message": { "role": "assistant", "blocks": [
+            { "type": "tool_use", "id": "call_one", "name": "list", "input": {} },
+        ] } }),
+        json!({ "t": "start", "id": "call_one" }),
+        json!({ "t": "result", "id": "call_one", "content": "a.txt", "error": false }),
+    ] {
+        assert_eq!(folder.append(&id, &line).unwrap(), Appended::Written);
+    }
+
+    let gateway = Gateway::scripted(vec![Chat::Body(400, guardrail_refusal()), Chat::Text]);
+    let mut run = start(
+        &dir,
+        Some(&gateway.origin),
+        &[("NEORE_GATEWAY_TOKEN", TOKEN)],
+        vec![
+            route(),
+            (
+                "NEORE_AGENT_SESSIONS_DIR",
+                folder.path().to_string_lossy().into_owned(),
+            ),
+        ],
+    );
+    let init = run.request(
+        "initialize",
+        json!({ "protocolVersion": 1, "clientCapabilities": {} }),
+    );
+
+    run.answer(init);
+
+    let load = run.request(
+        "session/load",
+        json!({ "sessionId": id, "cwd": &*dir, "mcpServers": [] }),
+    );
+
+    assert!(run.answer(load)["result"].is_object(), "{:?}", run.seen);
+
+    // The words join the message that holds the call's result, and the guardrail refuses the request.
+    let first = run.prompt(&id, "my number is 0000 0000");
+
+    assert_eq!(failed(&first), Some("blocked"), "{first}");
+
+    // The turn leaves the conversation from its opening prompt: what is sent next holds no call without its result.
+    let second = run.prompt(&id, "just say hello");
+
+    assert_eq!(failed(&second), None, "{second}");
+
+    let chats = gateway.chats();
+
+    assert_eq!(chats.len(), 2);
+
+    let sent = conversation_of(&chats[1]);
+
+    assert!(
+        sent.contains("an earlier request that was answered"),
+        "{sent}"
+    );
+    assert!(sent.contains("just say hello"), "{sent}");
+    assert!(
+        !sent.contains("call_one"),
+        "a call is left without its result: {sent}"
+    );
+    assert!(!sent.contains("list what is here"), "{sent}");
+    assert!(!sent.contains("0000 0000"), "{sent}");
+}
+
+#[test]
+fn a_turn_the_guardrail_blocks_after_a_compaction_leaves_the_conversation_the_compaction_made() {
+    let dir = TestDir::new("gateway-route-compacted-blocked").canonical();
+    // Two long prompts and one short one: the third turn is over the share of the window at which the arm summarizes, and the
+    // summary replaces three messages, so the prompt of the turn is at a different place in the history than it was.
+    let long = |word: &str| format!("{word} ").repeat(25_000);
+    let gateway = Gateway::scripted(vec![
+        Chat::Text,
+        Chat::Text,
+        // The summary of the compaction.
+        Chat::Text,
+        Chat::Body(400, guardrail_refusal()),
+        Chat::Text,
+    ]);
+    let mut run = start(
+        &dir,
+        Some(&gateway.origin),
+        &[("NEORE_GATEWAY_TOKEN", TOKEN)],
+        vec![route(), ("NEORE_AGENT_ARMS", "s3a".to_owned())],
+    );
+    let session = run.open(&dir);
+
+    assert_eq!(failed(&run.prompt(&session, &long("alpha"))), None);
+    assert_eq!(
+        failed(&run.prompt(&session, "a short second request")),
+        None
+    );
+
+    let blocked = run.prompt(&session, &long("bravo"));
+
+    assert_eq!(failed(&blocked), Some("blocked"), "{blocked}");
+    assert!(
+        run.seen.iter().any(|frame| {
+            frame["params"]["update"]["content"]["text"]
+                .as_str()
+                .is_some_and(|text| {
+                    text.starts_with("Compacted the earlier conversation: 3 messages")
+                })
+        }),
+        "no compaction happened: {}",
+        run.seen.len()
+    );
+
+    let after = run.prompt(&session, "now just say hello");
+
+    assert_eq!(failed(&after), None, "{after}");
+
+    let chats = gateway.chats();
+
+    assert_eq!(chats.len(), 5, "{}", chats.len());
+
+    let sent = conversation_of(&chats[4]);
+
+    assert!(
+        sent.contains("now just say hello"),
+        "{}",
+        &sent[sent.len().saturating_sub(300)..]
+    );
+    // The refused turn is out, though the compaction moved where it was.
+    assert!(
+        !sent.contains("bravo"),
+        "the refused prompt is still in the conversation"
+    );
 }
 
 #[test]

@@ -35,6 +35,10 @@ pub(super) struct Session {
     pub(super) saving: Saving,
     /// A loaded session whose last message is the person's: the next prompt is added to it instead of following it.
     pub(super) join_next_prompt: bool,
+    /// The message that holds the opening prompt of the turn that is open (or that last ran): a turn the provider refuses goes
+    /// back to here, whether it began in this process or in the one a load picked up (`leave_turn`). A compaction moves it with
+    /// the messages it replaces (`fold::turn_start_after`).
+    pub(super) turn_start: usize,
 }
 
 impl Session {
@@ -57,7 +61,16 @@ impl Session {
             fold: FoldState::default(),
             saving,
             join_next_prompt: false,
+            turn_start: 0,
         }
+    }
+
+    /// Takes the open turn out of the conversation: the history goes back to what it was before the turn began, and what the
+    /// fold remembered about the rest goes too. The one rule of a live turn and of a record (`saved.rs`, an `End` that says
+    /// `blocked`), so what the model is sent and what a load derives are the same.
+    pub(super) fn leave_turn(&mut self) {
+        self.history.truncate(self.turn_start);
+        self.fold.forget_from(self.history.len());
     }
 }
 
