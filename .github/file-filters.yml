@@ -43,6 +43,8 @@ desktop:
     - "packages/ai/src/capabilities/**"
     - "packages/device-core/**"
     - "packages/device-core-node/**"
+    # Cargo's flags for every Rust build here (the Windows C runtime links statically through it).
+    - ".cargo/**"
     - "**/tsconfig*.json"
     - "pnpm-lock.yaml"
     - "pnpm-workspace.yaml"
@@ -78,6 +80,7 @@ packages: &packages
     - "packages/**"
     - "services/**"
     - "tools/**"
+    - ".cargo/**"
     - "vis.config.ts"
     - "pnpm-workspace.yaml"
     # How the unit tests are split across the shards, and the split's own tests.

@@ -1,0 +1,9 @@
+# Cargo reads this from the directory it is RUN in, then every parent: not from `--manifest-path`. Every build of the
+# Windows host and addon (CI, `apps/desktop/scripts/host-bundle.mjs`, `napi build`) runs from inside this repository, so
+# this is the one place they share. An exported `RUSTFLAGS` replaces it, which `apps/desktop/scripts/pe-imports.mjs` catches.
+
+# `neore-host.exe` and the addon link the C runtime statically (`/MT`), so neither imports `VCRUNTIME140.dll`, which a clean
+# Windows 10 or 11 does not have (the program would not start: 0xC0000135). The on-device speech helper does the same, with
+# CMake's `MultiThreaded` (`apps/desktop/scripts/build-dictation-helper.mjs`).
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

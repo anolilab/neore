@@ -961,6 +961,14 @@ jobs:
                   echo "$listed confinement tests are built, $written are written"
                   if [ "$written" -eq 0 ] || [ "$listed" -ne "$written" ]; then exit 1; fi
 
+            # The binary these tests launch is built by the steps above. A clean Windows 10 or 11 has no Visual C++ runtime
+            # (the guests measured in `docs/agents/windows-confinement.md`), so it must import none (`.cargo/config.toml`).
+            # This is the only arm64 Windows build of the host. Runs on the runner's own Node.
+            - name: "Check the Windows host binary imports no C runtime DLL"
+              timeout-minutes: 5
+              shell: "bash"
+              run: "node apps/desktop/scripts/host-bundle.mjs imports packages/device-core/target/debug/neore-host.exe"
+
             - name: "Run the confinement tests"
               timeout-minutes: 40
               shell: "bash"
@@ -1152,6 +1160,11 @@ jobs:
             # missing binary fails.
             - name: "Build neore-host with the agent feature (Windows)"
               run: "cargo build --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --bin neore-host"
+
+            # A clean Windows has no Visual C++ runtime: the binary must carry its own (`.cargo/config.toml`), or it does not start.
+            - name: "Check the Windows debug host binary imports no C runtime DLL"
+              shell: "bash"
+              run: "node apps/desktop/scripts/host-bundle.mjs imports packages/device-core/target/debug/neore-host.exe"
 
             - name: "Run the first-party agent's desktop test (Windows)"
               env:
