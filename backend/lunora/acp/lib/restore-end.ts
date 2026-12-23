@@ -3,18 +3,10 @@ import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { recordRestoreEnd } from "./checkpoint-rows";
 import { RESTORE_PLAN_KEEP_MS } from "./constants";
+import { dropWorkCheckpoint } from "./drop-work-checkpoint";
 import { phraseOfRefusal } from "./restore-reasons";
-import { isAnswer, parseRestoreOutput, restoredFiles } from "./restore-result";
+import { isAnswer, isDryRun, parseRestoreOutput, restoredFiles } from "./restore-result";
 import { sessionOfThread } from "./sessions";
-
-/** Whether a call's signed input asked for a dry run. Input that cannot be read is no dry run, so it keeps nothing. */
-const isDryRun = (input: string): boolean => {
-    try {
-        return (JSON.parse(input) as { dryRun?: unknown }).dryRun === true;
-    } catch {
-        return false;
-    }
-};
 
 /**
  * The output a finished `acp_restore` call may keep in its row, decided before the terminal write (`completeDeviceCall`): the closed document that passed
@@ -67,12 +59,13 @@ export const onRestoreEnded = async (
         restoredFiles(phrase),
     );
 
-    // The call names the thread, so the notice does not depend on the checkpoint having outlived the restore (retention may have removed it).
-    if (restoredFiles(phrase) && call.threadId !== undefined) {
-        const session = await sessionOfThread(ctx, call.threadId);
+    // The call names the thread, so neither write depends on the checkpoint having outlived the restore (retention may have removed it).
+    const session = call.threadId === undefined ? null : await sessionOfThread(ctx, call.threadId);
 
-        if (session) {
-            await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: true });
-        }
+    // Again, however it ended: a turn typed on the computer while the restore waited can have written the work state anew.
+    await dropWorkCheckpoint(ctx, session);
+
+    if (restoredFiles(phrase) && session) {
+        await ctx.db.patch("acpSessions", session._id, { restoreNoticePending: true });
     }
 };
