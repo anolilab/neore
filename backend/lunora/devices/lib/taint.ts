@@ -27,6 +27,8 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "createDocument",
     "createPresentation",
     "dateTime",
+    // Names and descriptions of the run's own tools, as a request offering them up front carries them (`chat/lib/tool-discovery.ts`).
+    "findTools",
     "imageGeneration",
     "listCurrencies",
     "listLanguages",
