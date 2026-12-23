@@ -123,11 +123,11 @@ const newestTurnReply = (messages: ReadonlyArray<ToastMessage>): ToastMessage | 
     return undefined;
 };
 
-/** How the newest turn's reply ended, or `undefined` while that reply is missing from the thread or still streaming. */
+/** How the newest turn's reply ended, or `undefined` while that reply is missing from the thread, pending or still streaming. */
 export const ownReplyOutcome = (messages: ReadonlyArray<ToastMessage>): ReplyOutcome | undefined => {
     const reply = newestTurnReply(messages);
 
-    if (reply === undefined || reply.status === "streaming") {
+    if (reply === undefined || reply.status === "streaming" || reply.status === "pending") {
         return undefined;
     }
 

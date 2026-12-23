@@ -26,6 +26,7 @@ describe("replyAlertWanted", () => {
 
         expect(ownReplyOutcome(earlierFailed)).toBeUndefined();
         expect(ownReplyOutcome([{ role: "user" }, { role: "assistant", status: "streaming" }])).toBeUndefined();
+        expect(ownReplyOutcome([{ role: "user" }, { role: "assistant", status: "pending" }])).toBeUndefined();
         expect(ownReplyOutcome([])).toBeUndefined();
     });
 
