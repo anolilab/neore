@@ -101,6 +101,7 @@ export const toolPermissionKey = (source: ToolSource, toolName: string, owner?: 
 export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
     "askUser",
     "canvasAI",
+    "createAgent",
     "delegateToCodingAgent",
     "delegateToSubAgent",
     "editPullRequest",
@@ -136,12 +137,14 @@ const SUB_AGENT_BUILTINS: ReadonlySet<string> = new Set(["delegateToSubAgent", "
  * - editPullRequest: rewrites a pull request's title or description as the person.
  * - mergePullRequest: merges a pull request as the person.
  * - signInWithSavedLogin: types a saved password for the person into a site.
+ * - createAgent: stores instructions that reach later system prompts; the person approves the exact text every time.
  * - scheduleFollowUp: creates an automation that runs later with nobody present; the person approves its exact schedule and prompt every time.
  *
  * `tool-permissions.grants.test.ts` checks that every name here is a real built-in.
  */
 export const ALWAYS_ALLOW_REFUSED_BUILTINS: ReadonlySet<string> = new Set([
     "canvasAI",
+    "createAgent",
     "delegateToCodingAgent",
     "delegateToSubAgent",
     "editPullRequest",

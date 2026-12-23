@@ -2365,6 +2365,10 @@ msgstr "Claude、GPT、Gemini などに対応し、ドキュメントキャン�
 msgid "A moment arrives"
 msgstr "ある時刻になったとき"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "A new agent is waiting for the chat owner to approve."
+msgstr "新しいエージェントがチャット所有者の承認を待っています。"
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
 msgstr "選択したメッセージを引用した新しいチャットが開きます。確認してから送信してください。"
@@ -6825,6 +6829,7 @@ msgid "Catch up {pullRequest} with {base}"
 msgstr "{pullRequest} を {base} に追いつかせる"
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
@@ -10623,6 +10628,10 @@ msgstr "チームを作成"
 msgid "Create teams to organize members into groups"
 msgstr "チームを作成して、メンバーをグループに整理します"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Create this agent?"
+msgstr "このエージェントを作成しますか？"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Create Trigger"
 msgstr "トリガーを作成"
@@ -11993,6 +12002,7 @@ msgid "Describe your workflow... e.g., 'Generate an image from text, upscale it,
 msgstr "ワークフローを説明してください...例：「テキストから画像を生成し、アップスケールしてから背景を除去する」"
 
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -14796,6 +14806,7 @@ msgstr "追加の指示"
 msgid "Extra Tall"
 msgstr "特大"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Extra tools"
 msgstr "追加ツール"
@@ -19570,6 +19581,7 @@ msgstr "指示ファイル"
 msgid "instructions"
 msgstr "指示"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -23615,6 +23627,7 @@ msgstr "名前"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -34112,6 +34125,10 @@ msgstr "Slack Signing Secret"
 msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 msgstr "Slack のスレッドは保持されます。Slack スレッド内の返信は、Neore Chat の同じスレッドに残ります。"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Slash command"
+msgstr "スラッシュコマンド"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Slide {currentSlide} of {totalSlides}"
 msgstr "スライド {currentSlide} / {totalSlides}"
@@ -36088,6 +36105,7 @@ msgstr "タブレット (768 px)"
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -37002,6 +37020,10 @@ msgstr "エージェントがブラウザー操作を終えるところです。
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is not available."
 msgstr "エージェントは利用できません。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The agent is private to you and switched on. You can edit or delete it under Skills."
+msgstr "このエージェントは自分だけが利用でき、有効になっています。「スキル」で編集または削除できます。"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."

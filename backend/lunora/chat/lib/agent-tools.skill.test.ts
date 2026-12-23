@@ -518,7 +518,8 @@ describe("buildAgentTools quick-check trust", () => {
             .mockResolvedValueOnce({ complete: true, links: [] })
             // The thread's permission mode.
             .mockResolvedValueOnce(null)
-            // Whether the follow-up tool is offered.
+            // Whether the follow-up tool is offered, then the createAgent tool.
+            .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(trusted);
 
@@ -570,7 +571,8 @@ describe("buildAgentTools quick-check trust", () => {
             .mockResolvedValueOnce({ complete: true, links: [] })
             // The thread's permission mode.
             .mockResolvedValueOnce(null)
-            // Whether the follow-up tool is offered.
+            // Whether the follow-up tool is offered, then the createAgent tool.
+            .mockResolvedValueOnce(false)
             .mockResolvedValueOnce(false)
             .mockResolvedValueOnce([mcpTrustId("files", second)]);
 

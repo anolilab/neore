@@ -23,6 +23,7 @@ export type DeviceTaintSource = Infer<typeof vDeviceTaintSource>;
 const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "askUser",
     "canvasAI",
+    "createAgent",
     "createDesign",
     "createDocument",
     "createPresentation",

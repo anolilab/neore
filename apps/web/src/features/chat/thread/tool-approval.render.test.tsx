@@ -89,6 +89,17 @@ const part = (type: string, input: unknown = {}): ToolPart =>
     ({ approval: { id: "approval-1" }, input, state: "approval-requested", type }) as unknown as ToolPart;
 
 describe("tool approval card", () => {
+    it("shows everything a new agent would store, and offers only Approve and Deny", () => {
+        const input = { description: "Reviews diffs", instructions: "Review the diff I paste.", name: "Code reviewer", slug: "code-reviewer" };
+
+        render(<ToolApproval part={part("tool-createAgent", input)} />);
+
+        expect(screen.getByRole("region", { name: "Instructions" }).textContent).toBe(input.instructions);
+        expect(screen.getByText("/code-reviewer")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
+        expect(screen.queryByRole("button", { name: FOR_AN_HOUR })).toBeNull();
+    });
+
     it("offers the time-boxed choices for an ordinary tool", () => {
         render(<ToolApproval part={part("tool-mcp_Files__delete")} />);
 

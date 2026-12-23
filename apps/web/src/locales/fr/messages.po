@@ -2365,6 +2365,10 @@ msgstr "Une application de chat IA moderne compatible avec Claude, GPT, Gemini e
 msgid "A moment arrives"
 msgstr "Un moment arrive"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "A new agent is waiting for the chat owner to approve."
+msgstr "Un nouvel agent attend l’approbation du propriétaire de la discussion."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
 msgstr "Une nouvelle discussion s’ouvre avec les messages sélectionnés en citation. Vérifiez-la, puis envoyez-la."
@@ -6825,6 +6829,7 @@ msgid "Catch up {pullRequest} with {base}"
 msgstr "Rattraper {pullRequest} sur {base}"
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
@@ -10623,6 +10628,10 @@ msgstr "Créer une équipe"
 msgid "Create teams to organize members into groups"
 msgstr "Créez des équipes pour organiser les membres en groupes"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Create this agent?"
+msgstr "Créer cet agent ?"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Create Trigger"
 msgstr "Créer un déclencheur"
@@ -11993,6 +12002,7 @@ msgid "Describe your workflow... e.g., 'Generate an image from text, upscale it,
 msgstr "Décrivez votre workflow... par ex. « Générer une image à partir d’un texte, l’agrandir, puis supprimer l’arrière-plan »"
 
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -14796,6 +14806,7 @@ msgstr "Instructions supplémentaires"
 msgid "Extra Tall"
 msgstr "Très haute"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Extra tools"
 msgstr "Outils supplémentaires"
@@ -19570,6 +19581,7 @@ msgstr "Fichiers d’instructions"
 msgid "instructions"
 msgstr "instructions"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -23615,6 +23627,7 @@ msgstr "nom"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -34112,6 +34125,10 @@ msgstr "Slack Signing Secret"
 msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 msgstr "Les fils Slack sont conservés — les réponses dans un fil Slack restent dans la même conversation Neore Chat."
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Slash command"
+msgstr "Commande slash"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Slide {currentSlide} of {totalSlides}"
 msgstr "Diapositive {currentSlide} sur {totalSlides}"
@@ -36088,6 +36105,7 @@ msgstr "Tablette (768 px)"
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -37002,6 +37020,10 @@ msgstr "L'agent termine une action dans le navigateur, ce qui peut prendre plus 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is not available."
 msgstr "L’agent n’est pas disponible."
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The agent is private to you and switched on. You can edit or delete it under Skills."
+msgstr "L’agent n’est visible que par vous et il est activé. Vous pouvez le modifier ou le supprimer dans Compétences."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."

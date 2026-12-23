@@ -37,6 +37,7 @@ import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";
 import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
 import { nextFiring, usableTimeZone } from "./follow-up-schedule";
 
@@ -366,6 +367,25 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
 
     if (followUp !== null) {
         return <FollowUpApproval approvalId={part.approval?.id} followUp={followUp} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
+    }
+
+    // A new agent's text reaches later prompts: all of it is shown, and it is approved or denied once, never allowed ahead.
+    const agent = !mcp && tool === "createAgent" ? readCreateAgentInput(part.input) : null;
+
+    if (agent !== null) {
+        return (
+            <ToolApprovalCard
+                approvalId={part.approval?.id}
+                canAllowForAPeriod={false}
+                details={<CreateAgentDetails agent={agent} isOwner={isOwner} />}
+                heading={t`Create this agent?`}
+                input={part.input}
+                isOwner={isOwner}
+                onceOnly
+                threadId={threadId}
+                tool={tool}
+            />
+        );
     }
 
     return (
