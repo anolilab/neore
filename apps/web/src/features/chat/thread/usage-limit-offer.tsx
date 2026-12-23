@@ -17,9 +17,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 
-import { ModelPicker } from "@/components/model-picker";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatActions, useChatThread } from "@/features/chat/core/context/chat-context";
 import { selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
@@ -27,6 +26,13 @@ import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
+
+// Loaded only when the dialog opens: this sits in every message row's module graph.
+const ModelPicker = lazy(async () => {
+    const module = await import("@/components/model-picker/model-picker");
+
+    return { default: module.default };
+});
 
 type Target = { agentKey: string; folderId: string; hostId: Id<"devices">; kind: "host" } | { kind: "model"; model: string };
 
@@ -151,15 +157,17 @@ const OwnUsageLimitOffer: FC = () => {
             <Dialog onOpenChange={setPickingModel} open={pickingModel}>
                 <DialogPopup className="w-full max-w-sm overflow-hidden p-0">
                     <DialogTitle className="sr-only">{t`Choose a cloud model…`}</DialogTitle>
-                    <ModelPicker
-                        defaultTab="all"
-                        footer={null}
-                        models={textModels}
-                        onSelect={async (model) => {
-                            setPickingModel(false);
-                            await switchTo({ kind: "model", model });
-                        }}
-                    />
+                    <Suspense fallback={null}>
+                        <ModelPicker
+                            defaultTab="all"
+                            footer={null}
+                            models={textModels}
+                            onSelect={async (model) => {
+                                setPickingModel(false);
+                                await switchTo({ kind: "model", model });
+                            }}
+                        />
+                    </Suspense>
                 </DialogPopup>
             </Dialog>
         </div>

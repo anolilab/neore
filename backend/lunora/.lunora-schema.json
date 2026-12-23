@@ -21,6 +21,7 @@
     "add-run-args-system-context",
     "add-steer-text-length",
     "add-tool-kind-permission-chunks",
+    "add-usage-limit-persistent-chunks",
     "add-worktree-persistent-chunks",
     "backfill-approval-organization",
     "backfill-approval-reply-key",
@@ -23394,6 +23395,21 @@
                           "refined": true
                         }
                       ]
+                    }
+                  }
+                },
+                "usageLimit": {
+                  "kind": "object",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "fields": {
+                    "resetAt": {
+                      "kind": "number",
+                      "nullable": false,
+                      "optional": true,
+                      "unique": false,
+                      "refined": true
                     }
                   }
                 }

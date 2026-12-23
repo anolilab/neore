@@ -122,8 +122,8 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
 vi.mock("@/hooks/use-feature-flagged-models", () => {
     return { default: () => [] };
 });
-vi.mock("@/components/model-picker", () => {
-    return { ModelPicker: () => null };
+vi.mock("@/components/model-picker/model-picker", () => {
+    return { default: () => null };
 });
 
 const { default: UsageLimitOffer } = await import("./usage-limit-offer");

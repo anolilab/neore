@@ -630,3 +630,14 @@ export const backfillApprovalReplyKey = defineMigration({
         return replyKey === undefined ? undefined : { ...document, replyKey };
     },
 });
+
+/**
+ * A stored `turn_end` event's shape gained an optional `usageLimit`. The chunk never keeps it (the saved reply does), and a row
+ * written before it has none: nothing is rewritten, so the migration only records the added optional key in the baseline.
+ */
+export const addUsageLimitToTurnEndChunks = defineMigration({
+    id: "add-usage-limit-persistent-chunks",
+    table: "persistentChunks",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
