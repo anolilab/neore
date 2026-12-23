@@ -174,8 +174,12 @@ output:
 
 The server starts the first time the assistant uses one of its tools
 and stops after 10 idle minutes or when you quit the app. Only add
-commands you trust — local MCP servers are **not sandboxed** and run
-with your full access to the computer.
+commands you trust. On macOS and Linux a local MCP server starts in the
+same operating-system sandbox as shell commands (see below): it can
+change only your shared folders and a private folder of its own. Where
+there is no sandbox (Windows, or Linux without Landlock), the server is
+not started unless you turn off **Require sandbox for shell commands**,
+and then it runs with your full access to the computer.
 
 ## Shell sandbox
 
@@ -191,7 +195,9 @@ sandbox. A sandboxed command:
   `~/.config`, `~/.gitconfig`, other dotfiles or your documents. On
   macOS, file names and sizes there stay visible, but not their
   contents
-- **can still use the network** — network access is not restricted
+- reaches the network only as far as its network setting allows: **Off**
+  (the default for shell commands), **Common dependencies only** (not
+  available on Linux) or **On**
 
 Because the home folder is hidden, some tools behave differently
 inside the sandbox:
@@ -213,8 +219,9 @@ inside the sandbox:
 **Require sandbox for shell commands**
 
 This checkbox, under **Shell sandbox** in the desktop app's settings
-window, is **on by default**. It decides what happens on a computer
-without a sandbox (Windows, or Linux without Landlock):
+window, is **on by default**. It also covers local MCP servers, and it
+decides what happens on a computer without a sandbox (Windows, or Linux
+without Landlock):
 
 - **On** — shell commands are refused before you are even asked. The
   assistant is told to turn the setting off to run them without a

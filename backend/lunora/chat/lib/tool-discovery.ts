@@ -8,11 +8,15 @@
  *
  * What is loaded is read from the messages a step is sent (the calls the model made), never kept anywhere else, so a run
  * resumed after a pause or a crash, and the chat's later turns, offer the same tools while those calls are in the history.
+ *
+ * A found tool's description is text its server wrote. A result carrying one from a server the user added taints the run like
+ * any other MCP result (`devices/lib/taint.ts`); connector descriptions and names alone do not.
  */
 import { estimateTokensFromCharacters } from "@neore/ai/models";
 import { asSchema, tool as defineTool, type ToolSet } from "ai";
 import z from "zod/v4";
 
+import { OWN_TEXT_FIELD } from "../../devices/lib/taint";
 import toonEncodeOutput from "../tools/toon-encode";
 
 export const FIND_TOOLS = "findTools";
@@ -69,15 +73,26 @@ export const searchDeferredTools = (deferred: ReadonlyArray<DeferredTool>, query
         .map(({ tool }) => tool);
 };
 
-type FindToolsOutput = { found: false; names: string[] } | { found: true; tools: DeferredTool[] };
+type FindToolsOutput = { [OWN_TEXT_FIELD]?: true } & ({ found: false; names: string[] } | { found: true; tools: DeferredTool[] });
 
-const findToolsTool = (deferred: ReadonlyArray<DeferredTool>, servers: ReadonlyArray<string>) =>
+/** The mark goes FIRST: `computeTaint` reads it as the encoded result's opening line. */
+const asOwnText = (output: FindToolsOutput): FindToolsOutput => {
+    return { [OWN_TEXT_FIELD]: true, ...output };
+};
+
+const findToolsTool = (deferred: ReadonlyArray<DeferredTool>, servers: ReadonlyArray<string>, firstParty: ReadonlySet<string>) =>
     defineTool({
         description: `Find more tools. ${String(deferred.length)} tools of the connected servers (${servers.join(", ")}) are not listed yet. Search them by what you need to do, in a few keywords; the matches can be called from your next step. Search here before saying you cannot do something.`,
         execute: async ({ query }): Promise<FindToolsOutput> => {
             const found = searchDeferredTools(deferred, query);
 
-            return found.length > 0 ? { found: true, tools: found } : { found: false, names: deferred.map((tool) => tool.name) };
+            if (found.length === 0) {
+                return asOwnText({ found: false, names: deferred.map((tool) => tool.name) });
+            }
+
+            const ownText = found.every((tool) => tool.description === "" || firstParty.has(tool.name));
+
+            return ownText ? asOwnText({ found: true, tools: found }) : { found: true, tools: found };
         },
         inputSchema: z.object({ query: z.string().min(1).max(200) }),
         toModelOutput: ({ output }) => toonEncodeOutput(output),
@@ -86,9 +101,14 @@ const findToolsTool = (deferred: ReadonlyArray<DeferredTool>, servers: ReadonlyA
 /**
  * Adds `findTools` and marks `serverTools` (name to server name) as deferred when their definitions are over
  * {@link DEFER_TOOLS_ABOVE_TOKENS}; otherwise `tools` comes back as it was. The deferred ones go last, so the tools offered
- * up front stay the request's unchanged prefix when one is loaded.
+ * up front stay the request's unchanged prefix when one is loaded. `firstParty` names the connector tools; every other
+ * server tool's description is third-party text.
  */
-export const deferServerTools = async (tools: ToolSet, serverTools: ReadonlyMap<string, string>): Promise<{ deferred: DeferredTool[]; tools: ToolSet }> => {
+export const deferServerTools = async (
+    tools: ToolSet,
+    serverTools: ReadonlyMap<string, string>,
+    firstParty: ReadonlySet<string> = new Set(),
+): Promise<{ deferred: DeferredTool[]; tools: ToolSet }> => {
     const names = Object.keys(tools).filter((name) => serverTools.has(name));
 
     // No more than one search loads: nothing is gained, and nothing is sized.
@@ -113,36 +133,57 @@ export const deferServerTools = async (tools: ToolSet, serverTools: ReadonlyMap<
         deferred,
         tools: {
             ...Object.fromEntries(entries.filter(([name]) => !serverTools.has(name))),
-            [FIND_TOOLS]: findToolsTool(deferred, [...new Set(names.map((name) => serverTools.get(name)!))]),
+            [FIND_TOOLS]: findToolsTool(deferred, [...new Set(names.map((name) => serverTools.get(name)!))], firstParty),
             ...Object.fromEntries(entries.filter(([name]) => serverTools.has(name))),
         },
     };
 };
 
-/** The deferred tools `messages` show as loaded: the ones called, and the ones a `findTools` call found. */
+/** Result outputs that mean the call never succeeded: an unknown or not-offered tool, a thrown one, a refused one. */
+const FAILED_OUTPUTS: ReadonlySet<unknown> = new Set(["error-json", "error-text", "execution-denied"]);
+
+interface ToolPart {
+    input?: unknown;
+    output?: { type?: unknown };
+    toolCallId?: unknown;
+    toolName?: unknown;
+    type?: unknown;
+}
+
+/**
+ * The deferred tools `messages` show as loaded: the ones a `findTools` call found, and the ones called successfully or
+ * paused for approval. A failed call to a guessed name loads nothing.
+ */
 const loadedTools = (messages: ReadonlyArray<{ content?: unknown }>, deferred: ReadonlyArray<DeferredTool>, loaded: Set<string>): void => {
+    const called = new Map<unknown, string>();
+
     for (const { content } of messages) {
         if (!Array.isArray(content)) {
             continue;
         }
 
-        for (const part of content as ReadonlyArray<{ input?: unknown; toolName?: unknown; type?: unknown }>) {
-            if (part.type !== "tool-call" || typeof part.toolName !== "string") {
-                continue;
-            }
+        for (const part of content as ReadonlyArray<ToolPart>) {
+            if (part.type === "tool-approval-request") {
+                const name = called.get(part.toolCallId);
 
-            if (part.toolName !== FIND_TOOLS) {
+                if (name !== undefined) {
+                    loaded.add(name);
+                }
+            } else if (part.type === "tool-result" && typeof part.toolName === "string" && !FAILED_OUTPUTS.has(part.output?.type)) {
                 loaded.add(part.toolName);
-                continue;
-            }
+            } else if (part.type === "tool-call" && typeof part.toolName === "string") {
+                called.set(part.toolCallId, part.toolName);
 
-            const query = (part.input as { query?: unknown } | undefined)?.query;
+                const query = (part.input as { query?: unknown } | undefined)?.query;
 
-            // Searched again from the call's input: the saved result may have been trimmed or compressed since.
-            const found = typeof query === "string" ? searchDeferredTools(deferred, query) : [];
+                if (part.toolName !== FIND_TOOLS || typeof query !== "string") {
+                    continue;
+                }
 
-            for (const tool of found) {
-                loaded.add(tool.name);
+                // Searched again from the call's input: the saved result may have been trimmed or compressed since.
+                for (const tool of searchDeferredTools(deferred, query)) {
+                    loaded.add(tool.name);
+                }
             }
         }
     }

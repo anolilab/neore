@@ -267,7 +267,60 @@ describe("through streamText", () => {
         expect(step.activeTools).toStrictEqual(["dateTime"]);
     });
 
-    it("does not count a search result as untrusted content read", () => {
-        expect(computeTaint([{ content: [{ toolName: FIND_TOOLS, type: "tool-result" }], role: "tool" }])).toStrictEqual([]);
+    it("taints a result that carries a user-added server's description", async () => {
+        const { deferred, tools } = await build();
+        const { response } = await run(
+            tools,
+            deferred,
+            [call(FIND_TOOLS, { query: "create linear issues" }, "find-1"), done],
+            [{ content: "file a bug", role: "user" }],
+        );
+
+        expect(computeTaint(response)).toStrictEqual(["mcp"]);
+    });
+
+    it.each([
+        ["a connector's descriptions", "create linear issues", true],
+        ["names alone, after a search with no match", "weather", false],
+    ])("does not taint on %s", async (_label, query, connectors) => {
+        const { servers, tools: all } = serverToolSet(() => {});
+        const { deferred, tools } = await deferServerTools({ ...coreTools(), ...all }, servers, new Set(connectors ? servers.keys() : []));
+        const { response } = await run(tools, deferred, [call(FIND_TOOLS, { query }, "find-1"), done], [{ content: "hi", role: "user" }]);
+
+        expect(JSON.stringify(response)).toContain("ownText: true");
+        expect(computeTaint(response)).toStrictEqual([]);
+    });
+
+    it("taints a result whose text no longer shows that it was our own", () => {
+        const output = { type: "text", value: "[elided]" };
+
+        expect(computeTaint([{ content: [{ output, toolName: FIND_TOOLS, type: "tool-result" }], role: "tool" }])).toStrictEqual(["mcp"]);
+    });
+
+    it("does not load a tool from a failed call to a guessed name", async () => {
+        const { deferred, tools } = await build();
+        const { offered } = await run(tools, deferred, [call("mcp_github__list_issues", { query: "x" }, "call-1"), done], [{ content: "hi", role: "user" }]);
+
+        expect(offered[1]).toStrictEqual(["dateTime", FIND_TOOLS]);
+    });
+
+    it("keeps a tool loaded from a successful call whose search is no longer in the history", async () => {
+        const { deferred, tools } = await build();
+        const { offered } = await run(
+            tools,
+            deferred,
+            [done],
+            [
+                { content: "list issues", role: "user" },
+                { content: [{ input: {}, toolCallId: "c", toolName: "mcp_github__list_issues", type: "tool-call" }], role: "assistant" },
+                {
+                    content: [{ output: { type: "text", value: "ok" }, toolCallId: "c", toolName: "mcp_github__list_issues", type: "tool-result" }],
+                    role: "tool",
+                },
+                { content: "again", role: "user" },
+            ],
+        );
+
+        expect(offered[0]).toContain("mcp_github__list_issues");
     });
 });
