@@ -25,5 +25,5 @@ The rules for working in `backend/lunora/sharing-history/` (`sharingEvents`: who
 
 - Account erasure PSEUDONYMISES (`gdpr.ts#anonymiseSharingEventsBatch`, a deletion workflow step after the final snapshot drain): the id becomes `deleted-user`; a row with no live person left (`system` and the marker count as none) is deleted. Minimisation inside the retention period, not erasure of the event.
 - Export: rows where the person is actor or subject, the other party only as "another member" (`collectSharingHistory`).
-- Retention: 24 months (`SHARING_EVENT_RETENTION_MS`), deleted by the daily `sweepExpiredSharingEvents`, a page and one row at a time. A deleted organization's rows go through its queued erase (`queueOrganizationSharingEventsErase`).
+- Retention: 12 months (`SHARING_EVENT_RETENTION_MS`), deleted by the daily `sweepExpiredSharingEvents`, a page and one row at a time. A deleted organization's rows go through its queued erase (`queueOrganizationSharingEventsErase`).
 - A merge moves all three person columns (`GLOBAL_USER_COLUMNS`).

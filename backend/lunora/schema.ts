@@ -3920,7 +3920,7 @@ export const schema = defineSchema({
      * What was shared, unshared or changed, and by whom (`sharing-history/record.ts`): one small immutable row per effect, fixed fields
      * only. Ids, never names, titles, e-mail addresses, tokens or text. `.global()`: the readers cross users (an owner reads what a
      * member did) and a row on the actor's shard would be out of the owner's reach. Written by `recordSharingEvent` after the effect, read
-     * by procedures that decide the viewer, pseudonymised by account erasure (`sharing-history/gdpr.ts`) and deleted after 24 months.
+     * by procedures that decide the viewer, pseudonymised by account erasure (`sharing-history/gdpr.ts`) and deleted after 12 months.
      * `kind` is spelled out here because codegen reads columns only as written; `sharing-history/events.ts` pins it to its list.
      */
     sharingEvents: defineTable({
