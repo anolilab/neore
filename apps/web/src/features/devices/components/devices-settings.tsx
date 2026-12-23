@@ -34,6 +34,8 @@ import {
 import { buildDeviceDiagnostics, routeOf } from "../lib/device-diagnostics";
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
 import { isDeviceOnline } from "../lib/device-relay";
+import type { DeviceLoad } from "../lib/load-warnings";
+import DeviceLoadWarnings from "./device-load-warnings";
 import DeviceScope from "./device-scope";
 
 interface DeviceView {
@@ -44,6 +46,8 @@ interface DeviceView {
     appVersion?: string;
     createdAt: number;
     lastSeenAt?: number;
+    /** The load warnings of the computer's latest heartbeat. */
+    load?: DeviceLoad;
     name: string;
     platform: NativeDevicePlatform;
     /** Unset: offered in any chat. A list: only threads of these projects (empty: nowhere). */
@@ -406,6 +410,7 @@ export const DeviceRow: FC<{
                     </Button>
                 </div>
             </div>
+            <DeviceLoadWarnings device={device} restorable />
             <StartAgents device={device} online={online} />
             <DeviceScope deviceId={device._id} projectIds={device.projectIds} />
             <ConfirmDialog

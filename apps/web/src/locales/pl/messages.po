@@ -245,6 +245,10 @@ msgstr "(ten sam plik co {path})"
 msgid "(shared)"
 msgstr "(udostępniona)"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "(this one)"
+msgstr "(ten)"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "(too large)"
@@ -1220,9 +1224,26 @@ msgstr "{hiddenColumns, plural, one {+# kolejna kolumna nie jest widoczna.} few 
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, one {Z wiadomości usunięto # niewidoczny znak.} few {Z wiadomości usunięto # niewidoczne znaki.} many {Z wiadomości usunięto # niewidocznych znaków.} other {Z wiadomości usunięto # niewidocznego znaku.}}"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
+msgstr "{hostLabel} dodał je do swojej kolejki scalania. Nie są jeszcze scalone: kolejka scali je, gdy przejdą jej testy."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} could not be reached. Try again in a moment."
 msgstr "Nie udało się połączyć z {hostLabel}. Spróbuj ponownie za chwilę."
+
+#. placeholder {0}: outcome.reason
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} could not merge these: {0}"
+msgstr "{hostLabel} nie mógł ich scalić: {0}"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} could not merge these."
+msgstr "{hostLabel} nie mógł ich scalić."
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
+msgstr "{hostLabel} nie wymienia tego {requestNoun} w jego stosie, więc nie można go tu scalić."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "{hostLabel} does not show which ways of merging this repository allows to your account."
@@ -1236,6 +1257,10 @@ msgstr "{hostLabel} nie ma zbiorczej recenzji: Twoje komentarze są publikowane 
 msgid "{hostLabel} has rules this {requestNoun} does not meet yet. You can still try: {hostLabel} will say what is missing."
 msgstr "{hostLabel} ma reguły, których ten {requestNoun} jeszcze nie spełnia. Możesz mimo to spróbować: {hostLabel} poda, czego brakuje."
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} is merging these in the background. They are not merged yet."
+msgstr "{hostLabel} scala je w tle. Nie są jeszcze scalone."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
 msgstr "Brak połączenia z {hostLabel}."
@@ -1244,6 +1269,10 @@ msgstr "Brak połączenia z {hostLabel}."
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} wymienia tylko część tej zmiany; plików poza przewodnikiem: {0}."
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
+msgstr "{hostLabel} nie ma już wyniku tego scalania. Sprawdź {requestNoun} na {hostLabel}."
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
@@ -2117,9 +2146,21 @@ msgstr "Proporcje 9:16"
 msgid "99.99% SLA"
 msgstr "SLA 99,99%"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} below this one in its stack is closed, so the stack cannot be merged from here."
+msgstr "{requestNoun} poniżej tego w stosie jest zamknięty, więc stosu nie można tu scalić."
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} in the stack has new commits since you opened this page, so nothing was merged. Look at the list again."
+msgstr "{requestNoun} w stosie ma nowe commity od otwarcia tej strony, więc nic nie zostało scalone. Przejrzyj listę jeszcze raz."
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "A {requestNoun} needs a title. Enter one to save."
 msgstr "{requestNoun} wymaga tytułu. Wpisz go, aby zapisać."
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} that would be merged with this one is still a draft. Mark it ready on {hostLabel} first."
+msgstr "{requestNoun}, który zostałby scalony razem z tym, jest wciąż szkicem. Najpierw oznacz go jako gotowy na {hostLabel}."
 
 #. placeholder {0}: i18n.number(MAX_TITLE)
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -5349,6 +5390,10 @@ msgid "Auto-layout (L)"
 msgstr "Automatyczny układ (L)"
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "Auto-merge is not available for a {requestNoun} in a stack."
+msgstr "Automatyczne scalanie nie jest dostępne dla {requestNoun} w stosie."
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "Auto-merge is off."
 msgstr "Automatyczne scalanie jest wyłączone."
 
@@ -7207,6 +7252,10 @@ msgstr "Typ sprawdzenia {0}"
 #: src/features/evals/components/case-fields.tsx
 msgid "Check {0} value"
 msgstr "Wartość sprawdzenia {0}"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Check again"
+msgstr "Sprawdź ponownie"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Check every (minutes)"
@@ -9817,6 +9866,10 @@ msgstr "Nie udało się tego potwierdzić. Sprawdź w {hostLabel}, zanim spróbu
 msgid "Could not confirm the change to auto-merge. Check on {hostLabel} before you try again."
 msgstr "Nie udało się potwierdzić zmiany automatycznego scalania. Sprawdź w {hostLabel}, zanim spróbujesz ponownie."
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "Could not confirm whether these were merged. Check on {hostLabel} before you try again."
+msgstr "Nie udało się potwierdzić, czy zostały scalone. Sprawdź na {hostLabel}, zanim spróbujesz ponownie."
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Could not confirm which version of this {requestNoun} you are editing. Reload the page and try again."
 msgstr "Nie udało się potwierdzić, którą wersję tego elementu ({requestNoun}) edytujesz. Odśwież stronę i spróbuj ponownie."
@@ -10147,6 +10200,10 @@ msgstr "Nie udało się odczytać ustawień tej umiejętności."
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Could not read what blocks {name}. Try again"
 msgstr "Nie udało się odczytać, co blokuje {name}. Spróbuj ponownie"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Could not read where this merge stands. Check again, or look on {hostLabel}."
+msgstr "Nie udało się odczytać stanu tego scalania. Sprawdź ponownie albo zajrzyj na {hostLabel}."
 
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not read your devices, so the steps cannot be checked yet. The links still work."
@@ -18249,6 +18306,10 @@ msgstr "Z wiadomości usunięto ukryte znaki."
 msgid "Hidden in Model Picker"
 msgstr "Ukryte w selektorze modeli"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Hide"
+msgstr "Ukryj"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Hide {fieldLabel}"
 msgstr "Ukryj: {fieldLabel}"
@@ -18747,6 +18808,10 @@ msgstr "Bezczynny"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Idle for at least"
 msgstr "Bezczynne od co najmniej"
+
+#: src/features/chat/thread/stack-merge-details.tsx
+msgid "If any of them, or the base branch, changed before you approve, nothing is merged. Changes made while the merge is still running are not checked, except on the top one."
+msgstr "Jeśli któryś z nich lub gałąź bazowa zmieniły się przed Twoim zatwierdzeniem, nic nie zostanie scalone. Zmiany wprowadzone w trakcie scalania nie są sprawdzane, z wyjątkiem najwyższego."
 
 #: src/features/develop/components/review-panel.tsx
 msgid "If it kept the review as pending, submit or delete it there first."
@@ -22590,6 +22655,11 @@ msgstr "Menu"
 msgid "Merge"
 msgstr "Scal"
 
+#. placeholder {0}: String(landing.length)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge all {0}"
+msgstr "Scal wszystkie ({0})"
+
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Merge cells"
 msgstr "Scal komórki"
@@ -22597,6 +22667,10 @@ msgstr "Scal komórki"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge commit"
 msgstr "Commit scalający"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge it"
+msgstr "Scal"
 
 #: src/features/develop/lib/use-request-noun.ts
 msgid "merge request"
@@ -22610,9 +22684,22 @@ msgstr "Merge request scalony"
 msgid "Merge request opened"
 msgstr "Merge request otwarty"
 
+#. placeholder {0}: String(stackMerge.pullRequests.length)
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Merge these {0} pull requests?"
+msgstr "Scalić te pull requesty ({0})?"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge this {requestNoun}?"
 msgstr "Scalić ten {requestNoun}?"
+
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Merge this pull request?"
+msgstr "Scalić ten pull request?"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge this stack?"
+msgstr "Scalić ten stos?"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge when ready"
@@ -22639,15 +22726,27 @@ msgstr "Scalone czaty zostaną zarchiwizowane"
 msgid "Merged into a similar memory"
 msgstr "Scalone z podobnym wspomnieniem"
 
+#. placeholder {0}: shortList(pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merged on {hostLabel}: {0}."
+msgstr "Scalono na {hostLabel}: {0}."
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merged on {hostLabel}."
 msgstr "Scalono w {hostLabel}."
 
+#. placeholder {0}: String(STACK_MERGE_MAX)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merging this would land more than {0} at once. Merge a lower one first."
+msgstr "To scaliłoby więcej niż {0} naraz. Najpierw scal któryś niżej."
+
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Merging waits for the latest state of this {requestNoun}."
 msgstr "Scalanie czeka na najnowszy stan tego elementu: {requestNoun}."
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Merging…"
 msgstr "Scalanie…"
 
@@ -25395,6 +25494,7 @@ msgid "not measured"
 msgstr "nie zmierzono"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Not merged"
 msgstr "Nie scalono"
 
@@ -33534,6 +33634,10 @@ msgstr "Pokazuj sugestie kolejnych pytań po wiadomościach asystenta."
 msgid "Show help dialog ({0})"
 msgstr "Pokaż okno pomocy ({0})"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Show hidden warnings"
+msgstr "Pokaż ukryte ostrzeżenia"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Show installed models in picker"
 msgstr "Pokazuj zainstalowane modele w selektorze"
@@ -37182,6 +37286,10 @@ msgstr "Asystent potrzebuje sekretu"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "Asystent zapisuje kroki, do których doszedł, opierając się tylko na tym, co wpisałeś(-aś), i proponuje je w kolejnych rozmowach. Każdą możesz wyświetlić, edytować, zarchiwizować lub usunąć."
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
+msgstr "Gałąź bazowa przesunęła się od otwarcia tej strony, więc nic nie zostało scalone. Przejrzyj listę jeszcze raz."
+
 #: src/features/develop/components/review-panel.tsx
 msgid "The base of this {requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept."
 msgstr "Baza tego elementu ({requestNoun}) nie jest potwierdzona. Odśwież stronę i wyślij ponownie. Twoja recenzja została zachowana."
@@ -38058,6 +38166,10 @@ msgstr "Podgląd kończy się po {0} rekordach i {1} wierszach z problemami. Res
 msgid "The previous secret is still accepted until {0}."
 msgstr "Poprzedni sekret jest nadal akceptowany do {0}."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
+msgstr "Procesor tego komputera od dłuższej chwili jest mocno obciążony. Uruchomienia agenta mogą działać wolno."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The project's repositories could not be loaded, so importing from one is not available."
 msgstr "Nie udało się wczytać repozytoriów projektu, więc import z repozytorium jest niedostępny."
@@ -38263,6 +38375,10 @@ msgstr "Nie udało się zaimportować umiejętności."
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "Umiejętności, które czaty tego bota wyświetlają i mogą uruchomić poleceniem z ukośnikiem, oraz projekt, w którym zaczynają się jego nowe czaty."
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
+msgstr "Stos zmienił się od otwarcia tej strony, więc nic nie zostało scalone. Przejrzyj listę jeszcze raz."
 
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "The stopped message has not been run on this agent."
@@ -38539,6 +38655,18 @@ msgstr "Myślenie..."
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Thinking…"
 msgstr "Myślenie…"
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
+msgstr "Ten {requestNoun} jest w stosie, którego nie można tu scalić. Scal go na {hostLabel}."
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "This {requestNoun} is in a stack. Merging it also merges every open {requestNoun} below it. All of these land, from the bottom up:"
+msgstr "Ten {requestNoun} jest w stosie. Scalenie go scala też każdy otwarty {requestNoun} poniżej. Wszystkie te trafią, od dołu do góry:"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "This {requestNoun} is not open."
+msgstr "Ten {requestNoun} nie jest otwarty."
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
@@ -38849,6 +38977,14 @@ msgstr "Ten komputer nie ma pliku ustawień dla wybranych agentów."
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Ten komputer jest ograniczony do projektów, które nie są dla Ciebie dostępne."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on disk space. Agent runs may fail when they write files."
+msgstr "Na tym komputerze brakuje miejsca na dysku. Uruchomienia agenta mogą się nie powieść przy zapisie plików."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on memory. Agent runs may be slow or stop."
+msgstr "Na tym komputerze brakuje pamięci. Uruchomienia agenta mogą działać wolno lub się zatrzymać."
 
 #: src/features/chat/host/host-options.tsx
 msgid "This computer is no longer paired."
@@ -39187,6 +39323,19 @@ msgstr "Nie udało się przywrócić tego wspomnienia. Spróbuj ponownie za chwi
 msgid "This memory has since been deleted."
 msgstr "To wspomnienie zostało od tego czasu usunięte."
 
+#. placeholder {0}: String(landing.length)
+#. placeholder {1}: stack.baseBranch
+#. placeholder {2}: shortList(expected.pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "This merges {0} {requestNoun}s into {1} with “{methodLabel}” on {hostLabel}, from the bottom up: {2}. If any of them, or the base branch, has changed since you opened this page, nothing is merged."
+msgstr "To scala {0} × {requestNoun} do {1} metodą „{methodLabel}” na {hostLabel}, od dołu do góry: {2}. Jeśli którykolwiek z nich albo gałąź bazowa zmienił się od otwarcia tej strony, nic nie zostanie scalone."
+
+#. placeholder {0}: stack.baseBranch
+#. placeholder {1}: shortList(expected.pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "This merges the {requestNoun} into {0} with “{methodLabel}” on {hostLabel}: {1}. If it, or the base branch, has changed since you opened this page, nothing is merged."
+msgstr "To scala {requestNoun} do {0} metodą „{methodLabel}” na {hostLabel}: {1}. Jeśli on albo gałąź bazowa zmienił się od otwarcia tej strony, nic nie zostanie scalone."
+
 #. placeholder {0}: headSha.slice(0, 7)
 #. placeholder {1}: methodLabels[method]
 #: src/features/develop/components/merge-panel.tsx
@@ -39258,6 +39407,7 @@ msgid "This page is not available"
 msgstr "Ta strona jest niedostępna"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "This page may be out of date, so nothing was merged. Reload it and try again."
 msgstr "Ta strona może być nieaktualna, więc nic nie zostało scalone. Załaduj ją ponownie i spróbuj jeszcze raz."
 
@@ -39332,6 +39482,12 @@ msgstr "Ten prompt skonfiguruje:"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "This pull request already has as many threads linked as it can keep."
 msgstr "Ten pull request ma już połączone tyle wątków, ile może przechowywać."
+
+#. placeholder {0}: stack.baseBranch
+#. placeholder {1}: stack.baseSha.slice(0, 7)
+#: src/features/chat/thread/stack-merge-details.tsx
+msgid "This pull request is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
+msgstr "Ten pull request jest w stosie: scalenie go scala też wszystkie otwarte poniżej. Wszystkie te trafią do {0} (na {1}), od dołu do góry:"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."

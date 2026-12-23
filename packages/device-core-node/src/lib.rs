@@ -386,6 +386,22 @@ impl DeviceCore {
         self.state.sign_upload(&payload).map_err(Error::from_reason)
     }
 
+    /// The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans, under the `load` domain.
+    #[napi]
+    pub fn sign_load_report(
+        &self,
+        low_memory: bool,
+        low_disk: bool,
+        high_cpu: bool,
+    ) -> Result<String> {
+        let signed = self
+            .state
+            .sign_load_report(low_memory, low_disk, high_cpu)
+            .map_err(Error::from_reason)?;
+
+        serde_json::to_string(&signed).map_err(|error| Error::from_reason(error.to_string()))
+    }
+
     /// Signs one question or report to the backend's worktree route (hex HMAC under the `worktree_state` domain). Refuses a
     /// payload that is not one for this paired computer, or that holds anything but worktree ids and their outcomes.
     #[napi]

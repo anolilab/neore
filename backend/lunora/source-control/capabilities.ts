@@ -30,6 +30,8 @@ export type HostCapabilityGroups = {
         /** Merge once the host's rules are met. */
         auto?: Capability;
         now?: Capability;
+        /** Merges a pull request of a stack together with every open one below it, as the person confirmed them. */
+        stack?: Capability;
     };
     pullRequest?: {
         checks?: Capability;

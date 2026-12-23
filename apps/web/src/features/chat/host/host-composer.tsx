@@ -29,6 +29,7 @@ import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messa
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
+import DeviceLoadWarnings from "@/features/devices/components/device-load-warnings";
 import { isHeldSendAndNextKeyRepeat } from "@/features/keyboard/lib/send-and-next-binding";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
@@ -1134,6 +1135,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     {t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
                 </p>
             )}
+            <DeviceLoadWarnings device={devices?.find((device) => device._id === session?.deviceId)} />
             {offerContinue && (
                 <div className="bg-muted flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" role="status">
                     <span>{t`The last turn stopped before it finished.`}</span>

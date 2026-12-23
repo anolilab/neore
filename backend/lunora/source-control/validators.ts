@@ -69,6 +69,39 @@ export const vWriteFailed = v.union(
 
 export const vMergeMethod = v.union(v.literal("merge"), v.literal("rebase"), v.literal("squash"));
 
+/** One pull request of a stack; its title is untrusted text. */
+export const vStackMember = v.object({
+    draft: v.boolean(),
+    headSha: v.string(),
+    number: v.number(),
+    state: v.union(v.literal("closed"), v.literal("merged"), v.literal("open")),
+    title: v.string(),
+});
+
+/** A stack, every member from the bottom up, with the base branch and the commit it stood at. */
+export const vPullRequestStack = v.object({ baseBranch: v.string(), baseSha: v.string(), members: v.array(vStackMember), number: v.number() });
+
+/** Why a confirmed stack merge was refused before anything was sent (`stack-merge.ts#StackChange`). */
+export const vStackChange = v.union(
+    v.literal("base_moved"),
+    v.literal("closed_below"),
+    v.literal("draft"),
+    v.literal("head_moved"),
+    v.literal("membership"),
+    v.literal("not_member"),
+    v.literal("not_open"),
+    v.literal("not_stacked"),
+    v.literal("too_many"),
+);
+
+/** Where a background merge stands: `merged` only once the host says so; `enqueued` is final and is not a merge. */
+export const vBackgroundMergeOutcome = v.union(
+    v.object({ status: v.literal("pending"), uuid: v.string() }),
+    v.object({ status: v.literal("merged") }),
+    v.object({ status: v.literal("enqueued") }),
+    v.object({ reason: v.union(v.string(), v.null()), status: v.literal("failed") }),
+);
+
 // ─── Guides ─────────────────────────────────────────────────────────────────
 
 export const vGuideStatus = v.union(v.literal("failed"), v.literal("generating"), v.literal("ready"));

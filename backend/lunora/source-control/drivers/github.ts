@@ -52,6 +52,7 @@ import type {
     ViewedFile,
     ViewedState,
 } from "../types";
+import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
 
 export const GITHUB_API_ORIGIN = "https://api.github.com";
 export const GITHUB_WEB_ORIGIN = "https://github.com";
@@ -103,7 +104,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             // Branch protection and required checks are not evaluated: this is "approved and not a draft".
             readyToMerge: { degradation: "synthetic", note: "Approved and not a draft. Branch protection is not checked.", supported: true },
         },
-        merge: { auto: NATIVE, now: NATIVE },
+        merge: { auto: NATIVE, now: NATIVE, stack: NATIVE },
         pullRequest: {
             checks: NATIVE,
             commits: NATIVE,
@@ -1320,6 +1321,20 @@ const protectionPatterns = async (request: HostRequest, ref: PullRequestRef, bra
 
 const baseSchema = z.object({ base: z.object({ ref: z.string() }) });
 
+const refSchema = z.object({ object: z.object({ sha: z.string() }) });
+
+/** The commit a branch points at now; `undefined` for a name that cannot go in a path. */
+const getBranchSha = async (request: HostRequest, repo: string, branch: string): Promise<string | undefined> => {
+    const path = branchPath(branch);
+    const parts = splitGithubRepo(repo);
+
+    if (path === undefined || !parts) {
+        return undefined;
+    }
+
+    return parse(refSchema, await readJson(await request(`/repos/${parts.owner}/${parts.name}/git/ref/heads/${path}`))).object.sha;
+};
+
 /** What the base branch's rules require; a source that cannot be read leaves `complete` false. */
 const requiredChecksOf = async (request: HostRequest, ref: PullRequestRef): Promise<RequiredChecks> => {
     const pull = await readable(async () => parse(baseSchema, await readJson(await request(`${repoPath(ref)}/pulls/${ref.number}`))));
@@ -1669,7 +1684,9 @@ const mergeSettingsSchema = z.object({
 
 const mergeabilitySchema = z.object({
     auto_merge: z.unknown().nullable().optional(),
+    head: z.object({ sha: z.string() }).optional(),
     mergeable_state: z.string().optional(),
+    stack: pullStackSchema,
 });
 
 const getMergeStatus = async (request: HostRequest, ref: PullRequestRef): Promise<MergeStatus> => {
@@ -1686,6 +1703,8 @@ const getMergeStatus = async (request: HostRequest, ref: PullRequestRef): Promis
         autoMergeAllowed: settings.allow_auto_merge === true,
         autoMergeEnabled: pull.auto_merge != null,
         methods: allowed.flatMap(([method, on]) => (on === true ? [method] : [])),
+        // Read with the same pull request: a stacked one costs one more request, for the stack's members.
+        stack: await stackOrUnreadable(async () => await stackOf(request, repo, ref.number, pull)),
         state: MERGE_STATES[pull.mergeable_state ?? ""] ?? "unknown",
     };
 };
@@ -1949,6 +1968,7 @@ export const githubDriver: HostDriver = {
     createPullRequest,
     editPullRequest,
     findOpenPullRequest,
+    getBranchSha,
     getMergeStatus,
     getPullRequest,
     headers: { Accept: "application/vnd.github+json", "User-Agent": "neore-chat", "X-GitHub-Api-Version": "2022-11-28" },
@@ -1962,10 +1982,13 @@ export const githubDriver: HostDriver = {
     listThreads,
     listViewed,
     mergePullRequest,
+    mergeStack: async (request, ref, merge, beforeWrite) => await mergeStack(request, repoPath(ref), ref.number, merge, beforeWrite),
     normalizeRepository: normalizeRepo,
     pollReviewRequests,
+    readBackgroundMerge: async (request, ref, id) => await readBackgroundMerge(request, repoPath(ref), ref.number, id),
     readCheckLog,
     readComparison,
+    readStack: async (request, ref) => await readStack(request, repoPath(ref), ref.number),
     replyToThread,
     requestReviewers,
     rerunCheck,

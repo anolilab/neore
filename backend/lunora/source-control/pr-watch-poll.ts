@@ -27,7 +27,7 @@ import { DEVELOP_DRIVER } from "./develop-driver";
 import type { HostDriver } from "./driver";
 import { signedInLogin } from "./drivers/github";
 import type { PullRequestObservation } from "./pr-watch-logic";
-import { decideWatch, isByWatcher, stateOf, storedWatchOf } from "./pr-watch-logic";
+import { approvalsOf, decideWatch, isByWatcher, stateOf, storedWatchOf } from "./pr-watch-logic";
 import { HostApiError, type HostRequest } from "./origin-fetch";
 import { failureOf, readFromHost, type ReadFailure, type ReadOutcome } from "./read-host";
 import type { CheckRun, CheckState, CheckSummary, MergeState } from "./types";
@@ -67,7 +67,10 @@ const CONSUMED_LEASE = -1;
 const NOT_PASSING = new Set<CheckState>(["cancelled", "failure"]);
 
 const vObservation = v.object({
+    approvals: v.optional(v.string()),
+    baseKey: v.optional(v.string()),
     checks: v.union(v.literal("failing"), v.literal("passing"), v.literal("pending")),
+    checksSettled: v.optional(v.boolean()),
     failingCheckNames: v.array(v.string()),
     headSha: v.string(),
     mergeable: v.union(v.literal("clean"), v.literal("conflicting"), v.literal("unknown")),
@@ -84,17 +87,22 @@ const vObservation = v.object({
  * holds more checks than were listed), "passing" only when every required check reported and passed. A check the rules do not
  * require never counts.
  */
-export const checksOf = (summary: CheckSummary): { failing: CheckRun[]; status: PullRequestObservation["checks"] } => {
+export const checksOf = (summary: CheckSummary): { failing: CheckRun[]; settled: boolean; status: PullRequestObservation["checks"] } => {
     const failing = summary.checks.filter((check) => NOT_PASSING.has(check.state) && check.required !== false);
     const rollup = rollupOf(summary.checks, summary.total, summary.required);
+    const allFinished =
+        summary.checks.length > 0 &&
+        summary.checks.length >= summary.total &&
+        rollup.waiting.length === 0 &&
+        summary.checks.every((check) => check.state !== "pending");
 
     if (rollup.state === "failing") {
-        return { failing, status: "failing" };
+        return { failing, settled: allFinished, status: "failing" };
     }
 
     const settled = rollup.state === "none" || rollup.state === "passing";
 
-    return { failing, status: settled && rollup.complete ? "passing" : "pending" };
+    return { failing, settled: allFinished, status: settled && rollup.complete ? "passing" : "pending" };
 };
 
 const mergeableOf = (state: MergeState | undefined): PullRequestObservation["mergeable"] => {
@@ -254,7 +262,18 @@ export const recordWatchFailure = internalMutation
  */
 export const readWatchForPoll = internalQuery
     .input({ lease: v.number(), linkId: v.id("pullRequestThreads"), run: v.optional(v.string()), startedAt: v.number() })
-    .output(v.union(v.null(), v.object({ number: v.number(), repository: v.string(), reviewId: v.optional(v.string()), userId: v.string() })))
+    .output(
+        v.union(
+            v.null(),
+            v.object({
+                baseReportedHead: v.optional(v.string()),
+                number: v.number(),
+                repository: v.string(),
+                reviewId: v.optional(v.string()),
+                userId: v.string(),
+            }),
+        ),
+    )
     .query(async ({ args, ctx }) => {
         const link = await ctx.db.get("pullRequestThreads", args.linkId);
 
@@ -270,7 +289,13 @@ export const readWatchForPoll = internalQuery
             return null;
         }
 
-        return { number: link.number, repository: link.repository, reviewId: link.watch.reviewId, userId: link.userId };
+        return {
+            baseReportedHead: link.watch.baseHeadSha,
+            number: link.number,
+            repository: link.repository,
+            reviewId: link.watch.reviewId,
+            userId: link.userId,
+        };
     });
 
 /**
@@ -367,6 +392,8 @@ export const recordWatchObservation = internalMutation
     });
 
 export interface WatchTarget {
+    /** The head whose base move was already reported: its base tip is not read again. */
+    baseReportedHead?: string;
     number: number;
     repository: string;
     reviewId?: string;
@@ -448,7 +475,7 @@ export const runWatchPoll = async (steps: WatchPollSteps): Promise<void> => {
 
 /** What `observeWatched` calls out to, so a test can count the calls. */
 export interface ObserveDependencies {
-    driver: Pick<HostDriver, "getPullRequest" | "listChecks" | "listReviews" | "reviewSubmittedAt">;
+    driver: Pick<HostDriver, "getBranchSha" | "getPullRequest" | "listChecks" | "listReviews" | "reviewSubmittedAt">;
     login: (request: HostRequest) => Promise<string>;
 }
 
@@ -496,6 +523,24 @@ const seenReviewState = async (
 };
 
 /**
+ * The base branch's tip as `branch@sha`: the pull request's own `base.sha` does not follow the branch. A read the host refuses
+ * says nothing about the pull request, so it leaves the base out; a 401 goes up to renew the token.
+ */
+const readBaseKey = async (dependencies: ObserveDependencies, request: HostRequest, repo: string, branch: string): Promise<string | undefined> => {
+    try {
+        const sha = await dependencies.driver.getBranchSha(request, repo, branch);
+
+        return sha === undefined ? undefined : `${branch}@${sha}`;
+    } catch (error) {
+        if (!(error instanceof HostApiError) || error.status === 401) {
+            throw error;
+        }
+
+        return undefined;
+    }
+};
+
+/**
  * One watched pull request as the host says it now. The pull request is read first: one that is closed or merged ends the
  * watch, which needs nothing else, so the signed-in login (only needed to leave the watcher's own reviews out) is read only
  * for a watch that goes on.
@@ -526,15 +571,16 @@ export const observeWatched = async (
     // With an empty login `decideWatch` counts every listed review as someone else's, so a review newer than the marker wakes the
     // watch and moves the marker, the watcher's own included: a spurious wake is accepted over a missed review. A 401 still goes
     // up, so the token is renewed once like any other read.
-    const [login, summary, reviews] = await Promise.all([
+    const [login, summary, reviews, baseKey] = await Promise.all([
         readLogin(dependencies, request),
         dependencies.driver.listChecks(request, ref, detail.headSha, CHECK_MAX_PAGES),
         // Every review, up to the driver's page bound: the host pages by creation, so a review submitted after the seen one can sit on
         // any page. With more pages than the bound the read keeps the newest pages and looks the seen review up directly (below).
         dependencies.driver.listReviews(request, ref, { readAll: true, ...(target.reviewId !== undefined && { seenId: target.reviewId }) }),
+        target.baseReportedHead === detail.headSha ? undefined : readBaseKey(dependencies, request, target.repository, detail.baseBranch),
     ]);
     const watcherLogin = login.name;
-    const { failing, status } = checksOf(summary);
+    const { failing, settled, status } = checksOf(summary);
     const { items, total } = reviews;
     // The watcher's own reviews leave before the bound is applied, so a run of them cannot crowd out another reviewer's; the seen
     // review stays whoever wrote it, so the decision can still compare against it.
@@ -550,7 +596,11 @@ export const observeWatched = async (
     return {
         ...(login.failure !== undefined && { loginFailure: login.failure }),
         observation: {
+            // Only from a complete list: a verdict on an unread page would look like one withdrawn.
+            ...(items.length >= total && { approvals: approvalsOf(items, watcherLogin.trim()) }),
+            ...(baseKey !== undefined && { baseKey }),
             checks: status,
+            checksSettled: settled,
             failingCheckNames: failing.slice(0, MAX_FAILING_NAMES).map((check) => check.name.slice(0, MAX_NAME_LENGTH)),
             headSha: detail.headSha,
             mergeable: mergeableOf(detail.mergeState),
