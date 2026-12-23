@@ -17,6 +17,7 @@ import {
     canvasAITool,
     codeExecutionTool,
     codeSearchTool,
+    createAgentTool,
     coinDataByContractTool,
     coinDataTool,
     coinOhlcTool,
@@ -371,6 +372,7 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.CoinDataByContract]: coinDataByContractTool,
     [ToolName.CoinOhlc]: coinOhlcTool,
     [ToolName.CompanySearch]: companySearchTool,
+    [ToolName.CreateAgent]: createAgentTool,
 
     [ToolName.CreateDesign]: createDesignTool,
 
@@ -521,7 +523,14 @@ const TOOLS_BY_CATEGORY = {
     entertainment: [ToolName.MovieTvSearch, ToolName.TrendingMovies, ToolName.TrendingTv],
     finance: [ToolName.CoinData, ToolName.CoinDataByContract, ToolName.CoinOhlc, ToolName.CurrencyConverter, ToolName.ListCurrencies, ToolName.StockChart],
     generation: [ToolName.ImageGeneration, ToolName.VideoGeneration, ToolName.MusicGeneration, ToolName.ImageEditing],
-    interaction: [ToolName.AskUser, ToolName.RequestSecret, ToolName.SaveSecretAsProviderKey, ToolName.SetMcpServerSecret, ToolName.ScheduleFollowUp],
+    interaction: [
+        ToolName.AskUser,
+        ToolName.RequestSecret,
+        ToolName.SaveSecretAsProviderKey,
+        ToolName.SetMcpServerSecret,
+        ToolName.ScheduleFollowUp,
+        ToolName.CreateAgent,
+    ],
     knowledge: [ToolName.KnowledgeSearch],
     location: [ToolName.FindPlace, ToolName.NearbyPlacesSearch, ToolName.Weather],
     memory: [ToolName.SearchMemory, ToolName.SearchPastChats, ToolName.Remember, ToolName.Forget],

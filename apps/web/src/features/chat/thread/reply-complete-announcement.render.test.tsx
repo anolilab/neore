@@ -4,6 +4,7 @@ import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ReplyCompleteAnnouncement from "./reply-complete-announcement";
+import { useStreamedReplyStore } from "./streamed-reply-store";
 
 const chat = vi.hoisted(() => {
     return {
@@ -45,6 +46,7 @@ const region = () => screen.getByRole("status");
 describe("reply complete announcement", () => {
     beforeEach(() => {
         chat.threadId = "thread-1";
+        useStreamedReplyStore.setState({ readOut: {} });
         setChat(false, [reply("old")]);
     });
 
@@ -71,6 +73,20 @@ describe("reply complete announcement", () => {
 
         view.rerender(<ReplyCompleteAnnouncement />);
         expect(region().textContent).toBe("Reply complete: hi");
+    });
+
+    it("says only the phrase for a reply that was read out as it streamed", () => {
+        const view = render(<ReplyCompleteAnnouncement />);
+
+        setChat(true, [reply("old"), reply("new", "streaming")]);
+        view.rerender(<ReplyCompleteAnnouncement />);
+        act(() => {
+            useStreamedReplyStore.getState().setReadOut("thread-1", true);
+        });
+        setChat(false, [reply("old"), reply("new")]);
+        view.rerender(<ReplyCompleteAnnouncement />);
+
+        expect(region().textContent).toBe("Reply complete");
     });
 
     it("says only the phrase for a reply with no text, such as a tool-only reply", () => {

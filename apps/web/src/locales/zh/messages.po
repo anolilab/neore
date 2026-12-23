@@ -2369,6 +2369,10 @@ msgstr "一款现代 AI 聊天应用，支持 Claude、GPT、Gemini 等，并提
 msgid "A moment arrives"
 msgstr "某个时刻到来"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "A new agent is waiting for the chat owner to approve."
+msgstr "一个新智能体正在等待聊天所有者批准。"
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
 msgstr "将打开一个引用所选消息的新聊天。检查后再发送。"
@@ -6829,6 +6833,7 @@ msgid "Catch up {pullRequest} with {base}"
 msgstr "让 {pullRequest} 追上 {base}"
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
@@ -7913,6 +7918,10 @@ msgstr "代码"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Code block"
 msgstr "代码块"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Code block."
+msgstr "代码块。"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Code execution"
@@ -10627,6 +10636,10 @@ msgstr "创建团队"
 msgid "Create teams to organize members into groups"
 msgstr "创建团队，将成员分组管理"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Create this agent?"
+msgstr "创建此智能体？"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Create Trigger"
 msgstr "创建触发器"
@@ -11997,6 +12010,7 @@ msgid "Describe your workflow... e.g., 'Generate an image from text, upscale it,
 msgstr "描述你的工作流……例如“根据文本生成图片，放大后再移除背景”"
 
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -14795,6 +14809,7 @@ msgstr "额外指令"
 msgid "Extra Tall"
 msgstr "特高"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Extra tools"
 msgstr "额外工具"
@@ -19569,6 +19584,7 @@ msgstr "指令文件"
 msgid "instructions"
 msgstr "指令"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -22289,6 +22305,10 @@ msgstr "每次清理运行最多删除的用户数。"
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "面向复杂架构的最大推理深度"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "可能无需询问即运行"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
 msgstr "MCP"
@@ -23614,6 +23634,7 @@ msgstr "名称"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -30650,6 +30671,10 @@ msgstr "回复已暂停"
 msgid "Reply ready"
 msgstr "回复已就绪"
 
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Reply text"
+msgstr "回复内容"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "回复工具默认关闭。你可以按连接开启，并选择允许使用的工具组。"
@@ -34115,6 +34140,10 @@ msgstr "Slack Signing Secret"
 msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 msgstr "Slack 线程会被保留——Slack 线程中的回复会留在同一个 Neore Chat 对话中。"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Slash command"
+msgstr "斜杠命令"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Slide {currentSlide} of {totalSlides}"
 msgstr "第 {currentSlide} 张幻灯片，共 {totalSlides} 张"
@@ -36091,6 +36120,7 @@ msgstr "平板 (768 px)"
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -37006,6 +37036,10 @@ msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上
 msgid "The agent is not available."
 msgstr "智能体不可用。"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "该智能体仅你可用，初始为停用状态。请在“技能”中启用后使用，也可以在那里编辑或删除它。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "智能体已退出登录。请打开设备设置进行登录。"
@@ -37448,6 +37482,10 @@ msgstr "桌面应用的菜单可能会在 Neore 收到之前先处理此组合�
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "桌面应用无法完成该操作，请重试。"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "无法加载额外工具的详细信息。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -40459,6 +40497,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -43062,6 +43101,10 @@ msgstr "让想法<0/><1>化为行动。</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "你始终掌控"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "工具是否先询问，还取决于智能体运行时你的设置和聊天模式。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."

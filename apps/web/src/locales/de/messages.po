@@ -2369,6 +2369,10 @@ msgstr "Eine moderne KI-Chat-App für Claude, GPT, Gemini und mehr – mit Dokum
 msgid "A moment arrives"
 msgstr "Ein Zeitpunkt tritt ein"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "A new agent is waiting for the chat owner to approve."
+msgstr "Ein neuer Agent wartet auf die Genehmigung durch den Chat-Inhaber."
+
 #: src/features/chat/forward/forward-dialog.tsx
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
 msgstr "Ein neuer Chat öffnet sich mit den ausgewählten Nachrichten als Zitat. Prüfe ihn und sende ihn dann ab."
@@ -6829,6 +6833,7 @@ msgid "Catch up {pullRequest} with {base}"
 msgstr "{pullRequest} auf {base} aufholen"
 
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
@@ -7913,6 +7918,10 @@ msgstr "Code"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 msgid "Code block"
 msgstr "Codeblock"
+
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Code block."
+msgstr "Codeblock."
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Code execution"
@@ -10627,6 +10636,10 @@ msgstr "Team erstellen"
 msgid "Create teams to organize members into groups"
 msgstr "Teams erstellen, um Mitglieder in Gruppen zu organisieren"
 
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Create this agent?"
+msgstr "Diesen Agenten erstellen?"
+
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Create Trigger"
 msgstr "Trigger erstellen"
@@ -11997,6 +12010,7 @@ msgid "Describe your workflow... e.g., 'Generate an image from text, upscale it,
 msgstr "Beschreibe deinen Workflow... z. B. „Ein Bild aus Text generieren, hochskalieren und dann den Hintergrund entfernen“"
 
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -14795,6 +14809,7 @@ msgstr "Zusätzliche Anweisungen"
 msgid "Extra Tall"
 msgstr "Extra hoch"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Extra tools"
 msgstr "Zusätzliche Tools"
@@ -19569,6 +19584,7 @@ msgstr "Anweisungsdateien"
 msgid "instructions"
 msgstr "Anweisungen"
 
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
@@ -22289,6 +22305,10 @@ msgstr "Maximale Anzahl von Benutzern, die pro Bereinigungslauf gelöscht werden
 msgid "Maximum reasoning depth for complex architectures"
 msgstr "Maximale Reasoning-Tiefe für komplexe Architekturen"
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "May run without asking"
+msgstr "Läuft möglicherweise ohne Rückfrage"
+
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "MCP"
 msgstr "MCP"
@@ -23614,6 +23634,7 @@ msgstr "Name"
 #: src/features/auth/components/settings/account/update-name-card.tsx
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 #: src/features/chat/collections/collection-form-dialog.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
@@ -30650,6 +30671,10 @@ msgstr "Antwort pausiert"
 msgid "Reply ready"
 msgstr "Antwort bereit"
 
+#: src/features/chat/thread/streamed-reply-announcement.tsx
+msgid "Reply text"
+msgstr "Antworttext"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "Antwort-Tools sind standardmäßig aus. Du schaltest sie pro Verbindung ein und wählst, welche Gruppen sie nutzen dürfen."
@@ -34115,6 +34140,10 @@ msgstr "Slack Signing Secret"
 msgid "Slack threads are preserved — replies in a Slack thread stay in the same Neore Chat thread."
 msgstr "Slack-Threads bleiben erhalten – Antworten in einem Slack-Thread bleiben im selben Neore Chat-Thread."
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Slash command"
+msgstr "Slash-Befehl"
+
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Slide {currentSlide} of {totalSlides}"
 msgstr "Folie {currentSlide} von {totalSlides}"
@@ -36091,6 +36120,7 @@ msgstr "Tablet (768 px)"
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
@@ -37006,6 +37036,10 @@ msgstr "Der Agent beendet gerade eine Browser-Aktion. Das kann über eine Minute
 msgid "The agent is not available."
 msgstr "Der Agent ist nicht verfügbar."
 
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The agent is private to you and starts switched off. Turn it on under Skills to use it; you can edit or delete it there too."
+msgstr "Der Agent ist nur für dich sichtbar und anfangs deaktiviert. Aktiviere ihn unter „Skills“, um ihn zu nutzen; dort kannst du ihn auch bearbeiten oder löschen."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "The agent is signed out. Open the device settings to sign it in."
 msgstr "Der Agent ist abgemeldet. Öffne die Geräteeinstellungen, um ihn anzumelden."
@@ -37448,6 +37482,10 @@ msgstr "Das Menü der Desktop-App könnte diese Tastenkombination übernehmen, b
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "The desktop could not complete that. Try again."
 msgstr "Der Desktop konnte das nicht abschließen. Versuche es erneut."
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "The details of the extra tools could not be loaded."
+msgstr "Die Details zu den zusätzlichen Tools konnten nicht geladen werden."
 
 #: src/features/chat/host/host-options.tsx
 msgid "the device was removed"
@@ -40459,6 +40497,7 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
+#: src/features/chat/thread/create-agent-details.tsx
 #: src/features/chat/thread/follow-up-details.tsx
 #: src/features/chat/thread/queue-chip-options.tsx
 #: src/features/connection/components/offline-screen.tsx
@@ -43062,6 +43101,10 @@ msgstr "Wo Gedanken<0/><1>zu Taten werden.</1>"
 #: src/features/marketing/use-cases/use-case-page.tsx
 msgid "Where you stay in control"
 msgstr "Wo du die Kontrolle behältst"
+
+#: src/features/chat/thread/create-agent-details.tsx
+msgid "Whether a tool asks first also depends on your settings and the chat's mode when the agent runs."
+msgstr "Ob ein Tool vorher nachfragt, hängt auch von deinen Einstellungen und dem Modus des Chats ab, wenn der Agent läuft."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Whether the agent is using a browser could not be checked."

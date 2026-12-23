@@ -10,7 +10,7 @@ import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { readChatOpenPlace } from "@/features/chat/split/chat-open-place";
 
-import type { AppearanceSettings, KeyboardShortcuts, LayoutState, SearchState, SidebarStateValue, UserPreferences } from "../stores/ui-state-store";
+import type { AppearanceSettings, KeyboardShortcuts, LayoutState, SidebarStateValue, UserPreferences } from "../stores/ui-state-store";
 import { acceptsSuggestionWithTab, useUIStateStore } from "../stores/ui-state-store";
 
 /**
@@ -50,16 +50,6 @@ type AppearanceSettingsHookReturn = AppearanceSettings & {
     setDensity: (density: AppearanceSettings["density"]) => void;
     setMainFont: (mainFont: AppearanceSettings["mainFont"]) => void;
     setMermaidTheme: (mermaidTheme: AppearanceSettings["mermaidTheme"]) => void;
-};
-
-type SearchStateHookReturn = SearchState & {
-    addRecentSearch: (query: string) => void;
-    clearRecentSearches: () => void;
-    closeSearch: () => void;
-    openSearch: () => void;
-    setQuery: (query: string) => void;
-    setSearchState: (searchState: Partial<SearchState>) => void;
-    setType: (type: SearchState["type"]) => void;
 };
 
 type ModalHookReturn = {
@@ -186,25 +176,6 @@ export const useAppearanceSettings = (): AppearanceSettingsHookReturn => {
         setDensity: (density: AppearanceSettings["density"]) => update({ density }),
         setMainFont: (mainFont: AppearanceSettings["mainFont"]) => update({ mainFont }, "mainFont"),
         setMermaidTheme: (mermaidTheme: AppearanceSettings["mermaidTheme"]) => update({ mermaidTheme }),
-    };
-};
-
-export const useSearchState = (): SearchStateHookReturn => {
-    // Use granular selectors to avoid subscribing to entire store
-    const search = useUIStateStore((state) => state.search);
-    const addRecentSearch = useUIStateStore((state) => state.addRecentSearch);
-    const clearRecentSearches = useUIStateStore((state) => state.clearRecentSearches);
-    const setSearchState = useUIStateStore((state) => state.setSearchState);
-
-    return {
-        ...search,
-        addRecentSearch,
-        clearRecentSearches,
-        closeSearch: () => setSearchState({ isOpen: false }),
-        openSearch: () => setSearchState({ isOpen: true }),
-        setQuery: (query: string) => setSearchState({ query }),
-        setSearchState,
-        setType: (type: SearchState["type"]) => setSearchState({ type }),
     };
 };
 
