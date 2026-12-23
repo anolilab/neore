@@ -250,6 +250,19 @@ describe("proposeSteer", () => {
         await expect(live(OWNER)).resolves.toMatchObject({ heldSteers: [{ text: "ask about [sensitive term]" }] });
     });
 
+    it.each([
+        ["two spaces", "Acme  Corp", "Acme  Corp"],
+        ["a tab", "Acme\tCorp", "Acme\tCorp"],
+        ["a joiner", "\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}", "\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}"],
+        ["a zero-width space typed into it", "Falcon", "Fal\u200Bcon"],
+    ])("masks a term holding %s", async (_case, term, typed) => {
+        mask.of.set(WRITER, term);
+        await propose(`ask about ${typed} today`);
+
+        await expect(entries()).resolves.toMatchObject([{ text: "ask about \u{27E6}N0000abcd\u{27E7} today" }]);
+        expect(check.texts).toStrictEqual([["ask about \u{27E6}N0000abcd\u{27E7} today"]]);
+    });
+
     it.each(["flagged", "unavailable"] as const)("holds nothing when the content check answers %s", async (verdict) => {
         check.verdict = verdict;
 

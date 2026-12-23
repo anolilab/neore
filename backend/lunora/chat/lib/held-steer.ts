@@ -47,18 +47,21 @@ export const steerWindowMs = (seconds: unknown): number => {
     return typeof seconds === "number" && Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= MAX_STEER_WINDOW_SECONDS ? seconds * 1000 : 0;
 };
 
-/**
- * A teammate's text as it is stored and shown: no hidden characters, no runs of spaces or blank lines that could push
- * part of it out of view. `undefined` with why when nothing is left or it is more than the owner can be shown.
- */
-export const normalizeTeammateSteer = (raw: string): { problem?: "empty" | "too_long"; text?: string } => {
+/** No hidden characters, and no runs of spaces or blank lines that could push part of the text out of view. */
+export const tidyTeammateText = (raw: string): string => {
     const { text: visible } = stripHiddenText(raw);
-    const text = visible
+
+    return visible
         .replaceAll(/\r\n?/g, "\n")
         .replaceAll(/[^\S\n]+/g, " ")
         .replaceAll(/ ?\n ?/g, "\n")
         .replaceAll(/\n{3,}/g, "\n\n")
         .trim();
+};
+
+/** A teammate's text as the owner is shown it. `undefined` with why when nothing is left or it is more than the owner can be shown. */
+export const normalizeTeammateSteer = (raw: string): { problem?: "empty" | "too_long"; text?: string } => {
+    const text = tidyTeammateText(raw);
 
     if (!text) {
         return { problem: "empty" };

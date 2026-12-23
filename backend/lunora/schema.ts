@@ -2984,11 +2984,12 @@ export const schema = defineSchema({
                     messageId: v.optional(v.string()),
                     /** Set on delivery: the run's pending row, moved under that message, so a stop finds it even when that message is gone. */
                     pendingMessageId: v.optional(v.string()),
+                    /** A teammate's held message: since when the owner has been seeing it without a break. */
+                    seenAt: v.optional(v.number()),
                     /**
                      * When the user sent it: memory reads "tomorrow" in it against that day, not the delivery's, and a memory
                      * quoting it is dated by it. Kept on delivery, so a recovered reply dates its steers.
                      */
-                    seenAt: v.optional(v.number()),
                     sentAt: v.optional(v.number()),
                     status: v.union(
                         v.literal("queued"),

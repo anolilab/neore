@@ -40,6 +40,7 @@ import {
     normalizeTeammateSteer,
     resolveHeldSteer,
     steerWindowMs,
+    tidyTeammateText,
 } from "./lib/held-steer";
 import { askGatewayAboutPrompt, BANNED_CONTENT_MESSAGE, PROMPT_CHECK_UNAVAILABLE_MESSAGE } from "./lib/media-prompt-safety";
 import { ownerRequestOpen } from "./lib/owner-run-guard";
@@ -242,7 +243,9 @@ export const proposeSteer = authAction
 
         // Read directly, and a failed read refuses: `sharedBatchMaskFor` answers "nothing to mask" for a thread it cannot see.
         const mask = await readSensitiveTermMask(ctx, userId);
-        const masked = mask ? mask.mask(text) : text;
+        // Masked before it is tidied, or a term holding a double space, a tab or a joiner would no longer match; then once more,
+        // for a term that only the tidying put together (a zero-width character inside it).
+        const masked = mask ? mask.maskTerms(tidyTeammateText(mask.mask(rawText))) : text;
         const { verdict } = await askGatewayAboutPrompt(gatewayFetch(ctx), [masked]);
 
         if (verdict === "flagged") {
