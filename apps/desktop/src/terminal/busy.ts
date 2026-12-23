@@ -36,7 +36,8 @@ export const anyShellBusy = async (pids: number[], platform: NodeJS.Platform = p
         if (platform === "win32") {
             const parents = pids.map((pid) => `ParentProcessId=${String(pid)}`).join(" or ");
             // A console host is Windows' own, not a command the person ran.
-            const filter = `(${parents}) and Name <> 'conhost.exe'`;
+            // It goes inside a single-quoted PowerShell string, where a quote is written twice.
+            const filter = `(${parents}) and Name <> ''conhost.exe''`;
             const out = await exec("powershell.exe", [
                 "-NoProfile",
                 "-NonInteractive",

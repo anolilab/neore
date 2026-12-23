@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { Run } from "./busy.js";
 import { anyShellBusy } from "./busy.js";
 
 describe("anyShellBusy", () => {
@@ -14,6 +15,19 @@ describe("anyShellBusy", () => {
     it("is busy on Windows when a shell has a child", async () => {
         await expect(anyShellBusy([10], "win32", async () => "1\r\n")).resolves.toBe(true);
         await expect(anyShellBusy([10], "win32", async () => "0\r\n")).resolves.toBe(false);
+    });
+
+    it("asks Windows with a query PowerShell can read: the quotes inside the filter are doubled", async () => {
+        const exec = vi.fn<Run>(async () => "0");
+
+        await anyShellBusy([10, 20], "win32", exec);
+
+        expect(exec).toHaveBeenCalledWith("powershell.exe", [
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "@(Get-CimInstance Win32_Process -Filter '(ParentProcessId=10 or ParentProcessId=20) and Name <> ''conhost.exe''').Count",
+        ]);
     });
 
     it("reads a failed or timed out check as idle", async () => {
