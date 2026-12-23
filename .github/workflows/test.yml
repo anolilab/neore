@@ -903,7 +903,7 @@ jobs:
     # Windows Server 2025: no process container, so the runner decides on Tier B (an AppContainer with the approved folders granted by
     # a journalled walk) and the test asserts it. `windows-11-arm` is the only hosted Windows 11 client, so the only place the
     # operating system's process container (Tier A) exists: `NEORE_EXPECT_TIER` makes a runner image that loses it fail here instead
-    # of passing on the fallback (and makes the container's tests a failure, not a skip). An x64 Windows 11 client has no hosted runner and is not measured.
+    # of passing on the fallback (and makes the container's tests a failure, not a skip). An x64 Windows 11 client has no hosted runner: it, and a standard user, were measured by hand (docs/agents/windows-confinement.md).
     # Its own job, so its minutes do not count against `device-core`'s; one test thread, since the tests share the process-wide session.
     device-core-windows-confinement:
         name: "Windows confinement (${{ matrix.name }})"

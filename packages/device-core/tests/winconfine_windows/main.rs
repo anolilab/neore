@@ -9,8 +9,10 @@
 //! **What is evidence.** `windows-latest` (Windows Server 2025: no process container, so the AppContainer fallback) and
 //! `windows-11-arm` (Windows 11 25H2: the container) are the only runs. `NEORE_EXPECT_TIER` (`container` or `appcontainer`) makes a
 //! runner assert which tier it decided on, and `container` also makes the container's tests a failure, not a skip, where it is
-//! missing. **Both runners' accounts are elevated administrators**: a user who cannot change `C:\Users`'s descriptor is not
-//! represented (the spike measured that both tiers confine a process from that token as one from a limited user's).
+//! missing. **Both runners' accounts are elevated administrators**, so a user who cannot change `C:\Users`'s descriptor is not
+//! represented here; that user was measured by hand on x64 Windows 10 and 11 (docs/agents/windows-confinement.md, "Measured on x64
+//! clients, 2026-12-23"): Tier B cannot enter an approved folder below `C:\Users` for them (the spike had measured that both tiers
+//! confine a process from the administrator's token as one from a limited user's).
 //!
 //! The binary needs no agent, so the feature that builds it (`windows-confinement-tests`) pulls in no network stack.
 //!
