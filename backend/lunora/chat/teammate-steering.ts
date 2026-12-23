@@ -46,6 +46,7 @@ import { askGatewayAboutPrompt, BANNED_CONTENT_MESSAGE, PROMPT_CHECK_UNAVAILABLE
 import { ownerRequestOpen } from "./lib/owner-run-guard";
 import { readSensitiveTermMask } from "./lib/sensitive-terms-read";
 import type { SteerEntry } from "./lib/steer-queue";
+import { ensureStartClaimRoute } from "./start-claim";
 import { threadGateOutcome, throwUnlessGranted } from "./lib/thread-gate";
 
 const vTarget = {
@@ -188,6 +189,8 @@ export const holdTeammateSteer = internalMutation
         }
 
         await patchRow(ctx.db, "persistentStreams", proposal.stream, { steers });
+        // The held text and the sender's id sit on the owner's shard: the sender's data export finds them by this route.
+        await ensureStartClaimRoute(ctx, proposal.ownerId, args.userId);
         ctx.log.event("chat.teammate_steer", { outcome: "held" });
 
         return null;
@@ -426,4 +429,40 @@ export const withdrawHeldSteer = authMutation
         ctx.log.event("chat.teammate_steer", { action: "withdraw", outcome: resolved.outcome });
 
         return { outcome: resolved.outcome };
+    });
+
+/** Live replies one export read looks at. */
+const EXPORT_STREAMS_PAGE = 100;
+
+/**
+ * The teammate messages still waiting on this shard's live replies, for a data export (`gdpr/steps.ts#collectHeldMessages`):
+ * all of them for the shard's owner, or one sender's with `authorId`. The text is as stored, masked with the sender's terms.
+ */
+export const listHeldSteersForExport = internalQuery
+    .input({ authorId: v.optional(v.string().max(MAX_LENGTH.id)), cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()) })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            page: v.array(v.object({ createdAt: v.number(), text: v.string(), threadId: v.string() })),
+        }),
+    )
+    .query(async ({ args: { authorId, cursor }, ctx }) => {
+        const result = await ctx.db.persistentStreams.findMany({
+            cursor: cursor ?? undefined,
+            limit: EXPORT_STREAMS_PAGE,
+            where: { status: { in: ["pending", "streaming"] } },
+        });
+
+        return {
+            continueCursor: result.continueCursor ?? null,
+            isDone: result.isDone,
+            page: result.page.flatMap((stream) =>
+                ((stream.steers ?? []) as SteerEntry[])
+                    .filter((entry) => entry.status === "held" && entry.authorId !== undefined && (authorId === undefined || entry.authorId === authorId))
+                    .map((entry) => {
+                        return { createdAt: entry.sentAt ?? stream._creationTime, text: entry.text ?? "", threadId: stream.threadId };
+                    }),
+            ),
+        };
     });

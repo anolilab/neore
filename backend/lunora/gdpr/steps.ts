@@ -623,6 +623,47 @@ export const collectSharedPins = internalAction.input({ userId: v.string() }).ac
 });
 
 /**
+ * The teammate messages still waiting for an owner's say (`chat/teammate-steering.ts`): `received` were proposed into the user's own
+ * replies and read as they are shown them, `sent` are the user's, read from each owner's shard with their terms put back. A delivered
+ * one is a message of its chat and a closed one keeps no text, so neither is listed here.
+ */
+export const collectHeldMessages = internalAction.input({ userId: v.string() }).action(async ({ args: { userId }, ctx: context }) => {
+    const received = await readAllPages(async (cursor) => await context.runQuery(internal.chat.teammate_steering.listHeldSteersForExport, { cursor }));
+    const routes = await readAllPages(async (cursor) => await context.runQuery(internal.chat.start_claim.listStartClaimRoutesForExport, { cursor, userId }));
+    const sent: typeof received = [];
+    let unreadableOwners = 0;
+
+    for (const { ownerId, senderId } of routes) {
+        try {
+            sent.push(
+                ...(await readAllPages(
+                    async (cursor) =>
+                        await callOnShard(internal.chat.teammate_steering.listHeldSteersForExport, { authorId: senderId, cursor }, { shardKey: ownerId }),
+                )),
+            );
+        } catch (error) {
+            // As with shared pins: one owner's shard that cannot be read must not fail the whole export, and the file says so.
+            gdprLogger.error("Failed to read waiting messages from a chat owner:", error);
+            unreadableOwners += 1;
+        }
+    }
+
+    const ownTerms = sent.some((message) => message.text.includes("⟦"))
+        ? await context.runQuery(internal.chat.sensitive_terms_store.getSensitiveTermsQuery, { userId })
+        : undefined;
+
+    return {
+        received: received.map((message) => {
+            return { ...message, text: viewText(message.text) };
+        }),
+        sent: sent.map((message) => {
+            return { ...message, text: viewText(message.text, ownTerms) };
+        }),
+        ...(unreadableOwners > 0 && { unreadableOwners }),
+    };
+});
+
+/**
  * Erases the caller's pins on the threads other people own, from each owner's shard, before the routes that find them are removed
  * (`gdpr/workflows/deletion-workflow.ts`). A collaborator's pins are written on the owner's shard, so the caller's own shard holds none.
  *
@@ -961,6 +1002,8 @@ export const generateExportFile = internalAction
         // How many grant-revision pages the workflow stored under `browserPrefix` (`agent/export-pages.ts`), every one of them,
         // read here. Optional for the same in-flight-replay reason as `threadTags`: absent is no page.
         grantRevisionPages: v.optional(v.number()),
+        // Teammate messages still waiting for an owner (`collectHeldMessages`). Optional for the same in-flight-replay reason.
+        heldMessages: v.optional(v.any()),
         // The workflow stored the learned procedures under `browserPrefix` (`skills/gdpr.ts#storeLearnedSkillsExport`): read here.
         learnedSkillsStored: v.optional(v.boolean()),
         // The snapshot links the user made on other people's chats (`collectMadeSnapshots`). Optional for the same in-flight-replay reason.
@@ -1301,6 +1344,7 @@ export const generateExportFile = internalAction
             feedback: feedback.section,
             files: args.files,
             grantRevisions,
+            heldMessages: args.heldMessages ?? { received: [], sent: [] },
             knowledgeCollections: activity?.knowledgeCollections ?? [],
             learnedSkills,
             madeSnapshots: args.madeSnapshots ?? [],

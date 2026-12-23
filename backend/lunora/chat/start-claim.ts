@@ -409,8 +409,11 @@ export const tombstoneStartClaimsOfThread = async (ctx: Pick<MutationCtx, "db">,
 const isSenderErased = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<boolean> =>
     (await isErasing(ctx, userId)) || (await getUser(ctx, userId)) === null;
 
-/** Records that `userId` has claims on `ownerId`'s shard, for the account erasure's sweep. Idempotent. */
-const ensureStartClaimRoute = async (ctx: Pick<MutationCtx, "db" | "now">, ownerId: string, userId: string): Promise<void> => {
+/**
+ * Records that `userId` has rows on `ownerId`'s shard, for the account erasure's sweep: saved send claims, or a message
+ * held on one of the owner's replies (`teammate-steering.ts`). Idempotent.
+ */
+export const ensureStartClaimRoute = async (ctx: Pick<MutationCtx, "db" | "now">, ownerId: string, userId: string): Promise<void> => {
     const route = await ctx.db.startClaimRoutes.findFirst({ consistency: "primary", where: { ownerId, userId } });
 
     if (route === null) {
@@ -456,6 +459,33 @@ export const listStartClaimRoutes = internalQuery
         return page.map((route) => {
             return { ownerId: route.ownerId, senderId: route.userId };
         });
+    });
+
+/** The same routes for the account's data export, every one, a page at a time: nothing is dropped as they are read. */
+export const listStartClaimRoutesForExport = internalQuery
+    .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            page: v.array(v.object({ ownerId: v.string(), senderId: v.string() })),
+        }),
+    )
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const result = await ctx.db.startClaimRoutes.findMany({
+            consistency: "primary",
+            cursor: cursor ?? undefined,
+            limit: 100,
+            where: { accountId: userId },
+        });
+
+        return {
+            continueCursor: result.continueCursor ?? null,
+            isDone: result.isDone,
+            page: result.page.map((route) => {
+                return { ownerId: route.ownerId, senderId: route.userId };
+            }),
+        };
     });
 
 /**

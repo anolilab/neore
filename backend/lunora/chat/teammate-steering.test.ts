@@ -232,6 +232,10 @@ describe("proposeSteer", () => {
         expect(writer.heldSteers).toBeUndefined();
         expect(second.ownSteers).toBeUndefined();
         expect(reader.heldSteers).toBeUndefined();
+        // The sender's data export finds the message on the owner's shard by this route.
+        await expect(harness.run(async (ctx: any) => await ctx.db.startClaimRoutes.findMany({ where: { accountId: WRITER } }))).resolves.toMatchObject({
+            page: [{ ownerId: OWNER, userId: WRITER }],
+        });
     });
 
     it("takes the window from the owner's setting", async () => {

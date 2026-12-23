@@ -371,7 +371,8 @@ take on treat the whole reply as not the owner's alone: every tool call asks, no
 runs, and nothing of it is mined into memory or learned procedures, in the live run, an approval continuation, crash
 recovery and a regeneration from that message alike.
 
-**Also settle before the first run opens.** A sender's account erasure and data export select stream rows by their own
-`userId`, so neither reaches their entries on the owner's rows: the text goes when the run ends, the ids stay until the
-stream is purged. And a build from before these states keeps `held` on an entry it strips, so this build is the oldest one to roll
+**Also settle before the first run opens.** A sender's account erasure selects stream rows by their own `userId`, so it
+does not reach their entries on the owner's rows: the text goes when the run ends, the ids stay until the stream is
+purged. The data export does list a message still waiting, for both (`gdpr/steps.ts#collectHeldMessages`): the owner's
+as they are shown it, the sender's read by the recorded route with their own terms put back. And a build from before these states keeps `held` on an entry it strips, so this build is the oldest one to roll
 back to once entries exist.
