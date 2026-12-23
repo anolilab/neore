@@ -99,7 +99,7 @@ export const generateGuide = authAction
 
         // The job needs a model the user's filters allow. Settled here, before the quota is charged: there is no way to
         // give a unit back, so a settings read that fails (or filters that allow no model) must not cost one.
-        const rules = await loadModelFilterRules(ctx, userId).catch(() => undefined);
+        const rules = await loadModelFilterRules(ctx, userId, { organizationId: ctx.user.activeOrganization?.id ?? null }).catch(() => undefined);
 
         if (rules === undefined) {
             throw new LunoraError("BAD_REQUEST", MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE);

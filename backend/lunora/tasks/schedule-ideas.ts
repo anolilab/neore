@@ -32,6 +32,7 @@ import { internal } from "../_generated/internal";
 import { internalAction, internalMutation } from "../_generated/server";
 import { loadActivePathTail } from "../agent/branch-rows";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { claimOnce, claimRow, hasClaim, recordClaimResult, releaseClaim } from "../lib/claim-once";
 import { enqueueJob } from "../lib/job-queue";
 import { JOB_SCOPE } from "../lib/job-once";
@@ -336,7 +337,7 @@ export const generateScheduleIdeas = internalAction
             const model = await withUserSensitiveTerms(
                 ctx,
                 userId,
-                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId, PERSONAL_SPACE), userId }),
             );
 
             // Model selection takes time: a switch turned off, or a source chat locked or deleted, meanwhile must stop that

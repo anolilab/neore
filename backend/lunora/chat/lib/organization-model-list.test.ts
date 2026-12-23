@@ -1,0 +1,310 @@
+/**
+ * An organization's model list on every run path: merged into the run's rules, refused for a user's own endpoint, and failing closed
+ * when its policy cannot be read. The list is read for the thread's owner's membership, once per call, and not at all for a personal run.
+ */
+import { MODEL_REGISTRY, parseCustomModelId } from "@neore/ai/models";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { hostOrganizationRefusalCode } from "../../acp/lib/organization-cap";
+import { ORGANIZATION_ENDPOINT_MESSAGE } from "./custom-providers";
+import { resolveBackgroundModel } from "./background-model";
+import { getUtilityModelForUser, loadModelFilterRules, loadSharedModelFilterRules, organizationModelListApplies } from "./model-filter-rules";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError, spaceOfSession, spaceOfThread, threadPolicySpace } from "./policy-space";
+import { assertOrganizationAllowsModel, ORGANIZATION_MODEL_NOT_LISTED_MESSAGE } from "./organization-model-list";
+import { resolveRunModel } from "./agent-run";
+import { toUserFacingError } from "./user-facing-error";
+
+vi.mock("ai", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("ai")>()), generateText: vi.fn() };
+});
+vi.mock("@neore/ai/providers", async () => {
+    const { MODEL_REGISTRY: registry } = await import("@neore/ai/models");
+
+    return { buildAgents: () => Object.fromEntries(registry.map((model) => [model.id, { chat: { modelId: model.id } }])) };
+});
+vi.mock("../../lib/services", () => {
+    return { gatewayFetch: () => async () => new Response("{}") };
+});
+
+const ORG_REF = "getOrganizationModelListQuery";
+const PLAN_REF = "getUserRunPlanQuery";
+const THREAD_REF = "getThreadInternal";
+const FREE = { isAdmin: false, plan: null };
+const ORG = "org-1";
+const MINI = "openai/gpt-4.1-mini";
+const HAIKU = "anthropic/claude-haiku-4.5";
+
+type OrgAnswer = Error | { allowed: string[]; kind: "list" } | { kind: "none" } | { kind: "refused" };
+
+/** A ctx that answers each of the loader's three reads, and records what the organization read was asked. */
+const ctxOf = (organization: OrgAnswer, userRules: Record<string, object> = {}, thread: object | null = null) => {
+    const orgReads: unknown[] = [];
+    const runQuery = vi.fn(async (reference: unknown, args: { userId?: string }) => {
+        const name = JSON.stringify(reference) + String(reference);
+
+        if (name.includes(ORG_REF)) {
+            orgReads.push(args);
+
+            if (organization instanceof Error) {
+                throw organization;
+            }
+
+            return organization;
+        }
+
+        if (name.includes(PLAN_REF)) {
+            return FREE;
+        }
+
+        if (name.includes(THREAD_REF)) {
+            return thread;
+        }
+
+        return { modelFilterRules: userRules[args.userId ?? ""] ?? {} };
+    });
+
+    return { ctx: { runQuery } as never, orgReads, runQuery };
+};
+
+describe("loadModelFilterRules with an organization's model list", () => {
+    it("puts the list in force, and narrows it to what the user's own list also allows", async () => {
+        const { ctx, orgReads } = ctxOf({ allowed: [MINI, HAIKU], kind: "list" });
+        const rules = await loadModelFilterRules(ctx, "member", { organizationId: ORG });
+
+        expect(rules.allowedModels).toEqual([MINI, HAIKU]);
+        expect(organizationModelListApplies(rules)).toBe(true);
+        expect(orgReads).toEqual([{ organizationId: ORG, policyUserId: "member" }]);
+
+        const narrowed = await loadModelFilterRules(
+            ctxOf({ allowed: [MINI, HAIKU], kind: "list" }, { member: { allowedModels: [HAIKU, "other/model"] } }).ctx,
+            "member",
+            {
+                organizationId: ORG,
+            },
+        );
+
+        expect(narrowed.allowedModels).toEqual([HAIKU]);
+    });
+
+    it("keeps the user's own rules and adds nothing for an organization with no list", async () => {
+        const { ctx } = ctxOf({ kind: "none" }, { member: { blockedRegions: ["CN"] } });
+        const rules = await loadModelFilterRules(ctx, "member", { organizationId: ORG });
+
+        expect(rules).toEqual({ blockedRegions: ["CN"] });
+        expect(organizationModelListApplies(rules)).toBe(false);
+    });
+
+    it("makes two lists with nothing in common allow no model, never every model", async () => {
+        const { ctx } = ctxOf({ allowed: [MINI], kind: "list" }, { member: { allowedModels: [HAIKU] } });
+        const rules = await loadModelFilterRules(ctx, "member", { organizationId: ORG });
+
+        expect(rules.allowedModels).toHaveLength(1);
+        expect(rules.allowedModels).not.toContain(MINI);
+        expect(rules.allowedModels).not.toContain(HAIKU);
+    });
+
+    it("reads no policy for a personal run", async () => {
+        const { ctx, orgReads } = ctxOf(new Error("must not be read"));
+
+        await expect(loadModelFilterRules(ctx, "member", { organizationId: null })).resolves.toEqual({});
+        expect(orgReads).toEqual([]);
+    });
+
+    it("judges a collaborator's run on the owner's thread by the owner's membership", async () => {
+        const { ctx, orgReads } = ctxOf({ allowed: [MINI], kind: "list" });
+
+        await loadModelFilterRules(ctx, "collaborator", { organizationId: ORG, policyUserId: "owner" });
+
+        expect(orgReads).toEqual([{ organizationId: ORG, policyUserId: "owner" }]);
+    });
+
+    it("refuses when the policy cannot be read to a list", async () => {
+        await expect(loadModelFilterRules(ctxOf({ kind: "refused" }).ctx, "member", { organizationId: ORG })).rejects.toBeInstanceOf(
+            OrganizationModelPolicyError,
+        );
+    });
+
+    it("refuses when the policy read throws, never carrying on unrestricted", async () => {
+        await expect(loadModelFilterRules(ctxOf(new Error("D1 down")).ctx, "member", { organizationId: ORG })).rejects.toMatchObject({
+            message: ORGANIZATION_MODEL_POLICY_MESSAGE,
+            name: "OrganizationModelPolicyError",
+        });
+    });
+
+    it("refuses a run whose organization could not be confirmed", async () => {
+        await expect(loadModelFilterRules(ctxOf({ kind: "none" }).ctx, "member", spaceOfSession({ sessionOrganizationUnknown: true }))).rejects.toBeInstanceOf(
+            OrganizationModelPolicyError,
+        );
+        await expect(
+            loadModelFilterRules(ctxOf({ kind: "none" }).ctx, "member", spaceOfSession({ organizationId: ORG, sessionOrganizationUnknown: true })),
+        ).resolves.toEqual({});
+    });
+});
+
+describe("loadSharedModelFilterRules", () => {
+    it("reads the organization's list once for both users, under the thread owner's membership", async () => {
+        const { ctx, orgReads } = ctxOf(
+            { allowed: [MINI, HAIKU], kind: "list" },
+            { collaborator: { allowedModels: [MINI, HAIKU] }, owner: { allowedModels: [HAIKU] } },
+        );
+        const rules = await loadSharedModelFilterRules(ctx, "collaborator", "owner", { organizationId: ORG, policyUserId: "owner" });
+
+        expect(rules.allowedModels).toEqual([HAIKU]);
+        expect(orgReads).toEqual([{ organizationId: ORG, policyUserId: "owner" }]);
+    });
+
+    it("judges a call with no thread of its own by the caller's membership, never the content owner's", async () => {
+        const { ctx, orgReads } = ctxOf({ allowed: [MINI], kind: "list" });
+
+        await loadSharedModelFilterRules(ctx, "caller", "page-owner", { organizationId: ORG });
+
+        expect(orgReads).toEqual([{ organizationId: ORG, policyUserId: "caller" }]);
+    });
+
+    it("refuses when the organization's policy cannot be read", async () => {
+        await expect(loadSharedModelFilterRules(ctxOf({ kind: "refused" }).ctx, "collaborator", "owner", { organizationId: ORG })).rejects.toBeInstanceOf(
+            OrganizationModelPolicyError,
+        );
+    });
+});
+
+describe("the space of a call on a thread", () => {
+    it("is the thread's organization, else the one the run started in, judged by the thread's owner", async () => {
+        const stored = { organizationId: ORG, userId: "owner" };
+        const capped = { capOrganizationId: "cap-org", userId: "owner" };
+
+        expect(spaceOfThread(stored, "started")).toEqual({ organizationId: ORG, policyUserId: "owner" });
+        expect(spaceOfThread(capped, "started")).toEqual({ organizationId: "cap-org", policyUserId: "owner" });
+        expect(spaceOfThread({ userId: "owner" }, "started")).toEqual({ organizationId: "started", policyUserId: "owner" });
+        await expect(threadPolicySpace(ctxOf({ kind: "none" }, {}, stored).ctx, "t1")).resolves.toEqual({ organizationId: ORG, policyUserId: "owner" });
+    });
+
+    it("refuses a thread that cannot be read, which is not a personal chat", async () => {
+        await expect(threadPolicySpace(ctxOf({ kind: "none" }, {}, null).ctx, "t1")).rejects.toBeInstanceOf(OrganizationModelPolicyError);
+        await expect(threadPolicySpace({ runQuery: vi.fn().mockRejectedValue(new Error("down")) } as never, "t1")).rejects.toBeInstanceOf(
+            OrganizationModelPolicyError,
+        );
+    });
+
+    it("marks a thread with no organization of its own, in a session that could not be placed, as unknown", () => {
+        expect(spaceOfThread({ userId: "owner" }, null, true)).toMatchObject({ organizationId: null, organizationUnknown: true });
+        expect(spaceOfThread({ organizationId: ORG, userId: "owner" }, null, true)).not.toHaveProperty("organizationUnknown");
+    });
+});
+
+describe("a user's own endpoint", () => {
+    const CUSTOM = "custom:abc/some-model";
+
+    it("is outside an organization's model list", async () => {
+        expect(parseCustomModelId(CUSTOM)).not.toBeNull();
+
+        const rules = await loadModelFilterRules(ctxOf({ allowed: [MINI], kind: "list" }).ctx, "member", { organizationId: ORG });
+
+        await expect(resolveRunModel({ runQuery: vi.fn() } as never, CUSTOM, "member", rules)).rejects.toMatchObject({
+            kind: "organization-policy",
+            message: ORGANIZATION_ENDPOINT_MESSAGE,
+        });
+    });
+
+    it("is reached as before in an organization with no list", async () => {
+        const rules = await loadModelFilterRules(ctxOf({ kind: "none" }).ctx, "member", { organizationId: ORG });
+        const runQuery = vi.fn(async () => null);
+
+        // No endpoint is stored here, so the run gets as far as the lookup the list would have stopped it before.
+        await expect(resolveRunModel({ runQuery } as never, CUSTOM, "member", rules)).rejects.toMatchObject({ kind: "custom-endpoint" });
+    });
+});
+
+describe("background and utility models", () => {
+    it("skips a background step when the organization's policy cannot be read", async () => {
+        await expect(resolveBackgroundModel(ctxOf({ kind: "refused" }).ctx, "member", MINI, { organizationId: ORG })).resolves.toBeUndefined();
+    });
+
+    it("picks only a model the organization's list allows", async () => {
+        const free = MODEL_REGISTRY.find((model) => model.id === MINI);
+
+        expect(free).toBeDefined();
+        await expect(resolveBackgroundModel(ctxOf({ allowed: [MINI], kind: "list" }).ctx, "member", MINI, { organizationId: ORG })).resolves.toMatchObject({
+            model: MINI,
+        });
+        await expect(
+            resolveBackgroundModel(ctxOf({ allowed: ["no/such-model"], kind: "list" }).ctx, "member", MINI, { organizationId: ORG }),
+        ).resolves.toBeUndefined();
+    });
+
+    it("answers a refused policy to a person as a BAD_REQUEST naming the organization's policy", async () => {
+        await expect(
+            getUtilityModelForUser(ctxOf({ kind: "refused" }).ctx, async () => new Response("{}"), { organizationId: ORG, userId: "member" }),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST", message: ORGANIZATION_MODEL_POLICY_MESSAGE });
+    });
+});
+
+describe("media and voice models", () => {
+    const call = { modelId: "fal-ai/flux/dev", organizationId: ORG, threadId: "workflow", userId: "member" };
+
+    it("refuses a model the list does not name, and allows one it does", async () => {
+        await expect(assertOrganizationAllowsModel(ctxOf({ allowed: [MINI], kind: "list" }).ctx, call)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: ORGANIZATION_MODEL_NOT_LISTED_MESSAGE,
+        });
+        await expect(assertOrganizationAllowsModel(ctxOf({ allowed: [call.modelId], kind: "list" }).ctx, call)).resolves.toBeUndefined();
+    });
+
+    it("allows any model when there is no list, and reads nothing for a personal call", async () => {
+        const { ctx, orgReads } = ctxOf(new Error("must not be read"));
+
+        await expect(assertOrganizationAllowsModel(ctxOf({ kind: "none" }).ctx, call)).resolves.toBeUndefined();
+        await expect(assertOrganizationAllowsModel(ctx, { ...call, organizationId: null })).resolves.toBeUndefined();
+        expect(orgReads).toEqual([]);
+    });
+
+    it("refuses when the policy cannot be read", async () => {
+        await expect(assertOrganizationAllowsModel(ctxOf({ kind: "refused" }).ctx, call)).rejects.toBeInstanceOf(OrganizationModelPolicyError);
+        await expect(assertOrganizationAllowsModel(ctxOf(new Error("down")).ctx, call)).rejects.toBeInstanceOf(OrganizationModelPolicyError);
+    });
+
+    it("takes the space of the chat the call is for when it names one", async () => {
+        const { ctx, orgReads } = ctxOf({ allowed: [call.modelId], kind: "list" }, {}, { organizationId: "thread-org", userId: "owner" });
+
+        await assertOrganizationAllowsModel(ctx, { ...call, organizationId: null, threadId: "t1" });
+
+        expect(orgReads).toEqual([{ organizationId: "thread-org", policyUserId: "owner" }]);
+    });
+});
+
+describe("what a person is told", () => {
+    it("names the organization's policy when its model calls are refused", () => {
+        expect(toUserFacingError(new OrganizationModelPolicyError())).toBe(ORGANIZATION_MODEL_POLICY_MESSAGE);
+        expect(ORGANIZATION_MODEL_POLICY_MESSAGE).toContain("organization");
+        expect(ORGANIZATION_MODEL_POLICY_MESSAGE).toContain("policy");
+    });
+});
+
+describe("coding agents on a paired computer", () => {
+    const ctxWith = (document: string | null) =>
+        ({
+            db: {
+                member: {
+                    findFirst: async () => {
+                        return { _id: "m" };
+                    },
+                },
+                organizationPolicies: { findFirst: async () => (document === null ? null : { document, organizationId: ORG }) },
+            },
+            runQuery: vi.fn(),
+        }) as never;
+
+    beforeEach(() => {
+        vi.resetModules();
+    });
+
+    it("are refused while the organization lists the models, whatever its cap, and when its policy cannot be read", async () => {
+        const policy = (extra: object) => JSON.stringify({ permissionCap: "auto", schemaVersion: 1, ...extra });
+
+        expect(await hostOrganizationRefusalCode(ctxWith(policy({ models: { allowed: [MINI] } })), ORG, "member")).toBe("not_allowed");
+        expect(await hostOrganizationRefusalCode(ctxWith("{ not json"), ORG, "member")).toBe("not_allowed");
+        expect(await hostOrganizationRefusalCode(ctxWith(policy({})), ORG, "member")).toBeNull();
+        expect(await hostOrganizationRefusalCode(ctxWith(null), ORG, "member")).toBeNull();
+        expect(await hostOrganizationRefusalCode(ctxWith(null), null, "member")).toBeNull();
+    });
+});

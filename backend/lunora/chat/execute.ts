@@ -75,7 +75,7 @@ import { createToolRunMarker } from "./lib/mark-tool-runs";
 import { isRunReplaced } from "./lib/run-epoch";
 import { gatewayFetch } from "../lib/services";
 import getAgent from "./lib/get-agent";
-import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "./lib/model-filter-rules";
+import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, readOrganizationModelList, withOrganizationModelList } from "./lib/model-filter-rules";
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../lib/utility-model";
 import { injectsSkillText } from "./lib/low-risk-approval";
 import { closeMCPClientsThenSettle } from "./lib/mcp-tools";
@@ -316,6 +316,12 @@ export const runStreamingAgent = internalAction
 
                 // The space the run is in, whose policy applies to the person's settings it reads (`policyOrganizationOf`).
                 const policyOrganization = policyOrganizationOf(thread, organizationId);
+                // The user's filters with the organization's model list merged in (read for the thread owner's membership): every
+                // model this run picks, routes to or falls back on is judged by these. A policy that cannot be read ends the run.
+                const runRules = withOrganizationModelList(
+                    agentModulePrefs.modelFilterRules ?? {},
+                    await readOrganizationModelList(ctx, { organizationId: policyOrganization }, thread.userId ?? userId),
+                );
 
                 // Skills: Level 1 metadata for the system prompt, and — for a message
                 // starting `/<slug>` — the invoked skill's instructions, model and tool
@@ -438,7 +444,7 @@ export const runStreamingAgent = internalAction
                         },
                         // The thread's own model is the fallback: a send that names another model must not run on it.
                         fallbackModel: thread?.model ?? preRouteModel,
-                        filterRules: agentModulePrefs.modelFilterRules ?? undefined,
+                        filterRules: runRules,
                         plan: async () => {
                             autoPlan = await readRunPlan(ctx, userId, organizationId);
 
@@ -538,8 +544,12 @@ export const runStreamingAgent = internalAction
                 // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow, with
                 // the plan grant (`loadModelFilterRules`) so a paid user may land on a paid model. Recorded like an Auto route,
                 // so a resume continues on the same model even if the rules changed meanwhile.
-                if (resume === undefined && isDefaultChatModel(model) && hasActiveFilters(agentModulePrefs.modelFilterRules ?? undefined)) {
-                    const standIn = defaultModelUnderRules(model, await loadModelFilterRules(ctx, userId), readsImagesAndCallsTools);
+                if (resume === undefined && isDefaultChatModel(model) && hasActiveFilters(runRules)) {
+                    const standIn = defaultModelUnderRules(
+                        model,
+                        await loadModelFilterRules(ctx, userId, { organizationId: policyOrganization, policyUserId: thread.userId ?? userId }),
+                        readsImagesAndCallsTools,
+                    );
 
                     if (standIn !== model) {
                         model = standIn;
@@ -549,7 +559,7 @@ export const runStreamingAgent = internalAction
 
                 // A custom endpoint gets no tools (built-in or MCP) unless the user
                 // said its models support them.
-                const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, autoPlan);
+                const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, runRules, autoPlan);
 
                 // Built-ins + MCP tools, with the user's per-tool permissions applied
                 // (`off` removed, `ask` gated behind a tool-approval request) — and
@@ -631,7 +641,7 @@ export const runStreamingAgent = internalAction
                 // The step cap is for the whole reply: a run resumed after a pause gets what the earlier steps left.
                 const maxSteps = Math.max(1, getMaxSteps(isAutoContinue) - before.stepsUsed);
 
-                const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, agentModulePrefs.modelFilterRules ?? {});
+                const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, runRules);
                 const agent = await getAgent(model, {
                     agentMode,
                     backupModelIds,
@@ -641,7 +651,7 @@ export const runStreamingAgent = internalAction
                     language: prefs.language,
                     location: prefs.location,
                     maxSteps,
-                    modelFilterRules: agentModulePrefs.modelFilterRules ?? undefined,
+                    modelFilterRules: runRules,
                     personalization: prefs.personalization,
                     skillContext: invokedSkill ? { config: invokedSkill.config, instructions: invokedSkill.instructions } : undefined,
                     taskContext:
@@ -1203,7 +1213,10 @@ export const runStreamingAgent = internalAction
                 // persisted message uses too. The raw error is in the log line above.
                 const customEndpoint = parseCustomModelId(model) !== null;
                 let safeMessage =
-                    isAgentRunError(error, "skill") || isAgentRunError(error, "local-endpoint") || isAgentRunError(error, "plan-required")
+                    isAgentRunError(error, "skill") ||
+                    isAgentRunError(error, "local-endpoint") ||
+                    isAgentRunError(error, "organization-policy") ||
+                    isAgentRunError(error, "plan-required")
                         ? error.message
                         : toUserFacingError(error, { customEndpoint });
 

@@ -14,10 +14,12 @@
  * - the gateway reports the cost of the seconds the provider measured, which is
  *   deducted from the user's credits; on the user's own OpenAI key it is billed `byok`.
  */
+import { resolveWorkflowModel } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { isPlatformAdmin } from "../chat/lib/daily-limit";
+import { assertOrganizationAllowsModel } from "../chat/lib/organization-model-list";
 import { authAction, rateLimit } from "../lib/crpc";
 import { assertOk, fetchWithDeadline } from "../lib/fetch-timeout";
 import { logger } from "../lib/logger";
@@ -69,6 +71,14 @@ export const transcribeClip = authAction
         if (flags.isAnonymous) {
             throw new LunoraError("FORBIDDEN", TRANSCRIPTION_GUEST_MESSAGE);
         }
+
+        // The transcription model reaches its provider without the gateway's chat filter: an organization's model list names it or
+        // refuses it, before anything is charged.
+        await assertOrganizationAllowsModel(ctx, {
+            modelId: resolveWorkflowModel("transcription", undefined),
+            organizationId: ctx.user.activeOrganization?.id ?? null,
+            userId,
+        });
 
         const isMetered = !isPlatformAdmin({ role: flags.role });
         const dailyKey = getRateLimitKey("voice/dailyTranscribeSeconds", getUserTier({ plan: ctx.user.plan ?? null }) === "premium" ? "premium" : "free");

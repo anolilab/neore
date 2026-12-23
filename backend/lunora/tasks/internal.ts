@@ -687,7 +687,18 @@ export const isRoundRunning = internalQuery
 /** What the verifier needs of a task, for a round completed after its claim (`finishCodingAgentRound`). */
 export const getTaskForVerification = internalQuery
     .input({ taskId: v.id("tasks") })
-    .output(v.union(v.object({ instructions: v.string(), successCriteria: v.optional(v.string()), title: v.string(), userId: v.string() }), v.null()))
+    .output(
+        v.union(
+            v.object({
+                instructions: v.string(),
+                organizationId: v.optional(v.string()),
+                successCriteria: v.optional(v.string()),
+                title: v.string(),
+                userId: v.string(),
+            }),
+            v.null(),
+        ),
+    )
     .query(async ({ args, ctx }) => {
         const task = await ctx.db.get("tasks", args.taskId);
 
@@ -697,6 +708,7 @@ export const getTaskForVerification = internalQuery
 
         return {
             instructions: task.instructions,
+            ...(task.organizationId && { organizationId: task.organizationId }),
             ...(task.successCriteria !== undefined && { successCriteria: task.successCriteria }),
             title: task.title,
             userId: task.userId,

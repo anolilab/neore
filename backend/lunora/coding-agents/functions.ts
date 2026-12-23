@@ -25,6 +25,7 @@ import { enqueueJob } from "../lib/job-queue";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
+import { modelListOf, readRunPolicy } from "../auth/lib/run-settings";
 import { patchById, patchRow } from "../lib/patch";
 import { createRatelimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
@@ -353,6 +354,25 @@ interface NewRun {
     userId: string;
 }
 
+/** What a person is told when their organization lists the models its members may use. */
+export const CODING_AGENT_MODEL_LIST_MESSAGE =
+    "Your organization allows only the models its policy lists, so coding agents on your own key are not allowed in it.";
+
+/** The organization a run belongs to: its chat's (else the one a temporary chat started in), else its task's. */
+const runOrganization = async (ctx: MutationCtx, args: Pick<NewRun, "taskId" | "threadId">): Promise<string | null> => {
+    if (args.threadId !== undefined) {
+        const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
+
+        if (thread?.organizationId || thread?.capOrganizationId) {
+            return thread.organizationId ?? thread.capOrganizationId ?? null;
+        }
+    }
+
+    const task = args.taskId === undefined ? null : await ctx.db.get("tasks", args.taskId);
+
+    return task?.organizationId ?? null;
+};
+
 /**
  * Create a run after every admission check: account, one active run per user,
  * rate limit, a valid repo/branch/prompt. The start step and the reaper are
@@ -384,6 +404,14 @@ const insertRun = async (ctx: MutationCtx, args: NewRun): Promise<{ error: strin
 
     if (problem) {
         return { error: problem };
+    }
+
+    // The agent calls its own provider with the person's key, out of the backend's reach: an organization that lists the models its
+    // members may use allows no such run. The space is the chat's or the task's; a policy that cannot be read counts as a list.
+    const space = await runOrganization(ctx, args);
+
+    if (space !== null && modelListOf(await readRunPolicy(ctx, args.userId, space)).kind !== "none") {
+        return { error: CODING_AGENT_MODEL_LIST_MESSAGE };
     }
 
     const { now } = ctx;

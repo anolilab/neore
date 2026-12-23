@@ -75,7 +75,10 @@ export const suggestCompletion = authAction
                 model: await withUserSensitiveTerms(
                     ctx,
                     userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                    await getUtilityModel(gatewayFetch(ctx), {
+                        rules: await loadModelFilterRules(ctx, userId, { organizationId: ctx.user.activeOrganization?.id ?? null }),
+                        userId,
+                    }),
                 ),
                 prompt,
                 system,

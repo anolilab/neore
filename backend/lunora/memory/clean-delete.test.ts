@@ -43,6 +43,15 @@ const { registry, sessionFrom } = vi.hoisted(() => {
 });
 
 // Only the two procedures the cleanup job calls are registered; the jobs it schedules keep their plain references.
+// The thread's space is not what this file tests: a personal one, so no organization's model list is read.
+vi.mock("../chat/lib/policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {

@@ -38,6 +38,7 @@ const prefs = (extra: object = {}) => {
         ...extra,
     };
 };
+const PERSONAL = { organizationId: null } as const;
 const FREE_PLAN = { isAdmin: false, plan: null };
 const PLAN_REF = "getUserRunPlanQuery";
 const TERMS_REF = "getSensitiveTermsQuery";
@@ -67,19 +68,20 @@ describe("loadModelFilterRules", () => {
             loadModelFilterRules(
                 ctxOf(() => prefs()),
                 "u1",
+                PERSONAL,
             ),
         ).resolves.toEqual({});
     });
 
     it("throws when the preferences query throws", async () => {
-        await expect(loadModelFilterRules(ctxOf(failing), "u1")).rejects.toBeInstanceOf(ModelFilterRulesUnavailableError);
+        await expect(loadModelFilterRules(ctxOf(failing), "u1", PERSONAL)).rejects.toBeInstanceOf(ModelFilterRulesUnavailableError);
     });
 
     it("reads a collaborator's rules on their own shard, not the thread owner's it runs on", async () => {
         callOnShard.mockResolvedValueOnce(prefs({ modelFilterRules: { blockedRegions: ["CN"] } }));
         const ctx = ctxOf(() => prefs());
 
-        await expect(runInShard("owner", async () => await loadModelFilterRules(ctx, "collaborator"))).resolves.toEqual({ blockedRegions: ["CN"] });
+        await expect(runInShard("owner", async () => await loadModelFilterRules(ctx, "collaborator", PERSONAL))).resolves.toEqual({ blockedRegions: ["CN"] });
         expect(callOnShard).toHaveBeenCalledWith(expect.anything(), { userId: "collaborator" }, { shardKey: "collaborator" });
     });
 
@@ -93,6 +95,7 @@ describe("loadModelFilterRules", () => {
                     await loadModelFilterRules(
                         ctxOf(() => prefs()),
                         "collaborator",
+                        PERSONAL,
                     ),
             ),
         ).rejects.toBeInstanceOf(ModelFilterRulesUnavailableError);
@@ -103,6 +106,7 @@ describe("loadModelFilterRules", () => {
             loadModelFilterRules(
                 ctxOf(() => prefs({ readFailed: true })),
                 "u1",
+                PERSONAL,
             ),
         ).rejects.toBeInstanceOf(ModelFilterRulesUnavailableError);
     });
@@ -110,12 +114,13 @@ describe("loadModelFilterRules", () => {
 
 describe("a failed rules read", () => {
     it("makes a background caller skip rather than pick a model", async () => {
-        await expect(resolveBackgroundModel(ctxOf(failing), "u1", "moonshotai/kimi-k2-0905")).resolves.toBeUndefined();
+        await expect(resolveBackgroundModel(ctxOf(failing), "u1", "moonshotai/kimi-k2-0905", PERSONAL)).resolves.toBeUndefined();
         await expect(
             resolveBackgroundModel(
                 ctxOf(() => prefs({ readFailed: true })),
                 "u1",
                 "moonshotai/kimi-k2-0905",
+                PERSONAL,
             ),
         ).resolves.toBeUndefined();
     });
@@ -126,6 +131,7 @@ describe("a failed rules read", () => {
                 ctxOf(() => prefs()),
                 "u1",
                 "moonshotai/kimi-k2-0905",
+                PERSONAL,
             ),
         ).resolves.toMatchObject({ model: "moonshotai/kimi-k2-0905" });
     });
@@ -142,11 +148,13 @@ describe("the plan carried by the rules", () => {
     it("lets a paid user's background call fall back to a paid model, and a free user's not", async () => {
         const rules = () => prefs({ modelFilterRules: { allowedModels: ["anthropic/claude-haiku-4.5"] } });
 
-        await expect(resolveBackgroundModel(ctxOf(rules, { isAdmin: false, plan: null }), "u1", "moonshotai/kimi-k2-0905")).resolves.toBeUndefined();
-        await expect(resolveBackgroundModel(ctxOf(rules, { isAdmin: false, plan: "premium" }), "u1", "moonshotai/kimi-k2-0905")).resolves.toMatchObject({
+        await expect(resolveBackgroundModel(ctxOf(rules, { isAdmin: false, plan: null }), "u1", "moonshotai/kimi-k2-0905", PERSONAL)).resolves.toBeUndefined();
+        await expect(
+            resolveBackgroundModel(ctxOf(rules, { isAdmin: false, plan: "premium" }), "u1", "moonshotai/kimi-k2-0905", PERSONAL),
+        ).resolves.toMatchObject({
             model: "anthropic/claude-haiku-4.5",
         });
-        await expect(resolveBackgroundModel(ctxOf(rules, { isAdmin: true, plan: null }), "u1", "moonshotai/kimi-k2-0905")).resolves.toMatchObject({
+        await expect(resolveBackgroundModel(ctxOf(rules, { isAdmin: true, plan: null }), "u1", "moonshotai/kimi-k2-0905", PERSONAL)).resolves.toMatchObject({
             model: "anthropic/claude-haiku-4.5",
         });
     });
@@ -168,8 +176,16 @@ describe("the plan carried by the rules", () => {
                 }),
             }) as never;
 
-        await expect(resolveBackgroundModel(planOf("collaborator"), "owner", "moonshotai/kimi-k2-0905", "owner", "collaborator")).resolves.toBeUndefined();
-        await expect(resolveBackgroundModel(planOf("owner"), "owner", "moonshotai/kimi-k2-0905", "owner", "collaborator")).resolves.toMatchObject({
+        await expect(
+            resolveBackgroundModel(planOf("collaborator"), "owner", "moonshotai/kimi-k2-0905", {
+                ...PERSONAL,
+                planUserId: "owner",
+                sharedWithCaller: "collaborator",
+            }),
+        ).resolves.toBeUndefined();
+        await expect(
+            resolveBackgroundModel(planOf("owner"), "owner", "moonshotai/kimi-k2-0905", { ...PERSONAL, planUserId: "owner", sharedWithCaller: "collaborator" }),
+        ).resolves.toMatchObject({
             billedUserId: "owner",
             model: paid,
         });
@@ -178,7 +194,7 @@ describe("the plan carried by the rules", () => {
 
 describe("getUtilityModelForUser", () => {
     it("answers an unreadable rules read as a BAD_REQUEST with its own message", async () => {
-        await expect(getUtilityModelForUser(ctxOf(failing), async () => new Response("{}"), { userId: "u1" })).rejects.toMatchObject({
+        await expect(getUtilityModelForUser(ctxOf(failing), async () => new Response("{}"), { organizationId: null, userId: "u1" })).rejects.toMatchObject({
             code: "BAD_REQUEST",
             message: MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE,
         });
@@ -189,7 +205,7 @@ describe("getUtilityModelForUser", () => {
             getUtilityModelForUser(
                 ctxOf(() => prefs({ modelFilterRules: { allowedModels: ["no/such-model"] } })),
                 async () => new Response("{}"),
-                { userId: "u1" },
+                { organizationId: null, userId: "u1" },
             ),
         ).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("None of the background models") });
     });
@@ -204,7 +220,11 @@ describe("getUtilityModelForUser for a collaborator on the owner's thread", () =
 
             return prefs(args.userId === "owner" ? { modelFilterRules: { allowedModels: ["anthropic/claude-haiku-4.5"] } } : {});
         });
-        const model = await getUtilityModelForUser({ runQuery } as never, async () => new Response("{}"), { filterUserId: "owner", userId: "collaborator" });
+        const model = await getUtilityModelForUser({ runQuery } as never, async () => new Response("{}"), {
+            filterUserId: "owner",
+            organizationId: null,
+            userId: "collaborator",
+        });
 
         expect((model as unknown as { config: { modelId: string; userId: string } }).config).toMatchObject({
             modelId: "anthropic/claude-haiku-4.5",
@@ -236,9 +256,10 @@ describe("getUtilityModelForUser for a collaborator on the owner's thread", () =
     it("does not use a model the caller forbids although the owner allows it", async () => {
         const owner = { allowedModels: ["openai/gpt-4.1-mini", "anthropic/claude-haiku-4.5"] };
         const gateway = async () => new Response("{}");
-        const alone = await getUtilityModelForUser(withRules({ owner }), gateway, { filterUserId: "owner", userId: "collaborator" });
+        const alone = await getUtilityModelForUser(withRules({ owner }), gateway, { filterUserId: "owner", organizationId: null, userId: "collaborator" });
         const model = await getUtilityModelForUser(withRules({ collaborator: { blockedModels: ["openai/gpt-4.1-mini"] }, owner }), gateway, {
             filterUserId: "owner",
+            organizationId: null,
             userId: "collaborator",
         });
 
@@ -251,7 +272,7 @@ describe("getUtilityModelForUser for a collaborator on the owner's thread", () =
             getUtilityModelForUser(
                 withRules({ collaborator: { allowedModels: ["openai/gpt-4.1-mini"] }, owner: { allowedModels: ["anthropic/claude-haiku-4.5"] } }),
                 async () => new Response("{}"),
-                { filterUserId: "owner", userId: "collaborator" },
+                { filterUserId: "owner", organizationId: null, userId: "collaborator" },
             ),
         ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     });

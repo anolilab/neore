@@ -271,6 +271,8 @@ const verifyAndComplete = async (
         answer: string;
         instructions: string;
         keepLastThread?: boolean;
+        /** The organization the task belongs to: its model list applies to the verifier too. */
+        organizationId?: string;
         runId: Id<"taskRuns">;
         successCriteria?: string;
         taskId: Id<"tasks">;
@@ -282,7 +284,12 @@ const verifyAndComplete = async (
     let verdict: VerifierVerdict | undefined;
 
     try {
-        verdict = await verify({ ...input, ctx, gateway: gatewayFetch(ctx), rules: await loadModelFilterRules(ctx, input.userId) });
+        verdict = await verify({
+            ...input,
+            ctx,
+            gateway: gatewayFetch(ctx),
+            rules: await loadModelFilterRules(ctx, input.userId, { organizationId: input.organizationId ?? null }),
+        });
     } catch (error) {
         // The answer exists; only the check is missing. A human decides rather
         // than spending repair rounds on a verifier that is down.
@@ -398,6 +405,7 @@ export const runTaskRound = internalAction
             answer,
             instructions: claim.instructions,
             keepLastThread: place.keepLastThread,
+            ...(claim.organizationId && { organizationId: claim.organizationId }),
             runId: claim.runId,
             ...(claim.successCriteria !== undefined && { successCriteria: claim.successCriteria }),
             taskId: args.taskId,

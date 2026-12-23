@@ -13,6 +13,15 @@ import { buildAgentTools } from "./agent-tools";
 import getAgent from "./get-agent";
 import type { ToolRunConfig } from "./tool-run-config";
 
+// The thread's space is not what this file tests: a personal one, so no organization's model list is read.
+vi.mock("./policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../../lib/cross-shard", () => {
     return { callOnShard: vi.fn() };
 });

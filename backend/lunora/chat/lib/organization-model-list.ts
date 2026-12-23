@@ -1,0 +1,38 @@
+import { getModelRejectionReason, MODEL_LOOKUP } from "@neore/ai/models";
+import { LunoraError } from "lunorash/server";
+
+import type { ActionCtx } from "../../_generated/server";
+import type { PolicySpace } from "./policy-space";
+import { readOrganizationModelList } from "./model-filter-rules";
+import { threadPolicySpace } from "./policy-space";
+
+export const ORGANIZATION_MODEL_NOT_LISTED_MESSAGE = "Your organization's policy does not allow this model. Pick one of the models it lists.";
+
+/**
+ * Refuses a model an organization's policy does not list, for the media and voice calls that reach their provider without the
+ * gateway's chat filter (image, video, music, speech and transcription). Only the organization's list is judged here, never the
+ * person's own filters, which these calls have never been held to. A policy that cannot be read refuses too.
+ *
+ * `threadId` is the chat the call is for (the workflow sentinel `"workflow"` or none: no chat), `organizationId` the space the call
+ * started in, for a call with no chat of its own.
+ */
+export const assertOrganizationAllowsModel = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    call: { modelId: string; organizationId?: string | null; threadId?: string; userId: string },
+): Promise<void> => {
+    const hasChat = call.threadId !== undefined && call.threadId !== "workflow";
+    const space: PolicySpace = hasChat ? await threadPolicySpace(ctx, call.threadId!, call.organizationId) : { organizationId: call.organizationId ?? null };
+    const list = await readOrganizationModelList(ctx, space, call.userId);
+
+    if (list.kind === "none") {
+        return;
+    }
+
+    const provider = MODEL_LOOKUP.get(call.modelId)?.provider ?? "";
+
+    if (getModelRejectionReason({ modelId: call.modelId, provider }, { allowedModels: [...list.allowed] }) !== null) {
+        throw new LunoraError("FORBIDDEN", ORGANIZATION_MODEL_NOT_LISTED_MESSAGE);
+    }
+};
+
+export { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "./policy-space";

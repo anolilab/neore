@@ -13,6 +13,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { getUtilityModelForUser, loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { lowReasoningUtilityOptions } from "../chat/lib/reasoning-options";
 import { authAction, rateLimit } from "../lib/crpc";
 import { enqueueJob } from "../lib/job-queue";
@@ -128,7 +129,7 @@ export const importFacts = async (
         return result;
     }
 
-    const rules = await loadModelFilterRules(ctx, args.userId);
+    const rules = await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE);
     // As in extraction, an unpinned fact past its end date is no match: the pasted fact is saved anew.
     const activeOn = Date.now();
     const embeddings = await embedMemoryFacts(
@@ -240,7 +241,7 @@ export const importFacts = async (
                 ? async (existingMemory) => {
                       spent += 1;
                       // No allowed model: the rest of the save does not ask again.
-                      model ??= await getUtilityModelForUser(ctx, gatewayFetch(ctx), { userId: args.userId }).catch((error: unknown) => {
+                      model ??= await getUtilityModelForUser(ctx, gatewayFetch(ctx), { organizationId: null, userId: args.userId }).catch((error: unknown) => {
                           modelUnavailable = true;
                           throw error;
                       });
@@ -398,7 +399,7 @@ export const labelImportedText = async (ctx: ActionCtx, userId: string, text: st
  * dropped by `keptLabelTypes`, for a paste and a file alike. One model call; fails closed when no model is allowed.
  */
 const askImportLabels = async (ctx: ActionCtx, userId: string, lines: ReadonlyArray<string>): Promise<ReadonlyArray<ImportLabel>> => {
-    const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { userId });
+    const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { organizationId: null, userId });
     const { output } = await generateText({
         // One short label per kept line, at most `IMPORT_MAX_FACTS` of them.
         maxOutputTokens: LABEL_MAX_OUTPUT_TOKENS,

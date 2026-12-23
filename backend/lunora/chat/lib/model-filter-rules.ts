@@ -3,12 +3,15 @@ import type { ModelFilterRules } from "@neore/ai/models";
 import { resolveRetiredModelId } from "@neore/ai/models";
 import { LunoraError } from "lunorash/server";
 
+import type { ModelListState } from "../../auth/lib/run-settings";
 import { internal } from "../../_generated/internal";
 import type { ActionCtx } from "../../_generated/server";
 import { callOnShard } from "../../lib/cross-shard";
 import type { ServiceFetch } from "../../lib/services";
 import { servesUser } from "../../lib/shard-context";
 import { getUtilityModel, NO_ALLOWED_UTILITY_MODEL_MESSAGE, NoAllowedUtilityModelError, withPaidPlanGrant } from "../../lib/utility-model";
+import type { PolicySpace } from "./policy-space";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "./policy-space";
 import { withUserSensitiveTerms } from "./sensitive-terms-read";
 
 export const MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE = "Your model settings could not be read; try again.";
@@ -43,7 +46,11 @@ const settled = async <T>(read: () => Promise<T>): Promise<T | typeof FAILED> =>
  * Background model calls (`getUtilityModel`) read them the same way, and the returned rules also carry whether the
  * user's plan opens paid-plan models, which `pickUtilityModelId` applies to its candidates.
  *
- * `planUserId` names whose plan opens paid-plan models when that is not the rules' owner: a collaborator's call on
+ * `space` is the run's space (`PolicySpace`, required): in an organization the owner's model list (`models.allowed` of its
+ * policy) is merged in, so the rules a run reads can only be narrower than it. It fails closed: a policy that cannot be read
+ * throws `OrganizationModelPolicyError`, never "no list".
+ *
+ * `space.planUserId` names whose plan opens paid-plan models when that is not the rules' owner: a collaborator's call on
  * the owner's thread runs under the owner's filters (privacy) but is paid for, and so graded, as the caller.
  *
  * The preferences are read on the user's OWN shard: a collaborator's turn on a shared thread runs on the owner's,
@@ -52,7 +59,14 @@ const settled = async <T>(read: () => Promise<T>): Promise<T | typeof FAILED> =>
  * Throws `ModelFilterRulesUnavailableError` when the read fails: that is not the same as "no rules". An unreadable
  * plan is just "free".
  */
-export const loadModelFilterRules = async (ctx: Pick<ActionCtx, "runQuery">, userId: string, planUserId: string = userId): Promise<ModelFilterRules> => {
+export const loadModelFilterRules = async (ctx: Pick<ActionCtx, "runQuery">, userId: string, space: PolicySpace): Promise<ModelFilterRules> => {
+    const [rules, list] = await Promise.all([loadUserModelFilterRules(ctx, userId, space.planUserId ?? userId), readOrganizationModelList(ctx, space, userId)]);
+
+    return withOrganizationModelList(rules, list);
+};
+
+/** The user's own rules and plan grant, with no organization. */
+const loadUserModelFilterRules = async (ctx: Pick<ActionCtx, "runQuery">, userId: string, planUserId: string): Promise<ModelFilterRules> => {
     const [preferences, plan] = await Promise.all([
         settled(async () =>
             servesUser(userId)
@@ -68,6 +82,50 @@ export const loadModelFilterRules = async (ctx: Pick<ActionCtx, "runQuery">, use
 
     return withPaidPlanGrant(preferences?.modelFilterRules ?? {}, plan !== FAILED && plan !== null && (plan.isAdmin || plan.plan === "premium"));
 };
+
+/**
+ * What the organization's policy says about models in `space`: no read at all for a personal run. A read that throws is a
+ * refusal (`OrganizationModelPolicyError`): not knowing the policy is never "no policy".
+ */
+export const readOrganizationModelList = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    space: PolicySpace,
+    fallbackPolicyUserId: string,
+): Promise<Exclude<ModelListState, { kind: "refused" }>> => {
+    if (!space.organizationId) {
+        if (space.organizationUnknown) {
+            throw new OrganizationModelPolicyError();
+        }
+
+        return { kind: "none" };
+    }
+
+    const state = await settled(
+        async () =>
+            await ctx.runQuery(internal.auth.organization_policy.getOrganizationModelListQuery, {
+                organizationId: space.organizationId!,
+                policyUserId: space.policyUserId ?? fallbackPolicyUserId,
+            }),
+    );
+
+    if (state === FAILED || state.kind === "refused") {
+        throw new OrganizationModelPolicyError();
+    }
+
+    return state.kind === "list" ? { allowed: state.allowed, kind: "list" } : { kind: "none" };
+};
+
+/** Marks rules that carry an organization's model list (a symbol key: it survives a spread, and stays out of the gateway's JSON). */
+const ORGANIZATION_MODEL_LIST = Symbol("neore.organizationModelList");
+
+/** Whether `rules` carry an organization's model list: a model of the user's own endpoint is outside every such list. */
+export const organizationModelListApplies = (rules: ModelFilterRules): boolean => (rules as Record<symbol, unknown>)[ORGANIZATION_MODEL_LIST] === true;
+
+/** `rules` with the organization's model list in force: allow lists intersect, so a member's own list can only narrow it. */
+export const withOrganizationModelList = (rules: ModelFilterRules, list: ModelListState): ModelFilterRules =>
+    list.kind === "list"
+        ? ({ ...mergeModelFilterRules(rules, { allowedModels: [...list.allowed] }), [ORGANIZATION_MODEL_LIST]: true } as ModelFilterRules)
+        : rules;
 
 const intersect = (a: string[] | undefined, b: string[] | undefined): string[] | undefined => {
     const left = a && a.length > 0 ? a : undefined;
@@ -127,15 +185,18 @@ export const loadSharedModelFilterRules = async (
     ctx: Pick<ActionCtx, "runQuery">,
     callerId: string,
     ownerId: string | undefined,
-    planUserId: string = callerId,
+    space: PolicySpace,
 ): Promise<ModelFilterRules> => {
-    const caller = await loadModelFilterRules(ctx, callerId, planUserId);
+    const planUserId = space.planUserId ?? callerId;
+    // The organization's list is read once, for the one space the call is in; the thread's owner's membership decides it.
+    const list = await readOrganizationModelList(ctx, space, callerId);
+    const caller = await loadUserModelFilterRules(ctx, callerId, planUserId);
 
     if (!ownerId || ownerId === callerId) {
-        return caller;
+        return withOrganizationModelList(caller, list);
     }
 
-    return mergeModelFilterRules(caller, await loadModelFilterRules(ctx, ownerId, planUserId));
+    return withOrganizationModelList(mergeModelFilterRules(caller, await loadUserModelFilterRules(ctx, ownerId, planUserId)), list);
 };
 
 /**
@@ -148,19 +209,23 @@ export const loadSharedModelFilterRules = async (
 export const getUtilityModelForUser = async (
     ctx: Pick<ActionCtx, "runQuery">,
     gateway: ServiceFetch,
-    context: { filterUserId?: string; threadId?: string; userId: string },
+    context: { filterUserId?: string; organizationId: string | null; threadId?: string; userId: string },
     preferred?: string,
 ): ReturnType<typeof getUtilityModel> => {
     try {
-        const { filterUserId, ...who } = context;
+        const { filterUserId, organizationId, ...who } = context;
 
         // The model carries the person's own text (their sensitive terms are masked; `filterUserId` only shares the rules).
         return await withUserSensitiveTerms(
             ctx,
             who.userId,
-            await getUtilityModel(gateway, { ...who, rules: await loadSharedModelFilterRules(ctx, who.userId, filterUserId) }, preferred),
+            await getUtilityModel(gateway, { ...who, rules: await loadSharedModelFilterRules(ctx, who.userId, filterUserId, { organizationId }) }, preferred),
         );
     } catch (error) {
+        if (error instanceof OrganizationModelPolicyError) {
+            throw new LunoraError("BAD_REQUEST", ORGANIZATION_MODEL_POLICY_MESSAGE);
+        }
+
         if (error instanceof ModelFilterRulesUnavailableError) {
             throw new LunoraError("BAD_REQUEST", MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE);
         }

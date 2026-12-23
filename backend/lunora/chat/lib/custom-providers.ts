@@ -27,6 +27,9 @@ import { validateDomain } from "../tools/utilities";
  */
 export type CustomProviderType = "anthropic" | "local-browser" | "openai" | NativeProviderFormat;
 
+/** What a run on the user's own endpoint is told when its organization lists the models its members may use (`organizationModelListApplies`). */
+export const ORGANIZATION_ENDPOINT_MESSAGE = "Your organization allows only the models its policy lists, so your own endpoints cannot be used in it.";
+
 export const isLocalBrowserProvider = (type: CustomProviderType | undefined): type is "local-browser" => type === "local-browser";
 
 /**

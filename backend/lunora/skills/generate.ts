@@ -85,7 +85,9 @@ export const generateSkillDraft = authAction
 
         // `getAgent` wraps the model in the LLM gateway (and refuses to run without
         // one), so this call is metered and attributed like every other.
-        const { model, modelFilterRules } = await loadOptimizerModel(ctx, ctx.user.userId, DEFAULT_PROMPT_IMPROVEMENT_MODEL);
+        const { model, modelFilterRules } = await loadOptimizerModel(ctx, ctx.user.userId, DEFAULT_PROMPT_IMPROVEMENT_MODEL, {
+            organizationId: ctx.user.activeOrganization?.id ?? null,
+        });
         const agent = await getAgent(model, { gateway: gatewayFetch(ctx), modelFilterRules, userId: ctx.user.userId });
 
         const tools = getToolRegistry();

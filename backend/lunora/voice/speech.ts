@@ -22,6 +22,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { isPlatformAdmin } from "../chat/lib/daily-limit";
+import { assertOrganizationAllowsModel } from "../chat/lib/organization-model-list";
 import { mediaMaskFor } from "../chat/lib/sensitive-terms-read";
 import { authAction, rateLimit } from "../lib/crpc";
 import { bytesToBase64 } from "../lib/crypto";
@@ -80,6 +81,14 @@ export const synthesizeSpeech = authAction
         const thread =
             args.threadId === undefined ? null : await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: args.threadId as Id<"threads"> });
         const mediaMask = await mediaMaskFor(ctx, { threadId: thread?.userId === userId ? args.threadId : undefined, userId });
+
+        // The speech model reaches its provider without the gateway's chat filter: an organization's model list names it or refuses it.
+        await assertOrganizationAllowsModel(ctx, {
+            modelId: DEFAULT_SPEECH_MODEL,
+            organizationId: ctx.user.activeOrganization?.id ?? null,
+            ...(thread?.userId === userId && { threadId: args.threadId }),
+            userId,
+        });
         const spoken = mediaMask?.mask(text) ?? text;
 
         // Hiding a term can lengthen the text (each placeholder is longer than a short term), so the gateway's cap applies to the

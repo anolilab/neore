@@ -33,23 +33,23 @@ describe("resolveRunModel plan gate", () => {
     it("runs a free-tier model without looking up the plan", async () => {
         const ctx = makeCtx({});
 
-        await expect(resolveRunModel(ctx, FREE_MODEL, "u1")).resolves.toMatchObject({ allowTools: true });
+        await expect(resolveRunModel(ctx, FREE_MODEL, "u1", {})).resolves.toMatchObject({ allowTools: true });
         expect(ctx.runQuery).not.toHaveBeenCalled();
     });
 
     it("refuses a paid model to a free user without their own key", async () => {
-        await expect(resolveRunModel(makeCtx({}), PAID_MODEL, "u1")).rejects.toMatchObject({ kind: "plan-required" });
+        await expect(resolveRunModel(makeCtx({}), PAID_MODEL, "u1", {})).rejects.toMatchObject({ kind: "plan-required" });
     });
 
     it("lets a paid plan, an admin, or the user's own provider key through", async () => {
-        await expect(resolveRunModel(makeCtx({ plan: "premium" }), PAID_MODEL, "u1")).resolves.toMatchObject({ allowTools: true });
-        await expect(resolveRunModel(makeCtx({ isAdmin: true }), PAID_MODEL, "u1")).resolves.toMatchObject({ allowTools: true });
-        await expect(resolveRunModel(makeCtx({ keys: { openrouter: "sk-or-test" } }), PAID_MODEL, "u1")).resolves.toMatchObject({ allowTools: true });
+        await expect(resolveRunModel(makeCtx({ plan: "premium" }), PAID_MODEL, "u1", {})).resolves.toMatchObject({ allowTools: true });
+        await expect(resolveRunModel(makeCtx({ isAdmin: true }), PAID_MODEL, "u1", {})).resolves.toMatchObject({ allowTools: true });
+        await expect(resolveRunModel(makeCtx({ keys: { openrouter: "sk-or-test" } }), PAID_MODEL, "u1", {})).resolves.toMatchObject({ allowTools: true });
     });
 
     it("checks a pre-resolved plan (an Auto route's organization plan) instead of the user's own", async () => {
         const premiumOrg = { isAdmin: false, plan: "premium" as const };
 
-        await expect(resolveRunModel(makeCtx({}), PAID_MODEL, "u1", premiumOrg)).resolves.toMatchObject({ allowTools: true });
+        await expect(resolveRunModel(makeCtx({}), PAID_MODEL, "u1", {}, premiumOrg)).resolves.toMatchObject({ allowTools: true });
     });
 });

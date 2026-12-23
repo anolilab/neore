@@ -49,6 +49,15 @@ vi.mock("../../lib/services", async (importOriginal) => {
 });
 
 // The user's model filters are not what this suite drives: none are set.
+// The thread's space is not what these tests are about: a personal one, so no organization's model list is read.
+vi.mock("../lib/policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../lib/model-filter-rules", () => {
     return {
         loadModelFilterRules: async () => {

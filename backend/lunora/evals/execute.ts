@@ -290,7 +290,7 @@ const evaluateCase = async (ctx: ActionCtx, claim: Claim, onThread: (threadId: s
 
     try {
         // Only a judge needs the rules: a case with none is scored by its checks even when the read would fail.
-        const rules = claim.judgeEnabled ? await loadModelFilterRules(ctx, userId) : {};
+        const rules = claim.judgeEnabled ? await loadModelFilterRules(ctx, userId, { organizationId: claim.organizationId ?? null }) : {};
         const wantsCorrectness = claim.judgeEnabled && (claim.datasetKind === "agent" || claim.expectedAnswer !== undefined || claim.rubric !== undefined);
 
         if (wantsCorrectness) {

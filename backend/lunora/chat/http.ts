@@ -155,8 +155,8 @@ export const improvePromptHttpAction = async (context: HttpActionCtx, request: R
         );
     }
 
-    // From the sign-in, never from the body: the space a thread with none of its own is read in. No thread, no idle notes to read.
-    const sessionOrganization = threadId ? sessionOrganizationArgs(await readSessionOrganization(context, userId)) : {};
+    // From the sign-in, never from the body: the space a thread with none of its own is read in, and the one whose model list applies.
+    const sessionOrganization = sessionOrganizationArgs(await readSessionOrganization(context, userId));
 
     try {
         const result = await context.runAction(internal.chat.functions.improvePrompt, {
@@ -202,7 +202,6 @@ const respondWithUserError = (error: unknown, fallback: string) => {
 
 const authenticateOptimizerRequest = async (
     context: HttpActionCtx,
-    threadId: string | undefined,
 ): Promise<Response | { sessionOrganization: ReturnType<typeof sessionOrganizationArgs>; userId: string; userPlan?: "free" | "premium" }> => {
     let user: BetterAuthUser | undefined;
 
@@ -230,7 +229,7 @@ const authenticateOptimizerRequest = async (
     }
 
     return {
-        sessionOrganization: threadId ? sessionOrganizationArgs(await readSessionOrganization(context, userId)) : {},
+        sessionOrganization: sessionOrganizationArgs(await readSessionOrganization(context, userId)),
         userId,
         userPlan: getUserTier({ plan: user.plan ?? null }) === "premium" ? "premium" : "free",
     };
@@ -256,7 +255,7 @@ export const optimizeSystemPromptHttpAction = async (context: HttpActionCtx, req
         return Response.json({ error: "Invalid thread ID format" }, { headers: { "Content-Type": "application/json" }, status: 400 });
     }
 
-    const auth = await authenticateOptimizerRequest(context, threadId);
+    const auth = await authenticateOptimizerRequest(context);
 
     if (auth instanceof Response) {
         return auth;
@@ -305,7 +304,7 @@ export const iteratePromptHttpAction = async (context: HttpActionCtx, request: R
         return Response.json({ error: "Invalid thread ID format" }, { headers: { "Content-Type": "application/json" }, status: 400 });
     }
 
-    const auth = await authenticateOptimizerRequest(context, threadId);
+    const auth = await authenticateOptimizerRequest(context);
 
     if (auth instanceof Response) {
         return auth;

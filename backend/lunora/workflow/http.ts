@@ -115,7 +115,10 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
 
     // Checked before any node runs, so a run that cannot finish never bills an earlier clip.
     const account = await resolveRunAccount(context, userId);
-    const inputErrors = [...workflowRunErrors(account, workflowContent), ...(await workflowModelRefusals(context, userId, workflowContent.nodes))];
+    const inputErrors = [
+        ...workflowRunErrors(account, workflowContent),
+        ...(await workflowModelRefusals(context, userId, account.orgId, workflowContent.nodes)),
+    ];
 
     if (inputErrors.length > 0) {
         return Response.json({ error: inputErrors.join("; ") }, { status: 400 });
@@ -561,7 +564,7 @@ const executeAINodeStreaming = async (
         throw new Error("No input provided to AI node");
     }
 
-    const modelId = await aiNodeModel(run.actionContext, run.userId, data.model);
+    const modelId = await aiNodeModel(run.actionContext, run.userId, run.orgId, data.model);
     const maxTokens = nodeMaxTokens(data.maxTokens);
 
     // A gateway-only model is reached through an action (this route has no gateway binding), so its text arrives whole.
@@ -584,7 +587,7 @@ const executeAINodeStreaming = async (
         };
     }
 
-    const refusal = await directModelRefusal(run.actionContext, run.userId, modelId);
+    const refusal = await directModelRefusal(run.actionContext, run.userId, run.orgId, modelId);
 
     if (refusal) {
         throw new Error(refusal);
@@ -792,6 +795,7 @@ const executeUpscaleNodeStreaming = async (
         enhanceFace: data.enhanceFace ?? false,
         imageUrl,
         model: resolveWorkflowModel("upscale", data.model),
+        organizationId: context.orgId ?? null,
         scale: data.scale ?? 2,
         threadId: "workflow",
         userId,
@@ -1078,6 +1082,7 @@ const executeBackgroundRemovalNodeStreaming = async (
         backgroundColor: data.backgroundColor,
         imageUrl,
         model: data.model,
+        organizationId: context.orgId ?? null,
         outputFormat: data.outputFormat,
         refineMask: data.refineMask,
         threadId: "workflow",
@@ -1212,6 +1217,7 @@ const executeTranscriptionNodeStreaming = async (
         audioUrl,
         language: data.language,
         model: resolveWorkflowModel("transcription", data.model),
+        organizationId: context.orgId ?? null,
         threadId: "workflow",
         userId,
     });

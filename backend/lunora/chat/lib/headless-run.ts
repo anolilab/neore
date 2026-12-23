@@ -58,6 +58,7 @@ import {
     setRunOrganizationId,
     setRunReplyKey,
     setResearchDepth,
+    threadPolicySpace,
     stampSavedToolCalls,
     toPersonalization,
     withoutAskToolsOnLastStep,
@@ -347,11 +348,17 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         throw new AgentRunError("left-organization", LEFT_ORGANIZATION_MESSAGE);
     }
 
+    // The run's rules, the organization's model list included: its space is the continued thread's, else the one the run starts in.
+    const modelFilterRules = await loadModelFilterRules(
+        ctx,
+        userId,
+        "threadId" in options.thread
+            ? await threadPolicySpace(ctx, options.thread.threadId, options.organizationId)
+            : { organizationId: options.organizationId, policyUserId: userId },
+    );
     // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
-    const model = isDefaultChatModel(options.model)
-        ? defaultModelUnderRules(options.model, await loadModelFilterRules(ctx, userId), readsImagesAndCallsTools)
-        : options.model;
-    const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId);
+    const model = isDefaultChatModel(options.model) ? defaultModelUnderRules(options.model, modelFilterRules, readsImagesAndCallsTools) : options.model;
+    const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, modelFilterRules);
     const [prefs, userProviderKeys] = await Promise.all([
         ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(options.organizationId && { organizationId: options.organizationId }), userId }),
         loadUserProviderKeys(ctx, userId),
@@ -425,7 +432,6 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
 
         const existingThreadId = "threadId" in options.thread ? options.thread.threadId : undefined;
         const personal = options.personalization === "full";
-        const modelFilterRules = await loadModelFilterRules(ctx, userId);
         const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, modelFilterRules);
         // The tools the call carries: after the allowlist, so a run it strips bare is sized for a backup that cannot call tools.
         const runTools = applyToolAllowlist(toolResult.tools, toolAllowlist);

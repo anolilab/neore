@@ -46,6 +46,15 @@ const { registeredOnly, registry } = vi.hoisted(() => {
     };
 });
 
+// The thread's space is not what this file tests: a personal one, so no organization's model list is read.
+vi.mock("../lib/policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../../_generated/api", async (importOriginal) => mappedReferences(await importOriginal(), registeredOnly));
 vi.mock("../../_generated/internal", async (importOriginal) => mappedReferences(await importOriginal(), registeredOnly));
 

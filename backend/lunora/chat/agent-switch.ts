@@ -60,6 +60,7 @@ import { gatewayFetch } from "../lib/services";
 import { getUtilityModel, NO_ALLOWED_UTILITY_MODEL_MESSAGE, NoAllowedUtilityModelError } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "./lib/sensitive-terms-read";
 import { loadSharedModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "./lib/model-filter-rules";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError, threadPolicySpace } from "./lib/policy-space";
 import { MAX_LENGTH } from "../lib/validators";
 import { chargeRound, hasRoundAllowance, loadTaskAccount } from "../tasks/account";
 import { getModelContextWindow } from "./lib/auto-continue";
@@ -566,7 +567,7 @@ export const summariseWith =
                 throw new Error("thread not found");
             }
 
-            const rules = await loadSharedModelFilterRules(ctx, who.userId, thread.userId);
+            const rules = await loadSharedModelFilterRules(ctx, who.userId, thread.userId, await threadPolicySpace(ctx, who.threadId));
             const model = await withUserSensitiveTerms(ctx, who.userId, await getUtilityModel(gatewayFetch(ctx), { ...who, rules }));
             const { text } = await generateText({
                 maxOutputTokens: (limits ?? DEFAULT_HANDOFF_LIMITS).summaryMaxTokens,
@@ -583,6 +584,10 @@ export const summariseWith =
             return text;
         } catch (error) {
             // The user's own settings said no: a refusal they can read and act on, not a server fault.
+            if (error instanceof OrganizationModelPolicyError) {
+                throw new LunoraError("BAD_REQUEST", ORGANIZATION_MODEL_POLICY_MESSAGE);
+            }
+
             if (error instanceof ModelFilterRulesUnavailableError) {
                 throw new LunoraError("BAD_REQUEST", MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE);
             }

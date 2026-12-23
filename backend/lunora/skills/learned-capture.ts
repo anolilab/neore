@@ -15,6 +15,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { readThreadSetting } from "../auth/lib/run-settings";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { threadPolicySpace } from "../chat/lib/policy-space";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { mentionsHealth } from "../memory/evidence";
 import { claimFence } from "../lib/claim-once";
@@ -190,7 +191,7 @@ export const captureLearnedProcedure = internalAction
                 ctx,
                 args.userId,
                 await getUtilityModel(gatewayFetch(ctx), {
-                    rules: await loadModelFilterRules(ctx, args.userId),
+                    rules: await loadModelFilterRules(ctx, args.userId, await threadPolicySpace(ctx, args.threadId)),
                     threadId: args.threadId,
                     userId: args.userId,
                 }),

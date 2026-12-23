@@ -106,6 +106,11 @@ import { extractFalAudioUrl, resolveFalVideoUrl } from "./lib/fal-media-parsing"
 import { canRunPaidModel, INTERNAL_PREFIX_RE, readRunPlan, setRunOrganizationId, setRunSessionOrganizationUnknown } from "./lib/agent-run";
 import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
 import { loadOptimizerModel } from "./lib/optimizer-model-rules";
+import type { PolicySpace } from "./lib/policy-space";
+import { spaceOfSession, spaceOfThread } from "./lib/policy-space";
+import { assertOrganizationAllowsModel } from "./lib/organization-model-list";
+import { loadModelFilterRules, organizationModelListApplies } from "./lib/model-filter-rules";
+import { ORGANIZATION_ENDPOINT_MESSAGE } from "./lib/custom-providers";
 import { resolveBackgroundModel } from "./lib/background-model";
 import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
 import { TEXT_TO_VIDEO_PROVIDERS } from "./lib/video-providers";
@@ -1860,7 +1865,10 @@ const writeGeneratedTitle = async (
 
     // The user's model filters decide the model; when they allow none the thread keeps its default title. A requester is
     // billed for their own regenerate, as the summary is; the automatic title is the owner's.
-    const background = await resolveBackgroundModel(context, userId, DEFAULT_TITLE_GENERATION_MODEL, arguments_.requestedBy);
+    const background = await resolveBackgroundModel(context, userId, DEFAULT_TITLE_GENERATION_MODEL, {
+        ...spaceOfThread(threadData, arguments_.organizationId),
+        ...(arguments_.requestedBy && { planUserId: arguments_.requestedBy }),
+    });
 
     if (!background) {
         context.log.event("chat.thread_title", { skipped: "no-allowed-model" });
@@ -2555,7 +2563,12 @@ export const createCategoryChat = internalAction
 
         try {
             // As for the title: the user's model filters decide the model, and a thread stays uncategorised when they allow none.
-            const background = await resolveBackgroundModel(context, threadData.userId, DEFAULT_TITLE_GENERATION_MODEL);
+            const background = await resolveBackgroundModel(
+                context,
+                threadData.userId,
+                DEFAULT_TITLE_GENERATION_MODEL,
+                spaceOfThread(threadData, arguments_.organizationId),
+            );
 
             if (!background) {
                 context.log.event("chat.thread_category", { skipped: "no-allowed-model" });
@@ -2660,7 +2673,10 @@ export const createSummarizeChat = internalAction
         }
 
         // The thread's messages are the OWNER's: a collaborator who asked for the summary does not widen the models they go to.
-        const background = await resolveBackgroundModel(context, threadData?.userId ?? userId, DEFAULT_SUMMARIZATION_MODEL, userId);
+        const background = await resolveBackgroundModel(context, threadData?.userId ?? userId, DEFAULT_SUMMARIZATION_MODEL, {
+            ...(threadData ? spaceOfThread(threadData, arguments_.organizationId, arguments_.sessionOrganizationUnknown) : spaceOfSession(arguments_)),
+            planUserId: userId,
+        });
 
         // The owner's model filters allow no background model: the thread is left unsummarised.
         if (!background) {
@@ -3911,16 +3927,21 @@ const runOptimizer = async (
     // conversation leaks through the "improved prompt". An organization reader is refused: the share
     // is to read, and this loads the owner's thread into a model call under the owner's model rules.
     let ownerId: string | undefined;
+    let space: PolicySpace = spaceOfSession({ organizationId, sessionOrganizationUnknown });
 
     if (threadId) {
         await requireThreadPermissionInAction(context, threadId as Id<"threads">, userId, "read", { refuseOrganization: true });
         const continued = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
 
         ownerId = continued?.userId;
+        // The thread's own space (its organization, else the caller's), by its owner's membership; an unreadable thread is refused.
+        space = continued
+            ? spaceOfThread(continued, organizationId, sessionOrganizationUnknown)
+            : spaceOfSession({ organizationId, sessionOrganizationUnknown });
     }
 
     // A shared thread's messages are the owner's and go to the model with the caller's rewrite, so both users' filters apply.
-    const { model, modelFilterRules } = await loadOptimizerModel(context, userId, modelId, ownerId);
+    const { model, modelFilterRules } = await loadOptimizerModel(context, userId, modelId, { ...space, ...(ownerId && { ownerId }) });
     const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules });
 
     // The thread's idle notes are read in the caller's space when the thread has none of its own (the thread's wins).
@@ -5255,13 +5276,11 @@ export const generateFollowupSuggestionsForThread = internalAction
             // The paid fallback, if any, is metered to the paying user: the collaborator who keeps suggestions on, else the owner. Passing
             // the collaborator when they opted out would bill their plan for a call the owner's quota is charged for.
             // The prompt carries the collaborator's messages whoever pays, so their own model filters apply to the model too (with the owner's).
-            const background = await resolveBackgroundModel(
-                context,
-                ownerUserId,
-                DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL as string,
-                actorGate.enabled ? userId : ownerUserId,
-                userId,
-            );
+            const background = await resolveBackgroundModel(context, ownerUserId, DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL as string, {
+                ...spaceOfThread(threadData),
+                planUserId: actorGate.enabled ? userId : ownerUserId,
+                sharedWithCaller: userId,
+            });
 
             if (!background) {
                 return;
@@ -5778,7 +5797,15 @@ export const streamAsync = internalAction
         const threadLanguage = thread.language;
         const effectiveLanguage = threadLanguage || userLanguage;
 
-        const agent = await getAgentForUser(context, userId, model as string, effectiveLanguage);
+        // This reply is the run: the user's filters and the organization's model list hold for it like for any other (the gateway
+        // refuses a model they exclude), and a model of the user's own endpoint is outside such a list.
+        const modelFilterRules = await loadModelFilterRules(context, userId, spaceOfThread(thread));
+
+        if (parseCustomModelId(model as string) !== null && organizationModelListApplies(modelFilterRules)) {
+            throw new LunoraError("FORBIDDEN", ORGANIZATION_ENDPOINT_MESSAGE);
+        }
+
+        const agent = await getAgentForUser(context, userId, model as string, effectiveLanguage, modelFilterRules);
         const threadResult = await agent.continueThread(context, { threadId, userId });
         const threadObject = threadResult.thread || threadResult;
 
@@ -6177,6 +6204,8 @@ export const generateImage = internalAction
             // Before getAgentForUser: an unknown or hidden id would otherwise fall back to the chat model.
             const modelDefinition = requireEnabledModel(model, { mode: "image" }, "image generation");
 
+            await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
+
             await assertPaidModel(context, userId, modelDefinition);
 
             const agent = await getAgentForUser(context, userId, model);
@@ -6468,6 +6497,7 @@ export const generateAudio = internalAction
     )
     .action(async ({ args: { jobId, model, organizationId, prompt, promptMessageId, threadId, userId, voice }, ctx: context }) => {
         requireEnabledModel(model, WORKFLOW_KIND_ACCEPTS.tts, "text-to-speech");
+        await assertOrganizationAllowsModel(context, { modelId: model, organizationId, threadId, userId });
         const agent = await getAgentForUser(context, userId, model);
         const { languageModel } = agent.options;
 
@@ -6659,6 +6689,8 @@ export const generateVideo = internalAction
             userId,
         } = args;
         const modelDefinition = requireEnabledModel(model, { mode: "video" }, "video generation");
+
+        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
 
         if (!TEXT_TO_VIDEO_PROVIDERS.includes(modelDefinition.provider)) {
             throw new LunoraError("BAD_REQUEST", `Video generation not supported for provider: ${modelDefinition.provider}`);
@@ -7003,6 +7035,7 @@ export const generateMusic = internalAction
         duration: v.optional(v.number()),
         model: v.string(),
         negativePrompt: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         prompt: v.string(),
         threadId: v.string(),
         userId: v.string(),
@@ -7019,8 +7052,10 @@ export const generateMusic = internalAction
             prompt: v.string(),
         }),
     )
-    .action(async ({ args: { duration, model, negativePrompt, prompt, threadId, userId }, ctx: context }) => {
+    .action(async ({ args: { duration, model, negativePrompt, organizationId, prompt, threadId, userId }, ctx: context }) => {
         const modelDefinition = requireEnabledModel(model, { mode: "music" }, "music generation");
+
+        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
 
         if (modelDefinition.provider !== "fal") {
             throw new LunoraError("BAD_REQUEST", `Music generation not supported for provider: ${modelDefinition.provider}`);
@@ -7213,6 +7248,8 @@ export const generateImg2Img = internalAction
         const modelId = resolveWorkflowModel("img2img", model);
         const modelDefinition = requireEnabledModel(modelId, WORKFLOW_KIND_ACCEPTS.img2img, "image-to-image");
 
+        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
+
         await assertPaidModel(context, userId, modelDefinition);
 
         // Use modelApiId as the actual fal.ai endpoint
@@ -7264,6 +7301,7 @@ export const generateUpscale = internalAction
         enhanceFace: v.optional(v.boolean()),
         imageUrl: v.string(),
         model: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         scale: v.optional(v.number()),
         threadId: v.string(),
         userId: v.string(),
@@ -7276,7 +7314,7 @@ export const generateUpscale = internalAction
             scale: v.number(),
         }),
     )
-    .action(async ({ args: { enhanceDetails, enhanceFace, imageUrl, model, scale, threadId, userId }, ctx: context }) => {
+    .action(async ({ args: { enhanceDetails, enhanceFace, imageUrl, model, organizationId, scale, threadId, userId }, ctx: context }) => {
         const falApiKey = process.env.FAL_API_KEY;
 
         if (!falApiKey) {
@@ -7286,6 +7324,8 @@ export const generateUpscale = internalAction
         // The node's model, or its kind's default when unset. Refused before any FAL call.
         const modelId = resolveWorkflowModel("upscale", model);
         const modelDefinition = requireEnabledModel(modelId, WORKFLOW_KIND_ACCEPTS.upscale, "upscale");
+
+        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
 
         await assertPaidModel(context, userId, modelDefinition);
 
@@ -7375,6 +7415,8 @@ export const generateInpaint = internalAction
         const modelId = resolveWorkflowModel("inpaint", model);
         const modelDefinition = requireEnabledModel(modelId, WORKFLOW_KIND_ACCEPTS.inpaint, "inpaint");
 
+        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
+
         await assertPaidModel(context, userId, modelDefinition);
 
         // Use modelApiId as the actual fal.ai endpoint
@@ -7453,6 +7495,8 @@ export const generateCharacterRef = internalAction
             // The node's model, or its kind's default when unset. Refused before any FAL call.
             const modelId = resolveWorkflowModel("characterRef", model);
             const modelDefinition = requireEnabledModel(modelId, WORKFLOW_KIND_ACCEPTS.characterRef, "character reference");
+
+            await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
 
             await assertPaidModel(context, userId, modelDefinition);
 
@@ -7581,6 +7625,8 @@ export const generateStyleRef = internalAction
             // The node's model, or its kind's default when unset. Refused before any FAL call.
             const modelId = resolveWorkflowModel("styleRef", model);
             const modelDefinition = requireEnabledModel(modelId, WORKFLOW_KIND_ACCEPTS.styleRef, "style reference");
+
+            await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
 
             await assertPaidModel(context, userId, modelDefinition);
 
@@ -7728,6 +7774,10 @@ export const generateParallelCompare = internalAction
         // Every id is checked, and paid rows cleared, before the first FAL call, so one hidden id refuses the whole comparison.
         const definitions = modelIds.map((modelId) => requireEnabledModel(modelId, FAL_IMAGE, "image generation"));
 
+        await Promise.all(
+            definitions.map(async (definition) => await assertOrganizationAllowsModel(context, { modelId: definition.id, organizationId, threadId, userId })),
+        );
+
         await Promise.all(definitions.map((modelDefinition) => assertPaidModel(context, userId, modelDefinition)));
 
         // Run all models in parallel
@@ -7830,6 +7880,8 @@ export const generateOutpaint = internalAction
         const masked = (text: string): string => mediaMask?.mask(text) ?? text;
         const modelDefinition = requireEnabledModel(resolveWorkflowModel("outpaint", model), WORKFLOW_KIND_ACCEPTS.outpaint, "outpaint");
 
+        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
+
         await assertPaidModel(context, userId, modelDefinition);
         const falApiKey = process.env.FAL_API_KEY;
 
@@ -7915,6 +7967,7 @@ export const generateBackgroundRemoval = internalAction
         backgroundColor: v.optional(v.string()),
         imageUrl: v.string(),
         model: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         outputFormat: v.optional(v.string()),
         refineMask: v.optional(v.boolean()),
         threadId: v.string(),
@@ -7927,12 +7980,14 @@ export const generateBackgroundRemoval = internalAction
             model: v.string(),
         }),
     )
-    .action(async ({ args: { imageUrl, model, outputFormat, refineMask, threadId, userId }, ctx: context }) => {
+    .action(async ({ args: { imageUrl, model, organizationId, outputFormat, refineMask, threadId, userId }, ctx: context }) => {
         const modelDefinition = requireEnabledModel(
             resolveWorkflowModel("backgroundRemoval", model),
             WORKFLOW_KIND_ACCEPTS.backgroundRemoval,
             "background removal",
         );
+
+        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
 
         await assertPaidModel(context, userId, modelDefinition);
         const falApiKey = process.env.FAL_API_KEY;
@@ -8005,6 +8060,8 @@ export const generateObjectEdit = internalAction
             WORKFLOW_KIND_ACCEPTS[kind],
             mode === "remove" ? "object removal" : "inpaint",
         );
+
+        await assertOrganizationAllowsModel(context, { modelId: objectModel.id, organizationId, threadId, userId });
 
         await assertPaidModel(context, userId, objectModel);
         const falApiKey = process.env.FAL_API_KEY;
@@ -8101,6 +8158,8 @@ export const generateImageToVideo = internalAction
 
         // Unset is the workflow's default; a set model must be an enabled fal row that takes an image input, and its endpoint is the registry's.
         const modelDefinition = requireEnabledModel(resolveWorkflowModel("imageToVideo", model), WORKFLOW_KIND_ACCEPTS.imageToVideo, "image-to-video");
+
+        await assertOrganizationAllowsModel(context, { modelId: modelDefinition.id, organizationId, threadId, userId });
         const endpoint = modelDefinition.modelApiId;
         const paidPlan = await gateVideoPlan(context, modelDefinition, userId, organizationId);
 
@@ -8191,6 +8250,8 @@ export const generateControlNet = internalAction
     .action(async ({ args: { controlType, imageUrl, model, organizationId, prompt, strength, threadId, userId }, ctx: context }) => {
         const controlNetModel = requireEnabledModel(resolveWorkflowModel("controlnet", model), WORKFLOW_KIND_ACCEPTS.controlnet, "ControlNet");
 
+        await assertOrganizationAllowsModel(context, { modelId: controlNetModel.id, organizationId, threadId, userId });
+
         await assertPaidModel(context, userId, controlNetModel);
         const falApiKey = process.env.FAL_API_KEY;
 
@@ -8246,6 +8307,7 @@ export const generateTranscription = internalAction
         audioUrl: v.string(),
         language: v.optional(v.string()),
         model: v.optional(v.string()),
+        organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         threadId: v.string(),
         userId: v.string(),
     })
@@ -8261,8 +8323,10 @@ export const generateTranscription = internalAction
             text: v.string(),
         }),
     )
-    .action(async ({ args: { audioUrl, language, model, threadId: _threadId, userId: _userId }, ctx: _context }) => {
+    .action(async ({ args: { audioUrl, language, model, organizationId, threadId, userId }, ctx: context }) => {
         const transcriptionModel = requireEnabledModel(resolveWorkflowModel("transcription", model), WORKFLOW_KIND_ACCEPTS.transcription, "speech-to-text");
+
+        await assertOrganizationAllowsModel(context, { modelId: transcriptionModel.id, organizationId, threadId, userId });
         const falApiKey = process.env.FAL_API_KEY;
 
         if (!falApiKey) {

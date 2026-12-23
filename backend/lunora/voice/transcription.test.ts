@@ -98,6 +98,7 @@ const remainingSeconds = async (userId: string): Promise<number> =>
 
 beforeAll(async () => {
     registerModule(registry, "auth_functions", await import("../auth/functions"));
+    registerModule(registry, "auth_organization_policy", await import("../auth/organization-policy"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     // Decrypting real BYOK ciphertext is not under test: answer with plaintext keys.
     registry.set(

@@ -15,6 +15,15 @@ import { sharedBatchMaskFor } from "./shared-thread-mask";
 import { createSensitiveTermMask } from "./sensitive-terms";
 
 // A private thread by default: the owed text is stored as it is. A shared thread's case sets the mask it needs.
+// The thread's space is not what this file tests: a personal one, so no organization's model list is read.
+vi.mock("./policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("./shared-thread-mask", () => {
     return { maskContentParts: vi.fn(), sharedBatchMaskFor: vi.fn(async () => undefined) };
 });

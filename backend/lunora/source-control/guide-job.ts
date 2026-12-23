@@ -14,6 +14,7 @@ import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { resolveGithubToken } from "../connectors/lib/github-token";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
@@ -102,7 +103,7 @@ export const runCloudGuide = internalAction
                 model: await withUserSensitiveTerms(
                     ctx,
                     userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId, PERSONAL_SPACE), userId }),
                 ),
                 prompt,
                 schema: guideOutputSchema,

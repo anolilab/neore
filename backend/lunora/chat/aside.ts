@@ -35,6 +35,7 @@
  *   reply across branches.
  */
 import { isDefaultChatModel } from "@neore/ai/constants";
+import type { ModelFilterRules } from "@neore/ai/models";
 import { isCustomModelId, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
 import type { LanguageModel, ModelMessage } from "ai";
 import { generateText } from "ai";
@@ -69,6 +70,7 @@ import {
     MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE,
     ModelFilterRulesUnavailableError,
 } from "./lib/model-filter-rules";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError, threadPolicySpace } from "./lib/policy-space";
 import {
     ASIDE_AGENT_NAME,
     ASIDE_CONTEXT_CHARS,
@@ -259,6 +261,7 @@ const chooseAsideModel = async (
     ctx: Parameters<typeof resolveRunModel>[0],
     thread: { mode?: string; model?: string } | null,
     userId: string,
+    rules: ModelFilterRules,
 ): Promise<AsideModel> => {
     const model = thread?.model;
 
@@ -272,10 +275,14 @@ const chooseAsideModel = async (
         }
 
         try {
-            await resolveRunModel(ctx, model, userId);
+            await resolveRunModel(ctx, model, userId, rules);
 
             return { kind: "thread", model };
         } catch (error) {
+            if (isAgentRunError(error, "organization-policy")) {
+                throw new LunoraError("BAD_REQUEST", error.message);
+            }
+
             if (isAgentRunError(error, "local-endpoint")) {
                 throw new LunoraError("BAD_REQUEST", "This chat runs on your own computer. Side questions are not available for it.");
             }
@@ -295,7 +302,7 @@ const chooseAsideModel = async (
     }
 
     try {
-        await resolveRunModel(ctx, model, userId);
+        await resolveRunModel(ctx, model, userId, rules);
 
         return { kind: "thread", model };
     } catch (error) {
@@ -350,7 +357,19 @@ export const askAside = authAction
 
         const hostRun = gate.hostRun === true;
         const thread = await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId });
-        const chosen: AsideModel = hostRun ? { kind: "utility" } : await chooseAsideModel(ctx, thread, userId);
+        // The thread's owner's content goes to the model with the caller's question: both users' filters apply, and so does the
+        // organization's model list of the thread's space. An unreadable read answers like a refusal, not an internal error.
+        const space = await threadPolicySpace(ctx, threadId, ctx.user.activeOrganization?.id ?? null).catch((error: unknown) => {
+            throw error instanceof OrganizationModelPolicyError ? new LunoraError("BAD_REQUEST", ORGANIZATION_MODEL_POLICY_MESSAGE) : error;
+        });
+        const modelFilterRules = await loadSharedModelFilterRules(ctx, userId, thread?.userId, space).catch((error: unknown) => {
+            if (error instanceof OrganizationModelPolicyError) {
+                throw new LunoraError("BAD_REQUEST", ORGANIZATION_MODEL_POLICY_MESSAGE);
+            }
+
+            throw error instanceof ModelFilterRulesUnavailableError ? new LunoraError("BAD_REQUEST", MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE) : error;
+        });
+        const chosen: AsideModel = hostRun ? { kind: "utility" } : await chooseAsideModel(ctx, thread, userId, modelFilterRules);
 
         // A coding agent's thread keeps its messages off cloud models: the question goes alone.
         const snapshot = hostRun ? { rows: [], running: false } : await ctx.runQuery(internal.chat.aside.readAsideSnapshot, { threadId, unlockProof, userId });
@@ -361,14 +380,10 @@ export const askAside = authAction
         let timezone: string | undefined;
 
         if (chosen.kind === "thread") {
-            const [prefs, userProviderKeys, modelFilterRules, runModel] = await Promise.all([
+            const [prefs, userProviderKeys, runModel] = await Promise.all([
                 ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId }),
                 loadUserProviderKeys(ctx, userId),
-                // An unreadable rules read answers like a refusal, not an internal error.
-                loadSharedModelFilterRules(ctx, userId, thread?.userId).catch((error: unknown) => {
-                    throw error instanceof ModelFilterRulesUnavailableError ? new LunoraError("BAD_REQUEST", MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE) : error;
-                }),
-                resolveRunModel(ctx, chosen.model, userId),
+                resolveRunModel(ctx, chosen.model, userId, modelFilterRules),
             ]);
             // A thread on the Workers AI default under a region rule asks a default the rules allow.
             const runModelId = isDefaultChatModel(chosen.model)
@@ -390,7 +405,7 @@ export const askAside = authAction
             timezone = prefs.timezone;
         } else {
             // The thread's messages are the owner's, so the owner's filters pick the model for a collaborator's question too; the call is metered to, and graded by the plan of, the caller.
-            model = await getUtilityModelForUser(ctx, gateway, { filterUserId: thread?.userId, threadId, userId });
+            model = await getUtilityModelForUser(ctx, gateway, { filterUserId: thread?.userId, organizationId: space.organizationId, threadId, userId });
         }
 
         // Charged only now that the call is certain to be made: a refusal above, or a failure while the model was

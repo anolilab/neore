@@ -77,7 +77,7 @@ export const translateMessage = authAction
                     },
                     translate: async ({ prompt, system }) => {
                         // The model is resolved first: a user whose filters allow none is refused before anything is charged.
-                        const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { userId });
+                        const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { organizationId: ctx.user.activeOrganization?.id ?? null, userId });
 
                         // Only a cache miss reaches here, so only a model call is charged.
                         const charge = await chargeDailyLimit(ctx, { _id: userId, isAnonymous: false, plan: plan ?? null, role: role ?? null }, "Text");

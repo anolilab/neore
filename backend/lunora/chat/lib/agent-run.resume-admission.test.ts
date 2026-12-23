@@ -17,6 +17,15 @@ import { createAnsweredAskUserTool } from "../tools/ask-user";
 import { createAnsweredRequestSecretTool } from "../tools/request-secret";
 
 // The rebuilt tools and the agent are not what this checks: the run stops at the approval lookup.
+// The thread's space is not what this file tests: a personal one, so no organization's model list is read.
+vi.mock("./policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("./get-agent", () => {
     return { default: vi.fn() };
 });

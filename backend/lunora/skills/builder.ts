@@ -220,12 +220,17 @@ const requireText = (value: string, label: string, min: number, max: number): st
 
 const callModel = async <SCHEMA extends z.ZodType>(
     ctx: ActionCtx,
-    userId: string,
+    user: { activeOrganization?: { id: string } | null; userId: string },
     schema: SCHEMA,
     prompt: { prompt: string; system: string },
 ): Promise<z.infer<SCHEMA>> => {
     // Through the LLM gateway, so the call is metered and attributed like every other.
-    const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { userId }, DEFAULT_PROMPT_IMPROVEMENT_MODEL);
+    const model = await getUtilityModelForUser(
+        ctx,
+        gatewayFetch(ctx),
+        { organizationId: user.activeOrganization?.id ?? null, userId: user.userId },
+        DEFAULT_PROMPT_IMPROVEMENT_MODEL,
+    );
 
     const result = await generateText({
         maxOutputTokens: 6000,
@@ -307,7 +312,7 @@ export const runBuilderTurn = authAction
         const allowQuestions = answers.length === 0 && args.skipQuestions !== true;
         const whitelist = getWhitelist();
 
-        const raw = await callModel(ctx, ctx.user.userId, rawTurnSchema, buildBuilderTurnPrompt({ answers, goal }, whitelist, { allowQuestions }));
+        const raw = await callModel(ctx, ctx.user, rawTurnSchema, buildBuilderTurnPrompt({ answers, goal }, whitelist, { allowQuestions }));
         const turn = (() => {
             try {
                 return parseBuilderResponse(raw as RawBuilderResponse, whitelist, { allowQuestions });
@@ -395,7 +400,7 @@ export const refineBuilderDraft = authAction
         // whitelist before it is used as the baseline.
         const { draft: current } = applyRefinement(args.draft as BuilderDraft, {}, whitelist);
 
-        const patch = await callModel(ctx, ctx.user.userId, rawPatchSchema, buildRefinePrompt({ draft: current, instruction }, whitelist));
+        const patch = await callModel(ctx, ctx.user, rawPatchSchema, buildRefinePrompt({ draft: current, instruction }, whitelist));
 
         ctx.log.event("skills.refine_builder_draft", { instructionLength: instruction.length });
 
