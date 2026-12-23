@@ -6,10 +6,7 @@
  * No imports: the web app reads it too.
  */
 
-/**
- * Name words that send something out or pay, compared whole (`sent` is not on the list). The nouns `message` and `payment`
- * are here too: naming one counts (`create_message`, `process_payment`) unless a harmless verb comes first (`list_payments`).
- */
+/** Name words that send something out or pay. Compared whole: `payments` and `sent` are not on the list. */
 const SEND_PAY_WORDS: ReadonlySet<string> = new Set([
     "broadcast",
     "buy",
@@ -19,13 +16,8 @@ const SEND_PAY_WORDS: ReadonlySet<string> = new Set([
     "donate",
     "forward",
     "invite",
-    "message",
-    "messages",
     "notify",
-    "order",
     "pay",
-    "payment",
-    "payments",
     "payout",
     "post",
     "postmessage",
@@ -49,7 +41,10 @@ const SEND_PAY_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Words that are verbs only at the start of a name (`email_report`), and nouns anywhere else (`create_email_filter`). */
-const LEADING_SEND_WORDS: ReadonlySet<string> = new Set(["dm", "email", "sms"]);
+const LEADING_SEND_WORDS: ReadonlySet<string> = new Set(["dm", "email", "message", "order", "sms"]);
+
+/** Words that send after `and` or `then`, beside {@link SEND_PAY_WORDS}: `find_and_message_user`. */
+const CHAINED_SEND_WORDS: ReadonlySet<string> = new Set(["message", "order"]);
 
 /** A name that reaches one of these before any word above reads, drafts or removes: `get_post`, `create_draft_reply`. */
 const HARMLESS_VERBS: ReadonlySet<string> = new Set([
@@ -66,16 +61,23 @@ const HARMLESS_VERBS: ReadonlySet<string> = new Set([
     "query",
     "read",
     "remove",
+    "retrieve",
     "search",
     "show",
     "view",
 ]);
 
-/** A verb and a noun that commit money only together: `create_subscription`, `finalize_invoice`, in either order. */
-const PAYING_PAIRS: ReadonlyArray<{ nouns: ReadonlyArray<string>; verbs: ReadonlyArray<string> }> = [
-    { nouns: ["subscription", "subscriptions"], verbs: ["add", "create", "start"] },
+/** A verb and a noun that send or commit money only together: `create_message`, `payments_create`, `finalize_invoice`. */
+const SEND_PAY_PAIRS: ReadonlyArray<{ nouns: ReadonlyArray<string>; verbs: ReadonlyArray<string> }> = [
     { nouns: ["invoice", "invoices"], verbs: ["finalise", "finalize"] },
+    { nouns: ["message", "messages"], verbs: ["add", "create", "insert", "new", "post", "submit", "write"] },
+    { nouns: ["order", "orders"], verbs: ["add", "confirm", "create", "make", "new", "place", "submit"] },
+    { nouns: ["payment", "payments"], verbs: ["capture", "confirm", "create", "execute", "initiate", "make", "process", "submit"] },
+    { nouns: ["subscription", "subscriptions"], verbs: ["add", "create", "start"] },
 ];
+
+/** What a pair's noun only describes: `create_message_template` and `create_payment_method` neither send nor pay. */
+const INERT_NOUNS: ReadonlySet<string> = new Set(["method", "methods", "template", "templates"]);
 
 /** Tools of our catalogued connectors (`connectors/seed.ts`) that send, listed whole because their names do not plainly say so. */
 const CATALOGUE_SEND_TOOLS: ReadonlySet<string> = new Set([
@@ -110,12 +112,17 @@ export const isSendOrPayTool = (toolName: string): boolean => {
 
     const words = wordsOf(toolName);
 
-    if (LEADING_SEND_WORDS.has(words[0] as string)) {
+    // `message_count` and `message_templates_list` are about messages; `message_user` sends one.
+    const aboutMessages = words[0] === "message" && words.some((word) => HARMLESS_VERBS.has(word) || INERT_NOUNS.has(word));
+
+    if (LEADING_SEND_WORDS.has(words[0] as string) && !aboutMessages) {
         return true;
     }
 
     // `get_and_send_report` still sends.
-    if (words.some((word, index) => (word === "and" || word === "then") && SEND_PAY_WORDS.has(words[index + 1] ?? ""))) {
+    const sendsAfter = (word: string): boolean => SEND_PAY_WORDS.has(word) || CHAINED_SEND_WORDS.has(word);
+
+    if (words.some((word, index) => (word === "and" || word === "then") && sendsAfter(words[index + 1] ?? ""))) {
         return true;
     }
 
@@ -125,7 +132,11 @@ export const isSendOrPayTool = (toolName: string): boolean => {
         return SEND_PAY_WORDS.has(first);
     }
 
-    return PAYING_PAIRS.some(({ nouns, verbs }) => words.some((word) => verbs.includes(word)) && words.some((word) => nouns.includes(word)));
+    if (words.some((word) => INERT_NOUNS.has(word))) {
+        return false;
+    }
+
+    return SEND_PAY_PAIRS.some(({ nouns, verbs }) => words.some((word) => verbs.includes(word)) && words.some((word) => nouns.includes(word)));
 };
 
 /**
