@@ -32,7 +32,7 @@ window says where that setting is turned off.
 - A crashed desktop closes the agent's stdin and libuv's own job.
 
 The descriptor the agent puts on itself lets a same-user process terminate it (the desktop's `taskkill` needs that), so any
-process of the user can end the agent; what it cannot do is read or change it (`packages/device-core/AGENTS.md`).
+process of the user can end the agent; what it cannot do is read or change it (`packages/device-core/src/agent/AGENTS.md`).
 
 ## Ending the first-party agent's sessions on a settings change (`manager.ts#closeFirstParty`)
 

@@ -1,6 +1,6 @@
 # Windows confinement of the first-party agent's tools
 
-The mechanism behind one rule of `packages/device-core/AGENTS.md`: on Windows the first-party agent's PowerShell, and its file
+The mechanism behind one rule of `packages/device-core/src/agent/AGENTS.md`: on Windows the first-party agent's PowerShell, and its file
 tools that change files, run confined, or refuse. The code is `packages/device-core/src/winconfine/`; the numbers below were
 measured on `windows-latest` (Windows Server 2025, x64) and `windows-11-arm` (Windows 11 25H2) by a probe run that is no longer in
 the repository. Every Windows claim is only as good as those two runners: both are **elevated administrators**.
