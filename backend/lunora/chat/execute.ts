@@ -25,6 +25,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
 import { autoCompactBeforeReply } from "../agent/thread-compaction";
+import { connectorSystemLine } from "../agent/connector-state-shape";
 import { compactionContextWindow } from "../agent/thread-compaction-logic";
 import { streamLogger } from "../lib/logger";
 import { notTypedMarksOfMessage, statelessPrompt } from "../lib/not-typed-text";
@@ -581,6 +582,8 @@ export const runStreamingAgent = internalAction
                               mcpProgress: toolProgressSink(ctx, streamId, runEpoch),
                               mcpServerNames: streamingConfig.mcpServerNames,
                               model,
+                              // The reply tells the person which connector needs signing in again (`agent/connector-state-shape.ts`).
+                              reportSignedOutConnectors: true,
                               // Offered as a candidate like `instruction_read`, to a model that calls tools only.
                               ...(modelSupportsTools(model) && { procedures: procedureOffer }),
                               // A thread's stored organization wins; the run's own caps a thread that has none.
@@ -606,6 +609,7 @@ export const runStreamingAgent = internalAction
                               permissionKeys: {},
                               refusedServers: undefined,
                               repeatable: [],
+                              signedOutConnectors: [],
                               tools: {},
                           },
                     runContextPromise,
@@ -705,6 +709,14 @@ export const runStreamingAgent = internalAction
                 // Our own text, no server name: the person's saved address was refused, and the model can say why when asked for its tools.
                 if (toolResult.refusedServers) {
                     additionalParts.push(REFUSED_SERVERS_NOTE);
+                }
+
+                // A connector the person signed in to that this run could not use: one fixed line each, so the model says why its tools
+                // are missing. Our own text with a cleaned catalogue name, nothing a person or a provider wrote, so it records no kind.
+                const signedOutConnectors = toolResult.signedOutConnectors ?? [];
+
+                for (const part of signedOutConnectors) {
+                    additionalParts.push(connectorSystemLine(part));
                 }
 
                 if (fileIds && fileIds.length > 0) {
@@ -904,6 +916,7 @@ export const runStreamingAgent = internalAction
                     }
 
                     await afterRun(ctx, {
+                        ...(toolResult.signedOutConnectors && { connectorStates: toolResult.signedOutConnectors }),
                         knowledgeSources: runContext.knowledgeSources,
                         organizationId: policyOrganization,
                         policyUserId: thread.userId,

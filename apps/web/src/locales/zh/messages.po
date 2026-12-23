@@ -1540,6 +1540,10 @@ msgstr "{name} 已连接。"
 msgid "{name} connection activated"
 msgstr "{name} 连接已激活"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} could not be reached"
+msgstr "无法连接到 {name}"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} could not read the files."
 msgstr "{name} 无法读取这些文件。"
@@ -1572,6 +1576,14 @@ msgstr "{name} 处于离线状态。请在该电脑上打开桌面应用后重�
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{name} is responding"
 msgstr "{name} 正在回复"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is signed in again"
+msgstr "{name} 已重新登录"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} needs you to sign in again"
+msgstr "{name} 需要你重新登录"
 
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "{name} paused"
@@ -15673,6 +15685,7 @@ msgstr "开始导入失败"
 msgid "Failed to start test run"
 msgstr "启动测试运行失败"
 
+#: src/features/chat/thread/use-connector-sign-in.ts
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "开始连接失败"
@@ -26968,6 +26981,10 @@ msgstr "正在打开页面，最多可能需要一分钟。"
 msgid "Opening the shared page…"
 msgstr "正在打开共享页面…"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Opening…"
+msgstr "正在打开…"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
 msgstr "操作系统"
@@ -33958,6 +33975,7 @@ msgstr "右侧边栏"
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
 #: src/features/marketing/components/landing-page.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -33995,6 +34013,10 @@ msgstr "登录命令行？"
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "重新登录 {label}"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Sign in to {name}"
+msgstr "登录 {name}"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."

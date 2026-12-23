@@ -12,6 +12,7 @@ import { omit } from "../lib/collections";
 
 import { withoutRunPrivate } from "../chat/lib/media-run-stamp";
 import { withholdPrivateToolPartFromReader } from "../chat/lib/private-tool-results";
+import { withoutConnectorStates } from "./connector-state-shape";
 import { GATEWAY_COST_METADATA_KEY } from "./message-cost";
 import { anonymousSkillId } from "./org-reader-thread";
 
@@ -74,7 +75,8 @@ export const orgReaderMessageRow = <T extends { providerMetadata?: unknown }>(ro
     }
 
     if (stripped["providerMetadata"] !== undefined) {
-        stripped["providerMetadata"] = withoutGatewayCost(stripped["providerMetadata"]);
+        // The owner's sign-in state is theirs: a reader of the shared chat gets neither the note nor its card.
+        stripped["providerMetadata"] = withoutConnectorStates(withoutGatewayCost(stripped["providerMetadata"]));
     }
 
     return stripped as T;
@@ -99,7 +101,7 @@ export const orgReaderStreamRow = <T extends object>(row: T): T => omit(row as R
 
 /** A message as the chat view renders it: no author id, usage, cost or memory count, and no gateway cost entry on its parts. */
 export const orgReaderUiMessage = <T extends object>(message: T): T => {
-    const stripped = omit(message as Record<string, unknown>, ["cost", "mediaRun", "memoryUsage", "usage", "userId"]);
+    const stripped = omit(message as Record<string, unknown>, ["connectorStates", "cost", "mediaRun", "memoryUsage", "usage", "userId"]);
     const { parts } = stripped;
 
     if (typeof stripped["speakerSkillId"] === "string") {

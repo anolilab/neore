@@ -15906,6 +15906,12 @@
             }
           }
         },
+        "returnTo": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "state": {
           "kind": "string",
           "nullable": false,

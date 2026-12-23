@@ -1540,6 +1540,10 @@ msgstr "{name} conectado."
 msgid "{name} connection activated"
 msgstr "Conexão com {name} ativada"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} could not be reached"
+msgstr "Não foi possível alcançar {name}"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} could not read the files."
 msgstr "{name} não conseguiu ler os arquivos."
@@ -1572,6 +1576,14 @@ msgstr "{name} está offline. Abra o app para desktop nele e tente novamente."
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{name} is responding"
 msgstr "{name} está respondendo"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is signed in again"
+msgstr "{name} está conectado novamente"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} needs you to sign in again"
+msgstr "{name} precisa que você entre novamente"
 
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "{name} paused"
@@ -15673,6 +15685,7 @@ msgstr "Falha ao iniciar a importação"
 msgid "Failed to start test run"
 msgstr "Falha ao iniciar a execução de teste"
 
+#: src/features/chat/thread/use-connector-sign-in.ts
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "Falha ao iniciar a conexão"
@@ -26968,6 +26981,10 @@ msgstr "Abrindo a página. Isso pode levar até um minuto."
 msgid "Opening the shared page…"
 msgstr "Abrindo a página compartilhada…"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Opening…"
+msgstr "Abrindo…"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
 msgstr "Sistema operacional"
@@ -33958,6 +33975,7 @@ msgstr "Barra lateral à direita"
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
 #: src/features/marketing/components/landing-page.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -33995,6 +34013,10 @@ msgstr "Entrar na linha de comando?"
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "Entre novamente em {label}"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Sign in to {name}"
+msgstr "Entrar em {name}"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."

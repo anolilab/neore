@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
+import { isSafeReturnTo } from "@neore/backend/connectors/return-to";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -55,7 +56,7 @@ const OAuthCallback = () => {
             try {
                 // The root route's search validator keeps only its own keys, so the router's search never carries `iss`. Read it from the redirect itself.
                 const iss = new URLSearchParams(globalThis.location.search).get("iss");
-                const { accountLabel, kind, name } = await completeOAuth({
+                const { accountLabel, kind, name, returnTo } = await completeOAuth({
                     code: searchParams.code,
                     ...(iss !== null && { iss }),
                     state: searchParams.state,
@@ -63,6 +64,13 @@ const OAuthCallback = () => {
 
                 setMessage(t`${name} connected.`);
                 toast.success(accountLabel ? t`${name} connected to ${accountLabel}` : t`${name} connected`);
+
+                // Started from a chat: back to that chat. Only the value the flow stored when it began, and only a chat path.
+                if (kind === "connector" && isSafeReturnTo(returnTo)) {
+                    await navigate({ params: { threadId: returnTo.slice("/chat/".length) }, replace: true, to: "/chat/$threadId" });
+
+                    return;
+                }
 
                 // A sign-in to one of the user's own MCP servers returns to that list.
                 if (kind === "mcp") {

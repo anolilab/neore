@@ -2562,6 +2562,8 @@ export const schema = defineSchema({
         expiresAt: v.number(),
         flow: v.optional(vOAuthFlow),
         mcpServer: v.optional(v.object({ name: v.string(), url: v.string() })),
+        // Where the callback page sends the browser after sign-in: a chat path judged when the flow began (`connectors/lib/return-to.ts`), never read from the callback request.
+        returnTo: v.optional(v.string()),
         state: v.string(),
         target: v.optional(vOAuthTarget),
         userId: v.string(),

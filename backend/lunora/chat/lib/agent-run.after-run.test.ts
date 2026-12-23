@@ -167,7 +167,7 @@ describe("the idle-thread summary job", () => {
         runAfter.mock.calls.filter((call: unknown[]) => call[1] === internal.agent.thread_summaries.runThreadSummary);
 
     const run = async (rows: { _id: string; order: number; stepOrder: number }[], summarizeThread = true) => {
-        const runAfter = vi.fn(async () => "job");
+        const runAfter = vi.fn(async (_delayMs: number, _target: unknown, _args?: unknown) => "job");
 
         await afterRun({ runMutation: vi.fn(async () => undefined), scheduler: { runAfter } } as never, {
             ...baseArgs,
@@ -350,5 +350,29 @@ describe("the learned-procedure capture", () => {
         });
 
         expect(job).toMatchObject({ typed: "Release the web app, then tag it\n\nuse the staging tag", typedSteers: 1 });
+    });
+});
+
+describe("afterRun and a connector to sign in to again", () => {
+    const connectorStates = [{ kind: "signed_out" as const, name: "Notion", slug: "notion" }];
+    const scheduled = async (args: Parameters<typeof afterRun>[1]) => {
+        const runAfter = vi.fn<(delayMs: number, target: unknown, args?: unknown) => Promise<string>>(async () => "job");
+
+        await afterRun({ runMutation: vi.fn(async () => null), scheduler: { runAfter } } as never, args);
+
+        return runAfter.mock.calls.filter(([, target]) => (target as unknown) === internal.chat.connector_state.recordConnectorState);
+    };
+
+    it("leaves the note on the reply's first row, for the person the run was for", async () => {
+        const calls = await scheduled({ ...baseArgs, connectorStates });
+
+        expect(calls).toHaveLength(1);
+        expect(calls[0]?.[2]).toStrictEqual({ connectors: connectorStates, messageId: "msg-1", userId: "user-a" });
+    });
+
+    it("schedules nothing for a run that could use every connector, or that saved no reply", async () => {
+        await expect(scheduled(baseArgs)).resolves.toHaveLength(0);
+        await expect(scheduled({ ...baseArgs, connectorStates: [] })).resolves.toHaveLength(0);
+        await expect(scheduled({ ...baseArgs, connectorStates, savedMessages: [] })).resolves.toHaveLength(0);
     });
 });

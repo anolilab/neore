@@ -24,6 +24,7 @@ import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import type { ContextHandler, TakeSteer } from "../../agent/client/types";
+import type { ConnectorStatePart } from "../../agent/connector-state-shape";
 import type { ResearchDepth, RunTurn } from "../../agent/client/create-tool";
 import { MAX_ATTACHED_FILES } from "../../agent/file-attach-claim";
 import { lastRowOf, SUMMARY_IDLE_MS, SUMMARY_MIN_ORDER } from "../../agent/thread-summary-logic";
@@ -1135,6 +1136,8 @@ export const afterRun = async (
     args: {
         /** The bot the run is for, so its memory extraction stays in that bot's scope. */
         botId?: string;
+        /** The connectors this run could not use; left as a note on the reply's first row (`chat/connector-state.ts`). */
+        connectorStates?: ReadonlyArray<ConnectorStatePart>;
         extractMemory: boolean;
         firstTokenTime: number | undefined;
         /** From `loadRunContext`; recorded on the reply's first row as citation sources. */
@@ -1228,6 +1231,19 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
             ctx.scheduler.runAfter(0, internal.knowledge.functions.recordKnowledgeSources, {
                 messageId: firstReplyRow._id as Id<"messages">,
                 sources: [...args.knowledgeSources],
+            }),
+        );
+    }
+
+    // The card for a connector that needs signing in again, on the reply the run wrote. Only this run writes it: the mutation is internal.
+    if (firstReplyRow && args.connectorStates && args.connectorStates.length > 0) {
+        scheduled.push(
+            ctx.scheduler.runAfter(0, internal.chat.connector_state.recordConnectorState, {
+                connectors: args.connectorStates.map(({ kind, name, slug }) => {
+                    return { kind, name, slug };
+                }),
+                messageId: firstReplyRow._id as Id<"messages">,
+                userId,
             }),
         );
     }
