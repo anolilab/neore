@@ -4965,6 +4965,10 @@ msgstr "選択項目をグリッド状に整列 (G)"
 msgid "Arrive:"
 msgstr "到着:"
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Arrow"
+msgstr "矢印"
+
 #: ../../packages/ui/src/components/keyboard-shortcuts.tsx
 msgid "Arrow Down"
 msgstr "下矢印"
@@ -12734,6 +12738,20 @@ msgstr "画像を描く"
 #: src/features/workflow/components/nodes/mask-section.tsx
 msgid "Draw Mask"
 msgstr "マスクを描画"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on {attachmentName}"
+msgstr "{attachmentName} に描き込む"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+#: src/features/chat/thread/composer-image-draw-dialog.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on image"
+msgstr "画像に描き込む"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Drawing area"
+msgstr "描画エリア"
 
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Drawing tools"
@@ -36530,6 +36548,7 @@ msgstr "テキスト"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
+#: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -36622,6 +36641,10 @@ msgstr "回答に含まれるべきテキスト（大文字と小文字を区別
 #: src/features/evals/components/case-fields.tsx
 msgid "Text the answer must not contain"
 msgstr "回答に含まれてはいけないテキスト"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Text to add, then press Enter"
+msgstr "追加するテキストを入力して Enter を押してください"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -39002,6 +39025,10 @@ msgstr "このプロンプトを開いた後に、このホストが再度承認
 #: src/features/chat/header/direct-commit.tsx
 msgid "This host's pull requests cannot be opened from here. The branch is pushed."
 msgstr "このホストのプルリクエストはここから開けません。ブランチはプッシュ済みです。"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "This image could not be opened"
+msgstr "この画像を開けませんでした"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"

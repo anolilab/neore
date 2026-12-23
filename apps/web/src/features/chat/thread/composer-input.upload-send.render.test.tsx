@@ -28,6 +28,15 @@ vi.mock("@/features/connection/hooks/use-connection", () => {
     return { useConnectionView: () => "online" };
 });
 
+vi.mock("@lingui/core/macro", () => {
+    return {
+        msg: (strings: TemplateStringsArray) => {
+            return { id: strings[0] };
+        },
+        plural: () => "",
+    };
+});
+
 vi.mock("@lingui/react/macro", () => {
     return {
         Trans: ({ children }: { children: ReactNode }) => children,
@@ -147,11 +156,13 @@ vi.mock("./composer-tiptap/use-composer-autocomplete", () => {
 
 // The input row stands in with its contract: a send control, and whether a send is waiting on uploads.
 const InputArea = ({
+    beforeInput,
     isSendWaiting,
     onCancel,
     onSubmit,
     ref,
 }: {
+    beforeInput?: ReactNode;
     isSendWaiting?: boolean;
     onCancel?: () => void;
     onSubmit: () => void;
@@ -163,6 +174,7 @@ const InputArea = ({
 
     return (
         <div>
+            {beforeInput}
             <output aria-label="Send state">{isSendWaiting ? "waiting" : "ready"}</output>
             <button onClick={onSubmit} type="button">
                 Send
@@ -576,5 +588,24 @@ describe("ComposerInput send during an upload", () => {
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(sendState()).toBe("ready");
         expect(useChatUIStore.getState().composerText).toBe("see notes");
+    });
+});
+
+describe("drawing on an attached image", () => {
+    afterEach(() => {
+        useChatUIStore.getState().clearComposer();
+    });
+
+    it("opens the drawing dialog from the image's thumbnail", async () => {
+        URL.createObjectURL = () => "blob:photo";
+        URL.revokeObjectURL = () => undefined;
+
+        const { addAttachment, updateAttachment } = useChatUIStore.getState();
+
+        updateAttachment(addAttachment(new File(["png"], "photo.png", { type: "image/png" })), { fileId: "file-1", status: "complete" });
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Draw on photo.png" }));
+
+        await expect(screen.findByRole("dialog", { name: "Draw on image" }, { timeout: 8000 })).resolves.toBeDefined();
     });
 });
