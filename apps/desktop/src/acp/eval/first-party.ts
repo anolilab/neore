@@ -94,6 +94,8 @@ export const hostBundleFrom = (environment: NodeJS.ProcessEnv): string | undefin
 
 export interface Endpoint {
     baseUrl: string;
+    /** The model's context window in tokens, when the endpoint holds the agent to one (the scripted long session): the agent's `NEORE_AGENT_CONTEXT`, the same for every arm. */
+    contextTokens?: number;
     release?: () => void;
 }
 
@@ -189,16 +191,19 @@ const guardFolder = (folder: string, removeFolder: ((folder: string) => void) | 
 };
 
 /**
- * The agent's model and price: settings, not secrets. The core refuses a person's variable named `NEORE_*` (they are Neore's own), so the
- * eval, which plays the part of whoever starts the agent for these two, puts them into the plan's environment after the core built it.
- * Nothing else of the plan changes: the binary, the policy argument and the keys line stay the core's. The agent reads the price
- * to work out the dollar cost it reports; the model leads the list it offers and is the one it starts with.
+ * The agent's model and price, and where it keeps its saved sessions: settings, not secrets. The core refuses a person's variable named
+ * `NEORE_*` (they are Neore's own), so the eval, which plays the part of whoever starts the agent for these, puts them into the plan's
+ * environment after the core built it. Nothing else of the plan changes: the binary, the policy argument and the keys line stay the
+ * core's. The agent reads the price to work out the dollar cost it reports; the model leads the list it offers and is the one it starts
+ * with; the sessions go to a folder inside the eval's own data folder (removed with it), so no run leaves a record in the person's home.
  */
-const routeSettings = (route: FirstPartyRoute, arms: ReadonlyArray<ArmName> | undefined): Record<string, string> => {
+const routeSettings = (route: FirstPartyRoute, arms: ReadonlyArray<ArmName> | undefined, contextTokens: number | undefined, sessionsFolder: string): Record<string, string> => {
     return {
         ...armEnvironment(arms),
+        ...(contextTokens !== undefined && { NEORE_AGENT_CONTEXT: String(contextTokens) }),
         NEORE_AGENT_MODEL: modelRouteName(route),
         NEORE_AGENT_PRICE: `${String(route.price.inputPerMillion)},${String(route.price.outputPerMillion)}`,
+        NEORE_AGENT_SESSIONS_DIR: sessionsFolder,
     };
 };
 
@@ -368,7 +373,7 @@ export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.Pr
                     throw new Error(`${options.id}: the core's plan is not the first-party agent's (no firstParty flag or keys line)`);
                 }
 
-                return { dispose, plan: { ...plan, env: { ...plan.env, ...routeSettings(route, options.arms) } } };
+                return { dispose, plan: { ...plan, env: { ...plan.env, ...routeSettings(route, options.arms, endpoint?.contextTokens, path.join(dataDirectory as string, "agent-sessions")) } } };
             } catch (error) {
                 dispose();
 

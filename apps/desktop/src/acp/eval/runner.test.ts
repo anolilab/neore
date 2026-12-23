@@ -4,14 +4,15 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { spawnAgent } from "../process";
 import { Scratch } from "../testing/harness";
 import type { BaselineFile } from "./baseline";
 import { evalCommand, selectTasks } from "./command";
 import { dryArms } from "./dry-run";
 import type { LiveAgent } from "./live";
 import { liveArm, parseLiveAgents } from "./live";
-import type { EvalArm, EvalConfig } from "./runner";
-import { evalGate, EvalStopError, plannedRuns, ran, runEval, seedOf, toSamples } from "./runner";
+import type { EvalArm, EvalConfig, Progress, RunRecord } from "./runner";
+import { evalGate, EvalStopError, isContextOverflow, plannedRuns, ran, runEval, seedOf, stopAfter, toSamples } from "./runner";
 import type { EvalTask } from "./tasks";
 import { loadTasks } from "./tasks";
 import { failureOf, required } from "./test-support";
@@ -436,5 +437,70 @@ describe("the permission gate of a run", () => {
         const gate = evalGate(scratchFolder("neore-eval-gate-"));
 
         expect(await gate.ask(request(undefined))).toEqual(allowed);
+    });
+});
+
+describe("a turn that outgrew the window is the agent's own failure", () => {
+    it("reads the code out of the sentence the session itself words, and no other", async () => {
+        const { TURN_FAILED_META, turnFailureCode, turnFailureOf } = await import("../session");
+        const sentence = (reason: unknown) => turnFailureOf({ _meta: { [TURN_FAILED_META]: { reason } } });
+
+        expect(sentence("context_too_long")).toBe("the agent's model did not answer (context_too_long)");
+        expect(turnFailureCode(sentence("context_too_long"))).toBe("context_too_long");
+        expect(isContextOverflow(sentence("context_too_long"))).toBe(true);
+        expect(isContextOverflow(sentence("rejected"))).toBe(false);
+        // A reason that is not a code is worded as "failed", whatever it said.
+        expect(isContextOverflow(sentence("Context Too Long"))).toBe(false);
+        expect(isContextOverflow("something else (context_too_long)")).toBe(false);
+        expect(isContextOverflow("the agent ended the session")).toBe(false);
+        expect(isContextOverflow(undefined)).toBe(false);
+    });
+
+    it("does not count toward the stop on an agent that cannot run, however many in a row, and a failure that is not one still does", async () => {
+        const { TURN_FAILED_META, turnFailureOf } = await import("../session");
+        const overflow = required(turnFailureOf({ _meta: { [TURN_FAILED_META]: { reason: "context_too_long" } } }), "a failure sentence");
+        const rejected = required(turnFailureOf({ _meta: { [TURN_FAILED_META]: { reason: "rejected" } } }), "a failure sentence");
+        const record = (error: string): RunRecord => {
+            return { approvals: 0, arm: "baseline", error, peakContextTokens: 0, prompts: 1, refusals: 0, run: 1, success: false, taskId: "t", timedOut: false, tokens: 0, toolCalls: 0, turns: 1, wallMs: 1 };
+        };
+        const config: EvalConfig = { arms: [], budget: { maxRuns: 100 }, requireCost: false, runs: 1, tasks: [] };
+        let progress: Progress = { errorsInARow: {}, spent: 0 };
+
+        for (let index = 0; index < 5; index += 1) {
+            const step = stopAfter(record(overflow), progress, config, []);
+
+            expect(step.stop).toBeUndefined();
+            ({ progress } = step);
+        }
+
+        // The same three in a row with another reason stop the eval.
+        let stopped = false;
+
+        for (let index = 0; index < 3; index += 1) {
+            const step = stopAfter(record(rejected), progress, config, []);
+
+            stopped = step.stop !== undefined;
+            ({ progress } = step);
+        }
+
+        expect(stopped).toBe(true);
+    });
+});
+
+describe("the cost the agent called approximate", () => {
+    const task = byId("ts-01-tag-case");
+    const ran1 = async (spawner?: EvalConfig["spawner"]) => {
+        const records = await runEval({ arms: dryArms().slice(0, 1), budget: { maxRuns: 5 }, requireCost: false, runs: 1, ...(spawner !== undefined && { spawner }), tasks: [task] });
+
+        return required(records[0], "a record");
+    };
+
+    it("is recorded on the run when a usage update of the agent carries the marker, through the real session, and on no other", async () => {
+        const marked = await ran1((plan, key) => spawnAgent({ ...plan, env: { ...plan.env, FAKE_AGENT_EVAL_COST_APPROXIMATE: "1" } }, key));
+        const plain = await ran1();
+
+        expect(marked.costApproximate).toBe(true);
+        expect(marked.costUsd).toBeGreaterThan(0);
+        expect(plain).not.toHaveProperty("costApproximate");
     });
 });

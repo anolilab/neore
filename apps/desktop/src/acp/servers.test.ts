@@ -510,6 +510,58 @@ describe("coding agents on a server", () => {
         servers.killAll();
     });
 
+    it("keeps a server refused from the end of its removal until the core has forgotten it, and lifts the hold on every path", async () => {
+        const { servers } = setup();
+        const runtime = servers.get(SERVER);
+        const release = servers.hold([SERVER]);
+
+        await servers.remove(SERVER);
+        secretGone = true;
+
+        // `remove` lifted its own guard and dropped the runtime: only the hold keeps a start from making a new one, and a record behind a delete.
+        expect(() => servers.get(SERVER)).toThrow("being removed");
+        expect(runtime.acp.summaries()).toHaveLength(0);
+
+        release();
+
+        expect(servers.get(SERVER)).not.toBe(runtime);
+    });
+
+    it("holds every paired server for an unpair, and only the ones named for a removal", () => {
+        records = [record(), { ...record(), deviceId: "srv-2" }];
+
+        const { servers } = setup();
+        const releaseOne = servers.hold(["srv-2"]);
+
+        expect(() => servers.get("srv-2")).toThrow("being removed");
+        expect(servers.get(SERVER)).toBeDefined();
+        releaseOne();
+
+        const releaseAll = servers.hold();
+
+        expect(() => servers.get(SERVER)).toThrow("being removed");
+        expect(() => servers.get("srv-2")).toThrow("being removed");
+        releaseAll();
+        expect(servers.get("srv-2")).toBeDefined();
+        servers.killAll();
+    });
+
+    it("tells which of its own agent's sessions are open on a server, with the id of each record", async () => {
+        ownAgent = true;
+
+        const listed: [string, string][] = [];
+        const { servers } = setup({
+            onSavedSession: (deviceId, id) => {
+                listed.push([deviceId, id]);
+            },
+        });
+        const runtime = servers.get(SERVER);
+        const sessionId = await runtime.acp.startSession("fake", "Fake on build-box", scratch.work, { folderId: "f1", sessionId: "session-8", threadId: "thread-8" });
+
+        expect(listed).toEqual([[SERVER, runtime.acp.savedRecordOf(sessionId)]]);
+        servers.killAll();
+    });
+
     it("joins an overlapping removal of the same server, so one removal runs and its live turn ends once", async () => {
         const { servers } = setup();
         const runtime = servers.get(SERVER);

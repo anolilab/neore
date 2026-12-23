@@ -21,6 +21,9 @@ pub struct Ctx {
     /// What the person said yes to: the digest of the [`Preview`] they were shown (empty when the tool showed none).
     /// `None` when no question was asked. A tool whose preview shows what it will change runs only against that digest.
     pub approved: Option<String>,
+    /// The most bytes a result may carry back to the model (arm `s3a`): a longer one is its head and tail with the whole
+    /// text in a file. `None`: no cap, the result is as the tool made it.
+    pub result_cap: Option<usize>,
 }
 
 /// What a permission request shows besides the call's input: the files a call names and what changes in each. Built from

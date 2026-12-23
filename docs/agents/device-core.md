@@ -318,8 +318,8 @@ not measured closed.
 
 ## The `apply_patch` arm
 
-An arm is a feature of the first-party agent (a tool, or notes on a tool's result) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
-list; `toolkit/arms.rs#Arms`). The eval adds it to the plan's environment after the core built the plan, as it adds the model, so the
+An arm is a feature of the first-party agent (a tool, notes on a tool's result, or how it manages a long conversation) that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
+list; `agent/arms.rs#Arms`). The eval adds it to the spawn plan's environment after the core built the plan, as it adds the model, so the
 model, the folder and a person's own variables cannot set it, and nothing in the app sets it yet. A name the build does not know ends
 the start: an eval must not run the baseline under a feature's name. Each arm is kept only if the eval shows it pays (plan 046,
 rule 6); `s4a` adds `apply_patch` and is judged on the four `s4a` tasks.
@@ -517,3 +517,116 @@ composed for a call whose cancel flag is set. What it cannot close: a cancel tha
 bidirectional characters as `\u{..}`), scrubbed of the agent's secrets before they are cut, cut in the middle when long. A name
 that `looks_secret` is never opened for a note and never named (a command that changed one says only that some did). The `list`
 tool's own output is unchanged by the arm, so its names are still bare.
+## The `s3a` arm
+
+Context that lasts a day, off unless `NEORE_AGENT_ARMS` names `s3a`; it adds no tool. `main` turns it into `Config::context_policy`
+(`acp::ContextPolicy`, whose numbers are this implementation's own, for the eval to tune) and `Config::cache`. Every threshold is a
+share of the **room**, the model's window less the `max_tokens` a request asks for, because a server that holds prompt and reply to
+the window together refuses a prompt over it.
+
+**Folding** (`acp/fold.rs`, `acp/compact.rs`). Past `fold_at` (60%) the tool results older than the last `keep_recent` (8) become a
+note: the tool's own title (`Tool::title`), the size and the first line. Failures (an error result, or a command whose result starts
+`exit code N`, N not 0) and results under 300 bytes are never folded. The stored history is not rewritten: the session keeps the
+position of each folded result (message and block; a call's id is not unique when a server sends none) and the note is put in place
+per request, so what is sent is the same bytes from call to call. A batch must give back 5% of the room, and one that does not is not
+tried again before a new result. After a fold or a compaction the reasoning blocks of the messages before it are not sent (a block
+is bound to the conversation before it, and a changed history is refused with a 400 on current models); those after it are.
+
+**Compaction.** Past `compact_at` (80%, after folding) `fold::plan_compact` says where to cut: before an assistant message, with at
+least `tail` (25%) of the room after it. The model writes a summary of the stored messages before the cut (no tools, nothing shown, at
+most a quarter of the window in output) and the history is replaced once by `[the lead, the messages after the cut]`. The lead keeps
+the summary and every prompt of the person that a compaction has taken out, as separate fields (`fold::Lead`), so a second compaction
+never nests a summary in a request and the task and each rule they gave outlive the messages that carried them. They are restated
+oldest first: the opening prompt cut at `OPENING_CHARS`, those in the middle at `PROMPT_CHARS` each and `PROMPTS_BUDGET` bytes
+together (the newest kept, and the header says how many are only in the summary), and the last one never cut, since it is the request
+the work is on. The swap is made only if every call still pairs with its result and it gives back 5% of the
+room; a reply that did not end the normal way (`Completion::clean_end`: the output limit, a refusal, a filter), an empty one, a failed
+call or a cancel leaves the history as it was, and no new attempt is made before 8 more messages. The summary call counts against the
+50 calls of a prompt and in the usage and cost.
+
+**Caching.** With the arm on, an Anthropic request marks the system prompt, the last tool and the last block of the last two messages
+(never a reasoning block). Tokens the provider's cache read or wrote are carried apart (`Usage::cache_read`, `cache_creation`) and
+priced at `NEORE_AGENT_CACHE_PRICE` (`<read>,<write>` dollars per million tokens) when given; otherwise at the input rate, and the
+usage update's `_meta` says so (`neore/costApproximate`) with the counts (`neore/cacheTokens`). The context meter counts them all.
+
+**Result cap** (`toolkit/spill.rs`). A tool result over `ContextPolicy::result_cap` (`cap_share` of the window at three bytes to a
+token, within `cap_floor` and `cap_ceiling`) reaches the model as its head, its tail and the path of a file that holds the whole.
+The floor is the most a shell result is (`SHELL_RESULT_MAX`, from `bash`'s own cut), so `bash` cuts once. The text is scrubbed
+before it is cut and before it is written; the cut is on characters and whole lines and never between a CR and its LF; the file is
+in the agent's scratch folder (private, under the person's home, never in an approved folder, made again if it is gone), which
+`read_file` may read, and its own read is cut without a second copy. `Kept` bounds the files in total (`MAX_TOTAL`, oldest first) with
+the arm on, and `bash` saves through the same `keep_whole` (its files, and its cut, are as they were with the arm off). A read the
+cap cut covers no lines and blocks nothing, so it cannot license `write_file`. At start `sweep_stale_scratch` removes the folders of
+agents that are gone (no process with the id in `agent-<pid>-…`) and untouched for `STALE_AFTER`. A fold note of a kept result
+names the file and the whole size (`fold::kept_whole`).
+
+**Catalog** (`catalog.rs`, `model-catalog.json`). The window, the price and the cached-input price of the models the gateway lists,
+compiled in and written by `pnpm --filter @neore/desktop catalog:snapshot` (the file as checked in is a seed with no prices; the
+gateway's own test ties its windows to the gateway's table). `Config::catalog` fills what is still missing after the provider's list
+and the starter's own values: the window unless `NEORE_AGENT_CONTEXT` was set, and the price, with its cache price, unless
+`NEORE_AGENT_PRICE` was. A name that more than one entry answers to is the smallest window and no price; a model not listed has the
+default window and no cost line. One validity rule for an entry, in `Catalog::parse` and in `model-catalog.ts`: a window of at least
+`MIN_WINDOW`, and a price only with both halves above zero.
+
+## Saved sessions
+
+What `packages/device-core/AGENTS.md` summarises. S3b of the first-party agent plan; on by default, not an eval arm (it is judged by its tests, not by a gain).
+
+- **Where**: `agent_data_dir()` is `~/.neore/agent` and, on Windows, the user's local application data (`%LOCALAPPDATA%\Neore\agent`, which a roaming profile does not copy). The records are in `sessions/` there (mode 0700, files 0600; an existing folder with wider rights is set to 0700), the agent's scratch folder in `tmp/`. `NEORE_AGENT_SESSIONS_DIR` names another folder (a starter's choice: the eval puts it inside its own data folder, and the test harnesses give each run one of its own). They are on the machine the agent runs on: the computer, or the server for a server session. They are not on the backend.
+- **Format** (`agent/acp/saved.rs`, `Record`): `neore-<32 lowercase hex>.jsonl`, one JSON object per line, `v: 1` in the `header` line. The kinds are `header`, `cfg` (model, effort, mode), `prompt`, `assistant` (the reply, a `message` in the shared block codec of `provider.rs`), `start`, `result`, `end`, `splice` (a compaction: the `cut` and the `lead` the arm `s3a` keeps, from which the first message is made again), `resume`, `abandon`, `stopped`. The file is made at the first prompt. An unknown kind is skipped.
+- **Order**: the reply is written before its calls run, `start` before each call, `result` as each call ends, `end` when the turn is over. A crash can lose only the line being written; a torn last line is dropped and the file cut back to the last whole line before anything is added.
+- **Derived, not stored twice**: `restore` runs every line through one `State::apply`, also the lines a load adds, and gives the *transcript* (everything: what `session/load` replays) and the *history* (what the model is sent: compaction splices applied). The prompt of a turn that was cut off joins the last message in both, by the one function `add_prompt` (so an index in a later `splice` means the same message live and restored). Folds are not recorded: they are made again from the history when the arm `s3a` wants them.
+- **Cut off**: a call with a `start` and no result is told to the model as "interrupted; its effect is unknown; check before repeating it", a call with no `start` as "interrupted before it started; it was not run"; neither is run again. A turn is not given up because it was loaded: a turn that ended the agent and was gone on with, three times in all, is given up at the third load that finds it cut off (`MAX_ENDS`): the model's history is cut back to the turn's first prompt and a note, the transcript keeps everything. Words that open a new turn (the last one ended, or was given up) start the count again.
+- **Not saved**: reasoning blocks (their signatures bind them to the exact request), the person's variables, a server's environment, the first standard-input line, `session/new`'s `mcpServers`. Strings over 512 KiB are cut with a note. A line over 2 MiB or a file over 32 MiB ends the saving of that session (said once on standard error) with a `stopped` line, kept room for; `session/load` refuses such a record, so the host opens a new session and the backend falls back to a full handover.
+- **Loading**: only a session of the exact id shape; another is ACP's not-found error (`-32002`). A model that is not offered any more gives way to the first one, and the answer's `_meta["neore/modelChanged"]` says so; a model whose provider is set up and whose list did not arrive is kept. The answer has the options and modes (`session_result`), no `sessionId`.
+- **Removed**: after 30 days without a write (`RETENTION`, swept at every start of the agent), by the delete of one session or of all (`Folder::remove`, `remove_all`: only regular files of the id shape in that one folder, never a link, a removal that fails is tried again, so a scan or an index holding a file open on Windows does not block it) and, from the desktop, by an unpair and the removal of a server. A thread deleted on the web and a computer unpaired from the web are not signalled to the desktop: their records stay until one of those.
+
+## Privacy: saved sessions
+
+The statement plan 046 requires for S3b. No page of this repository states what a coding agent keeps on a paired computer
+(`docs/privacy.mdx` is the account-data and consent page and says nothing about the computer; `docs/devices.mdx` says only how
+each way of unpairing treats saved sessions; `docs/agents/acp-context.md`, `review-checklist.md` and the `backend/lunora/acp` and
+`devices` AGENTS files state nothing about what stays on a computer), so the statement lives here until the user-facing page is
+written (that page is outside S3b, and it must carry every sentence below, in the words of the person reading it). The window's own
+text (`window/device.html`) says the same in short; `device/saved-sessions-text.test.ts` ties the number of days in both to `RETENTION`.
+
+- **What is kept.** Neore's own agent saves each session as one file on the machine the agent runs on: the conversation (what
+  you wrote, what the agent said, the tools it called and what they returned), the folder, and three settings. It never saves
+  your variables, the token of a Neore-served model, or a server's environment. **Keys the agent itself holds are removed from
+  what it writes. A key you paste into a prompt, or one an approved read of a file such as `.env` shows the agent, is saved as it
+  is, in clear text.** It exists so a thread can pick the conversation up again.
+- **Where.** On the computer: `~/.neore/agent/sessions` (Windows: `%LOCALAPPDATA%\Neore\agent\sessions`). For a server session:
+  the same folder in the server's home. **Never on Neore's servers**: the backend keeps what it keeps for any host thread and
+  none of this.
+- **How long.** Deleted when the agent next starts on that machine after 30 days without a change to the file (`RETENTION`; the
+  sweep runs at each start of the agent, not on a timer, so a machine where it does not start keeps them longer).
+- **How you delete it.** In the desktop's local window: one session ("Delete saved record" on a session of Neore's own agent),
+  every session on this computer ("Delete all saved sessions", which also takes those opened by another copy of the app or
+  another profile of the same user: the confirmation says so), and every session on a connected server (the server's row, the same
+  warning). **Unpairing this computer in the desktop app, and removing a server there, delete only the sessions THIS app opened**
+  (it lists their ids, `saved-session-ids.json` in its data folder), on this computer and, over each connection that is up, on the
+  servers: a second computer or another build that reaches the same account on a server keeps its own. With no list for a place
+  (sessions opened before the list was kept) nothing is deleted there and the window says so. **A server that cannot be reached
+  keeps them**, and so does one whose host software is older than the request or that failed to delete: the window says which, and
+  names the server. A pairing to a different device is an unpair of the account's sessions on this computer, and the servers it
+  kept are gone with it (their sessions stay on them); a pairing again of the same device keeps everything.
+- **What does not delete them.** Two signals the desktop does not get: a thread **deleted on the web** (the desktop learns only
+  from the answer to its own `session_open`), and a computer **unpaired from the web** (`revokeDevice`; there is no signal to the
+  desktop for it). Records of either stay until one of the removals above or the 30 days; delete them in the local window. The
+  removal of an account does not reach a computer either.
+- **A session that is still running** when its record is deleted keeps going and is not saved any more; it is not made again. An
+  unpair ends this computer's sessions of Neore's own agent before it deletes, so none writes a new record afterwards.
+
+**How a delete works** (so a change to it keeps these properties). The mechanism is described once, in the module header of
+`agent_sessions.rs` ("Which folder"). The desktop never names a path: the local window names the app's session id, the main
+process maps it to the record's id (`AcpManager.savedRecordOf`, a session of Neore's own agent only) and the core judges the id
+(`not a saved session id` is the window's "no saved record"). The host request is `forget_sessions` of `neore-host --stdio` (not a
+signed device call and not a backend route; `PROTOCOL_VERSION` is not moved for it); it takes `{ sessions: [ids] }` or
+`{ all: true }`, never a path. A server is reached over its **live** connection only (`host_forget_sessions`): a removal or an unpair
+must never wait for a passphrase, so a server that is not connected is `unreachable`; an older host answers "unknown op" (`outdated`),
+a host that could not delete `failed`: one word each, never the host's text. A removal or an unpair holds the server (`ServerAgents.hold`)
+from the end of its sessions to the core's forgetting of it, so a start the backend sends meanwhile cannot write a record the delete did
+not see. An unpair writes this computer's ids as pending before it changes the pairing and deletes them after, and a start retries a
+marker that was left: a quit in between loses nothing. `NEORE_AGENT_SESSIONS_DIR` is set by the starters (`agent_policy::prepare`), not by
+the person: every `NEORE_` name is reserved against the variables they give an agent (`agent_env.rs#is_reserved_env_name`), so a `HOME`
+they set for the agent's tools moves the agent's tools and not its records. A blank value is no value for both.

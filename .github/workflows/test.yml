@@ -746,7 +746,7 @@ jobs:
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_gateway --test agent_guard --test agent_patch --test agent_notes --test agent_search --test agent_outline_plan --test agent_process --test agent_parallel --test agent_parallel_tools --test agent_session --test agent_hardening --test agent_start --test agent_host_stdio --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net:: agent_host::launch::tests::"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_gateway --test agent_guard --test agent_patch --test agent_notes --test agent_search --test agent_outline_plan --test agent_process --test agent_parallel --test agent_parallel_tools --test agent_session --test agent_context --test agent_result_cap --test agent_saved --test agent_hardening --test agent_start --test agent_host_stdio --test host_forget_sessions --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net:: agent_host::launch::tests::"
 
             # The addon's own tests (its terminal and slot handling). Its test binary does not link on
             # Windows (the N-API symbols are the host's), where the addon is built and smoke-tested by the desktop job instead.
@@ -895,7 +895,7 @@ jobs:
                   fi
                   # The shipped binary carries the agent: it starts and ends with its input.
                   "$binary" agent < /dev/null
-                  NEORE_HOST_BIN="$binary" cargo test --manifest-path "$manifest" --no-default-features --test host_stdio
+                  NEORE_HOST_BIN="$binary" cargo test --manifest-path "$manifest" --no-default-features --test host_stdio --test host_forget_sessions
 
     # Packages the desktop shell without signing, so a packager break (the xmldom override,
     # a missing addon in the asar) shows on the PR instead of at the next `desktop-v*` tag.
@@ -1163,7 +1163,7 @@ jobs:
                   NEORE_REQUIRE_EVAL_TOOLS: "1"
               run: "pnpm --filter @neore/desktop run eval:acp:verify"
 
-    # The coding eval's first-party start path (`pnpm eval:acp:first-party`, `src/acp/eval/first-party.eval.ts`): the real `device-core` addon loaded in the eval's own Node
+    # The coding eval's first-party start path (`pnpm eval:acp:first-party`, `src/acp/eval/first-party.eval.ts` and the 60-turn session of S3a, `long-session.eval.ts`): the real `device-core` addon loaded in the eval's own Node
     # process, the real `neore-host agent` from a host bundle built here, and a scripted model on 127.0.0.1, so no model and no key.
     # `NEORE_REQUIRE_FIRST_PARTY_EVAL` turns a missing addon or bundle into a failure. Linux and macOS run it sandboxed; Windows has
     # no shell sandbox until S1w-b, so its run says `EVAL_ACP_ALLOW_UNCONFINED` out loud and records the agent's commands as unconfined.

@@ -15,6 +15,8 @@ pub(super) struct ModelEntry {
     pub(super) name: String,
     pub(super) context: Option<u64>,
     pub(super) price: Option<(f64, f64)>,
+    /// What the provider's prompt cache charges for a read and a write, from the catalog (arm `s3a`).
+    pub(super) cache_price: Option<(f64, f64)>,
 }
 
 pub(super) struct Session {
@@ -27,6 +29,36 @@ pub(super) struct Session {
     pub(super) history: Vec<Message>,
     pub(super) models: Arc<Vec<ModelEntry>>,
     pub(super) cost: f64,
+    /// What the arm `s3a` folded and when it gave up (empty without the arm).
+    pub(super) fold: FoldState,
+    /// Whether this session is being saved (see `saved.rs`).
+    pub(super) saving: Saving,
+    /// A loaded session whose last message is the person's: the next prompt is added to it instead of following it.
+    pub(super) join_next_prompt: bool,
+}
+
+impl Session {
+    /// A session with nothing in it yet: the first model, the default effort and mode, no history.
+    pub(super) fn new(
+        cwd: &str,
+        context: String,
+        models: Arc<Vec<ModelEntry>>,
+        saving: Saving,
+    ) -> Session {
+        Session {
+            model: models[0].value.clone(),
+            effort: Effort::Default,
+            mode: MODES[0].0.to_owned(),
+            cwd: cwd.to_owned(),
+            context,
+            history: Vec::new(),
+            models,
+            cost: 0.0,
+            fold: FoldState::default(),
+            saving,
+            join_next_prompt: false,
+        }
+    }
 }
 
 pub(super) fn system_prompt(cwd: &str, mode: &str) -> String {
@@ -51,8 +83,8 @@ impl Agent {
             "result": {
                 "protocolVersion": PROTOCOL_VERSION,
                 "agentCapabilities": {
-                    // A saved session is S3b's: until then a session lives as long as this process.
-                    "loadSession": false,
+                    // Only an agent that was given a folder for saved sessions can load one.
+                    "loadSession": self.cfg.sessions.is_some(),
                     "promptCapabilities": { "image": false, "audio": false, "embeddedContext": false },
                     "mcpCapabilities": { "http": false, "sse": false },
                 },
@@ -106,6 +138,9 @@ impl Agent {
             }
         }
 
+        // The providers whose list arrived: a saved session whose model is in none of them keeps it only when its provider's did not.
+        self.listed = found.keys().copied().collect();
+
         let mut entries = Vec::new();
 
         for provider in &self.cfg.providers {
@@ -115,6 +150,7 @@ impl Agent {
                     name: info.name,
                     context: info.context,
                     price: info.price,
+                    cache_price: None,
                 });
             }
         }
@@ -148,17 +184,50 @@ impl Agent {
                 }
             };
 
-            // The typed id leads, so it is the one a new session starts with.
-            entries.retain(|entry| entry.value != value);
+            // The typed id leads, so it is the one a new session starts with. Without the arm it replaces its list entry as it
+            // always did; with it, what the provider's list said of the model stays (its window, and its price unless the
+            // starter named one: the route's price is the price that ran).
+            let listed = entries
+                .iter()
+                .position(|entry| entry.value == value)
+                .map(|at| entries.remove(at))
+                .filter(|_| self.cfg.context_policy.is_some());
+
             entries.insert(
                 0,
                 ModelEntry {
                     name: value.clone(),
                     value,
-                    context: None,
-                    price: None,
+                    context: listed.as_ref().and_then(|entry| entry.context),
+                    price: listed
+                        .as_ref()
+                        .and_then(|entry| entry.price)
+                        .filter(|_| self.cfg.price.is_none()),
+                    cache_price: None,
                 },
             );
+        }
+
+        // Arm `s3a` fills what is still missing from the catalog, after the provider's list and what the starter named: the
+        // window unless `NEORE_AGENT_CONTEXT` was set, and the price (with its cache price) unless `NEORE_AGENT_PRICE` was.
+        if self.cfg.context_policy.is_some() {
+            for entry in &mut entries {
+                let model = entry
+                    .value
+                    .split_once(':')
+                    .map_or(&*entry.value, |(_, id)| id);
+
+                if let Some(known) = self.cfg.catalog.find(model) {
+                    if !self.cfg.default_context_named {
+                        entry.context = entry.context.or(Some(known.context));
+                    }
+
+                    if entry.price.is_none() && self.cfg.price.is_none() && known.price.is_some() {
+                        entry.price = known.price;
+                        entry.cache_price = known.cache_price;
+                    }
+                }
+            }
         }
 
         if entries.is_empty() {
@@ -236,33 +305,44 @@ impl Agent {
 
         self.next_session += 1;
 
-        let session_id = format!("neore-{}-{:x}", self.next_session, std::process::id());
-        let session = Session {
-            model: models[0].value.clone(),
-            effort: Effort::Default,
-            mode: MODES[0].0.to_owned(),
-            cwd: cwd.to_owned(),
-            context: self
-                .cfg
-                .context
-                .as_ref()
-                .map(|context| context(cwd))
-                .unwrap_or_default(),
-            history: Vec::new(),
-            models,
-            cost: 0.0,
+        // With a folder for saved sessions the id names the session's file, so it is one that no other run makes.
+        let session_id = if self.cfg.sessions.is_some() {
+            crate::agent_sessions::new_session_id()
+        } else {
+            format!("neore-{}-{:x}", self.next_session, std::process::id())
         };
-        let result = json!({
-            "sessionId": session_id,
-            "configOptions": self.options(&session),
+        let saving = if self.cfg.sessions.is_some() {
+            Saving::Waiting
+        } else {
+            Saving::Off
+        };
+        let session = Session::new(cwd, self.session_context(cwd), models, saving);
+        let mut result = self.session_result(&session);
+
+        result["sessionId"] = json!(session_id);
+
+        self.sessions.insert(session_id, session);
+        self.out.send(json!({ "id": id, "result": result }));
+    }
+
+    /// What a session is told besides the agent's own prompt, from the folder it opens in.
+    pub(super) fn session_context(&self, cwd: &str) -> String {
+        self.cfg
+            .context
+            .as_ref()
+            .map(|context| context(cwd))
+            .unwrap_or_default()
+    }
+
+    /// What `session/new` and `session/load` answer with besides what is theirs: the options and the modes.
+    pub(super) fn session_result(&self, session: &Session) -> Value {
+        json!({
+            "configOptions": self.options(session),
             "modes": {
                 "currentModeId": session.mode,
                 "availableModes": MODES.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             },
-        });
-
-        self.sessions.insert(session_id, session);
-        self.out.send(json!({ "id": id, "result": result }));
+        })
     }
 
     pub(super) fn set_mode(&mut self, id: Value, params: &Value) {
@@ -275,6 +355,10 @@ impl Agent {
         match session {
             Some(session) if MODES.iter().any(|(known, _)| *known == mode) => {
                 session.mode = mode.to_owned();
+
+                let sid = params["sessionId"].as_str().unwrap_or("").to_owned();
+
+                self.save_config(&sid);
                 self.out.send(json!({ "id": id, "result": {} }));
             }
             _ => self
@@ -329,10 +413,27 @@ impl Agent {
             ));
         }
 
-        let options = self.options(&self.sessions[params["sessionId"].as_str().unwrap_or("")]);
+        let sid = params["sessionId"].as_str().unwrap_or("").to_owned();
+
+        self.save_config(&sid);
+
+        let options = self.options(&self.sessions[&sid]);
 
         self.out
             .send(json!({ "id": id, "result": { "configOptions": options } }));
+    }
+
+    /// The context size in tokens of the session's model, as the usage update reports it.
+    pub(super) fn window(&mut self, turn: &Turn) -> usize {
+        let default = self.cfg.default_context;
+        let session = self.session(turn);
+
+        session
+            .models
+            .iter()
+            .find(|entry| entry.value == session.model)
+            .and_then(|entry| entry.context)
+            .unwrap_or(default) as usize
     }
 
     pub(super) fn session(&mut self, turn: &Turn) -> &mut Session {

@@ -9,6 +9,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use device_core::test_dir::TestDir;
 use serde_json::{json, Value};
 
 pub struct Run {
@@ -19,6 +20,8 @@ pub struct Run {
     pub stdout_text: Arc<Mutex<String>>,
     pub stderr_text: Arc<Mutex<String>>,
     pub next: u64,
+    /// Where the agent keeps its saved sessions unless the test said otherwise; removed with the run.
+    _sessions: TestDir,
 }
 
 #[derive(Default)]
@@ -49,6 +52,12 @@ impl Run {
     /// can be sent to it alone.
     pub fn start_with(start: Start, own_group: bool) -> Run {
         let mut command = Command::new(env!("CARGO_BIN_EXE_neore-host"));
+        // Removed with the run.
+        static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let sessions = TestDir::new(&format!(
+            "agent-test-sessions-{}",
+            RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
 
         command.arg("agent");
 
@@ -63,6 +72,9 @@ impl Run {
             // Windows sockets need the system folder; nothing else of this process's environment is passed on.
             .envs(std::env::var_os("SystemRoot").map(|root| ("SystemRoot", root)))
             .envs(windows_environment())
+            // The agent saves its sessions in the person's folder unless told another: a test never writes there. A test of the
+            // saved sessions names its own folder in `start.env`, which comes next and wins.
+            .env("NEORE_AGENT_SESSIONS_DIR", sessions.path())
             .envs(
                 start
                     .env
@@ -122,6 +134,7 @@ impl Run {
             stdout_text,
             stderr_text,
             next: 0,
+            _sessions: sessions,
         }
     }
 

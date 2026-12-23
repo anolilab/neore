@@ -61,22 +61,22 @@ impl Agent {
             open: Vec::new(),
         };
 
-        let history = &mut self
+        let prompt = text.join("\n");
+        let session = self
             .sessions
             .get_mut(session_id)
-            .expect("the session was just found")
-            .history;
-        let before = history.len();
+            .expect("the session was just found");
+        // A loaded session whose turn was cut off goes on with it: the words join the last message.
+        let join = std::mem::take(&mut session.join_next_prompt);
+        let at = saved::add_prompt(&mut session.history, &prompt, join);
 
-        history.push(Message {
-            role: Role::User,
-            blocks: vec![Block::Text(text.join("\n"))],
-        });
+        self.save(session_id, Record::Prompt { text: prompt });
 
         let end = self.run_turn(&mut turn);
 
         // A provider that refused the text of a request refuses it every time it is sent, so the turn that held it (the
-        // prompt, or what a tool brought back) leaves the conversation, or every later prompt would be refused too.
+        // prompt, or what a tool brought back) leaves the conversation, or every later prompt would be refused too. A load
+        // does the same for a turn whose record ends `blocked`.
         if matches!(
             &end,
             End::Failed {
@@ -84,22 +84,29 @@ impl Agent {
                 ..
             }
         ) {
-            self.session(&turn).history.truncate(before);
+            self.session(&turn).history.truncate(at);
         }
 
+        // The pipe closed: nothing can be answered, and the turn has no `End` in the record, which is how a load knows it was
+        // cut off.
         if matches!(end, End::Closed) {
-            self.close_turn(&mut turn);
+            return self.close_turn(&mut turn);
         }
 
         // Whatever ended the turn, what it still shows as running is closed first, so the transcript is not left open.
-        if !matches!(end, End::Closed) {
-            for open in std::mem::take(&mut turn.open) {
-                self.tool_update(&mut turn, &open, ToolStatus::Failed, None);
-            }
+        for open in std::mem::take(&mut turn.open) {
+            self.tool_update(&mut turn, &open, ToolStatus::Failed, None);
         }
 
+        self.save(
+            session_id,
+            Record::End {
+                why: end.why().to_owned(),
+            },
+        );
+
         match end {
-            End::Closed => {}
+            End::Closed => unreachable!("handled above"),
             End::Done(reason) => self
                 .out
                 .send(json!({ "id": id, "result": { "stopReason": reason } })),
@@ -195,10 +202,19 @@ impl Agent {
                 });
             }
 
-            self.session(turn).history.push(Message {
+            let reply = Message {
                 role: Role::Assistant,
                 blocks,
-            });
+            };
+
+            // Written before the calls run: a call that is recorded and has no result is how a crash in it is told.
+            self.save(
+                &turn.session.clone(),
+                Record::Reply {
+                    message: reply.clone(),
+                },
+            );
+            self.session(turn).history.push(reply);
 
             if prepared.is_empty() {
                 return End::Done(if cut_off { "max_tokens" } else { "end_turn" });
@@ -224,28 +240,43 @@ impl Agent {
             return;
         }
 
-        let default_context = self.cfg.default_context;
-        let fallback_price = self.cfg.price;
+        let size = self.window(turn);
+        let (fallback_price, named_cache_price) = (self.cfg.price, self.cfg.cache_price);
         let session = self.session(turn);
         let entry = session
             .models
             .iter()
-            .find(|entry| entry.value == session.model)
-            .cloned();
-        let price = entry
-            .as_ref()
-            .and_then(|entry| entry.price)
-            .or(fallback_price);
+            .find(|entry| entry.value == session.model);
+        let price = entry.and_then(|entry| entry.price).or(fallback_price);
+        // A cache price the starter named goes before the catalog's.
+        let cache_price = named_cache_price.or(entry.and_then(|entry| entry.cache_price));
         let mut update = json!({
             "sessionUpdate": "usage_update",
             "used": input + output,
-            "size": entry.and_then(|entry| entry.context).unwrap_or(default_context),
+            "size": size,
         });
 
-        // A cost is reported only where a price is known.
+        // A cost is reported only where a price is known. Tokens a provider's prompt cache served or took are counted in
+        // `input` (the context meter has them too) and priced apart: at the cache price where one is known, else at the
+        // input rate, which the update says.
         if let Some((per_input, per_output)) = price {
-            session.cost += input as f64 * per_input + output as f64 * per_output;
+            let usage = completion.usage;
+            let (read, write) = cache_price.unwrap_or((per_input, per_input));
+            let cached = usage.cache_read + usage.cache_creation;
+            let fresh = input.saturating_sub(cached);
+
+            session.cost += fresh as f64 * per_input
+                + usage.cache_read as f64 * read
+                + usage.cache_creation as f64 * write
+                + output as f64 * per_output;
             update["cost"] = json!({ "amount": session.cost, "currency": "USD" });
+
+            if cached > 0 && cache_price.is_none() {
+                update["_meta"] = json!({
+                    "neore/cacheTokens": { "read": usage.cache_read, "creation": usage.cache_creation },
+                    "neore/costApproximate": "cached tokens are priced at the input rate",
+                });
+            }
         }
 
         self.update(&turn.session.clone(), update);

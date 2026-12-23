@@ -1,8 +1,8 @@
-//! The arms of the first-party agent: which eval features are on, read from the starter's variable.
+//! The arms of the eval: features of the agent that are OFF unless whoever starts it names them in `NEORE_AGENT_ARMS`.
+//! Each is kept only if the eval shows it pays. **With every switch off (`Arms::default()`) the agent is as it was:** the
+//! tool list is the five tools of `toolkit`, a result is what its tool made, and the history is sent as it is stored (tests
+//! pin all three).
 
-/// Features of the agent that are off unless whoever starts it switches them on: each one is an arm of the eval, kept only
-/// if the eval shows it pays. **Every switch is off in `Arms::default()`, and then the tool list is the five tools of
-/// [`super`], exactly, and a result is what its tool made.**
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Arms {
     /// `apply_patch` (several files changed in one call, all or none), `search` and `find_files` (text and file names,
@@ -13,12 +13,16 @@ pub struct Arms {
     /// reply run together, with calls on one file one after the other (`agent/locks.rs`, `acp/together.rs`). One arm: the eval
     /// judges them together.
     pub s4b: bool,
-    /// Notes on tool results after edits and commands ([`super::notes`]); adds no tool.
+    /// Notes on tool results after edits and commands (`toolkit/notes.rs`); adds no tool.
     pub s2: bool,
+    /// Context that lasts a day: folding and compaction of a long conversation, prompt-cache markers, a cap on tool results
+    /// kept whole in files, and a model's window and prices from the catalog. It adds no tool; `equip` turns it into
+    /// `Config::context_policy` and `Config::cache`, and the toolkit and the session read it too.
+    pub s3a: bool,
 }
 
 impl Arms {
-    /// The agent's variable that names the arms, a comma list. The starter sets it (the eval adds it to the plan's
+    /// The agent's variable that names the arms, a comma list. The starter sets it (the eval adds it to the spawn plan's
     /// environment, as it adds the model); the model and the folder cannot.
     pub const VARIABLE: &'static str = "NEORE_AGENT_ARMS";
 
@@ -42,6 +46,7 @@ impl Arms {
                 "s4a" => arms.s4a = true,
                 "s4b" => arms.s4b = true,
                 "s2" => arms.s2 = true,
+                "s3a" => arms.s3a = true,
                 other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
             }
         }
@@ -74,13 +79,31 @@ mod tests {
             })
         );
         assert_eq!(
-            Arms::parse(Some("s2,s4a")),
+            Arms::parse(Some("s2,s3a,s4a,s4b")),
             Ok(Arms {
-                s4a: true,
                 s2: true,
-                ..Arms::default()
+                s3a: true,
+                s4a: true,
+                s4b: true
             })
         );
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
+    }
+
+    #[test]
+    fn only_the_s4b_arm_runs_the_calls_of_a_reply_together() {
+        for arms in [
+            Arms::default(),
+            Arms {
+                s2: true,
+                s3a: true,
+                s4a: true,
+                ..Arms::default()
+            },
+        ] {
+            assert!(!arms.parallel_calls());
+        }
+
+        assert!(Arms::parse(Some("s4b")).unwrap().parallel_calls());
     }
 }

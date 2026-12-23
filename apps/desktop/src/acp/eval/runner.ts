@@ -7,7 +7,8 @@
  * - `tokens` is the sum of the context size (`usage_update.used`) over the agent's usage updates: about the input tokens it
  *   read across its calls, when it sends one update per call. `peakContextTokens` is the largest single value.
  * - `costUsd` is the session's last reported cumulative cost, in dollars; an agent that reports none leaves it unreported.
- *   An unreported cost is never a zero: a live run STOPs on it unless `requireCost` is off.
+ *   An unreported cost is never a zero: a live run STOPs on it unless `requireCost` is off. `costApproximate` is set when the agent said, in a usage
+ *   update's `_meta` (`neore/costApproximate`), that it priced cached tokens at the input rate: the baseline file notes it.
  *
  * A run budget stops the eval (an {@link EvalStopError} that carries the runs so far); it never cuts a run short silently.
  */
@@ -19,9 +20,9 @@ import type { SessionObserver } from "../host-events";
 import { isWithin } from "../path-inside";
 import type { PermissionGate, PermissionOutcome, PermissionRequest } from "../permission";
 import { offeredOptions } from "../permission";
-import type { Spawner } from "../process";
+import type { AgentProcess, Spawner } from "../process";
 import { spawnAgent } from "../process";
-import { AgentSession } from "../session";
+import { AgentSession, turnFailureCode } from "../session";
 import type { SpawnPlan } from "../types";
 import type { RunSample } from "./stats";
 import type { EvalTask } from "./tasks";
@@ -91,6 +92,8 @@ export interface RunRecord {
     arm: string;
     /** Why the run could not be judged: its check could not run (a missing toolchain) or this machine failed. The agent's work was not judged. */
     checkError?: string;
+    /** True when the agent said it priced cached tokens at the input rate, so the dollar cost is approximate (`neore/costApproximate` in a usage update's `_meta`). */
+    costApproximate?: true;
     /** Dollars, as the agent reported (cumulative for the session); `undefined` when it reported none or not in dollars. */
     costUsd?: number;
     /** The check's tail when it failed, or what went wrong before the check could run. */
@@ -235,7 +238,7 @@ interface TurnEnd {
 /** An observer that counts what the run needs and wakes the waiter when a turn (or the session) ends. */
 const recorder = () => {
     const tools = new Set<string>();
-    const state = { cost: undefined as number | undefined, peak: 0, tokens: 0 };
+    const state = { cost: undefined as number | undefined, costApproximate: false, peak: 0, tokens: 0 };
     let waiter: ((end: TurnEnd) => void) | undefined;
     const wake = (end: TurnEnd): void => {
         const current = waiter;
@@ -289,6 +292,46 @@ const recorder = () => {
 };
 
 type Recorder = ReturnType<typeof recorder>;
+
+/** The marker the agent adds to a usage update when it priced cached tokens at the input rate (`device-core/src/agent/acp/turn.rs`). */
+const COST_APPROXIMATE = "neore/costApproximate";
+
+/** The longest unfinished line kept while reading frames: a frame larger than this is the session's to refuse, not worth holding here. */
+const MAX_WATCHED_LINE = 1_048_576;
+
+/** Whether one line of the agent's output is a usage update that carries the approximate-cost marker. A line that is anything else, or not JSON, is not. */
+export const isApproximateCostFrame = (line: string): boolean => {
+    if (!line.includes(COST_APPROXIMATE)) {
+        return false;
+    }
+
+    try {
+        const frame = JSON.parse(line) as { method?: unknown; params?: { update?: Record<string, unknown> } };
+        const update = frame.params?.update;
+        const meta = update?.["_meta"] as Record<string, unknown> | undefined;
+
+        return frame.method === "session/update" && update?.sessionUpdate === "usage_update" && typeof meta?.[COST_APPROXIMATE] === "string";
+    } catch {
+        return false;
+    }
+};
+
+/** Reads the agent's output beside the session, line by line, and calls `found` for every usage update that carries the approximate-cost marker. It consumes nothing the session needs. */
+export const watchApproximateCost = (agent: Pick<AgentProcess, "stdout">, found: () => void): void => {
+    let held = "";
+
+    agent.stdout.on("data", (chunk: Buffer | string) => {
+        held += chunk.toString();
+
+        const lines = held.split("\n");
+
+        held = (lines.pop() ?? "").slice(0, MAX_WATCHED_LINE);
+
+        if (lines.some((line) => isApproximateCostFrame(line))) {
+            found();
+        }
+    });
+};
 
 const sleepFor = (ms: number): { cancel: () => void; done: Promise<"timeout"> } => {
     let timer: NodeJS.Timeout | undefined;
@@ -357,6 +400,7 @@ const measured = (seen: Recorder, gate: ReturnType<typeof evalGate>, prompts: nu
     return {
         approvals: gate.counts.approvals,
         ...(seen.state.cost !== undefined && { costUsd: seen.state.cost }),
+        ...(seen.state.costApproximate && { costApproximate: true as const }),
         peakContextTokens: seen.state.peak,
         refusals: gate.counts.refusals,
         tokens: seen.state.tokens,
@@ -402,6 +446,8 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
         const seen = recorder();
         const started = performance.now();
 
+        const agent = (config.spawner ?? spawnAgent)(spawned.plan, arm.id);
+
         session = new AgentSession({
             agentKey: arm.id,
             agentLabel: arm.label ?? arm.id,
@@ -410,11 +456,15 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
             gate,
             observer: seen.observer,
             onChange: () => {},
-            process: (config.spawner ?? spawnAgent)(spawned.plan, arm.id),
+            process: agent,
             startupTimeoutMs: config.startupTimeoutMs ?? 60_000,
         });
 
         await session.start();
+        // After the session reads its own stream (it sets its encoding and listener at start): a second reader of the same frames, for the one marker the session's observer does not carry.
+        watchApproximateCost(agent, () => {
+            seen.state.costApproximate = true;
+        });
 
         const played = await playPrompts(session, seen, task, config.promptTimeoutMs ?? 600_000);
 
@@ -485,15 +535,22 @@ export const toSamples = (records: ReadonlyArray<RunRecord>): RunSample[] =>
             return { success: record.success, taskId: record.taskId, tokens: record.tokens, turns: record.turns };
         });
 
-interface Progress {
+export interface Progress {
     /** Per arm: the runs in a row that could not run. The arms take turns, so a working arm must not reset a dead one's count. */
     errorsInARow: Record<string, number>;
     spent: number;
 }
 
+/**
+ * A turn that ended because the conversation outgrew the model's window (`context_too_long`, the code `session.ts` words into the turn's error) is
+ * the agent's OWN failure on that task, which is what S3a's arm is for: the run is recorded as failed, and it is never a sign that the agent cannot
+ * run. Counted as one, three long sessions in a row would stop a baseline at exactly the failures S0 must see.
+ */
+export const isContextOverflow = (error: string | undefined): boolean => turnFailureCode(error) === "context_too_long";
+
 /** What a finished run says about whether the eval may go on: errors in a row for its arm, a missing cost, or the cost budget. */
-const stopAfter = (record: RunRecord, before: Progress, config: EvalConfig, records: RunRecord[]): { progress: Progress; stop?: EvalStopError } => {
-    const failed = record.error !== undefined || record.checkError !== undefined;
+export const stopAfter = (record: RunRecord, before: Progress, config: EvalConfig, records: RunRecord[]): { progress: Progress; stop?: EvalStopError } => {
+    const failed = (record.error !== undefined && !isContextOverflow(record.error)) || record.checkError !== undefined;
     const inARow = failed ? (before.errorsInARow[record.arm] ?? 0) + 1 : 0;
     const progress = { errorsInARow: { ...before.errorsInARow, [record.arm]: inARow }, spent: before.spent + (record.costUsd ?? 0) };
     const { maxCostUsd } = config.budget;

@@ -66,8 +66,19 @@ pub(super) enum Begun {
 }
 
 impl Agent {
+    fn save_result(&mut self, session: &str, id: &str, content: &str, is_error: bool) {
+        self.save(
+            session,
+            Record::Result {
+                id: id.to_owned(),
+                content: content.to_owned(),
+                is_error,
+            },
+        );
+    }
+
     /// Runs the calls of one reply: together when the arm is on (`together.rs`), else one at a time, in order. Every call
-    /// gets a result, also those a cancel or a failure cut short.
+    /// gets a result, also those a cancel or a failure cut short, and each result is written to the record.
     pub(super) fn run_tools(
         &mut self,
         turn: &mut Turn,
@@ -86,28 +97,50 @@ impl Agent {
         let mut ended = None;
 
         for call in &calls {
-            if ended.is_some() {
+            let session = turn.session.clone();
+
+            if let Some(end) = &ended {
+                let content = "cancelled before it ran";
+
                 results.push(Block::ToolResult {
                     id: call.id.clone(),
-                    content: "cancelled before it ran".into(),
+                    content: content.into(),
                     is_error: true,
                 });
+
+                // A pipe that closed ended the process: what never started has no result in the record, and a load tells the
+                // model that it was not run.
+                if !matches!(end, End::Closed) {
+                    self.save_result(&session, &call.id, content, true);
+                }
 
                 continue;
             }
 
             match self.run_tool(turn, &call.id, &call.name, &call.input) {
-                Ok(answer) => results.push(Block::ToolResult {
-                    id: call.id.clone(),
-                    content: answer.text,
-                    is_error: answer.is_error,
-                }),
-                Err(end) => {
+                Ok(answer) => {
+                    self.save_result(&session, &call.id, &answer.text, answer.is_error);
                     results.push(Block::ToolResult {
                         id: call.id.clone(),
-                        content: "cancelled before it finished".into(),
+                        content: answer.text,
+                        is_error: answer.is_error,
+                    });
+                }
+                Err(end) => {
+                    let content = "cancelled before it finished";
+
+                    results.push(Block::ToolResult {
+                        id: call.id.clone(),
+                        content: content.into(),
                         is_error: true,
                     });
+
+                    // A cancel is an answer. A pipe that closed while the call ran is not: the call may have finished, so it
+                    // has no result in the record, and a load marks its outcome unknown instead of saying it did not finish.
+                    if !matches!(end, End::Closed) {
+                        self.save_result(&session, &call.id, content, true);
+                    }
+
                     ended = Some(end);
                 }
             }
@@ -134,6 +167,8 @@ impl Agent {
         };
 
         self.tool_update(turn, id, ToolStatus::InProgress, None);
+        // Before the tool starts: a call with this line and no result is one whose effect is not known.
+        self.save(&turn.session.clone(), Record::Start { id: id.to_owned() });
 
         let result = self.run_on_thread(turn, Arc::clone(&tool), ctx, input.clone())?;
 
@@ -270,6 +305,12 @@ impl Agent {
 
     /// What a call is made in: the session and the mode, from the agent's own state.
     pub(super) fn ctx(&mut self, turn: &Turn) -> Ctx {
+        // With arm `s3a` a result is capped at a share of the model's window.
+        let result_cap = self
+            .cfg
+            .context_policy
+            .clone()
+            .map(|policy| policy.result_cap(self.window(turn)));
         let session = self.session(turn);
 
         Ctx {
@@ -277,6 +318,7 @@ impl Agent {
             cwd: session.cwd.clone(),
             read_only: session.mode == "plan",
             approved: None,
+            result_cap,
         }
     }
 

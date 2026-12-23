@@ -7,22 +7,27 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { BARS, canGate, NO_LOWER_POINTS, POLICY, reductionBarOf, SUCCESS_JUDGED_ON } from "./policy";
+import { BARS, canGate, failsALongSessionThird, GATEABLE_LIMIT, NO_LOWER_POINTS, POLICY, reductionBarOf, SUCCESS_JUDGED_ON } from "./policy";
 import type { AgentFacts, RunRecord } from "./runner";
 import { ran, toSamples } from "./runner";
-import type { Decision, DetectParams, Metric, RunSample } from "./stats";
+import type { Decision, DetectParams, GainDecision, Metric, RatioSummary, RunSample } from "./stats";
 import {
     decide,
+    decideSuccessGain,
     DEFAULT_DETECT_PARAMS,
     effectiveBar,
     logSd,
     mean,
     median,
+    METRICS,
+    pairedSuccessDifferences,
+    perTaskSuccessRates,
     runsPerTaskOf,
+    smallestDetectableGain,
     smallestDetectableReduction,
-    successGain,
     successMean,
     successNoLower,
+    summarizeRatio,
     varianceOf,
 } from "./stats";
 import type { EvalTask, SetName } from "./tasks";
@@ -71,7 +76,25 @@ export type SetBar =
           proposed: number;
           successJudgedOn: typeof SUCCESS_JUDGED_ON;
       }
-      | { judgedOn: SetName; kind: "success-gain"; proposedPoints: number; successJudgedOn: typeof SUCCESS_JUDGED_ON };
+      | {
+          /** The larger of the proposed points and the smallest success difference the set can detect (`successGain`, on the set); null when it cannot detect. */
+          effectivePoints: number | null;
+          gateable: boolean;
+          judgedOn: SetName;
+          kind: "success-gain";
+          proposedPoints: number;
+          successJudgedOn: typeof SUCCESS_JUDGED_ON;
+      };
+
+/** What S0 records of the long-session set for S3a's statistic, beside the turns and tokens variance: how much success difference these tasks detect. */
+export interface GainVariance {
+    canGate: boolean;
+    /** The runs per task in each arm the simulation gave both arms (the baseline's mean, rounded). */
+    runsPerTask: number;
+    /** The smallest TRUE success difference (a fraction: the mean over tasks of the rise in each rate, which cannot pass 1) that S3a's keep rule keeps in `power` of simulated experiments against the PROPOSED bar; null when none (no headroom: the baseline passes every run). */
+    smallestDetectableGain: number | null;
+    tasks: number;
+}
 
 export interface BaselineSet {
     agent: string;
@@ -82,6 +105,8 @@ export interface BaselineSet {
     runs: number;
     runsPerTask: number;
     set: SetName;
+    /** S3a's set only: the smallest success difference these tasks detect (rule 6's definition, for S3a's statistic). */
+    successGain?: GainVariance;
     successMean: number;
     tasks: number;
     tokens: MetricVariance;
@@ -93,13 +118,29 @@ export interface Comparison {
     /** `gateable` is false when the set cannot detect its bar: the numbers are shown for the owner to decide, and `kept` is not a gate. */
     decisions: (Decision & { gateable: boolean })[];
     feature: string;
-    meetsSuccessGain?: boolean;
+    /** S3a's turns and tokens: REPORTED on the long-session tasks (the bar is on success), never gated. */
+    reported?: (RatioSummary & { metric: Metric })[];
     set: SetName;
-    /** S3a's own bar: the success gain, in points, on the long-session tasks. */
-    successGainPoints?: number;
+    /** S3a's own statistic on the long-session tasks (`decideSuccessGain`), with whether this file lets it be judged at all. Absent when no long-session task has runs in both arms (`successGainUnavailable`). */
+    successGain?: SuccessGainResult;
+    /** Why `successGain` is absent: the arms share no long-session task, so there is nothing to pair. */
+    successGainUnavailable?: string;
     /** The set "success no lower" is judged on, for this and every other comparison. */
     successJudgedOn: typeof SUCCESS_JUDGED_ON;
     wholeSetSuccessNoLower: boolean;
+}
+
+export interface SuccessGainResult extends GainDecision {
+    /** False when the set cannot detect the bar: the numbers are shown for the owner to decide, and `kept` is not a gate. */
+    gateable: boolean;
+
+    /**
+     * Why this file cannot judge the bar, in words; empty when it can. Any reason makes the verdict `cannot-be-judged` and leaves every number (`kept`,
+     * `difference`, `interval`, `bar`) in the file: an incomplete file, success on the whole set not measured, tasks unpaired or fewer than the set holds, a baseline that fails fewer than a
+     * third of the long-session runs (S0's guarantee), a set that detects nothing or cannot gate.
+     */
+    reasons: string[];
+    verdict: "cannot-be-judged" | "kept" | "rejected";
 }
 
 /** An agent the file knows only by its id (a caller that did not say how it was started). */
@@ -140,7 +181,9 @@ export const DEFINITIONS: Record<string, string> = {
     detect: "The smallest TRUE reduction of turns (or tokens), searched from 1% to 60% in steps of a point, that the plan's own keep rule keeps in at least `power` of simulated experiments: the observed median paired-ratio reduction meets the PROPOSED bar AND the 80% bootstrap interval's upper end is below 1. Simulated, seeded, from the run noise and task spread measured for the set. null: no reduction up to 60% reaches the power (or the noise is unmeasured), so the set cannot gate the feature. The plan then raises the bar to this value when it is larger, and at a raised bar a feature whose true effect is exactly the bar is kept only about half the time: it needs a true effect clearly above the raised bar to be kept reliably.",
     runNoise: "Pooled within-task standard deviation of ln(metric) over a task's runs.",
     statistic:
-        "Plan 046 rule 6: per task the median over runs, the paired ratio feature/baseline, the median ratio with an 80% bootstrap interval over tasks, kept when success is no lower (within 5 points, on the whole set), the reduction meets the bar and the interval's upper end is below 1. Runs that never started are left out.",
+        "Plan 046 rule 6: per task the median over runs, the paired ratio feature/baseline, the median ratio with an 80% bootstrap interval over tasks, kept when success is no lower (within 5 points, on the whole set), the reduction meets the bar and the interval's upper end is below 1. Runs that never started are left out. S3a's bar is on success, not a reduction: see `successGain`.",
+    successGain:
+        "S3a's statistic (plan 046, S3a): per long-session task the feature arm's success rate minus the baseline arm's, over each arm's own runs; the mean over tasks; an 80% bootstrap interval of that mean over tasks (seeded). kept: success on the whole set is no lower, the mean meets the bar and the interval's lower end is above 0. Directional on so few tasks. verdict cannot-be-judged (with `reasons`, every number still in the file): the file is incomplete, a long-session task is unpaired or fewer than four are paired, the baseline fails fewer than a third of the long-session runs, the tasks detect no success difference (or none up to the gateable limit of 50 points), or success on the whole set was not measured (fewer tasks are paired in both arms than the set holds, as in a run of only the long-session tasks). smallestDetectableGain: the smallest TRUE success difference (the mean over tasks of the rise in each task's true rate, which cannot pass 1; the rise is searched to 100 points) that this keep rule keeps in at least `power` of simulated experiments against the PROPOSED bar, with each task's baseline rate and the run count as measured; null when no difference does. The bar is the larger of the proposal and that value.",
     taskSpread: "Standard deviation across tasks of ln(per-task median).",
     tokens: "The sum of the context size (`usage_update.used`) over the agent's usage updates.",
     turns: "The proxy for model calls: tool calls plus one answering call per prompt.",
@@ -202,11 +245,27 @@ const metricVariance = (samples: ReadonlyArray<RunSample>, metric: Metric, detec
     };
 };
 
-const barOf = (set: SetName, turns: MetricVariance, tokens: MetricVariance): SetBar => {
+/** S3a's detectability: each task's measured baseline success rate and the run count, simulated through S3a's own keep rule (`smallestDetectableGain`). */
+const gainVariance = (samples: ReadonlyArray<RunSample>, detect: DetectParams, bar: number): GainVariance => {
+    const rates = Array.from(perTaskSuccessRates(samples), ([, rate]) => rate);
+    const runsPerTask = Math.max(Math.round(runsPerTaskOf(samples)), 1);
+    const detectable = smallestDetectableGain({ bar, baselineRates: rates, runs: runsPerTask }, detect);
+
+    return { canGate: canGate(detectable), runsPerTask, smallestDetectableGain: detectable, tasks: rates.length };
+};
+
+const barOf = (set: SetName, turns: MetricVariance, tokens: MetricVariance, gain: GainVariance | undefined): SetBar => {
     const proposed = BARS[set];
 
     if (proposed.kind === "success-gain") {
-        return { judgedOn: set, kind: "success-gain", proposedPoints: proposed.value, successJudgedOn: SUCCESS_JUDGED_ON };
+        return {
+            effectivePoints: effectiveBar(proposed.value, gain?.smallestDetectableGain ?? null),
+            gateable: gain?.canGate ?? false,
+            judgedOn: set,
+            kind: "success-gain",
+            proposedPoints: proposed.value,
+            successJudgedOn: SUCCESS_JUDGED_ON,
+        };
     }
 
     return {
@@ -233,17 +292,21 @@ const setOf = (agent: string, set: SetName, records: ReadonlyArray<RunRecord>, t
     const turns = metricVariance(samples, "turns", detect, reductionBarOf(set));
     const tokens = metricVariance(samples, "tokens", detect, reductionBarOf(set));
     const failRate = 1 - successMean(samples);
+    const proposed = BARS[set];
+    // Only the set judged on success needs it: the proposal is the bar the simulation holds the statistic to.
+    const gain = proposed.kind === "success-gain" ? gainVariance(samples, detect, proposed.value) : undefined;
 
     return [
         {
             agent,
-            bar: barOf(set, turns, tokens),
+            bar: barOf(set, turns, tokens, gain),
             failRate,
-            ...(set === "s3a" && { longSessionFailsAThird: failRate >= 1 / 3 }),
+            ...(set === "s3a" && { longSessionFailsAThird: failsALongSessionThird(failRate) }),
             runs: mine.length,
             runsPerTask: runsPerTaskOf(samples),
             set,
             successMean: successMean(samples),
+            ...(gain !== undefined && { successGain: gain }),
             tasks: ids.size,
             tokens,
             turns,
@@ -261,8 +324,95 @@ interface Arms {
     featureId: string;
 }
 
+/** S3a's turns and tokens on the long-session tasks: reported with their intervals, never gated. A metric no task pairs on is left out. */
+const reportedOf = (base: ReadonlyArray<RunSample>, featured: ReadonlyArray<RunSample>): NonNullable<Comparison["reported"]> =>
+    METRICS.flatMap((metric) => {
+        const summary = summarizeRatio(base, featured, metric);
+
+        return summary === undefined ? [] : [{ metric, ...summary }];
+    });
+
+const points = (fraction: number): string => `${(fraction * 100).toFixed(0)} points`;
+
+/** What keeps this file from judging S3a's bar (empty when nothing does); see {@link SuccessGainResult.reasons}. */
+const reasonsOf = (
+    bar: Extract<SetBar, { kind: "success-gain" }>,
+    base: ReadonlyArray<RunSample>,
+    decision: GainDecision,
+    context: { complete: boolean; wholeSetPaired: number },
+): string[] => {
+    const { complete, wholeSetPaired } = context;
+    const reasons: string[] = [];
+    const baselineFailRate = 1 - successMean(base);
+
+    if (!complete) {
+        reasons.push("the file is incomplete: the run stopped before every run was made");
+    }
+
+    // "Success no lower" is judged on the WHOLE set (rule 6): a run that pairs fewer tasks than the set holds (one of only the long-session tasks, for one)
+    // has not measured it, whatever `successNoLower` reads on the tasks that did pair.
+    if (wholeSetPaired < REQUIRED.total) {
+        reasons.push(
+            `success on the whole set was not measured: ${String(wholeSetPaired)} of the ${String(REQUIRED.total)} tasks of the set are paired in both arms (the long-session tasks are only ${String(decision.tasks)} of them)`,
+        );
+    }
+
+    if (decision.skipped.length > 0) {
+        reasons.push(`${String(decision.skipped.length)} long-session task(s) are unpaired, one arm has no run of them: ${decision.skipped.join(", ")}`);
+    }
+
+    if (decision.tasks < REQUIRED.perTag) {
+        reasons.push(`only ${String(decision.tasks)} long-session task(s) are paired, the plan holds at least ${String(REQUIRED.perTag)}`);
+    }
+
+    if (!failsALongSessionThird(baselineFailRate)) {
+        reasons.push(`the baseline fails ${(baselineFailRate * 100).toFixed(0)}% of the long-session runs, fewer than a third: the bar cannot be judged until S0's live baseline shows it`);
+    }
+
+    if (bar.effectivePoints === null) {
+        reasons.push(
+            baselineFailRate === 0
+                ? "the baseline passes every long-session run, so there is no room to gain: no success difference can be detected on these tasks"
+                : `these tasks detect no success difference up to ${points(1)}`,
+        );
+    } else if (!bar.gateable) {
+        reasons.push(`these tasks cannot detect a success difference below ${points(GATEABLE_LIMIT)} (the smallest they detect is ${points(bar.effectivePoints)}): the owner decides with the numbers shown`);
+    }
+
+    return reasons;
+};
+
+/**
+ * S3a's statistic for the long-session tasks (`base`, `featured`), with success "no lower" read on the whole set (`arms`). The bar is the larger of
+ * the proposal and what S0's simulation says these tasks detect, fixed from the baseline's own runs. The verdict is `cannot-be-judged`, with the
+ * reasons and every number kept, whenever the file cannot judge it (`reasonsOf`). `undefined` when no task pairs.
+ */
+const successGainOf = (
+    bar: Extract<SetBar, { kind: "success-gain" }>,
+    base: ReadonlyArray<RunSample>,
+    featured: ReadonlyArray<RunSample>,
+    arms: Arms,
+    complete: boolean,
+): SuccessGainResult | undefined => {
+    if (pairedSuccessDifferences(base, featured).gains.length === 0) {
+        return undefined;
+    }
+
+    const decision = decideSuccessGain({
+        bar: bar.effectivePoints ?? bar.proposedPoints,
+        baseline: base,
+        feature: featured,
+        noLowerPoints: NO_LOWER_POINTS,
+        successOver: { baseline: arms.baseline, feature: arms.feature },
+    });
+    const reasons = reasonsOf(bar, base, decision, { complete, wholeSetPaired: pairedSuccessDifferences(arms.baseline, arms.feature).gains.length });
+    const judged = decision.kept ? "kept" : "rejected";
+
+    return { ...decision, gateable: bar.gateable, reasons, verdict: reasons.length === 0 ? judged : "cannot-be-judged" };
+};
+
 /** One set's comparison, against the bar already worked out for the baseline arm (`setOf`): the effective bar is computed once. */
-const comparisonOf = (set: SetName, bar: SetBar, ids: ReadonlySet<string>, arms: Arms): Comparison[] => {
+const comparisonOf = (set: SetName, bar: SetBar, ids: ReadonlySet<string>, arms: Arms, complete: boolean): Comparison[] => {
     const base = arms.baseline.filter((sample) => ids.has(sample.taskId));
     const featured = arms.feature.filter((sample) => ids.has(sample.taskId));
 
@@ -279,12 +429,19 @@ const comparisonOf = (set: SetName, bar: SetBar, ids: ReadonlySet<string>, arms:
     };
 
     if (bar.kind === "success-gain") {
-        const gain = successGain(base, featured);
+        const successGain = successGainOf(bar, base, featured, arms, complete);
 
-        return [{ ...common, decisions: [], meetsSuccessGain: gain >= bar.proposedPoints - 1e-9, successGainPoints: gain }];
+        return [
+            {
+                ...common,
+                decisions: [],
+                reported: reportedOf(base, featured),
+                ...(successGain === undefined ? { successGainUnavailable: "no long-session task has runs in both arms, so there is nothing to pair" } : { successGain }),
+            },
+        ];
     }
 
-    const decisions = (["turns", "tokens"] as const).map((metric) => {
+    const decisions = METRICS.map((metric) => {
         const effective = metric === "turns" ? bar.effectiveTurns : bar.effectiveTokens;
         // Success is judged on the WHOLE set (a slice's bar is on its tagged tasks, but "success no lower" is the whole set's).
         const decision = decide({
@@ -303,13 +460,17 @@ const comparisonOf = (set: SetName, bar: SetBar, ids: ReadonlySet<string>, arms:
     return [{ ...common, decisions }];
 };
 
-/** Rule 6 for a feature arm against a baseline arm, on every set, with the bar fixed from the BASELINE's own variance. */
+/**
+ * Rule 6 for a feature arm against a baseline arm, on every set, with the bar fixed from the BASELINE's own variance. `complete` is whether the file
+ * holds every run that was planned: S3a's verdict is `cannot-be-judged` on one that does not.
+ */
 export const compareArms = (
     records: ReadonlyArray<RunRecord>,
     tasks: ReadonlyArray<EvalTask>,
     baseline: string,
     feature: string,
     detect: DetectParams = DEFAULT_DETECT_PARAMS,
+    complete = true,
 ): Comparison[] => {
     const arms: Arms = {
         baseline: toSamples(records.filter((record) => record.arm === baseline)),
@@ -328,7 +489,7 @@ export const compareArms = (
     return SET_NAMES.flatMap((set) => {
         const bar = bars.get(set);
 
-        return bar === undefined ? [] : comparisonOf(set, bar, new Set(tasksOfSet(tasks, set).map((task) => task.id)), arms);
+        return bar === undefined ? [] : comparisonOf(set, bar, new Set(tasksOfSet(tasks, set).map((task) => task.id)), arms, complete);
     });
 };
 
@@ -377,6 +538,23 @@ const problemsOfRows = (rows: ReadonlyArray<BaselineRow>): string[] => {
     return problems;
 };
 
+/** S3a's detectability must be present where the set carries one: measured, and a finite number of points up to 100 or null. */
+const problemsOfGain = (set: BaselineSet): string[] => {
+    if (set.successGain === undefined) {
+        return [];
+    }
+
+    const where = `${set.agent} ${set.set} success`;
+    const detectable = set.successGain.smallestDetectableGain;
+    const problems: string[] = [];
+
+    if (detectable !== null && (!isPositive(detectable) || detectable > 1)) {
+        problems.push(`${where}: the smallest detectable success difference is ${String(detectable)}`);
+    }
+
+    return problems;
+};
+
 const problemsOfSets = (sets: ReadonlyArray<BaselineSet>): string[] => {
     const problems: string[] = [];
 
@@ -403,6 +581,8 @@ const problemsOfSets = (sets: ReadonlyArray<BaselineSet>): string[] => {
                 problems.push(`${where}: the smallest detectable reduction is ${String(detectable)}`);
             }
         }
+
+        problems.push(...problemsOfGain(set));
     }
 
     return problems;
@@ -440,6 +620,16 @@ const agentFactsOf = (input: BuildInput): AgentFactsOf[] => [
     ...(input.agents ?? []).filter((agent) => input.records.every((record) => record.arm !== agent.id)),
 ];
 
+/** A note per agent whose runs reported a cost the agent itself calls approximate (`neore/costApproximate`: cached tokens priced at the input rate). */
+const approximateCostNotes = (records: ReadonlyArray<RunRecord>): string[] =>
+    agentsOf(records).flatMap((agent) => {
+        const count = records.filter((record) => record.arm === agent && record.costApproximate === true).length;
+
+        return count === 0
+            ? []
+            : [`${agent}: the cost of ${String(count)} run(s) is approximate: the agent priced cached tokens at the input rate (no NEORE_AGENT_CACHE_PRICE), so a cost comparison with a run that cached nothing is not exact`];
+    });
+
 const notesOf = (agents: ReadonlyArray<AgentFactsOf>): string[] =>
     agents.flatMap((agent) =>
         "firstParty" in agent && agent.firstParty?.shell.confinement === "unconfined"
@@ -461,19 +651,21 @@ const dryWarning = (agents: ReadonlyArray<AgentFactsOf>): string => {
 export const buildBaseline = (input: BuildInput): BaselineFile => {
     const detect = input.detect ?? DEFAULT_DETECT_PARAMS;
     const unstartedRuns = input.records.filter((record) => !ran(record)).length;
+    const complete = (input.complete ?? true) && unstartedRuns === 0;
     const agents = agentFactsOf(input);
     const file: Omit<BaselineFile, "problems"> = {
         agents,
-        comparisons: input.comparison === undefined ? [] : compareArms(input.records, input.tasks, input.comparison.baseline, input.comparison.feature, detect),
-        complete: (input.complete ?? true) && unstartedRuns === 0,
+        comparisons: input.comparison === undefined ? [] : compareArms(input.records, input.tasks, input.comparison.baseline, input.comparison.feature, detect, complete),
+        complete,
         createdAt: (input.now ?? new Date()).toISOString(),
         definitions: DEFINITIONS,
         detect: {
             ...detect,
-            method: "the plan's keep rule simulated on log-normal task levels and run noise; the smallest true reduction on a grid kept in `power` of the experiments",
+            method:
+                "the plan's keep rule simulated with seeded draws, the smallest true effect on a grid kept in `power` of the experiments: for a reduction of turns or tokens, log-normal task levels and run noise as measured; for S3a's success difference, Bernoulli runs at each task's measured baseline rate (`successGain`)",
         },
         mode: input.mode,
-        notes: notesOf(agents),
+        notes: [...notesOf(agents), ...approximateCostNotes(input.records)],
         platform: process.platform,
         policy: POLICY,
         records: [...input.records],

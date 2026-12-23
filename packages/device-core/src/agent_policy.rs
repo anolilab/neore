@@ -264,11 +264,40 @@ pub fn prepare(
     mut policy: AgentPolicy,
     gateway: Option<&GatewayStart>,
 ) -> Result<Prepared, String> {
+    prepare_with(
+        saved_args,
+        env,
+        policy,
+        gateway,
+        crate::agent_sessions::Folder::of_this_process()?.as_ref(),
+    )
+}
+
+/// [`prepare`] with the folder of saved sessions chosen: it goes into the agent's environment as
+/// `agent_sessions::FOLDER_VARIABLE`, set here and never by the person (a `NEORE_` name is reserved), so a `HOME` the person
+/// gives the agent's tools does not move where it saves while a delete looks in the folder this process chose.
+pub(crate) fn prepare_with(
+    saved_args: &[String],
+    env: &mut std::collections::BTreeMap<String, String>,
+    mut policy: AgentPolicy,
+    gateway: Option<&GatewayStart>,
+    sessions: Option<&crate::agent_sessions::Folder>,
+) -> Result<Prepared, String> {
     check_gateway_start(true, true, env, gateway)?;
 
     policy.gateway_url = gateway.map(|gateway| gateway.url.clone());
 
     let args = with_policy(saved_args, &policy)?;
+
+    env.remove(crate::agent_sessions::FOLDER_VARIABLE);
+
+    if let Some(folder) = sessions {
+        env.insert(
+            crate::agent_sessions::FOLDER_VARIABLE.to_owned(),
+            folder.path().to_string_lossy().into_owned(),
+        );
+    }
+
     let names: Vec<String> = env
         .keys()
         .filter(|name| is_secret_name(name))
@@ -478,6 +507,40 @@ mod tests {
 
     fn json(roots: &[&Path]) -> String {
         serde_json::json!({ "roots": roots, "dataDir": null }).to_string()
+    }
+
+    #[test]
+    fn a_start_names_the_folder_of_saved_sessions_whatever_home_the_person_gives_the_agent() {
+        let tmp = absolute("tmp");
+        let policy = AgentPolicy {
+            roots: vec![tmp],
+            data_dir: None,
+            ..AgentPolicy::default()
+        };
+        let chosen = crate::agent_sessions::Folder::at(
+            std::path::Path::new(&absolute("chosen")).join("sessions"),
+        );
+        let mut env = std::collections::BTreeMap::from([
+            ("HOME".to_owned(), "/Users/me/agent-home".to_owned()),
+            (
+                crate::agent_sessions::FOLDER_VARIABLE.to_owned(),
+                "/Users/me/elsewhere".to_owned(),
+            ),
+        ]);
+
+        prepare_with(&[], &mut env, policy.clone(), None, Some(&chosen)).unwrap();
+
+        // The person's HOME stays for the agent's tools; the folder is the starter's, and a value that was already there is replaced.
+        assert_eq!(env["HOME"], "/Users/me/agent-home");
+        assert_eq!(
+            env[crate::agent_sessions::FOLDER_VARIABLE],
+            chosen.path().to_string_lossy()
+        );
+
+        // A machine that names no folder leaves none, and none left over from the person's list.
+        prepare_with(&[], &mut env, policy, None, None).unwrap();
+
+        assert!(!env.contains_key(crate::agent_sessions::FOLDER_VARIABLE));
     }
 
     #[test]
@@ -803,8 +866,12 @@ mod tests {
         assert_eq!(prepared.secrets.len(), 2, "{:?}", prepared.secrets.keys());
         // Not one of the person's own values reached the line or stayed in the environment.
         assert!(!prepared.line.contains("gk_test_person"));
+        // (The folder of saved sessions is the starter's own, set by `prepare` itself.)
         assert_eq!(
-            env.keys().cloned().collect::<Vec<_>>(),
+            env.keys()
+                .filter(|name| *name != crate::agent_sessions::FOLDER_VARIABLE)
+                .cloned()
+                .collect::<Vec<_>>(),
             ["NEORE_MODEL_ROUTE"]
         );
         assert_eq!(

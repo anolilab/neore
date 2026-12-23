@@ -596,6 +596,66 @@ impl DeviceCore {
         })
     }
 
+    /// Deletes the saved sessions of Neore's own agent on THIS computer that have these ids. Resolves how many went. Local
+    /// window and the unpair only; the mechanism and its limits are those of `agent_sessions::delete`. On the blocking pool: a
+    /// file that something holds is retried a moment apart.
+    #[napi]
+    pub fn agent_sessions_forget<'env>(
+        &self,
+        env: &'env Env,
+        ids: Vec<String>,
+    ) -> Result<PromiseRaw<'env, u32>> {
+        blocking(env, move || {
+            device_core::agent_sessions::delete(device_core::agent_sessions::Which::Ids(&ids))
+                .map(|removed| removed as u32)
+        })
+    }
+
+    /// Deletes every saved session of Neore's own agent on THIS computer, whoever opened it: only the local window's explicit
+    /// button asks for this.
+    #[napi]
+    pub fn agent_sessions_forget_all<'env>(&self, env: &'env Env) -> Result<PromiseRaw<'env, u32>> {
+        blocking(env, move || {
+            device_core::agent_sessions::delete(device_core::agent_sessions::Which::All)
+                .map(|removed| removed as u32)
+        })
+    }
+
+    /// The same for the ids named, on a connected server, through its host connection (`forget_sessions`). Nothing is connected
+    /// for it: a server that is not connected rejects with `unreachable`, an older host with `outdated` and a host that could not
+    /// delete with `failed` (the whole message, no path).
+    #[napi]
+    pub fn host_forget_sessions<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+        ids: Vec<String>,
+    ) -> Result<PromiseRaw<'env, u32>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state
+                .host_forget_sessions(&device_id, &ids)
+                .map(|removed| removed as u32)
+        })
+    }
+
+    /// Every saved session on a connected server, whoever opened it (same rejections).
+    #[napi]
+    pub fn host_forget_all_sessions<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+    ) -> Result<PromiseRaw<'env, u32>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state
+                .host_forget_all_sessions(&device_id)
+                .map(|removed| removed as u32)
+        })
+    }
+
     /// A file of a connected server as text (`{ text, truncated, host, path }`, JSON).
     #[napi]
     pub fn host_file_read<'env>(

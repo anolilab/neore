@@ -15,7 +15,7 @@
  * | `EVAL_ACP_COMPARE` | `baselineId,featureId`: also run rule 6 between two arms (a dry run compares its own two) |
  * | `EVAL_ACP_PROMPT_TIMEOUT_MS` | how long one prompt may run, default 10 minutes |
  * | `EVAL_ACP_AGENT_KIND` | dry: `first-party` runs Neore's own agent (`neore-host agent`) through the core's spawn plan against a scripted model, instead of the fake agent |
- * | `EVAL_ACP_ARM` | dry first-party run (see `EVAL_ACP_AGENT_KIND`): an arm (`s2`, `s4a`, `arms.ts`) to run beside the agent without it, and compared with it by rule 6. A live run names arms in its agents file |
+ * | `EVAL_ACP_ARM` | dry first-party run (see `EVAL_ACP_AGENT_KIND`): an arm (`s2`, `s3a`, `s4a` or `s4b`, `arms.ts`) to run beside the agent without it, and compared with it by rule 6 (`s3a`: by its own success statistic). The tasks tagged `s3a` run the 60-call long session against a small window. A live run names arms in its agents file |
  * | `EVAL_ACP_HOST_BUNDLE` | the folder with `neore-host` and its `manifest.json` (default `NEORE_HOST_BUNDLE`, then `apps/desktop/host-bundle`) |
  * | `EVAL_ACP_NETWORK` | the first-party agent's shell network tier: `off` (default), `dependencies` or `on` |
  * | `EVAL_ACP_ALLOW_UNCONFINED` | `1`: where this machine has no shell sandbox, run the first-party agent's commands unconfined anyway ("Require sandbox" off). The file records it |
@@ -205,12 +205,16 @@ const comparisonNamed = (env: NodeJS.ProcessEnv, arms: ReadonlyArray<EvalArm>): 
     return { baseline, feature };
 };
 
+/** A smallest detectable value for a summary line: a number of percent or points, or that the set detects nothing up to the limit searched. */
+const detectableText = (value: number | null, limit: string, unit: string): string => (value === null ? `none up to ${limit}` : `${(value * 100).toFixed(0)}${unit}`);
+
 const summaryLines = (file: BaselineFile): string[] =>
     file.sets.map((set) => {
-        const shown = (metric: (typeof set)["turns"]): string =>
-            `noise ${metric.runNoise.toFixed(3)}, smallest detectable ${metric.smallestDetectableReduction === null ? "none up to 60%" : `${(metric.smallestDetectableReduction * 100).toFixed(0)}%`}`;
+        const shown = (metric: (typeof set)["turns"]): string => `noise ${metric.runNoise.toFixed(3)}, smallest detectable ${detectableText(metric.smallestDetectableReduction, "60%", "%")}`;
+        const gain = set.successGain;
+        const gainText = gain === undefined ? "" : `; success difference: smallest detectable ${detectableText(gain.smallestDetectableGain, "100 points", " points")}`;
 
-        return `${set.agent} ${set.set} (${String(set.tasks)} tasks): turns ${shown(set.turns)}; tokens ${shown(set.tokens)}`;
+        return `${set.agent} ${set.set} (${String(set.tasks)} tasks): turns ${shown(set.turns)}; tokens ${shown(set.tokens)}${gainText}`;
     });
 
 /** What a test may replace: the core the first-party arm loads, where its lines go, the platform it believes it is on, and the tool probe. */

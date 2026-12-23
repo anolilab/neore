@@ -62,6 +62,13 @@ impl Agent {
                 };
 
                 self.tool_update(turn, &calls[call.index].id, ToolStatus::InProgress, None);
+                // Before the tool starts: a call with this line and no result is one whose effect is not known.
+                self.save(
+                    &turn.session.clone(),
+                    Record::Start {
+                        id: calls[call.index].id.clone(),
+                    },
+                );
 
                 let run =
                     self.spawn_tool(turn, Arc::clone(&call.tool), call.ctx, call.input.clone());
@@ -149,28 +156,41 @@ impl Agent {
         self.take_finished(turn, &mut running, &mut locks, &mut answers, &calls);
 
         let started: Vec<usize> = running.values().map(|call| call.index).collect();
-        let results = calls
-            .iter()
-            .enumerate()
-            .zip(answers)
-            .map(|((index, call), answer)| {
-                let answer = answer.unwrap_or_else(|| {
-                    let when = if started.contains(&index) || asking == Some(index) {
-                        "finished"
-                    } else {
-                        "ran"
-                    };
+        let closed = matches!(ended, Some(End::Closed));
+        let session = turn.session.clone();
+        let mut results = Vec::with_capacity(calls.len());
 
-                    Answer::error(format!("cancelled before it {when}"))
-                });
+        for ((index, call), answer) in calls.iter().enumerate().zip(answers) {
+            let real = answer.is_some();
+            let answer = answer.unwrap_or_else(|| {
+                let when = if started.contains(&index) || asking == Some(index) {
+                    "finished"
+                } else {
+                    "ran"
+                };
 
-                Block::ToolResult {
-                    id: call.id.clone(),
-                    content: answer.text,
-                    is_error: answer.is_error,
-                }
-            })
-            .collect();
+                Answer::error(format!("cancelled before it {when}"))
+            });
+
+            // An answer the calls gave is in the record. A cancel is an answer too; a pipe that closed is not: what never ended
+            // has no result there, and a load tells the model its outcome is not known.
+            if real || !closed {
+                self.save(
+                    &session,
+                    Record::Result {
+                        id: call.id.clone(),
+                        content: answer.text.clone(),
+                        is_error: answer.is_error,
+                    },
+                );
+            }
+
+            results.push(Block::ToolResult {
+                id: call.id.clone(),
+                content: answer.text,
+                is_error: answer.is_error,
+            });
+        }
 
         (results, ended)
     }

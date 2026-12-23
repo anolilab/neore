@@ -339,6 +339,8 @@ const evalTask = async (id, sessionId) => {
             used: evalState.used,
             size: 200000,
             cost: { amount: evalState.spent * evalSettings.price, currency: "USD" },
+            // The marker the first-party agent adds when it priced cached tokens at the input rate; a test of the eval's reading of it sets this.
+            ...(process.env.FAKE_AGENT_EVAL_COST_APPROXIMATE === "1" && { _meta: { "neore/costApproximate": "cached tokens are priced at the input rate" } }),
         });
     }
 

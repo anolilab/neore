@@ -114,7 +114,8 @@ as its one folder (and withdraws it after the run), and asks the core for the sp
 binary (the host bundle's, checked against its manifest), the launch-policy argument and the first line of standard input (the keys), and
 the eval writes none of them. So the sentinel, the policy and the keys line are the ones the app exercises. The eval adds the model and
 price variables to the plan's environment before it hands the plan to `spawnAgent`: `NEORE_AGENT_MODEL` and `NEORE_AGENT_PRICE`, settings
-the core reserves for itself (a person's variable named `NEORE_*` is refused), so they cannot go through the core.
+the core reserves for itself (a person's variable named `NEORE_*` is refused), so they cannot go through the core. It adds `NEORE_AGENT_ARMS` for an arm
+(below) and, where a scripted model holds a run to a context window (the long session of S3a), `NEORE_AGENT_CONTEXT`: the same window for every arm.
 
 ```json
 {
@@ -151,8 +152,10 @@ by an exit, Ctrl-C, SIGTERM or SIGHUP handler when it is cut short (a folder tha
   and for an unconfined run no tier is enforced, which the file records (`networkEnforced: false`) and the log and the note say.
 - **Dry run.** `EVAL_ACP_AGENT_KIND=first-party pnpm --filter @neore/desktop eval:acp` runs the real agent against a scripted model on
   127.0.0.1 (`scripted-model.ts`): it lists the folder, runs one command, reads and writes the task's reference answer through the agent's own
-  tools, and the task's check decides. No key, no model, no network beyond the loopback. Its numbers are noise, as the fake agent's are.
-  `pnpm --filter @neore/desktop eval:acp:first-party` (`first-party.eval.ts`) runs it for real, with no time limit, and skips with the reason
+  tools, and the task's check decides. No key, no model, no network beyond the loopback. Its numbers are noise, as the fake agent's are. **The tasks tagged
+  `s3a` are the exception: they run the 60-call long session against a small window** (`long-session.ts`, see S3a below), which the agent with no arm
+  does not fit, so they FAIL with no arm by construction.
+  `pnpm --filter @neore/desktop eval:acp:first-party` (`first-party.eval.ts` and `long-session.eval.ts`) runs it for real, with no time limit, and skips with the reason
   where the addon or the bundle is not built (`NEORE_REQUIRE_FIRST_PARTY_EVAL=1`, which CI sets, makes that a failure). The tests that
   fake the core are `first-party.test.ts`, in the ordinary suite. Before any run `prepare` also starts the agent once with no folder, so a
   bundle whose manifest lacks this machine's binary, or whose checksum does not match, stops the eval there.
@@ -160,22 +163,23 @@ by an exit, Ctrl-C, SIGTERM or SIGHUP handler when it is cut short (a folder tha
 **The baseline file** (schema 2) has `platform`, and `agents`: per agent its `kind` (`fake`, `command` or `first-party`) and, for the
 first-party one, `arms` (the arms switched on, `[]` for none), `modelRoute` (`provider:model`), `endpointHost`, `priceUsdPerMillion` and `shell` (`confinement`: `sandboxed` or
 `unconfined`, `requireSandbox`, `sandboxUnavailable` with the reason, `networkTier`, `networkEnforced`). `notes` carries what a reader
-must not miss, the unconfined run for one. A dry run's `warning` says by agent kind what produced the numbers. A key is in none of it.
+must not miss, the unconfined run for one, and runs whose cost the agent called approximate (it priced cached tokens at the input rate, and said so in the `_meta` of its usage update). A dry run's `warning` says by agent kind what produced the numbers. A key is in none of it.
 
 ## Arms
 
-A feature of the first-party agent's tools is an **arm**: off unless the eval switches it on, and kept only if the eval shows it pays
-(rule 6 of the plan: success no lower on the whole set, the reduction in turns or tokens on the arm's tagged set, one arm per slice with all
-of its tools on against off). `arms.ts` declares each arm once: its name, the tagged set it is judged on, the metrics and the bar (`policy.ts`).
+A feature of the first-party agent (a tool, or how it manages a long conversation) is an **arm**: off unless the eval switches it on, and kept
+only if the eval shows it pays (rule 6 of the plan: success no lower on the whole set, the reduction in turns or tokens on the arm's tagged set, or
+(S3a) a success difference on it, one arm per slice with all of it on against off). `arms.ts` declares each arm once: its name, the tagged set it is judged on, the metrics and the bar (`policy.ts`).
 An arm reaches the agent as `NEORE_AGENT_ARMS` in the plan's environment, added by the eval after the core built the plan (as the model is);
 with no arm nothing is added, so the default start is unchanged. An agents-file entry may name `"arms": ["s4a"]`; the baseline file records the
 arms of each first-party agent (`firstParty.arms`).
 
-| Arm   | Adds                                                                                                                                                                                                                           | Judged on (turns, tokens) | Bar |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | --- |
-| `s4a` | `apply_patch` (several files in one call, all or none, with a diff), `search` and `find_files` (bounded, `.gitignore`-aware), `outline` (the declarations of one file) and `plan` (the model's checklist, shown to the person) | the four `s4a-*` tasks    | 10% |
-| `s4b` | `process` (a command started in the background, read in parts, stopped, ended with its session's cancel) and the calls of one reply run together (up to four; see below)                                                       | the four `s4b-*` tasks    | 10% |
-| `s2`  | notes on tool results (no tool): the check of an edited JSON file, a command's status and the files it changed, a stale-read warning | the whole set (its notes apply to every task) | 10% |
+| Arm   | Adds                                                                                                                                                                                                                           | Judged on                                                            | Bar                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- | -------------------------------------------- |
+| `s2`  | notes on tool results (no tool): the check of an edited JSON file, a command's status and the files it changed, a stale-read warning                                                                                           | turns, tokens: the whole set (its notes apply to every task)         | 10% reduction                                |
+| `s3a` | no tool: a result over a cap kept as head, tail and a file; folding; compaction; prompt-cache marks                                                                                                                            | **success**: the four `s3a-*` tasks (turns and tokens only reported) | 20 points, or what the tasks detect, if more |
+| `s4a` | `apply_patch` (several files in one call, all or none, with a diff), `search` and `find_files` (bounded, `.gitignore`-aware), `outline` (the declarations of one file) and `plan` (the model's checklist, shown to the person) | turns, tokens: the four `s4a-*` tasks                                | 10% reduction                                |
+| `s4b` | `process` (a command started in the background, read in parts, stopped, ended with its session's cancel) and the calls of one reply run together (up to four; see below)                                                       | turns, tokens: the four `s4b-*` tasks                                | 10% reduction                                |
 
 The `s4b` arm is judged like every arm: on turns and tokens. A reply of several calls counts as many turns as it has calls, so the arm cannot
 show a saving in turns from calls made in one reply; the wall time of every run is recorded (`wallMs`, summarised per task as `wallMsMedian` in the
@@ -196,6 +200,63 @@ the scripted model finds files by name, sends a checklist on the task tagged `pl
 searches for a line of the first file it changes, and makes the whole reference answer in one patch (no read first), so the tools run for real and the task's own check decides; the numbers are the script's, not a measurement. A live comparison names two entries in the agents file and `EVAL_ACP_COMPARE`.
 
 With the `s4b` arm the scripted model offers the plain script, regrouped on the tasks tagged `parallel` (the look and the reads in one reply, then the command, then the writes in one reply), and on the two `long-running` tasks it starts a background process after its command (a stand-in, `echo neore-eval-background; sleep 60`, not the task's own slow command), reads it and stops it at the end, so the tools run for real and the task's own check decides; on any other `s4b` task it changes nothing. The only `parallel` task a scripted run can pass is `s4b-py-parallel-count` (its look and one read go together; no reply of several writes is ever made), because the other, `s4b-ts-exports`, writes into a folder the working copy lacks.
+
+### S3a: judged on success, by its own statistic
+
+S3a is the one arm whose bar is on success, not on a reduction (rule 6 names it the one success bar on a subset). `stats.ts#decideSuccessGain`:
+
+1. per long-session task, the feature arm's success rate minus the baseline arm's, each over that arm's own runs of the task (five in the plan);
+   a task one arm has no run of is left out and listed under `skipped`, never paired with the others' average;
+2. the **mean** over tasks of those differences;
+3. an 80% bootstrap interval of that mean, resampling **tasks**, with a deterministic seed (`seed`, default 1: the same runs always give the same interval);
+4. **kept** when success on the **whole set** is no lower (within 5 points) AND the mean meets the bar AND the interval's **lower end is above 0**.
+
+The interval is why a gain on one task of four is not kept even if its mean meets the bar. It stays directional on four tasks, so the file shows the
+interval beside the number, and a single task gives an interval that is the point itself. The comparison also reports turns and tokens on these
+tasks (`reported`: median paired ratio and its interval); neither gates anything.
+
+**The bar** is the larger of 20 points and **the smallest success difference these tasks detect** (rule 6's definition, extended to this statistic in
+`stats.ts#smallestDetectableGain`): the smallest TRUE difference, searched from 1 to 100 points in steps of a point, that the keep rule above keeps in at
+least 80% of simulated experiments against the PROPOSED bar. Each task's baseline runs are Bernoulli at the success rate the baseline MEASURED for it
+(read by task id, so the order of the runs changes nothing), the feature's at that rate plus the true difference (a rate cannot pass 1, so a task the
+baseline never fails cannot gain), with the runs the baseline had in each arm. What is recorded is the mean over tasks of what that rise adds once a
+rate is held at 1 (the bar is held to the observed mean difference; with every rate alike it is the rise itself). The same random draws serve every true
+difference, so the search is monotone. It reads only the baseline, so the bar is fixed before any feature runs. It is recorded in the file on the s3a
+set as `successGain.smallestDetectableGain`, and as `bar.effectivePoints` (`null`: no difference up to 100 points is kept often enough, as where the
+baseline already passes every long-session run and there is no room to gain). The same set's turns and tokens are simulated with a bar of 0, as the
+plan says. As for a reduction, a raised bar keeps a feature of exactly its size only about half the time.
+
+**What the verdict says.** Every comparison of this set has `successGain.verdict`: `kept`, `rejected`, or `cannot-be-judged`, with `reasons` in words, and
+**every number stays in the file** whatever the verdict (`kept` reads as the rule says, `difference`, `interval`, `bar`). It is `cannot-be-judged` when
+any of these holds:
+
+- the file is **incomplete** (the run stopped, for the cost budget for one);
+- **success on the whole set was not measured**: rule 6 judges "success no lower" on the whole set, so a run that pairs fewer tasks in both arms than the set
+  holds (36), such as one of only the four long-session tasks, has not measured it, whatever "no lower" reads on the tasks that did pair;
+- a long-session task is **unpaired** (one arm has no run of it), or fewer than four are paired (a subset run, or a machine without a toolchain a task's
+  check needs, pairs fewer: the numbers are for reading, not for the bar);
+- the **baseline fails fewer than a third** of the long-session runs. **S0's live baseline must show the baseline failing at least a third of the
+  long-session runs before this bar can be judged.** The comparison reads that from its own baseline arm, and `longSessionFailsAThird` on the baseline's
+  s3a set says the same. A file whose baseline is a real agent says nothing about S3a until a live run has shown that third; a **dry** file's baseline is
+  the scripted model's, which fails every long session by construction (below), so a dry file may read `kept`: that shows the pipeline works and says
+  nothing about any agent;
+- these tasks **detect no difference** the eval can gate on: none up to 100 points (the baseline already passes every run: no room to gain), or one
+  above 50 points, the most the eval is asked to gate on (`GATEABLE_LIMIT` in `policy.ts`, a 50% reduction or 50 points of success difference). Four tasks
+  with one run each are in this case.
+
+If no long-session task has runs in both arms there is nothing to pair: the comparison has no `successGain` and says so in `successGainUnavailable`.
+
+**The dry run.** `EVAL_ACP_AGENT_KIND=first-party EVAL_ACP_ARM=s3a pnpm --filter @neore/desktop eval:acp` runs the agent as it is and with the arm on
+against a scripted model that holds a long session to a small window (`long-session.ts`): 60 tool calls spread over the task's prompts, the reference
+answer's reads and writes among reads of padding files the model puts in the working copy (`.eval-pad/`, one over the cap's floor). It announces a window
+of 64,000 tokens (`NEORE_AGENT_CONTEXT`, the same for both arms) and enforces it as a provider does: the prompt and the reply it asks room for together
+may not pass it, or the request is refused with `context_length_exceeded`. With the arm on the agent folds, compacts (the model answers the one request that
+offers no tool with a summary, and a later request carries it) and cuts the big result, and is never refused; the tasks' own checks pass. With the arm off
+the same script goes over the window and the run ends in `context_too_long`, which the runner records as a **failed run**, not as an agent that cannot
+start (it never counts toward the stop on runs in a row that could not run). `long-session.eval.ts` (in `pnpm eval:acp:first-party`) runs this with the real
+agent, and also the arm off under a window of a million tokens, where the same script passes the checks, so the checks and the script are sound without
+the arm. This shows that the arm's parts run and that the pipeline reads their effect; the numbers are the script's, not a measurement of any model, and
+the scripted token count is the model's own estimate (three characters to a token).
 
 ## What a run records
 

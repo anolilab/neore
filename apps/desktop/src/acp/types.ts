@@ -160,6 +160,8 @@ export interface SessionSnapshot {
      * Set by the manager's `snapshot` only, and omitted when there are none.
      */
     refused?: RefusedPrompt[];
+    /** Set by the manager's `snapshot` only: a session of Neore's own agent, which saves a record of it (that can be deleted). */
+    saved?: boolean;
     status: SessionStatus;
     turns: TurnState[];
 }

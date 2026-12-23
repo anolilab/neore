@@ -11,6 +11,7 @@ import type { SignInAttempt, SignInStatus } from "../../acp/sign-in";
 import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
 import type { InterruptedRestore, ResumeAction } from "../checkpoint-resume";
 import type { TooLargeFolder } from "../checkpoints-too-large";
+import { deletedNote } from "../saved-sessions";
 import type { CleanupWindow } from "./api";
 import { newestOnly, restoreRows } from "./checkpoint-restores";
 import { checkpointsAvailable, checkpointsConfirmation, checkpointsLabel as checkpointsText, tooLargeNotice } from "./checkpoints-text";
@@ -623,6 +624,28 @@ const filesConfirmation = (folderLabel: string): string =>
     + "The files stay on this computer and are never sent to Neore's servers. Files that look like keys or passwords are listed but never opened. "
     + "The first time in each run of the app you are asked once more; if you decline then, it stays off until you restart Neore. Turn it off again at any time.";
 
+/** Deletes the saved record of the selected session after the person confirms. The window names the app's session; the main process finds the record. */
+const deleteSavedRecord = (): void => {
+    guarded(async () => {
+        if (!await globalThis.neoreDevice.confirm("Delete the saved record of this session? The conversation can no longer be picked up again from it. A session that is still running keeps going but is no longer saved.")) {
+            return;
+        }
+
+        $("acp-notice").textContent = deletedNote(await globalThis.neoreDevice.savedSessionForget(selectedId()), false);
+    });
+};
+
+/** Deletes every saved session of Neore's own agent on this computer, including those of threads the window no longer lists. */
+const deleteAllSavedSessions = (): void => {
+    guarded(async () => {
+        if (!await globalThis.neoreDevice.confirm("Delete EVERY saved session of Neore's own agent on this computer, also those opened by another copy of Neore or another profile of this account? Conversations can no longer be picked up again from them. A server's saved sessions are deleted from its own row.")) {
+            return;
+        }
+
+        $("acp-notice").textContent = deletedNote(await globalThis.neoreDevice.savedSessionsForget(), true);
+    });
+};
+
 /** Deletes a folder's copies after the person confirms. The folder's own files are never touched. */
 const deleteCheckpoints = (folder: Pick<AcpConsent, "folderId" | "folderLabel">): void => {
     guarded(async () => {
@@ -1195,6 +1218,8 @@ const renderSession = (snapshot: SessionSnapshot | undefined): void => {
     $<HTMLButtonElement>("acp-send").disabled = ended || snapshot.status === "starting";
     $<HTMLButtonElement>("acp-stop").disabled = snapshot.status !== "busy";
     $<HTMLButtonElement>("acp-end").textContent = ended ? "Remove session" : "End session";
+    // Only Neore's own agent keeps records of its sessions: the manager says which session has one.
+    $("acp-delete-saved").hidden = snapshot.saved !== true;
 };
 
 /** An approval is for one agent in one folder: it covers every session of that agent there, and no other agent's. */
@@ -1846,6 +1871,8 @@ export const initAcp = async (): Promise<void> => {
     });
 
     $("acp-stop").addEventListener("click", () => guarded(() => globalThis.neoreDevice.acpCancel(selectedId())));
+    $("acp-delete-saved").addEventListener("click", deleteSavedRecord);
+    $("acp-delete-all-saved").addEventListener("click", deleteAllSavedSessions);
     $("acp-end").addEventListener("click", () => {
         guarded(async () => {
             const id = selectedId();

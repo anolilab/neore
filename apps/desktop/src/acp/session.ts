@@ -84,7 +84,7 @@ const STOP_REASONS = new Set<StopReason>(["cancelled", "end_turn", "max_tokens",
  * busy past its retries, ...). An error answer would end the session and the conversation with it, so this keeps the session and ends
  * only the turn, as failed. The reason is a short code, and what the backend is told is the app's own sentence about it, never the agent's.
  */
-const TURN_FAILED_META = "neore/turnFailed";
+export const TURN_FAILED_META = "neore/turnFailed";
 const FAILURE_CODE = /^[a-z_]{1,32}$/u;
 
 /** How a child the turn spawned and never heard from ends with the turn. */
@@ -96,15 +96,23 @@ const childEndOf = (reason: StopReason, cancelRequested: boolean): "cancelled" |
     return reason === "failed" || reason === "usage_limit" ? "failed" : "completed";
 };
 
-const turnFailureOf = (response: unknown): string | undefined => {
+/** The words of a turn the model could not answer, with the agent's own reason code in brackets: `turnFailureCode` reads the code back out of them. */
+const turnFailureSentence = (code: string): string => `the agent's model did not answer (${code})`;
+
+export const turnFailureOf = (response: unknown): string | undefined => {
     const meta = isRecord(response) && isRecord(response._meta) ? response._meta[TURN_FAILED_META] : undefined;
 
     if (!isRecord(meta)) {
         return undefined;
     }
 
-    return `the agent's model did not answer (${typeof meta.reason === "string" && FAILURE_CODE.test(meta.reason) ? meta.reason : "failed"})`;
+    return turnFailureSentence(typeof meta.reason === "string" && FAILURE_CODE.test(meta.reason) ? meta.reason : "failed");
 };
+
+const FAILURE_SENTENCE = /^the agent's model did not answer \(([a-z_]{1,32})\)$/u;
+
+/** The reason code inside a sentence `turnFailureOf` made, or `undefined` for any other text. */
+export const turnFailureCode = (sentence: string | undefined): string | undefined => (sentence === undefined ? undefined : FAILURE_SENTENCE.exec(sentence)?.[1]);
 
 /** How the backend is told a request ended: an allow option, a reject option, or neither. */
 const resolutionOf = (params: Record<string, unknown>, outcome: PermissionOutcome): "allowed" | "cancelled" | "declined" => {

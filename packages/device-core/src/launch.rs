@@ -37,6 +37,29 @@ pub fn is_launch_id(text: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// `bytes` bytes as lowercase hex, made from the time, the process and a counter: unique, not secret.
+pub(crate) fn unique_hex(bytes: usize) -> String {
+    use sha2::{Digest, Sha256};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    let mut digest = Sha256::new();
+
+    digest.update(now.to_le_bytes());
+    digest.update(std::process::id().to_le_bytes());
+    digest.update(COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
+
+    digest.finalize()[..bytes]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// `~/.neore/host/run`, or the folder a test named.
 pub fn run_dir() -> Option<PathBuf> {
     match std::env::var_os(RUN_DIR_VARIABLE).map(PathBuf::from) {
@@ -107,7 +130,8 @@ impl Drop for Launch {
     }
 }
 
-fn private_dir(dir: &Path) -> io::Result<()> {
+/// Makes `dir` (and what is above it) and sets it to 0700, also when it existed already with wider rights.
+pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};

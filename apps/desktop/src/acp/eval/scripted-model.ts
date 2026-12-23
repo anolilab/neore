@@ -17,8 +17,11 @@
  * `long-running`: the process is started after the command, read and stopped at the end; on a task tagged `parallel` the independent calls
  * (the look and the reads, then the writes) are made in one reply each (`withProcess`).
  *
- * Each run has its own address (`/run/<n>/v1`), which is how one server serves a task per run. The script is stateless: the reply is found
- * from how many tool results the conversation holds (a reply of several calls adds several), so a retried request is answered the same way.
+ * A run may have its own responder instead (`ScriptedModelOptions.custom`): the long session of plan 046 S3a (`long-session.ts`) is one.
+ *
+ * Each run has its own address (`/run/<n>/v1`), which is how one server serves a task per run. The short script is stateless: the step is how many
+ * tool results the conversation holds, so a retried request is answered the same way. (A long session is stateless too, but counts differently:
+ * a compaction drops results, so it reads the highest call number the conversation still holds.)
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -48,9 +51,15 @@ export interface ScriptedStep {
 export interface SeenRequest {
     /** The `Authorization` header as sent; empty when none. */
     authorization: string;
+    /** Long sessions only: true when the conversation holds the summary a compaction committed (`SCRIPTED_SUMMARY`): a summary that was asked for and then accepted. */
+    carriesSummary?: boolean;
+    /** Long sessions only: the request's size as the server counts it (the characters of every message, tool call and tool definition, over three). */
+    estimatedTokens?: number;
     model: string;
     path: string;
-    /** The step this request was answered with (the number of tool results in the conversation). */
+    /** Long sessions only: true when the server refused the request as over the window. */
+    refused?: boolean;
+    /** The step this request was answered with: the number of tool results in the conversation (a long session: its cursor, one past the highest call number the conversation holds). */
     step: number;
     /** The content of every tool result in the conversation, in order. */
     toolResults: string[];
@@ -61,6 +70,8 @@ export interface SeenRequest {
 export interface ScriptedRoute {
     /** The base URL the agent is given (`OPENAI_BASE_URL`). */
     baseUrl: string;
+    /** The context window the agent is told of (`NEORE_AGENT_CONTEXT`), when the script enforces one: the model's own list cannot say it, the agent starts the route's model as a typed id. */
+    contextTokens?: number;
     release: () => void;
 }
 
@@ -211,18 +222,22 @@ export const patchScriptOf = (task: EvalTask, workdir: string): ScriptedStep[] =
     ];
 };
 
-interface ChatMessage {
+export interface ChatMessage {
     content?: unknown;
     role?: string;
+    tool_call_id?: string;
+    tool_calls?: { function?: { arguments?: string; name?: string } }[];
 }
 
-interface ChatRequest {
+export interface ChatRequest {
+    max_completion_tokens?: number;
+    max_tokens?: number;
     messages?: ChatMessage[];
     model?: string;
     tools?: { function?: { name?: string } }[];
 }
 
-const contentText = (content: unknown): string => {
+export const contentText = (content: unknown): string => {
     if (typeof content === "string") {
         return content;
     }
@@ -247,12 +262,41 @@ const sendStream = (response: ServerResponse, frames: unknown[]): void => {
     response.end([...frames.map((entry) => frame(entry)), frame("[DONE]")].join(""));
 };
 
+/** A request of a run, parsed once for whoever answers it. */
+export interface ScriptedRequest {
+    body: ChatRequest;
+    messages: ChatMessage[];
+    /** The names of the tools the request offered the model. */
+    offered: string[];
+    /** The command tool the request offers (`bash`, or `powershell` on Windows). */
+    shellTool: string | undefined;
+    /** The content of every tool result in the conversation, in order. */
+    toolResults: string[];
+}
+
+/** What a run's responder says to one request: frames to stream, or (a refusal body, sent with HTTP 400) a provider's error. `extra` is added to what the model records of the request. */
+export interface Answer {
+    extra?: Partial<SeenRequest>;
+    frames?: unknown[];
+    refusal?: unknown;
+    step: number;
+}
+
+/** The one function a run holds: it answers every request of that run. */
+export type Responder = (request: ScriptedRequest) => Answer;
+
+/** A responder of a run's own, in place of the task's usual script, and the context window the agent is told of when the responder holds it to one. */
+export interface CustomRoute {
+    contextTokens?: number;
+    respond: Responder;
+}
+
 /** The frames of an answer: one tool call, or the closing text when the script is over, then the usage. */
-const answerFrames = (step: ScriptedStep | undefined, index: number, shellTool: string | undefined): unknown[] => {
-    const usage = { choices: [], usage: { completion_tokens: COMPLETION_TOKENS, prompt_tokens: PROMPT_TOKENS_BASE + PROMPT_TOKENS_STEP * index } };
+export const answerFrames = (step: ScriptedStep | undefined, index: number, shellTool: string | undefined, text = "Done.", promptTokens?: number): unknown[] => {
+    const usage = { choices: [], usage: { completion_tokens: COMPLETION_TOKENS, prompt_tokens: promptTokens ?? PROMPT_TOKENS_BASE + PROMPT_TOKENS_STEP * index } };
 
     if (step === undefined) {
-        return [{ choices: [{ delta: { content: "Done.", role: "assistant" }, finish_reason: null, index: 0 }] }, { choices: [{ delta: {}, finish_reason: "stop", index: 0 }] }, usage];
+        return [{ choices: [{ delta: { content: text, role: "assistant" }, finish_reason: null, index: 0 }] }, { choices: [{ delta: {}, finish_reason: "stop", index: 0 }] }, usage];
     }
 
     // One call, or several when the step has calls alongside it: they share one reply, each with its own id and position.
@@ -292,21 +336,34 @@ export interface ListedModel {
 export const DEFAULT_MODELS: ReadonlyArray<ListedModel> = [{ id: "scripted-other-small" }, { id: "scripted" }, { id: "scripted-other-large" }];
 
 export interface ScriptedModelOptions {
+    /** A responder for some runs, in place of the usual script (`undefined`: the task is answered as usual). It may write into the working copy the run is given. */
+    custom?: (task: EvalTask, workdir: string | undefined) => CustomRoute | undefined;
     models?: ReadonlyArray<ListedModel>;
 }
 
+/** The usual script of a task: the look, the command, the reads and writes of the reference answer; for an agent that offers `apply_patch`, one patch; for one that offers `process`, the plain script around a background process. */
+const usualResponder =
+    (task: EvalTask, plain: ScriptedStep[], patch: ScriptedStep[] | undefined): Responder =>
+    (request) => {
+        const index = request.toolResults.length;
+        // The tools are fixed for the life of an agent, so one run is answered from one script throughout.
+        const script = scriptFor(request.offered, { patch, plain, task });
+
+        return { frames: answerFrames(replyAt(script, index), index, request.shellTool), step: index };
+    };
+
 /** Starts the server on a free loopback port. */
 export const startScriptedModel = async (options: ScriptedModelOptions = {}): Promise<ScriptedModel> => {
-    const scripts = new Map<string, { patch: ScriptedStep[] | undefined; plain: ScriptedStep[]; task: EvalTask }>();
+    const responders = new Map<string, Responder>();
     const seen: SeenRequest[] = [];
     let runs = 0;
 
     const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
         const { pathname } = new URL(request.url ?? "/", "http://127.0.0.1");
         const match = ROUTE.exec(pathname);
-        const scripted = match === null ? undefined : scripts.get(match[1]);
+        const respond = match === null ? undefined : responders.get(match[1]);
 
-        if (match === null || scripted === undefined) {
+        if (match === null || respond === undefined) {
             response.writeHead(404).end();
 
             return;
@@ -319,15 +376,18 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
         }
 
         const body = JSON.parse(await readBody(request)) as ChatRequest;
-        const toolResults = (body.messages ?? []).filter((message) => message.role === "tool").map((message) => contentText(message.content));
-        const index = toolResults.length;
+        const messages = body.messages ?? [];
+        const toolResults = messages.filter((message) => message.role === "tool").map((message) => contentText(message.content));
         const offered = body.tools?.map((tool) => tool.function?.name ?? "") ?? [];
-        const shellTool = offered.find((name) => SHELL_TOOLS.has(name));
-        // The tools are fixed for the life of an agent, so one run is answered from one script throughout.
-        const script = scriptFor(offered, scripted);
+        const answer = respond({ body, messages, offered, shellTool: offered.find((name) => SHELL_TOOLS.has(name)), toolResults });
 
-        seen.push({ authorization: request.headers.authorization ?? "", model: body.model ?? "", path: pathname, step: index, toolResults, tools: offered });
-        sendStream(response, answerFrames(replyAt(script, index), index, shellTool));
+        seen.push({ authorization: request.headers.authorization ?? "", model: body.model ?? "", path: pathname, step: answer.step, toolResults, tools: offered, ...answer.extra });
+
+        if (answer.refusal === undefined) {
+            sendStream(response, answer.frames ?? []);
+        } else {
+            response.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify(answer.refusal));
+        }
     };
 
     const server: Server = createServer(async (request, response) => {
@@ -358,12 +418,15 @@ export const startScriptedModel = async (options: ScriptedModelOptions = {}): Pr
 
             const id = String(runs);
 
-            scripts.set(id, { patch: workdir === undefined ? undefined : patchScriptOf(task, workdir), plain: scriptOf(task), task });
+            const custom = options.custom?.(task, workdir);
+
+            responders.set(id, custom?.respond ?? usualResponder(task, scriptOf(task), workdir === undefined ? undefined : patchScriptOf(task, workdir)));
 
             return {
                 baseUrl: `http://127.0.0.1:${String(port)}/run/${id}/v1`,
+                ...(custom?.contextTokens !== undefined && { contextTokens: custom.contextTokens }),
                 release: () => {
-                    scripts.delete(id);
+                    responders.delete(id);
                 },
             };
         },

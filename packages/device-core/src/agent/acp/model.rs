@@ -2,19 +2,53 @@
 
 use super::*;
 
+/// Bytes of text taken as one token wherever a size is judged: a rough rule, kept in one place.
+const BYTES_PER_TOKEN: usize = 3;
+
+pub(super) fn tokens(bytes: usize) -> usize {
+    bytes / BYTES_PER_TOKEN
+}
+
+pub(super) fn bytes(tokens: usize) -> usize {
+    tokens * BYTES_PER_TOKEN
+}
+
 /// Rough size of a conversation in tokens, from its characters.
 pub(super) fn estimate(messages: &[Message]) -> usize {
-    messages
-        .iter()
-        .flat_map(|message| &message.blocks)
-        .map(|block| match block {
-            Block::Text(text) | Block::Thinking { text, .. } => text.len(),
-            Block::RedactedThinking { data } => data.len(),
-            Block::ToolUse { input, name, .. } => input.to_string().len() + name.len(),
-            Block::ToolResult { content, .. } => content.len(),
-        })
-        .sum::<usize>()
-        / 3
+    tokens(
+        messages
+            .iter()
+            .flat_map(|message| &message.blocks)
+            .map(|block| match block {
+                Block::Text(text) | Block::Thinking { text, .. } => text.len(),
+                Block::RedactedThinking { data } => data.len(),
+                Block::ToolUse { input, name, .. } => input.to_string().len() + name.len(),
+                Block::ToolResult { content, .. } => content.len(),
+            })
+            .sum(),
+    )
+}
+
+/// What every request carries besides the conversation, in tokens: the system prompt and the tool list.
+pub(super) fn preamble_tokens(system: &str, tools: &[ToolSpec]) -> usize {
+    tokens(
+        system.len()
+            + tools
+                .iter()
+                .map(|tool| {
+                    tool.name.len() + tool.description.len() + tool.schema.to_string().len()
+                })
+                .sum::<usize>(),
+    )
+}
+
+/// What a tool calls a call of it, for a note or a summary: the name where no tool of that name exists.
+pub(super) fn titler(tools: &Tools) -> impl Fn(&str, &Value) -> String {
+    let tools = tools.clone();
+
+    move |name, input| {
+        tools::find(&tools, name).map_or_else(|| name.to_owned(), |tool| tool.title(input))
+    }
 }
 
 /// A copy of the conversation with its oldest large tool results replaced by a note until it fits `target` tokens.
@@ -35,7 +69,7 @@ pub(super) fn shrunk(messages: &[Message], target: usize) -> Vec<Message> {
                     content.len()
                 );
 
-                size = size.saturating_sub((content.len() - note.len().min(content.len())) / 3);
+                size = size.saturating_sub(tokens(content.len() - note.len().min(content.len())));
                 *content = note;
             }
         }
@@ -63,34 +97,14 @@ pub(super) enum CallError {
 }
 
 impl Agent {
-    pub(super) fn request_for(&mut self, turn: &Turn) -> Result<(Arc<dyn Provider>, Request), End> {
-        let targets = self.cfg.shrink_targets.clone();
-        let max_tokens = self.cfg.max_tokens;
+    /// The provider of the session's model and the model's own id.
+    pub(super) fn route(&mut self, turn: &Turn) -> Result<(Arc<dyn Provider>, String), End> {
         let session = self.session(turn);
         let (name, model) = session
             .model
             .split_once(':')
             .unwrap_or(("", &session.model));
         let (name, model) = (name.to_owned(), model.to_owned());
-        let messages = match turn.shrink {
-            0 => session.history.clone(),
-            level => {
-                let fraction = targets.get(level - 1).copied().unwrap_or(0.25);
-
-                shrunk(
-                    &session.history,
-                    (estimate(&session.history) as f64 * fraction) as usize,
-                )
-            }
-        };
-        let mut request = Request {
-            model,
-            system: system_prompt(&session.cwd, &session.mode) + &session.context,
-            messages,
-            tools: self.cfg.tools.iter().map(|tool| tool.spec()).collect(),
-            effort: self.session(turn).effort,
-            max_tokens,
-        };
         let provider = self
             .cfg
             .providers
@@ -98,6 +112,52 @@ impl Agent {
             .find(|provider| provider.name() == name)
             .cloned()
             .ok_or_else(|| End::failed("setup", "the model's provider is not set up"))?;
+
+        Ok((provider, model))
+    }
+
+    /// The system prompt of the session and the tools: what every request carries beside the conversation.
+    pub(super) fn preamble(&mut self, turn: &Turn) -> (String, Vec<ToolSpec>) {
+        let tools = self.cfg.tools.iter().map(|tool| tool.spec()).collect();
+        let session = self.session(turn);
+
+        (
+            system_prompt(&session.cwd, &session.mode) + &session.context,
+            tools,
+        )
+    }
+
+    pub(super) fn request_for(&mut self, turn: &Turn) -> Result<(Arc<dyn Provider>, Request), End> {
+        let targets = self.cfg.shrink_targets.clone();
+        let (max_tokens, cache) = (self.cfg.max_tokens, self.cfg.cache);
+        let title = titler(&self.cfg.tools);
+        let (provider, model) = self.route(turn)?;
+        let (system, tools) = self.preamble(turn);
+        let session = self.session(turn);
+        // What is sent: the stored conversation, with the results the arm folded shown as their notes (none without it).
+        let sent = fold::view(
+            &session.history,
+            &session.fold.spots,
+            session.fold.edited_at,
+            &title,
+        );
+        let messages = match turn.shrink {
+            0 => sent,
+            level => {
+                let fraction = targets.get(level - 1).copied().unwrap_or(0.25);
+
+                shrunk(&sent, (estimate(&sent) as f64 * fraction) as usize)
+            }
+        };
+        let mut request = Request {
+            model,
+            system,
+            messages,
+            tools,
+            effort: session.effort,
+            max_tokens,
+            cache,
+        };
 
         // The option is not offered to a provider that ignores it, so the field is not sent to it either.
         if !provider.has_effort() {
@@ -114,6 +174,9 @@ impl Agent {
         let mut last_size = usize::MAX;
         // Whether the last request was refused for its size: only then must the next one be smaller.
         let mut after_context = false;
+
+        // Fold and compact first when the arm is on; a cancel or the end of the input ends the turn here.
+        self.manage_context(turn)?;
 
         loop {
             if turn.calls >= self.cfg.step_cap {
@@ -133,7 +196,7 @@ impl Agent {
             after_context = false;
             last_size = size;
 
-            match self.call_model(turn, provider, request) {
+            match self.call_model(turn, provider, request, true) {
                 Ok(completion) if completion.is_empty() => {
                     empties += 1;
 
@@ -188,11 +251,7 @@ impl Agent {
                         ProviderError::Blocked(_) => "blocked",
                         ProviderError::Fatal(_) | ProviderError::Refused { .. } => "rejected",
                     };
-                    let (ProviderError::Transient(message)
-                    | ProviderError::ContextTooLong(message)
-                    | ProviderError::Blocked(message)
-                    | ProviderError::Refused { message, .. }
-                    | ProviderError::Fatal(message)) = error;
+                    let message = error.into_message();
 
                     return Err(End::failed(
                         code,
@@ -230,6 +289,7 @@ impl Agent {
         turn: &mut Turn,
         provider: Arc<dyn Provider>,
         request: Request,
+        show: bool,
     ) -> Result<Completion, CallError> {
         self.next_call += 1;
 
@@ -273,14 +333,16 @@ impl Agent {
 
                     match delta {
                         Delta::Alive => {}
-                        Delta::Text(text) => {
+                        // A quiet call (the summary of a compaction) shows nothing of what it writes.
+                        Delta::Text(text) if show => {
                             shown = true;
                             self.chunk(&session, "agent_message_chunk", &text);
                         }
-                        Delta::Thought(text) => {
+                        Delta::Thought(text) if show => {
                             shown = true;
                             self.chunk(&session, "agent_thought_chunk", &text);
                         }
+                        Delta::Text(_) | Delta::Thought(_) => {}
                     }
                 }
                 Wake::Model(ModelEv::Done(result)) => {

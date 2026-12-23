@@ -277,6 +277,13 @@
 
                 <h2 id="acp-sessions-heading">Sessions</h2>
                 <ul id="acp-sessions" aria-labelledby="acp-sessions-heading"></ul>
+                <p class="muted">
+                    Neore's own agent saves each session on this computer so a thread can pick the conversation up again: what you wrote, what the agent said, the tools it called and what they
+                    returned. Keys the agent itself holds are removed from it, but a key you paste into a prompt, or one an approved read of a file such as .env shows the agent, is saved as it is.
+                    It stays on this computer, never on Neore's servers, and is deleted when the agent next starts after 30 days without a change to it. Deleting a thread, or unpairing this
+                    computer, in the Neore app on the web does not delete it: do it here, or unpair in this app.
+                </p>
+                <button type="button" id="acp-delete-all-saved">Delete all saved sessions</button>
                 <div id="acp-import" hidden>
                     <h2 id="acp-import-heading"></h2>
                     <p class="muted">
@@ -297,6 +304,7 @@
                             <button type="submit" class="primary" id="acp-send">Send</button>
                             <button type="button" id="acp-stop">Stop</button>
                             <button type="button" id="acp-end">End session</button>
+                            <button type="button" id="acp-delete-saved">Delete saved record</button>
                         </div>
                     </form>
                     <div id="acp-ports">

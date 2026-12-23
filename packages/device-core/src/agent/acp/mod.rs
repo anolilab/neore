@@ -4,9 +4,12 @@
 //! tool is running. Each model call and each tool runs on a thread of its own and reports through the same channel.
 //! The main thread is the only writer of the output, so once a prompt is answered nothing more of that turn can be sent.
 
+mod compact;
 mod exec;
+mod fold;
 mod model;
 mod out;
+mod saved;
 mod session;
 mod together;
 mod turn;
@@ -23,16 +26,21 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 pub use self::exec::{read_outcome, Outcome};
+pub use self::fold::ContextPolicy;
+use self::fold::FoldState;
 use self::out::*;
+use self::saved::{Record, Saving};
 use self::session::*;
+use super::catalog::Catalog;
 use super::provider::{
     Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,
-    Stop,
+    Stop, ToolSpec,
 };
 use super::secrets::Scrubber;
 use super::tools::{
     self, Ctx, PlanEntry, Preview, Shown, Tool, Tools, PLAN_MAX_CHARS, PLAN_MAX_ENTRIES,
 };
+use crate::agent_sessions::Folder;
 
 pub const PROTOCOL_VERSION: u64 = 1;
 
@@ -63,6 +71,8 @@ pub struct Config {
     pub max_tokens: u32,
     /// The context size reported when the provider's list says none.
     pub default_context: u64,
+    /// `default_context` was named by whoever started the agent, not just the default: it then goes before the catalog's.
+    pub default_context_named: bool,
     /// US dollars per token, input and output, for a model whose list gives no price.
     pub price: Option<(f64, f64)>,
     /// Removes the agent's keys from every tool result before the model sees it.
@@ -73,6 +83,20 @@ pub struct Config {
     /// The calls of one reply run together, those that touch one file one after the other (`together.rs`; the `s4b` arm).
     /// Off: they run one at a time, in order, as ever.
     pub parallel: bool,
+    /// Arm `s3a`: fold old tool results and compact the oldest messages. `None` (the default) sends the conversation
+    /// exactly as it is stored.
+    pub context_policy: Option<ContextPolicy>,
+    /// Mark the stable prefix of every request for the provider's prompt cache (arm `s3a`): a provider with no markers
+    /// ignores it.
+    pub cache: bool,
+    /// US dollars per token a provider charges for tokens read from its prompt cache and for tokens written to it. Where
+    /// it is not known, cached tokens are priced at the input rate and the usage update says so.
+    pub cache_price: Option<(f64, f64)>,
+    /// What the arm `s3a` takes a model's window and prices from when the provider's list and the starter name none.
+    pub catalog: Arc<Catalog>,
+    /// Where saved sessions are kept. `None` (the default) saves nothing and does not advertise `loadSession`; the binary's
+    /// `main` sets the person's own folder.
+    pub sessions: Option<Folder>,
 }
 
 impl Config {
@@ -94,10 +118,16 @@ impl Config {
             list_timeout: Duration::from_secs(4),
             max_tokens: 16_384,
             default_context: 128_000,
+            default_context_named: false,
             price: None,
             scrub: Scrubber::default(),
             context: None,
             parallel: false,
+            context_policy: None,
+            cache: false,
+            cache_price: None,
+            catalog: Catalog::bundled(),
+            sessions: None,
         }
     }
 }
@@ -190,6 +220,17 @@ struct Turn {
 }
 
 impl End {
+    /// What the record's `End` line says: a stop reason, a failure's code, or that the pipe closed.
+    fn why(&self) -> &str {
+        match self {
+            End::Done(reason) => reason,
+            End::Cancelled => "cancelled",
+            End::Cap => "max_turn_requests",
+            End::Failed { code, .. } => code,
+            End::Closed => "closed",
+        }
+    }
+
     fn failed(code: &'static str, message: impl Into<String>) -> End {
         End::Failed {
             code,
@@ -207,6 +248,8 @@ struct Agent {
     input_ended: bool,
     sessions: HashMap<String, Session>,
     models: Option<Arc<Vec<ModelEntry>>>,
+    /// The providers whose model list arrived (set with `models`).
+    listed: HashSet<&'static str>,
     next_session: u64,
     next_request: u64,
     next_call: u64,
@@ -254,6 +297,7 @@ pub fn run<R: BufRead + Send + 'static, W: Write + Send + 'static>(
         input_ended: false,
         sessions: HashMap::new(),
         models: None,
+        listed: HashSet::new(),
         next_session: 0,
         next_request: 0,
         next_call: 0,
@@ -366,6 +410,7 @@ impl Agent {
             }
             (Some("initialize"), Some(id)) => self.initialize(id),
             (Some("session/new"), Some(id)) => self.new_session(id, &params),
+            (Some("session/load"), Some(id)) => self.load_session(id, &params, turn.is_some()),
             (Some("session/set_mode"), Some(id)) => self.set_mode(id, &params),
             (Some("session/set_config_option"), Some(id)) => self.set_option(id, &params),
             (Some("session/prompt"), Some(id)) if turn.is_some() => {

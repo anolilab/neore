@@ -9,25 +9,24 @@
  * shell for its `PATH`, and a run starts a real agent. The tests that fake the core are `first-party.test.ts`, in the ordinary suite.
  */
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { ArmName } from "./arms";
 import type { AgentFactsOf } from "./baseline";
 import { buildBaseline } from "./baseline";
 import { evalCommand } from "./command";
 import { armIdOf, dryFirstPartyArm } from "./dry-run";
-import { defaultHostBundle, hostBundleFrom, loadAddonCore } from "./first-party";
+import { defaultHostBundle, hostBundleFrom } from "./first-party";
 import type { AgentFacts } from "./runner";
 import { runEval } from "./runner";
 import type { ListedModel, ScriptedModel } from "./scripted-model";
 import { COMPLETION_TOKENS, FIND_TOOL, OUTLINE_TOOL, PATCH_TOOL, PLAN_TOOL, PROCESS_TOOL, PROMPT_TOKENS_BASE, PROMPT_TOKENS_STEP, scriptOf, SEARCH_TOOL } from "./scripted-model";
 import type { EvalTask, SetName } from "./tasks";
 import { loadTasks, tasksOfSet } from "./tasks";
-import { required } from "./test-support";
+import { firstPartyUnavailable, mustRun, required, scratchFolders, unconfinedOk } from "./test-support";
 import { toolProblem } from "./workspace";
 
 const PLANTED = "sk-test-planted";
@@ -37,48 +36,11 @@ const task = required(
     loadTasks().find((candidate) => candidate.id === "ts-01-tag-case"),
     "ts-01-tag-case",
 );
-const folders: string[] = [];
+const scratchFolder = scratchFolders();
 
-const scratchFolder = (prefix: string): string => {
-    const folder = mkdtempSync(path.join(tmpdir(), prefix));
-
-    folders.push(folder);
-
-    return folder;
-};
-
-afterEach(() => {
-    for (const folder of folders) {
-        rmSync(folder, { force: true, recursive: true });
-    }
-
-    folders.length = 0;
-});
-
-/** Why the real start path cannot run here, or undefined when it can. */
-const unavailable = (): string | undefined => {
-    const bundle = hostBundleFrom(process.env) ?? defaultHostBundle();
-
-    if (!existsSync(path.join(bundle, "manifest.json"))) {
-        return `no host bundle at ${bundle} (node apps/desktop/scripts/host-bundle.mjs build <target>, then manifest --allow-partial)`;
-    }
-
-    try {
-        loadAddonCore(scratchFolder("neore-eval-probe-"), bundle);
-    } catch (error) {
-        return `the device-core addon does not load (pnpm --filter @neore/device-core-node run build): ${error instanceof Error ? error.message : String(error)}`;
-    }
-
-    return undefined;
-};
-
-const why = unavailable();
-const mustRun = process.env.NEORE_REQUIRE_FIRST_PARTY_EVAL === "1";
+const why = firstPartyUnavailable(scratchFolder);
 const skipped = why === undefined ? "" : ` (skipped: ${why})`;
 const SCRIPTED_ADDRESS = /^http:\/\/127\.0\.0\.1:\d+\/run\/\d+\/v1$/u;
-
-/** A machine with no sandbox runs only when the person says so, as `eval:acp` does. */
-const unconfinedOk = process.env.EVAL_ACP_ALLOW_UNCONFINED === "1" || process.platform === "win32";
 
 /** What the file must say about confinement here: sandboxed where this machine has a sandbox (macOS, Linux), unconfined and noted on Windows. */
 const expectConfinement = (facts: AgentFacts | AgentFactsOf | undefined, notes: string[]): void => {

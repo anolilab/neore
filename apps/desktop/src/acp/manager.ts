@@ -39,6 +39,7 @@ import type { AgentProcess, Spawner } from "./process";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
+import { NO_SAVED_RECORD } from "./saved-record";
 import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
@@ -206,7 +207,8 @@ export interface ManagerOptions {
     observer?: SessionObserver;
     /** Told that the window should read the sessions again. */
     onChange: () => void;
-
+    /** A session of Neore's own agent is open, with the agent's own id of it: the id of the record the agent saves (`device/saved-sessions.ts` lists it). */
+    onSavedSession?: (nativeSessionId: string) => void;
     /** Opens the isolated window a port preview shows in (`preview/window.ts`). Without it no preview opens. */
     openPreviewWindow?: (target: OpenablePreview) => PreviewWindowHandle;
 
@@ -262,6 +264,9 @@ const holdsFolder = (session: AgentSession): boolean => session.summary().status
 
 export class AcpManager {
     private changeTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /** The id of the record Neore's own agent saves, by the app's session id: the sessions of that agent only. */
+    private readonly savedIds = new Map<string, string>();
 
     /** Agents whose account is changing (`holdingAgent`): none of their sessions may start. */
     private readonly held = new Set<string>();
@@ -484,6 +489,8 @@ export class AcpManager {
         this.starting += 1;
 
         let holding = true;
+        // Whether the plan is Neore's own agent, which saves a record of each session.
+        let firstParty = false;
         // The runner needs the session to prompt and the session needs the runner to say when its turns start and end.
         let runner: HookRunner | undefined;
         let session: AgentSession;
@@ -496,6 +503,7 @@ export class AcpManager {
             // the plan finds the session and closes it, instead of missing a process not registered yet.
             session = await this.planCurrent(agentKey, folder, (plan) => {
                 requireSupported(plan, this.options.platform);
+                firstParty = plan.firstParty;
                 // The session takes over the place the start held.
                 this.starting -= 1;
                 holding = false;
@@ -614,6 +622,10 @@ export class AcpManager {
             // Synchronous with the check: a session that ended during its start is never reported open.
             if (remote !== undefined && session.summary().status !== "ended" && this.options.openSessions?.opened(session.id) === false) {
                 this.options.log?.(`the core did not open session ${session.id}`);
+            }
+
+            if (firstParty) {
+                this.listSavedSession(session);
             }
         } catch (error) {
             runner?.stop();
@@ -939,6 +951,22 @@ export class AcpManager {
         }
     }
 
+    /**
+     * The id of the record Neore's own agent saved of a session, for deleting it (`device/index.ts`): the window names the app's session and
+     * never the record. A session of another agent has none, and the core judges the id again.
+     */
+    public savedRecordOf(sessionId: string): string {
+        this.require(sessionId);
+
+        const id = this.savedIds.get(sessionId);
+
+        if (id === undefined) {
+            throw new Error(NO_SAVED_RECORD);
+        }
+
+        return id;
+    }
+
     /** Forgets an ended session. */
     public remove(sessionId: string): void {
         const session = this.sessions.get(sessionId);
@@ -949,6 +977,7 @@ export class AcpManager {
         }
 
         this.previews.forget(sessionId);
+        this.savedIds.delete(sessionId);
         this.sessions.delete(sessionId);
         this.runners.delete(sessionId);
         this.refusals.delete(sessionId);
@@ -979,8 +1008,9 @@ export class AcpManager {
     public snapshot(sessionId: string): SessionSnapshot {
         const snapshot = this.require(sessionId).snapshot();
         const refused = this.refusals.get(sessionId);
+        const saved = this.savedIds.has(sessionId);
 
-        return refused === undefined ? snapshot : { ...snapshot, refused };
+        return { ...snapshot, ...refused !== undefined && { refused }, ...saved && { saved } };
     }
 
     /**
@@ -1468,6 +1498,24 @@ export class AcpManager {
         })();
 
         return { onTurn, recorded };
+    }
+
+    /** The agent's own id of the record a session of Neore's own agent saves, listed for a later delete of exactly the sessions this app opened. */
+    private listSavedSession(session: AgentSession): void {
+        const native = session.nativeSessionId;
+
+        if (native === "") {
+            return;
+        }
+
+        this.savedIds.set(session.id, native);
+
+        try {
+            this.options.onSavedSession?.(native);
+        } catch (error) {
+            // The list only decides what a later unpair deletes: a write that failed costs that, never a session that is running.
+            this.options.log?.(`the saved session ${session.id} could not be listed: ${error instanceof Error ? error.message : String(error)}`);
+        }
     }
 
     private require(sessionId: string): AgentSession {

@@ -30,22 +30,32 @@
 //! | `OPENAI_API_KEY` | an OpenAI-compatible Chat Completions API is offered |
 //! | `OPENAI_BASE_URL` | its address, default `https://api.openai.com/v1`; set alone (no key) for a local or LAN server |
 //! | `NEORE_AGENT_MODEL` | a model id, `anthropic:<id>` or `openai:<id>` (a bare id when one provider is set up), for a provider with no list-models call; it leads the list |
-//! | `NEORE_AGENT_PRICE` | `<input>,<output>` US dollars per million tokens: the only price a cost is computed from when the provider's list gives none |
-//! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none (default 128000) |
+//! | `NEORE_AGENT_PRICE` | `<input>,<output>` US dollars per million tokens: the price a cost is computed from when the provider's list gives none; with arm `s3a` it also goes before the catalog's price (`model-catalog.json`) |
+//! | `NEORE_AGENT_CACHE_PRICE` | `<read>,<write>` US dollars per million tokens for what a provider's prompt cache serves and takes: without it, cached tokens are priced at the input rate (or, with arm `s3a` and a catalog price for the model, its cached-input price for a read) and the usage update says so |
+//! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none; with arm `s3a` it goes before the model catalog's window (`catalog.rs`); default 128000 |
 //! | `NEORE_MODEL_ROUTE` | `gateway` asks for Neore's gateway as a model route; it takes effect only with a minted token on the first line of standard input (`NEORE_GATEWAY_TOKEN`, never from the environment) and the gateway address of the policy (`gateway.rs`) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
-//! | `NEORE_AGENT_ARMS` | a comma list of arms (eval features) to switch on, none by default (`s4a`: `apply_patch`; `s2`: notes on tool results); an unknown name ends the start. Set by whoever starts the agent: the eval |
+//! | `NEORE_AGENT_SESSIONS_DIR` | an absolute folder for saved sessions instead of the person's own (`agent_sessions`); a starter's choice (the eval, a test) |
+//! | `NEORE_AGENT_ARMS` | a comma list of arms (eval features) to switch on, none by default (`s2`: notes on tool results, `toolkit/notes.rs`; `s3a`: folding, compaction, prompt-cache markers, a cap on tool results and the model catalog: `acp/fold.rs`, `toolkit/spill.rs`, `catalog.rs`; `s4a`: `apply_patch`, `search`, `find_files`, `outline`, `plan`; `s4b`: `process` and the calls of one reply run together); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
 //! text is reduced to its own message, without the key, before it reaches a frame or standard error.
 //!
+//! # Saved sessions
+//!
+//! A session is saved from its first prompt as an append-only record on this machine (`acp/saved.rs`, in the folder of
+//! `agent_sessions::Folder::default_location`), and the agent offers `loadSession`: `session/load` replays the whole
+//! conversation and goes on from it. The record is removed after 30 days without a write, at every start.
+//!
 //! # What it does not do yet
 //!
-//! No `loadSession` (S3b), and no notes on tool results (S2).
+//! No notes on tool results unless the arm `s2` is on (`toolkit/notes.rs`).
 
 mod acp;
 mod anthropic;
+mod arms;
+mod catalog;
 mod context;
 mod gateway;
 mod git;
@@ -67,12 +77,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::agent_policy::{clean_path, AgentPolicy, Secrets, GATEWAY_TOKEN_NAME};
+use crate::agent_sessions;
 use crate::launch;
 use secrets::{read_preamble, Vars};
 
 // What the binary and the tests use; the rest stays inside.
-pub use acp::{read_outcome, run, Config, Outcome};
+pub use acp::{read_outcome, run, Config, ContextPolicy, Outcome};
 pub use anthropic::Anthropic;
+pub use arms::Arms;
+pub use catalog::{Catalog, Known};
 pub use git::{branch as git_branch, hardened as git_hardened};
 pub use locks::Footprint;
 pub use openai::OpenAi;
@@ -81,11 +94,28 @@ pub use replay::Recording;
 #[cfg(any(test, feature = "test-support"))]
 pub use replay::Replay;
 pub use secrets::Scrubber;
-pub use toolkit::{Arms, Toolkit};
+pub use toolkit::Toolkit;
 pub use tools::{
     Ctx, PlanEntry, PlanPriority, PlanStatus, Preview, Shown, Tool, PLAN_MAX_CHARS,
     PLAN_MAX_ENTRIES,
 };
+
+/// Two prices in US dollars per million tokens (`shape` names them), as dollars per token.
+fn per_million(name: &str, shape: &str, text: &str) -> Result<(f64, f64), String> {
+    let (first, second) = text
+        .split_once(',')
+        .ok_or_else(|| format!("{name}: expected {shape}"))?;
+    let per_token = |text: &str| {
+        text.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite() && *value >= 0.0)
+            .map(|value| value / 1_000_000.0)
+            .ok_or_else(|| format!("{name}: expected two numbers"))
+    };
+
+    Ok((per_token(first)?, per_token(second)?))
+}
 
 /// The configuration the process's variables describe.
 ///
@@ -142,19 +172,19 @@ fn config_from(vars: &Vars, gateway_url: Option<&str>) -> Result<Config, String>
     config.typed_model = variable("NEORE_AGENT_MODEL");
 
     if let Some(price) = variable("NEORE_AGENT_PRICE") {
-        let (input, output) = price
-            .split_once(',')
-            .ok_or("NEORE_AGENT_PRICE: expected <input>,<output>")?;
-        let per_token = |text: &str| {
-            text.trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|value| value.is_finite() && *value >= 0.0)
-                .map(|value| value / 1_000_000.0)
-                .ok_or("NEORE_AGENT_PRICE: expected two numbers")
-        };
+        config.price = Some(per_million(
+            "NEORE_AGENT_PRICE",
+            "<input>,<output>",
+            &price,
+        )?);
+    }
 
-        config.price = Some((per_token(input)?, per_token(output)?));
+    if let Some(price) = variable("NEORE_AGENT_CACHE_PRICE") {
+        config.cache_price = Some(per_million(
+            "NEORE_AGENT_CACHE_PRICE",
+            "<read>,<write>",
+            &price,
+        )?);
     }
 
     if let Some(context) = variable("NEORE_AGENT_CONTEXT") {
@@ -162,6 +192,7 @@ fn config_from(vars: &Vars, gateway_url: Option<&str>) -> Result<Config, String>
             .trim()
             .parse()
             .map_err(|_| "NEORE_AGENT_CONTEXT: expected a number")?;
+        config.default_context_named = true;
     }
 
     Ok(config)
@@ -210,6 +241,12 @@ fn record(config: &mut Config, path: &str, scrubber: &Scrubber) -> Result<(), St
     Ok(())
 }
 
+/// Where saved sessions go: `NEORE_AGENT_SESSIONS_DIR` (a starter's choice: the eval, a test), else the person's folder
+/// (`agent_sessions::Folder::default_location`), else none, and then the agent saves nothing and does not offer `loadSession`.
+fn saved_sessions(vars: &Vars) -> Result<Option<agent_sessions::Folder>, String> {
+    agent_sessions::Folder::choose(vars.get(agent_sessions::FOLDER_VARIABLE).as_deref())
+}
+
 #[cfg(unix)]
 const STOP_SIGNALS: &[libc::c_int] = &[libc::SIGTERM, libc::SIGHUP, libc::SIGINT];
 #[cfg(not(unix))]
@@ -224,6 +261,8 @@ const USAGE: &str =
 fn equip(config: &mut Config, kit: &Arc<Toolkit>, scrubber: &Scrubber, arms: Arms) {
     config.tools = kit.tools();
     config.parallel = arms.parallel_calls();
+    config.cache = arms.s3a;
+    config.context_policy = arms.s3a.then(ContextPolicy::default);
     config.scrub = scrubber.clone();
     config.context = Some(kit.session_context_fn());
 }
@@ -307,6 +346,29 @@ pub fn main() -> ExitCode {
     };
 
     equip(&mut config, &kit, &scrubber, arms);
+
+    if arms.s3a {
+        // Leftovers of agents that ended without cleaning up go by age; a running agent's folder is never one (its process
+        // is alive), this one's included.
+        Toolkit::sweep_stale_scratch();
+    }
+
+    // Saved sessions (`acp/saved.rs`): the person's own folder, or the one the starter names. The retention cap is applied here,
+    // at every start, whatever else is on.
+    match saved_sessions(&vars) {
+        Ok(folder) => {
+            if let Some(folder) = &folder {
+                folder.sweep(std::time::SystemTime::now(), agent_sessions::RETENTION);
+            }
+
+            config.sessions = folder;
+        }
+        Err(reason) => {
+            eprintln!("neore-host agent: {reason}");
+
+            return ExitCode::from(2);
+        }
+    }
 
     // The host stops an agent with SIGTERM (its tools' commands are in groups of their own, so they would outlive it):
     // what they started goes first.
