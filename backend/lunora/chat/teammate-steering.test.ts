@@ -254,7 +254,7 @@ describe("proposeSteer", () => {
         ["two spaces", "Acme  Corp", "Acme  Corp"],
         ["a tab", "Acme\tCorp", "Acme\tCorp"],
         ["a joiner", "\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}", "\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}"],
-        ["a zero-width space typed into it", "Falcon", "Fal\u200Bcon"],
+        ["a zero-width space typed into it", "Falcon", "Fal\u{200B}con"],
     ])("masks a term holding %s", async (_case, term, typed) => {
         mask.of.set(WRITER, term);
         await propose(`ask about ${typed} today`);
