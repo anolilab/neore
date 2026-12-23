@@ -8,8 +8,8 @@ import { BookOpen, Bot, Code, FileText, Globe, MessageSquare, Search, Sparkles, 
 import { motion } from "motion/react";
 import { useState } from "react";
 
+import SiteHeader from "../landing-chat/site-header";
 import LandingFooter from "./landing-footer";
-import Navbar from "./navbar-menu";
 
 // ---------------------------------------------------------------------------
 // Data
@@ -176,7 +176,7 @@ const TutorialsPage = () => {
 
     return (
         <div className="dark min-h-screen bg-black text-white">
-            <Navbar />
+            <SiteHeader />
 
             <main className="mx-auto max-w-6xl px-4 pt-32 pb-20 sm:px-6 lg:px-8">
                 {/* Header */}
