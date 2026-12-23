@@ -23,6 +23,8 @@ const successes: ReactNode[] = [];
 const errors: ReactNode[] = [];
 // What `deleteThreads` answers next: a count (all requested, unless `deleted` says fewer), or a refusal.
 const bulk: { deleted?: number; refuse: boolean } = { refuse: false };
+// Chats whose unpin the server refuses.
+const unpinRefused = new Set<string>();
 const forgetDeletedChats = vi.fn(async (_ids: string[]) => undefined);
 
 vi.mock("@lingui/react/macro", () => {
@@ -57,6 +59,10 @@ vi.mock("@tanstack/react-query", () => {
                         undone.push(args.threadId!);
 
                         return undefined;
+                    }
+
+                    if (options.fn === "unpin" && unpinRefused.has(args.threadId!)) {
+                        throw new Error("FORBIDDEN");
                     }
 
                     if (options.fn === "deleteThreads") {
@@ -159,6 +165,7 @@ vi.mock("@/lib/toast", () => {
 
 const { default: useThreadHandlers } = await import("./use-thread-handlers");
 
+const BULK_UNPIN_DESCRIPTION = /3 chats will no longer be pinned/u;
 const PARTIAL_DELETE_TOAST = /Failed to delete the thread\. 1 branch was deleted\./u;
 
 const flush = () =>
@@ -202,6 +209,9 @@ describe("chat action confirmations", () => {
         settings.pending = false;
         openChat.id = "root";
         rendered.mockClear();
+        unpinRefused.clear();
+        successes.length = 0;
+        errors.length = 0;
     });
 
     it("unpins at once by default, with no dialog", async () => {
@@ -269,6 +279,94 @@ describe("chat action confirmations", () => {
 
         expect(screen.getByText("Unpin this chat?")).toBeTruthy();
         expect(calls).toHaveLength(0);
+    });
+
+    describe("bulk unpin", () => {
+        it("asks once for the whole batch, even with the single-chat setting off, and names the count", () => {
+            settings.value = { confirmBeforeUnpinChat: false };
+            render(<Confirmable />);
+
+            act(() => {
+                current().handleBulkUnpinThreads(["t1", "t2", "t3"]);
+            });
+
+            expect(screen.getAllByText("Unpin 3 chats?")).toHaveLength(1);
+            expect(screen.getByText(BULK_UNPIN_DESCRIPTION)).toBeTruthy();
+            expect(calls).toHaveLength(0);
+        });
+
+        it("unpins every chat of the batch only once confirmed, then reports the count", async () => {
+            const onDone = vi.fn();
+
+            render(<Confirmable />);
+
+            act(() => {
+                current().handleBulkUnpinThreads(["t1", "t2"], onDone);
+            });
+
+            fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+            await act(flush);
+
+            expect(calls).toStrictEqual([
+                { args: { threadId: "t1" }, fn: "unpin" },
+                { args: { threadId: "t2" }, fn: "unpin" },
+            ]);
+            expect(successes).toStrictEqual(["2 threads unpinned."]);
+            expect(onDone).toHaveBeenCalledOnce();
+        });
+
+        it("leaves every chat pinned when the dialog is cancelled", async () => {
+            render(<Confirmable />);
+
+            act(() => {
+                current().handleBulkUnpinThreads(["t1", "t2"]);
+            });
+
+            fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+            await act(flush);
+
+            expect(calls).toHaveLength(0);
+        });
+
+        it("tells the person how many could not be unpinned when only some were", async () => {
+            unpinRefused.add("t2");
+            render(<Confirmable />);
+
+            act(() => {
+                current().handleBulkUnpinThreads(["t1", "t2", "t3"]);
+            });
+
+            fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+            await act(flush);
+
+            expect(calls).toHaveLength(3);
+            expect(errors).toStrictEqual(["2 threads unpinned. 1 could not be unpinned."]);
+            expect(successes).toHaveLength(0);
+        });
+
+        it("says so when none could be unpinned", async () => {
+            unpinRefused.add("t1");
+            render(<Confirmable />);
+
+            act(() => {
+                current().handleBulkUnpinThreads(["t1"]);
+            });
+
+            fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+            await act(flush);
+
+            expect(errors).toStrictEqual(["Failed to unpin threads"]);
+        });
+
+        it("opens no dialog for an empty batch", () => {
+            render(<Confirmable />);
+
+            act(() => {
+                current().handleBulkUnpinThreads([]);
+            });
+
+            expect(screen.queryByRole("button", { name: "Unpin" })).toBeNull();
+        });
     });
 
     it("archives at once by default, with no dialog", async () => {

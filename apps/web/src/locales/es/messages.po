@@ -286,6 +286,11 @@ msgstr "{0, plural, one {# byte} other {# bytes}}"
 msgid "{0, plural, one {# char} other {# chars}}"
 msgstr "{0, plural, one {# carácter} other {# caracteres}}"
 
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again from the list.} other {# chats will no longer be pinned. You can pin them again from the list.}}"
+msgstr "{0, plural, one {# chat ya no estará fijado. Puedes volver a fijarlo desde la lista.} other {# chats ya no estarán fijados. Puedes volver a fijarlos desde la lista.}}"
+
 #. placeholder {0}: rollup.failing
 #: src/features/develop/components/checks-tab.tsx
 msgid "{0, plural, one {# check is failing} other {# checks are failing}}"
@@ -539,6 +544,11 @@ msgstr "{0, plural, one {Mostrar # resultado más} other {Mostrar # resultados m
 #: src/features/chat/thread/widgets/video-search-results.tsx
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, one {Mostrar # video más} other {Mostrar # videos más}}"
+
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {Unpin # chat?} other {Unpin # chats?}}"
+msgstr "{0, plural, one {¿Desfijar # chat?} other {¿Desfijar # chats?}}"
 
 #. placeholder {0}: unsupportedParams.length
 #. placeholder {1}: unsupportedParams.join(", ")
@@ -1801,6 +1811,14 @@ msgstr "{total, plural, one {Usó # herramienta · {tail}} other {Usó # herrami
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "{totalReplies} en {activeDays} durante el último año, {totalCost} gastados."
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
+msgstr "{unpinned, plural, one {# conversación desfijada.} other {# conversaciones desfijadas.}}"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
+msgstr "{unpinned, plural, one {# conversación desfijada.} other {# conversaciones desfijadas.}} No se pudieron desfijar {failedCount}."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
@@ -15612,6 +15630,10 @@ msgstr "No se pudo desvincular la cuenta"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unpin thread"
 msgstr "No se pudo desfijar la conversación"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Failed to unpin threads"
+msgstr "No se pudieron desfijar las conversaciones"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Failed to update agent settings"
@@ -41201,6 +41223,7 @@ msgstr "Fluidez de movimiento sin igual"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Unpin"
 msgstr "Desfijar"

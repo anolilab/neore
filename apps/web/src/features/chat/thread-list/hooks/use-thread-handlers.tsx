@@ -326,6 +326,63 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
         [askFirst, confirmations.unpin, t, unpinNow],
     );
 
+    // Unpins every chat of a bulk batch. Each is shown unpinned at once and put back if the server refuses it; the person is told
+    // how many were refused, never left to think the whole batch went.
+    const unpinMany = useCallback(
+        async (threadIds: string[], onDone?: () => void) => {
+            for (const id of threadIds) {
+                setOptimisticPin(id, false);
+            }
+
+            const results = await Promise.allSettled(threadIds.map((id) => unpinThreadMutation({ threadId: id as Id<"threads"> })));
+            let failedCount = 0;
+
+            results.forEach((result, index) => {
+                const id = threadIds[index]!;
+
+                if (result.status === "rejected") {
+                    console.error("Failed to unpin thread:", result.reason);
+                    failedCount += 1;
+                    setOptimisticPin(id, true);
+                }
+
+                clearOptimisticPin(id);
+            });
+
+            const unpinned = threadIds.length - failedCount;
+
+            if (failedCount === 0) {
+                showSuccess(t`${plural(unpinned, { one: "# thread unpinned.", other: "# threads unpinned." })}`);
+            } else if (unpinned === 0) {
+                showError(t`Failed to unpin threads`);
+            } else {
+                showError(t`${plural(unpinned, { one: "# thread unpinned.", other: "# threads unpinned." })} ${failedCount} could not be unpinned.`);
+            }
+
+            onDone?.();
+        },
+        [clearOptimisticPin, setOptimisticPin, t, unpinThreadMutation],
+    );
+
+    // Bulk unpin always asks once for the whole batch, whatever the single-chat setting says: it changes many chats at once.
+    const handleBulkUnpinThreads = useCallback(
+        (threadIds: string[], onDone?: () => void) => {
+            if (threadIds.length === 0) {
+                return;
+            }
+
+            askFirst({
+                confirmLabel: t`Unpin`,
+                description: t`${plural(threadIds.length, { one: "# chat will no longer be pinned. You can pin it again from the list.", other: "# chats will no longer be pinned. You can pin them again from the list." })}`,
+                run: () => {
+                    void unpinMany(threadIds, onDone);
+                },
+                title: t`${plural(threadIds.length, { one: "Unpin # chat?", other: "Unpin # chats?" })}`,
+            });
+        },
+        [askFirst, t, unpinMany],
+    );
+
     const applyThreadStatus = useCallback(
         async (threadId: string, model: string, status: "archived" | "active") => {
             // Optimistic update - show new status immediately
@@ -491,6 +548,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
         confirmBeforeDelete: confirmations.delete,
         confirmDialog,
         handleBulkDeleteThreads,
+        handleBulkUnpinThreads,
         handleCreateBranch,
         handleDeleteThread,
         handleDownloadThread,

@@ -64,6 +64,32 @@ export const isGroupFullySelected = (groupThreadIds: string[], selectedThreadIds
     groupThreadIds.length > 0 && groupThreadIds.every((id) => selectedThreadIds.has(id));
 
 /**
+ * The selected chats that are pinned, each once, from every group and branch, collapsed ones included: a chat can sit in
+ * more than one group, and a selection can name a chat whose group is folded.
+ */
+export const selectedPinnedThreadIds = (groups: ThreadGroup[], selectedThreadIds: ReadonlySet<string>): string[] => {
+    const pinned = new Set<string>();
+
+    const visit = (node: BranchNode) => {
+        if (node.isPinned && selectedThreadIds.has(node.threadId)) {
+            pinned.add(node.threadId);
+        }
+
+        for (const child of node.children) {
+            visit(child);
+        }
+    };
+
+    for (const group of groups) {
+        for (const thread of group.threads) {
+            visit(thread);
+        }
+    }
+
+    return [...pinned];
+};
+
+/**
  * A one-line excerpt of `text` centred on the first case-insensitive match of
  * `query`, with ellipses where it was cut. Falls back to the text's start when
  * the query does not appear verbatim (full-text search matches on tokens).

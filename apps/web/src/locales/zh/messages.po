@@ -286,6 +286,11 @@ msgstr "{0, plural, other {# 字节}}"
 msgid "{0, plural, one {# char} other {# chars}}"
 msgstr "{0, plural, other {# 个字符}}"
 
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again from the list.} other {# chats will no longer be pinned. You can pin them again from the list.}}"
+msgstr "{0, plural, other {# 个对话将不再置顶。你可以在列表中重新置顶。}}"
+
 #. placeholder {0}: rollup.failing
 #: src/features/develop/components/checks-tab.tsx
 msgid "{0, plural, one {# check is failing} other {# checks are failing}}"
@@ -539,6 +544,11 @@ msgstr "{0, plural, other {再显示 # 条结果}}"
 #: src/features/chat/thread/widgets/video-search-results.tsx
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, other {再显示 # 个视频}}"
+
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {Unpin # chat?} other {Unpin # chats?}}"
+msgstr "{0, plural, other {取消置顶 # 个对话？}}"
 
 #. placeholder {0}: unsupportedParams.length
 #. placeholder {1}: unsupportedParams.join(", ")
@@ -1801,6 +1811,14 @@ msgstr "{total, plural, other {已使用 # 个工具 · {tail}}}"
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "过去一年在 {activeDays}中共 {totalReplies}，支出 {totalCost}。"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
+msgstr "{unpinned, plural, other {已取消置顶 # 个对话。}}"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
+msgstr "{unpinned, plural, other {已取消置顶 # 个对话。}} 有 {failedCount} 个无法取消置顶。"
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
@@ -15611,6 +15629,10 @@ msgstr "取消关联账号失败"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unpin thread"
+msgstr "取消置顶对话失败"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Failed to unpin threads"
 msgstr "取消置顶对话失败"
 
 #: src/features/settings/components/chat/agent-settings.tsx
@@ -41201,6 +41223,7 @@ msgstr "无与伦比的运动流畅度"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Unpin"
 msgstr "取消置顶"

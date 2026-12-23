@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import type { GroupType, ThreadGroup } from "./types";
-import { buildMatchSnippet, getGroupType, isDragBlocked, isGroupFullySelected, isInPlaceholderGroup, selectThreadIdsByDate } from "./utilities";
+import type { BranchNode, GroupType, ThreadGroup } from "./types";
+import {
+    buildMatchSnippet,
+    getGroupType,
+    isDragBlocked,
+    isGroupFullySelected,
+    isInPlaceholderGroup,
+    selectedPinnedThreadIds,
+    selectThreadIdsByDate,
+} from "./utilities";
 
 describe("getGroupType", () => {
     it("should return groupType when available", () => {
@@ -194,5 +202,30 @@ describe("isDragBlocked", () => {
         expect(isDragBlocked(searched, false, "linked", "a")).toBe(true);
         // Two ordinary rows too: the drop would save the linked hit's search place with them.
         expect(isDragBlocked(searched, false, "a", "b")).toBe(true);
+    });
+});
+
+describe("selectedPinnedThreadIds", () => {
+    const node = (threadId: string, isPinned: boolean, children: BranchNode[] = []) => ({ children, isPinned, threadId }) as unknown as BranchNode;
+    const group = (...threads: BranchNode[]) => ({ isCollapsed: true, threads }) as unknown as ThreadGroup;
+
+    it("returns only the selected chats that are pinned", () => {
+        const groups = [group(node("a", true), node("b", false), node("c", true))];
+
+        expect(selectedPinnedThreadIds(groups, new Set(["a", "b"]))).toStrictEqual(["a"]);
+    });
+
+    it("finds a pinned chat in a collapsed group and among branches, and lists a chat shown twice once", () => {
+        const groups = [group(node("a", false, [node("branch", true)])), group(node("branch", true))];
+
+        expect(selectedPinnedThreadIds(groups, new Set(["branch"]))).toStrictEqual(["branch"]);
+    });
+
+    it("returns nothing when no selected chat is pinned", () => {
+        const pinnedNotSelected = [group(node("a", true))];
+        const selectedNotPinned = [group(node("a", false))];
+
+        expect(selectedPinnedThreadIds(pinnedNotSelected, new Set(["z"]))).toStrictEqual([]);
+        expect(selectedPinnedThreadIds(selectedNotPinned, new Set(["a"]))).toStrictEqual([]);
     });
 });
