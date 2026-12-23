@@ -8,7 +8,17 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import schema from "../schema";
 import type { WorkerRunArgs } from "./functions";
-import { admitSubAgentRun, admitWorkerRun, cancelSubAgentRunsForStop, claimQueuedRun, createRun, finishRun, isWorkerThread, messageWorker } from "./functions";
+import {
+    admitSubAgentRun,
+    admitWorkerRun,
+    cancelSubAgentRunsForStop,
+    claimQueuedRun,
+    createRun,
+    finishRun,
+    isWorkerThread,
+    messageWorker,
+    releaseHeldRuns,
+} from "./functions";
 import { intersectWithLeadTools, SUB_AGENT_MAX_CONCURRENT, SUB_AGENT_MAX_TOOLS } from "./logic";
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -694,5 +704,14 @@ describe("a paused lead", () => {
         await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", streamId, { pauseHeld: null }));
 
         expect(await claim(run._id)).not.toBeNull();
+    });
+
+    it("cancels a queued run uncharged when the pause expired, without starting it", async () => {
+        const { run } = await create();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(releaseHeldRuns, { cancel: true, parentThreadId: leadId }));
+
+        await expect(runs()).resolves.toMatchObject([{ _id: run._id, status: "cancelled" }]);
+        await expect(rateLimitKeys()).resolves.not.toContainEqual(expect.stringContaining("tasks/dailyRuns"));
     });
 });

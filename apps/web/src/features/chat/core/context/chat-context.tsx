@@ -592,8 +592,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const pause = activeStream?.pause ?? null;
     const startedBy = activeStream?.startedBy;
     const pauseRequested = activeStream?.pauseRequested === true;
-    // A coding agent's turn cannot be paused, so the control is not offered for one.
-    const isHostStream = activeStream?.hostState !== undefined;
+    const isPausable = activeStream?.pausable !== false;
 
     // In a shared thread the stream is on the owner's shard; `getStreamBody`
     // names only the stream, so it inherits the thread's route.
@@ -1018,7 +1017,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             isLocalStreaming,
             isStreaming,
             isThreadStreaming,
-            isHostStream,
+            isPausable,
             pause,
             pauseRequested,
             pendingStreamId: gatewayInfo.streamId,
@@ -1036,7 +1035,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         gatewayInfo,
         pause,
         pauseRequested,
-        isHostStream,
+        isPausable,
         startedBy,
     ]);
 

@@ -12,7 +12,7 @@ import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { HELD_PAUSE_TTL_MS } from "./lib/held-run";
 import { protectedOwnerFor } from "./lib/owner-run-guard";
-import type { SteerEntry } from "./lib/steer-queue";
+import { mayStopPartWay } from "./lib/pausable";
 import { threadGateOutcome, throwUnlessGranted } from "./lib/thread-gate";
 
 const LIVE_READ = 10;
@@ -35,14 +35,7 @@ const liveStreams = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<D
 };
 
 const canStopPartWay = async (ctx: MutationCtx, thread: Doc<"threads">, stream: Doc<"persistentStreams">): Promise<boolean> => {
-    if (
-        stream.producer === "host" ||
-        stream.streamingConfig.contentType !== "text" ||
-        (stream.streamingConfig.statelessMode ?? false) ||
-        thread.statelessMode === true ||
-        (thread.groupChat?.participants.length ?? 0) > 0 ||
-        (stream.steers as SteerEntry[] | undefined)?.some((entry) => entry.status === "delivered")
-    ) {
+    if (!mayStopPartWay(thread, stream)) {
         return false;
     }
 
@@ -75,14 +68,14 @@ export const pauseThreadReplies = async (
             continue;
         }
 
-        // Already waiting out a limit: it now waits for the person. The new id makes the queued resume a no-op.
+        // Already waiting out a limit: it now waits for the person. The new id makes the queued resume a no-op. The reset time and
+        // whether the provider reported one stay: a resume before the reset may be limited again and must pause, not fail.
         if (stream.pause !== undefined && stream.pauseCause === undefined) {
             await patchRow(ctx.db, "persistentStreams", stream, {
                 expiresAt: Math.max(stream.expiresAt, ctx.now + HELD_PAUSE_TTL_MS),
-                pause: { ...stream.pause, id: `${ctx.now}-p`, retryAt: ctx.now },
+                pause: { ...stream.pause, id: `${ctx.now}-p` },
                 pauseAwaitsPerson: true,
                 pauseHeld: true,
-                pauseResetUnreported: undefined,
             });
             result = "paused";
 

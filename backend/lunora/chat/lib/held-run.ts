@@ -27,7 +27,10 @@ export const isThreadHeld = async (ctx: Pick<QueryCtx, "db">, threadId: string):
     return false;
 };
 
-/** Starts what a pause held. Called wherever a held pause ends: resumed, stopped, superseded or expired. */
-export const releaseHeldWork = async (ctx: Pick<MutationCtx, "scheduler">, threadId: string): Promise<void> => {
-    await ctx.scheduler.runAfter(0, internal.sub_agents.functions.releaseHeldRuns, { parentThreadId: threadId });
+/**
+ * Ends what a pause held. Called wherever a held pause ends: resumed, stopped or superseded starts the queued runs; `cancel`
+ * (the pause expired, nobody is waiting for them) ends them uncharged instead.
+ */
+export const releaseHeldWork = async (ctx: Pick<MutationCtx, "scheduler">, threadId: string, { cancel = false } = {}): Promise<void> => {
+    await ctx.scheduler.runAfter(0, internal.sub_agents.functions.releaseHeldRuns, { ...(cancel && { cancel }), parentThreadId: threadId });
 };

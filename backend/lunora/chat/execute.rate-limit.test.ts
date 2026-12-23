@@ -2031,6 +2031,50 @@ describe("a person pauses the reply", () => {
         await expect(harness.run(async (ctx: any) => await ctx.runMutation(retryPausedRunsNow, { threadId: ids.threadId }))).resolves.toBe(false);
     });
 
+    it("keeps the reset time of a limit wait it pauses, so resuming early and hitting the limit again pauses instead of failing", async () => {
+        modelState.model = planned([rateLimited(), rateLimited(), textStep("Hello there.")]);
+
+        await run();
+
+        const { pause } = await readState();
+        const limited = pause!;
+
+        await askPause();
+
+        await expect(readState()).resolves.toMatchObject({ pause: { retryAt: limited.retryAt } });
+        await expect(resume()).resolves.toStrictEqual({ resumed: true });
+        await run({ resume: enqueued.at(-1)!.args.resume as string });
+
+        const state = await readState();
+
+        expect(["pending", "streaming"]).toContain(state.streamStatus);
+        expect(state.chunkText).not.toContain("Error:");
+        expect(state.pause).toBeDefined();
+    }, 30_000);
+
+    it("tells a collaborator they cannot resume it, and does not hold their send off", async () => {
+        const { ownerRequestOpen } = await import("./lib/owner-run-guard");
+        const open = async () =>
+            await harness.run(async (ctx: any) => await ownerRequestOpen(ctx, await ctx.db.get("threads", ids.threadId as never), Date.now()));
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: ids.threadId, userId: "guest-1" });
+        });
+        modelState.model = planned([toolCallStep("echo", "call-1"), textStep("Done.")]);
+        await askPause();
+        await run();
+
+        await expect(open()).resolves.toBe(false);
+
+        const { retryRateLimitedRun } = await import("./rate-limit-retry");
+
+        await expect(
+            harness
+                .withIdentity({ userId: "guest-1" } as never)
+                .mutation(retryRateLimitedRun as never, { streamId: ids.streamId, threadId: ids.threadId } as never),
+        ).rejects.toThrow("can resume it");
+    }, 30_000);
+
     it("refuses a collaborator pausing the owner's reply", async () => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: ids.threadId, userId: "guest-1" });

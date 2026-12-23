@@ -91,9 +91,13 @@ export const steerRun = authMutation
 
         // A reply waiting for the person has no resume queued: nothing would take a steer until they resume, and Stop or a new
         // message would drop it. Refused, so the composer keeps the text as a queued message instead.
-        // Nor does one about to pause: a delivered steer could not be resumed from.
-        if (stream.pauseAwaitsPerson === true || stream.pauseRequestedAt !== undefined) {
+        if (stream.pauseAwaitsPerson === true) {
             throw new LunoraError("CONFLICT", "This reply is waiting for you to resume it");
+        }
+
+        // Nor does one about to pause: a delivered steer could not be resumed from.
+        if (stream.pauseRequestedAt !== undefined) {
+            throw new LunoraError("CONFLICT", "This reply is pausing");
         }
 
         // A coding agent on a paired device takes no steer into a running turn: nothing reads the queue.

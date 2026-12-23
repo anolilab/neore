@@ -4107,6 +4107,8 @@ export const schema = defineSchema({
         // A one-shot run's reaper deadline once it waited on an approval (`awaiting`): the approval's expiry while it
         // waits, a fresh run window once it resumes. Unset = the window from `createdAt`.
         reapAt: v.optional(v.number()),
+        // When the lead's pause released this queued run (`releaseHeldRuns`): its reaper window starts again from here.
+        releasedAt: v.optional(v.number()),
         result: v.optional(v.string()),
         // When the result was written to the parent thread, in the same transaction as the message.
         // The post waits while the parent is still streaming (`sub-agents/functions.ts:postRunResult`).

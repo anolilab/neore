@@ -14,6 +14,7 @@ import { endActiveGoals } from "../goals/rows";
 import { optionalAuthQuery } from "../../lib/crpc";
 import { MAX_LENGTH } from "../../lib/validators";
 import { throwThreadLocked } from "../../lib/thread-lock";
+import { mayStopPartWay } from "../lib/pausable";
 import { deliveredSteerIds, type SteerEntry } from "../lib/steer-queue";
 import { discardPausedThreadSecrets } from "../lib/secret-requests";
 import { liveTextVisibleTo } from "../lib/shared-thread-live";
@@ -280,6 +281,8 @@ const vRunPause = v.object({
     awaitsPerson: v.optional(v.boolean()),
     /** The person paused the run (`chat/run-pause.ts`); it is no rate limit. */
     byPerson: v.optional(v.boolean()),
+    /** `false`: this viewer may not resume the person's pause (not their reply, not their chat). */
+    mayResume: v.optional(v.boolean()),
     provider: v.optional(v.string()),
     reason: v.literal("rate_limit"),
     /** The provider gave no reset time: `retryAt` is the default wait, so the chat must not describe it as a reset. */
@@ -303,6 +306,8 @@ export const getActiveStreamForThread = optionalAuthQuery
                 deliveredSteerIds: v.optional(v.array(v.string())),
                 /** A coding agent's turn only (`acp/`): where the host is with it. */
                 hostState: v.optional(vHostState),
+                /** `false`: a reply of this kind cannot stop part-way (`chat/run-pause.ts`), so no Pause is offered. */
+                pausable: v.optional(v.literal(false)),
                 /** The run is waiting out a provider's rate limit and resumes by itself at `retryAt` (`lib/rate-limit-pause.ts`). */
                 pause: v.optional(vRunPause),
                 /** The person asked the reply to pause and it has not reached a step boundary yet (`chat/run-pause.ts`). */
@@ -348,16 +353,23 @@ export const getActiveStreamForThread = optionalAuthQuery
             ...(delivered.length > 0 && { deliveredSteerIds: delivered }),
             ...(stream.hostState !== undefined && { hostState: stream.hostState }),
             ...(stream.pauseRequestedAt !== undefined && { pauseRequested: true as const }),
+            // Told to those who could pause: it is derived from the owner's run settings, which an organization reader is not sent.
+            ...(access.kind === "full" && access.via !== "organization" && !mayStopPartWay(access.thread, stream) && { pausable: false as const }),
             ...(access.kind === "full" &&
                 access.via !== "organization" &&
                 stream.userId !== undefined &&
                 stream.userId !== ctx.user?.userId && { startedBy: stream.userId }),
-            // Only a rate-limit wait is shown (and offers "Retry now"); an interrupted run's resume is queued at once.
+            // Only a rate-limit wait or the person's pause is shown: an interrupted run's resume, and a pause taken back after the run
+            // stopped (no HTTP status), are queued at once.
             ...(stream.pause &&
-                stream.pauseCause === undefined && {
+                stream.pauseCause === undefined &&
+                (stream.pauseHeld === true || stream.pause.status !== 0) && {
                     pause: {
                         ...(stream.pauseAwaitsPerson === true && { awaitsPerson: true }),
                         ...(stream.pauseHeld === true && { byPerson: true }),
+                        ...(stream.pauseHeld === true &&
+                            stream.userId !== ctx.user?.userId &&
+                            access.thread.userId !== ctx.user?.userId && { mayResume: false }),
                         ...(stream.pauseResetUnreported === true && { resetUnreported: true }),
                         ...(stream.pause.provider !== undefined && { provider: stream.pause.provider }),
                         reason: stream.pause.reason,

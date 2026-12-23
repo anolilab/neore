@@ -201,7 +201,8 @@ export const ownerRequestOpen = async (
 
     return await anyOwnersStream(
         ctx,
-        live.filter((stream) => stream.pause !== undefined),
+        // A reply the owner paused holds nobody off: a send moves past it. One paused while waiting out a limit still does until the reset.
+        live.filter((stream) => stream.pause !== undefined && (stream.pauseHeld !== true || stream.pause.retryAt > now)),
         ownerId,
     );
 };

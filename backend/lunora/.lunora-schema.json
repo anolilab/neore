@@ -31497,6 +31497,12 @@
           "optional": true,
           "unique": false
         },
+        "releasedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "result": {
           "kind": "string",
           "nullable": false,

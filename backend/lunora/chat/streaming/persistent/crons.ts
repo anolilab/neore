@@ -54,7 +54,7 @@ export const cleanupExpiredStreams = internalMutation.input({}).mutation(async (
         });
 
         if (stream.pauseHeld === true) {
-            await releaseHeldWork(ctx, stream.threadId);
+            await releaseHeldWork(ctx, stream.threadId, { cancel: true });
         }
 
         await recordRunEnd(ctx, { outcome: "failed", streamId: stream._id, threadId: stream.threadId });

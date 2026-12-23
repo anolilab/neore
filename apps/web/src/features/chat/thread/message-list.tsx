@@ -123,7 +123,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
     const messages = withoutGoalInstructions(threadMessages);
     const reviewNotes = goalReviewNotes(threadMessages);
     const verdictAnchors = goal ? anchorVerdicts(messages, withoutNotedVerdicts(messages, goal.verdicts, reviewNotes)) : null;
-    const { activeStreamId, gatewayUrl, isHostStream, isStreaming, pause, pauseRequested, pendingStreamId, streamToken } = useChatIsStreaming();
+    const { activeStreamId, gatewayUrl, isPausable, isStreaming, pause, pauseRequested, pendingStreamId, streamToken } = useChatIsStreaming();
     const editingMessageId = useChatUIStore((state) => state.editingMessageId);
 
     const initialIds = useInitialMessageIds(messages, messagesReady);
@@ -438,7 +438,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                                 threadId={threadId}
                             />
                         )}
-                        {activeStreamId && !pause && !isHostStream && threadId && (
+                        {activeStreamId && !pause && isPausable !== false && threadId && (
                             <RunPauseControl
                                 className="mx-auto w-full max-w-(--thread-max-width) pb-3"
                                 requested={pauseRequested === true}
