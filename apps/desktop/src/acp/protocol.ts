@@ -52,11 +52,13 @@ export const METHOD = {
     loadSession: "session/load",
     logout: "logout",
     newSession: "session/new",
+    processes: "neore/processes",
     prompt: "session/prompt",
     requestPermission: "session/request_permission",
     sessionUpdate: "session/update",
     setConfigOption: "session/set_config_option",
     setMode: "session/set_mode",
+    stopProcess: "neore/stopProcess",
     terminalCreate: "terminal/create",
     terminalKill: "terminal/kill",
     terminalOutput: "terminal/output",
@@ -88,7 +90,7 @@ const deliverLate = <Value>(promise: Promise<Value>, isExpired: () => boolean, o
     /* eslint-enable unicorn/prefer-await */
 };
 
-const withTimeout = async <Value>(promise: Promise<Value>, ms: number, message: string, onLate?: (value: Value) => void): Promise<Value> => {
+export const withTimeout = async <Value>(promise: Promise<Value>, ms: number, message: string, onLate?: (value: Value) => void): Promise<Value> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let expired = false;
 
@@ -179,8 +181,13 @@ export interface Handshake {
     capabilities: AgentCapabilities;
     /** What the agent said about how its tools are confined (Neore's own agent on Windows), or "" when it said nothing. */
     confinement: string;
+    /** The agent said it lists and stops its own background processes (`neore/processes`); only Neore's own agent, with its `s4b` arm on, does. */
+    processControl: boolean;
     protocolVersion: number;
 }
+
+/** The agent's `neore/processes` note in the `_meta` of its answer: exactly `true`, and nothing else counts. */
+export const processControlOf = (meta: unknown): boolean => isRecord(meta) && meta["neore/processes"] === true;
 
 /** The agent's `neore/confinement` note in the `_meta` of its answer: a short text, or "" when there is none or it is not text. */
 export const confinementOf = (meta: unknown): string => {
@@ -234,6 +241,8 @@ export const initialize = async (
 
     const info: { name?: unknown; title?: unknown; version?: unknown } = isRecord(response?.agentInfo) ? response.agentInfo : {};
     const capabilities: AgentCapabilities = isRecord(response?.agentCapabilities) ? response.agentCapabilities : {};
+    // eslint-disable-next-line no-underscore-dangle -- `_meta` is the protocol's own extension field
+    const meta: unknown = response?._meta;
 
     return {
         agentName: displayName(info),
@@ -241,8 +250,8 @@ export const initialize = async (
         authMethods: offers.elicitationUrl === true ? signInMethods(response?.authMethods) : [],
         canLogout: isRecord(capabilities.auth) && isRecord(capabilities.auth.logout),
         capabilities,
-        // eslint-disable-next-line no-underscore-dangle -- `_meta` is the protocol's own extension field
-        confinement: confinementOf(response?._meta),
+        confinement: confinementOf(meta),
+        processControl: processControlOf(meta),
         protocolVersion: version,
     };
 };

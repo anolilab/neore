@@ -2372,6 +2372,8 @@ describe("coding-agent channels", () => {
         LOCAL_CHANNEL.acpPermissionDecline,
         LOCAL_CHANNEL.acpPermissions,
         LOCAL_CHANNEL.acpProbe,
+        LOCAL_CHANNEL.acpProcesses,
+        LOCAL_CHANNEL.acpProcessStop,
         LOCAL_CHANNEL.acpReports,
         LOCAL_CHANNEL.acpRegistryInstall,
         LOCAL_CHANNEL.acpRegistrySearch,
@@ -2409,6 +2411,17 @@ describe("coding-agent channels", () => {
 
         // A valid hash for a session that does not exist reaches the manager and is refused there.
         await expect(invoke(LOCAL_CHANNEL.acpHooksApprove, localEvent(), "session-1", "a".repeat(64))).rejects.toThrow("no longer exists");
+    });
+
+    it("take a process to stop only as a handle the agent names, before anything is asked of a session", async () => {
+        for (const handle of ["", "p", "p1; rm -rf /", "../p1", "P1", 7, undefined, "p1234567890"]) {
+            expect(() => invoke(LOCAL_CHANNEL.acpProcessStop, localEvent(), "session-1", handle)).toThrow("process is invalid");
+        }
+
+        // A well-formed handle for a session that does not exist reaches the manager and is refused there; so does a list.
+        await expect(invoke(LOCAL_CHANNEL.acpProcessStop, localEvent(), "session-1", "p1")).rejects.toThrow("no longer exists");
+        await expect(invoke(LOCAL_CHANNEL.acpProcesses, localEvent(), "session-1")).rejects.toThrow("no longer exists");
+        expect(() => invoke(LOCAL_CHANNEL.acpProcesses, localEvent(), 7)).toThrow("session is invalid");
     });
 
     it("pass a permission answer to the core as the request id and the agent's option id, and nothing else", () => {

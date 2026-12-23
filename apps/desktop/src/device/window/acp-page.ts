@@ -6,6 +6,7 @@
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import type { HooksView } from "../../acp/hooks/types";
+import type { ProcessRow } from "../../acp/processes";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInAttempt, SignInStatus } from "../../acp/sign-in";
 import type { AcpConsent, AcpView, AcpWorktree, ImportSummary, NativeSessionView, PermissionView, SessionSnapshot, SessionSummary, ToolStatus } from "../../acp/types";
@@ -21,6 +22,7 @@ import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
 import { previewTransitions } from "./preview-announce";
+import { PROCESSES_POLL_MS, ProcessesPanelModel, rowText, stateText, statusText, stopLabel } from "./processes-panel";
 import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
@@ -1427,6 +1429,9 @@ const selectSession = (id: string | undefined): void => {
     portsRead.previews = new Map();
     $("acp-ports-status").textContent = id === undefined ? "" : "Loading ports…";
     $("acp-ports-list").replaceChildren(...id === undefined ? [item("None.")] : []);
+    // The previous session's processes must not stay under the new one: the panel empties, and shows again once the list says this session has some.
+    processesPanel.select(id);
+    hideProcesses();
 
     if (id === undefined) {
         portsRead.busy = false;
@@ -1710,6 +1715,155 @@ const refreshPorts = async (): Promise<void> => {
     }
 };
 
+// ─── Background processes of Neore's own agent (arm s4b) ────────────────────
+
+const processesPanel = new ProcessesPanelModel();
+
+/** The rows on screen by id, state and command (not the runtime, which is updated in place), so an unchanged list is not redrawn under a focused button. */
+const processesView: { shown: string | undefined } = { shown: undefined };
+
+const setProcessesStatus = (text: string): void => {
+    const status = $("acp-processes-status");
+
+    if (status.textContent !== text) {
+        status.textContent = text;
+    }
+};
+
+const hideProcesses = (): void => {
+    $("acp-processes").hidden = true;
+    $("acp-processes-status").textContent = "";
+    $("acp-processes-list").replaceChildren();
+    processesView.shown = undefined;
+};
+
+const showProcesses = (selected: string, rows: ProcessRow[]): void => {
+    const key = JSON.stringify([selected, rows.map((row) => [row.id, row.state, row.exitCode, row.signal, row.command])]);
+    const list = $("acp-processes-list");
+
+    if (key === processesView.shown) {
+        // Same rows: only the runtime and the output moved, so the words are rewritten where they stand and the buttons keep focus.
+        const labels = list.querySelectorAll<HTMLElement>(":scope > li > span:first-child");
+
+        for (const [index, row] of rows.entries()) {
+            const label = labels.item(index);
+
+            if (label.textContent !== rowText(row)) {
+                label.textContent = rowText(row);
+            }
+        }
+
+        return;
+    }
+
+    processesView.shown = key;
+    setProcessesStatus(statusText(rows));
+    list.replaceChildren(
+        ...rows.length === 0
+            ? [item("None.")]
+            : rows.map((row) => {
+                if (row.state !== "running") {
+                    return item(rowText(row));
+                }
+
+                return item(
+                    rowText(row),
+                    button("Stop", stopLabel(row), () => {
+                        guarded(() => stopProcess(selected, row, list.contains(document.activeElement)));
+                    }),
+                );
+            }),
+    );
+};
+
+/** Reads the open session's processes from the agent. A read that is not the newest, or is for a session no longer open, is dropped. */
+const refreshProcesses = async (force = false): Promise<void> => {
+    const { selected } = state;
+
+    if (selected === undefined || $("acp-processes").hidden || !processesPanel.due(Date.now(), force)) {
+        return;
+    }
+
+    const token = processesPanel.begin(Date.now());
+    let rows: ProcessRow[];
+
+    try {
+        rows = await globalThis.neoreDevice.acpProcesses(selected);
+    } catch (error: unknown) {
+        if (processesPanel.accepts(token, selected)) {
+            processesView.shown = undefined;
+            setProcessesStatus(`Background processes cannot be read: ${error instanceof Error ? error.message : String(error)}`);
+        }
+
+        return;
+    }
+
+    if (processesPanel.accepts(token, selected)) {
+        showProcesses(selected, rows);
+    }
+};
+
+/** Shows the panel for a session whose agent has process control, hides it for any other, and reads it. */
+const syncProcesses = (control: boolean): void => {
+    const panel = $("acp-processes");
+
+    if (!control) {
+        if (!panel.hidden) {
+            hideProcesses();
+        }
+
+        return;
+    }
+
+    if (panel.hidden) {
+        panel.hidden = false;
+        processesView.shown = undefined;
+        setProcessesStatus("Loading background processes…");
+        refreshProcesses(true);
+    } else {
+        refreshProcesses();
+    }
+};
+
+/** Ends one process the agent keeps. The agent is told by a note on its next result; this is not a message to it. */
+const stopProcess = async (selected: string, row: ProcessRow, hadFocus: boolean): Promise<void> => {
+    // The row was drawn for another session, or this one is already being stopped: nothing is sent.
+    if (state.selected !== selected || !processesPanel.beginStop(selected, row.id)) {
+        return;
+    }
+
+    setProcessesStatus(`Stopping ${row.id}…`);
+
+    try {
+        const result = await globalThis.neoreDevice.acpProcessStop(selected, row.id);
+
+        // Another session was opened during the stop: its own panel is on screen now.
+        if (state.selected !== selected) {
+            return;
+        }
+
+        processesView.shown = undefined;
+        await refreshProcesses(true);
+
+        if (hadFocus && (document.activeElement === null || document.activeElement === document.body)) {
+            $("acp-processes-list").focus();
+        }
+
+        if (state.selected === selected) {
+            setProcessesStatus(result.state === "running" ? `${result.id} did not end yet; it is still running.` : `${result.id} ${stateText(result)}.`);
+        }
+    } catch (error) {
+        if (state.selected === selected) {
+            processesView.shown = undefined;
+            refreshProcesses(true);
+        }
+
+        throw error;
+    } finally {
+        processesPanel.endStop(row.id);
+    }
+};
+
 /** Counts session-list reads, so an older answer never replaces a newer one. */
 const sessionsRead = { latest: 0 };
 
@@ -1731,6 +1885,9 @@ const refreshSessions = async (): Promise<void> => {
     if (state.selected !== undefined && state.selected === selectedAtStart && state.sessions.every((session) => session.id !== state.selected)) {
         selectSession(undefined);
     }
+
+    // The panel of background processes is there only for a session whose agent says it keeps some (the arm is on).
+    syncProcesses(state.sessions.find((session) => session.id === state.selected)?.processControl === true);
 
     // An ended session has no processes left, so its servers go at once rather than at the next (possibly backed-off) read.
     if (state.sessions.find((session) => session.id === state.selected)?.status === "ended") {
@@ -1904,6 +2061,12 @@ export const initAcp = async (): Promise<void> => {
         state.importing = undefined;
         renderImport();
     });
+
+    setInterval(() => {
+        if (!document.hidden) {
+            refreshProcesses();
+        }
+    }, PROCESSES_POLL_MS);
 
     setInterval(() => {
         // A slow read is let finish: a new one every poll would supersede it each time and nothing would ever show.

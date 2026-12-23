@@ -9,6 +9,7 @@ mod exec;
 mod fold;
 mod model;
 mod out;
+mod processes;
 mod saved;
 mod session;
 mod together;
@@ -156,6 +157,8 @@ enum Ev {
     Eof,
     Model(u64, ModelEv),
     Tool(u64, Ran),
+    /// A frame another thread made for the main thread to send, which is the only writer (the answer to a stop that waits).
+    Frame(Value),
 }
 
 enum ModelEv {
@@ -337,6 +340,7 @@ pub fn run<R: BufRead + Send + 'static, W: Write + Send + 'static>(
         match agent.rx.recv() {
             Ok(Ev::Input(frame)) => agent.handle(frame, None),
             Ok(Ev::Eof) | Err(_) => break,
+            Ok(Ev::Frame(frame)) => agent.out.send(frame),
             // The late word of a call or a tool of a turn that is over.
             Ok(_) => {}
         }
@@ -379,6 +383,7 @@ impl Agent {
 
                     return Wake::Input;
                 }
+                Ok(Ev::Frame(frame)) => self.out.send(frame),
                 Ok(Ev::Model(call, event)) if call == turn.call => return Wake::Model(event),
                 Ok(Ev::Tool(run, result)) if turn.tools.remove(&run) => {
                     turn.done.push((run, result));
@@ -451,6 +456,14 @@ impl Agent {
                 ));
             }
             (Some("session/prompt"), Some(id)) => self.prompt(id, &params),
+            // The person's view of the background processes: answered only while a tool keeps some (the `s4b` arm), and
+            // otherwise as any method this agent does not have.
+            (Some("neore/processes"), Some(id)) if self.controls_processes() => {
+                self.list_processes(id, &params)
+            }
+            (Some("neore/stopProcess"), Some(id)) if self.controls_processes() => {
+                self.stop_process(id, &params)
+            }
             (Some(_), Some(id)) => self.out.send(error_frame(id, -32601, "method not found")),
             _ => {}
         }

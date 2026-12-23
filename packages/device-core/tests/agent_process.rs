@@ -22,9 +22,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use acp_client::{stop_reason, Client};
+use acp_client::{error_text, stop_reason, Client};
 use device_core::agent::{Arms, Ctx, Scrubber, Toolkit};
-use model_mock::{a_text, a_tool, Mock};
+use model_mock::{a_text, a_tool, Mock, Reply};
 use serde_json::{json, Value};
 use toolkit::{agent, ctx, folder, ok, policy, refused, tool};
 use wait::wait_for;
@@ -1067,4 +1067,447 @@ fn a_background_process_ends_when_the_agent_is_killed_and_no_handler_runs() {
     parent.wait().unwrap();
 
     wait_for("the process to end with the agent", || !alive(&pid));
+}
+
+// --- the person's view: `neore/processes` and `neore/stopProcess` ------------------------------------------------------------
+
+/// The handshake, and the answer's `result`.
+fn handshake(client: &mut Client) -> Value {
+    let init = client.request(
+        "initialize",
+        json!({ "protocolVersion": 1, "clientCapabilities": {} }),
+    );
+
+    client.response(init)["result"].clone()
+}
+
+/// A further session in the folder, the handshake already done.
+fn open_session(client: &mut Client, dir: &Path) -> String {
+    let new = client.request(
+        "session/new",
+        json!({ "cwd": dir.to_string_lossy(), "mcpServers": [] }),
+    );
+    let answer = client.response(new);
+
+    answer["result"]["sessionId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no session: {answer}"))
+        .to_owned()
+}
+
+/// What the agent answers to `method`: the whole frame.
+fn ask(client: &mut Client, method: &str, params: Value) -> Value {
+    let id = client.request(method, params);
+
+    client.response(id)
+}
+
+fn processes_of(client: &mut Client, session: &str) -> Vec<Value> {
+    let answer = ask(client, "neore/processes", json!({ "sessionId": session }));
+
+    answer["result"]["processes"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no list: {answer}"))
+        .clone()
+}
+
+fn state_of(client: &mut Client, session: &str, id: &str) -> Value {
+    processes_of(client, session)
+        .into_iter()
+        .find(|process| process["id"] == id)
+        .unwrap_or_else(|| panic!("no {id} in the list"))
+}
+
+/// An agent over a mock that is never asked for a model, with the `s4b` arm on: its toolkit, client and one session.
+fn listening(
+    dir: &Path,
+    kit_scrub: Scrubber,
+    agent_scrub: Scrubber,
+) -> (Arc<Toolkit>, Client, String, Mock) {
+    let kit = with_scrubber(dir, kit_scrub);
+    let mock = Mock::start(vec![]);
+    let mut client = Client::start(agent(&mock, &kit, agent_scrub));
+
+    assert_eq!(handshake(&mut client)["_meta"]["neore/processes"], true);
+
+    let session = open_session(&mut client, dir);
+
+    (kit, client, session, mock)
+}
+
+#[test]
+fn with_the_arm_off_both_requests_answer_as_an_unknown_method_and_the_handshake_says_nothing() {
+    let dir = folder("process-ui-off");
+    let kit = Toolkit::new(policy(&dir).resolve(), Scrubber::default());
+    let mock = Mock::start(vec![]);
+    let mut client = Client::start(agent(&mock, &kit, Scrubber::default()));
+    let init = handshake(&mut client);
+
+    assert!(init.get("_meta").is_none(), "{init}");
+
+    let session = open_session(&mut client, &dir);
+    let unknown = ask(
+        &mut client,
+        "neore/nothing",
+        json!({ "sessionId": session }),
+    );
+    let list = ask(
+        &mut client,
+        "neore/processes",
+        json!({ "sessionId": session }),
+    );
+    let stop = ask(
+        &mut client,
+        "neore/stopProcess",
+        json!({ "sessionId": session, "id": "p1" }),
+    );
+
+    assert_eq!(unknown["error"]["code"], -32601);
+    assert_eq!(list["error"], unknown["error"], "{list}");
+    assert_eq!(stop["error"], unknown["error"], "{stop}");
+    kit.shutdown();
+}
+
+#[test]
+fn the_person_sees_the_processes_of_the_session_with_their_state_and_runtime() {
+    let dir = folder("process-ui-list");
+    let (kit, mut client, session, _mock) =
+        listening(&dir, Scrubber::default(), Scrubber::default());
+    let here = session_of(&dir, &session);
+
+    assert_eq!(processes_of(&mut client, &session), Vec::<Value>::new());
+
+    ok(process(
+        &kit,
+        &here,
+        json!({ "action": "start", "command": "echo hello; sleep 300" }),
+    ));
+    ok(process(
+        &kit,
+        &here,
+        json!({ "action": "start", "command": "exit 3" }),
+    ));
+    wait_for("the end of p2 and the output of p1", || {
+        state_of(&mut client, &session, "p2")["state"] == "exited"
+            && state_of(&mut client, &session, "p1")["outputBytes"] == 6
+    });
+
+    let first = state_of(&mut client, &session, "p1");
+    let second = state_of(&mut client, &session, "p2");
+
+    assert_eq!(first["state"], "running");
+    assert_eq!(first["command"], "echo hello; sleep 300");
+    assert!(first["startedAt"].as_u64().unwrap() > 1_600_000_000_000);
+    assert_eq!(second["state"], "exited");
+    assert_eq!(second["exitCode"], 3);
+
+    // The runtime of one that ended stops growing; that of one that runs does not.
+    let frozen = second["runtimeMs"].as_u64().unwrap();
+    let growing = first["runtimeMs"].as_u64().unwrap();
+
+    std::thread::sleep(Duration::from_millis(150));
+
+    assert_eq!(state_of(&mut client, &session, "p2")["runtimeMs"], frozen);
+    assert!(
+        state_of(&mut client, &session, "p1")["runtimeMs"]
+            .as_u64()
+            .unwrap()
+            > growing
+    );
+    kit.shutdown();
+}
+
+#[test]
+fn a_stop_the_person_asks_for_ends_the_process_and_what_it_started_and_the_model_hears_of_it_once()
+{
+    let dir = folder("process-ui-stop");
+    let (kit, mut client, session, _mock) =
+        listening(&dir, Scrubber::default(), Scrubber::default());
+    let here = session_of(&dir, &session);
+
+    ok(process(
+        &kit,
+        &here,
+        json!({ "action": "start", "command": "sleep 300 & echo $!; wait" }),
+    ));
+
+    let mut pid = String::new();
+
+    wait_for("the child's pid", || {
+        pid = body(&ok(process(
+            &kit,
+            &here,
+            json!({ "action": "read", "id": "p1", "offset": 0 }),
+        )))
+        .trim()
+        .to_owned();
+
+        !pid.is_empty()
+    });
+
+    assert!(alive(&pid));
+
+    let answer = ask(
+        &mut client,
+        "neore/stopProcess",
+        json!({ "sessionId": session, "id": "p1" }),
+    );
+
+    assert_eq!(answer["result"]["process"]["id"], "p1", "{answer}");
+    assert_eq!(answer["result"]["process"]["state"], "stopped", "{answer}");
+    wait_for("what it started to end", || !alive(&pid));
+    assert_eq!(state_of(&mut client, &session, "p1")["state"], "stopped");
+
+    // The model is told once, on the result of its next call, and it is told the person did it.
+    let next = ok(tool(&kit, "list").run(&here, json!({}), &AtomicBool::new(false)));
+
+    assert!(
+        next.contains("[process p1 was stopped by the person;"),
+        "{next}"
+    );
+
+    let again = ok(tool(&kit, "list").run(&here, json!({}), &AtomicBool::new(false)));
+
+    assert!(!again.contains("process p1"), "{again}");
+
+    let read = ok(process(
+        &kit,
+        &here,
+        json!({ "action": "read", "id": "p1" }),
+    ));
+
+    assert!(read.contains("was stopped by the person"), "{read}");
+    kit.shutdown();
+}
+
+#[test]
+fn a_process_the_model_stopped_shows_as_stopped_too_and_one_that_ran_out_of_time_as_timed_out() {
+    let dir = folder("process-ui-states");
+    let (kit, mut client, session, _mock) =
+        listening(&dir, Scrubber::default(), Scrubber::default());
+    let here = session_of(&dir, &session);
+
+    ok(process(
+        &kit,
+        &here,
+        json!({ "action": "start", "command": "sleep 300" }),
+    ));
+    ok(process(
+        &kit,
+        &here,
+        json!({ "action": "start", "command": "sleep 300", "timeout": 1 }),
+    ));
+    ok(process(
+        &kit,
+        &here,
+        json!({ "action": "stop", "id": "p1" }),
+    ));
+
+    assert_eq!(state_of(&mut client, &session, "p1")["state"], "stopped");
+    wait_for("the lifetime to pass", || {
+        state_of(&mut client, &session, "p2")["state"] == "timedOut"
+    });
+    kit.shutdown();
+}
+
+#[test]
+fn another_sessions_process_is_refused_and_left_running() {
+    let dir = folder("process-ui-owner");
+    let (kit, mut client, session, _mock) =
+        listening(&dir, Scrubber::default(), Scrubber::default());
+    let other = open_session(&mut client, &dir);
+
+    ok(process(
+        &kit,
+        &session_of(&dir, &session),
+        json!({ "action": "start", "command": "sleep 300" }),
+    ));
+
+    // The other session neither lists it nor stops it, and is told what it is told of an id that was never there.
+    assert_eq!(processes_of(&mut client, &other), Vec::<Value>::new());
+
+    let refused = ask(
+        &mut client,
+        "neore/stopProcess",
+        json!({ "sessionId": other, "id": "p1" }),
+    );
+
+    assert_eq!(refused["error"]["code"], -32602, "{refused}");
+    assert!(
+        error_text(&refused).contains("no process p1 in this session"),
+        "{refused}"
+    );
+    assert_eq!(state_of(&mut client, &session, "p1")["state"], "running");
+
+    // An unknown session, a missing id and an id that is not one are the right error, and none stops anything.
+    let nobody = ask(
+        &mut client,
+        "neore/processes",
+        json!({ "sessionId": "nobody" }),
+    );
+    let nobody_stop = ask(
+        &mut client,
+        "neore/stopProcess",
+        json!({ "sessionId": "nobody", "id": "p1" }),
+    );
+    let no_id = ask(
+        &mut client,
+        "neore/stopProcess",
+        json!({ "sessionId": session }),
+    );
+    let bad_id = ask(
+        &mut client,
+        "neore/stopProcess",
+        json!({ "sessionId": session, "id": "rm -rf" }),
+    );
+
+    for answer in [&nobody, &nobody_stop] {
+        assert_eq!(answer["error"]["code"], -32602, "{answer}");
+        assert_eq!(error_text(answer), "unknown session");
+    }
+
+    for answer in [&no_id, &bad_id] {
+        assert_eq!(answer["error"]["code"], -32602, "{answer}");
+    }
+
+    assert_eq!(state_of(&mut client, &session, "p1")["state"], "running");
+    kit.shutdown();
+}
+
+const PLANTED: &str = "sk-test-planted-key-0123456789";
+
+#[test]
+fn a_secret_in_the_command_line_is_scrubbed_in_the_list_and_in_the_answer_to_a_stop() {
+    let dir = folder("process-ui-scrub");
+
+    // The key is held by the tool's scrubber alone, and again by the agent's alone: each layer is enough by itself.
+    for (kit_scrub, agent_scrub) in [
+        (Scrubber::new([PLANTED.to_owned()]), Scrubber::default()),
+        (Scrubber::default(), Scrubber::new([PLANTED.to_owned()])),
+    ] {
+        let (kit, mut client, session, _mock) = listening(&dir, kit_scrub, agent_scrub);
+
+        ok(process(
+            &kit,
+            &session_of(&dir, &session),
+            json!({ "action": "start", "command": format!("echo {PLANTED}; sleep 300") }),
+        ));
+
+        let listed = ask(
+            &mut client,
+            "neore/processes",
+            json!({ "sessionId": session }),
+        );
+        let stopped = ask(
+            &mut client,
+            "neore/stopProcess",
+            json!({ "sessionId": session, "id": "p1" }),
+        );
+
+        for answer in [&listed, &stopped] {
+            assert!(!answer.to_string().contains(PLANTED), "{answer}");
+            assert!(answer.to_string().contains("secret removed"), "{answer}");
+        }
+
+        kit.shutdown();
+    }
+}
+
+#[test]
+fn a_secret_that_straddles_the_end_of_the_shown_line_is_not_left_half_shown() {
+    let dir = folder("process-ui-straddle");
+    let (kit, mut client, session, _mock) = listening(
+        &dir,
+        Scrubber::new([PLANTED.to_owned()]),
+        Scrubber::default(),
+    );
+    // The line is cut at 80 characters, and the key starts at 70.
+    let command = format!("echo {} {PLANTED}; sleep 300", "x".repeat(64));
+
+    assert_eq!(command.find(PLANTED), Some(70));
+    ok(process(
+        &kit,
+        &session_of(&dir, &session),
+        json!({ "action": "start", "command": command }),
+    ));
+
+    let shown = state_of(&mut client, &session, "p1")["command"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let model = ok(process(
+        &kit,
+        &session_of(&dir, &session),
+        json!({ "action": "list" }),
+    ));
+
+    assert!(!shown.contains(&PLANTED[..8]), "{shown}");
+    assert!(!model.contains(&PLANTED[..8]), "{model}");
+    kit.shutdown();
+}
+
+#[test]
+fn the_bytes_shown_are_the_bytes_held_not_everything_the_process_wrote() {
+    let dir = folder("process-ui-held");
+    let (kit, mut client, session, _mock) =
+        listening(&dir, Scrubber::default(), Scrubber::default());
+
+    // 1,300,000 bytes written; the agent keeps the last 1 MiB (1,048,576) of them.
+    ok(process(
+        &kit,
+        &session_of(&dir, &session),
+        json!({ "action": "start", "command": "head -c 1300000 /dev/zero | tr '\\0' a; sleep 300" }),
+    ));
+    wait_for("the tail to fill", || {
+        state_of(&mut client, &session, "p1")["outputBytes"] == 1_048_576
+    });
+    kit.shutdown();
+}
+
+#[test]
+fn a_stop_asked_for_during_a_turn_is_answered_while_the_turn_still_waits_for_its_model() {
+    let dir = folder("process-ui-midturn");
+    let kit = with_scrubber(&dir, Scrubber::default());
+    // The model takes the request and never answers: the turn waits for it.
+    let mock = Mock::start(vec![Reply::Silent]);
+    let mut client = Client::start(agent(&mock, &kit, Scrubber::default()));
+
+    handshake(&mut client);
+
+    let session = open_session(&mut client, &dir);
+
+    ok(process(
+        &kit,
+        &session_of(&dir, &session),
+        json!({ "action": "start", "command": "sleep 300" }),
+    ));
+
+    let prompt = client.prompt(&session, "go");
+
+    wait_for("the model to be asked", || !mock.posts().is_empty());
+
+    let stopped = ask(
+        &mut client,
+        "neore/stopProcess",
+        json!({ "sessionId": session, "id": "p1" }),
+    );
+
+    assert_eq!(
+        stopped["result"]["process"]["state"], "stopped",
+        "{stopped}"
+    );
+    assert_eq!(state_of(&mut client, &session, "p1")["state"], "stopped");
+
+    // The turn was not touched by it: the prompt is not answered until it is cancelled.
+    assert!(
+        !client
+            .frames()
+            .iter()
+            .any(|frame| frame["id"] == json!(prompt) && frame.get("method").is_none()),
+        "the prompt was answered"
+    );
+
+    client.write(json!({ "method": "session/cancel", "params": { "sessionId": session } }));
+    assert_eq!(stop_reason(&client.response(prompt)), "cancelled");
+    kit.shutdown();
 }

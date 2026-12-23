@@ -177,7 +177,11 @@ export interface RefusedPrompt {
 }
 
 /** What the session list shows; the transcript is read per session. */
-export type SessionSummary = Pick<SessionSnapshot, "agentKey" | "agentLabel" | "endReason" | "folder" | "id" | "status"> & { queued: number };
+export type SessionSummary = Pick<SessionSnapshot, "agentKey" | "agentLabel" | "endReason" | "folder" | "id" | "status"> & {
+    /** Present (and `true`) only for a session whose agent lists and stops its own background processes: the window shows the processes panel for it. */
+    processControl?: true;
+    queued: number;
+};
 
 export interface ProbeResult {
     agentName: string;

@@ -51,6 +51,8 @@ export const LOCAL_CHANNEL = {
     acpPreviewClose: "neore:device-local:acp-preview-close",
     acpPreviewOpen: "neore:device-local:acp-preview-open",
     acpProbe: "neore:device-local:acp-probe",
+    acpProcesses: "neore:device-local:acp-processes",
+    acpProcessStop: "neore:device-local:acp-process-stop",
     acpRegistryInstall: "neore:device-local:acp-registry-install",
     acpRegistrySearch: "neore:device-local:acp-registry-search",
     acpReports: "neore:device-local:acp-reports",

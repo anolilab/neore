@@ -4,6 +4,7 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { HooksView } from "../../acp/hooks/types";
 import type { StopResult, StopTarget } from "../../acp/ports/ports";
 import type { PortRow, PreviewOutcome, PreviewRequest } from "../../acp/preview/controller";
+import type { ProcessRow } from "../../acp/processes";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInAttempt, SignInStatus } from "../../acp/sign-in";
 import type { AcpUpdate, AcpView, ImportSummary, NativeSessionView, PermissionView, ProbeResult, SessionSnapshot, SessionSummary } from "../../acp/types";
@@ -53,6 +54,10 @@ export interface DeviceWindowApi {
     /** Opens a listed server in an isolated window. Names the process and port the list gave, never an address; the main process re-checks it and builds the address itself. */
     acpPreviewOpen: (sessionId: string, request: PreviewRequest) => Promise<PreviewOutcome>;
     acpProbe: (agentKey: string) => Promise<ProbeResult>;
+    /** The background processes Neore's own agent keeps for the session (its `s4b` arm); empty when it keeps none or the session is not that agent's. */
+    acpProcesses: (sessionId: string) => Promise<ProcessRow[]>;
+    /** Ends one of them, by the handle the list gave, and says where it stands. Not a prompt: the model is not asked. */
+    acpProcessStop: (sessionId: string, id: string) => Promise<ProcessRow>;
     /** Asks the main process to install a listed agent. It words and shows the confirmation itself; `null` is a "no". */
     acpRegistryInstall: (id: string, version: string) => Promise<AcpView | null>;
     acpRegistrySearch: (query: string) => Promise<RegistryListing[]>;

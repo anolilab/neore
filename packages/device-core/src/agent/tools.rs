@@ -106,6 +106,40 @@ pub struct Ran {
     pub command_failed: bool,
 }
 
+/// What the person is shown of one background process the agent started (`neore/processes`): never a tool result, so the
+/// model does not see it. The command is as the model is shown it (its first line, scrubbed).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessView {
+    pub id: String,
+    pub command: String,
+    /// `running`, `exited`, `stopped` (ended by a stop) or `timedOut`.
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal: Option<String>,
+    /// Milliseconds since the Unix epoch.
+    pub started_at: u64,
+    pub runtime_ms: u64,
+    /// Bytes of output the agent holds for it: the last part of what it has written, at most the tail it keeps.
+    pub output_bytes: u64,
+}
+
+/// A stop the person asked for, already signalled: [`PendingStop::finish`] waits a bounded time for the process to end and says
+/// where it stands. It is run off the agent's main thread, which must go on hearing a cancel.
+pub struct PendingStop(Box<dyn FnOnce() -> ProcessView + Send>);
+
+impl PendingStop {
+    pub fn new(finish: impl FnOnce() -> ProcessView + Send + 'static) -> PendingStop {
+        PendingStop(Box::new(finish))
+    }
+
+    pub fn finish(self) -> ProcessView {
+        (self.0)()
+    }
+}
+
 pub trait Tool: Send + Sync {
     fn spec(&self) -> ToolSpec;
 
@@ -156,6 +190,23 @@ pub trait Tool: Send + Sync {
 
     /// A `session/cancel` came while no turn of that session runs: whatever the tool keeps running for the session ends.
     fn cancel_idle(&self, _session: &str) {}
+
+    /// Whether this tool keeps background processes that the person may list and stop (`neore/processes`,
+    /// `neore/stopProcess`). The agent answers those two requests, and says so in its handshake, only while a tool does.
+    fn controls_processes(&self) -> bool {
+        false
+    }
+
+    /// The processes `session` started with this tool, for the person. Nothing of another session's.
+    fn process_views(&self, _session: &str) -> Vec<ProcessView> {
+        Vec::new()
+    }
+
+    /// Ends the process `id` that `session` started, because the person asked: not a call of the model, so it asks nothing and
+    /// shows the model nothing but a note on the process's next result. `Err` with the reason when `session` has no such process.
+    fn stop_process_for_person(&self, _session: &str, _id: &str) -> Result<PendingStop, String> {
+        Err("this agent keeps no processes".into())
+    }
 
     /// A new reply's calls are about to run: whatever the tool budgets across the calls of one reply starts over.
     fn begin_batch(&self) {}

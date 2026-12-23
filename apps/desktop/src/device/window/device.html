@@ -313,6 +313,14 @@
                         <p id="acp-ports-status" class="muted" role="status" aria-live="polite"></p>
                         <ul id="acp-ports-list" aria-labelledby="acp-ports-heading" tabindex="-1"></ul>
                     </div>
+                    <div id="acp-processes" hidden>
+                        <h3 id="acp-processes-heading">Background processes</h3>
+                        <p class="muted">
+                            Commands the agent started and left running. Stopping one ends it and everything it started; the agent is told that you stopped it.
+                        </p>
+                        <p id="acp-processes-status" class="muted" role="status" aria-live="polite"></p>
+                        <ul id="acp-processes-list" aria-labelledby="acp-processes-heading" tabindex="-1"></ul>
+                    </div>
                     <div id="acp-hooks" hidden>
                         <h3 id="acp-hooks-heading">File-event hooks</h3>
                         <p class="muted">
