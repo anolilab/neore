@@ -33,6 +33,13 @@ const HEADLINE = "[word-break:auto-phrase] text-[clamp(2.75rem,9vw,7.25rem)] lea
  */
 const LandingChatPage: FC = () => {
     const { t } = useLingui();
+    // Requests to copy, not descriptions of the box.
+    const hints = {
+        audio: t`Good morning, we are open`,
+        image: t`A yellow poster for our bakery`,
+        text: t`Plan two days in Lisbon`,
+        video: t`A loaf coming out of the oven`,
+    };
     const [kind, setKind] = useState<Kind>("images");
     const hash = useLocation({ select: (location) => location.hash });
 
@@ -82,7 +89,7 @@ const LandingChatPage: FC = () => {
                                         . You pick who does it.
                                     </Trans>
                                 </p>
-                                <Composer animateEntrance={false} autoFocus={false} minimal />
+                                <Composer animateEntrance={false} autoFocus={false} minimal placeholder={hints} />
                                 <p className="text-muted-foreground mt-4">{t`Free to start, with 20 messages a day. No credit card.`}</p>
                             </div>
                         </div>
@@ -117,12 +124,12 @@ const LandingChatPage: FC = () => {
                                 {t`Your turn`}
                             </h2>
                             <div className="mt-10 max-w-3xl">
-                                <Composer animateEntrance={false} autoFocus={false} minimal />
+                                <Composer animateEntrance={false} autoFocus={false} minimal placeholder={hints} />
                             </div>
                         </div>
                     </section>
                 </main>
-                <LandingFooter />
+                <LandingFooter slogan={false} />
             </div>
         </LandingChatProvider>
     );

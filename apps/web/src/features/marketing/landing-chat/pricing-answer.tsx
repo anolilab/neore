@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
-import { Button } from "@neore/ui/components/button";
+import { Button, buttonVariants } from "@neore/ui/components/button";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
+import cn from "@neore/ui/utils/cn";
 import type { FC } from "react";
 
 import { LinkButton } from "@/components/link-button";
@@ -10,10 +11,14 @@ import useCheckout from "@/features/billing/hooks/use-checkout";
 
 import Answer from "./answer";
 
-/** The button of a paid plan: sign up, sign in while registration is by invitation, or upgrade when signed in. */
+const SALES_EMAIL = "sales@neore.ai";
+
+/** The button of a paid plan: sign up, sign in once registration is known to be by invitation, or upgrade when signed in. */
 const PaidPlanButton: FC<{ plan: "pro" | "team"; signUpLabel: string }> = ({ plan, signUpLabel }) => {
     const { t } = useLingui();
-    const { canSignUp, signUpHref } = useInviteOnly();
+    const { canSignUp, inviteOnly, signUpHref } = useInviteOnly();
+    // Registration is open unless the backend says otherwise, so the page arrives with the button most people need.
+    const offersSignUp = canSignUp || inviteOnly === undefined;
     const { isAnonymous, isSessionUnknown, user } = useIsAnonymous();
     // The signed-in state is not known until after hydration, so the server renders the signed-out button.
     const isHydrated = useIsHydrated();
@@ -37,8 +42,8 @@ const PaidPlanButton: FC<{ plan: "pro" | "team"; signUpLabel: string }> = ({ pla
     }
 
     return (
-        <LinkButton size="xl" to={signUpHref} variant={variant}>
-            {canSignUp ? signUpLabel : t`Sign in`}
+        <LinkButton size="xl" to={canSignUp || !offersSignUp ? signUpHref : "/auth/sign-up"} variant={variant}>
+            {offersSignUp ? signUpLabel : t`Sign in`}
         </LinkButton>
     );
 };
@@ -73,9 +78,9 @@ const PricingAnswer: FC = () => {
         },
         {
             action: (
-                <LinkButton size="xl" to="/chat" variant="outline">
+                <a className={cn(buttonVariants({ size: "xl", variant: "outline" }))} href={`mailto:${SALES_EMAIL}`}>
                     {t`Contact sales`}
-                </LinkButton>
+                </a>
             ),
             features: [t`Everything in Team`, t`Dedicated support and an SLA`, t`On-premise option`],
             name: t`Enterprise`,

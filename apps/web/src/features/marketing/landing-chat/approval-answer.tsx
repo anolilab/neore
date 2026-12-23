@@ -9,15 +9,24 @@ import { ToolApprovalView } from "@/features/chat/thread/tool-approval-view";
 import Answer from "./answer";
 import { focusSection } from "./use-jump";
 
-const TOOL = "searchDocs";
-const INPUT = JSON.stringify({ query: "billing webhook retries" }, null, 2);
+/** The names a mail server gives itself and its tool. */
+const server = "Mail";
+const tool = "send_email";
 
 const ApprovalAnswer: FC = () => {
     const { t } = useLingui();
-    const [decision, setDecision] = useState<ToolApprovalDecision | null>(null);
+    const input = JSON.stringify(
+        {
+            to: "customers@harbour-bakery.example",
+            subject: t`Our second bakery opens on 1 March`,
+            body: t`Bring this email on the first day and get a free loaf.`,
+        },
+        null,
+        2,
+    );
+    const [decision, setDecision] = useState<Exclude<ToolApprovalDecision, "always"> | null>(null);
 
-    const consequence: Record<ToolApprovalDecision, string> = {
-        always: t`It will not ask about this tool again. You can change that in the settings.`,
+    const consequence: Record<Exclude<ToolApprovalDecision, "always">, string> = {
         approve: t`It runs this once. Next time, it asks again.`,
         deny: t`The tool does not run. The agent is told, and goes on without it.`,
         hour: t`It may use this tool for an hour. Then it asks again.`,
@@ -33,15 +42,22 @@ const ApprovalAnswer: FC = () => {
         >
             <ToolApprovalView
                 canAllowForAPeriod
+                // As in the app: a tool that sends or pays is never allowed for good.
+                canAlwaysAllow={false}
                 // Open, where the app folds it: the reply promises that you see what it sends.
-                details={<pre className="surface-well mt-3 rounded-lg p-3 font-mono text-xs whitespace-pre-wrap">{INPUT}</pre>}
+                details={<pre className="surface-well mt-4 rounded-lg p-4 font-mono text-sm wrap-anywhere whitespace-pre-wrap">{input}</pre>}
                 disabled={decision !== null}
-                heading={t`Allow "${TOOL}"?`}
-                input={INPUT}
+                heading={t`Allow "${tool}" from ${server}?`}
+                input={input}
                 isOwner
-                onRespond={setDecision}
+                onRespond={(answer) => {
+                    if (answer !== "always") {
+                        setDecision(answer);
+                    }
+                }}
+                size="large"
                 submitted={decision}
-                tool={TOOL}
+                tool={tool}
             />
             {decision !== null && (
                 <div className="flex flex-wrap items-center justify-between gap-4">

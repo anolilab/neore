@@ -39,18 +39,19 @@ import ZAIText from "@lobehub/icons/es/ZAI/components/Text";
 import type { ModelCatalogEntry } from "@neore/ai/models";
 import { IMAGE_CATALOG, TEXT_CATALOG, VIDEO_CATALOG } from "@neore/ai/models";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@neore/ui/components/accordion";
+import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { Link } from "@tanstack/react-router";
+import { ChevronDown } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { BeamLeave } from "../landing-chat/beam";
 import { COLUMN, PAGE_MARGIN } from "../landing-chat/column";
 import { HomeLink } from "../landing-chat/header-parts";
+import MadeBy, { REPOSITORY_URL } from "../landing-chat/made-by";
 import { focusSection } from "../landing-chat/use-jump";
 import { USE_CASES } from "../use-cases/use-case-data";
-
-const REPOSITORY_URL = "https://github.com/anolilab/neore";
 
 const PROVIDER_ICONS: Record<string, IconType> = {
     "01.AI": LightricksText,
@@ -136,10 +137,12 @@ const Group: FC<{ children: ReactNode; title: string }> = ({ children, title }) 
 
 const Models: FC = () => {
     const { t } = useLingui();
+    const listId = useId();
+    const [open, setOpen] = useState(false);
 
     return (
-        <section aria-labelledby="footer-models" className="border-border border-t py-12 md:py-16">
-            <div className="mb-8 flex flex-wrap items-baseline justify-between gap-x-8">
+        <section aria-labelledby="footer-models" className="border-border py-12 not-first:border-t md:py-16">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-8 md:mb-8">
                 <h2 className="text-xl font-semibold tracking-[-0.02em]" id="footer-models">
                     {t`Models by maker`}
                 </h2>
@@ -147,9 +150,21 @@ const Models: FC = () => {
                     {t`See every model`}
                 </Link>
             </div>
-            <div className="grid grid-cols-2 items-start gap-x-5 md:gap-x-8 lg:grid-cols-4">
+            {/* On a phone the makers alone would be a window high. */}
+            <Button
+                aria-controls={listId}
+                aria-expanded={open}
+                className="mt-5 w-full justify-between md:hidden"
+                onClick={() => setOpen(!open)}
+                size="xl"
+                variant="outline"
+            >
+                {t`Show every maker`}
+                <ChevronDown aria-hidden="true" className={cn("transition-transform duration-[120ms] motion-reduce:transition-none", open && "rotate-180")} />
+            </Button>
+            <div className={cn("grid grid-cols-2 items-start gap-x-5 max-md:mt-6 md:gap-x-8 lg:grid-cols-4", !open && "max-md:hidden")} id={listId}>
                 {MAKER_COLUMNS.map((makers) => (
-                    // `hiddenUntilFound` keeps the links in the page while closed, for search engines and the browser's own search.
+                    // `hiddenUntilFound` keeps the links in the page while closed, for search engines and the browser's own search (on a phone, once the list is open).
                     <Accordion className="border-0" hiddenUntilFound key={makers[0]?.name} multiple>
                         {makers.map(({ models, name }) => {
                             const Logo = PROVIDER_ICONS[name];
@@ -193,24 +208,31 @@ const Models: FC = () => {
     );
 };
 
-/** The end of every public page, on ink (a step lighter when the page is ink itself): what Neore is, every model maker, every page, and the beam on its way out. */
-const LandingFooter: FC = () => {
+/** The end of every public page, on ink (a step lighter when the page is ink itself): what Neore is, every model maker, every page, and the beam on its way out. `slogan={false}` after a page that ends with a call of its own. */
+const LandingFooter: FC<{ slogan?: boolean }> = ({ slogan = true }) => {
     const { i18n, t } = useLingui();
 
     return (
         <footer className={cn(PAGE_MARGIN, "dark bg-background dark:bg-card text-foreground overflow-clip font-sans text-base")}>
             <div className={COLUMN}>
-                <div className="grid gap-x-16 gap-y-6 py-16 md:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-end">
-                    <p className="text-[clamp(2.5rem,6vw,4.75rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance [word-break:auto-phrase]">
-                        {t`Artificial intelligence + human creativity`}
-                    </p>
-                    <p className="text-muted-foreground text-lg text-pretty">
-                        {t`Chat, images, video, documents and code. One workspace, one subscription, and free to start.`}
-                    </p>
-                </div>
+                {slogan && (
+                    <div className="grid gap-x-16 gap-y-6 py-16 md:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-end">
+                        <p className="text-[clamp(2.5rem,6vw,4.75rem)] leading-[0.98] font-semibold tracking-[-0.05em] text-balance [word-break:auto-phrase]">
+                            {t`Artificial intelligence + human creativity`}
+                        </p>
+                        <p className="text-muted-foreground text-lg text-pretty">
+                            {t`Chat, images, video, documents and code. One workspace, one subscription, and free to start.`}
+                        </p>
+                    </div>
+                )}
                 <Models />
                 <div className="border-border grid gap-x-8 gap-y-12 border-t pt-12 pb-16 md:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
-                    <HomeLink className="-mt-2.5" />
+                    <div>
+                        <HomeLink className="-mt-2.5" />
+                        <p className="text-muted-foreground mt-3 max-w-[34ch] text-pretty">
+                            <MadeBy />
+                        </p>
+                    </div>
                     <nav aria-label={t`Footer`} className="grid grid-cols-2 gap-x-5 gap-y-12 md:grid-cols-4 md:gap-x-8">
                         <Group title={t`Product`}>
                             <li>

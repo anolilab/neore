@@ -3,6 +3,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@n
 import type { FC } from "react";
 
 import Answer from "./answer";
+import MadeBy from "./made-by";
 
 const MoreAnswer: FC = () => {
     const { t } = useLingui();
@@ -12,6 +13,7 @@ const MoreAnswer: FC = () => {
             id: "private",
             question: t`Is my data private?`,
         },
+        { answer: <MadeBy />, id: "who", question: t`Who makes Neore?` },
         {
             answer: t`20 text messages a day on fast, low-cost models. Images, video and code execution have their own limits. Premium models need Pro or your own API key.`,
             id: "free",
