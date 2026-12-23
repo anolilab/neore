@@ -568,4 +568,16 @@ describe("the cache tokens and the cost cap of a run", () => {
 
         expect(stopAfter(record, { errorsInARow: {}, spent: 0 }, config, []).progress.spent).toBe(1);
     });
+
+    it("keeps one transcript file of the agent's frames per run when a folder is named", async () => {
+        const folder = scratchFolder("neore-eval-transcripts-");
+        const [arm] = dryArms();
+
+        await runEval({ arms: [required(arm, "an arm")], budget: { maxRuns: 5 }, requireCost: true, runs: 1, tasks: [byId("ts-01-tag-case")], transcriptsDir: folder });
+
+        const files = readdirSync(folder);
+
+        expect(files).toHaveLength(1);
+        expect(readFileSync(path.join(folder, required(files[0], "a file")), "utf8")).toContain("usage_update");
+    }, FOUR_RUNS_MS);
 });

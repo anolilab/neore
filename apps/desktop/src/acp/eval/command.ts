@@ -266,6 +266,7 @@ export const evalCommand = async (env: NodeJS.ProcessEnv, options: EvalCommandOp
         promptTimeoutMs: numberOf(env, "EVAL_ACP_PROMPT_TIMEOUT_MS"),
         requireCost: settings.requireCost,
         runMaxCostUsd: numberOf(env, "EVAL_ACP_RUN_MAX_COST_USD"),
+        transcriptsDir: env.EVAL_ACP_TRANSCRIPTS === "" ? undefined : env.EVAL_ACP_TRANSCRIPTS,
         runs,
         seed: numberOf(env, "EVAL_ACP_SEED") ?? 1,
         tasks,
