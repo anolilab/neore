@@ -1,6 +1,6 @@
 /**
- * The tool arms of Neore's own agent: features that are OFF unless the eval switches them on, each judged by rule 6 of the plan as ONE
- * arm (all of its tools on against off) on the tagged tasks of its slice, with success judged on the whole set.
+ * The arms of Neore's own agent: features (a tool, or notes on a tool's result) that are OFF unless the eval switches them on, each judged by rule 6 of the plan as ONE
+ * arm (all of it on against off) on the tagged tasks of its slice, with success judged on the whole set.
  *
  * An arm reaches the agent as `NEORE_AGENT_ARMS`, a comma list in the environment of the plan, set here after the core built the plan (as the
  * model is): the model and the folder cannot set it, and a name the agent's build does not know ends its start, so a run can never be the
@@ -9,10 +9,10 @@
 import { reductionBarOf } from "./policy";
 import type { SetName } from "./tasks";
 
-/** The variable the agent reads the arms from (`device-core/src/agent/toolkit/mod.rs#Arms`). */
+/** The variable the agent reads the arms from (`device-core/src/agent/toolkit/arms.rs#Arms`). */
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
-export const ARM_NAMES = ["s4a", "s4b"] as const;
+export const ARM_NAMES = ["s2", "s4a", "s4b"] as const;
 
 export type ArmName = (typeof ARM_NAMES)[number];
 
@@ -24,6 +24,8 @@ export interface ArmDeclaration {
 }
 
 export const ARMS: Record<ArmName, ArmDeclaration> = {
+    // S2 judges its reduction on the WHOLE set, as success (plan rule 6: its notes apply to every task), so it has no tagged set.
+    s2: { metrics: ["turns", "tokens"], set: "all" },
     s4a: { metrics: ["turns", "tokens"], set: "s4a" },
     s4b: { metrics: ["turns", "tokens"], set: "s4b" },
 };

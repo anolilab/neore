@@ -89,6 +89,11 @@ required-features = ["agent"]
 name = "agent_parallel"
 required-features = ["agent"]
 
+# The `s2` arm: notes on tool results after edits and commands.
+[[test]]
+name = "agent_notes"
+required-features = ["agent"]
+
 [[test]]
 name = "agent_parallel_tools"
 required-features = ["agent"]

@@ -147,6 +147,9 @@ pub trait Tool: Send + Sync {
     /// A `session/cancel` came while no turn of that session runs: whatever the tool keeps running for the session ends.
     fn cancel_idle(&self, _session: &str) {}
 
+    /// A new reply's calls are about to run: whatever the tool budgets across the calls of one reply starts over.
+    fn begin_batch(&self) {}
+
     /// The agent's input ended and it is stopping: whatever the tool holds beyond a call (a scratch folder) is let go.
     /// A call still running was ended by `cancel_session` first.
     fn shutdown(&self) {}

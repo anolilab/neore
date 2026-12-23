@@ -649,7 +649,7 @@ describe("the scripted model's script", () => {
 
 // ---- the s4a arm ------------------------------------------------------------------------------------------------------------
 
-describe("a tool arm is declared once, off by default, and carried to the agent as the starter's variable", () => {
+describe("an arm is declared once, off by default, and carried to the agent as the starter's variable", () => {
     it("names its set, its metrics and its bar from the plan: the tagged s4a tasks, turns and tokens, 10%", () => {
         expect(ARMS.s4a).toEqual({ metrics: ["turns", "tokens"], set: "s4a" });
         expect(describeArm("s4a")).toContain("judged on the s4a tasks against a bar of 10%");
@@ -709,7 +709,7 @@ describe("a tool arm is declared once, off by default, and carried to the agent 
 
     it("is chosen by EVAL_ACP_ARM, for the first-party dry run only", async () => {
         await expect(evalCommand({ EVAL_ACP_ARM: "s4a" })).rejects.toThrow("goes with the first-party dry run");
-        await expect(evalCommand({ EVAL_ACP_AGENT_KIND: "first-party", EVAL_ACP_ARM: "nope" })).rejects.toThrow("EVAL_ACP_ARM is s4a");
+        await expect(evalCommand({ EVAL_ACP_AGENT_KIND: "first-party", EVAL_ACP_ARM: "nope" })).rejects.toThrow("EVAL_ACP_ARM is s2, s4a");
     });
 });
 
@@ -831,5 +831,22 @@ describe("the s4b arm", () => {
         for (const entry of unregrouped) {
             expect(withProcess(entry, scriptOf(entry)).every((step) => step.alongside === undefined), entry.id).toBe(true);
         }
+    });
+});
+
+// ---- the s2 arm -------------------------------------------------------------------------------------------------------------
+
+describe("the s2 arm (notes on tool results) is declared once, with no tagged set", () => {
+    it("is judged on the whole set for both success and the reduction, in turns and tokens, at the 10% bar", () => {
+        expect(ARMS.s2).toEqual({ metrics: ["turns", "tokens"], set: "all" });
+        expect(describeArm("s2")).toContain("judged on the all tasks against a bar of 10%");
+        // The plan has no tagged set for it, so none exists: a task tagged for it would be judged twice.
+        expect(tasks.some((entry) => entry.tags.some((tag) => tag.startsWith("s2")))).toBe(false);
+    });
+
+    it("is read as a list entry and carried as the starter's variable, next to another arm", () => {
+        expect(parseArms(["s2", "s4a", "s4b"], "x")).toEqual(["s2", "s4a", "s4b"]);
+        expect(armEnvironment(["s2"])).toEqual({ [ARMS_VARIABLE]: "s2" });
+        expect(armEnvironment(["s2", "s4a", "s4b"])).toEqual({ [ARMS_VARIABLE]: "s2,s4a,s4b" });
     });
 });

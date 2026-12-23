@@ -34,7 +34,7 @@
 //! | `NEORE_AGENT_CONTEXT` | the context size in tokens reported when the provider's list gives none (default 128000) |
 //! | `NEORE_MODEL_ROUTE` | `gateway` asks for Neore's gateway as a model route; it takes effect only with a minted token on the first line of standard input (`NEORE_GATEWAY_TOKEN`, never from the environment) and the gateway address of the policy (`gateway.rs`) |
 //! | `NEORE_AGENT_RECORD` | a file to which every request and reply is written as JSON lines, scrubbed ([`replay`]) |
-//! | `NEORE_AGENT_ARMS` | a comma list of tool arms to switch on, none by default (`s4a`: `apply_patch`); an unknown name ends the start. Set by whoever starts the agent: the eval |
+//! | `NEORE_AGENT_ARMS` | a comma list of arms (eval features) to switch on, none by default (`s4a`: `apply_patch`; `s2`: notes on tool results); an unknown name ends the start. Set by whoever starts the agent: the eval |
 //!
 //! Without a provider the handshake still works and `session/new` fails with the ACP code `-32000` (signed out). A base
 //! URL with a login, a query or a fragment is refused at start, and its text is never printed. A provider's error
@@ -348,7 +348,11 @@ mod tests {
 
     #[test]
     fn the_calls_of_a_reply_run_together_only_with_the_s4b_arm() {
-        let arms = |s4a, s4b| Arms { s4a, s4b };
+        let arms = |s4a, s4b| Arms {
+            s4a,
+            s4b,
+            ..Default::default()
+        };
 
         assert!(!Config::new(Vec::new()).parallel);
         assert!(!equipped(Arms::default()).parallel);

@@ -82,7 +82,7 @@ export const dryArm = (settings: DryArmSettings): EvalArm => {
 };
 
 export type DryFirstPartySettings = FirstPartySettings & {
-    /** The tool arm switched on for this agent (`arms.ts`); none by default. */
+    /** The arm switched on for this agent (`arms.ts`); none by default. */
     arms?: ReadonlyArray<ArmName>;
     /** The arm's id in the file; `first-party` by default. */
     id?: string;
@@ -142,7 +142,7 @@ export const dryArms = (settings: ReadonlyArray<DryArmSettings> = DEFAULT_DRY_AR
 export const armIdOf = (arm: ArmName): string => `first-party-${arm}`;
 
 /**
- * The two arms of a tool arm's dry run: Neore's own agent as it is (`first-party`) and with `arm` switched on, each its own real agent behind
+ * The two arms of an arm's dry run: Neore's own agent as it is (`first-party`) and with `arm` switched on, each its own real agent behind
  * its own scripted model. Compared by rule 6 on the arm's tagged set (`command.ts`); the numbers are the scripted model's, not a measurement.
  */
 export const dryArmPair = (arm: ArmName, settings: DryFirstPartySettings = {}): [FirstPartyArm, FirstPartyArm] => [

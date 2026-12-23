@@ -329,7 +329,12 @@ impl Toolkit {
         }))
     }
 
-    pub(super) fn apply_patch(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
+    pub(super) fn apply_patch(
+        &self,
+        ctx: &Ctx,
+        input: &Value,
+        facts: &mut Vec<super::notes::Fact>,
+    ) -> Result<String, String> {
         super::refuse_in_plan_mode(ctx)?;
 
         let active = self.active()?;
@@ -360,6 +365,12 @@ impl Toolkit {
                 self.remember_whole(ctx, &file.change.path, &file.change.after);
             }
 
+            self.wrote(
+                facts,
+                &file.change.path,
+                file.change.before.as_deref(),
+                &file.change.after,
+            );
             lines.push(format!("{}: {}", file.change.path.display(), file.summary));
         }
 

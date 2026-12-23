@@ -7,7 +7,7 @@
  * itself and so cannot carry, are put into the plan's environment (`routeSettings`).
  *
  * What the eval chooses:
- * - the tool arms (`arms.ts`): off unless named, and then the agent's environment says so;
+ * - the arms (`arms.ts`): off unless named, and then the agent's environment says so;
  * - the model route: the key and the address as the agent's variables in the core's settings (the key travels in the keys line on
  *   standard input, never the environment; the address stays in the environment), and the model and price (`routeSettings`);
  * - whether the shell is sandboxed. It is whenever this machine can; where it cannot, the eval refuses to start unless
@@ -51,7 +51,7 @@ export interface FirstPartyRoute {
 
 /** One entry of the agents file for the first-party agent (`live.ts`). */
 export interface FirstPartySpec {
-    /** Tool arms switched on for this agent (`arms.ts`); none by default. */
+    /** Arms switched on for this agent (`arms.ts`); none by default. */
     arms?: ArmName[];
     id: string;
     kind: "first-party";
@@ -100,7 +100,7 @@ export interface Endpoint {
 export interface FirstPartyOptions {
     /** Run without a shell sandbox on a machine that has none ("Require sandbox" off). Never silent: the file records it. */
     allowUnconfined?: boolean;
-    /** Tool arms switched on (`arms.ts`); none by default, and then the agent starts exactly as it did before arms existed. */
+    /** Arms switched on (`arms.ts`); none by default, and then the agent starts exactly as it did before arms existed. */
     arms?: ReadonlyArray<ArmName>;
     /** The address of the model for one run, instead of the route's own (the scripted model of the dry run). */
     endpoint?: (context: SpawnContext) => Endpoint | Promise<Endpoint>;

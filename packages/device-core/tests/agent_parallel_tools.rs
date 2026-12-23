@@ -42,6 +42,7 @@ fn armed(dir: &Path) -> Arc<Toolkit> {
         Arms {
             s4a: true,
             s4b: true,
+            ..Default::default()
         },
     )
 }

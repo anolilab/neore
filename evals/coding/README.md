@@ -158,11 +158,11 @@ by an exit, Ctrl-C, SIGTERM or SIGHUP handler when it is cut short (a folder tha
   bundle whose manifest lacks this machine's binary, or whose checksum does not match, stops the eval there.
 
 **The baseline file** (schema 2) has `platform`, and `agents`: per agent its `kind` (`fake`, `command` or `first-party`) and, for the
-first-party one, `arms` (the tool arms switched on, `[]` for none), `modelRoute` (`provider:model`), `endpointHost`, `priceUsdPerMillion` and `shell` (`confinement`: `sandboxed` or
+first-party one, `arms` (the arms switched on, `[]` for none), `modelRoute` (`provider:model`), `endpointHost`, `priceUsdPerMillion` and `shell` (`confinement`: `sandboxed` or
 `unconfined`, `requireSandbox`, `sandboxUnavailable` with the reason, `networkTier`, `networkEnforced`). `notes` carries what a reader
 must not miss, the unconfined run for one. A dry run's `warning` says by agent kind what produced the numbers. A key is in none of it.
 
-## Tool arms
+## Arms
 
 A feature of the first-party agent's tools is an **arm**: off unless the eval switches it on, and kept only if the eval shows it pays
 (rule 6 of the plan: success no lower on the whole set, the reduction in turns or tokens on the arm's tagged set, one arm per slice with all
@@ -175,6 +175,7 @@ arms of each first-party agent (`firstParty.arms`).
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | --- |
 | `s4a` | `apply_patch` (several files in one call, all or none, with a diff), `search` and `find_files` (bounded, `.gitignore`-aware), `outline` (the declarations of one file) and `plan` (the model's checklist, shown to the person) | the four `s4a-*` tasks    | 10% |
 | `s4b` | `process` (a command started in the background, read in parts, stopped, ended with its session's cancel) and the calls of one reply run together (up to four; see below)                                                       | the four `s4b-*` tasks    | 10% |
+| `s2`  | notes on tool results (no tool): the check of an edited JSON file, a command's status and the files it changed, a stale-read warning | the whole set (its notes apply to every task) | 10% |
 
 The `s4b` arm is judged like every arm: on turns and tokens. A reply of several calls counts as many turns as it has calls, so the arm cannot
 show a saving in turns from calls made in one reply; the wall time of every run is recorded (`wallMs`, summarised per task as `wallMsMedian` in the
@@ -185,6 +186,9 @@ calls on one file, a command and every `process` call are in call order with eve
 look and the reads in one reply and the writes in one reply (several calls in one reply: the agent then asks about and runs the writes one after the other);
 on one tagged `long-running` it starts, reads and stops a background process. Either way they are the same calls as the plain script, so the checks decide as
 before and the numbers are the script's, not a measurement.
+
+`s2` has no tagged tasks: the plan judges it on the whole set for the reduction as for success. The scripted model does not branch on it (arms differ
+only by the feature), and the script's command already provokes the command note, so a dry run of the pair shows notes only in the arm that has them.
 
 `EVAL_ACP_AGENT_KIND=first-party EVAL_ACP_ARM=s4a pnpm --filter @neore/desktop eval:acp` is the dry run of the pair: the agent as it is
 (`first-party`) and with the arm on (`first-party-s4a`), each behind a scripted model, compared by rule 6. When the agent offers the arm's tools

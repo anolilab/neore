@@ -73,6 +73,11 @@ impl Agent {
         turn: &mut Turn,
         calls: Vec<Call>,
     ) -> (Vec<Block>, Option<End>) {
+        // A new reply: what a tool budgets across its calls starts over.
+        for tool in &self.cfg.tools {
+            tool.begin_batch();
+        }
+
         if self.cfg.parallel && calls.len() > 1 {
             return self.run_together(turn, calls);
         }
