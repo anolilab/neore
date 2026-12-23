@@ -23,6 +23,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import type { EditableSkill, SkillFormMessageKey, SkillFormValues, SkillOrgAccess, SkillVisibility } from "../lib/skill-form";
 import {
     getSkillFormDefaults,
+    isPluginManaged,
     SKILL_CATEGORIES,
     SKILL_DESCRIPTION_MAX,
     SKILL_NAME_MAX,
@@ -151,8 +152,6 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
     });
 
     const submitLabel = editingSkill ? t`Save changes` : t`Create skill`;
-    // A plugin's update rewrites its skill, so nobody else is offered to edit it.
-    const isPluginManaged = editingSkill?.pluginInstallId !== undefined || editingSkill?.source?.type === "plugin";
     // At level `edit` nobody reviews a write, so which tools the skill has stays the owner's.
     const toolsLocked = !isOwner && editingSkill?.visibility === "organization" && editingSkill.orgAccess === "edit";
     const accessItems: Record<SkillOrgAccess, string> = { edit: t`Can edit`, view: t`View only` };
@@ -511,7 +510,7 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
                                 )}
                             </form.AppField>
 
-                            {isOwner && !isPluginManaged && (
+                            {isOwner && !(editingSkill && isPluginManaged(editingSkill)) && (
                                 <form.Subscribe selector={(state) => state.values.visibility}>
                                     {(visibility) =>
                                         visibility === "organization" && (

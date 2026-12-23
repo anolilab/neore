@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getSkillFormDefaults, parseTags, slugifySkillName, toOrgAccess, toSkillPayload, validateSkillForm } from "./skill-form";
+import { getSkillFormDefaults, orgAccessToSave, parseTags, slugifySkillName, toOrgAccess, toSkillPayload, validateSkillForm } from "./skill-form";
 
 const valid = {
     ...getSkillFormDefaults(),
@@ -89,5 +89,18 @@ describe("the access level", () => {
         expect(getSkillFormDefaults(null).orgAccess).toBe("view");
         expect([toOrgAccess(undefined), toOrgAccess("none"), toOrgAccess("view"), toOrgAccess("edit")]).toStrictEqual(["view", "view", "view", "edit"]);
         expect(toSkillPayload({ ...getSkillFormDefaults(null), orgAccess: "edit" })).not.toHaveProperty("orgAccess");
+    });
+});
+
+describe(orgAccessToSave, () => {
+    it.each([
+        ["edit", undefined, "edit"],
+        ["edit", "edit", "edit"],
+        ["view", "edit", "view"],
+        ["view", "view", "view"],
+        ["view", "none", "none"],
+        ["view", undefined, "none"],
+    ] as const)("sends %s over a stored %s as %s", (choice, stored, sent) => {
+        expect(orgAccessToSave(choice, stored)).toBe(sent);
     });
 });

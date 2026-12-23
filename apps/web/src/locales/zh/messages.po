@@ -40229,6 +40229,7 @@ msgid "This sign-in link is incomplete. Start signing in from the extension agai
 msgstr "此登录链接不完整。请从扩展中重新开始登录。"
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
+#: src/features/skills/components/skill-list.tsx
 msgid "This skill is no longer available."
 msgstr "此技能已不可用。"
 

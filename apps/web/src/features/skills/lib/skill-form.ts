@@ -64,6 +64,17 @@ export interface EditableSkill {
     visibility?: string;
 }
 
+/**
+ * The level to save for the picker's choice. "View only" over a row with no level is sent as `none`: it changes and records nothing,
+ * unless editing was granted since the row was read, which it takes back.
+ */
+export const orgAccessToSave = (choice: SkillOrgAccess, stored: string | undefined): SkillOrgAccess | "none" =>
+    choice === "view" && stored !== "view" && stored !== "edit" ? "none" : choice;
+
+/** A plugin's update rewrites its skill, so nobody else is offered to edit it. */
+export const isPluginManaged = (skill: Pick<EditableSkill, "pluginInstallId" | "source">): boolean =>
+    skill.pluginInstallId !== undefined || skill.source?.type === "plugin";
+
 /** Messages are resolved by the caller so this module stays free of lingui. */
 export type SkillFormMessageKey =
     | "descriptionRequired"

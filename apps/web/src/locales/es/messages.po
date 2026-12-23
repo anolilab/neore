@@ -40229,6 +40229,7 @@ msgid "This sign-in link is incomplete. Start signing in from the extension agai
 msgstr "Este enlace de inicio de sesión está incompleto. Vuelve a iniciar sesión desde la extensión."
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
+#: src/features/skills/components/skill-list.tsx
 msgid "This skill is no longer available."
 msgstr "Esta habilidad ya no está disponible."
 

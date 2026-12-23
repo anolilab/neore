@@ -410,6 +410,8 @@ export const createSkill = authMutation
 export const updateSkill = authMutation
     .use(rateLimit("skills/update"))
     .input({
+        /** The `updatedAt` of the row the editor opened. A save over a newer row is refused. */
+        baseUpdatedAt: v.optional(v.number()),
         category: v.optional(v.string().max(MAX_LENGTH.short)),
         changeType: v.optional(v.union(v.literal("manual"), v.literal("import"), v.literal("restored"))),
         config: v.optional(vSkillConfigInput),
@@ -437,7 +439,23 @@ export const updateSkill = authMutation
     .output(v.id("skills"))
     .mutation(
         async ({
-            args: { category, changeType, config, description, icon, instructions, name, note, skillId, slug, tags, variables, version, visibility },
+            args: {
+                baseUpdatedAt,
+                category,
+                changeType,
+                config,
+                description,
+                icon,
+                instructions,
+                name,
+                note,
+                skillId,
+                slug,
+                tags,
+                variables,
+                version,
+                visibility,
+            },
             ctx,
         }) => {
             const { userId } = ctx.user;
@@ -466,6 +484,11 @@ export const updateSkill = authMutation
             // At level `edit` nobody reviews a write, so which tools the skill has stays the owner's.
             if (!isOwner && config !== undefined && skillAccessLevel(existing) === "edit" && changesSkillTools(existing.config, config)) {
                 throw new LunoraError("FORBIDDEN", "Only the owner can change which tools this skill uses");
+            }
+
+            // A form holds the whole skill, so saving one opened before someone else's save would put their old text back.
+            if (baseUpdatedAt !== undefined && baseUpdatedAt !== existing.updatedAt) {
+                throw new LunoraError("CONFLICT", "The skill changed since you opened it. Close the editor and open it again.");
             }
 
             // Validate slug if changing
@@ -499,22 +522,16 @@ export const updateSkill = authMutation
                 ...(variables !== undefined && { variables }),
                 ...(version !== undefined && { version }),
                 ...(visibility !== undefined && { visibility }),
-                // A level belongs to one sharing: a skill shared again starts at the default.
-                ...(visibility !== undefined && visibility !== "organization" && existing.orgAccess !== undefined && { orgAccess: "none" as const }),
+                // A level belongs to one sharing: a skill shared again starts at the default. Written for a shared skill that has none too,
+                // so a level being set right now is refused rather than kept for the next share.
+                ...(visibility !== undefined &&
+                    visibility !== "organization" &&
+                    (existing.visibility === "organization" || existing.orgAccess !== undefined) && { orgAccess: "none" as const }),
                 updatedAt: now,
             };
 
+            // Before the row: the revision is this shard's write and rolls back with a refusal below, the skill row does not.
             if (shouldSaveHistory) {
-                // Guarded on the version read above: of two writes made against one revision, the second is refused, not lost.
-                const { applied } = await ctx.db.patchIf("skills", existing._id, {
-                    patch: changes,
-                    where: { currentVersion: existing.currentVersion ?? null },
-                });
-
-                if (!applied) {
-                    throw new LunoraError("CONFLICT", "The skill changed while you were saving it. Try again.");
-                }
-
                 await ctx.db.insert("skillHistory", {
                     changeType: changeType || "manual",
                     config: config === undefined ? existing.config : config,
@@ -526,8 +543,17 @@ export const updateSkill = authMutation
                     variables: variables === undefined ? existing.variables : variables,
                     version: newVersion,
                 });
-            } else {
-                await ctx.db.patch("skills", skillId, changes);
+            }
+
+            // Guarded on the row read above: of two writes made against it, the second is refused, not lost. A save without a new
+            // revision too, since it sends the config back and would undo a tool change made in between.
+            const { applied } = await ctx.db.patchIf("skills", existing._id, {
+                patch: changes,
+                where: { currentVersion: existing.currentVersion ?? null, updatedAt: existing.updatedAt ?? null },
+            });
+
+            if (!applied) {
+                throw new LunoraError("CONFLICT", "The skill changed while you were saving it. Try again.");
             }
 
             const event = {
@@ -612,7 +638,11 @@ export const setSkillOrgAccess = authMutation
             return null;
         }
 
-        const { applied } = await ctx.db.patchIf("skills", existing._id, { patch: { orgAccess: access }, where: { orgAccess: existing.orgAccess ?? null } });
+        // Still shared: an unshare that lands in between must not leave this level for the next share.
+        const { applied } = await ctx.db.patchIf("skills", existing._id, {
+            patch: { orgAccess: access },
+            where: { orgAccess: existing.orgAccess ?? null, visibility: "organization" },
+        });
 
         if (!applied) {
             throw new LunoraError("CONFLICT", "The access level changed while you were saving it. Try again.");

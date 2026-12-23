@@ -277,6 +277,34 @@ describe("editing", () => {
     });
 });
 
+describe("saving over another save", () => {
+    it("refuses a form opened before someone else's save, so their change stays", async () => {
+        const skillId = await skill({ orgAccess: "edit", updatedAt: NOW });
+
+        await call(OWNER, updateSkill, { baseUpdatedAt: NOW, name: "Renamed", skillId });
+
+        await expect(call(MEMBER, updateSkill, { baseUpdatedAt: NOW, instructions: "v2", name: "Skill", skillId })).rejects.toThrow("since you opened it");
+        expect(await stored(skillId)).toMatchObject({ currentVersion: 1, instructions: "v1", name: "Renamed" });
+
+        const opened = await stored(skillId);
+
+        await call(MEMBER, updateSkill, { baseUpdatedAt: opened.updatedAt, instructions: "v2", skillId });
+
+        expect(await stored(skillId)).toMatchObject({ instructions: "v2" });
+    });
+
+    it("does not put the tool set back when the owner changes it during a save that edits no content", async () => {
+        const skillId = await skill({ orgAccess: "edit" });
+
+        race.write = async (ctx) => await ctx.db.patch("skills", skillId, { config: {}, currentVersion: 2 });
+
+        await expect(call(MEMBER, updateSkill, { config: { additionalTools: ["webSearch"] }, skillId, slug: "renamed" })).rejects.toThrow(
+            "changed while you were saving",
+        );
+        expect(await stored(skillId)).toHaveProperty("slug", "skill");
+    });
+});
+
 describe("sharing changes", () => {
     it("clears the level when the skill stops being shared, so sharing again starts at the default", async () => {
         const skillId = await skill({ orgAccess: "edit" });
@@ -286,6 +314,14 @@ describe("sharing changes", () => {
 
         expect(await stored(skillId)).toMatchObject({ orgAccess: "none" });
         await expect(call(MEMBER, updateSkill, { instructions: "v2", skillId })).rejects.toThrow("Not authorized");
+    });
+
+    it("writes the cleared level for a shared skill that had none", async () => {
+        const skillId = await skill();
+
+        await call(OWNER, updateSkill, { skillId, visibility: "private" });
+
+        expect(await stored(skillId)).toHaveProperty("orgAccess", "none");
     });
 
     it("lets the skill write stand when its history row cannot be written", async () => {
