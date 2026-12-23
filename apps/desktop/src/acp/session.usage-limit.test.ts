@@ -96,6 +96,8 @@ describe("a usage-limit stop", () => {
 
         expect(dropped).toHaveBeenCalledOnce();
         expect(session.snapshot().queued).toEqual([]);
+        // Held prompts are not running work: the quit guard has nothing to ask about.
+        expect(session.working()).toBe(false);
         expect(promptFrames()).toHaveLength(1);
     });
 

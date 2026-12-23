@@ -243,6 +243,17 @@ export class SessionTerminals {
         private readonly ended: (terminalId: string) => void,
     ) {}
 
+    /** Whether a command this session's agent started is still running, or is being started. */
+    public get running(): boolean {
+        for (const terminal of this.open.values()) {
+            if (!terminal.released && terminal.ended === undefined) {
+                return true;
+            }
+        }
+
+        return this.starting > 0;
+    }
+
     /** Terminals made and not yet released. */
     public get live(): number {
         let count = this.starting;

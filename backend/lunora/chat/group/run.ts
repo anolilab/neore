@@ -69,6 +69,7 @@ import {
     setThreadStatus,
     toResearchDepth,
 } from "../lib/agent-run";
+import { offerLoadedToolsEachStep } from "../lib/tool-discovery";
 import { buildAgentTools } from "../lib/agent-tools";
 import { getMaxSteps } from "../lib/auto-continue";
 import getAgent from "../lib/get-agent";
@@ -307,7 +308,17 @@ const runSpeaker = async (
                   skillTools: speaker.config ? { additionalTools: speaker.config.additionalTools, disabledTools: speaker.config.disabledTools } : undefined,
                   userId: turn.userId,
               })
-            : { mcpClients: [], mcpLabels: {}, mcpServerNames: [], mcpToolFingerprints: {}, mcpToolOrigins: {}, permissionKeys: {}, repeatable: [], tools: {} };
+            : {
+                  deferred: [],
+                  mcpClients: [],
+                  mcpLabels: {},
+                  mcpServerNames: [],
+                  mcpToolFingerprints: {},
+                  mcpToolOrigins: {},
+                  permissionKeys: {},
+                  repeatable: [],
+                  tools: {},
+              };
 
         mcpClients = toolResult.mcpClients;
 
@@ -382,6 +393,8 @@ const runSpeaker = async (
             system,
             ...(isFirstSpeaker ? { promptMessageId: turn.promptMessageId } : { forceNewOrder: true, promptMessageId: position.continueFromMessageId }),
         };
+
+        offerLoadedToolsEachStep(streamTextArgs, Object.keys(toolResult.tools), toolResult.deferred);
 
         await ctx.runMutation(internal.chat.streaming.persistent.library.addChunk, {
             final: false,

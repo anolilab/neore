@@ -30,6 +30,7 @@ import type { ToolSet } from "ai";
 
 import type { LowRiskCheck } from "./low-risk-approval";
 import { lowRiskIneligibleReason } from "./low-risk-approval";
+import { isSendOrPayKey, isSendOrPayTool } from "./send-pay-tools";
 import type { ToolPermissionGrants } from "./tool-permission-grants";
 import { BUILTIN_TOOLS_NEEDING_A_PERSON, BUILTIN_TOOLS_NOT_HEADLESS } from "./person-tools";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
@@ -158,8 +159,13 @@ export const ALWAYS_ALLOW_REFUSED_BUILTINS: ReadonlySet<string> = new Set([
     "watchPullRequest",
 ]);
 
-/** Whether an `always` answer for this permission key is refused: a built-in listed in {@link ALWAYS_ALLOW_REFUSED_BUILTINS}. */
-export const isAlwaysAllowRefused = (key: string): boolean => key.startsWith("builtin:") && ALWAYS_ALLOW_REFUSED_BUILTINS.has(key.slice("builtin:".length));
+/**
+ * Whether this permission key can never be allowed for good: a built-in listed in {@link ALWAYS_ALLOW_REFUSED_BUILTINS}, or
+ * an MCP or connector tool that sends or pays (`send-pay-tools.ts`). An `always` answer for it is refused; for an MCP or
+ * connector tool an `auto` already stored is ignored too ({@link resolveToolPermissionWithGrant}).
+ */
+export const isAlwaysAllowRefused = (key: string): boolean =>
+    key.startsWith("builtin:") ? ALWAYS_ALLOW_REFUSED_BUILTINS.has(key.slice("builtin:".length)) : isSendOrPayKey(key);
 
 export { BUILTIN_TOOLS_NEEDING_A_PERSON } from "./person-tools";
 
@@ -169,7 +175,8 @@ export { BUILTIN_TOOLS_NEEDING_A_PERSON } from "./person-tools";
  * Built-ins are ours and default to `auto`, except {@link BUILTIN_TOOLS_ASK_BY_DEFAULT}
  * (`toolName` is the built-in's name). Third-party tools default to `ask`
  * unless they declare themselves read-only; a tool that ALSO claims to be
- * destructive never defaults to `auto`, whatever else it says.
+ * destructive never defaults to `auto`, whatever else it says, and neither does
+ * one whose name says it sends or pays.
  */
 export const defaultToolPermission = (source: ToolSource, annotations?: ToolAnnotationHints, toolName?: string): ToolPermissionMode => {
     if (source === "builtin") {
@@ -181,7 +188,8 @@ export const defaultToolPermission = (source: ToolSource, annotations?: ToolAnno
         return "auto";
     }
 
-    if (annotations?.destructiveHint === true) {
+    // The name outranks the server's read-only hint.
+    if (annotations?.destructiveHint === true || (toolName !== undefined && isSendOrPayTool(toolName))) {
         return "ask";
     }
 
@@ -303,7 +311,10 @@ export const resolveToolPermissionWithGrant = (
     options: ToolPermissionOptions = {},
 ): ResolvedToolPermission => {
     const cap = options.permissionCap ?? "auto";
-    const override = overrides?.[descriptor.key];
+    // A stored "always" for a tool that sends or pays no longer counts: it falls back to the default, which asks.
+    const stored = overrides?.[descriptor.key];
+    const sendsOrPays = isSendOrPayKey(descriptor.key);
+    const override = stored === "auto" && sendsOrPays ? undefined : stored;
     const builtinName = descriptor.source === "builtin" ? descriptor.key.slice("builtin:".length) : undefined;
     // Precedence: a mode the user set for THIS tool wins over the thread's mode in both directions ("Always allow" is not
     // taken back by `supervised`, a chosen `ask` is not lifted by `full`); the thread's mode moves only the default. A
@@ -312,12 +323,9 @@ export const resolveToolPermissionWithGrant = (
     // headless, the origin clamp) reads the clamped mode. A headless run takes only a bot's `supervised` (`unattendedMode`).
     const headlessMode = options.unattendedMode === "supervised" ? "supervised" : undefined;
     const modeForDefault = options.headless ? headlessMode : options.threadMode;
-    let chosen = clampToolPermission(
-        isToolPermissionMode(override)
-            ? override
-            : threadModeDefault(defaultToolPermission(descriptor.source, descriptor.annotations, builtinName), descriptor, builtinName, modeForDefault),
-        cap,
-    );
+    // A third-party tool that sends or pays asks by default, whatever its server's hints say.
+    const fallback = sendsOrPays ? "ask" : defaultToolPermission(descriptor.source, descriptor.annotations, builtinName);
+    let chosen = clampToolPermission(isToolPermissionMode(override) ? override : threadModeDefault(fallback, descriptor, builtinName, modeForDefault), cap);
     let timedUntil: number | undefined;
 
     // Before the origin clamp below, so an outside agent's grant-lifted tool is still `ask`. A grant lifts to `auto`, so it needs `auto` under the cap.

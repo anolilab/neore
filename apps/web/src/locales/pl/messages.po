@@ -19793,6 +19793,10 @@ msgstr "Przypisano zgłoszenie"
 msgid "Issue tracking and project management"
 msgstr "Śledzenie zgłoszeń i zarządzanie projektami"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "It can send or pay, so it cannot be set to Auto."
+msgstr "Może coś wysłać lub zapłacić, więc nie można ustawić trybu Auto."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "Nie istnieje albo Twoje konto {hostLabel} go nie widzi."

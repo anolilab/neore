@@ -6,7 +6,8 @@
  * was refused, Always allow runs it and stores `auto` for that tool, and Allow for
  * 1 hour / today runs it and lets that tool run unasked until the time is up (the
  * allow is the backend's, `chat/lib/tool-permission-grants.ts`). A device tool is
- * approved again on the device, so it offers neither.
+ * approved again on the device, so it offers neither. A tool that sends or pays offers no "Always allow"
+ * (`isSendOrPayTool`).
  *
  * Every answer resumes the agent run server-side (`respondToToolApproval`), which
  * opens a fresh stream the thread's streaming placeholder picks up.
@@ -16,6 +17,7 @@
  */
 
 import { Plural, useLingui } from "@lingui/react/macro";
+import { isSendOrPayTool } from "@neore/backend/chat/send-pay-tools";
 import type { Id } from "@neore/backend/dataModel";
 import type { FollowUpInput } from "@neore/backend/follow-up-input";
 import { FOLLOW_UP_MIN_AHEAD_MS, parseFollowUpInstant } from "@neore/backend/follow-up-time";
@@ -50,6 +52,8 @@ export interface ToolApprovalCardProps {
     beforeApprove?: () => boolean;
     /** "Allow for 1 hour" / "for today": not for a device tool (approved again on the device), nor a sub-agent's request (refused). */
     canAllowForAPeriod: boolean;
+    /** False for a tool that is never allowed for good (it sends or pays): no "Always allow". */
+    canAlwaysAllow?: boolean;
     /** Shown in place of the raw input, when the request is better read as a list (the memories `forget` deletes). */
     details?: ReactNode;
     heading: string;
@@ -70,6 +74,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
     approveBlocked = false,
     beforeApprove,
     canAllowForAPeriod,
+    canAlwaysAllow = true,
     details,
     heading,
     input,
@@ -157,7 +162,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
                         <X aria-hidden="true" />
                         {t`Deny`}
                     </Button>
-                    {!onceOnly && (
+                    {canAlwaysAllow && !onceOnly && (
                         <Button aria-label={t`Always allow ${tool}`} disabled={isDisabled} onClick={() => respond("always")} size="sm" variant="ghost">
                             <ShieldCheck aria-hidden="true" />
                             {t`Always allow`}
@@ -367,6 +372,8 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
         <ToolApprovalCard
             approvalId={part.approval?.id}
             canAllowForAPeriod={resolveDeviceToolName(part) === null}
+            // An MCP or connector tool that sends or pays asks every time.
+            canAlwaysAllow={!mcp || !isSendOrPayTool(mcp.toolName)}
             heading={server ? t`Allow "${tool}" from ${server}?` : t`Allow "${tool}"?`}
             input={part.input}
             isOwner={isOwner}

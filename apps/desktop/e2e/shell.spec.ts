@@ -623,6 +623,56 @@ test.describe("the local terminal", () => {
         await expect.poll(() => shells.some((pid) => isAlive(pid)), { timeout: 10_000 }).toBe(false);
     });
 
+    test("quitting while a command runs asks first, and keeping the app running keeps the command", async () => {
+        const app = await launch();
+
+        try {
+            await siteWindow(app);
+            await app.evaluate((_electron, folder) => (globalThis as { neoreShell?: TerminalProbe }).neoreShell?.openTerminal(folder), appDirectory);
+
+            const terminal = await findPage(app, (url) => TERMINAL_PAGE.test(url));
+
+            await expect.poll(() => terminalCount(app)).toBe(1);
+
+            const shells = await terminalPids(app);
+
+            // The native question cannot be clicked: this stand-in counts it and answers "Keep running".
+            await app.evaluate(({ dialog }) => {
+                const probe = globalThis as { quitAnswer?: number; quitQuestions?: number };
+
+                probe.quitAnswer = 0;
+                probe.quitQuestions = 0;
+                // eslint-disable-next-line no-param-reassign -- the stand-in replaces the real dialog in the running app
+                dialog.showMessageBox = (async () => {
+                    probe.quitQuestions = (probe.quitQuestions ?? 0) + 1;
+
+                    return { checkboxChecked: false, response: probe.quitAnswer ?? 0 };
+                }) as typeof dialog.showMessageBox;
+            });
+
+            const windows = process.platform === "win32";
+
+            await terminal.locator(".xterm-helper-textarea").focus();
+            await terminal.keyboard.type(windows ? "ping -n 120 127.0.0.1" : `sh -c 'echo running-${calc("6*7")}; sleep 120'`);
+            await terminal.keyboard.press("Enter");
+            // Only the command's own output, never the typed line.
+            await expect(terminal.locator(".xterm-rows")).toContainText(windows ? "Reply from" : "running-42", { timeout: SHELL_TIMEOUT });
+
+            await app.evaluate(({ app: electronApp }) => electronApp.quit());
+
+            await expect.poll(() => app.evaluate(() => (globalThis as { quitQuestions?: number }).quitQuestions), { timeout: SHELL_TIMEOUT }).toBe(1);
+            expect(shells.every((pid) => isAlive(pid))).toBe(true);
+
+            // "Quit anyway", so the app can close.
+            await app.evaluate(() => {
+                // eslint-disable-next-line unicorn/no-global-object-property-assignment -- what the stand-in dialog answers next
+                (globalThis as { quitAnswer?: number }).quitAnswer = 1;
+            });
+        } finally {
+            await app.close();
+        }
+    });
+
     test("a program in the shell copies to the system clipboard with OSC 52 once the user allows it, and cannot read it back", async () => {
         // PowerShell has no `printf`; the parsing itself is covered by the unit tests.
         test.skip(process.platform === "win32", "needs a POSIX printf");

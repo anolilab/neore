@@ -232,6 +232,27 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         expect(manager.snapshot(id).turns).toEqual([]);
     });
 
+    it("counts as work a quit would lose until it is handed over, and not after its turn while the backend stays silent", async () => {
+        const id = await start();
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        questionGates = [held];
+        startPosted = async () => new Promise<void>(() => {});
+
+        const sent = manager.sendLocal(id, "hello");
+
+        await questionAsked(1);
+        expect(manager.isWorking()).toBe(true);
+
+        release?.();
+        await sent;
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        await expect.poll(() => manager.isWorking()).toBe(false);
+    });
+
     it("goes through once no fork is being copied", async () => {
         const id = await start();
 

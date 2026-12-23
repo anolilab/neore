@@ -54,6 +54,7 @@ import { activeGrants, grantExpiry, isGrantableKey, MAX_TOOL_GRANTS } from "./li
 import type { ToolApprovalDecision } from "./lib/tool-approval-claim";
 import { claimToolApproval, findPendingApprovalOnLatestTurn, SUB_AGENT_RUN_ENDED_BY } from "./lib/tool-approval-claim";
 import { denyToolApprovalRun, purgeExpiredToolApprovalRunsForUser } from "./lib/tool-approval-cleanup";
+import { isSendOrPayKey, isSendOrPayTool } from "./lib/send-pay-tools";
 import { listBuiltInTools } from "./lib/tool-builder";
 import type { ToolPermissionMode } from "./lib/tool-permissions";
 import { defaultToolPermission, isAlwaysAllowRefused, toolPermissionKey } from "./lib/tool-permissions";
@@ -500,6 +501,7 @@ export const listMcpToolPermissions = authAction
                     name: v.string(),
                     tools: v.array(
                         v.object({
+                            alwaysAsks: v.boolean(),
                             defaultMode: vToolPermissionMode,
                             description: v.optional(v.string()),
                             destructive: v.boolean(),
@@ -541,7 +543,8 @@ export const listMcpToolPermissions = authAction
                         const annotations = t.annotations ?? undefined;
 
                         return {
-                            defaultMode: defaultToolPermission(config.connectorSlug ? "connector" : "mcp", annotations),
+                            alwaysAsks: isSendOrPayTool(t.name),
+                            defaultMode: defaultToolPermission(config.connectorSlug ? "connector" : "mcp", annotations, t.name),
                             ...(t.description && { description: t.description.slice(0, 500) }),
                             destructive: annotations?.destructiveHint === true,
                             key: config.connectorSlug
@@ -611,6 +614,11 @@ export const setToolPermission = authMutation
     })
     .output(v.null())
     .mutation(async ({ args: { key, mode }, ctx }) => {
+        // `auto` here is the same standing allow as "Always allow" on a card.
+        if (mode === "auto" && isSendOrPayKey(key)) {
+            throw new LunoraError("BAD_REQUEST", "This tool can send or pay, so it cannot be set to Auto");
+        }
+
         await writeToolPermission(ctx, key, mode);
         // An explicit choice replaces a time-boxed allow: picking "Ask" must ask, not wait out the allow.
         await writeToolGrant(ctx, key, null);
@@ -917,8 +925,8 @@ export const recordPendingToolApprovals = internalMutation
     );
 
 /**
- * What an answer leaves behind for next time: `always` stores `auto` for the tool (refused for the tools in
- * `ALWAYS_ALLOW_REFUSED_BUILTINS`), `hour` / `today` a time-boxed allow. `key` is the permission key recorded when the tool was built; a snapshot without one approves a plain or
+ * What an answer leaves behind for next time: `always` stores `auto` for the tool (refused for the tools
+ * `isAlwaysAllowRefused` names), `hour` / `today` a time-boxed allow. `key` is the permission key recorded when the tool was built; a snapshot without one approves a plain or
  * "always" answer once and stores nothing rather than guessing, and refuses `hour` / `today`, which it could not keep.
  */
 export const recordApprovalPreference = async (ctx: PreferenceCtx, decision: ToolApprovalDecision, key: string | undefined): Promise<void> => {
