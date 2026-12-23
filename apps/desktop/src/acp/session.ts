@@ -1057,7 +1057,7 @@ export class AgentSession {
     }
 
     /** Drops the prompts still waiting. The ones the backend queued are told their turn was cancelled, so no stream waits on them. */
-    private dropQueue(reason: StopReason | "failed" = "cancelled", error?: string): void {
+    private dropQueue(reason: StopReason | "failed" = "cancelled", error?: string, resetAt?: number): void {
         const dropped = [...this.queue];
 
         this.queue.length = 0;
@@ -1065,12 +1065,12 @@ export class AgentSession {
 
         for (const entry of dropped) {
             entry.onDropped?.();
-            this.dropEntry(entry, reason, error);
+            this.dropEntry(entry, reason, error, resetAt);
         }
     }
 
     /** A prompt that will not run: its caller is told, and a backend-queued turn's stream ends. */
-    private dropEntry(entry: QueuedPrompt, reason: StopReason | "failed", error?: string): void {
+    private dropEntry(entry: QueuedPrompt, reason: StopReason | "failed", error?: string, resetAt?: number): void {
         entry.onTurn?.(undefined);
 
         if (entry.turnId === undefined) {
@@ -1079,7 +1079,11 @@ export class AgentSession {
 
         const { turnId } = entry;
 
-        this.observe((observer) => observer.turnEnded(this.id, turnId, reason, error));
+        this.observe((observer) =>
+            resetAt === undefined
+                ? observer.turnEnded(this.id, turnId, reason, error)
+                : observer.turnEnded(this.id, turnId, reason, error, undefined, resetAt),
+        );
     }
 
     /** What {@link send}'s `beforeRun` decides for the prompt at the head of the queue. The session stays busy meanwhile, so nothing starts ahead of it. */
@@ -1341,7 +1345,7 @@ export class AgentSession {
 
         // What waits would fail on the same spent account. It is held, not sent: a typed prompt goes back to the window's box.
         if (turn.stopReason === "usage_limit") {
-            this.dropQueue("usage_limit", NOT_SENT_AT_LIMIT);
+            this.dropQueue("usage_limit", NOT_SENT_AT_LIMIT, turn.resetAt);
         }
 
         if (delivered === undefined && settled === undefined) {

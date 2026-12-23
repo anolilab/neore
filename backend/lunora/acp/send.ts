@@ -23,8 +23,8 @@ import { getCurrentUserInternal } from "../auth/lib/helper";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { createStreamToken } from "../chat/streaming/persistent/stream-token";
 import type { DeviceTaintSource } from "../devices/lib/taint";
-import { type DraftFrom, notTypedMarksOfDraftFrom, parseNotTypedDraft } from "../lib/not-typed-text";
-import { vDraftFrom } from "../lib/not-typed-text-validator";
+import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, parseNotTypedDraft } from "../lib/not-typed-text";
+import { vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { claimedAtOf, claimOnce } from "../lib/claim-once";
 import { checkRateLimit, getUserTier } from "../lib/rate-limiter";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -85,12 +85,12 @@ const vSendResult = v.union(
 export interface SendToHostInput {
     /** The app built the text (the pull-request guide's prompt): saved as no typing of the person's (`queueHostTurn`). */
     appWritten?: boolean;
-    /** Where text the person did not type came from: saved on the prompt as its not-typed mark. */
-    draftFrom?: DraftFrom;
     /** An edit or a resend of an earlier prompt of this thread: the new prompt is saved beside it, and becomes the leaf. */
     fromMessageId?: string;
     /** The person's own send (`/hosts/send`): the turn may carry their account guidance (`lib/host-context-send.ts`). The guide's send and a worker's brief do not yet. */
     hostContext?: boolean;
+    /** The marks of text the person did not type, saved on the prompt. */
+    notTyped?: NotTypedMarks;
     /** The caller's verified active organization, unset in the personal space. A thread filed under one is capped by that one. */
     organizationId?: string;
     plan: "free" | "premium";
@@ -267,7 +267,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             appWritten: args.appWritten,
             context,
             handoff,
-            marks: notTypedMarksOfDraftFrom(args.draftFrom),
+            marks: args.notTyped,
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
             restoreNotice,
             session,
@@ -299,12 +299,12 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
 export const sendToHost = internalMutation
     .input({
-        // Where text the person did not type came from: it only marks the saved prompt (`lib/not-typed-text.ts`).
-        draftFrom: v.optional(vDraftFrom),
         // An edit or a resend of an earlier prompt of this thread (`editTargetOf`): the new prompt is saved beside it.
         fromMessageId: v.optional(v.string().max(MAX_LENGTH.id)),
         // An admin acting as the person (the verified sign-in's mark, `getSessionOrganizationForCap`): their send carries no account guidance.
         impersonated: v.optional(v.boolean()),
+        // The marks of text the person did not type: they only mark the saved prompt (`lib/not-typed-text.ts`).
+        notTyped: v.optional(vNotTypedMarks),
         // The caller's verified active organization (`getSessionOrganizationForCap`).
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         // The caller's tier, as `/chat/start` takes it: the limit a paying account has is its own.
@@ -425,10 +425,17 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     const plan = getUserTier({ plan: user?.plan ?? null }) === "premium" ? "premium" : "free";
     const organizationId = placed.organizationId ?? undefined;
 
+    // Marked as `/chat/start` marks it: the draft's source, and what only the server knows (an admin acting as the owner, an extension's grant).
+    const notTyped = mergeNotTypedMarks(
+        placed.extension === true ? { draft: "extension" } : {},
+        notTypedMarksOfDraftFrom(draftFrom),
+        placed.impersonating === true ? { impersonated: true } : {},
+    );
+
     const result = await context.runMutation(internal.acp.send.sendToHost, {
-        draftFrom,
         fromMessageId,
         impersonated: placed.impersonating === true,
+        notTyped,
         organizationId,
         plan,
         requestId,

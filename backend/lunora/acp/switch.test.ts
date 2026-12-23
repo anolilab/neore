@@ -2416,7 +2416,7 @@ describe("offered after a usage limit", () => {
         await run(
             async (ctx) =>
                 await ctx.runMutation(send.sendToHost, {
-                    draftFrom: "assistantText",
+                    notTyped: { draft: "assistantText" },
                     plan: "free",
                     requestId: "r1",
                     text: "write the guide",

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { turnEndEvent } from "./host-events";
+import type { SessionObserver } from "./ingest";
 import { RpcError } from "./rpc-error";
 import { AgentSession } from "./session";
 import { memoryAgent, readTranscript, transcriptPlayer } from "./testing/harness";
@@ -9,7 +10,7 @@ import { usageLimitOf } from "./usage-limit";
 
 const RESETS_AT = "2026-12-23T10:00:00.000Z";
 
-const setup = async () => {
+const setup = async (observed: { turnEnded?: SessionObserver["turnEnded"] } = {}) => {
     const agent = memoryAgent();
     const session = new AgentSession({
         agentKey: "example",
@@ -21,6 +22,18 @@ const setup = async () => {
                 return { outcome: "cancelled" };
             },
             cancelSession: () => {},
+        },
+        observer: {
+            permissionRequested: () => {},
+            permissionResolved: () => {},
+            sessionEnded: () => {},
+            sessionOpened: () => {},
+            text: () => {},
+            thought: () => {},
+            tool: () => {},
+            turnEnded: () => {},
+            turnStarted: () => {},
+            ...observed,
         },
         onChange: () => {},
         process: agent.process,
@@ -101,5 +114,21 @@ describe("a usage-limit stop", () => {
         await expect.poll(() => session.snapshot().turns[0]?.stopReason).toBe("usage_limit");
 
         expect(session.snapshot().turns[0]?.tools[0]?.status).toBe("failed");
+    });
+
+    it("tells a held prompt the backend queued when the limit resets", async () => {
+        const turnEnded = vi.fn();
+        const { agent, session } = await setup({ turnEnded });
+
+        session.send("first", "turn-1");
+        await expect.poll(() => agent.written.some((frame) => frame.method === "session/prompt")).toBe(true);
+        session.send("second", "turn-2");
+        agent.say({
+            error: { code: -32_003, data: { resetsAt: RESETS_AT }, message: "Quota exceeded" },
+            id: agent.written.find((frame) => frame.method === "session/prompt")?.id as number,
+        });
+        await expect.poll(() => turnEnded.mock.calls.length).toBe(2);
+
+        expect(turnEnded.mock.calls.find((call) => call[1] === "turn-2")?.[5]).toBe(Date.parse(RESETS_AT));
     });
 });
