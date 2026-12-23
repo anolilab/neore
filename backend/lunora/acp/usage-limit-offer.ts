@@ -15,7 +15,8 @@ import type { QueryCtx } from "../_generated/server";
 import { leafRowOf } from "../agent/agent-switch";
 import { readAgentSwitch } from "../agent/agent-switch-shape";
 import { extractText } from "../agent/shared";
-import { requireThreadPermission } from "../agent/thread-read-access";
+import { requireThreadPermission, resolveThreadReadAccess } from "../agent/thread-read-access";
+import { messageCarriesAppWrittenText } from "../chat/lib/attached-text";
 import { authQuery } from "../lib/crpc";
 import { draftFromOfMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
 import { vDraftFrom } from "../lib/not-typed-text-validator";
@@ -41,7 +42,12 @@ const ownThread = async (ctx: QueryCtx, threadId: Id<"threads">, userId: string)
 };
 
 /** The stopped reply a divider switched away from: the row before it, or, for a new thread's first row, its source chat's newest. */
-const rowSwitchedFrom = async (ctx: QueryCtx, divider: Row, startMessageId: string, userId: string): Promise<Row | null> => {
+const rowSwitchedFrom = async (
+    ctx: QueryCtx,
+    divider: Row,
+    startMessageId: string,
+    { unlockProof, userId }: { unlockProof?: string; userId: string },
+): Promise<Row | null> => {
     if (startMessageId !== (divider._id as string)) {
         const id = ctx.db.normalizeId("messages", startMessageId);
 
@@ -50,10 +56,19 @@ const rowSwitchedFrom = async (ctx: QueryCtx, divider: Row, startMessageId: stri
 
     const link = await ctx.db.threadRelationships.findFirst({ where: { branchType: "continuation", threadId: divider.threadId } });
     const source = link ? await ownThread(ctx, link.parentThreadId as Id<"threads">, userId) : null;
-    const leaf = source ? await leafRowOf(ctx, source) : null;
+    // The source is another chat with its own lock: nothing of it is read without access to it.
+    const access = source ? await resolveThreadReadAccess(ctx, source._id, userId, unlockProof) : null;
+    const leaf = source && access?.kind === "full" ? await leafRowOf(ctx, source) : null;
 
-    // Said after the fork was made: the source chat moved on, and its newest reply is not the one that was switched away from.
-    return leaf && leaf._creationTime <= divider._creationTime ? leaf : null;
+    if (!leaf || leaf._creationTime <= divider._creationTime) {
+        return leaf;
+    }
+
+    // The source chat moved on after the switch: what was switched away from is its newest row from before it.
+    return await ctx.db.messages.findFirst({
+        orderBy: [{ _creationTime: "desc" }],
+        where: { _creationTime: { lte: divider._creationTime }, threadId: leaf.threadId },
+    });
 };
 
 export const usageLimitOfferHandler = async (
@@ -93,7 +108,7 @@ export const usageLimitOfferHandler = async (
             : null;
     }
 
-    const stopped = await rowSwitchedFrom(ctx, leaf, divider.startMessageId, args.userId);
+    const stopped = await rowSwitchedFrom(ctx, leaf, divider.startMessageId, args);
 
     if (!stopped || !readUsageLimit(stopped.providerMetadata)) {
         return null;
@@ -111,7 +126,9 @@ export const usageLimitOfferHandler = async (
         return null;
     }
 
-    const draftFrom = draftFromOfMarks(notTypedMarksOfMessage(prompt.message as { content?: unknown; role?: unknown }));
+    const message = prompt.message as { content?: unknown; role?: unknown };
+    // A prompt the app wrote (a pull request's guide) is not typed text on its re-run either.
+    const draftFrom = draftFromOfMarks(notTypedMarksOfMessage(message)) ?? (messageCarriesAppWrittenText(message) ? ("assistantText" as const) : undefined);
 
     // One id per stop and switch, so two tabs pressing it send one turn.
     return { id: `rerun-${prompt._id}-${leaf._id}`, kind: "rerun", text, ...(draftFrom !== undefined && { draftFrom }) };

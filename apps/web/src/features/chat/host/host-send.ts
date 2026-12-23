@@ -4,6 +4,7 @@
  * dies on the way is retried with the SAME request id and finds the first try, never a second turn. What the turn
  * is doing is read from the stream like any other viewer's (`StreamingPlaceholder`), not from this answer.
  */
+import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { withUnlockProofBody } from "@neore/client-runtime";
 
 import getSessionToken from "@/lib/auth/server-functions";
@@ -85,7 +86,7 @@ const acceptedOf = async (response: Response): Promise<HostSendResult> => {
 };
 
 export const sendHostMessage = async (
-    input: { requestId: string; text: string; threadId: string },
+    input: { draftFrom?: DraftFrom; requestId: string; text: string; threadId: string },
     options: { fetch?: typeof fetch; token?: () => Promise<string | null | undefined> } = {},
 ): Promise<HostSendResult> => {
     try {

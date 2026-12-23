@@ -44,6 +44,8 @@ import { usageLimitOf } from "./usage-limit";
 
 /** Prompts waiting behind a running turn. A full queue refuses the next one; it never drops one silently. */
 const MAX_QUEUED_PROMPTS = 8;
+/** What the backend is told of a prompt it queued that the usage limit kept from running. */
+const NOT_SENT_AT_LIMIT = "Not sent: the agent reached its usage limit.";
 const MAX_PROMPT_LENGTH = 100_000;
 /** After a cancel, how long the agent has to answer its prompt before the process is ended. */
 const DEFAULT_CANCEL_GRACE_MS = 5000;
@@ -1200,6 +1202,8 @@ export class AgentSession {
 
         await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
         turn.reachLimit(limit.resetAt);
+        // The agent reports nothing more for this turn.
+        this.settleOpenTools();
         // As for any failure: an agent's error may quote guidance it was sent.
         this.finishTurn(turn, "usage_limit", this.guidanceSent ? undefined : this.options.process.scrub((error as Error).message));
 
@@ -1335,6 +1339,11 @@ export class AgentSession {
 
         const settled = cancelled && this.queue.length > 0 ? sleep(settleMs) : undefined;
 
+        // What waits would fail on the same spent account. It is held, not sent: a typed prompt goes back to the window's box.
+        if (turn.stopReason === "usage_limit") {
+            this.dropQueue("usage_limit", NOT_SENT_AT_LIMIT);
+        }
+
         if (delivered === undefined && settled === undefined) {
             this.startNext();
         } else {
@@ -1372,6 +1381,18 @@ export class AgentSession {
         this.startNext();
     }
 
+    /** A turn cut off leaves no call running: the ones still open are told as stopped or failed. */
+    private settleOpenTools(): void {
+        for (const tool of this.tools.values()) {
+            if (!(tool.status === "pending" || tool.status === "in_progress")) {
+                continue;
+            }
+
+            tool.status = this.cancelRequested ? "cancelled" : "failed";
+            this.observeTool(tool);
+        }
+    }
+
     private end(reason: string): void {
         if (this.status === "ended") {
             return;
@@ -1394,14 +1415,7 @@ export class AgentSession {
         // output, a cancel that went unanswered).
         this.stopping = this.stopProcess();
 
-        for (const tool of this.tools.values()) {
-            if (!(tool.status === "pending" || tool.status === "in_progress")) {
-                continue;
-            }
-
-            tool.status = this.cancelRequested ? "cancelled" : "failed";
-            this.observeTool(tool);
-        }
+        this.settleOpenTools();
 
         // The rows above read the terminals' results, so those go only now: no terminal outlives its session, and no printed
         // output stays in memory with the session object the manager keeps until it is removed.

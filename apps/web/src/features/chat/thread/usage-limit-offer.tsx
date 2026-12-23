@@ -21,7 +21,7 @@ import { lazy, Suspense, useRef, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatActions, useChatThread } from "@/features/chat/core/context/chat-context";
-import { selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
+import useHostSendErrorMessages from "@/features/chat/host/host-send-errors";
 import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
@@ -49,7 +49,10 @@ const OwnUsageLimitOffer: FC = () => {
     const { data: devices } = useQuery({ ...crpc.devices.functions.listDevices.queryOptions({}), enabled: offer?.kind === "switch" });
     const switching = useMutation(useLunoraActionOptions(api.chat.agent_switch.switchThreadAgent));
     const models = useFeatureFlaggedModels();
-    const queue = usePromptQueueStore(selectThreadQueue(threadId ?? ""));
+    const hostRerun = offer?.kind === "rerun" && thread?.runner === "host";
+    // Right after a switch the new agent is still starting, and a prompt sent then is refused.
+    const { data: session } = useQuery(crpc.acp.functions.getHostSession.queryOptions(hostRerun && threadId ? { threadId } : skipToken));
+    const sendErrors = useHostSendErrorMessages();
     const [pickingModel, setPickingModel] = useState(false);
     const [sentId, setSentId] = useState<string | undefined>(undefined);
     const [now, setNow] = useState(() => Date.now());
@@ -61,22 +64,31 @@ const OwnUsageLimitOffer: FC = () => {
     }
 
     if (offer.kind === "rerun") {
-        const sent = sentId === offer.id || queue.items.some((item) => item.id === offer.id);
+        const starting = hostRerun && session?.status === "starting";
         const runAgain = async () => {
             setSentId(offer.id);
 
-            // A coding agent's session is still starting right after the switch: the thread's queue holds the prompt until it is up.
-            if (thread?.runner === "host") {
-                usePromptQueueStore.getState().enqueueNext(threadId, { attachments: [], id: offer.id, text: offer.text });
+            // `offer.id` is the send's idempotency key, so two tabs send one turn. This one prompt alone: the queue is not touched.
+            if (hostRerun) {
+                // Loaded on the click: it brings the auth server functions, which every message row would otherwise import.
+                const { sendHostMessage } = await import("@/features/chat/host/host-send");
+                const result = await sendHostMessage({ draftFrom: offer.draftFrom, requestId: offer.id, text: offer.text, threadId });
+
+                if (!result.ok) {
+                    setSentId(undefined);
+                    showError(sendErrors[result.error]);
+                }
 
                 return;
             }
 
-            const outcome = await sendMessage(offer.text, undefined, offer.draftFrom ? { draftFrom: offer.draftFrom } : undefined).catch((error: unknown) => {
-                showError(error instanceof Error ? error : t`Could not send the message. Please try again.`);
+            const outcome = await sendMessage(offer.text, undefined, { clientMessageId: offer.id, draftFrom: offer.draftFrom, noGoal: true }).catch(
+                (error: unknown) => {
+                    showError(error instanceof Error ? error : t`Could not send the message. Please try again.`);
 
-                return undefined;
-            });
+                    return undefined;
+                },
+            );
 
             // Nothing was sent: the button comes back.
             if (!outcome?.started) {
@@ -87,7 +99,7 @@ const OwnUsageLimitOffer: FC = () => {
         return (
             <div className="bg-muted mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
                 <p className="min-w-0 flex-1">{t`The stopped message has not been run on this agent.`}</p>
-                <Button className="min-h-11" disabled={sent} onClick={runAgain} type="button" variant="outline">
+                <Button className="min-h-11" disabled={starting || sentId === offer.id} onClick={runAgain} type="button" variant="outline">
                     {t`Run it again`}
                 </Button>
             </div>

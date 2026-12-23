@@ -3,7 +3,7 @@ import type { PromptDrafts } from "./prompt-drafts";
 
 /** Shown when a queued prompt was refused. Fixed text: the manager's own reasons are worded for the log, not for the person. */
 export const REFUSED_PROMPT_MESSAGE =
-    "Your prompt was not sent: the agent was busy or a fork of this chat was being made. It is back in the prompt box, so you can send it again.";
+    "Your prompt was not sent: the agent was busy, had reached its usage limit, or a fork of this chat was being made. It is back in the prompt box, so you can send it again.";
 
 /**
  * Puts the prompts a session refused after they were queued back into that session's draft, and says so. A prompt typed here is cleared

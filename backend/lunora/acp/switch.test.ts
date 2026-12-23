@@ -2366,4 +2366,67 @@ describe("offered after a usage limit", () => {
 
         await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
     });
+
+    it("still offers the stopped prompt after the source chat has moved on", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await stopOnLimit(device, threadId, "fix the build");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ["Date"] });
+        await converse(threadId, 1, 40, 20);
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun", text: "fix the build" });
+    });
+
+    it("re-runs nothing of a source chat that was locked after the switch, without its proof", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await stopOnLimit(device, threadId, "fix the build");
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+        const hashed = await hashPasscode("1234", 1000);
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toMatchObject({ kind: "rerun" });
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId as never, { lockedAt: 1 });
+            await ctx.db.insert("threadPasscodes", {
+                createdAt: 1,
+                epoch: newPasscodeEpoch(),
+                failedAttempts: 0,
+                hash: hashed.hash,
+                iterations: hashed.iterations,
+                salt: hashed.salt,
+                threadId,
+                updatedAt: 1,
+                userId: ownerId,
+            });
+        });
+
+        await expect(offerOn(forkedThreadId as string)).resolves.toBeNull();
+    });
+
+    it("keeps the not-typed mark of a re-run prompt", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(send.sendToHost, {
+                    draftFrom: "assistantText",
+                    plan: "free",
+                    requestId: "r1",
+                    text: "write the guide",
+                    threadId,
+                    userId: ownerId,
+                }),
+        );
+
+        const prompt = (await rows("messages", { threadId })).find((message) => message.text === "write the guide");
+
+        expect(prompt?.message.content).toMatchObject([{ providerOptions: { neore: { notTyped: { draft: "assistantText" } } } }]);
+    });
 });

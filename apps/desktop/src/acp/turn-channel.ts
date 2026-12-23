@@ -24,7 +24,7 @@ const withoutSummary = (events: HostEvent[]): HostEvent[] | undefined => {
         return undefined;
     }
 
-    return events.map((event) => event.kind === "turn_end" ? { kind: "turn_end", reason: event.reason, ...event.error !== undefined && { error: event.error } } : event);
+    return events.map((event) => event.kind === "turn_end" ? { ...event, summary: undefined } : event);
 };
 
 const jsonLength = (event: HostEvent): number => JSON.stringify(event).length;

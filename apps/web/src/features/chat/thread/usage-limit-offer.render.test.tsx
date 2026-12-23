@@ -4,7 +4,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,8 @@ const harness = vi.hoisted(() => {
     return {
         offer: null as unknown,
         owner: "me",
-        queued: [] as unknown[],
+        hostSends: [] as unknown[],
+        sessionStatus: "idle",
         runner: "host" as string | undefined,
         sent: [] as unknown[],
         switched: [] as unknown[],
@@ -49,7 +50,14 @@ vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {
             return {
-                acp: { usage_limit_offer: { getUsageLimitOffer: query("offer", () => harness.offer) } },
+                acp: {
+                    functions: {
+                        getHostSession: query("session", () => {
+                            return { status: harness.sessionStatus };
+                        }),
+                    },
+                    usage_limit_offer: { getUsageLimitOffer: query("offer", () => harness.offer) },
+                },
                 devices: {
                     functions: {
                         listDevices: query("devices", () => [
@@ -94,22 +102,20 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
         },
     };
 });
-vi.mock("@/features/chat/core/stores/prompt-queue-store", () => {
-    const state = {
-        enqueueNext: (_threadId: string, prompt: unknown) => {
-            harness.queued.push(prompt);
+vi.mock("@/features/chat/host/host-send", () => {
+    return {
+        sendHostMessage: async (input: unknown) => {
+            harness.hostSends.push(input);
+
+            return { ok: true };
         },
     };
-
-    const queue = () => {
-        return { items: [] };
-    };
-
+});
+vi.mock("@/features/chat/host/host-send-errors", () => {
     return {
-        selectThreadQueue: () => queue,
-        usePromptQueueStore: Object.assign(queue, {
-            getState: () => state,
-        }),
+        default: () => {
+            return {};
+        },
     };
 });
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
@@ -127,6 +133,7 @@ vi.mock("@/components/model-picker/model-picker", () => {
 });
 
 const { default: UsageLimitOffer } = await import("./usage-limit-offer");
+const { usePromptQueueStore } = await import("@/features/chat/core/stores/prompt-queue-store");
 
 const show = () =>
     render(
@@ -146,7 +153,7 @@ class NoResizeObserver {
 beforeEach(() => {
     // The menu positions itself with a `ResizeObserver` it constructs.
     vi.stubGlobal("ResizeObserver", NoResizeObserver);
-    Object.assign(harness, { offer: null, owner: "me", queued: [], runner: "host", sent: [], switched: [] });
+    Object.assign(harness, { offer: null, owner: "me", hostSends: [], sessionStatus: "idle", runner: "host", sent: [], switched: [] });
 });
 
 describe("the offer after a usage limit", () => {
@@ -165,24 +172,43 @@ describe("the offer after a usage limit", () => {
         ]);
     });
 
-    it("queues the stopped prompt for a coding agent, on a click", async () => {
-        harness.offer = { id: "rerun-1", kind: "rerun", text: "fix the build" };
+    it("sends a coding agent that one prompt alone, and leaves a paused queue as it is", async () => {
+        const { enqueue, setPaused } = usePromptQueueStore.getState();
+
+        enqueue("t1", { attachments: [], id: "held-1", text: "held one" });
+        enqueue("t1", { attachments: [], id: "held-2", text: "held two" });
+        setPaused("t1", true);
+
+        const before = usePromptQueueStore.getState().queues.t1;
+
+        harness.offer = { draftFrom: "assistantText", id: "rerun-1", kind: "rerun", text: "fix the build" };
         show();
         const button = await screen.findByRole("button", { name: "Run it again" });
 
-        expect(harness.queued).toEqual([]);
+        expect(harness.hostSends).toEqual([]);
         await userEvent.click(button);
 
-        expect(harness.queued).toEqual([{ attachments: [], id: "rerun-1", text: "fix the build" }]);
+        expect(harness.hostSends).toEqual([{ draftFrom: "assistantText", requestId: "rerun-1", text: "fix the build", threadId: "t1" }]);
+        expect(usePromptQueueStore.getState().queues.t1).toBe(before);
     });
 
-    it("sends it to a cloud model with its not-typed mark", async () => {
+    it("waits for the new agent to start", async () => {
+        harness.sessionStatus = "starting";
+        harness.offer = { id: "rerun-1", kind: "rerun", text: "fix the build" };
+        show();
+
+        await waitFor(() => {
+            expect(screen.getByRole("button", { name: "Run it again" })).toHaveProperty("disabled", true);
+        });
+    });
+
+    it("sends it to a cloud model under the offer's id, with its not-typed mark", async () => {
         harness.runner = undefined;
         harness.offer = { draftFrom: "extension", id: "rerun-1", kind: "rerun", text: "fix the build" };
         show();
         await userEvent.click(await screen.findByRole("button", { name: "Run it again" }));
 
-        expect(harness.sent).toEqual([["fix the build", undefined, { draftFrom: "extension" }]]);
+        expect(harness.sent).toEqual([["fix the build", undefined, { clientMessageId: "rerun-1", draftFrom: "extension", noGoal: true }]]);
     });
 
     it("asks nothing of someone who does not own the chat", () => {

@@ -23,6 +23,8 @@ import { getCurrentUserInternal } from "../auth/lib/helper";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { createStreamToken } from "../chat/streaming/persistent/stream-token";
 import type { DeviceTaintSource } from "../devices/lib/taint";
+import { type DraftFrom, notTypedMarksOfDraftFrom, parseNotTypedDraft } from "../lib/not-typed-text";
+import { vDraftFrom } from "../lib/not-typed-text-validator";
 import { claimedAtOf, claimOnce } from "../lib/claim-once";
 import { checkRateLimit, getUserTier } from "../lib/rate-limiter";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -83,6 +85,8 @@ const vSendResult = v.union(
 export interface SendToHostInput {
     /** The app built the text (the pull-request guide's prompt): saved as no typing of the person's (`queueHostTurn`). */
     appWritten?: boolean;
+    /** Where text the person did not type came from: saved on the prompt as its not-typed mark. */
+    draftFrom?: DraftFrom;
     /** An edit or a resend of an earlier prompt of this thread: the new prompt is saved beside it, and becomes the leaf. */
     fromMessageId?: string;
     /** The person's own send (`/hosts/send`): the turn may carry their account guidance (`lib/host-context-send.ts`). The guide's send and a worker's brief do not yet. */
@@ -263,6 +267,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             appWritten: args.appWritten,
             context,
             handoff,
+            marks: notTypedMarksOfDraftFrom(args.draftFrom),
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
             restoreNotice,
             session,
@@ -294,6 +299,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
 export const sendToHost = internalMutation
     .input({
+        // Where text the person did not type came from: it only marks the saved prompt (`lib/not-typed-text.ts`).
+        draftFrom: v.optional(vDraftFrom),
         // An edit or a resend of an earlier prompt of this thread (`editTargetOf`): the new prompt is saved beside it.
         fromMessageId: v.optional(v.string().max(MAX_LENGTH.id)),
         // An admin acting as the person (the verified sign-in's mark, `getSessionOrganizationForCap`): their send carries no account guidance.
@@ -357,6 +364,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     }
 
     const {
+        draftFrom: rawDraftFrom,
         fromMessageId,
         requestId,
         text: rawText,
@@ -366,7 +374,10 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     // Hidden characters go before the cap and the empty check, so both apply to the text sent. No client can skip this.
     const text = typeof rawText === "string" ? stripHiddenText(rawText).text : rawText;
 
+    const draftFrom = parseNotTypedDraft(rawDraftFrom);
+
     if (
+        draftFrom === null ||
         typeof requestId !== "string" ||
         typeof threadId !== "string" ||
         typeof text !== "string" ||
@@ -415,6 +426,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     const organizationId = placed.organizationId ?? undefined;
 
     const result = await context.runMutation(internal.acp.send.sendToHost, {
+        draftFrom,
         fromMessageId,
         impersonated: placed.impersonating === true,
         organizationId,

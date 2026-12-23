@@ -1,7 +1,14 @@
 import { isRecord } from "./child-updates";
 import { RpcError } from "./rpc-error";
 
-/** ACP's "quota exceeded": the agent's account has used up its limit. Told by the code, never by the message's words. */
+/**
+ * ACP's "Quota exceeded": the agent's account has used up its limit. Told by the code, never by the message's words.
+ *
+ * Defined by `@agentclientprotocol/sdk` 2.15.0 (`schema/v1/schema.unstable.json`, error data `QuotaExceededErrorData`), unstable and newer
+ * than the SDK this app pins. Both adapters send it on a prompt, with `data.resetsAt` (RFC 3339, left out when unknown):
+ * `@agentclientprotocol/claude-agent-acp` 0.119.2 (`dist/quota-status.js` `exceededError`, when the rate-limit event rejected the request)
+ * and `@agentclientprotocol/codex-acp` 2.17.0 (`dist/index.js` `QuotaExceededError`, for a usage or spend limit; no data for a spend limit).
+ */
 const QUOTA_EXCEEDED = -32_003;
 
 export interface UsageLimit {

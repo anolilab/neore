@@ -1,5 +1,5 @@
 /** An agent whose account is out of quota (`-32003`): the turn says so and the session stays open. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { turnEndEvent } from "./host-events";
 import { RpcError } from "./rpc-error";
@@ -67,5 +67,39 @@ describe("a usage-limit stop", () => {
             reason: "failed",
             usageLimit: { resetAt: 5 },
         });
+    });
+
+    it("holds the queued prompts instead of running each into the same limit", async () => {
+        const { agent, session } = await setup();
+        const dropped = vi.fn();
+        const promptFrames = () => agent.written.filter((frame) => frame.method === "session/prompt");
+
+        session.send("first", "turn-1");
+        await expect.poll(() => promptFrames().length).toBe(1);
+        expect(session.send("second", undefined, undefined, undefined, dropped)).toEqual({ position: 1, status: "queued" });
+
+        agent.say({ error: { code: -32_003, message: "Quota exceeded" }, id: promptFrames()[0]?.id as number });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        expect(dropped).toHaveBeenCalledOnce();
+        expect(session.snapshot().queued).toEqual([]);
+        expect(promptFrames()).toHaveLength(1);
+    });
+
+    it("leaves no tool call running", async () => {
+        const { agent, session } = await setup();
+
+        session.send("run it", "turn-1");
+        await expect.poll(() => agent.written.some((frame) => frame.method === "session/prompt")).toBe(true);
+        agent.say({
+            method: "session/update",
+            params: { sessionId: "sess_1", update: { kind: "execute", sessionUpdate: "tool_call", status: "in_progress", title: "Tests", toolCallId: "call-1" } },
+        });
+        await expect.poll(() => session.snapshot().turns[0]?.tools[0]?.status).toBe("in_progress");
+
+        agent.say({ error: { code: -32_003, message: "Quota exceeded" }, id: agent.written.find((frame) => frame.method === "session/prompt")?.id as number });
+        await expect.poll(() => session.snapshot().turns[0]?.stopReason).toBe("usage_limit");
+
+        expect(session.snapshot().turns[0]?.tools[0]?.status).toBe("failed");
     });
 });

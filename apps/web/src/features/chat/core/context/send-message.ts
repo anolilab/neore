@@ -135,10 +135,14 @@ export interface SendMessageEnv extends ChatActionBase {
  * set only by the Guests tab's Send.
  */
 export interface SendMessageOptions {
+    /** The send's idempotency key (`/chat/start`): a second send under it saves and charges nothing. */
+    clientMessageId?: string;
     draftFrom?: DraftOrigin;
     guestMessageId?: string;
     /** A queued message's own model (`QueuedPrompt.model`) for this send, in place of the chat's. A local model's turn ignores it. */
     model?: string;
+    /** Send the text alone: neither an armed composer goal nor the chat's pinned one rides it, and an armed one stays armed. */
+    noGoal?: boolean;
     /** A queued message's own search mode for this send, in place of the composer's. */
     searchMode?: SearchMode;
 }
@@ -270,7 +274,9 @@ const runSendMessageBody = async (
     // A held guest note the owner sends on from the Guests tab: the server saves its own text, marked as the guest's. Only
     // that send carries the id, never one of the composer's or the queue's. It goes alone: never through the composer (the
     // owner's draft stays, on every path out), with no goal, no reference images and none of the composer's files.
-    const { draftFrom, guestMessageId } = options;
+    const { clientMessageId, draftFrom, guestMessageId, noGoal } = options;
+    // A guest's note and a send that names no goal carry none.
+    const takesGoal = guestMessageId === undefined && noGoal !== true;
     const attachedReferences = guestMessageId === undefined ? useChatUIStore.getState().attachedReferences : [];
     const modelAtStart = useModelStore.getState();
     const currentMode = modelAtStart.getComposerMode(threadId || undefined);
@@ -514,6 +520,7 @@ const runSendMessageBody = async (
         const searchMode = options.searchMode ?? recovered.searchMode ?? modelAtStart.searchMode;
 
         const requestBody: Record<string, unknown> = {
+            ...(clientMessageId !== undefined && { clientMessageId }),
             fileIds,
             language: pendingSettings?.language || defaultLanguage,
             mcpServerNames: mcpServerNames.length > 0 ? mcpServerNames : undefined,
@@ -530,7 +537,7 @@ const runSendMessageBody = async (
         // applies, unless an admin is acting as the owner. The pin is what this tab last saved, else the cache the composer keeps live.
         let pinnedGoal: PinnedGoal | null = null;
 
-        if (currentMode === "text" && guestMessageId === undefined && threadId && text.trim() && !useGoalComposer.getState().enabled && env.pinnedGoalAllowed) {
+        if (currentMode === "text" && takesGoal && threadId && text.trim() && !useGoalComposer.getState().enabled && env.pinnedGoalAllowed) {
             const pinOverride = pinOverrideFor(threadId);
             const pinOptions = crpc.chat.goals.functions.getPinnedGoal.queryOptions({
                 threadId: threadId as Id<"threads">,
@@ -540,7 +547,7 @@ const runSendMessageBody = async (
             pinnedGoal = pinOverride === undefined ? await withPinDeadline(queryClient.ensureQueryData(pinOptions)) : pinOverride;
         }
 
-        const goal = currentMode === "text" && guestMessageId === undefined ? goalForMessage(text, pinnedGoal) : undefined;
+        const goal = currentMode === "text" && takesGoal ? goalForMessage(text, pinnedGoal) : undefined;
 
         if (goal) {
             requestBody.goal = goal;
@@ -717,7 +724,7 @@ const runSendMessageBody = async (
 
             // A goal is spent by the message that carried it; one armed in text mode does not wait out an image or video send.
             // A guest's note carries none, so the owner's armed goal waits for their own next message.
-            if (guestMessageId === undefined) {
+            if (takesGoal) {
                 useGoalComposer.getState().setEnabled(false);
             }
 
