@@ -101,13 +101,12 @@ const answerRequest = async (attempt: Attempt, method: string, params: unknown):
         return { action: "decline" };
     }
 
-    // Only the first link is shown: a later one cannot replace what the person is looking at before they click. It is accepted all
-    // the same, since a decline makes the agent cancel its own login.
+    // Only the first link is shown: a later one cannot replace what the person is looking at before they click.
     if (attempt.snapshot.link === undefined) {
         attempt.update({ link, message: capSignInMessage(attempt.masked(asked.message)), state: "waiting" });
     }
 
-    // Accepted at once: a decline makes the agent cancel its own login.
+    // Accepted at once, later links too: a decline makes the agent cancel its own login.
     return { action: "accept" };
 };
 
