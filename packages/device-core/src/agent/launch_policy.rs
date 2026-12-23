@@ -27,6 +27,7 @@ use serde::Deserialize;
 
 use super::trusted_config;
 use crate::agent_policy::{error_kind, AgentPolicy, Secrets, ShellPolicy};
+use crate::agent_sessions;
 use crate::config_dir::{self, Platform};
 use crate::sandbox::{self, NetworkTier, Support};
 
@@ -122,11 +123,13 @@ pub fn parse_args(args: &[String]) -> Result<Invocation, &'static str> {
     }
 }
 
-/// Where the person keeps what the launch reads: the home folder and the config file.
+/// Where the person keeps what the launch reads: the home folder and the config file, and the agent's own folder (the
+/// policy's `dataDir`: `agent_sessions::agent_data_dir`, resolved once here for both the policy and the roots it refuses).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dirs {
     pub home: PathBuf,
     pub config_file: PathBuf,
+    pub data_dir: PathBuf,
 }
 
 impl Dirs {
@@ -138,9 +141,10 @@ impl Dirs {
         platform: Platform,
         get: impl Fn(&str) -> Option<OsString>,
     ) -> Result<Dirs, String> {
-        let (Some(home), Some(config)) = (
+        let (Some(home), Some(config), Some(data_dir)) = (
             config_dir::home(platform, &get),
             config_dir::config_folder(platform, &get),
+            agent_sessions::agent_data_dir(platform, &get),
         ) else {
             return Err("the agent's config folder cannot be found: the home folder is not set to an absolute path".into());
         };
@@ -148,6 +152,7 @@ impl Dirs {
         Ok(Dirs {
             home,
             config_file: config.join("neore").join("agent.json"),
+            data_dir,
         })
     }
 }
@@ -290,10 +295,14 @@ fn check_roots(raw: &[String], dirs: &Dirs) -> Result<Vec<PathBuf>, String> {
     let home = resolve_loose(&dirs.home);
     let neore = resolve_loose(&dirs.home.join(".neore"));
     let neore_id = identity(&neore);
+    // The agent's own data folder: inside `~/.neore` where that is, and in the local application data on Windows.
+    let data = resolve_loose(&dirs.data_dir);
+    let data_id = identity(&data);
     let held = [
         ("your home folder or one of its parents", vec![home]),
         ("the agent's config file", config_chain(&dirs.config_file)),
         ("the agent's own folder (~/.neore)", vec![neore.clone()]),
+        ("the agent's own folder", vec![data.clone()]),
     ];
     let mut roots: Vec<PathBuf> = Vec::new();
 
@@ -327,6 +336,12 @@ fn check_roots(raw: &[String], dirs: &Dirs) -> Result<Vec<PathBuf>, String> {
             ));
         }
 
+        if is_inside(&real, &data, data_id) {
+            return Err(format!(
+                "the folder {text} is inside the agent's own folder"
+            ));
+        }
+
         if !roots.contains(&real) {
             roots.push(real);
         }
@@ -355,7 +370,7 @@ pub fn build(flags: &Flags, dirs: &Dirs) -> Result<AgentPolicy, String> {
         &flags.roots
     };
     let roots = check_roots(raw, dirs)?;
-    let data_dir = make_data_dir(&super::own_dir(&dirs.home))?;
+    let data_dir = make_data_dir(&dirs.data_dir)?;
     let text = |path: &Path| {
         path.to_str()
             .map(str::to_owned)
@@ -573,6 +588,61 @@ mod tests {
         );
     }
 
+    /// A fake profile of the platform named, with the variables its folders are found by.
+    fn profile(name: &str, platform: Platform) -> (TestDir, Dirs) {
+        let home = folder(name);
+        let local = home.join("AppData").join("Local");
+        let dirs = Dirs::locate(platform, |variable| match variable {
+            "HOME" | "USERPROFILE" => Some(home.path().as_os_str().to_owned()),
+            "LOCALAPPDATA" => Some(local.as_os_str().to_owned()),
+            _ => None,
+        })
+        .unwrap();
+
+        (home, dirs)
+    }
+
+    #[test]
+    fn the_agents_own_folder_is_where_the_platform_keeps_it_and_a_root_may_not_hold_or_enter_it() {
+        for (platform, own) in [
+            (Platform::Other, [".neore", "agent"].as_slice()),
+            (Platform::Mac, [".neore", "agent"].as_slice()),
+            (
+                Platform::Windows,
+                ["AppData", "Local", "Neore", "agent"].as_slice(),
+            ),
+        ] {
+            let (home, dirs) = profile("launch-own-folder", platform);
+            let own = own
+                .iter()
+                .fold(home.path().to_path_buf(), |path, part| path.join(part));
+            let sub = own.join("sub");
+            let local = home.join("AppData").join("Local");
+
+            std::fs::create_dir_all(&sub).unwrap();
+            std::fs::create_dir_all(local.join("Projects").join("app")).unwrap();
+            std::fs::create_dir_all(home.join("work")).unwrap();
+
+            assert_eq!(dirs.data_dir, own, "{platform:?}");
+
+            for root in [&own, &sub, own.parent().unwrap()] {
+                let reason = build(&flags(&[root]), &dirs).unwrap_err();
+
+                assert!(
+                    reason.contains("agent's own folder"),
+                    "{platform:?}: {root:?}: {reason}"
+                );
+            }
+
+            // Another project folder in the same place is fine: only the agent's own folder is refused.
+            for root in [home.join("work"), local.join("Projects").join("app")] {
+                let policy = build(&flags(&[&root]), &dirs).unwrap();
+
+                assert_eq!(policy.roots, [root.to_string_lossy()], "{platform:?}");
+            }
+        }
+    }
+
     // Windows takes `..` and `/` literally in a path with the `\\?\` prefix, so a path through dots is a Unix case.
     #[cfg(unix)]
     #[test]
@@ -749,7 +819,7 @@ mod tests {
     fn the_agents_own_folder_is_made_private_and_is_the_policys_data_folder() {
         let (home, dirs) = world("launch-data");
         let work = home.join("work");
-        let own = crate::agent::own_dir(&home);
+        let own = dirs.data_dir.clone();
 
         std::fs::create_dir_all(&work).unwrap();
         std::fs::create_dir_all(&own).unwrap();

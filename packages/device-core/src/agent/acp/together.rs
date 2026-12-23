@@ -15,7 +15,7 @@
 
 use std::collections::VecDeque;
 
-use super::exec::{Begun, Lookup};
+use super::exec::{Begun, Fate, Lookup};
 use super::*;
 use crate::agent::locks::Locks;
 
@@ -43,7 +43,10 @@ impl Agent {
         turn: &mut Turn,
         calls: Vec<Call>,
     ) -> (Vec<Block>, Option<End>) {
+        // The answer of each call that ended and has not been settled, and the settled result of each call, in call order.
         let mut answers: Vec<Option<Answer>> = vec![None; calls.len()];
+        let mut settled: Vec<Option<Block>> = calls.iter().map(|_| None).collect();
+        let mut looped = false;
         let mut locks = Locks::default();
         let mut queue: VecDeque<Approved> = VecDeque::new();
         let mut running: HashMap<u64, Running> = HashMap::new();
@@ -55,23 +58,23 @@ impl Agent {
 
         loop {
             self.take_finished(turn, &mut running, &mut locks, &mut answers, &calls);
+            self.settle_ready(turn, &calls, &mut answers, &mut settled, &mut looped);
 
             while running.len() < MAX_TOGETHER {
                 let Some(call) = queue.pop_front() else {
                     break;
                 };
+                let id = &calls[call.index].id;
 
-                self.tool_update(turn, &calls[call.index].id, ToolStatus::InProgress, None);
-                // Before the tool starts: a call with this line and no result is one whose effect is not known.
-                self.save(
-                    &turn.session.clone(),
-                    Record::Start {
-                        id: calls[call.index].id.clone(),
-                    },
+                self.tool_update(turn, id, ToolStatus::InProgress, None);
+
+                let run = self.spawn_tool(
+                    turn,
+                    id,
+                    Arc::clone(&call.tool),
+                    call.ctx,
+                    call.input.clone(),
                 );
-
-                let run =
-                    self.spawn_tool(turn, Arc::clone(&call.tool), call.ctx, call.input.clone());
 
                 running.insert(
                     run,
@@ -157,59 +160,36 @@ impl Agent {
         // What ended before the cancel came is a result, not a cancel.
         self.take_finished(turn, &mut running, &mut locks, &mut answers, &calls);
 
+        self.settle_ready(turn, &calls, &mut answers, &mut settled, &mut looped);
+
+        // What is left never ended, or (with the loop guard on) waited behind a call that did not: every call gets a result,
+        // in the order of the calls. A cancel is an answer and is in the record; a pipe that closed is not, so what never
+        // ended has no result there and a load tells the model its outcome is not known.
         let started: Vec<usize> = running.values().map(|call| call.index).collect();
         let closed = matches!(ended, Some(End::Closed));
-        let session = turn.session.clone();
         let mut results = Vec::with_capacity(calls.len());
-        let mut looped = false;
 
-        for ((index, call), answer) in calls.iter().enumerate().zip(answers) {
-            let real = answer.is_some();
-            let answer = answer.unwrap_or_else(|| {
-                let when = if started.contains(&index) || asking == Some(index) {
-                    "finished"
-                } else {
-                    "ran"
-                };
+        for (index, call) in calls.iter().enumerate() {
+            let block = match settled[index].take() {
+                Some(block) => block,
+                None => {
+                    let fate = match answers[index].take() {
+                        Some(answer) => Fate::Answered(answer),
+                        None => Fate::Cut {
+                            text: if started.contains(&index) || asking == Some(index) {
+                                "cancelled before it finished"
+                            } else {
+                                "cancelled before it ran"
+                            },
+                            closed,
+                        },
+                    };
 
-                Answer::error(format!("cancelled before it {when}"))
-            });
-
-            // The loop guard (an arm of the eval) looks at each finished call in the order the model wrote them; the calls
-            // all ran together, so a stop ends the turn after this reply, with every result in the history.
-            let answer = if real && !looped {
-                let is_error = answer.is_error;
-                let (text, stop) = self.watch(turn, &call.name, &call.input, &call.raw, answer);
-
-                looped = stop;
-
-                Answer {
-                    text,
-                    is_error,
-                    command_failed: false,
+                    self.settle_call(turn, call, fate, &mut looped)
                 }
-            } else {
-                answer
             };
 
-            // An answer the calls gave is in the record. A cancel is an answer too; a pipe that closed is not: what never ended
-            // has no result there, and a load tells the model its outcome is not known.
-            if real || !closed {
-                self.save(
-                    &session,
-                    Record::Result {
-                        id: call.id.clone(),
-                        content: answer.text.clone(),
-                        is_error: answer.is_error,
-                    },
-                );
-            }
-
-            results.push(Block::ToolResult {
-                id: call.id.clone(),
-                content: answer.text,
-                is_error: answer.is_error,
-            });
+            results.push(block);
         }
 
         if looped && ended.is_none() {
@@ -217,6 +197,34 @@ impl Agent {
         }
 
         (results, ended)
+    }
+
+    /// Settles every call whose answer is in, as its call ends, so the record has each result at once and a crash loses only
+    /// the calls still going. The loop guard (an arm of the eval) looks at the calls in the order the model wrote them and its
+    /// note is part of the result, so with the guard on a result waits until every call before it is settled; the calls all
+    /// ran together, so a stop ends the turn after this reply, with every result in the history.
+    fn settle_ready(
+        &mut self,
+        turn: &mut Turn,
+        calls: &[Call],
+        answers: &mut [Option<Answer>],
+        settled: &mut [Option<Block>],
+        looped: &mut bool,
+    ) {
+        for (index, call) in calls.iter().enumerate() {
+            if settled[index].is_some() {
+                continue;
+            }
+
+            match answers[index].take() {
+                Some(answer) => {
+                    settled[index] =
+                        Some(self.settle_call(turn, call, Fate::Answered(answer), looped));
+                }
+                None if turn.guard.is_some() => break,
+                None => {}
+            }
+        }
     }
 
     /// The calls that have ended since: their results are shown and kept, and what waited for their claims may go.

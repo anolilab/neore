@@ -16,8 +16,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-export { HERE } from "../acp/saved-record";
-
 /** The most ids kept for one place: the newest. Older ones are past the 30 days the agent keeps a record anyway. */
 const MAX_PER_PLACE = 2000;
 

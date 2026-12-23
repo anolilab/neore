@@ -22,6 +22,7 @@
 //!   reads the same variable from its own process, so a save and a delete cannot name two folders. Its answers are fixed
 //!   phrases, never a path.
 
+use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
+use crate::config_dir::{self, Platform};
 use crate::launch::{is_launch_id, private_dir, unique_hex};
 
 /// A record is kept this long after the last write to its file (decision 11.1 of the plan).
@@ -70,16 +72,30 @@ pub fn new_session_id() -> String {
 
 /// The folder of the agent's own files on this machine: `~/.neore/agent`, and on Windows the user's local application
 /// data, `%LOCALAPPDATA%\Neore\agent` (which a roaming profile does not copy). `None` when the machine names none.
-pub fn agent_data_dir() -> Option<PathBuf> {
-    #[cfg(windows)]
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute() && path.parent().is_some())
-        .map(|path| path.join("Neore").join("agent"));
-    #[cfg(not(windows))]
-    let base = crate::sandbox::home().map(|home| home.join(".neore").join("agent"));
+///
+/// The one definition of that folder: a standalone start resolves it once (`launch_policy::Dirs::data_dir`) and judges its
+/// roots against it, and the saved sessions and the scratch folder are made in it. `platform` and `get` are as for
+/// [`crate::config_dir::home`], so a test can name either platform's answer.
+pub fn agent_data_dir(
+    platform: Platform,
+    get: impl Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
+    if platform == Platform::Windows {
+        let local = config_dir::absolute(&get, "LOCALAPPDATA")
+            .filter(|path| path.parent().is_some())
+            .or_else(|| {
+                config_dir::home(platform, &get).map(|home| home.join("AppData").join("Local"))
+            })?;
 
-    base
+        return Some(local.join("Neore").join("agent"));
+    }
+
+    config_dir::home(platform, get).map(|home| home.join(".neore").join("agent"))
+}
+
+/// [`agent_data_dir`] for this computer and its environment.
+pub fn own_data_dir() -> Option<PathBuf> {
+    agent_data_dir(Platform::current(), |name| std::env::var_os(name))
 }
 
 /// What reading a file back found.
@@ -110,7 +126,7 @@ pub struct Folder {
 impl Folder {
     /// The folder of this user on this machine, `None` when the machine names no home folder.
     pub fn default_location() -> Option<Folder> {
-        agent_data_dir().map(|dir| Folder {
+        own_data_dir().map(|dir| Folder {
             path: dir.join("sessions"),
         })
     }
@@ -946,11 +962,73 @@ mod tests {
 
     #[test]
     fn the_agents_files_are_in_one_folder_and_the_sessions_in_a_folder_of_it() {
-        let data = agent_data_dir();
+        let data = own_data_dir();
 
         assert_eq!(
             Folder::default_location().map(|folder| folder.path().to_owned()),
             data.map(|dir| dir.join("sessions"))
         );
+    }
+
+    /// Absolute on the machine the test runs on, so the answer can be compared with a path joined here.
+    const ROOT: &str = if cfg!(windows) { "C:\\users" } else { "/users" };
+
+    fn vars(pairs: Vec<(&'static str, PathBuf)>) -> impl Fn(&str) -> Option<OsString> {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(known, _)| *known == name)
+                .map(|(_, value)| value.clone().into_os_string())
+        }
+    }
+
+    #[test]
+    fn the_agents_folder_is_under_the_home_on_unix_and_in_the_local_app_data_on_windows() {
+        let home = Path::new(ROOT).join("a");
+        let local = Path::new(ROOT).join("elsewhere");
+        let pairs = || {
+            vars(vec![
+                ("HOME", home.clone()),
+                ("USERPROFILE", home.clone()),
+                ("LOCALAPPDATA", local.clone()),
+            ])
+        };
+
+        for platform in [Platform::Mac, Platform::Other] {
+            assert_eq!(
+                agent_data_dir(platform, pairs()),
+                Some(home.join(".neore").join("agent")),
+                "{platform:?}"
+            );
+        }
+
+        assert_eq!(
+            agent_data_dir(Platform::Windows, pairs()),
+            Some(local.join("Neore").join("agent"))
+        );
+    }
+
+    #[test]
+    fn a_relative_or_missing_variable_is_not_used_for_the_agents_folder() {
+        let home = Path::new(ROOT).join("a");
+
+        // A relative `LOCALAPPDATA` is ignored, like every other relative variable: the folder falls back to the profile's own.
+        assert_eq!(
+            agent_data_dir(
+                Platform::Windows,
+                vars(vec![
+                    ("USERPROFILE", home.clone()),
+                    ("LOCALAPPDATA", PathBuf::from("relative")),
+                ])
+            ),
+            Some(
+                home.join("AppData")
+                    .join("Local")
+                    .join("Neore")
+                    .join("agent")
+            )
+        );
+        assert_eq!(agent_data_dir(Platform::Windows, vars(vec![])), None);
+        assert_eq!(agent_data_dir(Platform::Other, vars(vec![])), None);
     }
 }

@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { HERE, SavedSessionIds } from "./saved-session-ids";
+import { HERE } from "./saved-place";
+import { SavedSessionIds } from "./saved-session-ids";
 
 const A = `neore-${"a".repeat(32)}`;
 const B = `neore-${"b".repeat(32)}`;

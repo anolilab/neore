@@ -81,7 +81,7 @@ mod winproc;
 
 use std::fs::OpenOptions;
 use std::io::{self, BufReader};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -267,22 +267,6 @@ const STOP_SIGNALS: &[i32] = &[];
 /// Said once on a standalone start whose keys are in its environment.
 const ENVIRONMENT_NOTICE: &str = "the model keys are read from this agent's environment because --secrets-stdin was not given; on macOS a command it runs may be able to read that environment, and removing a key from it later does not hide it";
 
-/// The agent's own folder under the person's home, `~/.neore/agent` (on Windows `agent_sessions::agent_data_dir`). Its `tmp` keeps what a tool result was too long to
-/// carry, and a standalone start names it as the policy's data folder, so a root that holds it is refused: one
-/// definition for both.
-pub(crate) fn own_dir(home: &Path) -> PathBuf {
-    // On Windows the folder of saved sessions and scratch is in the local application data (`agent_sessions::agent_data_dir`):
-    // it is the one the policy has to name, or a root could hold the real one.
-    #[cfg(windows)]
-    {
-        agent_sessions::agent_data_dir().unwrap_or_else(|| home.join(".neore").join("agent"))
-    }
-    #[cfg(not(windows))]
-    {
-        home.join(".neore").join("agent")
-    }
-}
-
 /// What `main` runs with, from either kind of start.
 struct Start {
     resolved: Result<Resolved, String>,
@@ -425,6 +409,7 @@ pub fn main() -> ExitCode {
         standalone,
     } = start;
 
+    // The start is real: what hardening could not do is said once, with the reason (`harden.rs` prints nothing itself).
     for failure in hardening {
         eprintln!("neore-host agent: {failure}");
     }
@@ -680,6 +665,7 @@ mod tests {
         let home = TestDir::new(name).canonical();
         let dirs = Dirs {
             config_file: home.join(".config").join("neore").join("agent.json"),
+            data_dir: home.join(".neore").join("agent"),
             home: home.path().to_path_buf(),
         };
 

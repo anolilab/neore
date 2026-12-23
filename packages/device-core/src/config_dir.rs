@@ -25,7 +25,7 @@ impl Platform {
 }
 
 /// The variable `get` is asked, when it names an absolute path.
-fn absolute(get: &impl Fn(&str) -> Option<OsString>, name: &str) -> Option<PathBuf> {
+pub(crate) fn absolute(get: &impl Fn(&str) -> Option<OsString>, name: &str) -> Option<PathBuf> {
     get(name)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
