@@ -999,9 +999,11 @@ const HierarchicalThreadList: FC<
 
         handleBulkUnpinThreads(selectedPinnedIds, () => {
             // A selection made while the batch ran is left alone.
-            setSelectedThreadIds((previous) => (previous === batch ? new Set() : previous));
+            if (useThreadListUIStore.getState().selectedThreadIds === batch) {
+                handleClearSelection();
+            }
         });
-    }, [selectedPinnedIds, selectedThreadIds, handleBulkUnpinThreads, setSelectedThreadIds]);
+    }, [selectedPinnedIds, selectedThreadIds, handleBulkUnpinThreads, handleClearSelection]);
 
     // Helper to get all thread IDs in a group (including children if expanded)
     const getGroupThreadIds = useCallback(
