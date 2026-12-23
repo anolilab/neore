@@ -117,6 +117,7 @@ const SYSTEM_DB_IMPORTERS = [
     "project-notes/grants.ts",
     "project-notes/notes.ts",
     "project-notes/state.ts",
+    "project-notes/suggestions.ts",
     // The one insert of the sharing history: the writers have decided who may act, and a `system` event has no session to own the row.
     "sharing-history/record.ts",
 ].toSorted(byName);
