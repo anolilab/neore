@@ -251,12 +251,15 @@ with the fallback off.
    too; on Windows 11 the error stayed after `D:` and `E:` were removed while the mapping was still there. So the mapping is the cause
    and the two extra letters are not (shown on Windows 10 only). Not measured: a mapping that is connected, a USB drive that is
    removed while the shell runs.
-4. **`neore-host.exe` imports `VCRUNTIME140.dll`** (the dynamic C runtime; the release build's import table was read, and the debug
-   build that the suites launch failed with `0xC0000135` on the clean Windows 11 until the Visual C++ x64 runtime was installed; the
-   clean Windows 10 also lacked `vcruntime140.dll`, but the binary was not run there before the install). A freshly installed Windows
-   10 or 11 does not have it. The dictation helper's build (`apps/desktop/scripts/build-dictation-helper.mjs`)
-   links the static runtime (`MultiThreaded`) because a clean Windows install lacks the DLL one; a search of `.github`, `host-bundle.mjs`, `electron-builder.yml`, `apps/desktop/package.json`
-   and the crate's `Cargo.toml` found no `crt-static`, no `RUSTFLAGS` and no Visual C++ redistributable for `neore-host.exe`.
+4. **The C runtime on a clean Windows.** As built for these measurements (the link as it stood on `t3/host-agent`, with the default
+   dynamic runtime), the debug `neore-host.exe` that the suites launch failed with `0xC0000135` on the clean Windows 11 until the
+   Visual C++ x64 runtime was installed, and the release build's import table lists `VCRUNTIME140.dll`. The clean Windows 10 also
+   lacked `vcruntime140.dll`, but the binary was not run there before the install. A freshly installed Windows 10 or 11 does not have
+   that DLL. At that time a search of `.github`, `host-bundle.mjs`, `electron-builder.yml`, `apps/desktop/package.json` and the
+   crate's `Cargo.toml` found no `crt-static`, no `RUSTFLAGS` and no Visual C++ redistributable for `neore-host.exe`, while the
+   dictation helper's build (`apps/desktop/scripts/build-dictation-helper.mjs`) already linked the static runtime. The change that
+   links the runtime statically for `neore-host.exe` and fails the build if it still imports the runtime DLLs (PR #1435) changes
+   this link; it was **not** run on these machines, and that a real binary passes its check is shown by CI only.
 5. The suite's launcher path is the build's `CARGO_BIN_EXE_neore-host`, a Linux path when cross-built; the binaries were put at the
    same path under `C:\` (`\home\<user>\...` is the system drive), which `configure` accepted. A native build has no such need.
 
