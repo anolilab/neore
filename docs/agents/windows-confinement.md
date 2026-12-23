@@ -3,7 +3,9 @@
 The mechanism behind one rule of `packages/device-core/AGENTS.md`: on Windows the first-party agent's PowerShell, and its file
 tools that change files, run confined, or refuse. The code is `packages/device-core/src/winconfine/`; the numbers below were
 measured on `windows-latest` (Windows Server 2025, x64) and `windows-11-arm` (Windows 11 25H2) by a probe run that is no longer in
-the repository. Every Windows claim is only as good as those two runners: both are **elevated administrators**.
+the repository. Both runners are **elevated administrators**. The section "Measured on x64 clients, 2026-12-23" adds an x64
+Windows 11 Pro and an x64 Windows 10 Pro machine, each as an administrator **and as a standard user**; its result for the standard
+user changes what Tier B can promise (see "The folders above an approved folder").
 
 ## What it promises, and who asks
 
@@ -104,8 +106,10 @@ and an AppContainer has no access to `C:\Users` (measured: `Set-Location` failed
 while every file inside could be read). So each ancestor up to the drive root is given exactly `SYNCHRONIZE | FILE_READ_ATTRIBUTES |
 FILE_TRAVERSE` (`0x1000A0`), **not inherited**, through the same journal (`Journal::grant_each`; `ancestors.rs`). Never a listing
 right, a data right, extended attributes or `READ_CONTROL`: the container learns that an ancestor exists and its attributes, and the
-names of nothing in it. Network and device paths are refused. An ancestor that cannot be changed is not fatal. **Not measured:** a
-user who cannot change `C:\Users`.
+names of nothing in it. Network and device paths are refused. An ancestor that cannot be changed does not stop the grant, **but for
+a user who is not an administrator it stops the command**: measured, such a user cannot change `C:\Users`, so `Set-Location` into
+any approved folder below it fails with "Access is denied" and the command does not run. The numbers are in "Measured on x64
+clients, 2026-12-23".
 
 **One session at a time.** The session holds `session.lock` (no sharing; the system drops it when the process dies). A second agent
 is refused Tier B in plain words instead of being given access the first one's end would undo; Tier A has no such limit. Two data
@@ -153,10 +157,135 @@ launcher's errors and a killed session that is recovered. CI: the job `device-co
 (`NEORE_EXPECT_TIER=appcontainer`) and `windows-11-arm` (`NEORE_EXPECT_TIER=container`, which also makes the container's tests a
 failure instead of a skip).
 
+## Measured on x64 clients, 2026-12-23
+
+Two virtual machines on a Linux host (hardware virtualisation, 4 cores, 8 GB each, run one at a time), unactivated, Defender's
+real-time protection on and untouched, no `pwsh`, 8.3 names on. The image's setup disk (`D:`), installer disc (`E:`) and a mapped
+drive `Z:` (a disconnected share) were present at first; the runs called "clean" below had `Z:` removed (both machines), and on
+Windows 11 also the letters `D:` and `E:`. **Windows 11 Pro 25H2, build 26200.8037** (the installer's own build; two scans through
+the update API installed one platform update and then found no update) and **Windows 10 Pro 22H2, build 19045.2965**. Each had a local
+administrator and a local standard user (member of `Users` only, medium integrity). The test binaries were cross-built on Linux for
+`x86_64-pc-windows-msvc` with the commands and features of the CI jobs (debug). The debug `neore-host.exe` the suites launch started
+and printed its usage once the Visual C++ runtime was installed. The release `neore-host.exe` (`--no-default-features --features agent`,
+as the bundle script builds it) was cross-built and its import table read; it was **not started** on a guest. Nothing was changed in
+the product. Everything below ran in the person's **interactive session** (see limit 1).
+
+**The decision.** Both machines decide **Tier B**, for the same reason in the agent's own words: `processmodel.dll did not load: 126`.
+The file is not in `System32` on Windows 11 Pro 26200.8037, so the build table's revision (`26200` needs `.9278`) is not even
+reached. Why Windows Update offered no cumulative update was not investigated, and installing one by hand (the untried way to
+Tier A on x64) was not tried. The AppContainer profile was made for both accounts on both machines. **Tier A has therefore still not
+been run on x64** (the container's tests were skipped, not passed).
+
+**`winconfine_windows` (13 tests, one thread, `NEORE_EXPECT_TIER=appcontainer`).**
+
+| Machine and account                                          | Passed | What failed                                                                                       |
+| ------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------- |
+| Windows 11, administrator                                    | 13/13  | none, 21 s (a confined command takes 1.4 to 2.3 s, a Windows PowerShell start alone 1.4 to 1.6 s) |
+| Windows 11, administrator, image as installed (mapped drive) | 9/13   | four tests whose output is exact: a stderr line from the mapped drive (limit 3), 612 s            |
+| Windows 10, administrator                                    | 13/13  | none, 18 s                                                                                        |
+| Windows 11, standard user                                    | 7/13   | six: every test whose approved folder is below `C:\Users\neoretest` (limit 2), 617 s              |
+| Windows 10, standard user                                    | 7/13   | the same six, 607 s                                                                               |
+
+The suite's own ACL check ("leaves the folders as they were") passed in both administrator runs. A hand-made snapshot of the
+descriptor text of `C:\`, `C:\Users`, `C:\Users\Public`, both home folders, `C:\work`, `C:\work-std` and `C:\home` taken before and
+after each whole phase was **identical** in all four runs (a standard user cannot read some of those descriptors; the unreadable
+ones read the same before and after).
+
+**The agent suites (`agent_windows_*`, as the `device-core` job runs them).**
+
+| Suite   | Windows 11 / 10, administrator                                              | Windows 11 / 10, standard user                                                                                                                                                                                   |
+| ------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| paths   | 4/4                                                                         | 4/4                                                                                                                                                                                                              |
+| speed   | 1/1 (a start takes 1.35 to 1.61 s on Windows 11, about 1.2 s on Windows 10) | 1/1                                                                                                                                                                                                              |
+| shell   | 14/15                                                                       | 14/15                                                                                                                                                                                                            |
+| process | 9/10                                                                        | 8 passed, 1 failed, **1 hung** (`the_desktops_taskkill_ends_the_agent_and_everything_it_started`; ended by hand after 18 min on Windows 11 and by a 7-minute limit on Windows 10; it passes as an administrator) |
+
+The failures that are not about confinement: `a_tool_windows_powershell_5_1_searches_only_the_system_module_folders` fails on both
+machines and both accounts: the tool's Windows PowerShell 5.1 searches `C:\Users\<name>\Documents\WindowsPowerShell\Modules` **first**
+although the tool sets `PSModulePath` to the system's two folders (expected `C:\Program Files\WindowsPowerShell\Modules;
+C:\WINDOWS\System32\WindowsPowerShell\v1.0\Modules`). `a_same_user_process_without_privileges_cannot_open_the_agent_...` fails as an
+administrator because its unprivileged probe process dies at start with `0xC0000142` (no report is written), and as a standard user
+because the test asserts the probe's token lists the Administrators group, which an account that is not one never has.
+
+### The folders above an approved folder, for a user who cannot change `C:\Users`
+
+Answered by a probe that runs one confined PowerShell (`Set-Location` into the approved folder, then a listing) through the real
+`shell::run_with`, forced into Tier B, followed by a session that is killed with its journal in place and then recovered. "Opened" is
+the agent's own line `folders above the approved folder opened up for the shell: N of M`.
+
+| Account       | Approved folder (who owns it)                   | Opened | `Set-Location` and the listing                                                                                               | Descriptors after the end / after a killed session and its recovery |
+| ------------- | ----------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| administrator | `C:\Users\neoreadmin\proj`                      | 3 of 3 | works                                                                                                                        | identical / identical                                               |
+| administrator | `C:\Users\Public\neore-proj`                    | 3 of 3 | works                                                                                                                        | identical / identical                                               |
+| administrator | `C:\work\proj`                                  | 2 of 2 | works                                                                                                                        | identical / identical                                               |
+| standard user | `C:\Users\neoretest\proj` (the user)            | 1 of 3 | **fails**: `Access is denied`, folders above: `C:\Users\neoretest` visible, `C:\Users` and `C:\` not; the command is not run | identical / identical                                               |
+| standard user | `C:\Users\Public\neore-proj` (an administrator) | 0 of 3 | **fails**: `Access is denied`, `C:\Users\Public` not visible                                                                 | identical / identical                                               |
+| standard user | `C:\work-std\proj` (the user)                   | 1 of 2 | **works** (`C:\` was not opened, and does not need to be)                                                                    | identical / identical                                               |
+| standard user | `C:\work\proj` (an administrator)               | 0 of 2 | **fails**: `Access is denied`, `C:\work` not visible                                                                         | identical / identical                                               |
+
+The first not-opened folder is always `C:\`, with `5 (Access is denied. (os error 5))`; `C:\Users` and `C:\Users\Public` are not
+opened either. The same on Windows 11 and Windows 10, with the same counts. **So a standard user gets Tier B only for an approved
+folder whose every ancestor below the drive root is one that user may change** (a folder the user made at the top of the drive), and
+**not for a project in the home folder, in `Public` (measured with a folder an administrator had made there; a folder the user makes
+there was not measured) or in a folder an administrator made**, which is the usual place of a project. The
+grant of the folder itself and the restore work (the user owns it), and the descriptor of every ancestor that was changed during a
+session was restored exactly: during a session the ancestor holds one extra entry for the session's profile with `0x1000A0`, not
+inherited, and on `C:\` the `AutoInherited` flag is off until the restore puts it back. The agent says why in its message ("the
+shell could not enter the working folder ... [folders above the approved folder opened up for the shell: 1 of 3 (first not opened:
+`C:\`: 5 ...)]"). It was not measured what the "Require sandbox" **off** fallback does with this failure, because the probe ran
+with the fallback off.
+
+### Other measured limits (what a repeat of this has to know)
+
+1. **Tier B needs an interactive window station.** Started from the ssh service's session (session 0), every confined PowerShell
+   ends in 0.1 s with `0xC0000142` (`STATUS_DLL_INIT_FAILED`) (measured as the administrator, with the launcher's path written both
+   as a drive path and as `\home\...`); the same binaries in the logged-on user's session pass. The agent is started by the desktop in that session, so this is no product path, but a headless or
+   remote start of `neore-host agent` on Windows gets no working Tier B.
+2. **The standard user's failure is `C:\Users`** (table above); `C:\Users` is owned by the system and a standard user has no right to
+   change its descriptor, so `ancestors.rs`'s grant on it can never succeed for that user.
+3. **A disconnected mapped network drive breaks the shell's output.** With one persistent mapping present (`Z:` to a share that was
+   not reachable), the confined Windows PowerShell 5.1 writes an `InitializeDefaultDrives` error of the `FileSystem` provider ("Attempting to perform the InitializeDefaultDrives operation
+   on the 'FileSystem' provider failed.") to standard error; the tool output then carries a `#< CLIXML` block next to the real output, the
+   command still exits 0, and four tests that compare the exact output fail. Removing the mapping from the session made the next run
+   clean (13/13). On Windows 10, with the setup disk `D:` and the installer disc `E:` present and no mapping, the run was clean
+   too; on Windows 11 the error stayed after `D:` and `E:` were removed while the mapping was still there. So the mapping is the cause
+   and the two extra letters are not (shown on Windows 10 only). Not measured: a mapping that is connected, a USB drive that is
+   removed while the shell runs.
+4. **`neore-host.exe` imports `VCRUNTIME140.dll`** (the dynamic C runtime; the release build's import table was read, and the debug
+   build that the suites launch failed with `0xC0000135` on the clean Windows 11 until the Visual C++ x64 runtime was installed; the
+   clean Windows 10 also lacked `vcruntime140.dll`, but the binary was not run there before the install). A freshly installed Windows
+   10 or 11 does not have it. The dictation helper's build (`apps/desktop/scripts/build-dictation-helper.mjs`)
+   links the static runtime (`MultiThreaded`) because a clean Windows install lacks the DLL one; a search of `.github`, `host-bundle.mjs`, `electron-builder.yml`, `apps/desktop/package.json`
+   and the crate's `Cargo.toml` found no `crt-static`, no `RUSTFLAGS` and no Visual C++ redistributable for `neore-host.exe`.
+5. The suite's launcher path is the build's `CARGO_BIN_EXE_neore-host`, a Linux path when cross-built; the binaries were put at the
+   same path under `C:\` (`\home\<user>\...` is the system drive), which `configure` accepted. A native build has no such need.
+
+### Repeating this
+
+On a Linux host with hardware virtualisation: a Windows 10 and a Windows 11 virtual machine with a remote shell service, a local
+administrator and a local standard user (made with `New-LocalUser`: the `net user` command with a password longer than 14 characters
+asks a console question, which stopped the unattended setup on Windows 11, and answered through a pipe it made no account on Windows 10); cross-build the test binaries (`--no-default-features --features windows-confinement-tests --test winconfine_windows`
+and `--features agent --test agent_windows_*`) and `neore-host.exe` for `x86_64-pc-windows-msvc`; install the Visual C++ runtime;
+remove any mapped drive; run each suite **in the interactive session** (a scheduled task with an interactive logon type for the
+administrator; for the standard user an autologon session, or a secondary logon from the administrator's session when the autologon
+does not take) with the variables of the CI job; write the descriptor text of the folders above before and after.
+
 ## Not measured
 
-The container on an x64 Windows 11 client and on Windows 10; a user who is not an administrator (neither runner); the network
-`On` tier in both tiers (the specification's `allow` and the `internetClient` capability are written from the schema, not
-exercised; in Tier B it is internet only); a long-lived container reused across commands; antivirus and policy on a managed machine;
-the leftover entry a junction made inside a folder may keep after recovery (the strip changes a link itself and ignores a refusal
-there).
+- **Tier A on x64** (the container): `processmodel.dll` is absent on 26200.8037 and no cumulative update was offered through the update
+  API; installing one by hand was not tried, so whether it carries the container is open. Also not run: x64 Windows 11 Home,
+  Enterprise or an Insider build, and Tier A on arm64 as a standard user.
+- A folder the standard user makes under `C:\Users\Public` (the measured one was an administrator's).
+- **ARM64 with a standard user**, and ARM64 on Windows 10: the host here is x86-64, so no ARM64 machine could be run.
+- The "Require sandbox" **off** fallback for the standard user's failure, and a standard user whose approved folder is under a
+  folder the user may change (the passing row) on a machine with a managed policy.
+- The network `On` tier in both tiers (the specification's `allow` and the `internetClient` capability are written from the schema,
+  not exercised; in Tier B it is internet only); a long-lived container reused across commands.
+- Antivirus other than Defender's default, and group policy on a managed machine; no exclusion or policy was set on either machine.
+- The cost of an AppContainer start alone and of the 6,000-file walk: no test reports them. Only whole commands were timed
+  (1.2 to 2.9 s in Tier B, the longest being the first command of a session, which also grants; against 1.2 to 1.6 s for a Windows
+  PowerShell start with no confinement).
+- The leftover entry a junction made inside a folder may keep after recovery (the strip changes a link itself and ignores a refusal
+  there).
+- A standard user who signs in at the desktop on Windows 10 (the account there ran through a secondary logon from the
+  administrator's session); on Windows 11 it was a real autologon session.
