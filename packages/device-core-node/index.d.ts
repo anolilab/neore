@@ -32,6 +32,8 @@ export declare class DeviceCore {
    * payload that is not an upload request for this paired computer.
    */
   signUpload(payload: string): string
+  /** The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans, under the `load` domain. */
+  signLoadReport(lowMemory: boolean, lowDisk: boolean, highCpu: boolean): string
   /**
    * Signs one question or report to the backend's worktree route (hex HMAC under the `worktree_state` domain). Refuses a
    * payload that is not one for this paired computer, or that holds anything but worktree ids and their outcomes.

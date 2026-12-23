@@ -1238,6 +1238,10 @@ export const schema = defineSchema({
         // The wire protocol the computer's signed manifest reported (`MIN_DEVICE_PROTOCOL`); unset until a build that reports it has sent one.
         hostProtocol: v.optional(v.number()),
         lastSeenAt: v.optional(v.number()),
+        // Low memory, low disk, busy processor: booleans from the computer's signed load report on its latest heartbeat
+        // (`devices/lib/load.ts`), cleared by a beat that raises none. Display only; no agent reads them.
+        loadReportedAt: v.optional(v.number()),
+        loadWarnings: v.optional(v.object({ highCpu: v.boolean(), lowDisk: v.boolean(), lowMemory: v.boolean() })),
         manifest: v.optional(v.array(vDeviceManifestTool)),
         manifestIssuedAt: v.optional(v.number()),
         name: v.string(),

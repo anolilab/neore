@@ -18252,6 +18252,10 @@ msgstr "Hidden characters were removed from your message."
 msgid "Hidden in Model Picker"
 msgstr "Hidden in Model Picker"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Hide"
+msgstr "Hide"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Hide {fieldLabel}"
 msgstr "Hide {fieldLabel}"
@@ -33537,6 +33541,10 @@ msgstr "Show follow-up suggestions after assistant messages."
 msgid "Show help dialog ({0})"
 msgstr "Show help dialog ({0})"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Show hidden warnings"
+msgstr "Show hidden warnings"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Show installed models in picker"
 msgstr "Show installed models in picker"
@@ -38061,6 +38069,10 @@ msgstr "The preview stops after {0} records and {1} problem lines. The rest of t
 msgid "The previous secret is still accepted until {0}."
 msgstr "The previous secret is still accepted until {0}."
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
+msgstr "The processor on this computer has been very busy for a while. Agent runs may be slow."
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The project's repositories could not be loaded, so importing from one is not available."
 msgstr "The project's repositories could not be loaded, so importing from one is not available."
@@ -38852,6 +38864,14 @@ msgstr "This computer has no settings file for the agents you picked."
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "This computer is limited to projects that are not available to you."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on disk space. Agent runs may fail when they write files."
+msgstr "This computer is low on disk space. Agent runs may fail when they write files."
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on memory. Agent runs may be slow or stop."
+msgstr "This computer is low on memory. Agent runs may be slow or stop."
 
 #: src/features/chat/host/host-options.tsx
 msgid "This computer is no longer paired."

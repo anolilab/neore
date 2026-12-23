@@ -56,7 +56,21 @@ export const collectDevicesForExport = internalQuery
                 };
             }),
             devices: devices.page.map(
-                ({ acpOffers, appVersion, contextPush, createdAt, filesFolders, lastSeenAt, manifest, name, platform, projectIds, transport }) => {
+                ({
+                    acpOffers,
+                    appVersion,
+                    contextPush,
+                    createdAt,
+                    filesFolders,
+                    lastSeenAt,
+                    loadReportedAt,
+                    loadWarnings,
+                    manifest,
+                    name,
+                    platform,
+                    projectIds,
+                    transport,
+                }) => {
                     return {
                         acpOffers,
                         appVersion,
@@ -64,6 +78,8 @@ export const collectDevicesForExport = internalQuery
                         createdAt,
                         filesFolders,
                         lastSeenAt,
+                        loadReportedAt,
+                        loadWarnings,
                         name,
                         platform,
                         projectIds,

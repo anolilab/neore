@@ -18249,6 +18249,10 @@ msgstr "已从你的消息中移除隐藏字符。"
 msgid "Hidden in Model Picker"
 msgstr "在模型选择器中隐藏"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Hide"
+msgstr "隐藏"
+
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Hide {fieldLabel}"
 msgstr "隐藏{fieldLabel}"
@@ -33534,6 +33538,10 @@ msgstr "在助手消息后显示后续建议。"
 msgid "Show help dialog ({0})"
 msgstr "显示帮助对话框（{0}）"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "Show hidden warnings"
+msgstr "显示已隐藏的警告"
+
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "Show installed models in picker"
 msgstr "在选择器中显示已安装的模型"
@@ -38058,6 +38066,10 @@ msgstr "预览在 {0} 条记录和 {1} 个问题行后停止。文件的其余�
 msgid "The previous secret is still accepted until {0}."
 msgstr "在 {0} 之前，仍会接受之前的密钥。"
 
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
+msgstr "这台电脑的处理器已持续高负载一段时间。代理运行可能会变慢。"
+
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "The project's repositories could not be loaded, so importing from one is not available."
 msgstr "无法加载项目的仓库，因此暂时无法从仓库导入。"
@@ -38849,6 +38861,14 @@ msgstr "这台电脑上没有你所选智能体的设置文件。"
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "这台电脑仅限你无法使用的项目。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on disk space. Agent runs may fail when they write files."
+msgstr "这台电脑的磁盘空间不足。代理运行在写入文件时可能会失败。"
+
+#: src/features/devices/components/device-load-warnings.tsx
+msgid "This computer is low on memory. Agent runs may be slow or stop."
+msgstr "这台电脑的内存不足。代理运行可能会变慢或中止。"
 
 #: src/features/chat/host/host-options.tsx
 msgid "This computer is no longer paired."

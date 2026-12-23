@@ -344,6 +344,8 @@ export interface DeviceCore {
     runningShellJobs: () => number;
     settingsGet: () => string;
     settingsUpdate: (update: string) => string;
+    /** The signed load warnings of this computer (`{ payload, signature }`, JSON): three booleans and nothing measured. */
+    signLoadReport: (lowMemory: boolean, lowDisk: boolean, highCpu: boolean) => string;
     /** Signs one turn post for the backend's ingest route; refuses anything that is not a turn post for this computer. */
     signTurn: (payload: string) => string;
     /** Signs one request to the backend's device upload route; refuses anything that is not an upload request for this computer. */
