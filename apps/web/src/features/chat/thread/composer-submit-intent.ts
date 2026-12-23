@@ -1,5 +1,6 @@
 import { isCompactCommand } from "@/features/chat/compaction/compaction-logic";
 import { isClearCommand } from "@/features/chat/context-reset/context-reset-logic";
+import { sendRoute } from "@/features/chat/core/utils/send-guard";
 
 /**
  * What a composer submit does with its draft:
@@ -39,9 +40,7 @@ export const composerSubmitIntent = ({
         }
     }
 
-    if (isStreaming) {
-        return isThreadComposer && !isComparisonValid && threadId ? "queue" : "wait";
-    }
-
-    return "send";
+    // Queue, wait or send is the shared policy (`core/utils/send-guard.ts`), which the preview dialog's run asks too. Offline is not decided here:
+    // the composer asks the same function for it, with its own network state, after the commands above.
+    return sendRoute({ canQueue: isThreadComposer && !isComparisonValid && Boolean(threadId), isOffline: false, isStreaming }) as ComposerSubmitIntent;
 };

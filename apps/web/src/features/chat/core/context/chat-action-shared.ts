@@ -120,6 +120,36 @@ export const hasStoppableMediaRun = (messages: ReadonlyArray<Pick<UIMessage, "pa
             }),
     );
 
+/**
+ * Whether a media run of `userId` that answers the prompt `promptId` is pending in the chat and Stop can end it: the stoppable placeholder
+ * that follows that prompt, before the next one, names them as the run's author. A pending run of another prompt does not count.
+ */
+export const hasStoppableRunForPrompt = (
+    messages: ReadonlyArray<Pick<UIMessage, "id" | "parts" | "role">>,
+    promptId: string,
+    userId: string | undefined,
+): boolean => {
+    const start = messages.findIndex((message) => message.role === "user" && message.id === promptId);
+
+    if (start === -1 || userId === undefined) {
+        return false;
+    }
+
+    const following = messages.slice(start + 1);
+
+    for (const message of following) {
+        if (message.role === "user") {
+            return false;
+        }
+
+        if (hasStoppableMediaRun([message], userId)) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
 /** The pending settings that differ from the thread's own, as `getChangedSettings` returns them. */
 export type ChangedSettings = Pick<PendingSettings, "customSystemPrompt" | "enabledFeatures" | "language" | "reasoningEffort" | "statelessMode">;
 

@@ -161,6 +161,12 @@ export type SendMessageOptions = SendMessageBase & ({ guestMessageId?: string; m
 export interface MediaRunOverrides {
     /** What an image run generates with; `undefined` for a video run. Never filled in from the composer's. */
     imageSettings: ImageGenerationSettings | undefined;
+
+    /**
+     * The mode of the run, whatever the composer is in when it is sent (a queued run goes out later): the body's `mode`, and which of the two
+     * settings and the references it carries. Required, so a run that sits in the queue never takes the composer's mode at the time.
+     */
+    mode: "image" | "video";
     /** The model the run generates with, in place of the chat's: a tile's own, from the run's record. Absent: the chat's. */
     model?: string;
     /** The reference images of this run, in order (`msg:` ids of this chat's images, or the picker's); none for an empty list. */
@@ -324,7 +330,8 @@ const runSendMessageBody = async (
     const composerSend = isComposerSend(options);
     const attachedReferences = referencesOf(options);
     const modelAtStart = useModelStore.getState();
-    const currentMode = standalone === true ? "text" : modelAtStart.getComposerMode(threadId || undefined);
+    // A media run carries its own mode: sent from the queue it must not take the composer's at that time. A standalone send is text.
+    const currentMode = standalone === true ? "text" : (options.media?.mode ?? modelAtStart.getComposerMode(threadId || undefined));
     // A queued message's own choice, when it has one, or the picks of a failed queued send whose draft is submitted again, if
     // the chat still takes them (Auto, an agent or a media mode may have come on since). The local branch below runs on the
     // chat's model whatever they name.
@@ -772,7 +779,7 @@ const runSendMessageBody = async (
                 setGatewayInfo({ gatewayUrl: safeGatewayUrl, streamId: data.streamId ?? null, streamToken: data.streamToken ?? null });
             }
 
-            const composerMode = useModelStore.getState().getComposerMode(threadId || undefined);
+            const composerMode = currentMode;
 
             // A goal is spent by the message that carried it; one armed in text mode does not wait out an image or video send.
             // A guest's note carries none, so the owner's armed goal waits for their own next message.

@@ -49,7 +49,7 @@ import { createReadinessGate } from "../utils/readiness-gate";
 import { markTurnEnded } from "../utils/turn-ended";
 import { runEditMessage, runReloadMessage } from "./branch-actions";
 import type { ChangedSettings, StreamingMessage } from "./chat-action-shared";
-import { hasStoppableMediaRun, MEDIA_PLACEHOLDER_WAIT_MS, stopsMediaRun, stopTarget, toAppError } from "./chat-action-shared";
+import { hasStoppableMediaRun, hasStoppableRunForPrompt, MEDIA_PLACEHOLDER_WAIT_MS, stopsMediaRun, stopTarget, toAppError } from "./chat-action-shared";
 import ChatContextProviders from "./chat-context-providers";
 import type {
     ChatActionsContextValue,
@@ -610,15 +610,14 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     // fell back to the PREVIOUS send's stream id and replayed that reply.
     const turnRef = useRef(0);
     const [mediaWait, setMediaWait] = useState<{ seen: boolean; turn: number } | null>(null);
-    // The media kick-off request of the run being started (the turn it belongs to, and its cancel) while it is in flight, and a Stop pressed
-    // in that window (`kickOffMedia`, `cancelStream`): the server ignores a stop recorded before it took the request, so Stop aborts the
-    // request and keeps the press for that turn, to stop the run if the request had landed after all.
-    const kickoffRef = useRef<{ controller: AbortController; turn: number } | null>(null);
-    const stopRequestedRef = useRef<{ at: number; turn: number } | null>(null);
+    // The media kick-off requests in flight, one per run (keyed by the run's prompt, so a second kick-off never replaces the first), and the Stops
+    // pressed while they were (`kickOffMedia`, `cancelStream`): the server ignores a stop recorded before it took a run's request, so Stop aborts
+    // the request and keeps the press for THAT run, in THAT chat, to stop it if the request had landed after all. The provider outlives a thread
+    // switch, so both name their chat, and neither reaches into another one.
+    const kickoffsRef = useRef(new Map<string, { controller: AbortController; messageId: string; threadId: string; turn: number }>());
+    const stopRequestsRef = useRef<{ at: number; messageId: string; threadId: string }[]>([]);
     const startTurn = useCallback((): number => {
         turnRef.current += 1;
-        // A Stop pressed before this turn belongs to the earlier one.
-        stopRequestedRef.current = null;
         setGatewayInfo(NO_GATEWAY_INFO);
         // A new turn owns the pending state now: the wait of an earlier media run (and its timer) ends.
         setMediaWait(null);
@@ -786,7 +785,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
 
             const controller = new AbortController();
 
-            kickoffRef.current = { controller, turn };
+            kickoffsRef.current.set(media.messageId, { controller, messageId: media.messageId, threadId: media.threadId, turn });
 
             return kickOffMediaGeneration(
                 media,
@@ -798,8 +797,8 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                 },
                 controller.signal,
             ).finally(() => {
-                if (kickoffRef.current?.controller === controller) {
-                    kickoffRef.current = null;
+                if (kickoffsRef.current.get(media.messageId)?.controller === controller) {
+                    kickoffsRef.current.delete(media.messageId);
                 }
             });
         },
@@ -902,15 +901,16 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     );
 
     const cancelStream = useCallback(async () => {
-        // A media run whose kick-off request has not been answered yet: the server may not have taken it, and a stop recorded before it does
-        // is ignored by design (a stop of an older run must not stop a later one). Abort the request, and keep the press for this turn: the
-        // run's placeholder showing means the request had landed after all, and it is stopped then (the effect below).
-        const kickoff = kickoffRef.current;
+        // The chat's media runs whose kick-off request has not been answered yet: the server may not have taken it, and a stop recorded before it
+        // does is ignored by design (a stop of an older run must not stop a later one). Abort the request, and keep the press for that run: its
+        // placeholder showing means the request had landed after all, and it is stopped then (the effect below). Only this chat's: a request still
+        // out for another chat the person switched away from is not theirs to cancel here.
+        const inThisChat = [...kickoffsRef.current.values()].filter((kickoff) => kickoff.threadId === threadId);
 
-        if (kickoff) {
-            stopRequestedRef.current = { at: Date.now(), turn: kickoff.turn };
+        for (const kickoff of inThisChat) {
+            stopRequestsRef.current.push({ at: Date.now(), messageId: kickoff.messageId, threadId: kickoff.threadId });
             kickoff.controller.abort();
-            kickoffRef.current = null;
+            kickoffsRef.current.delete(kickoff.messageId);
         }
 
         // Clear optimistic streaming state immediately so the placeholder disappears
@@ -1146,30 +1146,32 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const signedInUserId = sessionData?.user?.id;
     const isMediaRunStoppable = useMemo(() => hasStoppableMediaRun(messages, signedInUserId), [messages, signedInUserId]);
 
-    // A Stop pressed while the media kick-off was still in flight (`cancelStream`): the request was aborted, but an abort does not show that the
-    // server never took it. If the person's run shows up after all, it is stopped now, and its stop is later than the request, which the job
-    // honours. Only for the turn the Stop belonged to, and only for a while: a later send, or the wait running out, ends it.
+    // A new chat in this provider owns neither the kick-offs nor the Stops of the one before.
     useEffect(() => {
-        const requested = stopRequestedRef.current;
+        kickoffsRef.current.clear();
+        stopRequestsRef.current = [];
+    }, [threadId]);
 
-        if (requested === null) {
-            return;
-        }
+    // A Stop pressed while a media kick-off was still in flight (`cancelStream`): the request was aborted, but an abort does not show that the
+    // server never took it. When the person's own run for THAT prompt shows up in THIS chat, it is stopped now, and this stop is later than the
+    // request, which the job honours. An older run still pending, or another prompt's, does not count. Only for a while: the wait running out ends it.
+    useEffect(() => {
+        const now = Date.now();
 
-        if (requested.turn !== turnRef.current || Date.now() - requested.at > MEDIA_PLACEHOLDER_WAIT_MS) {
-            stopRequestedRef.current = null;
+        stopRequestsRef.current = stopRequestsRef.current.filter((request) => request.threadId === threadId && now - request.at <= MEDIA_PLACEHOLDER_WAIT_MS);
 
-            return;
-        }
+        for (const request of stopRequestsRef.current) {
+            if (!threadId || !hasStoppableRunForPrompt(messages, request.messageId, signedInUserId)) {
+                continue;
+            }
 
-        if (isMediaRunStoppable && threadId) {
-            stopRequestedRef.current = null;
+            stopRequestsRef.current = stopRequestsRef.current.filter((other) => other !== request);
             stopMediaMutation({ threadId: threadId as Id<"threads">, unlockProof: currentUnlockProof(threadId) }).catch((stopError: unknown) => {
                 providerLogger.error("[ChatProvider] Failed to stop the media run that started after Stop", { error: stopError });
                 toastStopError(stopError);
             });
         }
-    }, [isMediaRunStoppable, messages, stopMediaMutation, threadId, toastStopError]);
+    }, [messages, signedInUserId, stopMediaMutation, threadId, toastStopError]);
 
     const streamingContextValue = useMemo((): ChatStreamingContextValue => {
         return {

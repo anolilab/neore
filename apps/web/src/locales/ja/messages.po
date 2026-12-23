@@ -821,7 +821,7 @@ msgstr "{2} の {1} 上の {0}"
 msgid "{0} pinned"
 msgstr "ピン留め {0} 件"
 
-#. placeholder {0}: tilePlan.unavailable
+#. placeholder {0}: leftOut.count
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} reference(s) of this image are not available here and are left out."
 msgstr "この画像の参照画像 {0} 件はここでは利用できないため、除外されます。"
@@ -1392,11 +1392,11 @@ msgstr "{metricLabel} > 1 時間あたり {threshold}"
 msgid "{metricLabel} > {threshold} per month"
 msgstr "{metricLabel} > 1 か月あたり {threshold}"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m"
 msgstr "{mins} 分"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m {secs}s"
 msgstr "{mins} 分 {secs} 秒"
 
@@ -1647,7 +1647,7 @@ msgstr "{rowsNeeded, plural, other {クリップボードの内容をすべて�
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
 msgstr "{seconds} 秒"
 
@@ -4312,7 +4312,7 @@ msgid "anime"
 msgstr "アニメ"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Anime"
 msgstr "アニメ"
 
@@ -5086,7 +5086,7 @@ msgstr "ピン留めされたチャットのピン留めを解除する前に確
 msgid "Aspect ratio"
 msgstr "アスペクト比"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Aspect Ratio"
 msgstr "アスペクト比"
@@ -5281,7 +5281,7 @@ msgstr "自動"
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -7436,7 +7436,7 @@ msgid "cinematic"
 msgstr "シネマティック"
 
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Cinematic"
 msgstr "シネマティック"
 
@@ -12193,7 +12193,7 @@ msgstr "このホストでは差分を利用できません。"
 msgid "Digital"
 msgstr "デジタル"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Digital Art"
 msgstr "デジタルアート"
 
@@ -12796,7 +12796,7 @@ msgstr "選択項目を複製（{selectedNonGroupCount}）"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Duration"
 msgstr "長さ"
@@ -17279,7 +17279,7 @@ msgstr "生成中…"
 msgid "generation"
 msgstr "生成"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/run-failed-notice.tsx
 msgid "Generation failed"
 msgstr "生成に失敗しました"
 
@@ -18814,7 +18814,7 @@ msgstr "画像生成"
 msgid "Image Generation"
 msgstr "画像生成"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/run-failed-notice.tsx
 msgid "Image generation failed"
 msgstr "画像の生成に失敗しました"
 
@@ -20333,7 +20333,7 @@ msgstr "横長 (写真)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (standard)"
 msgstr "横長 (標準)"
 
@@ -20342,7 +20342,7 @@ msgid "Landscape (ultra-wide)"
 msgstr "横長 (ウルトラワイド)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (wide)"
 msgstr "横長 (ワイド)"
 
@@ -23687,7 +23687,7 @@ msgid "Native text-to-video at frontier quality"
 msgstr "フロンティア品質のネイティブなテキストから動画生成"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Natural"
 msgstr "ナチュラル"
 
@@ -27694,7 +27694,7 @@ msgstr "WhatsApp > API Setup にある Phone number ID"
 msgid "Photo"
 msgstr "写真"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Photographic"
 msgstr "写真風"
 
@@ -28065,13 +28065,13 @@ msgstr "縦長 (写真)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (standard)"
 msgstr "縦長 (標準)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (tall)"
 msgstr "縦長 (トール)"
 
@@ -28701,7 +28701,7 @@ msgstr "プロフェッショナル"
 msgid "Professional"
 msgstr "プロフェッショナル"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Professional Camera Controls"
 msgstr "プロ向けカメラコントロール"
 
@@ -29208,7 +29208,7 @@ msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a
 msgstr "このフォークのブランチをローカルのコピーで {base} にリベースし、コンフリクトを解消し、ビルドとテストを確認するプロンプトをコンポーザーに入力します。プッシュはされません。送信はされません。"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Quality"
 msgstr "品質"
 
@@ -31006,8 +31006,8 @@ msgstr "再試行"
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/run-failed-notice.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -31536,6 +31536,10 @@ msgstr "実行しています..."
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Runs ({0})"
 msgstr "実行（{0}）"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs after the current reply."
+msgstr "現在の返信のあとに実行されます。"
 
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
@@ -34586,7 +34590,7 @@ msgstr "sql"
 #: src/features/canvas/components/design-preset-selector.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Square"
 msgstr "正方形"
 
@@ -34653,7 +34657,7 @@ msgid "Stable, consistent frame output"
 msgstr "安定して一貫したフレーム出力"
 
 #: src/features/appearance/components/appearance-controls.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Standard"
 msgstr "標準"
@@ -35508,7 +35512,7 @@ msgid "style"
 msgstr "スタイル"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Style"
 msgstr "スタイル"
@@ -38933,6 +38937,10 @@ msgstr "この画像はレビュー対象としてフラグが付けられてい
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "この画像のホストは編集を許可していません。編集するには、再アップロードするか新しい画像を生成してください。"
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This image's model is no longer available: the chat's model is used."
+msgstr "この画像のモデルは利用できなくなりました。チャットのモデルを使用します。"
+
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "This invitation has expired"
 msgstr "この招待は有効期限が切れています"
@@ -39229,8 +39237,8 @@ msgid "This run is no longer available."
 msgstr "この実行は利用できなくなりました。"
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "This runs after the current generation finishes."
-msgstr "現在の生成が終わってから実行されます。"
+#~ msgid "This runs after the current generation finishes."
+#~ msgstr "現在の生成が終わってから実行されます。"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
@@ -42281,7 +42289,7 @@ msgid "Vitesse"
 msgstr "Vitesse"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Vivid"
 msgstr "ビビッド"
 
@@ -43446,7 +43454,7 @@ msgstr "オフラインです。再接続してからもう一度お試しくだ
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "オフラインです。このコメントはページを再読み込みするまでしか保持されません。"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/use-tile-run.ts
 msgid "You are offline. Try again once you are back online."
 msgstr "オフラインです。オンラインに戻ったらもう一度お試しください。"
 

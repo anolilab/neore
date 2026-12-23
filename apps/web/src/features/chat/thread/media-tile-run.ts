@@ -13,10 +13,15 @@ import type { MediaTileRun } from "@neore/backend/chat/media-run-stamp";
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
 
 export interface TileRunPlan {
+    /** Recorded references the tile's model takes too few of: the ones past its cap, left out of the run. */
+    dropped: number;
     references: ReferenceSelection[];
-    /** Recorded references that cannot be rebuilt here and are left out of the run. */
+    /** Recorded references that cannot be rebuilt here (a library file or document, whose id is not recorded) and are left out of the run. */
     unavailable: number;
 }
+
+/** What a run leaves out, for the line above the buttons: what cannot be rebuilt and what the model cannot take. */
+export const leftOutCount = ({ dropped, unavailable }: Pick<TileRunPlan, "dropped" | "unavailable">): number => dropped + unavailable;
 
 export const planTileRun = ({
     cap,
@@ -31,11 +36,12 @@ export const planTileRun = ({
     composerReferences: ReadonlyArray<ReferenceSelection>;
     items: ReadonlyArray<{ id: string; src: string }>;
     mediaTypes: ReadonlyMap<string, string>;
-    record: Pick<MediaTileRun, "referenceIds">;
+    record: Pick<MediaTileRun, "libraryReferences" | "referenceIds">;
     tileSrc: string;
 }): TileRunPlan => {
     const references: ReferenceSelection[] = [];
-    let unavailable = 0;
+    // Library files and documents are only counted by the record (their ids are the runner's own rows and are not kept).
+    let unavailable = record.libraryReferences ?? 0;
 
     const recorded = record.referenceIds ?? [];
 
@@ -55,5 +61,7 @@ export const planTileRun = ({
         }
     }
 
-    return { references: cap === undefined ? references : references.slice(0, cap), unavailable };
+    const kept = cap === undefined ? references : references.slice(0, cap);
+
+    return { dropped: references.length - kept.length, references: kept, unavailable };
 };

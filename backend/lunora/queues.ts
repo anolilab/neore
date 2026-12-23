@@ -117,7 +117,11 @@ export const lapseOfDeadJob = (body: JobMessage | undefined): { args: Record<str
     };
 };
 
-/** The DLQ: logs what gave up, runs the lapse of a once-job no delivery claimed (`lapseOfDeadJob`), and acks. */
+/**
+ * The DLQ: logs what gave up and runs the lapse of a once-job no delivery claimed (`lapseOfDeadJob`), then acks. A lapse whose dispatch fails
+ * is retried, not acked: nothing else would ever see that job (it has no lease for the reaper), so its refund and failed reply would be lost.
+ * A replay is safe (`lapseUnclaimedJob` takes the job's claim, so it runs once). After `maxRetries` it is dropped, with the error logged.
+ */
 export const jobsDeadLetters = defineQueue<JobMessage>({
     handler: async (_ctx, batch) => {
         for (const message of batch.messages) {
@@ -132,13 +136,17 @@ export const jobsDeadLetters = defineQueue<JobMessage>({
                         ...(message.body.shardKey !== undefined && { shardKey: message.body.shardKey }),
                     });
                 } catch (error) {
-                    console.error(`[jobs] the lapse handler of a dead-lettered job failed (message ${message.id}):`, error);
+                    console.error(`[jobs] the lapse handler of a dead-lettered job failed (message ${message.id}); trying again:`, error);
+                    message.retry();
+
+                    continue;
                 }
             }
 
             message.ack();
         }
     },
-    maxRetries: 0,
+    maxRetries: 3,
     name: "neore-backend-jobs-dlq",
+    retryDelay: 30,
 });

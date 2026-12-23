@@ -10,7 +10,8 @@
  * with a retryable 503, logged. A media send is a paid provider call; leaving it unscreened when the screen is down would make the screen
  * optional. Nothing was charged or saved, so a retry costs nothing.
  *
- * Only the person's own text is read: the prompt and the negative prompt, never an assistant's.
+ * What is read is what the job sends: the prompt, the negative prompt, and the text of a document attached to the prompt (`savedPromptText`),
+ * never an assistant's.
  */
 import { internal } from "../../_generated/internal";
 import type { ActionCtx as ActionContext } from "../../_generated/server";
@@ -37,17 +38,34 @@ export const mediaPromptTexts = ({ negativePrompt, prompt }: { negativePrompt?: 
     [prompt, negativePrompt].map((text) => text?.trim() ?? "").filter((text) => text.length > 0);
 
 /**
- * The saved prompt's text, or `""` for the placeholder an image send with no prompt carries (`imagePromptPart`, known by its tag, not its
- * words): the person wrote nothing, so there is nothing to check.
+ * The saved prompt's text as the job will send it: every text part of the message (the person's words, and the text of a document they
+ * attached, which `/chat/start` puts in front of them), except the placeholder an image send with no prompt carries (`imagePromptPart`,
+ * known by its tag, not its words): nothing the person wrote. `""` when nothing is left.
  */
 export const savedPromptText = (message: { message?: { content?: unknown }; text?: string }): string => {
     const { content } = message.message ?? {};
-    const isPlaceholder =
-        Array.isArray(content) &&
-        content.some((part) => (part as { providerOptions?: { neore?: { placeholder?: unknown } } } | null)?.providerOptions?.neore?.placeholder === true);
 
-    return isPlaceholder ? "" : (message.text ?? "");
+    if (!Array.isArray(content)) {
+        return message.text ?? "";
+    }
+
+    return content
+        .filter((part) => {
+            const candidate = part as { providerOptions?: { neore?: { placeholder?: unknown } }; text?: unknown; type?: unknown } | null;
+
+            return candidate?.type === "text" && typeof candidate.text === "string" && candidate.providerOptions?.neore?.placeholder !== true;
+        })
+        .map((part) => (part as { text: string }).text)
+        .join("\n");
 };
+
+/**
+ * The most text the gateway's check takes in one request (`services/llm-gateway/src/middleware/input-validation.ts`): over it the gateway
+ * answers a 400 that is not its filter's, which would read as "check unavailable" and be retried for ever. Refused here, definitely.
+ */
+export const MEDIA_PROMPT_CHECK_MAX_CHARS = 100_000;
+
+export const PROMPT_TOO_LONG_MESSAGE = "This prompt is too long to generate from. Shorten it, or attach less text, and try again.";
 
 /** Asks the gateway about `texts` over its service binding. Anything but its clear 204, or the filter's own 400, is `unavailable`. */
 export const askGatewayAboutPrompt = async (gateway: ServiceFetch, texts: string[]): Promise<PromptVerdict> => {
@@ -91,6 +109,10 @@ export const askGatewayAboutPrompt = async (gateway: ServiceFetch, texts: string
 export const refuseUnsafeMediaPrompt = async (context: Pick<ActionContext, "runAction">, texts: string[]): Promise<Response | undefined> => {
     if (texts.length === 0) {
         return undefined;
+    }
+
+    if (texts.reduce((total, text) => total + text.length, 0) > MEDIA_PROMPT_CHECK_MAX_CHARS) {
+        return Response.json({ error: "PROMPT_TOO_LONG", message: PROMPT_TOO_LONG_MESSAGE }, { status: 400 });
     }
 
     let verdict: PromptVerdict;

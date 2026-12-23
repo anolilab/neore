@@ -32,7 +32,14 @@ describe("a media reply's run record", () => {
     it("is the UI message's mediaRun, validated, whatever the provider's own metadata says", () => {
         const [message] = toUIMessages([reply(settled)]);
 
-        expect(message?.mediaRun).toEqual({ ...run, numImages: 2 });
+        expect(message?.mediaRun).toEqual({ aspectRatio: "16:9", libraryReferences: 1, model: run.model, numImages: 2, referenceIds: ["msg:m0:0"], seed: 7 });
+    });
+
+    it("shows the run's own images by id to its owner and to a reader with a view grant alike, and no reader the id of a library file", () => {
+        const [message] = toUIMessages([reply(settled)]);
+
+        expect(message?.mediaRun?.referenceIds).toEqual(["msg:m0:0"]);
+        expect(JSON.stringify([message, reply(settled)])).not.toContain("file:f1");
     });
 
     it("is absent for a reply written before it", () => {
@@ -46,7 +53,7 @@ describe("a media reply's run record", () => {
         const shown = orgReaderUiMessage(message as object);
 
         expect(shown).not.toHaveProperty("mediaRun");
-        expect(JSON.stringify(shown)).not.toContain("file:f1");
+        expect(JSON.stringify(shown)).not.toContain("msg:m0:0");
         expect(JSON.stringify(orgReaderMessageRow({ providerMetadata: settled }))).not.toContain("file:f1");
         expect(JSON.stringify(orgReaderMessageRow({ providerMetadata: settled }))).not.toContain("owner-id");
         expect(orgReaderMessageRow({ providerMetadata: settled }).providerMetadata).toMatchObject({ neoreMedia: { model: run.model } });

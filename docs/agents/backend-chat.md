@@ -213,7 +213,10 @@ The rules are in `backend/lunora/chat/AGENTS.md`; this is how they work and why.
   and by the dead-letter consumer in `queues.ts` for a message the queue gave up on before any delivery claimed it, which has no lease: `lapseUnclaimedJob` takes the job's claim first and acts only if it is free, so a job a delivery still works is left to the reaper) gets
   the receipt in its own args, which `/chat/media` puts on the lapse claim (`onLapse.args`), schedules `refundLapsedMediaRun` (the refund
   runs on the user's shard, which a mutation cannot call) and fails the pending row whose stamp names the job. A `/chat/media` whose
-  `enqueueJob` throws refunds at once and writes the prompt's failed reply (`queueFailed`).
+  `enqueueJob` throws refunds at once and writes the prompt's failed reply (`queueFailed`); it makes the job id itself (`once.jobId`) and
+  refunds through the same `refundMediaCharge`, so if the queue kept the message after all, the job finds `<jobId>:refund` taken and makes no
+  provider call, and nothing is refunded twice. `claimMediaRefund` schedules the first `retryMediaRefund` in its own transaction, so an
+  action that dies after the claim still leaves a retry. A dead-lettered lapse whose dispatch fails is retried (`message.retry()`), not acked.
 - A refund that fails is retried through the scheduler (`retryMediaRefund`: after 1 min, 10 min and 1 h, `MEDIA_REFUND_RETRY_DELAYS_MS`),
   reading the refund claim's `result` (`done`) first, then logged as an error and left. The refund is keyed by the job
   (`refundDailyCharge`'s `refundKey`, claimed in the same transaction as the units on the user's shard), so a refund that was applied but
@@ -221,7 +224,7 @@ The rules are in `backend/lunora/chat/AGENTS.md`; this is how they work and why.
   projection.
 - The run's record (`neoreMedia`: `model`, `referenceIds` as the server accepted them, `aspectRatio`, `seed`, `duration`, `numImages`) is
   stamped on the placeholder at the run's start and re-attached to the final row (the save replaces the placeholder's metadata with the
-  provider's). `toUIMessages` puts it on the reply as `mediaRun` (validated by `mediaTileRunOf`, ids by shape, at most 16), which the gallery's
+  provider's). `toUIMessages` puts it on the reply as `mediaRun` (validated by `mediaTileRunOf`, ids by shape, at most 16). Only `msg:` ids are recorded: the row reaches every reader of the chat, and a `file:`/`doc:` id names the runner's own library row, so those are only counted (`libraryReferences`), which the gallery's
   preview dialog uses to run the tile as it was. It never carries a URL. An organization reader gets none of it: `orgReaderUiMessage` omits
   `mediaRun` and `withoutRunPrivate` drops `referenceIds` and `runBy` from every stamp; public pages and snapshots rebuild their messages from
   an allow-list and never saw it.
@@ -266,6 +269,11 @@ The rule is in `backend/lunora/chat/AGENTS.md`; this is the reasoning.
   At `/chat/start` nothing was saved, claimed or charged, so a retry is free; at `/chat/media` the prompt IS saved, so the refusal also leaves
   the prompt's failed reply (see Media Stop and refunds). The gateway's `/v1/chat` relay replaces a 5xx body with a generic one in
   production, so the person sees the generic server error there; the status stays retryable.
+- What is asked is what is sent: the prompt, the negative prompt, and the text of every document attached to the send (`savedPromptText`
+  reads every text part but the placeholder; `/chat/start` also asks about the documents it has just read, `/chat/media` about the saved
+  message's). Both texts are cleaned of hidden characters first (`stripHiddenText`) and that cleaned text is what the job gets; a negative
+  prompt that is not text is a 400. More text than the gateway takes in one check (`MEDIA_PROMPT_CHECK_MAX_CHARS`, 100 000) is a definite 400
+  `PROMPT_TOO_LONG`, not the retryable 503 a gateway length error would read as.
 - Not asked: an empty prompt, the tagged image placeholder (`savedPromptText`), a guest's held note (refused for a media model later,
   with its own code), a text send (its text is checked on the model call), a regenerate through `/chat/start` (no prompt: `/chat/media`
   checks the saved one), and any non-user text.

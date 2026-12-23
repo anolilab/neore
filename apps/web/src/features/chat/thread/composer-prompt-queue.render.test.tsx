@@ -7,7 +7,7 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-store";
 import { clearPromptQueues, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
-import { EMPTY_PROMPT_QUEUE, serializePromptQueue } from "@/features/chat/core/utils/prompt-queue";
+import { EMPTY_PROMPT_QUEUE, restorePromptQueue, serializePromptQueue } from "@/features/chat/core/utils/prompt-queue";
 import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 
 import ComposerPromptQueue from "./composer-prompt-queue";
@@ -38,6 +38,8 @@ const chat = vi.hoisted(() => {
         authenticated: true,
         error: undefined as Error | undefined,
         isStreaming: false,
+        /** An own media run is still generating (its placeholder row is pending), which survives a reload. */
+        mediaRun: false,
         // A mode save as the query cache sees it now; `saving` is the flag the last render read.
         liveSaving: false,
         model: "chat/model",
@@ -159,7 +161,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
             return { error: chat.error };
         },
         useChatIsStreaming: () => {
-            return { isStreaming: chat.isStreaming };
+            return { isMediaRunStoppable: chat.mediaRun, isStreaming: chat.isStreaming };
         },
         useChatThread: () => {
             return { model: chat.model, threadId: chat.threadId };
@@ -206,6 +208,7 @@ describe("composer prompt queue", () => {
         sessionStorage.clear();
         chat.error = new Error("the reply failed");
         chat.isStreaming = false;
+        chat.mediaRun = false;
         chat.liveSaving = false;
         chat.saving = false;
         chat.sendMessage.mockReset();
@@ -297,6 +300,7 @@ describe("composer prompt queue", () => {
             imageSettings: { aspectRatio: "16:9" as const, seed: 7 },
             model: "tile/model",
             references: [{ id: "msg:r2:0", mimeType: "image/png", url: "https://x.test/b.png" }],
+            mode: "image" as const,
             videoSettings: undefined,
         };
 
@@ -333,19 +337,66 @@ describe("composer prompt queue", () => {
             }
         });
 
-        it("tells a failed send in a toast, since no draft goes back to the composer", async () => {
+        it("waits for an own media run that is still generating (its pending row, after a reload) as for a streaming reply, then sends", async () => {
+            chat.error = undefined;
+            chat.mediaRun = true;
+            chat.sendMessage.mockResolvedValue({ refused: false, started: true });
+
+            const view = render(<ComposerPromptQueue />);
+
+            act(() => {
+                usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], media, text: "a lighthouse" });
+            });
+            await nextFrame();
+
+            expect(chat.sendMessage).not.toHaveBeenCalled();
+
+            chat.mediaRun = false;
+            view.rerender(<ComposerPromptQueue />);
+
+            await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledOnce());
+        });
+
+        it("puts a run that did not start back at the head with what it was configured with, pauses the queue behind it, and tells why", async () => {
             chat.error = undefined;
             chat.sendMessage.mockResolvedValueOnce({ failure: "A reference image is no longer available.", refused: false, started: false });
 
             render(<ComposerPromptQueue />);
             act(() => {
-                usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], media, text: "a lighthouse" });
+                usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], draftFrom: "galleryPrompt", media, text: "a lighthouse" });
+                usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], text: "plain next" });
             });
 
             await waitFor(() => expect(toast.showError).toHaveBeenCalledWith("A reference image is no longer available."));
+
+            const queue = usePromptQueueStore.getState().queues[chat.threadId];
+
+            expect(queue?.paused).toBe(true);
+            expect(queue?.items.map((item) => item.text)).toEqual(["a lighthouse", "plain next"]);
+            expect(queue?.items[0]).toMatchObject({ draftFrom: "galleryPrompt", media });
+            // Nothing behind it ran ahead.
+            expect(chat.sendMessage).toHaveBeenCalledOnce();
         });
 
-        it("is not mirrored to the browser's storage: a reload drops it rather than run it as the composer is", () => {
+        it("keeps a transient failure (the prompt check unavailable) retryable: Send next sends the same run again", async () => {
+            chat.error = undefined;
+            chat.sendMessage
+                .mockResolvedValueOnce({ failure: "We could not check your prompt right now.", refused: false, started: false })
+                .mockResolvedValueOnce({ refused: false, started: true });
+
+            render(<ComposerPromptQueue />);
+            act(() => {
+                usePromptQueueStore.getState().enqueue(chat.threadId, { attachments: [], media, text: "a lighthouse" });
+            });
+            await waitFor(() => expect(usePromptQueueStore.getState().queues[chat.threadId]?.paused).toBe(true));
+
+            fireEvent.click(screen.getByRole("button", { name: "Send next" }));
+
+            await waitFor(() => expect(chat.sendMessage).toHaveBeenCalledTimes(2));
+            expect(chat.sendMessage.mock.calls[1]).toEqual(["a lighthouse", undefined, { draftFrom: undefined, media }]);
+        });
+
+        it("is mirrored to the browser's storage with its overrides, and comes back after a reload as it was, paused", () => {
             const state = {
                 ...EMPTY_PROMPT_QUEUE,
                 items: [
@@ -353,9 +404,32 @@ describe("composer prompt queue", () => {
                     { attachments: [], id: "q2", text: "plain" },
                 ],
             };
-            const stored = JSON.parse(serializePromptQueue(state) ?? "{}") as { items: { id: string }[] };
+            const restored = restorePromptQueue(serializePromptQueue(state));
 
-            expect(stored.items.map((item) => item.id)).toEqual(["q2"]);
+            expect(restored?.paused).toBe(true);
+            expect(restored?.items.map((item) => item.id)).toEqual(["q1", "q2"]);
+            expect(restored?.items[0]?.media).toEqual(media);
+        });
+
+        it("drops a stored run whose overrides cannot be read, rather than send it as the composer is", () => {
+            const bad = [
+                { ...media, mode: "text" },
+                { ...media, references: [{ id: "msg:a:0" }] },
+                { ...media, imageSettings: undefined },
+                { ...media, model: 5 },
+            ];
+
+            for (const entry of bad) {
+                const raw = JSON.stringify({
+                    format: 2,
+                    items: [
+                        { droppedAttachments: 0, id: "q1", media: entry, text: "a lighthouse" },
+                        { droppedAttachments: 0, id: "q2", text: "plain" },
+                    ],
+                });
+
+                expect(restorePromptQueue(raw)?.items.map((item) => item.id)).toEqual(["q2"]);
+            }
         });
     });
 

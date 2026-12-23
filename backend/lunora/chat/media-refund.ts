@@ -62,16 +62,26 @@ export const markMediaProviderCalled = internalMutation
 /**
  * `claimed`: this caller gives the charge back. `called`: the provider was called, the charge is spent. `taken`: another caller has it
  * (or already gave it back).
+ *
+ * A claim also schedules the first retry, in the same transaction: the refund attempt itself runs later, in an action, and an action that
+ * dies between the claim and its first try (or between a failed try and scheduling the retry) would leave the claim open with nothing to
+ * finish it. The retry reads the claim first ({@link mediaRefundOpen}), so one that finds the units already back does nothing.
  */
 export const claimMediaRefund = internalMutation
-    .input({ jobId: v.string().max(MAX_LENGTH.long), userId: v.string().max(MAX_LENGTH.id) })
+    .input({ charge: vChargeReceipt, jobId: v.string().max(MAX_LENGTH.long), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(v.literal("claimed"), v.literal("called"), v.literal("taken")))
-    .mutation(async ({ args: { jobId, userId }, ctx }) => {
+    .mutation(async ({ args: { charge, jobId, userId }, ctx }) => {
         if (await hasClaim(ctx, MEDIA_RUN_SCOPE, calledKey(jobId))) {
             return "called" as const;
         }
 
-        return (await claimOnce(ctx, MEDIA_RUN_SCOPE, refundKey(jobId), MEDIA_RUN_CLAIM_TTL_MS, userId)) ? ("claimed" as const) : ("taken" as const);
+        if (!(await claimOnce(ctx, MEDIA_RUN_SCOPE, refundKey(jobId), MEDIA_RUN_CLAIM_TTL_MS, userId))) {
+            return "taken" as const;
+        }
+
+        await ctx.scheduler.runAfter(MEDIA_REFUND_RETRY_DELAYS_MS[0], internal.chat.media_refund.retryMediaRefund, { attempt: 1, charge, jobId, userId });
+
+        return "claimed" as const;
     });
 
 /** The units went back: the refund claim reads `done`, so no retry gives them back again. */
@@ -98,10 +108,12 @@ export const mediaRefundOpen = internalQuery
         return row !== null && row.result !== DONE;
     });
 
-type RefundContext = Pick<ActionContext, "runMutation" | "runQuery" | "scheduler">;
+/** What a refund needs of its caller: `runMutation` (an HTTP action has no more); the scheduler is used only by a retry, which has one. */
+type RefundContext = Pick<ActionContext, "runMutation"> & { scheduler?: Pick<ActionContext["scheduler"], "runAfter"> };
 
 /**
- * Gives a claimed charge back, or schedules the next try. `attempt` is the number of tries already made (0 for the first). Never throws.
+ * Gives a claimed charge back, or leaves the next try to the scheduler. `attempt` is the number of tries already made (0 for the first,
+ * whose retry {@link claimMediaRefund} already scheduled). Never throws.
  */
 export const giveBackMediaCharge = async (
     context: RefundContext,
@@ -118,6 +130,11 @@ export const giveBackMediaCharge = async (
         chatLogger.error("Could not record a media refund as given back:", error);
     }
 
+    // The first failed try has its retry already (the claim scheduled it); each retry that fails schedules the next.
+    if (attempt === 0) {
+        return;
+    }
+
     const delay = MEDIA_REFUND_RETRY_DELAYS_MS[attempt];
 
     if (delay === undefined) {
@@ -127,7 +144,7 @@ export const giveBackMediaCharge = async (
     }
 
     try {
-        await context.scheduler.runAfter(delay, internal.chat.media_refund.retryMediaRefund, { attempt: attempt + 1, charge, jobId, userId });
+        await context.scheduler?.runAfter(delay, internal.chat.media_refund.retryMediaRefund, { attempt: attempt + 1, charge, jobId, userId });
     } catch (error) {
         chatLogger.error("Could not schedule the retry of a media refund:", error);
     }
@@ -141,7 +158,7 @@ export const refundMediaCharge = async (
     context: RefundContext,
     { charge, jobId, userId }: { charge: ChargeReceipt; jobId: string; userId: string },
 ): Promise<"called" | "given-back" | "taken"> => {
-    const claimed = await context.runMutation(internal.chat.media_refund.claimMediaRefund, { jobId, userId });
+    const claimed = await context.runMutation(internal.chat.media_refund.claimMediaRefund, { charge, jobId, userId });
 
     if (claimed !== "claimed") {
         return claimed === "called" ? "called" : "taken";

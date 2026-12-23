@@ -71,12 +71,13 @@ describe("jobs dead-letter consumer", () => {
         expect(dead.ack).toHaveBeenCalledOnce();
     });
 
-    it("acks a job it has nothing to run for, and one whose handler fails", async () => {
-        const plain = { ack: vi.fn(), body: { args: {}, functionPath: "tasks_execute:runTaskRound" }, id: "d2", run: vi.fn() };
+    it("acks a job it has nothing to run for, and retries one whose lapse dispatch failed instead of acking it", async () => {
+        const plain = { ack: vi.fn(), body: { args: {}, functionPath: "tasks_execute:runTaskRound" }, id: "d2", retry: vi.fn(), run: vi.fn() };
         const failing = {
             ack: vi.fn(),
             body: onceJob(),
             id: "d3",
+            retry: vi.fn(),
             run: vi.fn(async () => {
                 throw new Error("down");
             }),
@@ -86,7 +87,9 @@ describe("jobs dead-letter consumer", () => {
 
         expect(plain.run).not.toHaveBeenCalled();
         expect(plain.ack).toHaveBeenCalledOnce();
-        expect(failing.ack).toHaveBeenCalledOnce();
+        expect(plain.retry).not.toHaveBeenCalled();
+        expect(failing.retry).toHaveBeenCalledOnce();
+        expect(failing.ack).not.toHaveBeenCalled();
     });
 
     it("reads nothing from a message that is not a well-formed once-job", () => {

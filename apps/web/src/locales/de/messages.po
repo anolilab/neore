@@ -821,7 +821,7 @@ msgstr "{0} auf {1}, in {2}"
 msgid "{0} pinned"
 msgstr "{0} angeheftet"
 
-#. placeholder {0}: tilePlan.unavailable
+#. placeholder {0}: leftOut.count
 #: src/features/chat/thread/media-gallery-view.tsx
 msgid "{0} reference(s) of this image are not available here and are left out."
 msgstr "{0} Referenz(en) dieses Bildes sind hier nicht verfügbar und werden weggelassen."
@@ -1392,11 +1392,11 @@ msgstr "{metricLabel} > {threshold} pro Stunde"
 msgid "{metricLabel} > {threshold} per month"
 msgstr "{metricLabel} > {threshold} pro Monat"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m"
 msgstr "{mins}m"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{mins}m {secs}s"
 msgstr "{mins}m {secs}s"
 
@@ -1647,7 +1647,7 @@ msgstr "{rowsNeeded, plural, one {Wir brauchen # zusätzliche Zeile, um alles au
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
 msgstr "{seconds}s"
 
@@ -4312,7 +4312,7 @@ msgid "anime"
 msgstr "Anime"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Anime"
 msgstr "Anime"
 
@@ -5086,7 +5086,7 @@ msgstr "Fragt, bevor ein angehefteter Chat nicht mehr angeheftet wird. Aus: Das 
 msgid "Aspect ratio"
 msgstr "Seitenverhältnis"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/video-node.tsx
 msgid "Aspect Ratio"
 msgstr "Seitenverhältnis"
@@ -5281,7 +5281,7 @@ msgstr "auto"
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
@@ -7436,7 +7436,7 @@ msgid "cinematic"
 msgstr "filmisch"
 
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Cinematic"
 msgstr "Filmisch"
 
@@ -12193,7 +12193,7 @@ msgstr "Diffs sind von diesem Host nicht verfügbar."
 msgid "Digital"
 msgstr "Digital"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Digital Art"
 msgstr "Digitale Kunst"
 
@@ -12796,7 +12796,7 @@ msgstr "Auswahl duplizieren ({selectedNonGroupCount})"
 
 #: src/features/admin/components/ban-user-dialog.tsx
 #: src/features/chat/header/temporary-chat-dropdown.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Duration"
 msgstr "Dauer"
@@ -17279,7 +17279,7 @@ msgstr "Wird generiert…"
 msgid "generation"
 msgstr "Generierung"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/run-failed-notice.tsx
 msgid "Generation failed"
 msgstr "Generierung fehlgeschlagen"
 
@@ -18814,7 +18814,7 @@ msgstr "Bildgenerierung"
 msgid "Image Generation"
 msgstr "Bildgenerierung"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/run-failed-notice.tsx
 msgid "Image generation failed"
 msgstr "Bildgenerierung fehlgeschlagen"
 
@@ -20333,7 +20333,7 @@ msgstr "Querformat (Foto)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (standard)"
 msgstr "Querformat (Standard)"
 
@@ -20342,7 +20342,7 @@ msgid "Landscape (ultra-wide)"
 msgstr "Querformat (ultrabreit)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Landscape (wide)"
 msgstr "Querformat (breit)"
 
@@ -23687,7 +23687,7 @@ msgid "Native text-to-video at frontier quality"
 msgstr "Natives Text-zu-Video in Spitzenqualität"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Natural"
 msgstr "Natürlich"
 
@@ -27694,7 +27694,7 @@ msgstr "Phone number ID aus WhatsApp > API Setup"
 msgid "Photo"
 msgstr "Foto"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Photographic"
 msgstr "Fotografisch"
 
@@ -28065,13 +28065,13 @@ msgstr "Hochformat (Foto)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (standard)"
 msgstr "Hochformat (Standard)"
 
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Portrait (tall)"
 msgstr "Hochformat (hoch)"
 
@@ -28701,7 +28701,7 @@ msgstr "professionell"
 msgid "Professional"
 msgstr "Professionell"
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Professional Camera Controls"
 msgstr "Professionelle Kamerasteuerung"
 
@@ -29208,7 +29208,7 @@ msgid "Puts a prompt in the composer to rebase this fork's branch on {base} in a
 msgstr "Fügt einen Prompt in das Eingabefeld ein, der den Branch dieses Forks in einer lokalen Kopie auf {base} rebased, Konflikte löst und Build und Tests prüft. Er wird nicht gepusht. Es wird nichts gesendet."
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Quality"
 msgstr "Qualität"
 
@@ -31006,8 +31006,8 @@ msgstr "wiederholen"
 
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/thread/chat-error.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/chat/thread/run-failed-notice.tsx
 #: src/features/chat/translation/message-translation.tsx
 #: src/features/code/components/git-host-step.tsx
 #: src/features/devices/components/devices-settings.tsx
@@ -31536,6 +31536,10 @@ msgstr "Wird ausgeführt..."
 #: src/features/evals/components/dataset-panel.tsx
 msgid "Runs ({0})"
 msgstr "Durchläufe ({0})"
+
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "Runs after the current reply."
+msgstr "Läuft nach der aktuellen Antwort."
 
 #: src/features/chat/goal/pinned-goal.tsx
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
@@ -34586,7 +34590,7 @@ msgstr "sql"
 #: src/features/canvas/components/design-preset-selector.tsx
 #: src/features/chat/thread/composer-video-settings.tsx
 #: src/features/chat/thread/image-aspect-ratios.ts
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Square"
 msgstr "Quadratisch"
 
@@ -34653,7 +34657,7 @@ msgid "Stable, consistent frame output"
 msgstr "Stabile, konsistente Frame-Ausgabe"
 
 #: src/features/appearance/components/appearance-controls.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Standard"
 msgstr "Standard"
@@ -35508,7 +35512,7 @@ msgid "style"
 msgstr "Stil"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Style"
 msgstr "Stil"
@@ -38933,6 +38937,10 @@ msgstr "Dieses Bild wurde zur Prüfung markiert"
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "Der Host dieses Bildes erlaubt keine Bearbeitung. Lade es erneut hoch oder generiere ein neues Bild, um es bearbeiten zu können."
 
+#: src/features/chat/thread/media-gallery-view.tsx
+msgid "This image's model is no longer available: the chat's model is used."
+msgstr "Das Modell dieses Bildes ist nicht mehr verfügbar: Das Modell des Chats wird verwendet."
+
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "This invitation has expired"
 msgstr "Diese Einladung ist abgelaufen"
@@ -39229,8 +39237,8 @@ msgid "This run is no longer available."
 msgstr "Dieser Durchlauf ist nicht mehr verfügbar."
 
 #: src/features/chat/thread/media-gallery-view.tsx
-msgid "This runs after the current generation finishes."
-msgstr "Das läuft, sobald die aktuelle Generierung abgeschlossen ist."
+#~ msgid "This runs after the current generation finishes."
+#~ msgstr "Das läuft, sobald die aktuelle Generierung abgeschlossen ist."
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
@@ -42281,7 +42289,7 @@ msgid "Vitesse"
 msgstr "Vitesse"
 
 #: src/features/chat/thread/composer-image-settings.tsx
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/media-run-settings.tsx
 msgid "Vivid"
 msgstr "Lebendig"
 
@@ -43446,7 +43454,7 @@ msgstr "Du bist offline. Stelle die Verbindung wieder her und versuche es erneut
 msgid "You are offline. This comment is kept only until you reload the page."
 msgstr "Du bist offline. Dieser Kommentar bleibt nur erhalten, bis du die Seite neu lädst."
 
-#: src/features/chat/thread/media-gallery-view.tsx
+#: src/features/chat/thread/use-tile-run.ts
 msgid "You are offline. Try again once you are back online."
 msgstr "Du bist offline. Versuche es erneut, sobald du wieder online bist."
 

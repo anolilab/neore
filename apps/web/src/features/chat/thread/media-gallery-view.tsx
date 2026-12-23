@@ -8,8 +8,6 @@
  * Supports a preview dialog that takes an item's prompt and settings over into the composer.
  */
 
-import type { MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import type { ImageSize } from "@neore/ai/models";
@@ -17,7 +15,6 @@ import { secretSpans } from "@neore/ai/utils";
 import type { MediaTileRun } from "@neore/backend/chat/media-run-stamp";
 import { IMAGE_GENERATING_MARKER, isStoppedMedia, requestedImageCount, VIDEO_GENERATING_MARKER } from "@neore/backend/chat/media-run-stamp";
 import { Button } from "@neore/ui/components/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neore/ui/components/collapsible";
 import type { GalleryItem } from "@neore/ui/components/image-gallery";
 import { ImageGallery, ImageGalleryKreaGrid } from "@neore/ui/components/image-gallery";
 import { Label } from "@neore/ui/components/label";
@@ -29,34 +26,28 @@ import {
     MediaPreviewPanel,
     MediaPreviewSettingsPanel,
 } from "@neore/ui/components/media-preview-dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
-import { Slider } from "@neore/ui/components/slider";
 import { Textarea } from "@neore/ui/components/textarea";
 import cn from "@neore/ui/utils/cn";
 import { ImageIcon, Sparkles, VideoIcon, X } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { CinemaStudioControls } from "@/features/chat/components/cinema-studio";
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
-import { useChatActions, useChatError, useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
-import type { MediaRunOverrides } from "@/features/chat/core/context/send-message";
+import { useChatError, useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { selectAttachedReferences, selectSetAttachedReferences, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ComposerMode, ImageGenerationSettings, VideoGenerationSettings } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
-import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { markComposerDraft } from "@/features/chat/core/utils/draft-origin";
-import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
-import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
-import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
-import { showError, showInfo } from "@/lib/toast";
 
 import { aspectRatiosFor, clampAspectRatio } from "./image-aspect-ratios";
-import { planTileRun } from "./media-tile-run";
+import MediaRunSettings from "./media-run-settings";
+import { leftOutCount } from "./media-tile-run";
+import RunFailedNotice from "./run-failed-notice";
 import { SECRET_GUARD_FLAG } from "./use-composer-secret-guard";
+import { useTileRun } from "./use-tile-run";
 
 /**
  * The composer's references once the gallery reports `ids` as its selection: the ones still ticked keep their place, a newly ticked
@@ -96,51 +87,6 @@ const userMessageText = (parts: ReadonlyArray<{ text?: string; type: string }>):
     return text;
 };
 
-const QUALITY_OPTIONS: { label: MessageDescriptor | string; value: "standard" | "hd" }[] = [
-    { label: msg`Standard`, value: "standard" },
-    { label: "HD", value: "hd" },
-];
-
-const STYLE_OPTIONS: { label: MessageDescriptor; value: string }[] = [
-    { label: msg`Auto`, value: "" },
-    { label: msg`Vivid`, value: "vivid" },
-    { label: msg`Natural`, value: "natural" },
-    { label: msg`Anime`, value: "anime" },
-    { label: msg`Photographic`, value: "photographic" },
-    { label: msg`Digital Art`, value: "digital-art" },
-    { label: msg`Cinematic`, value: "cinematic" },
-];
-
-// Video aspect ratio options (model-specific - see FAL_VIDEO_MODELS config)
-const VIDEO_ASPECT_RATIOS: { description: MessageDescriptor; label: string; value: string }[] = [
-    { description: msg`Landscape (wide)`, label: "16:9", value: "16:9" },
-    { description: msg`Portrait (tall)`, label: "9:16", value: "9:16" },
-    { description: msg`Square`, label: "1:1", value: "1:1" },
-    { description: msg`Landscape (standard)`, label: "4:3", value: "4:3" },
-    { description: msg`Portrait (standard)`, label: "3:4", value: "3:4" },
-];
-
-const DURATION_MARKS = [3, 5, 10, 15, 30, 60];
-
-/** Visual preview of aspect ratio, rendered inside each SelectItem. */
-const AspectRatioPreview: FC<{ ratio: string }> = ({ ratio }) => {
-    const parts = ratio.replace("-hd", "").split(":");
-    const w = Number(parts[0]) || 1;
-    const h = Number(parts[1]) || 1;
-    const baseSize = 12;
-
-    let width = baseSize;
-    let height = baseSize;
-
-    if (w > h) {
-        height = Math.round((baseSize * h) / w);
-    } else if (h > w) {
-        width = Math.round((baseSize * w) / h);
-    }
-
-    return <div className="border-muted-foreground/50 rounded-sm border" style={{ height, width }} />;
-};
-
 interface MediaGalleryViewProps {
     className?: string;
 
@@ -157,21 +103,13 @@ interface MediaGalleryViewProps {
  * Full gallery view component for image/video mode.
  */
 const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive = true, maxWidth = "65ch" }) => {
-    const { i18n, t } = useLingui();
-    const qualityItems = QUALITY_OPTIONS.map((option) => {
-        return { label: typeof option.label === "string" ? option.label : i18n._(option.label), value: option.value };
-    });
-    const styleItems = STYLE_OPTIONS.map((option) => {
-        return { label: i18n._(option.label), value: option.value || "auto" };
-    });
+    const { t } = useLingui();
     const models = useFeatureFlaggedModels();
     const modelsMap = useMemo(() => new Map(models.map((m) => [m.id, m])), [models]);
     const { messages } = useChatMessages();
     const { isStreaming } = useChatIsStreaming();
-    const { sendMessage } = useChatActions();
     // The chat's own error banner (`ChatError`, shown under this view): a failed run it already tells is not told a second time here.
     const { error: chatError, regenerate } = useChatError();
-    const isOffline = useConnectionView() === "offline";
     const { isNewThread, thread, threadId } = useChatThread();
     const setComposerText = useChatUIStore((state) => state.setComposerText);
     const currentModel = useCurrentModel();
@@ -203,8 +141,6 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     const setImageSettings = useModelStore((state) => state.setImageSettings);
     const setVideoSettings = useModelStore((state) => state.setVideoSettings);
 
-    // A run started from the dialog is on its way: its buttons wait, so a double press never sends twice.
-    const [runStarting, setRunStarting] = useState(false);
     // The composer holds a draft that looks like a secret once (`use-composer-secret-guard.ts`, flag-gated); a run from the dialog is a send
     // too, so it is not an unchecked path: such a prompt is not sent, and the dialog says so. No second press: the person removes the secret.
     const secretGuardOn = useFeatureFlagEnabled(SECRET_GUARD_FLAG) === true;
@@ -216,8 +152,34 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     // (and so the next ordinary send) stay as they were while the dialog is open or cancelled.
     const [imageDraft, setImageDraft] = useState<Partial<ImageGenerationSettings>>({});
     const [videoDraft, setVideoDraft] = useState<Partial<VideoGenerationSettings>>({});
-    const dialogImageSettings = { ...imageSettings, ...imageDraft };
-    const dialogVideoSettings = { ...videoSettings, ...videoDraft };
+    // The tile the dialog is open on, and what its run was asked to do (`mediaRun`, recorded by the server): absent for a tile written
+    // before the record, which then runs on the chat's current model and the composer's ticked references.
+    const [selectedRun, setSelectedRun] = useState<MediaTileRun | undefined>(undefined);
+    // The record's values are the dialog's DEFAULTS, shown and run with, but never written to the composer unless the person edits them: only
+    // the draft (what they changed) goes over with "Use in composer", so a tile's seed does not become every later send's.
+    const imageDefaults = useMemo(
+        (): Partial<ImageGenerationSettings> =>
+            selectedRun
+                ? {
+                      ...(selectedRun.aspectRatio !== undefined && { aspectRatio: selectedRun.aspectRatio as ImageSize }),
+                      ...(selectedRun.numImages !== undefined && { numImages: selectedRun.numImages }),
+                      ...(selectedRun.seed !== undefined && { seed: selectedRun.seed }),
+                  }
+                : {},
+        [selectedRun],
+    );
+    const videoDefaults = useMemo(
+        (): Partial<VideoGenerationSettings> =>
+            selectedRun
+                ? {
+                      ...(selectedRun.aspectRatio !== undefined && { aspectRatio: selectedRun.aspectRatio }),
+                      ...(selectedRun.duration !== undefined && { duration: selectedRun.duration }),
+                  }
+                : {},
+        [selectedRun],
+    );
+    const dialogImageSettings = { ...imageSettings, ...imageDefaults, ...imageDraft };
+    const dialogVideoSettings = { ...videoSettings, ...videoDefaults, ...videoDraft };
     // The composer's aspect ratios, narrowed to what the model on the composer supports (no model list: all of them).
     const currentModelDefinition = models.find((model) => model.id === currentModel);
     const supportedAspectRatios = currentModelDefinition?.aspectRatios as ReadonlyArray<string> | undefined;
@@ -225,13 +187,6 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     const maxReferenceImages = currentModelDefinition?.maxReferenceImages ?? 0;
     // Named so the message keeps its catalog entry and translations.
     const MAX_REFERENCE_IMAGES = maxReferenceImages;
-    // The tile the dialog is open on, and what its run was asked to do (`mediaRun`, recorded by the server): absent for a tile written
-    // before the record, which then runs on the chat's current model and the composer's ticked references.
-    const [selectedRun, setSelectedRun] = useState<MediaTileRun | undefined>(undefined);
-    // What a run from the dialog generates with: the tile's own model when its record has one, else the chat's current model.
-    const runModelDefinition = selectedRun ? models.find((model) => model.id === selectedRun.model) : currentModelDefinition;
-    const runAspectRatios = runModelDefinition?.aspectRatios as ReadonlyArray<string> | undefined;
-    const imageAspectRatios = aspectRatiosFor(runAspectRatios);
 
     // The running generation, if any: the backend saves a pending message that holds a marker text. It carries the model;
     // the prompt is the user message before it. A run that is only streaming (no marker yet) shows the last prompt.
@@ -438,21 +393,6 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
             setSelectedItem(mediaItem);
             setSelectedRun(run);
             setNewPrompt(item.prompt || "");
-            // The dialog starts from what the tile's run was given, where the record knows it; the rest stays the composer's.
-            setImageDraft(
-                run
-                    ? {
-                          ...(run.aspectRatio !== undefined && { aspectRatio: run.aspectRatio as ImageSize }),
-                          ...(run.numImages !== undefined && { numImages: run.numImages }),
-                          ...(run.seed !== undefined && { seed: run.seed }),
-                      }
-                    : {},
-            );
-            setVideoDraft(
-                run
-                    ? { ...(run.aspectRatio !== undefined && { aspectRatio: run.aspectRatio }), ...(run.duration !== undefined && { duration: run.duration }) }
-                    : {},
-            );
             setDialogOpen(true);
         },
         [tileRuns],
@@ -503,103 +443,26 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
         handleDialogClose(false);
     };
 
-    // The dialog's run goes through the composer's own send, with what the dialog holds in place of the composer's settings: the composer's
-    // draft, settings and ticked references stay as they are. It keeps the send's guards (a signed-out person is asked to sign in, a refusal
-    // such as the daily limit reaches the chat) and passes the composer's own (`core/utils/send-guard.ts`, one policy for both): nothing
-    // empty, too long, secret or while another send is being made, nothing offline, and while a reply or an earlier run is on its way it
-    // joins the composer's queue (`QueuedPrompt.media`), which sends it when that ends, as configured here.
-    // What a run from the dialog sends with, besides the prompt and the dialog's settings: the tile's own model and references, from the
-    // record of its run, which the line above the buttons says; a tile with no record (an older one) takes the chat's current model and the
-    // references ticked in the composer.
-    const tilePlan =
-        selectedRun && selectedItem && isImage
-            ? planTileRun({
-                  cap: runModelDefinition ? (runModelDefinition.maxReferenceImages ?? 0) : undefined,
-                  composerReferences: attachedReferences,
-                  items: galleryItems,
-                  mediaTypes,
-                  record: selectedRun,
-                  tileSrc: selectedItem.src,
-              })
-            : undefined;
-    const composerRunReferences = composerActive && isImage && maxReferenceImages > 0 ? attachedReferences : [];
-    const runReferences = selectedRun ? (tilePlan?.references ?? []) : composerRunReferences;
-    const runModelName = runModelDefinition?.name ?? selectedRun?.model ?? currentModelDefinition?.name ?? currentModel;
-    const runRoute = sendRoute({ canQueue: Boolean(threadId), isOffline, isStreaming: isStreaming || isSendStarting(threadId) });
-    const isSubmittingNow = useChatUIStore((state) => state.isSubmitting);
-    const handleRun = async (promptText: string): Promise<void> => {
-        const prompt = promptText.trim();
+    // The dialog's runs (`use-tile-run.ts`): the tile's own model, references and settings, through the composer's guards.
+    const tileRun = useTileRun({
+        composerActive,
+        dialogImageSettings,
+        dialogVideoSettings,
+        galleryItems,
+        isGenerating,
+        isImage,
+        looksLikeSecret,
+        mediaTypes,
+        modelsMap,
+        onStarted: () => handleDialogClose(false),
+        selectedItem,
+        selectedRun,
+    });
+    const { handleRun, runBusy, runModelName, runQueues, runReferences, tilePlan } = tileRun;
+    // An object, so the line's placeholder keeps its catalog entry (`{0}`) and translations.
+    const leftOut = { count: tilePlan === undefined ? 0 : leftOutCount(tilePlan) };
+    const imageAspectRatios = aspectRatiosFor(tileRun.runAspectRatios);
 
-        if (
-            draftRefusal({
-                isBusy: runStarting || useChatUIStore.getState().isSubmitting,
-                looksLikeSecret: () => looksLikeSecret(prompt),
-                text: prompt,
-            }) !== undefined
-        ) {
-            return;
-        }
-
-        const route = sendRoute({ canQueue: Boolean(threadId), isOffline, isStreaming: isStreaming || isSendStarting(threadId) });
-
-        if (route === "offline") {
-            showInfo(t`You are offline. Try again once you are back online.`, { id: "media-run-offline" });
-
-            return;
-        }
-
-        if (route === "wait") {
-            return;
-        }
-
-        const overrides: MediaRunOverrides = {
-            // The ratio the tile's model (the chat's, for a tile with no record) still supports, as the composer keeps its own when the model changes.
-            imageSettings: isImage ? { ...dialogImageSettings, aspectRatio: clampAspectRatio(runAspectRatios, dialogImageSettings.aspectRatio) } : undefined,
-            ...(selectedRun && { model: selectedRun.model }),
-            references: runReferences,
-            videoSettings: isImage ? undefined : dialogVideoSettings,
-        };
-        // The prompt started as the item's stored one, which a model or another chat may have written: even edited, it is not all
-        // the person's own words (`draft-origin.ts`), as when it is taken over into the composer.
-        const draftFrom = selectedItem?.prompt ? ("galleryPrompt" as const) : undefined;
-
-        // A reply or an earlier run is on its way: the run joins the composer's queue with what it was configured with, and its chip shows there.
-        if (route === "queue" && threadId) {
-            usePromptQueueStore.getState().enqueue(threadId, { attachments: [], ...(draftFrom && { draftFrom }), media: overrides, text: prompt });
-            handleDialogClose(false);
-
-            return;
-        }
-
-        setRunStarting(true);
-
-        try {
-            const outcome = await sendMessage(prompt, undefined, { ...(draftFrom && { draftFrom }), media: overrides });
-
-            if (outcome.started) {
-                handleDialogClose(false);
-            } else if (outcome.failure) {
-                showError(outcome.failure);
-            }
-        } finally {
-            setRunStarting(false);
-        }
-    };
-
-    const formatDuration = (seconds: number): string => {
-        if (seconds < 60) {
-            return t`${seconds}s`;
-        }
-
-        const mins = Math.floor(seconds / 60);
-        const secs = seconds % 60;
-
-        return secs > 0 ? t`${mins}m ${secs}s` : t`${mins}m`;
-    };
-
-    // The buttons wait only while a send of this dialog is being made (or the composer is submitting); a reply or run on its way queues the run.
-    const runBusy = runStarting || isSubmittingNow || runRoute === "wait";
-    const runQueues = runRoute === "queue";
     const editedPromptHasSecret = looksLikeSecret(newPrompt);
     const originalPromptHasSecret = looksLikeSecret(selectedItem?.prompt ?? "");
     const pendingModelName = pendingModel ? (modelsMap.get(pendingModel)?.name ?? pendingModel) : undefined;
@@ -678,27 +541,20 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
 
             {/* The last run failed (or was refused after its prompt was saved) and the chat's own error is not showing it: the reason, and Retry */}
             {runFailed !== undefined && !showPending && !chatError && (
-                <div
-                    className="border-destructive/30 bg-destructive/5 mb-2 flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5"
-                    data-testid="run-failed"
-                    role="alert"
-                >
-                    <div className="min-w-0 text-sm">
-                        <p className="font-medium">{isImage ? t`Image generation failed` : t`Generation failed`}</p>
-                        {runFailed && <p className="text-muted-foreground break-words">{runFailed}</p>}
-                    </div>
-                    {composerActive && (
-                        <Button
-                            onClick={() => {
-                                void regenerate();
-                            }}
-                            size="sm"
-                            variant="outline"
-                        >
-                            {t`Retry`}
-                        </Button>
-                    )}
-                </div>
+                <RunFailedNotice
+                    error={runFailed}
+                    isImage={isImage}
+                    onRetry={
+                        composerActive
+                            ? () => {
+                                  // A failed run of the dialog is sent again as it was (its model, references and settings); a failed composer run reruns the reply.
+                                  if (!tileRun.retryLastRun(pendingPrompt ?? "")) {
+                                      void regenerate();
+                                  }
+                              }
+                            : undefined
+                    }
+                />
             )}
 
             {/* Gallery Content */}
@@ -755,197 +611,28 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                 )}
                             </div>
 
-                            {/* Settings based on mode */}
-                            {isImage ? (
-                                <>
-                                    {/* Aspect Ratio */}
-                                    <div className="space-y-2">
-                                        <Label className="text-sm font-medium">{t`Aspect Ratio`}</Label>
-                                        <Select
-                                            onValueChange={(value) =>
-                                                setImageDraft((draft) => {
-                                                    return { ...draft, aspectRatio: value as ImageSize };
-                                                })
-                                            }
-                                            value={dialogImageSettings.aspectRatio}
-                                        >
-                                            <SelectTrigger aria-label={t`Aspect Ratio`}>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {imageAspectRatios.map((ratio) => (
-                                                    <SelectItem key={ratio.value} value={ratio.value}>
-                                                        <div className="flex items-center gap-2">
-                                                            <AspectRatioPreview ratio={ratio.value} />
-                                                            <span>{typeof ratio.label === "string" ? ratio.label : i18n._(ratio.label)}</span>
-                                                            <span className="text-muted-foreground text-xs">({i18n._(ratio.description)})</span>
-                                                        </div>
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    {/* Quality */}
-                                    <div className="space-y-2">
-                                        <Label className="text-sm font-medium">{t`Quality`}</Label>
-                                        <Select
-                                            items={qualityItems}
-                                            onValueChange={(value) =>
-                                                setImageDraft((draft) => {
-                                                    return { ...draft, quality: value as "standard" | "hd" };
-                                                })
-                                            }
-                                            value={dialogImageSettings.quality || "standard"}
-                                        >
-                                            <SelectTrigger aria-label={t`Quality`}>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {QUALITY_OPTIONS.map((option) => (
-                                                    <SelectItem key={option.value} value={option.value}>
-                                                        {typeof option.label === "string" ? option.label : i18n._(option.label)}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    {/* Style */}
-                                    <div className="space-y-2">
-                                        <Label className="text-sm font-medium">{t`Style`}</Label>
-                                        <Select
-                                            items={styleItems}
-                                            onValueChange={(value) =>
-                                                setImageDraft((draft) => {
-                                                    return { ...draft, style: value === "auto" ? undefined : value || undefined };
-                                                })
-                                            }
-                                            value={dialogImageSettings.style || "auto"}
-                                        >
-                                            <SelectTrigger aria-label={t`Style`}>
-                                                <SelectValue placeholder={t`Auto`} />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {STYLE_OPTIONS.map((option) => (
-                                                    <SelectItem key={option.value || "auto"} value={option.value || "auto"}>
-                                                        {i18n._(option.label)}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    {/* Cinema Studio Controls */}
-                                    <Collapsible defaultOpen={false}>
-                                        <CollapsibleTrigger render={<Button className="w-full justify-start" type="button" variant="ghost" />}>
-                                            <VideoIcon className="mr-2 h-4 w-4" />
-                                            {t`Professional Camera Controls`}
-                                        </CollapsibleTrigger>
-                                        <CollapsibleContent className="pt-4">
-                                            <CinemaStudioControls
-                                                onChange={(cinema) =>
-                                                    setImageDraft((draft) => {
-                                                        return { ...draft, cinema };
-                                                    })
-                                                }
-                                                value={dialogImageSettings.cinema || { enabled: false }}
-                                            />
-                                        </CollapsibleContent>
-                                    </Collapsible>
-                                </>
-                            ) : (
-                                <>
-                                    {/* Video Aspect Ratio */}
-                                    <div className="space-y-2">
-                                        <Label className="text-sm font-medium">{t`Aspect Ratio`}</Label>
-                                        <Select
-                                            onValueChange={(value) =>
-                                                setVideoDraft((draft) => {
-                                                    return { ...draft, aspectRatio: value as string };
-                                                })
-                                            }
-                                            value={dialogVideoSettings.aspectRatio}
-                                        >
-                                            <SelectTrigger aria-label={t`Aspect Ratio`}>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {VIDEO_ASPECT_RATIOS.map((ratio) => (
-                                                    <SelectItem key={ratio.value} value={ratio.value}>
-                                                        <div className="flex items-center gap-2">
-                                                            <AspectRatioPreview ratio={ratio.value} />
-                                                            <span>{ratio.label}</span>
-                                                            <span className="text-muted-foreground text-xs">({i18n._(ratio.description)})</span>
-                                                        </div>
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    {/* Duration */}
-                                    <div className="space-y-3">
-                                        <div className="flex items-center justify-between">
-                                            <Label className="text-sm font-medium">{t`Duration`}</Label>
-                                            <span className="text-muted-foreground text-sm">{formatDuration(dialogVideoSettings.duration)}</span>
-                                        </div>
-                                        <Slider
-                                            max={60}
-                                            min={3}
-                                            onValueChange={(values) => {
-                                                const v = Array.isArray(values) ? (values[0] ?? 0) : values;
-
-                                                setVideoDraft((draft) => {
-                                                    return { ...draft, duration: v };
-                                                });
-                                            }}
-                                            step={1}
-                                            value={[dialogVideoSettings.duration]}
-                                        />
-                                        {/* Quick presets */}
-                                        <div className="flex flex-wrap gap-1">
-                                            {DURATION_MARKS.map((duration) => (
-                                                <Button
-                                                    className="h-7 px-2 text-xs"
-                                                    key={duration}
-                                                    onClick={() =>
-                                                        setVideoDraft((draft) => {
-                                                            return { ...draft, duration };
-                                                        })
-                                                    }
-                                                    size="sm"
-                                                    type="button"
-                                                    variant={dialogVideoSettings.duration === duration ? "default" : "outline"}
-                                                >
-                                                    {formatDuration(duration)}
-                                                </Button>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    {/* Cinema Studio Controls */}
-                                    <Collapsible defaultOpen={false}>
-                                        <CollapsibleTrigger render={<Button className="w-full justify-start" type="button" variant="ghost" />}>
-                                            <VideoIcon className="mr-2 h-4 w-4" />
-                                            {t`Professional Camera Controls`}
-                                        </CollapsibleTrigger>
-                                        <CollapsibleContent className="pt-4">
-                                            <CinemaStudioControls
-                                                onChange={(cinema) =>
-                                                    setVideoDraft((draft) => {
-                                                        return { ...draft, cinema };
-                                                    })
-                                                }
-                                                value={dialogVideoSettings.cinema || { enabled: false }}
-                                            />
-                                        </CollapsibleContent>
-                                    </Collapsible>
-                                </>
-                            )}
+                            <MediaRunSettings
+                                imageAspectRatios={imageAspectRatios}
+                                imageSettings={dialogImageSettings}
+                                isImage={isImage}
+                                onImageChange={(patch) =>
+                                    setImageDraft((draft) => {
+                                        return { ...draft, ...patch };
+                                    })
+                                }
+                                onVideoChange={(patch) =>
+                                    setVideoDraft((draft) => {
+                                        return { ...draft, ...patch };
+                                    })
+                                }
+                                videoSettings={dialogVideoSettings}
+                            />
 
                             {composerActive && (
                                 <div className="text-muted-foreground space-y-1 text-xs" data-testid="run-summary">
+                                    {tileRun.modelFallback && (
+                                        <p data-testid="run-summary-fallback">{t`This image's model is no longer available: the chat's model is used.`}</p>
+                                    )}
                                     {selectedRun ? (
                                         <p>
                                             {runReferences.length > 0
@@ -959,9 +646,13 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                                 : t`Runs with ${runModelName}.`}
                                         </p>
                                     )}
-                                    {tilePlan !== undefined && tilePlan.unavailable > 0 && (
-                                        <p data-testid="run-summary-unavailable">{t`${tilePlan.unavailable} reference(s) of this image are not available here and are left out.`}</p>
+                                    {leftOut.count > 0 && (
+                                        <p data-testid="run-summary-unavailable">{t`${leftOut.count} reference(s) of this image are not available here and are left out.`}</p>
                                     )}
+                                    {/* A live region that is always there, so the text it gains is announced: where the run goes when a reply is still on its way */}
+                                    <p aria-live="polite" className="min-h-4" data-testid="run-queued" role="status">
+                                        {runQueues ? t`Runs after the current reply.` : ""}
+                                    </p>
                                 </div>
                             )}
                         </div>
@@ -994,7 +685,6 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                 onClick={() => {
                                     handleRun(selectedItem?.prompt ?? "");
                                 }}
-                                title={runQueues ? t`This runs after the current generation finishes.` : undefined}
                                 variant="outline"
                             >
                                 {t`Run again`}
@@ -1005,7 +695,6 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                                 onClick={() => {
                                     handleRun(newPrompt);
                                 }}
-                                title={runQueues ? t`This runs after the current generation finishes.` : undefined}
                             >
                                 {t`Edit and run`}
                             </Button>

@@ -266,10 +266,16 @@ describe("/chat/media: a refusal after the prompt was saved leaves the prompt's 
         expect(refusals()).toEqual([]);
     });
 
-    it("gives the charge back at once and fails the prompt when the queue takes no job", async () => {
-        runMutation.mockImplementation(async (reference: { __lunoraRef?: string }) =>
-            reference?.__lunoraRef === REFUSAL_ROW ? true : { ok: true, windowStart: 1000 },
-        );
+    it("gives the charge back at once and fails the prompt when the queue takes no job, under the job's own id and its refund claim", async () => {
+        runMutation.mockImplementation(async (reference: { __lunoraRef?: string }) => {
+            const name = reference?.__lunoraRef;
+
+            if (name === REFUSAL_ROW) {
+                return true;
+            }
+
+            return name === "chat_media_refund:claimMediaRefund" ? "claimed" : { ok: true, windowStart: 1000 };
+        });
         queue.enqueue.mockRejectedValueOnce(new Error("queue down"));
 
         const response = await call();
@@ -277,10 +283,113 @@ describe("/chat/media: a refusal after the prompt was saved leaves the prompt's 
         expect(response.status).toBe(503);
         expect(await response.json()).toMatchObject({ error: "MEDIA_QUEUE_UNAVAILABLE", replySaved: true });
         expect(refusals()).toHaveLength(1);
-        expect(runMutation.mock.calls.map(([reference]) => (reference as { __lunoraRef?: string })?.__lunoraRef)).toEqual([
+
+        const names = runMutation.mock.calls.map(([reference]) => (reference as { __lunoraRef?: string })?.__lunoraRef);
+
+        expect(names).toEqual([
             "lib_rate_limiter_mutations:applyRateLimit",
+            "chat_media_refund:claimMediaRefund",
             "chat_daily_charge:refundDailyCharge",
+            "chat_media_refund:finishMediaRefund",
             REFUSAL_ROW,
         ]);
+
+        // The job the queue may have kept after all carries the same id: it finds `<id>:refund` taken and makes no provider call (job tests).
+        const options = (queue.enqueue.mock.calls[0] as [unknown, unknown, { once: { jobId: string } }])[2];
+        const claim = runMutation.mock.calls.find(
+            ([reference]) => (reference as { __lunoraRef?: string })?.__lunoraRef === "chat_media_refund:claimMediaRefund",
+        );
+
+        expect(options.once.jobId).toEqual(expect.any(String));
+        expect(claim?.[1]).toMatchObject({ jobId: options.once.jobId });
+        expect(
+            runMutation.mock.calls.find(([reference]) => (reference as { __lunoraRef?: string })?.__lunoraRef === "chat_daily_charge:refundDailyCharge")?.[1],
+        ).toMatchObject({
+            refundKey: options.once.jobId,
+        });
+    });
+});
+
+describe("/chat/media: what is screened is what is sent", () => {
+    let runAction: ReturnType<typeof vi.fn>;
+    let runMutation: ReturnType<typeof vi.fn>;
+    let runQuery: ReturnType<typeof vi.fn>;
+    const DOCUMENT = { text: "Notes: damn it all", type: "text" };
+
+    // eslint-disable-next-line sonarjs/no-identical-functions -- each describe owns its own mocks, which this closes over
+    const call = async (streamingConfig?: Record<string, unknown>, message?: Record<string, unknown>) => {
+        runQuery.mockReset();
+        runQuery.mockResolvedValueOnce([{ _id: MESSAGE_ID, threadId: THREAD_ID, userId: USER, ...(message ?? { text: "a cat" }) }]);
+        runQuery.mockResolvedValueOnce({ outcome: "ok", ownerId: USER });
+
+        return await mediaGenerationHttpAction({ runAction, runMutation, runQuery } as never, post(streamingConfig));
+    };
+    const charging = () => runMutation.mock.calls.filter(([reference]) => (reference as { __lunoraRef?: string })?.__lunoraRef !== REFUSAL_ROW);
+
+    beforeEach(() => {
+        currentUser.value = { _id: USER, isAnonymous: false };
+        queue.enqueue.mockClear();
+        runAction = vi.fn(async () => {
+            return { verdict: "clean" };
+        });
+        runMutation = vi.fn(async (reference: { __lunoraRef?: string }) => (reference?.__lunoraRef === REFUSAL_ROW ? true : { ok: false }));
+        runQuery = vi.fn();
+    });
+
+    it("reads an attached document that sits beside the image placeholder: the prompt the job sends has its text", async () => {
+        runAction.mockResolvedValueOnce({ verdict: "flagged" });
+
+        const response = await call({}, { message: { content: [DOCUMENT, PLACEHOLDER], role: "user" }, text: "Notes: damn it all\nGenerate an image" });
+
+        expect(response.status).toBe(400);
+        // The document is asked about; the placeholder's own words are not.
+        expect(runAction).toHaveBeenCalledWith(expect.anything(), { texts: ["Notes: damn it all"] });
+        expect(charging()).toEqual([]);
+    });
+
+    it("asks nothing about the placeholder alone, and lets a clean document go on", async () => {
+        await call({}, { message: { content: [PLACEHOLDER], role: "user" }, text: "Generate an image" });
+        expect(runAction).not.toHaveBeenCalled();
+
+        await call(
+            {},
+            { message: { content: [{ text: "Notes: all fine", type: "text" }, PLACEHOLDER], role: "user" }, text: "Notes: all fine\nGenerate an image" },
+        );
+        expect(runAction).toHaveBeenCalledWith(expect.anything(), { texts: ["Notes: all fine"] });
+    });
+
+    it("refuses a negative prompt that is not text with a 400, charging and screening nothing", async () => {
+        for (const negativePrompt of [123, { text: "x" }, ["x"], true]) {
+            const response = await call({ negativePrompt });
+
+            expect(response.status).toBe(400);
+            expect(await response.json()).toMatchObject({ error: "Invalid negativePrompt" });
+        }
+
+        expect(runAction).not.toHaveBeenCalled();
+        expect(charging()).toEqual([]);
+    });
+
+    it("cleans hidden characters out of the negative prompt and the prompt, and screens and sends the cleaned text", async () => {
+        runMutation.mockImplementation(async (reference: { __lunoraRef?: string }) => (reference?.__lunoraRef === REFUSAL_ROW ? true : { ok: true }));
+
+        const response = await call({ negativePrompt: "da\u{200B}mn" }, { text: "a c\u{200B}at" });
+
+        expect(response.status).toBe(200);
+        expect(runAction).toHaveBeenCalledWith(expect.anything(), { texts: ["a cat", "damn"] });
+
+        const [, job] = queue.enqueue.mock.calls[0] as [unknown, { negativePrompt: string; prompt: string }];
+
+        expect(job).toMatchObject({ negativePrompt: "damn", prompt: "a cat" });
+    });
+
+    it("refuses a prompt longer than the check takes with a definite 400, not a retryable 503, before asking the gateway", async () => {
+        const response = await call({}, { text: "a".repeat(100_001) });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ error: "PROMPT_TOO_LONG", replySaved: true });
+        expect(response.headers.get("Retry-After")).toBeNull();
+        expect(runAction).not.toHaveBeenCalled();
+        expect(charging()).toEqual([]);
     });
 });

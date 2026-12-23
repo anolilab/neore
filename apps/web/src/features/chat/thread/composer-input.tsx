@@ -1641,14 +1641,18 @@ const ComposerInput = ({
                 hasAttachments: draftAttachments.length > 0,
                 isComparisonValid,
                 // Another send in this thread has begun (a guest note's) and its reply does not stream yet: this one waits too.
-                isStreaming: isStreaming || isSendStarting(threadId),
+                // An own media run still generating counts (its placeholder row survives a reload, which `isStreaming` does not): a follow-up queues.
+                isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId),
                 isThreadComposer,
                 text: draftText,
                 threadId,
             });
 
             // A follow-up while a reply streams only joins the local queue, which waits for the network before it sends.
-            if (sendRoute({ canQueue: intent === "queue", isOffline, isStreaming: isStreaming || isSendStarting(threadId) }) === "offline") {
+            if (
+                sendRoute({ canQueue: intent === "queue", isOffline, isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId) }) ===
+                "offline"
+            ) {
                 showInfo(t`You are offline. Your message stays here; send it once you are back online.`, { id: "composer-offline-send" });
 
                 return true;
@@ -1843,6 +1847,7 @@ const ComposerInput = ({
             clear,
             promptHistory,
             isStreaming,
+            isMediaRunStoppable,
             isThreadComposer,
             threadId,
             compactThread,

@@ -33,6 +33,20 @@ vi.mock("../auth/lib/helper", async (importOriginal) => {
     };
 });
 
+// An attached document's text, as `getFile` reads it: the test's own, so a send can carry a document with a listed word in it.
+const attached = vi.hoisted(() => {
+    return { extractedText: "a clean document" };
+});
+
+vi.mock("../agent/client", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../agent/client")>()),
+        getFile: async () => {
+            return { extractedText: attached.extractedText, file: { filename: "notes.txt" }, filePart: {}, imagePart: undefined };
+        },
+    };
+});
+
 vi.mock("../lib/http-scheduler", () => {
     return {
         httpScheduler: () => {
@@ -83,6 +97,17 @@ const httpContext = () => {
             return check.answer;
         },
         runMutation: async (ref: never, args: never) => {
+            const name = (ref as { __lunoraRef?: string }).__lunoraRef;
+
+            // The attach claim of a file, which the harness has no file rows for: held, then ended, without counting as a charge or a save.
+            if (name === "agent_files:beginFileAttach") {
+                return { claimedAt: Date.now(), gated: [] };
+            }
+
+            if (name === "agent_files:endFileAttach") {
+                return null;
+            }
+
             check.mutations += 1;
 
             return await harness.run(async (ctx: any) => await ctx.runMutation(ref, args));
@@ -176,6 +201,42 @@ describe("/chat/start with a flagged media prompt", () => {
 
         expect(response.status).toBe(400);
         expect(await leftBehind()).toEqual(NOTHING);
+    });
+});
+
+describe("/chat/start with a document attached to a media send", () => {
+    const DOCUMENT_ID = "k57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r";
+
+    beforeEach(() => {
+        attached.extractedText = "a clean document";
+    });
+
+    it("screens the document's text, which the job sends with the prompt: a flagged one refuses the send, with nothing saved or charged", async () => {
+        attached.extractedText = "damn it all";
+        check.answer = { message: "Not allowed.", verdict: "flagged" };
+
+        const response = await start({ fileIds: [DOCUMENT_ID] });
+
+        expect(response.status).toBe(400);
+        await expect(response.json()).resolves.toEqual({ error: "BANNED_CONTENT", message: "Not allowed." });
+        expect(check.asked).toEqual([{ texts: ["damn it all"] }]);
+        expect(await leftBehind()).toEqual(NOTHING);
+    });
+
+    it("asks about a clean document too and does not refuse it (the save then needs a real file row, which the harness has none of)", async () => {
+        // The send goes on past the check to the save, which the stubbed file cannot satisfy: that failure is the proof it was not refused.
+        const response = await start({ fileIds: [DOCUMENT_ID], prompt: "a cat" }).catch((error: unknown) => error);
+
+        expect(response).not.toBeInstanceOf(Response);
+        expect(check.asked).toEqual([{ texts: ["a cat"] }, { texts: ["a clean document"] }]);
+    });
+
+    it("asks nothing about a document for a text send", async () => {
+        check.answer = { verdict: "flagged" };
+
+        await start({ fileIds: [DOCUMENT_ID], model: TEXT_MODEL, prompt: "hello" }).catch(() => undefined);
+
+        expect(check.asked).toEqual([]);
     });
 });
 

@@ -62,14 +62,26 @@ const MAX_STAMPED_TEXT = 128;
 export interface MediaTileRun {
     aspectRatio?: string;
     duration?: number;
+    /** How many of the run's references were library files or documents (`file:`/`doc:`), whose ids are not recorded: they name the runner's own rows. */
+    libraryReferences?: number;
     model: string;
     numImages?: number;
+    /** The run's references that are images of its own chat (`msg:` ids), which every reader of the chat may already see. */
     referenceIds?: string[];
     seed?: number;
 }
 
 /** The record's own fields as the job writes them: the model, and whichever settings it was given. */
-export type MediaRunRecord = Omit<MediaTileRun, "numImages">;
+export type MediaRunRecord = Omit<MediaTileRun, "libraryReferences" | "numImages">;
+
+/**
+ * Only an image of the run's own chat (`msg:`) is recorded by id: the row reaches everyone who reads the chat, and a `file:` or `doc:` id names a
+ * row of the runner's own library, which no one else should read. A run's library references are only counted ({@link MediaTileRun.libraryReferences}),
+ * so a tile run again can say how many it cannot bring back.
+ */
+const messageReferenceIds = (ids: ReadonlyArray<string> | undefined): string[] => (ids ?? []).filter((id) => id.startsWith("msg:"));
+
+const libraryReferenceCount = (ids: ReadonlyArray<string> | undefined): number => (ids ?? []).length - messageReferenceIds(ids).length;
 
 /**
  * The stamp for a run's pending row: its requested image count (images only), the run's record ({@link MediaTileRun}) and, for a run Stop
@@ -86,8 +98,9 @@ export const runStampFor = (
             ...(run !== undefined && {
                 ...(run.aspectRatio !== undefined && { aspectRatio: run.aspectRatio }),
                 ...(run.duration !== undefined && { duration: run.duration }),
+                ...(libraryReferenceCount(run.referenceIds) > 0 && { libraryReferences: libraryReferenceCount(run.referenceIds) }),
                 model: run.model,
-                ...(run.referenceIds !== undefined && run.referenceIds.length > 0 && { referenceIds: run.referenceIds }),
+                ...(messageReferenceIds(run.referenceIds).length > 0 && { referenceIds: messageReferenceIds(run.referenceIds) }),
                 ...(run.seed !== undefined && { seed: run.seed }),
             }),
             ...(requestedAt !== undefined && { runBy: userId }),
@@ -110,14 +123,19 @@ export const mediaTileRunOf = (providerMetadata: unknown): MediaTileRun | undefi
     }
 
     const aspectRatio = textOf(fields.aspectRatio);
-    const { duration, numImages, referenceIds, seed } = fields;
+    const { duration, libraryReferences, numImages, referenceIds, seed } = fields;
     const ids = Array.isArray(referenceIds)
-        ? referenceIds.filter((id): id is string => typeof id === "string" && isReferenceId(id)).slice(0, MEDIA_RUN_STAMP_MAX_REFERENCES)
+        ? referenceIds
+              .filter((id): id is string => typeof id === "string" && id.startsWith("msg:") && isReferenceId(id))
+              .slice(0, MEDIA_RUN_STAMP_MAX_REFERENCES)
         : [];
 
     return {
         ...(aspectRatio !== undefined && { aspectRatio }),
         ...(typeof duration === "number" && Number.isFinite(duration) && duration > 0 && { duration }),
+        ...(typeof libraryReferences === "number" &&
+            Number.isSafeInteger(libraryReferences) &&
+            libraryReferences >= 1 && { libraryReferences: Math.min(libraryReferences, MEDIA_RUN_STAMP_MAX_REFERENCES) }),
         model,
         ...(typeof numImages === "number" &&
             Number.isSafeInteger(numImages) &&
@@ -155,8 +173,7 @@ export const withoutRunBy = (providerMetadata: unknown): MediaRunMetadata => {
 };
 
 /**
- * `providerMetadata` without what only the run's owner should see: the author (`runBy`) and the references (`referenceIds`, which name
- * the owner's own library rows). For an organization reader (`agent/org-reader-projection.ts`).
+ * `providerMetadata` without the run's author (`runBy`) and its reference ids: for an organization reader (`agent/org-reader-projection.ts`).
  */
 export const withoutRunPrivate = (providerMetadata: unknown): MediaRunMetadata => {
     const fields = runFieldsOf(withoutRunBy(providerMetadata));

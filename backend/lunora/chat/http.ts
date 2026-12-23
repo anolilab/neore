@@ -33,11 +33,12 @@ import { parseSkillCommand } from "../skills/slash-command";
 import { clampGoalEffort, GOAL_TEXT_MAX } from "./goals/shared";
 import { vGoalRunConfig } from "./goals/validators";
 import type { ChargeReceipt } from "./lib/charge-receipt";
-import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit, refundDailyUnits } from "./lib/daily-limit";
+import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/daily-limit";
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
 import { mediaPromptTexts, refuseUnsafeMediaPrompt, savedPromptText } from "./lib/media-prompt-safety";
+import { refundMediaCharge } from "./media-refund";
 import type { StartTitleJob } from "./lib/start-title-jobs";
 import { mediaThreadTitle, startTitleJobs } from "./lib/start-title-jobs";
 import {
@@ -1117,6 +1118,9 @@ const runChatStartOnShard = async (
     // (`agent_files.getFileForUser`); one they may not refuses the request —
     // it used to attach any id at all, and even a failed lookup was only
     // logged, so the ids still reached the saved message's `fileIds`.
+    // The text of the documents attached to a media send, which the job sends with the prompt: screened below, once they are read.
+    const documentTexts: string[] = [];
+
     if (!resend && body.fileIds && body.fileIds.length > 0) {
         const attachThreadId = body.threadId && body.threadId !== "default" ? body.threadId : undefined;
 
@@ -1141,6 +1145,7 @@ const runChatStartOnShard = async (
                     messageContent.push(imagePart);
                 } else if (extractedText) {
                     messageContent.unshift(documentTextPart(filename, extractedText));
+                    documentTexts.push(extractedText);
                 } else if (filePart && Object.keys(filePart).length > 0) {
                     messageContent.push(filePart);
                 }
@@ -1157,6 +1162,17 @@ const runChatStartOnShard = async (
             chatLogger.error("Error processing file:", error);
 
             return Response.json({ error: "Could not attach the file" }, { status: 400 });
+        }
+    }
+
+    // What a media send sends is the prompt AND the text of the documents attached to it: the early check above read the prompt before the files
+    // were read, so the documents are checked now, still before anything is saved, claimed for the send or charged (a refused send's attach
+    // claim is released by the caller). One text for all of them: the check takes few messages.
+    if (documentTexts.length > 0 && contentType !== "text" && guestNote === undefined) {
+        const unsafeDocuments = await refuseUnsafeMediaPrompt(context, [documentTexts.join("\n")]);
+
+        if (unsafeDocuments) {
+            return unsafeDocuments;
         }
     }
 
@@ -2739,6 +2755,18 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         return hostRunThreadResponse();
     }
 
+    // The negative prompt is the client's: a string or nothing, cleaned of hidden characters as `/chat/start` cleans its own, and that
+    // cleaned value is what is screened AND what the job gets. The prompt is the saved message's text, cleaned the same way.
+    if (streamingConfig.negativePrompt !== undefined && typeof streamingConfig.negativePrompt !== "string") {
+        return Response.json(
+            { error: "Invalid negativePrompt", message: "The negative prompt must be text." },
+            { headers: { "Content-Type": "application/json" }, status: 400 },
+        );
+    }
+
+    const negativePrompt = streamingConfig.negativePrompt === undefined ? undefined : stripHiddenText(streamingConfig.negativePrompt).text;
+    const prompt = stripHiddenText(message.text || "").text;
+
     // From here a refusal answers a run whose prompt `/chat/start` already saved (the write gate and the author check above passed): it also
     // leaves the failed reply a job would have left, so a reload does not show a prompt nothing answered (`chat/media-refusal.ts`), and
     // says so (`replySaved`), so the web shows that reply rather than its own error beside it. Nothing is charged or queued for it.
@@ -2776,12 +2804,10 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
 
     // The prompt the job will give the provider is the saved message's, and the negative prompt is this request's. Checked before the
     // references are resolved (their claims) and before the charge: a refused prompt costs nothing and queues nothing. A guest never
-    // reaches a paid call (refused below), so it is not asked about either.
+    // reaches a paid call (refused below), so it is not asked about either. What is read is what is sent: every text of the saved message
+    // but the image placeholder, an attached document's included.
     if (user.isAnonymous !== true) {
-        const unsafe = await refuseUnsafeMediaPrompt(
-            context,
-            mediaPromptTexts({ negativePrompt: streamingConfig.negativePrompt, prompt: savedPromptText(message) }),
-        );
+        const unsafe = await refuseUnsafeMediaPrompt(context, mediaPromptTexts({ negativePrompt, prompt: stripHiddenText(savedPromptText(message)).text }));
 
         if (unsafe) {
             return await refuse(unsafe);
@@ -2811,7 +2837,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     }
 
     // Extract config from request body (already validated above)
-    const { cinemaSettings, contentType, duration, imageSize, model, negativePrompt, seed } = streamingConfig;
+    const { cinemaSettings, contentType, duration, imageSize, model, seed } = streamingConfig;
 
     // Every call here is a paid provider generation, and the route takes the model
     // and count from the body — so it carries its own gates rather than trusting
@@ -2850,15 +2876,16 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         charge = mediaLimit.receipt;
     }
 
-    // Get prompt from message convenience field
-    const prompt = message.text || "";
-
     // Claimed once on the jobs queue (`lib/job-queue.ts`); if a delivery dies
     // mid-run, its pending row is failed rather than left spinning.
     // The lapse handler gets what it needs to give the charge back when the delivery died or never came (`chat/media-refund.ts`); the
     // receipt stays in these args (the claim row), never on a message row.
+    // The job's id is made here, so a charge given back for a queue that failed to take the job (below) takes the same refund claim the job
+    // checks before it calls the provider: a message the queue kept after all finds the refund taken and makes no call.
+    const jobId = crypto.randomUUID();
     const mediaJobOptions = {
         once: {
+            jobId,
             onLapse: {
                 args: { threadId, ...(charge !== undefined && { charge, userId: authenticatedUserId }) },
                 ref: internal.chat.media_abandon.failAbandonedMediaJob,
@@ -2873,7 +2900,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         chatLogger.error("[chat/media] Could not queue a media job:", error);
 
         if (charge !== undefined) {
-            await refundDailyUnits(context, authenticatedUserId, charge);
+            await refundMediaCharge(context, { charge, jobId, userId: authenticatedUserId });
         }
 
         return await refuse(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { planTileRun } from "./media-tile-run";
+import { leftOutCount, planTileRun } from "./media-tile-run";
 
 const items = [
     { id: "msg:r1:0", src: "https://x.test/a.png" },
@@ -54,12 +54,37 @@ describe("planTileRun", () => {
         expect(plan.unavailable).toBe(1);
     });
 
+    it("counts what the model's cap leaves out, so the line above the buttons is true", () => {
+        const record = { referenceIds: ["msg:r1:0", "msg:r2:0", "msg:r3:0"] };
+        const plan = planTileRun({ cap: 1, composerReferences: [], items, mediaTypes, record, tileSrc: "https://x.test/t.png" });
+
+        expect(plan.references).toHaveLength(1);
+        expect(plan.dropped).toBe(2);
+        expect(leftOutCount(plan)).toBe(2);
+        expect(planTileRun({ cap: 0, composerReferences: [], items, mediaTypes, record, tileSrc: "https://x.test/t.png" }).dropped).toBe(3);
+    });
+
+    it("counts the library references the record only counts, as not available", () => {
+        const plan = planTileRun({
+            cap: undefined,
+            composerReferences: [],
+            items,
+            mediaTypes,
+            record: { libraryReferences: 2, referenceIds: ["msg:r1:0"] },
+            tileSrc: "https://x.test/t.png",
+        });
+
+        expect(plan.references).toHaveLength(1);
+        expect(leftOutCount(plan)).toBe(2);
+    });
+
     it("never passes the tile's model's own cap, and is empty for a record with no references", () => {
         const record = { referenceIds: ["msg:r1:0", "msg:r2:0"] };
 
         expect(planTileRun({ cap: 1, composerReferences: [], items, mediaTypes, record, tileSrc: "https://x.test/t.png" }).references).toHaveLength(1);
         expect(planTileRun({ cap: 0, composerReferences: [], items, mediaTypes, record, tileSrc: "https://x.test/t.png" }).references).toEqual([]);
         expect(planTileRun({ cap: undefined, composerReferences: [], items, mediaTypes, record: {}, tileSrc: "https://x.test/t.png" })).toEqual({
+            dropped: 0,
             references: [],
             unavailable: 0,
         });

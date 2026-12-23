@@ -84,7 +84,16 @@ describe("what a media run was asked to do (the tile's record)", () => {
     it("is written at the run's start and read back, validated", () => {
         const stamp = runStampFor({ neoreJob: { jobId: "j1" } }, { numImages: 2, requestedAt: 1, run, userId: "u1" });
 
-        expect(mediaTileRunOf(stamp)).toEqual({ ...run, numImages: 2 });
+        // The run's own images are recorded by id; the library file it used is only counted.
+        expect(mediaTileRunOf(stamp)).toEqual({
+            aspectRatio: "16:9",
+            libraryReferences: 1,
+            model: "fal-ai/nano-banana",
+            numImages: 2,
+            referenceIds: ["msg:abc:0"],
+            seed: 7,
+        });
+        expect(JSON.stringify(stamp)).not.toContain("file:f1");
     });
 
     it("survives the final save, which replaces the row's metadata with the provider's, and carries no author", () => {
@@ -92,7 +101,7 @@ describe("what a media run was asked to do (the tile's record)", () => {
         const settled = withRunRecord({ fal: { endpoint: "x" } }, stamp);
 
         expect(settled).toMatchObject({ fal: { endpoint: "x" } });
-        expect(mediaTileRunOf(settled)).toMatchObject(run);
+        expect(mediaTileRunOf(settled)).toMatchObject({ libraryReferences: 1, model: run.model, referenceIds: ["msg:abc:0"] });
         expect(mediaRunBy(settled)).toBeUndefined();
         expect(withRunRecord(undefined, runStampFor(undefined, { requestedAt: undefined, userId: "u1" }))).toBeUndefined();
     });

@@ -22,7 +22,7 @@ import { createRatelimit } from "../lib/rate-limiter";
 import { applyRateLimit } from "../lib/rate-limiter-mutations";
 import { refundDailyCharge } from "./daily-charge";
 import { failAbandonedMediaJob } from "./media-abandon";
-import { MEDIA_REFUND_RETRY_DELAYS_MS, refundLapsedMediaRun, retryMediaRefund } from "./media-refund";
+import { claimMediaRefund, MEDIA_REFUND_RETRY_DELAYS_MS, refundLapsedMediaRun, retryMediaRefund } from "./media-refund";
 import { recordMediaStop } from "./media-stop";
 import { holdReferenceChatOnShard, renewReferenceChatOnShard } from "./reference-gate";
 
@@ -1049,6 +1049,37 @@ describe("the charge of a run that never reached the provider", () => {
         expect(state.refunds).toBe(0);
     });
 
+    /** The retries the scheduler holds for a run's refund: the first by the claim's own transaction, the later ones by a retry that failed. */
+    const retriesOf = (jobId: string) => [
+        ...harness.scheduler.list().filter((job: any) => job.args?.jobId === jobId && job.args?.attempt !== undefined),
+        ...state.scheduled
+            .filter((entry) => entry[2].jobId === jobId)
+            .map((entry) => {
+                return { args: entry[2], delay: entry[0] };
+            }),
+    ];
+
+    it("schedules the first retry in the claim's own transaction, so an action that dies after the claim leaves a retry behind", async () => {
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        // The claim alone: no action runs the refund after it.
+        await run(async (context) => await context.runMutation(claimMediaRefund as never, { charge: receipt, jobId: "job-1", userId: OWNER }));
+
+        const retry = harness.scheduler.list().find((job: any) => job.args?.jobId === "job-1");
+
+        expect(retry?.args).toEqual({ attempt: 1, charge: receipt, jobId: "job-1", userId: OWNER });
+        expect(retry && retry.scheduledFor - retry.enqueuedAt).toBe(MEDIA_REFUND_RETRY_DELAYS_MS[0]);
+        expect(state.refunds).toBe(0);
+
+        // The retry finishes it; a second one, and a late handler, find it done.
+        await runAction(retryMediaRefund, retry?.args as Record<string, unknown>);
+        await runAction(retryMediaRefund, retry?.args as Record<string, unknown>);
+        await runAction(refundLapsedMediaRun, { charge: receipt, jobId: "job-1", userId: OWNER });
+
+        expect(state.refunds).toBe(1);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+    });
+
     it("retries a refund that failed, through the scheduler, and gives the units back once", async () => {
         const receipt = await charge(IMAGE_LIMIT, 2);
 
@@ -1056,14 +1087,13 @@ describe("the charge of a run that never reached the provider", () => {
         await stopNow();
         await generate({ charge: receipt, requestedAt: REQUESTED_AT });
 
-        // The first try threw: the units are still charged, and one retry is scheduled after a minute.
+        // The first try threw: the units are still charged, and the one retry the claim scheduled is waiting a minute.
         expect(state.refunds).toBe(0);
         expect(await unitsLeft(IMAGE_LIMIT)).toBe(3);
-        expect(state.scheduled).toHaveLength(1);
+        expect(retriesOf("job-1")).toHaveLength(1);
 
-        const [delay, , args] = state.scheduled[0] as [number, unknown, Record<string, any>];
+        const args = retriesOf("job-1")[0]?.args as Record<string, unknown>;
 
-        expect(delay).toBe(MEDIA_REFUND_RETRY_DELAYS_MS[0]);
         expect(args).toEqual({ attempt: 1, charge: receipt, jobId: "job-1", userId: OWNER });
 
         await runAction(retryMediaRefund, args);
@@ -1076,7 +1106,7 @@ describe("the charge of a run that never reached the provider", () => {
         await runAction(refundLapsedMediaRun, { charge: receipt, jobId: "job-1", userId: OWNER });
 
         expect(state.refunds).toBe(1);
-        expect(state.scheduled).toHaveLength(1);
+        expect(retriesOf("job-1")).toHaveLength(1);
     });
 
     it("keeps retrying with a growing delay a bounded number of times, then stops and logs an error", async () => {
@@ -1087,14 +1117,14 @@ describe("the charge of a run that never reached the provider", () => {
         await generate({ charge: receipt, requestedAt: REQUESTED_AT });
 
         for (let attempt = 1; attempt <= MEDIA_REFUND_RETRY_DELAYS_MS.length; attempt += 1) {
-            const args = state.scheduled.at(-1)?.[2];
+            const args = retriesOf("job-1").at(-1)?.args as Record<string, unknown>;
 
-            expect(args?.attempt).toBe(attempt);
-            await runAction(retryMediaRefund, args as Record<string, unknown>);
+            expect(args.attempt).toBe(attempt);
+            await runAction(retryMediaRefund, args);
         }
 
-        // One try plus the retries, with each delay used once and no retry after the last.
-        expect(state.scheduled.map(([delay]) => delay)).toEqual([...MEDIA_REFUND_RETRY_DELAYS_MS]);
+        // The first try, then three retries: each delay used once (the first by the claim) and no retry after the last.
+        expect(state.scheduled.map(([delay]) => delay)).toEqual(MEDIA_REFUND_RETRY_DELAYS_MS.slice(1));
         expect(state.refunds).toBe(0);
         expect(await unitsLeft(IMAGE_LIMIT)).toBe(4);
         expect(JSON.stringify(state.errors)).toContain("every retry");

@@ -13,7 +13,7 @@ export type DraftRefusal = "busy" | "empty" | "secret" | "tooLong";
 export interface DraftState {
     /** The composer's attachments: a draft with no text but a file is still one. */
     hasAttachments?: boolean;
-    /** Another send of the page is being made (the composer's submit flag, a run the dialog is starting), or the composer is locked. */
+    /** Another send of the page is being made (the composer's submit flag, a run the dialog is starting), or the composer is locked (a permission mode being saved). */
     isBusy: boolean;
     /** Asked last, only for a draft that passed every other check: a caller whose check has a side effect (the composer's notice) is not called for a draft already refused. */
     looksLikeSecret: () => boolean;
@@ -47,7 +47,11 @@ export interface RouteState {
     /** The chat has a queue to join (a thread's composer, not a comparison or a new chat). */
     canQueue: boolean;
     isOffline: boolean;
-    /** A reply streams, an earlier run is in flight, or another send of the chat has begun and its reply does not stream yet. */
+
+    /**
+     * A reply streams, an earlier media run is generating (its placeholder row is pending, which survives a reload), or another send of the chat
+     * has begun and its reply does not stream yet.
+     */
     isStreaming: boolean;
 }
 
