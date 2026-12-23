@@ -240,6 +240,32 @@ describe("saveComposerSecret refusals and secrecy", () => {
         expect(JSON.stringify(await preferencesOf(OWNER))).not.toContain(KEY);
     });
 
+    it("keeps a header value out of every log line, job and stored row except its own ciphertext", async () => {
+        const spies = [vi.spyOn(console, "info"), vi.spyOn(console, "log"), vi.spyOn(console, "warn"), vi.spyOn(console, "error")];
+
+        await addServer(OWNER);
+        await save(OWNER, { expectedUrl: FILES_URL, use: { header: "Authorization", kind: "mcp_header", server: "Files" }, value: `Bearer ${KEY}` });
+
+        for (const spy of spies) {
+            expect(JSON.stringify(spy.mock.calls)).not.toContain(KEY);
+        }
+
+        expect(JSON.stringify(queued)).not.toContain(KEY);
+        expect(JSON.stringify((await preferencesOf(OWNER))!.mcpServers)).not.toContain(KEY);
+        expect(JSON.stringify(await rows("documentHistory"))).not.toContain(KEY);
+        expect(JSON.stringify(await rows("requestedSecrets"))).not.toContain(KEY);
+    });
+
+    it("refuses an admin acting as the person on the header path too", async () => {
+        session.impersonatedBy = "admin-1";
+        await addServer(OWNER);
+
+        await expect(
+            save(OWNER, { expectedUrl: FILES_URL, use: { header: "Authorization", kind: "mcp_header", server: "Files" }, value: KEY }),
+        ).rejects.toThrow(FORBIDDEN);
+        expect((await preferencesOf(OWNER))!.mcpSecretHeaders ?? []).toHaveLength(0);
+    });
+
     it("is registered with `value` as a sensitive argument, so the request log holds a mask in its place", () => {
         const prototype = createShardDO().prototype as unknown as { sensitiveArgNames: (path: string) => ReadonlySet<string> };
         const names = prototype.sensitiveArgNames.call({}, "chat_composer_secret:saveComposerSecret");

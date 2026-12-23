@@ -449,8 +449,8 @@ describe("ComposerInput with the attach flag on", () => {
 
         await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_IN_DRAFT), { timeout: SLOW });
         expect(harness.saves).toStrictEqual([{ use: { kind: "provider_key", provider: "openai" }, value: SECRET }]);
-        expect(screen.queryByLabelText("Secret")).toBeNull();
-        expect(screen.queryByRole("alert")).toBeNull();
+        await waitFor(() => expect(screen.queryByLabelText("Secret")).toBeNull(), { timeout: SLOW });
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull(), { timeout: SLOW });
 
         pressSend();
 
@@ -503,6 +503,17 @@ describe("ComposerInput with the attach flag on", () => {
 
         await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_IN_DRAFT), { timeout: SLOW });
         expect(useChatUIStore.getState().composerText).not.toContain(SECRET);
+    });
+
+    it("leaves ordinary text alone when the value typed in the dialog is not a secret by itself", async () => {
+        useChatUIStore.getState().setComposerText("run test 42");
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: "test" } });
+        fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "openai" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(/^run test 42 I saved my .* API key\.$/u), { timeout: SLOW });
     });
 
     it("keeps the dialog open while a save is in flight, so its success can still clean the draft", async () => {

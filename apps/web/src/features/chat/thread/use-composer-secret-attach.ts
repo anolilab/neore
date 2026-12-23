@@ -1,3 +1,4 @@
+import { containsSecret } from "@neore/ai/utils";
 import { useCallback, useState } from "react";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -31,7 +32,11 @@ export const useComposerSecretAttach = ({ flaggedText, setText }: ComposerSecret
     // started with and the value that was saved leave it (they differ when the person edited the field or pasted it again).
     const saved = useCallback(
         (chip: string, value: string): void => {
-            setText(withSecretChip(useChatUIStore.getState().composerText, [open?.secret ?? "", value], chip));
+            // A typed value leaves the draft only when the shared detector reads it as a secret: a short header value such as `42` would
+            // otherwise take every `42` of the message with it.
+            const secrets = [open?.secret ?? "", ...(containsSecret(value) ? [value] : [])];
+
+            setText(withSecretChip(useChatUIStore.getState().composerText, secrets, chip));
             setOpen(null);
         },
         [open, setText],
