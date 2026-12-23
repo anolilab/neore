@@ -16,6 +16,7 @@ import type { MCPServerConfig } from "./mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { ToolAnnotationHints, ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
+import { isSendOrPayKey } from "./send-pay-tools";
 import { clampToolPermission, isToolPermissionMode, resolveToolPermission, toolPermissionKey } from "./tool-permissions";
 import type { RequestPermissionCap } from "./run-permission-cap";
 import { readPermissionCap, readRequestPermissionCap } from "./run-permission-cap";
@@ -232,7 +233,7 @@ const annotatedToolMode = async (
 const refusalFor = (
     mode: ToolPermissionMode,
     toolName: string,
-    { member, permissionCap }: { member: ToolPermissionMode; permissionCap: ToolPermissionMode },
+    { member, permissionCap, sendsOrPays }: { member: ToolPermissionMode; permissionCap: ToolPermissionMode; sendsOrPays?: boolean },
 ): string | null => {
     // The organization's policy is the reason when changing the member's own setting would change nothing: the cap
     // lowered the mode, the cap is `off`, or the tool is at `ask` under a cap that would hold "Allow" at `ask` anyway.
@@ -242,6 +243,11 @@ const refusalFor = (
 
     if (mode === "off") {
         return `Tool "${toolName}" is turned off in your tool permissions`;
+    }
+
+    // A stored "Allow" is ignored for these (`send-pay-tools.ts`), so it is not offered as a way out.
+    if (mode === "ask" && sendsOrPays) {
+        return `Tool "${toolName}" can send or pay, so it needs your approval before each call, which an MCP App cannot ask for. Ask for it in the chat, where you can approve the call`;
     }
 
     if (mode === "ask") {
@@ -521,7 +527,8 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
     const descriptor = descriptorFor(serverConfig, toolName);
     const chosen = isToolPermissionMode(overrides[descriptor.key]) ? resolveToolPermission(descriptor, overrides, { permissionCap, threadMode }) : undefined;
     const memberChosen = chosen === undefined ? undefined : resolveToolPermission(descriptor, overrides, { threadMode });
-    const refusedUpFront = chosen && memberChosen && refusalFor(chosen, toolName, { member: memberChosen, permissionCap });
+    const sendsOrPays = isSendOrPayKey(descriptor.key);
+    const refusedUpFront = chosen && memberChosen && refusalFor(chosen, toolName, { member: memberChosen, permissionCap, sendsOrPays });
 
     if (refusedUpFront) {
         return Response.json({ error: refusedUpFront }, { status: 403 });
@@ -534,7 +541,7 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
             }
 
             const annotated = chosen ? undefined : await annotatedToolMode(client, descriptor, toolName, permissionCap, threadMode);
-            const refused = annotated ? refusalFor(annotated.mode, toolName, { member: annotated.member, permissionCap }) : null;
+            const refused = annotated ? refusalFor(annotated.mode, toolName, { member: annotated.member, permissionCap, sendsOrPays }) : null;
 
             if (refused) {
                 return { refused };
