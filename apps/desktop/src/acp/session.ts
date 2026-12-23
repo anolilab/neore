@@ -101,6 +101,7 @@ const turnFailureSentence = (code: string): string => `the agent's model did not
 
 /** The agent's own reason code of a turn it ended without its answer (a failure it names, or its loop guard), `undefined` for a turn it answered. */
 const turnFailureReason = (response: unknown): string | undefined => {
+    // eslint-disable-next-line no-underscore-dangle -- `_meta` is the protocol's own extension field
     const meta = isRecord(response) && isRecord(response._meta) ? response._meta[TURN_FAILED_META] : undefined;
 
     if (!isRecord(meta)) {
@@ -1239,19 +1240,7 @@ export class AgentSession {
             // is sealed once that is recorded, or after a bounded wait, so the command's last output still reaches the turn.
             await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
 
-            const failureReason = turnFailureReason(response);
-            const failure = failureReason === undefined ? undefined : turnFailureSentence(failureReason);
-
-            // The agent's loop guard (an arm of the eval) names itself in the reason: the run records that apart from the words.
-            if (failureReason === "loop") {
-                turn.stoppedBy = "loop";
-            }
-
-            if (failure === undefined) {
-                this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");
-            } else {
-                this.finishTurn(turn, "failed", failure);
-            }
+            this.finishAnswered(turn, response, reason);
         } catch (error) {
             if (await this.endOnUsageLimit(turn, error)) {
                 return;
@@ -1270,6 +1259,24 @@ export class AgentSession {
                 this.end(failure);
             }
         }
+    }
+
+    /** The agent answered `session/prompt`: the turn ends with its stop reason, or as failed when the answer says the model gave none. */
+    private finishAnswered(turn: Turn, response: unknown, reason: unknown): void {
+        const failureReason = turnFailureReason(response);
+
+        if (failureReason === undefined) {
+            this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");
+
+            return;
+        }
+
+        // The agent's loop guard (an arm of the eval) names itself in the reason: the run records that apart from the words.
+        if (failureReason === "loop") {
+            turn.stopBy("loop");
+        }
+
+        this.finishTurn(turn, "failed", turnFailureSentence(failureReason));
     }
 
     /** The account is out of quota, not the agent broken: the turn ends as that and the session stays open. False for any other failure. */

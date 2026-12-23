@@ -11,6 +11,7 @@ export class Turn implements TurnState {
     public stopReason: StopReason | undefined;
 
     public resetAt: number | undefined;
+
     public stoppedBy: "loop" | undefined;
 
     public text = "";
@@ -70,6 +71,11 @@ export class Turn implements TurnState {
     /** Records when the agent said its account can run again; {@link end} is what ends the turn. */
     public reachLimit(resetAt: number | undefined): void {
         this.resetAt = resetAt;
+    }
+
+    /** Records who ended the turn when it was not the agent's own answer. */
+    public stopBy(by: "loop"): void {
+        this.stoppedBy = by;
     }
 
     /** The first reason wins: a turn that ended does not end again. */
