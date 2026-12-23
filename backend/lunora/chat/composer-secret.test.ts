@@ -72,6 +72,7 @@ const { default: schema } = await import("../schema");
 const { saveComposerSecret } = await import("./composer-secret");
 const { decryptKey, encryptKey } = await import("../lib/encryption");
 const { createShardDO } = await import("../_generated/shard");
+const { updateAIUserPreferences } = await import("../auth/functions");
 
 const OWNER = "user-owner";
 const OTHER = "user-other";
@@ -136,8 +137,6 @@ describe("saveComposerSecret as a provider key", () => {
     });
 
     it("writes the entry shape a Settings save writes", async () => {
-        const { updateAIUserPreferences } = await import("../auth/functions");
-
         await harness
             .withIdentity({ userId: OWNER } as never)
             .mutation(updateAIUserPreferences as never, { providerApiKeys: { anthropic: { enabled: true, key: KEY } } } as never);
