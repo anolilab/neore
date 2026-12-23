@@ -13,13 +13,15 @@ use windows_sys::Win32::Foundation::{
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+    ConvertStringSidToSidW,
 };
 use windows_sys::Win32::Security::Cryptography::{
     BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
 };
 use windows_sys::Win32::Security::{
-    GetTokenInformation, SetKernelObjectSecurity, TokenUser, DACL_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    CopySid, GetLengthSid, GetTokenInformation, SetKernelObjectSecurity, TokenUser,
+    DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY,
+    TOKEN_USER,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
@@ -35,11 +37,108 @@ use windows_sys::Win32::System::Threading::{
     OpenThread, WaitForSingleObject,
 };
 
-fn wide(text: &str) -> Vec<u16> {
-    std::ffi::OsStr::new(text)
-        .encode_wide()
-        .chain([0])
-        .collect()
+/// `text` as the NUL-terminated UTF-16 the system's calls take.
+pub(crate) fn wide_str(text: &str) -> Vec<u16> {
+    wide_os(std::ffi::OsStr::new(text))
+}
+
+/// A path or name as NUL-terminated UTF-16 (lone surrogates kept).
+pub(crate) fn wide_os(text: &std::ffi::OsStr) -> Vec<u16> {
+    text.encode_wide().chain([0]).collect()
+}
+
+/// The text of a NUL-terminated UTF-16 string the system returned.
+pub(crate) fn wide_ptr_to_string(text: *const u16) -> String {
+    // SAFETY: a NUL-terminated UTF-16 string from the system.
+    unsafe {
+        let mut end = 0;
+
+        while *text.add(end) != 0 {
+            end += 1;
+        }
+
+        String::from_utf16_lossy(std::slice::from_raw_parts(text, end))
+    }
+}
+
+/// The last Win32 error of this thread.
+pub(crate) fn last_error() -> u32 {
+    // SAFETY: a plain call.
+    unsafe { windows_sys::Win32::Foundation::GetLastError() }
+}
+
+/// What the system says for an error code, on one line.
+pub(crate) fn describe(code: u32) -> String {
+    let text = io::Error::from_raw_os_error(code as i32).to_string();
+
+    format!("{code} ({})", text.replace(['\r', '\n'], " ").trim())
+}
+
+/// An owned kernel handle, closed when dropped.
+pub(crate) struct Owned(pub HANDLE);
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: a handle this value owns, closed once.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+}
+
+/// A SID kept in its own bytes, so it needs no particular free function.
+#[derive(Clone)]
+pub(crate) struct Sid(Vec<u8>);
+
+impl Sid {
+    pub fn parse(text: &str) -> Result<Sid, String> {
+        let mut raw: PSID = ptr::null_mut();
+
+        // SAFETY: a NUL-terminated string and an out-parameter freed below.
+        if unsafe { ConvertStringSidToSidW(wide_str(text).as_ptr(), &mut raw) } == 0 {
+            return Err(format!("not a SID: {}", describe(last_error())));
+        }
+
+        let sid = Sid::copy_of(raw);
+
+        // SAFETY: allocated by the conversion above, freed once.
+        unsafe { LocalFree(raw) };
+
+        Ok(sid)
+    }
+
+    /// Copies a SID the system owns.
+    pub(crate) fn copy_of(raw: PSID) -> Sid {
+        // SAFETY: `raw` is a valid SID; the copy has the length the system reports for it.
+        unsafe {
+            let length = GetLengthSid(raw) as usize;
+            let mut bytes = vec![0u8; length];
+
+            CopySid(length as u32, bytes.as_mut_ptr().cast(), raw);
+
+            Sid(bytes)
+        }
+    }
+
+    pub fn as_ptr(&self) -> PSID {
+        self.0.as_ptr() as PSID
+    }
+
+    pub fn text(&self) -> String {
+        let mut text: *mut u16 = ptr::null_mut();
+
+        // SAFETY: a valid SID and an out-parameter freed below.
+        if unsafe { ConvertSidToStringSidW(self.as_ptr(), &mut text) } == 0 {
+            return String::new();
+        }
+
+        let converted = wide_ptr_to_string(text);
+
+        // SAFETY: allocated by the conversion, freed once.
+        unsafe { LocalFree(text.cast()) };
+
+        converted
+    }
 }
 
 /// The text form (`S-1-5-21-…`) of the user this process runs as.
@@ -124,7 +223,7 @@ pub struct Descriptor(PSECURITY_DESCRIPTOR);
 
 impl Descriptor {
     pub fn from_sddl(text: &str) -> Result<Descriptor, String> {
-        let text = wide(text);
+        let text = wide_str(text);
         let mut descriptor = ptr::null_mut();
 
         // SAFETY: a NUL-terminated string, revision 1 (`SDDL_REVISION_1`), an out-parameter for the descriptor.
@@ -275,7 +374,7 @@ impl StartEvent {
             lpSecurityDescriptor: descriptor.as_ptr(),
             bInheritHandle: 0,
         };
-        let wide_name = wide(&name);
+        let wide_name = wide_str(&name);
 
         // SAFETY: a NUL-terminated name, attributes that outlive the call, a manual-reset event that starts not signalled.
         let handle = unsafe { CreateEventW(&attributes, 1, 0, wide_name.as_ptr()) };

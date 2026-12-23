@@ -182,6 +182,8 @@ export type SessionSummary = Pick<SessionSnapshot, "agentKey" | "agentLabel" | "
 export interface ProbeResult {
     agentName: string;
     agentVersion: string;
+    /** How the agent's tools are confined, in its own words (Neore's own agent on Windows); absent when it said nothing. */
+    confinement?: string;
     protocolVersion: number;
 }
 

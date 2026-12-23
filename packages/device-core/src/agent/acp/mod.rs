@@ -109,6 +109,9 @@ pub struct Config {
     pub admit_cwd: Option<CwdCheckFn>,
     /// A standalone start only: how long a request for permission waits. When it passes, the call counts as declined.
     pub permission_timeout: Option<Duration>,
+    /// Whether the agent's tools are confined and by what (Windows: the tier [`crate::winconfine`] chose and why), said in the
+    /// handshake so the desktop can show it; `None` where there is nothing to say.
+    pub confinement: Option<String>,
 }
 
 impl Config {
@@ -143,6 +146,7 @@ impl Config {
             loop_guard: false,
             admit_cwd: None,
             permission_timeout: None,
+            confinement: None,
         }
     }
 }

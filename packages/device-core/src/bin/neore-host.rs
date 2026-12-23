@@ -20,6 +20,15 @@ fn main() -> ExitCode {
         ExitCode::from(2)
     };
 
+    // One command of the first-party agent's tools, started inside the Windows confinement (`device_core::winconfine::launcher`):
+    // the launcher is this program, and its one argument is the launch file the agent wrote.
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some("confine-run") {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+
+        std::process::exit(device_core::winconfine::launcher::main(&rest));
+    }
+
     // A local MCP server that relays to one MCP server over HTTP (`device_core::mcp_bridge`): its address and headers
     // come from the environment, never from here, and nothing else may follow the subcommand.
     if std::env::args().nth(1).as_deref() == Some("mcp-bridge") {

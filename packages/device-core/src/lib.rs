@@ -83,6 +83,7 @@ pub mod store;
 #[doc(hidden)]
 pub mod test_dir;
 pub(crate) mod thread_hardening;
+pub mod winconfine;
 pub mod winpath;
 #[cfg(windows)]
 pub(crate) mod winsys;

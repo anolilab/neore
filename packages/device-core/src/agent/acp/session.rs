@@ -78,20 +78,24 @@ pub(super) fn system_prompt(cwd: &str, mode: &str) -> String {
 
 impl Agent {
     pub(super) fn initialize(&mut self, id: Value) {
-        self.out.send(json!({
-            "id": id,
-            "result": {
-                "protocolVersion": PROTOCOL_VERSION,
-                "agentCapabilities": {
-                    // Only an agent that was given a folder for saved sessions can load one.
-                    "loadSession": self.cfg.sessions.is_some(),
-                    "promptCapabilities": { "image": false, "audio": false, "embeddedContext": false },
-                    "mcpCapabilities": { "http": false, "sse": false },
-                },
-                "agentInfo": { "name": "neore", "title": "Neore", "version": env!("CARGO_PKG_VERSION") },
-                "authMethods": [],
+        let mut result = json!({
+            "protocolVersion": PROTOCOL_VERSION,
+            "agentCapabilities": {
+                // Only an agent that was given a folder for saved sessions can load one.
+                "loadSession": self.cfg.sessions.is_some(),
+                "promptCapabilities": { "image": false, "audio": false, "embeddedContext": false },
+                "mcpCapabilities": { "http": false, "sse": false },
             },
-        }));
+            "agentInfo": { "name": "neore", "title": "Neore", "version": env!("CARGO_PKG_VERSION") },
+            "authMethods": [],
+        });
+
+        // Where the tools are confined (Windows), the desktop shows whether the confinement is on in its "check version" notice.
+        if let Some(confinement) = &self.cfg.confinement {
+            result["_meta"] = json!({ "neore/confinement": confinement });
+        }
+
+        self.out.send(json!({ "id": id, "result": result }));
     }
 
     /// The models of every provider that is set up: its own list, and the typed id.

@@ -30,6 +30,15 @@ pub enum Dialect {
     PowerShell51,
 }
 
+impl Dialect {
+    /// Whether a sandboxed run in this dialect has a sandbox on Windows: only PowerShell (the first-party agent's tool) does; `cmd`,
+    /// which the chat-side tools run, has none. The one place that says it.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn has_windows_sandbox(self) -> bool {
+        self != Dialect::Native
+    }
+}
+
 #[derive(Debug)]
 pub struct ShellOutput {
     pub exit_code: Option<i32>,
@@ -325,7 +334,8 @@ fn command(
 ) -> Result<(Command, Guard, Option<crate::powershell::Launch>), String> {
     #[cfg(windows)]
     {
-        if policy.is_some() {
+        // Only the first-party agent's PowerShell has a sandbox on Windows (`winconfine/`, applied in `spawn`).
+        if policy.is_some() && !dialect.has_windows_sandbox() {
             return Err(crate::sandbox::NO_SANDBOX.into());
         }
 
@@ -467,46 +477,120 @@ impl RunClock {
     fn started(&self) -> bool {
         self.started.is_some()
     }
+
+    /// The shell exited as a shell that ran its command does, without the signal ever having been seen (its marker was removed).
+    fn mark_started(&mut self, now: Instant) {
+        self.started.get_or_insert(now);
+    }
 }
 
 /// What the shell's module asks to be done with a run's result.
 struct Post {
     clean: fn(&str) -> String,
-    not_started_exit: i32,
+    why_not_run: fn(Option<i32>, &str) -> Option<String>,
 }
 
-/// Whether a shell that exited with `exit` is one that could not signal its start and so never ran the command: it exited
-/// with the code that says so, and the signal never came. (A command's own `exit` of that number, after a signal, is its own.)
-fn never_started(exit: Option<i32>, code: i32, signalled: bool) -> bool {
-    exit == Some(code) && !signalled
+impl Post {
+    /// Why the command was not run, for a shell that exited with `exit` writing `written`: only when it never signalled that it was
+    /// up. (A command's own `exit` of one of the shell's codes, after the signal, is its own.)
+    fn not_run(&self, signalled: bool, exit: Option<i32>, written: &str) -> Option<String> {
+        if signalled {
+            return None;
+        }
+
+        (self.why_not_run)(exit, &(self.clean)(written))
+    }
 }
 
-fn not_up_note() -> String {
-    format!(
-        "the shell did not start within {} s, so the command was not run",
-        SHELL_START_LIMIT.as_secs()
-    )
+/// Why a command could not be started in the sandbox, as opposed to anything else that can stop a start: the caller may run it
+/// without one when the person allowed that.
+enum SpawnError {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Confinement(String),
+    Other(String),
 }
 
-/// Why a command was never run, when it was not: its shell did not come up in time (`not_up`), or came up and exited with the
-/// code that says it could not signal its start (the signal is the proof the command ran).
+impl SpawnError {
+    /// The error as the caller reports it, where there is no way to run without the sandbox.
+    fn into_text(self) -> String {
+        match self {
+            SpawnError::Confinement(reason) => crate::sandbox::confinement_refusal(&reason),
+            SpawnError::Other(error) => error,
+        }
+    }
+}
+
+impl From<String> for SpawnError {
+    fn from(error: String) -> SpawnError {
+        SpawnError::Other(error)
+    }
+}
+
+/// Why a shell that never signalled was ended: a signal that is a file can be removed by the command it was meant to prove the start
+/// of, so the words do not claim the command did not run then.
+fn not_up_note(removable: bool) -> String {
+    if removable {
+        format!(
+            "the shell did not say it was up within {} s, so it was ended (a command that removes the file it is told to create for this could have run)",
+            SHELL_START_LIMIT.as_secs()
+        )
+    } else {
+        format!(
+            "the shell did not start within {} s, so the command was not run",
+            SHELL_START_LIMIT.as_secs()
+        )
+    }
+}
+
+/// Why a command was never run, when it was not: its shell did not come up in time (`not_up`), or came up and exited without having
+/// signalled and said why (the signal is the proof the command ran). `written` is what the shell wrote.
 fn not_run_note(
     spawned: &Spawned,
     not_up: bool,
     status: Option<std::process::ExitStatus>,
+    written: &str,
 ) -> Option<String> {
     if not_up {
-        return Some(not_up_note());
+        return Some(not_up_note(spawned.start_signal_removable()));
     }
 
-    let post = spawned.post.as_ref()?;
-
-    never_started(
-        status.and_then(|status| status.code()),
-        post.not_started_exit,
+    spawned.post.as_ref()?.not_run(
         !spawned.awaiting_start(),
+        status.and_then(|status| status.code()),
+        written,
     )
-    .then(|| "the shell could not signal its start (ConstrainedLanguage mode or a policy?), so the command was not run".into())
+}
+
+/// Starts a command, falling back to a run without the sandbox only where the plan allows it (`SpawnSpec::fallback_unsandboxed`):
+/// the second value is the note the output must open with then. Every other failure, and a confinement failure with the setting on,
+/// is the refusal.
+fn spawn_or_fall_back(
+    line: &str,
+    cwd: &Path,
+    spec: &SpawnSpec,
+    env: &[(String, String)],
+    lifeline: bool,
+) -> Result<(Spawned, Option<String>), String> {
+    match spawn(line, cwd, spec, env, lifeline) {
+        Ok(spawned) => Ok((spawned, None)),
+        Err(SpawnError::Confinement(reason)) if spec.fallback_unsandboxed => {
+            let unconfined = SpawnSpec {
+                sandbox: None,
+                clear_env: true,
+                ..*spec
+            };
+
+            spawn(line, cwd, &unconfined, env, lifeline)
+                .map(|spawned| {
+                    (
+                        spawned,
+                        Some(crate::sandbox::confinement_fallback_note(&reason)),
+                    )
+                })
+                .map_err(SpawnError::into_text)
+        }
+        Err(error) => Err(error.into_text()),
+    }
 }
 
 /// The runs in flight (their process groups), so a host that is told to stop can end them: only the thread that
@@ -889,7 +973,10 @@ struct Spawned {
     job: Option<std::sync::Arc<Job>>,
     /// A shell's start signal (Windows PowerShell); `None` for every other run, whose clock starts at the spawn.
     #[cfg(windows)]
-    start: Option<crate::winsys::StartEvent>,
+    start: Option<StartSignal>,
+    /// The confinement's launch files, which the launcher reads: removed with the run.
+    #[cfg(windows)]
+    _launch: Option<crate::winconfine::Wrapped>,
     /// What the shell's module asks to be done with the result.
     post: Option<Post>,
     /// The write end of the lifeline (see [`lifeline_for`]): held until the run is over, closed by whatever ends this process.
@@ -898,6 +985,37 @@ struct Spawned {
     // Dropped last (fields drop in order): the Landlock ruleset and the temp folder the command may still use.
     _guard: Guard,
     _temp: Option<TempDir>,
+}
+
+/// How a Windows PowerShell run says it is up: a named event, or (inside the confinement, where a named object of the agent
+/// cannot be opened) a file its shell creates in the run's private folder.
+#[cfg(windows)]
+enum StartSignal {
+    Event(crate::winsys::StartEvent),
+    /// The file, and whether it was ever seen: a command can delete the file it was told to create, so once seen the signal stays
+    /// signalled, whatever the folder holds afterwards.
+    File(PathBuf, AtomicBool),
+}
+
+#[cfg(windows)]
+impl StartSignal {
+    fn is_set(&self) -> bool {
+        match self {
+            StartSignal::Event(event) => event.is_set(),
+            StartSignal::File(path, seen) => {
+                seen.load(Ordering::Relaxed)
+                    || (path.exists() && {
+                        seen.store(true, Ordering::Relaxed);
+                        true
+                    })
+            }
+        }
+    }
+
+    /// Whether a command could have removed the signal itself (it is a file in the folder the command may write).
+    fn removable(&self) -> bool {
+        matches!(self, StartSignal::File(..))
+    }
 }
 
 impl Spawned {
@@ -916,11 +1034,23 @@ impl Spawned {
         kill_tree(&mut self.child);
     }
 
+    /// Whether the start signal is a file the command itself could have deleted.
+    fn start_signal_removable(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.start.as_ref().is_some_and(StartSignal::removable)
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
+    }
+
     /// Whether the command's own clock has not started because its shell has not said it is up.
     fn awaiting_start(&self) -> bool {
         #[cfg(windows)]
         {
-            self.start.as_ref().is_some_and(|event| !event.is_set())
+            self.start.as_ref().is_some_and(|signal| !signal.is_set())
         }
         #[cfg(not(windows))]
         {
@@ -979,6 +1109,21 @@ fn cleared_environment() -> Vec<(&'static str, std::ffi::OsString)> {
         .collect()
 }
 
+/// A new private folder for one sandboxed run: where the confinement says (Tier B granted a folder of its own to its profile),
+/// else under the system's temp folder. `launcher` is whether the confinement's launcher starts the run (Windows).
+fn run_temp(policy: &Policy, launcher: bool) -> Result<TempDir, SpawnError> {
+    #[cfg(windows)]
+    if launcher {
+        if let Some(base) = crate::winconfine::temp_base(policy).map_err(SpawnError::Confinement)? {
+            return Ok(TempDir::new_in(&base, "neore-shell")?);
+        }
+    }
+
+    let _ = (policy, launcher);
+
+    Ok(TempDir::new("neore-shell")?)
+}
+
 /// Starts `line` in `cwd` with stdout and stderr piped and stdin closed. With a `sandbox` policy it starts confined or
 /// not at all. `env` is set on top of the allowlist and under the run's own temp, cache and proxy variables, which win.
 fn spawn(
@@ -987,14 +1132,20 @@ fn spawn(
     spec: &SpawnSpec,
     env: &[(String, String)],
     lifeline: bool,
-) -> Result<Spawned, String> {
+) -> Result<Spawned, SpawnError> {
     let SpawnSpec {
         sandbox,
         clear_env,
         dialect,
         require_job,
+        ..
     } = *spec;
-    let temp = sandbox.map(|_| TempDir::new("neore-shell")).transpose()?;
+    // Decided once: on Windows a sandboxed run is started by the confinement's launcher (the standard library cannot start a process
+    // with the container's attribute), and every step that differs for it asks this one fact.
+    let launcher = cfg!(windows) && sandbox.is_some();
+    let temp = sandbox
+        .map(|policy| run_temp(policy, launcher))
+        .transpose()?;
     // Lives until the run ends. Only a sandboxed `Dependencies` run has one: it is the single place such a
     // program may connect to.
     let proxy = match sandbox {
@@ -1020,6 +1171,7 @@ fn spawn(
     #[cfg(not(unix))]
     let _ = lifeline;
     let (mut command, guard, launch) = command(line, policy.as_ref(), dialect, cleared)?;
+    let program = command.get_program().to_string_lossy().into_owned();
 
     #[cfg(unix)]
     if let Some((reader, _)) = &lifeline {
@@ -1052,11 +1204,14 @@ fn spawn(
     command.envs(env.iter().map(|(name, value)| (name, value)));
 
     if let Some((temp, sandbox)) = temp.as_ref().zip(sandbox) {
+        // The ordinary form of the folder: a program on Windows does not take the verbatim one (`\\?\C:\…`) as its temp folder.
+        let folder = crate::winpath::plain(&temp.0);
+
         command
-            .env("TMPDIR", &temp.0)
-            .env("TMP", &temp.0)
-            .env("TEMP", &temp.0)
-            .envs(cache_env(&temp.0, &sandbox.writable, |name| {
+            .env("TMPDIR", &folder)
+            .env("TMP", &folder)
+            .env("TEMP", &folder)
+            .envs(cache_env(&folder, &sandbox.writable, |name| {
                 std::env::var_os(name)
             }));
     }
@@ -1066,20 +1221,46 @@ fn spawn(
     }
 
     // A shell that says when it is up is told the name of the event to signal. A start event that cannot be made is a run that
-    // is not started: the clock would otherwise count the shell's start as the command's time.
+    // is not started: the clock would otherwise count the shell's start as the command's time. Inside the confinement a named
+    // object of this process is out of the shell's reach, so there it is told a file in the run's private folder to create.
     #[cfg(windows)]
-    let start = match &launch {
-        Some(launch) => {
+    let start = match (&launch, &temp) {
+        (Some(launch), Some(temp)) if launcher => {
+            let file = crate::winpath::plain(&temp.0.join("shell-started"));
+
+            command.env(launch.start_file_variable, &file);
+            command.env(launch.cwd_variable, crate::winpath::plain(cwd));
+
+            Some(StartSignal::File(file, AtomicBool::new(false)))
+        }
+        (Some(launch), _) => {
             let (event, name) = crate::winsys::StartEvent::new()?;
 
             command.env(launch.start_variable, name);
 
-            Some(event)
+            Some(StartSignal::Event(event))
         }
-        None => None,
+        (None, _) => None,
     };
 
     SPAWN_GATE.with(|gate| gate.borrow().as_ref().map_or(Ok(()), |gate| gate()))?;
+
+    // Windows, sandboxed: the command is started by the confinement's launcher, with this command's program, arguments and
+    // environment in its launch file; what is spawned below is the launcher, with the run's pipes.
+    #[cfg(windows)]
+    let (mut command, wrapped) = match policy.as_ref().filter(|_| launcher) {
+        Some(policy) => {
+            let wrapped =
+                crate::winconfine::wrap(&command, policy, cwd).map_err(SpawnError::Confinement)?;
+            let mut starter = Command::new(&wrapped.launcher);
+
+            starter.args(&wrapped.args).env_clear();
+            starter.envs(cleared_environment());
+
+            (starter, Some(wrapped))
+        }
+        None => (command, None),
+    };
 
     // Windows: the ordinary form of the folder, which `cmd`, git and node accept as a current folder (a verbatim one is not).
     let spawned = command
@@ -1092,10 +1273,7 @@ fn spawn(
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut child = spawned.map_err(|error| match sandbox {
         Some(_) => format!("could not start the sandboxed shell: {error}"),
-        None => format!(
-            "could not start {}: {error}",
-            command.get_program().to_string_lossy()
-        ),
+        None => format!("could not start {program}: {error}"),
     })?;
     let job = job_for(&child);
 
@@ -1105,7 +1283,7 @@ fn spawn(
         let _ = child.kill();
         let _ = child.wait();
 
-        return Err("the command could not be placed in a job that ends it with its processes, so it was not run".into());
+        return Err(SpawnError::Other("the command could not be placed in a job that ends it with its processes, so it was not run".into()));
     }
 
     #[cfg(not(windows))]
@@ -1124,9 +1302,11 @@ fn spawn(
         job,
         #[cfg(windows)]
         start,
+        #[cfg(windows)]
+        _launch: wrapped,
         post: launch.map(|launch| Post {
             clean: launch.clean,
-            not_started_exit: launch.not_started_exit,
+            why_not_run: launch.why_not_run,
         }),
         _guard: guard,
         _temp: temp,
@@ -1236,6 +1416,11 @@ pub struct SpawnSpec<'a> {
     /// Refuse to run a command that cannot be put in a job of its own, so it ends with its whole tree (Windows; where there
     /// are no jobs a process group does that and this has no effect).
     pub require_job: bool,
+    /// The person allowed commands without a sandbox ("Require sandbox" is off): a sandboxed start whose confinement cannot be set up
+    /// when it starts (Windows) runs without it instead, **and its output says so in a note of its own** (the one path on which a
+    /// command meant for a sandbox runs unconfined). Where it is off such a start is refused. Set by the plan of a shell command
+    /// (`Action::shell_start`), so a background job and a process start from the same plan as the foreground run.
+    pub fallback_unsandboxed: bool,
 }
 
 impl<'a> SpawnSpec<'a> {
@@ -1246,6 +1431,7 @@ impl<'a> SpawnSpec<'a> {
             clear_env: false,
             dialect: Dialect::Native,
             require_job: false,
+            fallback_unsandboxed: false,
         }
     }
 }
@@ -1359,7 +1545,7 @@ impl Drop for Member<'_> {
 
 /// [`run`] with every option. A run its [`Owner`] ended returns `Err("cancelled")`.
 pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOutput, String> {
-    let mut spawned = spawn(line, cwd, &options.spawn, &[], false)?;
+    let (mut spawned, note) = spawn_or_fall_back(line, cwd, &options.spawn, &[], false)?;
     let buffer = Arc::new(Mutex::new(Capture::default()));
     let stop = Arc::new(AtomicBool::new(false));
     let readers = read_output(&mut spawned, &buffer, options.cap, &stop, store)?;
@@ -1385,10 +1571,16 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
                     break;
                 }
                 Some(Expired::NotStarted) => {
-                    failure = Some(not_up_note());
+                    failure = Some(not_up_note(spawned.start_signal_removable()));
                     break;
                 }
-                None => thread::sleep(Duration::from_millis(25)),
+                // A shell that is yet to say it is up is looked at often: a command that removes the signal's file must not do it
+                // between two looks.
+                None => thread::sleep(Duration::from_millis(if spawned.awaiting_start() {
+                    5
+                } else {
+                    25
+                })),
             },
             Err(error) => {
                 failure = Some(error.to_string());
@@ -1417,9 +1609,16 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
     // The readers are joined: once stopped they leave within a poll slice, so nothing is written after the output is read.
     finish_readers(readers, &stop);
 
-    // A shell that said it could not signal its start (the signal is the proof the command ran) never ran the command.
-    if failure.is_none() && !cancelled {
-        failure = not_run_note(&spawned, false, status);
+    // A shell that never signalled and said why (it could not signal, or could not enter its folder) never ran the command; the
+    // signal is the proof it did. One that exited otherwise without the signal ran it, however the signal went missing.
+    if failure.is_none() && !cancelled && spawned.awaiting_start() {
+        let written = String::from_utf8_lossy(&buffer.lock().unwrap().bytes).into_owned();
+
+        failure = not_run_note(&spawned, false, status, &written);
+
+        if failure.is_none() && status.and_then(|status| status.code()).is_some() {
+            clock.mark_started(Instant::now());
+        }
     }
 
     if let Some(error) = failure {
@@ -1438,6 +1637,10 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
 
     if let Some(post) = &spawned.post {
         output = (post.clean)(&output);
+    }
+
+    if let Some(note) = note {
+        output = format!("{note}\n{output}");
     }
 
     // A failed run that asked the filter for a host it does not list: say so, or the failure reads as a broken network.
@@ -1607,9 +1810,16 @@ impl Terminal {
         cap: usize,
         timeout: Duration,
     ) -> Result<Terminal, String> {
-        let mut spawned = spawn(line, cwd, &spec.spawn, spec.env, spec.lifeline)?;
+        let (mut spawned, note) =
+            spawn_or_fall_back(line, cwd, &spec.spawn, spec.env, spec.lifeline)?;
         let buffer = Arc::new(Mutex::new(Capture::default()));
         let stop = Arc::new(AtomicBool::new(false));
+
+        // A run that fell back to no sandbox says so first, before any output of the command.
+        if let Some(note) = &note {
+            store_tail(&buffer, format!("{note}\n").as_bytes(), cap);
+        }
+
         let readers = read_output(&mut spawned, &buffer, cap, &stop, store_tail)?;
         let shared = Arc::new(TerminalShared {
             buffer,
@@ -1675,7 +1885,10 @@ impl Terminal {
             let exit = exit_of(status);
 
             // A command the shell never ran says so in its output, as a foreground run's failure does.
-            if let Some(note) = not_run_note(&spawned, not_up, status) {
+            let written =
+                String::from_utf8_lossy(&watched.buffer.lock().unwrap().bytes).into_owned();
+
+            if let Some(note) = not_run_note(&spawned, not_up, status, &written) {
                 store_tail(&watched.buffer, note.as_bytes(), cap);
             }
 
@@ -1857,13 +2070,37 @@ mod tests {
         assert_eq!(late.poll(at(300), false), None);
     }
 
+    fn the_shells_words(exit: Option<i32>, written: &str) -> Option<String> {
+        (exit == Some(7)).then(|| format!("seven: {written}"))
+    }
+
     #[test]
-    fn a_shell_that_exited_with_the_not_started_code_before_signalling_never_ran_the_command() {
-        assert!(never_started(Some(20051), 20051, false));
-        // After the signal that number is the command's own `exit`.
-        assert!(!never_started(Some(20051), 20051, true));
-        assert!(!never_started(Some(0), 20051, false));
-        assert!(!never_started(None, 20051, false));
+    fn a_shell_is_asked_why_it_did_not_run_the_command_only_when_it_never_signalled() {
+        let post = Post {
+            clean: str::to_owned,
+            why_not_run: the_shells_words,
+        };
+
+        assert_eq!(
+            post.not_run(false, Some(7), "text").as_deref(),
+            Some("seven: text")
+        );
+        // After the signal an exit of that number is the command's own.
+        assert_eq!(post.not_run(true, Some(7), "text"), None);
+        assert_eq!(post.not_run(false, Some(0), "text"), None);
+        assert_eq!(post.not_run(false, None, "text"), None);
+    }
+
+    #[test]
+    fn a_failure_to_set_the_sandbox_up_is_refused_in_words_that_name_the_setting() {
+        let refused = SpawnError::Confinement("a second agent holds it".into()).into_text();
+
+        assert!(
+            refused.contains("a second agent holds it") && refused.contains("Require sandbox"),
+            "{refused}"
+        );
+        assert_eq!(SpawnError::Other("plain".into()).into_text(), "plain");
+        assert!(crate::sandbox::confinement_fallback_note("why").contains("WITHOUT a sandbox"));
     }
 
     #[allow(dead_code)]

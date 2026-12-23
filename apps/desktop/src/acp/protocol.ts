@@ -176,8 +176,21 @@ export interface Handshake {
     /** The agent advertised `agentCapabilities.auth.logout`: it can sign itself out. */
     canLogout: boolean;
     capabilities: AgentCapabilities;
+    /** What the agent said about how its tools are confined (Neore's own agent on Windows), or "" when it said nothing. */
+    confinement: string;
     protocolVersion: number;
 }
+
+/** The agent's `neore/confinement` note in the `_meta` of its answer: a short text, or "" when there is none or it is not text. */
+export const confinementOf = (meta: unknown): string => {
+    if (!isRecord(meta)) {
+        return "";
+    }
+
+    const note = meta["neore/confinement"];
+
+    return typeof note === "string" ? note.trim().slice(0, 600) : "";
+};
 
 /**
  * `elicitationUrl` is for a connection opened to sign in (`sign-in.ts`) and for no other: an agent then may ask this host to show
@@ -227,6 +240,7 @@ export const initialize = async (
         authMethods: offers.elicitationUrl === true ? signInMethods(response?.authMethods) : [],
         canLogout: isRecord(capabilities.auth) && isRecord(capabilities.auth.logout),
         capabilities,
+        confinement: confinementOf(response?._meta),
         protocolVersion: version,
     };
 };
