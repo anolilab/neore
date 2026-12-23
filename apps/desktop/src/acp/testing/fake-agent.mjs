@@ -35,7 +35,7 @@ const REQUEST_SCHEMAS = {
 // FAKE_AGENT_METHODS = any of "link", "secret" and "terminal", comma-separated: the sign-in methods `initialize` offers. "link" is
 // offered only to a client that advertised `elicitation.url`, as Codex's device-code method is. FAKE_AGENT_AUTHENTICATE picks
 // what `authenticate` does: "link" (asks the host to show FAKE_AGENT_LINK, then finishes when the file FAKE_AGENT_GATE exists),
-// "browser" (no request, finishes at the gate), "fail", "form" (asks with a form, which a host must decline) and "silent"
+// "browser" (no request, finishes at the gate), "fail", "linkfail" (shows the link, then fails quoting it), "form" (asks with a form, which a host must decline) and "silent"
 // (answers at once without signing in). FAKE_AGENT_ELICIT_IN_SESSION=1 makes `session/new` ask for a link first.
 const methods = new Set((process.env.FAKE_AGENT_METHODS ?? "").split(",").filter(Boolean));
 const authFile = process.env.FAKE_AGENT_AUTH_FILE;
@@ -232,7 +232,7 @@ const authenticate = async (message) => {
     if (mode === "silent") {
         return send({ id: message.id, result: {} });
     }
-    if (mode === "link" || mode === "form") {
+    if (mode === "link" || mode === "form" || mode === "linkfail") {
         const answer = await ask(
             mode === "link"
                 ? { elicitationId: "e1", message: "Open the page and enter this code: ABCD-1234", mode: "url", sessionId: "none", url: process.env.FAKE_AGENT_LINK ?? "https://login.example.com/device?state=s3cret" }
@@ -241,6 +241,10 @@ const authenticate = async (message) => {
         );
 
         record({ elicitationAnswer: answer });
+        if (mode === "linkfail") {
+            // An agent's error that quotes the address it showed, in another case than the host wrote it.
+            return send({ id: message.id, error: { code: -32603, message: "could not reach HTTPS://LOGIN.EXAMPLE.COM/device?state=s3cret, try later" } });
+        }
         if (answer?.result?.action !== "accept") {
             return send({ id: message.id, error: { code: -32603, message: "login cancelled" } });
         }

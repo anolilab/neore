@@ -370,7 +370,7 @@ const startSignIn = (key: string, methodId: string) =>
         const attempt = await globalThis.neoreDevice.acpSignInStart(key, methodId);
 
         state.attempts[key] = attempt;
-        renderAgents();
+        renderKeepingFocus(key);
     });
 
 const cancelSignIn = (key: string) =>
@@ -397,7 +397,15 @@ const refreshAttempts = async (): Promise<void> => {
     }
 
     state.attempts = next;
+    renderKeepingFocus(undefined);
+};
+
+/** Rebuilds the agent rows, and puts focus back on the control that had it: a button that went away hands it to the agent's own check. */
+const renderKeepingFocus = (key: string | undefined): void => {
+    const focused = focusedAgentControl();
+
     renderAgents();
+    restoreAgentFocus(focused, key);
 };
 
 /** The agent's last sign-in answer, if it was given for the agent as it is configured now. */
@@ -449,14 +457,14 @@ const focusedAgentControl = (): string | undefined => {
  * Puts focus back on the control with `label` after the rows are rebuilt. A control that is hidden meanwhile (Sign out,
  * during a request) falls back to the agent's own check, so keyboard focus never drops to the page.
  */
-const restoreAgentFocus = (label: string | undefined, key: string): void => {
+const restoreAgentFocus = (label: string | undefined, key: string | undefined): void => {
     if (label === undefined) {
         return;
     }
 
     const controls = [...$("acp-agents").querySelectorAll("button")];
     const target = controls.find((control) => control.getAttribute("aria-label") === label)
-        ?? controls.find((control) => control.getAttribute("aria-label") === `Check whether ${agentLabel(key)} is signed in`);
+        ?? (key === undefined ? undefined : controls.find((control) => control.getAttribute("aria-label") === `Check whether ${agentLabel(key)} is signed in`));
 
     target?.focus();
 };
@@ -1891,7 +1899,7 @@ export const initAcp = async (): Promise<void> => {
         state.view = await globalThis.neoreDevice.acpView();
         state.filesLast = await globalThis.neoreDevice.hostFilesLast();
         renderAgents();
-        await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted(), refreshTooLarge()]);
+        await Promise.all([refreshRequests(), refreshSessions(), refreshReports(), refreshCleanup(), refreshInterrupted(), refreshTooLarge(), refreshAttempts()]);
     });
 
     // The window comes back to the front: "Last viewed from the app" may have moved while it was behind. Not through `guarded`, which

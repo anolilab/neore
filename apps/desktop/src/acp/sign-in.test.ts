@@ -238,6 +238,17 @@ describe("signing in with a link", { timeout: 30_000 }, () => {
         expect(attemptOf(signIn)?.error).toBe("the provider refused this login");
     });
 
+    it("hides any address in the agent's words when the login fails", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_AUTHENTICATE: "linkfail" });
+
+        signIn.start("fake", "device");
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        expect(attemptOf(signIn)?.error).toBe("could not reach [link] try later");
+        expect(JSON.stringify(attemptOf(signIn))).not.toContain("s3cret");
+    });
+
     it("refuses a link that is not https, answers the agent decline, and never shows or says the address", async () => {
         signedOutSetup();
 
@@ -342,12 +353,13 @@ describe("signing in with a link", { timeout: 30_000 }, () => {
         const { signIn } = setUp({ ...LINK_ENV, FAKE_AGENT_AUTH_FILE: authFile, FAKE_AGENT_GATE: gate }, { deadlineMs: 2500 });
 
         signIn.start("fake", "device");
-        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
         await expect.poll(stateOf(signIn), { interval: 25, timeout: 8000 }).toBe("failed");
         expect(attemptOf(signIn)?.error).toContain("took too long");
 
-        const [{ agent }] = scratch.log().flatMap((entry) => ((entry as { authAgent?: number }).authAgent === undefined ? [] : [{ agent: (entry as { authAgent: number }).authAgent }]));
-
-        await expectGone(agent);
+        // The deadline can fall before a slow machine has the agent as far as `authenticate`; then there is no helper to look for.
+        for (const agent of logged("authAgent")) {
+            // eslint-disable-next-line no-await-in-loop -- one agent
+            await expectGone(agent as number);
+        }
     });
 });

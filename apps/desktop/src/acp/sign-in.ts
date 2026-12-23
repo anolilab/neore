@@ -54,6 +54,9 @@ const SIGN_IN_DEADLINE_MS = 10 * 60_000;
 
 const MAX_ERROR_LENGTH = 300;
 
+/** Anything that looks like an address, in whatever case or form an agent quotes it. */
+const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/\S+/giu;
+
 export interface SignInOptions {
     agents: Pick<AcpManager, "closeAgent" | "holdingAgent" | "withAgent">;
     /** Sign-in takes this long to give up waiting for the person. */
@@ -98,7 +101,11 @@ const answerRequest = async (attempt: Attempt, method: string, params: unknown):
         return { action: "decline" };
     }
 
-    attempt.update({ link, message: capSignInMessage(attempt.masked(asked.message)), state: "waiting" });
+    // Only the first link is shown: a later one cannot replace what the person is looking at before they click. It is accepted all
+    // the same, since a decline makes the agent cancel its own login.
+    if (attempt.snapshot.link === undefined) {
+        attempt.update({ link, message: capSignInMessage(attempt.masked(asked.message)), state: "waiting" });
+    }
 
     // Accepted at once: a decline makes the agent cancel its own login.
     return { action: "accept" };
@@ -125,11 +132,8 @@ const fail = (attempt: Attempt, error: Error): void => {
         }
 
         default: {
-            // The agent's words can quote the link it showed.
-            const words = error.message.slice(0, MAX_ERROR_LENGTH);
-            const link = attempt.snapshot.link?.url;
-
-            attempt.finish("failed", { error: link === undefined ? words : words.replaceAll(link, "[link]") });
+            // The agent's words can quote the link it showed, in a form that differs from the parsed one: any address is hidden.
+            attempt.finish("failed", { error: error.message.replaceAll(ADDRESS, "[link]").slice(0, MAX_ERROR_LENGTH) });
         }
     }
 };
@@ -202,7 +206,8 @@ export class AgentSignIn {
 
     /** Opens the link of the agent's waiting sign-in in the system browser. The window names the agent, never the link. */
     public open(agentKey: string): void {
-        const link = this.attempts.get(agentKey)?.snapshot.link;
+        const attempt = this.attempts.get(agentKey);
+        const link = attempt?.running === true && attempt.ended === undefined ? attempt.snapshot.link : undefined;
 
         if (link === undefined || this.options.openLink === undefined) {
             throw new Error("there is no sign-in link to open");
@@ -283,7 +288,15 @@ export class AgentSignIn {
         const { agentKey, methodId } = attempt.snapshot;
 
         try {
-            await this.options.agents.withAgent(
+            // A cancel while the agent is still starting ends the attempt here, and the agent's process is stopped once it is up.
+            const stopped = new Promise<never>((_resolve, reject) => {
+                if (attempt.signal.aborted) {
+                    reject(new Error("stopped"));
+                }
+
+                attempt.signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true });
+            });
+            const signingIn = this.options.agents.withAgent(
                 agentKey,
                 null,
                 {
@@ -300,18 +313,11 @@ export class AgentSignIn {
 
                     attempt.update({ methodName: method.name });
 
-                    // A cancel that came while the agent was still starting has already fired: it ends the attempt here.
-                    const stopped = new Promise<never>((_resolve, reject) => {
-                        if (attempt.signal.aborted) {
-                            reject(new Error("stopped"));
-                        }
-
-                        attempt.signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true });
-                    });
-
                     await Promise.race([authenticate(connection, method.id), stopped]);
                 },
             );
+
+            await Promise.race([signingIn, stopped]);
 
             // The agent's process is gone. What it says now, on a new one, is the result.
             const status = await this.probe(agentKey);

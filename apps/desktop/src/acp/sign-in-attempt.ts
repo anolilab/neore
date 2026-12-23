@@ -96,7 +96,8 @@ export class Attempt {
 
     /** Stops the attempt's agent: the connection closes and its process group ends, so a helper it started cannot finish the login. */
     public stop(reason: "cancelled" | "deadline"): void {
-        if (this.ended !== undefined) {
+        // A refused attempt is waiting out its grace: a cancel or the deadline ends it at once.
+        if (this.ended !== undefined && this.ended !== "refused") {
             return;
         }
 
