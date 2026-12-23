@@ -83,6 +83,22 @@ msgid "\"{fileName}\" could not be uploaded. Check your connection and try again
 msgstr "Impossible d’envoyer « {fileName} ». Vérifiez votre connexion et réessayez."
 
 #: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "« {fileName} » est trop volumineux pour être envoyé tel quel. Lorsque le redimensionnement des images est désactivé, une image peut faire au plus {maxEdge} pixels sur son plus grand côté. Réactivez le redimensionnement des images dans les Paramètres pour la réduire automatiquement."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {originalMegabytes} MB. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "« {fileName} » est trop volumineux pour être envoyé tel quel. Lorsque le redimensionnement des images est désactivé, une image ne peut pas dépasser {originalMegabytes} Mo. Réactivez le redimensionnement des images dans les Paramètres pour la réduire automatiquement."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {maxEdge} pixels on its longest side, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "« {fileName} » est trop volumineux pour être envoyé. Une image peut faire au plus {maxEdge} pixels sur son plus grand côté, et le redimensionnement des images ne peut pas réduire celle-ci. Joignez-en une version plus petite."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {originalMegabytes} MB, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "« {fileName} » est trop volumineux pour être envoyé. Une image ne peut pas dépasser {originalMegabytes} Mo, et le redimensionnement des images ne peut pas réduire celle-ci. Joignez-en une version plus petite."
+
+#: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" is too large. Documents can be at most {maxMegabytes} MB."
 msgstr "« {fileName} » est trop volumineux. Les documents ne peuvent pas dépasser {maxMegabytes} Mo."
 
@@ -8703,6 +8719,10 @@ msgstr "composition"
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Composition"
 msgstr "Composition"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "compress"
+msgstr "compresser"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Compressed perspective"
@@ -18861,6 +18881,10 @@ msgstr "Ignoré, non disponible ici :"
 msgid "illustration"
 msgstr "illustration"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "image"
+msgstr "image"
+
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -20529,6 +20553,10 @@ msgstr "Grande"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Large photos are made smaller before sending; each image can be up to {MAX_FEEDBACK_IMAGE_MB} MB."
 msgstr "Les grandes photos sont réduites avant l’envoi ; chaque image peut aller jusqu’à {MAX_FEEDBACK_IMAGE_MB} Mo."
+
+#: src/features/settings/components/account/image-resize-setting.tsx
+msgid "Large photos are shrunk and saved as JPEG before they are attached, which also removes the location and other data embedded in the file. Turn this off to send images exactly as they are. An image over {maxMegabytes} MB or {maxEdge} pixels on its longest side is then refused, because model providers reject it. Saved in this browser only."
+msgstr "Les grandes photos sont réduites et enregistrées au format JPEG avant d’être jointes, ce qui supprime aussi la position et les autres données intégrées au fichier. Désactivez cette option pour envoyer les images telles quelles. Une image de plus de {maxMegabytes} Mo ou de plus de {maxEdge} pixels sur son plus grand côté est alors refusée, car les fournisseurs de modèles la rejettent. Enregistré dans ce navigateur uniquement."
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Large poster"
@@ -27897,6 +27925,10 @@ msgstr "Téléphone (390 px)"
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "Phone number ID depuis WhatsApp > API Setup"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "photo"
+msgstr "photo"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "Photo"
 msgstr "Photo"
@@ -31015,6 +31047,11 @@ msgstr "Réinitialiser le zoom (100 %)"
 msgid "Resize {label} column"
 msgstr "Redimensionner la colonne {label}"
 
+#: src/features/settings/components/account/image-resize-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Resize attached images"
+msgstr "Redimensionner les images jointes"
+
 #: src/features/chat/split/chat-split-view.tsx
 msgid "Resize chats {index} and {next}"
 msgstr "Redimensionner les conversations {index} et {next}"
@@ -33805,6 +33842,10 @@ msgstr "Montré à l’assistant pour qu’il sache quand la compétence s’app
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Shows what the tools were asked and what they returned, with secrets hidden."
 msgstr "Affiche ce qui a été demandé aux outils et ce qu'ils ont renvoyé, secrets masqués."
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "shrink"
+msgstr "réduire"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
@@ -40195,6 +40236,14 @@ msgstr "Trop volumineux pour être joint : {0}. Réduisez le fichier et joignez-
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
 msgid "Too large to preview · Click to download"
 msgstr "Trop volumineux pour l’aperçu · Cliquez pour télécharger"
+
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send as it is: {names}. With image resizing off, an image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "Trop volumineux pour être envoyé tel quel : {names}. Lorsque le redimensionnement des images est désactivé, une image ne peut pas dépasser {maxMegabytes} Mo ni {maxEdge} pixels sur son plus grand côté. Réactivez le redimensionnement des images dans les Paramètres pour la réduire automatiquement."
+
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send: {names}. An image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side, and image resizing cannot shrink these. Attach smaller versions of them."
+msgstr "Trop volumineux pour être envoyé : {names}. Une image ne peut pas dépasser {maxMegabytes} Mo ni {maxEdge} pixels sur son plus grand côté, et le redimensionnement des images ne peut pas réduire celles-ci. Joignez-en des versions plus petites."
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Too long to add: the server's address or the tool's name is too long."

@@ -17,9 +17,12 @@ import {
 import type { ChangeEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { resizesImageAttachments, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { useAction } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 import { downscaleOversizedImage } from "@/lib/upload/image-downscale";
+import { ORIGINAL_IMAGE_MAX_BYTES, ORIGINAL_IMAGE_MAX_EDGE, originalImageMegabytes, originalImageRefusal } from "@/lib/upload/original-image-limits";
 import { uploadFile } from "@/lib/upload/upload-file";
 
 /** A photo may be larger than the file limit as selected: it is re-encoded before upload. This caps what is read into memory. */
@@ -48,6 +51,8 @@ export interface AttachedFile {
 export const useAskUserAttachments = () => {
     const { t } = useLingui();
     const finalizeUpload = useAction(api.file.finalizeChatUpload);
+    const { data: session } = useAuthSession();
+    const userId = session?.user?.id;
     const [files, setFiles] = useState<AttachedFile[]>([]);
     const [uploading, setUploading] = useState(false);
     // The last attach attempt's failures, kept in the card so they stay visible after the toast has gone.
@@ -110,6 +115,11 @@ export const useAskUserAttachments = () => {
         // named apart, since choosing it again cannot succeed.
         const failed: string[] = [];
         const tooLarge: string[] = [];
+        // Images over a provider limit while resizing is off: worded apart, with the limits and what helps. Resizing can shrink some of
+        // them (`resizable`); for the rest only a smaller file helps.
+        const originalTooLarge: string[] = [];
+        const originalTooLargeToResize: string[] = [];
+        const resize = resizesImageAttachments(useUIStateStore.getState().preferences, userId);
         let attachedThisRun = 0;
 
         try {
@@ -119,11 +129,26 @@ export const useAskUserAttachments = () => {
                 }
 
                 try {
-                    // Photos are re-encoded below the provider's per-image limit, as the composer does; PDFs go as they are.
-                    const prepared = file.type.startsWith("image/") ? await downscaleOversizedImage(file) : file;
+                    // Photos are re-encoded below the provider's per-image limit, as the composer does, unless the person switched
+                    // resizing off; PDFs go as they are.
+                    const isImage = file.type.startsWith("image/");
+                    const prepared = isImage && resize ? await downscaleOversizedImage(file) : file;
 
                     // Some images cannot be re-encoded, so an image is checked against the provider's limit as it stands.
-                    const limit = file.type.startsWith("image/") ? ASK_USER_IMAGE_MAX_BYTES : ASK_USER_FILE_MAX_BYTES;
+                    const limit = isImage ? ASK_USER_IMAGE_MAX_BYTES : ASK_USER_FILE_MAX_BYTES;
+
+                    // Resizing off: an image is judged as it is, by weight and by its sides.
+                    const refusal = isImage && !resize ? await originalImageRefusal(prepared) : undefined;
+
+                    if (refusal) {
+                        if (refusal.resizable) {
+                            originalTooLargeToResize.push(file.name);
+                        } else {
+                            originalTooLarge.push(file.name);
+                        }
+
+                        continue;
+                    }
 
                     if (prepared.size > limit) {
                         tooLarge.push(file.name);
@@ -173,8 +198,26 @@ export const useAskUserAttachments = () => {
             setUploading(false);
         }
 
-        if (tooLarge.length > 0 || failed.length > 0) {
+        if (tooLarge.length > 0 || originalTooLarge.length > 0 || originalTooLargeToResize.length > 0 || failed.length > 0) {
             const notices: string[] = [];
+            const maxMegabytes = originalImageMegabytes(ORIGINAL_IMAGE_MAX_BYTES);
+            const maxEdge = ORIGINAL_IMAGE_MAX_EDGE;
+
+            if (originalTooLargeToResize.length > 0) {
+                const names = originalTooLargeToResize.join(", ");
+
+                notices.push(
+                    t`Too large to send as it is: ${names}. With image resizing off, an image can be at most ${maxMegabytes} MB and ${maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically.`,
+                );
+            }
+
+            if (originalTooLarge.length > 0) {
+                const names = originalTooLarge.join(", ");
+
+                notices.push(
+                    t`Too large to send: ${names}. An image can be at most ${maxMegabytes} MB and ${maxEdge} pixels on its longest side, and image resizing cannot shrink these. Attach smaller versions of them.`,
+                );
+            }
 
             if (tooLarge.length > 0) {
                 notices.push(t`Too large to attach: ${tooLarge.join(", ")}. Reduce the file and attach it again.`);

@@ -399,8 +399,24 @@ const bmpSize = async (file: Blob): Promise<ImageSize | undefined> => {
     return { height: Math.abs(view.getInt32(22, true)), width: Math.abs(view.getInt32(18, true)) };
 };
 
+const GIF_HEADER_BYTES = 10;
+
+/** The logical screen of a GIF: two little-endian 16-bit sizes after the six-byte signature. */
+const gifSize = async (file: Blob): Promise<ImageSize | undefined> => {
+    const head = await readBytes(file, 0, GIF_HEADER_BYTES);
+
+    if (head.length < GIF_HEADER_BYTES || ascii(head, 0, 3) !== "GIF") {
+        return undefined;
+    }
+
+    const view = new DataView(head.buffer);
+
+    return { height: view.getUint16(8, true), width: view.getUint16(6, true) };
+};
+
 const SIZE_READERS: Readonly<Record<string, ((file: Blob) => Promise<ImageSize | undefined>) | undefined>> = {
     "image/bmp": bmpSize,
+    "image/gif": gifSize,
     "image/jpeg": jpegSize,
     "image/png": pngSize,
     "image/webp": webpSize,
@@ -474,6 +490,36 @@ const EXTENSION = /\.[^./\\]+$/;
 const jpegName = (name: string): string => `${name.replace(EXTENSION, "")}.jpg`;
 
 /**
+ * The header size of `file` when the resizer would re-encode it, `undefined` when it leaves the file as it is: a type it does not
+ * touch, one under {@link TARGET_IMAGE_BYTES}, a PNG, WebP or BMP a JPEG would flatten, a header it cannot read, or too many pixels to decode.
+ */
+const sizeToReencode = async (file: File): Promise<ImageSize | undefined> => {
+    if (!isOversizedImage(file)) {
+        return undefined;
+    }
+
+    const losesSomething = JPEG_LOSES[file.type];
+
+    if (losesSomething && (await losesSomething(file))) {
+        return undefined;
+    }
+
+    // Decoding allocates the full intrinsic size, so the header is read first: an unreadable one or too many pixels keeps the original.
+    const size = await readImageSize(file);
+
+    return size && size.width * size.height <= MAX_DECODE_PIXELS ? size : undefined;
+};
+
+/** Whether resizing would shrink `file`: false for a file it never re-encodes, which resizing therefore cannot make fit a limit. */
+export const canBeResized = async (file: File): Promise<boolean> => {
+    try {
+        return typeof createImageBitmap === "function" && (await sizeToReencode(file)) !== undefined;
+    } catch {
+        return false;
+    }
+};
+
+/**
  * The file to upload for `file`: itself, unless it is a photo over
  * {@link TARGET_IMAGE_BYTES}, in which case a JPEG (named `.jpg`, EXIF
  * orientation applied, metadata dropped) re-encoded until it fits or
@@ -483,21 +529,14 @@ const jpegName = (name: string): string => `${name.replace(EXTENSION, "")}.jpg`;
  * server then accepts or refuses as before.
  */
 export const downscaleOversizedImage = async (file: File): Promise<File> => {
-    if (typeof createImageBitmap !== "function" || !isOversizedImage(file)) {
+    if (typeof createImageBitmap !== "function") {
         return file;
     }
 
     try {
-        const losesSomething = JPEG_LOSES[file.type];
+        const size = await sizeToReencode(file);
 
-        if (losesSomething && (await losesSomething(file))) {
-            return file;
-        }
-
-        // Decoding allocates the full intrinsic size, so the header is read first: an unreadable one or too many pixels keeps the original.
-        const size = await readImageSize(file);
-
-        if (!size || size.width * size.height > MAX_DECODE_PIXELS) {
+        if (!size) {
             return file;
         }
 

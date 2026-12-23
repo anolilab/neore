@@ -83,6 +83,22 @@ msgid "\"{fileName}\" could not be uploaded. Check your connection and try again
 msgstr "无法上传“{fileName}”。请检查你的网络连接，然后重试。"
 
 #: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "“{fileName}”太大，无法原样发送。关闭图片缩放后，图片的长边最多为 {maxEdge} 像素。请在设置中重新开启图片缩放，以自动缩小图片。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send as it is. With image resizing off, an image can be at most {originalMegabytes} MB. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "“{fileName}”太大，无法原样发送。关闭图片缩放后，图片最大为 {originalMegabytes} MB。请在设置中重新开启图片缩放，以自动缩小图片。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {maxEdge} pixels on its longest side, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "“{fileName}”太大，无法发送。图片的长边最多为 {maxEdge} 像素，而图片缩放无法缩小这张图片。请附加一个较小的版本。"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "\"{fileName}\" is too large to send. An image can be at most {originalMegabytes} MB, and image resizing cannot shrink this one. Attach a smaller version of it."
+msgstr "“{fileName}”太大，无法发送。图片最大为 {originalMegabytes} MB，而图片缩放无法缩小这张图片。请附加一个较小的版本。"
+
+#: src/features/chat/thread/composer-input.tsx
 msgid "\"{fileName}\" is too large. Documents can be at most {maxMegabytes} MB."
 msgstr "“{fileName}”太大了。文档最大为 {maxMegabytes} MB。"
 
@@ -8703,6 +8719,10 @@ msgstr "构图"
 #: src/features/workflow/components/nodes/character-ref-node.tsx
 msgid "Composition"
 msgstr "构图"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "compress"
+msgstr "压缩"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Compressed perspective"
@@ -18861,6 +18881,10 @@ msgstr "已忽略，此处不可用："
 msgid "illustration"
 msgstr "插画"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "image"
+msgstr "图片"
+
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
@@ -20529,6 +20553,10 @@ msgstr "大"
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "Large photos are made smaller before sending; each image can be up to {MAX_FEEDBACK_IMAGE_MB} MB."
 msgstr "大尺寸照片会在发送前压缩；每张图片最大 {MAX_FEEDBACK_IMAGE_MB} MB。"
+
+#: src/features/settings/components/account/image-resize-setting.tsx
+msgid "Large photos are shrunk and saved as JPEG before they are attached, which also removes the location and other data embedded in the file. Turn this off to send images exactly as they are. An image over {maxMegabytes} MB or {maxEdge} pixels on its longest side is then refused, because model providers reject it. Saved in this browser only."
+msgstr "较大的照片在附加前会被缩小并保存为 JPEG，这也会移除文件中嵌入的位置等数据。关闭此选项后，图片将按原样发送。此时超过 {maxMegabytes} MB 或长边超过 {maxEdge} 像素的图片会被拒绝，因为模型提供商不接受这样的图片。仅保存在此浏览器中。"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Large poster"
@@ -27897,6 +27925,10 @@ msgstr "手机 (390 px)"
 msgid "Phone number ID from WhatsApp > API Setup"
 msgstr "WhatsApp > API Setup 中的电话号码 ID"
 
+#: src/features/settings/lib/settings-keywords.ts
+msgid "photo"
+msgstr "照片"
+
 #: src/features/chat/thread/composer-image-settings.tsx
 msgid "Photo"
 msgstr "照片"
@@ -31015,6 +31047,11 @@ msgstr "重置缩放（100%）"
 msgid "Resize {label} column"
 msgstr "调整 {label} 列宽"
 
+#: src/features/settings/components/account/image-resize-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Resize attached images"
+msgstr "缩放附加的图片"
+
 #: src/features/chat/split/chat-split-view.tsx
 msgid "Resize chats {index} and {next}"
 msgstr "调整聊天 {index} 和 {next} 的大小"
@@ -33805,6 +33842,10 @@ msgstr "会展示给助手，让它知道何时适用此技能。"
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Shows what the tools were asked and what they returned, with secrets hidden."
 msgstr "显示向工具提出的请求及其返回结果，机密信息已隐藏。"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "shrink"
+msgstr "缩小"
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
@@ -40195,6 +40236,14 @@ msgstr "文件过大，无法附加：{0}。请缩小文件后重新附加。"
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
 msgid "Too large to preview · Click to download"
 msgstr "文件过大，无法预览 · 点击下载"
+
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send as it is: {names}. With image resizing off, an image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically."
+msgstr "太大，无法原样发送：{names}。关闭图片缩放后，图片最大为 {maxMegabytes} MB，长边最多为 {maxEdge} 像素。请在设置中重新开启图片缩放，以自动缩小图片。"
+
+#: src/features/chat/thread/use-ask-user-attachments.ts
+msgid "Too large to send: {names}. An image can be at most {maxMegabytes} MB and {maxEdge} pixels on its longest side, and image resizing cannot shrink these. Attach smaller versions of them."
+msgstr "太大，无法发送：{names}。图片最大为 {maxMegabytes} MB，长边最多为 {maxEdge} 像素，而图片缩放无法缩小这些图片。请附加较小的版本。"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Too long to add: the server's address or the tool's name is too long."

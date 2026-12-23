@@ -4,9 +4,12 @@ import { chatAttachmentLimit } from "@neore/backend/document-limits";
 import { TEXT_PREVIEW_EXTENSIONS } from "@neore/ui/components/file-renderers/file-type-utilities";
 import { decodeTextBytes } from "@neore/ui/utils/decode-text";
 
+import { resizesImageAttachments, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { LunoraReactClient as LunoraClient } from "@/lib/lunora/crpc";
 import { convertHeicToJpeg, willConvertHeic } from "@/lib/upload/heic-convert";
 import { downscaleOversizedImage } from "@/lib/upload/image-downscale";
+import type { OriginalImageRefusal } from "@/lib/upload/original-image-limits";
+import { ORIGINAL_IMAGE_MAX_BYTES, originalImageRefusal } from "@/lib/upload/original-image-limits";
 import { UploadFailedError } from "@/lib/upload/upload-error";
 import { uploadFile } from "@/lib/upload/upload-file";
 
@@ -167,12 +170,20 @@ export class AttachmentTooLargeError extends Error {
 
     public readonly maxMegabytes: number;
 
-    public constructor(fileName: string, limit: AttachmentSizeLimit) {
-        super(`${fileName} exceeds the ${String(limit.maxBytes / MEGABYTE)} MB limit`);
+    /** Set for an image refused with resizing off: the provider limit it is over (`original-image-limits.ts`), which the composer names. */
+    public readonly refusal?: OriginalImageRefusal;
+
+    public constructor(fileName: string, limit: AttachmentSizeLimit, refusal?: OriginalImageRefusal) {
+        super(
+            refusal?.limit === "edge"
+                ? `${fileName} is over ${String(refusal.maxEdge)} px on its longest side`
+                : `${fileName} exceeds the ${String(limit.maxBytes / MEGABYTE)} MB limit`,
+        );
         this.name = "AttachmentTooLargeError";
         this.fileName = fileName;
         this.isDocument = limit.isDocument;
         this.maxMegabytes = Math.floor(limit.maxBytes / MEGABYTE);
+        this.refusal = refusal;
     }
 }
 
@@ -295,7 +306,7 @@ const HEIC_SOURCE_MAX_BYTES = 40 * 1024 * 1024;
  * A closure rather than a class: two of the three adapter members never touched
  * the instance, so `this` was buying nothing.
  */
-export const createLunoraAttachmentAdapter = (lunora: LunoraClient): AttachmentAdapter => {
+export const createLunoraAttachmentAdapter = (lunora: LunoraClient, currentUserId: () => string | undefined = () => undefined): AttachmentAdapter => {
     const add = async (state: ProgressState): Promise<PendingAttachment> => {
         // A HEIC/HEIF photo this browser converts is refused before any decode when it is over the source ceiling.
         if (willConvertHeic(state.file) && state.file.size > HEIC_SOURCE_MAX_BYTES) {
@@ -322,6 +333,19 @@ export const createLunoraAttachmentAdapter = (lunora: LunoraClient): AttachmentA
             throw new AttachmentUploadError(source.name, "unsupported");
         }
 
+        // Read per file, so a switch flipped in the settings applies to the next photo. It is the signed-in account's own choice.
+        const resize = resizesImageAttachments(useUIStateStore.getState().preferences, currentUserId());
+
+        // With resizing off nothing shrinks the photo, so a provider's limits are checked on it as it is. A converted HEIC photo
+        // too: converting its format is not resizing it.
+        if (isImage && !resize) {
+            const refusal = await originalImageRefusal(source);
+
+            if (refusal) {
+                throw new AttachmentTooLargeError(source.name, { isDocument: false, maxBytes: ORIGINAL_IMAGE_MAX_BYTES }, refusal);
+            }
+        }
+
         const limit = attachmentSizeLimit(source);
 
         // Before any decode: a file over the cap is refused without being opened as an image. A converted photo is the exception:
@@ -333,7 +357,7 @@ export const createLunoraAttachmentAdapter = (lunora: LunoraClient): AttachmentA
         }
 
         // A 12 MB photo is shrunk to fit the provider, not refused for its weight; the result is never larger than the original.
-        const file = await downscaleOversizedImage(source);
+        const file = resize ? await downscaleOversizedImage(source) : source;
 
         if (file.size > limit.maxBytes) {
             throw new AttachmentTooLargeError(source.name, limit);

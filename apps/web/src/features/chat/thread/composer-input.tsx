@@ -49,7 +49,6 @@ import useCompactThread from "@/features/chat/compaction/use-compact-thread";
 import ReferenceStrip from "@/features/chat/components/reference-picker/reference-strip";
 import { clearsDraftAfterReset, isClearCommand } from "@/features/chat/context-reset/context-reset-logic";
 import useClearContext from "@/features/chat/context-reset/use-clear-context";
-import type { AttachmentAdapter } from "@/features/chat/core/adapters/lunora-attachment-adapter";
 import {
     ATTACHMENT_ACCEPT,
     attachmentSizeLimit,
@@ -94,6 +93,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
+import { originalImageMegabytes } from "@/lib/upload/original-image-limits";
 
 import type { ChatReference } from "./chat-reference";
 import { buildChatTranscript, chatReferenceFileName } from "./chat-reference";
@@ -1041,14 +1041,10 @@ const ComposerInput = ({
         return matches;
     }, [bannedContent, text]);
 
-    // Attachment adapter — built once, lazily, so it is not rebuilt on every render.
-    const attachmentAdapterRef = useRef<AttachmentAdapter | null>(null);
-
-    if (attachmentAdapterRef.current === null) {
-        attachmentAdapterRef.current = createLunoraAttachmentAdapter(lunora);
-    }
-
-    const attachmentAdapter = attachmentAdapterRef.current;
+    // Attachment adapter — rebuilt only when the account changes: it holds no state, and it reads that account's own image-resizing choice.
+    const { data: sessionData, isPending: sessionPending } = useAuthSession();
+    const sessionUserId = sessionData?.user?.id;
+    const attachmentAdapter = useMemo(() => createLunoraAttachmentAdapter(lunora, () => sessionUserId), [lunora, sessionUserId]);
 
     const describeUploadError = useCallback(
         (error: AttachmentTooLargeError | AttachmentUploadError): string =>
@@ -1056,10 +1052,30 @@ const ComposerInput = ({
                 contentMismatch: (fileName) => t`"${fileName}" could not be attached: its contents do not match its file type.`,
                 expired: (fileName) => t`The upload of "${fileName}" expired. Please attach it again.`,
                 failed: (fileName) => t`"${fileName}" could not be uploaded. Check your connection and try again.`,
-                tooLarge: ({ fileName, isDocument, maxMegabytes }) =>
-                    isDocument
+                tooLarge: (tooLargeError) => {
+                    const { fileName, isDocument, maxMegabytes, refusal } = tooLargeError;
+
+                    // Image resizing is off and the original is over what a model provider takes: the limit is named, and what helps.
+                    if (refusal?.limit === "edge") {
+                        const { maxEdge } = refusal;
+
+                        return refusal.resizable
+                            ? t`"${fileName}" is too large to send as it is. With image resizing off, an image can be at most ${maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically.`
+                            : t`"${fileName}" is too large to send. An image can be at most ${maxEdge} pixels on its longest side, and image resizing cannot shrink this one. Attach a smaller version of it.`;
+                    }
+
+                    if (refusal?.limit === "bytes") {
+                        const originalMegabytes = originalImageMegabytes(refusal.maxBytes);
+
+                        return refusal.resizable
+                            ? t`"${fileName}" is too large to send as it is. With image resizing off, an image can be at most ${originalMegabytes} MB. Turn image resizing back on in Settings to shrink it automatically.`
+                            : t`"${fileName}" is too large to send. An image can be at most ${originalMegabytes} MB, and image resizing cannot shrink this one. Attach a smaller version of it.`;
+                    }
+
+                    return isDocument
                         ? t`"${fileName}" is too large. Documents can be at most ${maxMegabytes} MB.`
-                        : t`"${fileName}" is too large. Files of this type can be at most ${maxMegabytes} MB.`,
+                        : t`"${fileName}" is too large. Files of this type can be at most ${maxMegabytes} MB.`;
+                },
                 unsupported: (fileName) => t`"${fileName}" cannot be attached: this file type is not supported.`,
             }),
         [t],
@@ -1600,7 +1616,6 @@ const ComposerInput = ({
     // Optimistic state (user message + Thinking...) is shown immediately inside
     // sendMessage before the first await. The network request runs in the background.
     // Content safety (banned words) is validated server-side in the /chat/stream endpoint.
-    const { data: sessionData, isPending: sessionPending } = useAuthSession();
     // The account a send belongs to: the user's id, `signed-out` for a guest whose session has loaded, or undefined while
     // it still loads. Only that last case is bound to the account that resolves; a guest who signs in cancels the wait.
     const accountId = sessionData?.user?.id ?? (sessionPending ? undefined : SIGNED_OUT);
