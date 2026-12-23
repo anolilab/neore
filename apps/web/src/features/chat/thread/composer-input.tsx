@@ -61,8 +61,10 @@ import { loadRestoreFile, onComposerRestore, takenByCloudComposer, textAfterRest
 import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/features/chat/core/utils/composer-submit";
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
+import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
+import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
 import { COMPOSER_ONLY, focusComposerWhenMounted } from "@/features/chat/split/focus-composer";
 import { paneFocusEpoch, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
@@ -239,6 +241,10 @@ interface ComposerInputProps {
     /** Compact mode - hides attachment button */
     compact?: boolean;
     disabled?: boolean;
+    /** Whether the improve-prompt button may show here: text and image mode (its panel exists nowhere else). */
+    improvePrompt?: boolean;
+    /** The style the button improves with, in place of the person's chosen one: the image style in image mode. */
+    improveStyle?: UserOptimizerStyle;
     maxRows?: number;
     /** Called when the draw button is clicked — caller controls the draw panel visibility */
     onOpenDraw?: () => void;
@@ -775,6 +781,8 @@ const ComposerInput = ({
     compact = false,
     suggestPrompt = true,
     disabled = false,
+    improvePrompt = true,
+    improveStyle,
     maxRows = 5,
     onOpenDraw,
     onSubmit: onSubmitProp,
@@ -793,7 +801,7 @@ const ComposerInput = ({
 
     // Context
     const { cancelStream, jwtToken, sendMessage } = useChatActions();
-    const { isStreaming, sseStreamState } = useChatIsStreaming();
+    const { isMediaRunStoppable, isStreaming, sseStreamState } = useChatIsStreaming();
     const lunora = useChatLunora();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
@@ -1583,23 +1591,19 @@ const ComposerInput = ({
             // The draft's not-typed mark goes with it, down every path out (`draft-origin.ts`).
             const { composerAttachments: draftAttachments, composerDraftFrom: draftFrom, composerText: draftText } = useChatUIStore.getState();
 
-            if (!draftText.trim() && draftAttachments.length === 0) {
-                return false;
-            }
-
-            // The notice under the input says why; the server would answer with its size limit.
-            if (draftText.length > MAX_PROMPT_CHARS) {
-                return false;
-            }
-
-            // A draft that looks like a secret is held once, with the choices under the input; the same draft goes on the next press.
-            if (holdsSecretSend(draftText, explicitQueue === true ? "queue" : undefined)) {
-                return false;
-            }
-
+            // The guards every send passes (`core/utils/send-guard.ts`, shared with a media run from the preview dialog), in their order: nothing to
+            // send; past the limit (the notice under the input says why, the server would answer with its size limit); a draft that looks like a
+            // secret, held once with the choices under the input (the same draft goes on the next press); a send already being made.
             // Read isSubmitting via getState() — it's only needed as a guard here, not in render output.
             // This avoids subscribing to isSubmitting and re-rendering ComposerInput on every submission.
-            if (disabled || useChatUIStore.getState().isSubmitting) {
+            if (
+                draftRefusal({
+                    hasAttachments: draftAttachments.length > 0,
+                    isBusy: disabled || useChatUIStore.getState().isSubmitting,
+                    looksLikeSecret: () => holdsSecretSend(draftText, explicitQueue === true ? "queue" : undefined),
+                    text: draftText,
+                }) !== undefined
+            ) {
                 return false;
             }
 
@@ -1637,14 +1641,18 @@ const ComposerInput = ({
                 hasAttachments: draftAttachments.length > 0,
                 isComparisonValid,
                 // Another send in this thread has begun (a guest note's) and its reply does not stream yet: this one waits too.
-                isStreaming: isStreaming || isSendStarting(threadId),
+                // An own media run still generating counts (its placeholder row survives a reload, which `isStreaming` does not): a follow-up queues.
+                isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId),
                 isThreadComposer,
                 text: draftText,
                 threadId,
             });
 
             // A follow-up while a reply streams only joins the local queue, which waits for the network before it sends.
-            if (isOffline && intent !== "queue") {
+            if (
+                sendRoute({ canQueue: intent === "queue", isOffline, isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId) }) ===
+                "offline"
+            ) {
                 showInfo(t`You are offline. Your message stays here; send it once you are back online.`, { id: "composer-offline-send" });
 
                 return true;
@@ -1839,6 +1847,7 @@ const ComposerInput = ({
             clear,
             promptHistory,
             isStreaming,
+            isMediaRunStoppable,
             isThreadComposer,
             threadId,
             compactThread,
@@ -2506,7 +2515,7 @@ const ComposerInput = ({
                     compact ? undefined : (
                         <>
                             {!onSubmitOverride && <VoiceModeButton disabled={disabled} />}
-                            <ComposerPromptImprovementButton threadId={threadId} />
+                            <ComposerPromptImprovementButton enabled={improvePrompt} styleOverride={improveStyle} threadId={threadId} />
                         </>
                     )
                 }
@@ -2574,7 +2583,8 @@ const ComposerInput = ({
                 hiddenRemoved={hiddenRemoved}
                 isHistoryRecalled={isThreadComposer ? promptHistory.isRecalled : undefined}
                 isSendWaiting={uploadWait !== null}
-                isStreaming={isSSEStreaming || isComparisonLoading}
+                // A media run has no stream: its Stop shows while a run of the person's own is pending (`isMediaRunStoppable`).
+                isStreaming={isSSEStreaming || isComparisonLoading || isMediaRunStoppable}
                 isUploading={hasUploadingAttachments}
                 maxRows={maxRows}
                 nextPromptHeld={hasAttachments || hasAttachedReferences}

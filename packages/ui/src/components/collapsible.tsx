@@ -27,7 +27,8 @@ const Collapsible = ({ onOpenChange, onOpenChangeWithDetails, ...props }: Collap
 
 const CollapsibleTrigger = ({ children, render, ...props }: CollapsiblePrimitive.Trigger.Props & { render?: React.ReactElement }) => {
     if (render) {
-        return <CollapsiblePrimitive.Trigger data-slot="collapsible-trigger" render={render} {...props} />;
+        // The children go into the rendered element too: dropped, a trigger made with `render` is an empty, unnamed button.
+        return <CollapsiblePrimitive.Trigger data-slot="collapsible-trigger" render={render} {...props} {...(children !== undefined && { children })} />;
     }
 
     return (

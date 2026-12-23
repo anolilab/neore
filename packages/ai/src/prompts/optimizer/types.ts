@@ -5,13 +5,15 @@
  * https://github.com/linshenkx/prompt-optimizer
  */
 
+import type { SYSTEM_OPTIMIZER_STYLES, USER_OPTIMIZER_STYLES } from "./templates";
+
 export type OptimizerKind = "user" | "system" | "iterate";
 
-/** User-prompt optimization styles. */
-export type UserOptimizerStyle = "basic" | "professional" | "planning";
+/** User-prompt optimization styles: `USER_OPTIMIZER_STYLES` (templates.ts) is the one list. */
+export type UserOptimizerStyle = (typeof USER_OPTIMIZER_STYLES)[number];
 
-/** System-prompt optimization styles. */
-export type SystemOptimizerStyle = "general" | "analytical" | "output-format";
+/** System-prompt optimization styles: `SYSTEM_OPTIMIZER_STYLES` (templates.ts) is the one list. */
+export type SystemOptimizerStyle = (typeof SYSTEM_OPTIMIZER_STYLES)[number];
 
 /** Any optimizer style. Used when the caller doesn't care to discriminate. */
 export type OptimizerStyle = UserOptimizerStyle | SystemOptimizerStyle | "iterate";

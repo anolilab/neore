@@ -16,14 +16,17 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import useOptimizerStyleLabels from "@/features/chat/prompt-improvement/hooks/use-optimizer-style-labels";
 import usePromptImprovement from "@/features/chat/prompt-improvement/hooks/use-prompt-improvement";
+import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
 import usePromptImprovementStore from "@/features/chat/prompt-improvement/stores/prompt-improvement-store";
 import { ErrorUtilities } from "@/lib/errors";
 
 interface PromptImprovementPanelProps {
     className?: string;
+    /** The style to improve with, in place of the person's chosen one: the image style in Image mode. */
+    styleOverride?: UserOptimizerStyle;
 }
 
-const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className }) => {
+const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className, styleOverride }) => {
     const { i18n, t } = useLingui();
     const styleLabels = useOptimizerStyleLabels();
 
@@ -50,7 +53,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className }) 
         setImprovementInstructions,
         setIsImproving,
         setIterateInput,
-        style,
+        style: chosenStyle,
         threadId,
     } = usePromptImprovementStore(
         useShallow((state) => {
@@ -80,6 +83,7 @@ const PromptImprovementPanel: FC<PromptImprovementPanelProps> = ({ className }) 
             };
         }),
     );
+    const style = styleOverride ?? chosenStyle;
 
     // The draft only while the panel is open: the panel is always mounted, and a closed one must not re-render per keystroke.
     const composerText = useChatUIStore((state) => (isOpen ? state.composerText : ""));

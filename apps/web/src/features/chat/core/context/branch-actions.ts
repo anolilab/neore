@@ -211,7 +211,7 @@ const reloadMessageOnce = async (env: ReloadMessageEnv, messageId: string) => {
             if (data.contentType && data.contentType !== "text" && data.streamingConfig) {
                 setIsRegenerating(false);
 
-                void kickOffMedia({ messageId: data.messageId, streamingConfig: data.streamingConfig, threadId: data.threadId });
+                void kickOffMedia({ messageId: data.messageId, streamingConfig: data.streamingConfig, threadId: data.threadId }, undefined, turn);
             }
         }
     } catch (error_) {

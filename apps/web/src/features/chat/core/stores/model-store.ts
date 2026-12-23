@@ -105,8 +105,6 @@ interface ModelStoreState {
     newThreadMode: ComposerMode;
     open: boolean;
     pendingSettings: PendingSettings | undefined;
-    // Selected reference image IDs for image generation
-    referenceImageIds: string[];
     researchDepth: ResearchDepth;
     searchMode: SearchMode;
     searchQuery: string;
@@ -134,7 +132,6 @@ interface ThreadData {
 interface ModelStoreActions {
     clearComparisonSelection: () => void;
     clearFilters: () => void;
-    clearReferenceImages: () => void;
     getComposerMode: (threadId: string | undefined) => ComposerMode;
     getPendingSettings: () => PendingSettings | null;
     isModelSelectedForComparison: (model: ModelId) => boolean;
@@ -157,7 +154,6 @@ interface ModelStoreActions {
     setMCPServerNames: (names: string[]) => void;
     setOpen: (open: boolean) => void;
     setPendingSettings: (settings: PendingSettings | undefined | ((previous: PendingSettings | undefined) => PendingSettings | undefined)) => void;
-    setReferenceImageIds: (ids: string[]) => void;
     setResearchDepth: (depth: ResearchDepth) => void;
     setSearchMode: (mode: SearchMode) => void;
     setSearchQuery: (query: string) => void;
@@ -224,7 +220,6 @@ const createInitialState = (): ModelStoreState => {
         newThreadMode: "text" as ComposerMode,
         open: false,
         pendingSettings: undefined,
-        referenceImageIds: [],
         researchDepth: "balanced" as ResearchDepth,
         searchMode: "chat" as SearchMode,
         searchQuery: "",
@@ -277,10 +272,6 @@ export const useModelStore = create<ModelStore>()(
                         undefined,
                         "clearFilters",
                     );
-                },
-
-                clearReferenceImages: () => {
-                    set({ referenceImageIds: [] }, undefined, "clearReferenceImages");
                 },
 
                 getComposerMode: (threadId) => {
@@ -390,7 +381,6 @@ export const useModelStore = create<ModelStore>()(
                         {
                             audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
                             imageSettings: { ...DEFAULT_IMAGE_SETTINGS },
-                            referenceImageIds: [],
                             videoSettings: { ...DEFAULT_VIDEO_SETTINGS },
                         },
                         undefined,
@@ -528,10 +518,6 @@ export const useModelStore = create<ModelStore>()(
                     } else {
                         set({ pendingSettings: settings }, undefined, "setPendingSettings");
                     }
-                },
-
-                setReferenceImageIds: (ids) => {
-                    set({ referenceImageIds: ids }, undefined, "setReferenceImageIds");
                 },
 
                 // ----------------------------------------------------------------
@@ -704,7 +690,6 @@ export const selectImageSettings = (state: ModelStore) => state.imageSettings;
 export const selectVideoSettings = (state: ModelStore) => state.videoSettings;
 export const selectAudioSettings = (state: ModelStore) => state.audioSettings;
 export const selectMCPServerNames = (state: ModelStore) => state.mcpServerNames;
-export const selectReferenceImageIds = (state: ModelStore) => state.referenceImageIds;
 
 // Action selectors
 export const selectLoadThreadData = (state: ModelStore) => state.loadThreadData;
@@ -727,8 +712,6 @@ export const selectSetImageSettings = (state: ModelStore) => state.setImageSetti
 export const selectSetVideoSettings = (state: ModelStore) => state.setVideoSettings;
 export const selectResetGenerationSettings = (state: ModelStore) => state.resetGenerationSettings;
 export const selectSetMCPServerNames = (state: ModelStore) => state.setMCPServerNames;
-export const selectSetReferenceImageIds = (state: ModelStore) => state.setReferenceImageIds;
-export const selectClearReferenceImages = (state: ModelStore) => state.clearReferenceImages;
 
 // Comparison mode selectors
 export const selectComparisonMode = (state: ModelStore) => state.comparisonMode;

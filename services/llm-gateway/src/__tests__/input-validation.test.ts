@@ -1,3 +1,4 @@
+import { REFERENCE_MEDIA_CAPS } from "@neore/ai/models";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 
@@ -271,5 +272,132 @@ describe("chatInputValidationMiddleware — shapes the cases above do not reach"
         const res = await post(app, "/v1/chat", { model: "gpt-4o-mini", referenceImages: [42] });
 
         expect(res.status).toBe(400);
+    });
+});
+
+describe("chatInputValidationMiddleware — referenceIds", () => {
+    const chatApp = buildApp("/v1/chat");
+    const mediaApp = buildApp("/v1/chat/media");
+    const validMessageId = "k57abcd1234efgh5678ijklmn90";
+    const withIds = (referenceIds: unknown) => {
+        return { model: "gpt-4o-mini", referenceIds };
+    };
+
+    it("accepts a vault row's id and an image of the chat's own messages, in any mix", async () => {
+        for (const referenceIds of [["file:abc"], ["doc:a-b_c"], ["msg:k57abc:0"], ["msg:k57abc:12", "file:abc", "msg:k57abc:123"]]) {
+            const res = await post(chatApp, "/v1/chat", withIds(referenceIds));
+
+            expect(res.status).toBe(200);
+        }
+    });
+
+    it("accepts the same ids in a media request's streamingConfig", async () => {
+        const res = await post(mediaApp, "/v1/chat/media", {
+            messageId: validMessageId,
+            streamingConfig: {
+                contentType: "image",
+                model: "gpt-image-1",
+                referenceIds: ["msg:k57abc:1"],
+                referenceImages: ["https://files.example.com/a.png"],
+            },
+        });
+
+        expect(res.status).toBe(200);
+    });
+
+    it.each([
+        "msg:x",
+        "msg:x:-1",
+        "msg:x:1234",
+        "msg::1",
+        "msg:x:1:2",
+        "MSG:x:1",
+        "msg:x:1.5",
+        "msg:x:",
+        "msg:x y:1",
+        "msg:x:+1",
+        "msg:x:１",
+        "file:",
+        "other:x",
+        "x",
+    ])("refuses %s", async (id) => {
+        const res = await post(chatApp, "/v1/chat", withIds([id]));
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid referenceIds format" });
+    });
+
+    it("refuses an id longer than the backend takes, a non-string and a non-array", async () => {
+        for (const referenceIds of [[`msg:${"a".repeat(130)}:0`], [42], "msg:x:1", { 0: "msg:x:1" }]) {
+            const res = await post(chatApp, "/v1/chat", withIds(referenceIds));
+
+            expect(res.status).toBe(400);
+        }
+    });
+
+    it("still caps the list: the most any model takes passes, one more does not", async () => {
+        const ids = (count: number) => Array.from({ length: count }, (_, position) => `msg:k57abc:${position}`);
+
+        const atCap = await post(chatApp, "/v1/chat", withIds(ids(REFERENCE_MEDIA_CAPS.images)));
+        const overCap = await post(chatApp, "/v1/chat", withIds(ids(REFERENCE_MEDIA_CAPS.images + 1)));
+
+        expect(atCap.status).toBe(200);
+        expect(overCap.status).toBe(400);
+    });
+});
+
+/**
+ * The prompt routes post no `model`: the backend picks the optimizer's model from the person's settings. The web's own bodies, to the real
+ * middleware on the real paths, must pass it, and the checks that do apply to them must still hold.
+ */
+describe("chatInputValidationMiddleware — the prompt routes that name no model", () => {
+    const threadId = "k17abcd1234efgh5678ijklmn90";
+    const BODIES = [
+        ["/v1/chat/improve-prompt", { improvementInstructions: "shorter", prompt: "a cat", style: "image", threadId }],
+        ["/v1/chat/improve-prompt", { prompt: "a cat" }],
+        ["/v1/chat/optimize-system-prompt", { modelId: "gpt-4o", prompt: "be nice", style: "analytical", threadId }],
+        ["/v1/chat/iterate-prompt", { iterateInput: "more", lastOptimizedPrompt: "a cat", mode: "user", threadId }],
+        ["/v1/prompts/optimize", { content: "a cat", improvementInstructions: "shorter" }],
+    ] as const;
+
+    it.each(BODIES)("passes the web's own body for %s", async (path, body) => {
+        const res = await post(buildApp(path), path, body);
+
+        expect(res.status).toBe(200);
+    });
+
+    it("still checks the prompt's length, the thread id and the style on them", async () => {
+        const app = buildApp("/v1/chat/improve-prompt");
+        const send = async (body: unknown) => await post(app, "/v1/chat/improve-prompt", body);
+        const tooLong = await send({ prompt: "x".repeat(100_001) });
+        const badThread = await send({ prompt: "a", threadId: "bad id!" });
+        const badStyle = await send({ prompt: "a", style: "not-a-style" });
+        const imageStyle = await send({ prompt: "a", style: "image" });
+
+        expect(tooLong.status).toBe(400);
+        expect(badThread.status).toBe(400);
+        expect(badStyle.status).toBe(400);
+        expect(await badStyle.json()).toEqual({ error: "Invalid optimizer style" });
+        expect(imageStyle.status).toBe(200);
+    });
+
+    it("checks a style of the system optimizer against ITS list, not the user list", async () => {
+        const res = await post(buildApp("/v1/chat/optimize-system-prompt"), "/v1/chat/optimize-system-prompt", { prompt: "a", style: "image" });
+
+        expect(res.status).toBe(400);
+    });
+
+    it("still checks a model one of them does send", async () => {
+        const res = await post(buildApp("/v1/chat/improve-prompt"), "/v1/chat/improve-prompt", { model: "bad model!", prompt: "a" });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid model ID" });
+    });
+
+    it("still requires a model on every other chat route", async () => {
+        const res = await post(buildApp("/v1/chat/start"), "/v1/chat/start", { prompt: "a" });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid model ID" });
     });
 });

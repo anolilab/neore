@@ -96,6 +96,8 @@ export const getAgentForUser = async (
     threadLanguage?: string,
     modelFilterRules?: ModelFilterRules,
     billedUserId?: string,
+    /** `media`: the agent of a media job, which also takes an image, video or speech model (`getAgent`'s `media`). */
+    { media }: { media?: boolean } = {},
 ): Promise<ReturnType<typeof getAgent>> => {
     const {
         aboutMe,
@@ -115,5 +117,14 @@ export const getAgentForUser = async (
 
     // The gateway binding exists only on an action's ctx; from a query or mutation
     // this agent can read and save messages but never generate.
-    return await getAgent(model, { gateway: gatewayFetchFor(context), language, location, modelFilterRules, personalization, timezone, userId: billedUserId });
+    return await getAgent(model, {
+        gateway: gatewayFetchFor(context),
+        language,
+        location,
+        media,
+        modelFilterRules,
+        personalization,
+        timezone,
+        userId: billedUserId,
+    });
 };

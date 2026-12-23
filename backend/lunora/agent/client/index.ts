@@ -1,4 +1,5 @@
 import type { ImageModelV3, JSONValue } from "@ai-sdk/provider";
+import type { AgentConfig } from "@neore/ai/providers";
 import type { SharedV4ProviderOptions } from "@ai-sdk/provider";
 import type { Context as AiContext } from "@ai-sdk/provider-utils";
 import { type FlexibleSchema, getErrorMessage, type IdGenerator, type InferSchema } from "@ai-sdk/provider-utils";
@@ -151,6 +152,11 @@ export type {
 } from "./types";
 export { stepCountIs } from "ai";
 
+/** The client an image, video, speech or transcription model is called through (`@neore/ai`'s `AgentConfig`). */
+export type MediaModelClient = NonNullable<
+    AgentConfig["imageModel"] | AgentConfig["speechModel"] | AgentConfig["transcriptionModel"] | AgentConfig["videoModel"]
+>;
+
 export class Agent<
     /**
      * You can require that all `ctx` args to generateText & streamText
@@ -194,6 +200,12 @@ export class Agent<
              *   languageModel: openai.image("dall-e-3"),
              */
             languageModel: LanguageModel | ImageModelV3;
+
+            /**
+             * The provider's own client of an image, video or speech model, for the media jobs (`getAgent` with `media`). It is not a
+             * language model, so it is never `languageModel` (which an agent of such a model names by id only).
+             */
+            mediaModel?: MediaModelClient;
 
             /**
              * The name for the agent. This will be attributed on each message

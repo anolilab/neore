@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { sendRoute } from "@/features/chat/core/utils/send-guard";
+
 import type { ComposerSubmitState } from "./composer-submit-intent";
 import { composerSubmitIntent } from "./composer-submit-intent";
 
@@ -45,5 +47,19 @@ describe(composerSubmitIntent, () => {
 
     it("sends a command typed in a composer other than the thread's own (compact, comparison parent) as a message", () => {
         expect(composerSubmitIntent({ ...THREAD, isThreadComposer: false, text: "/compact" })).toBe("send");
+    });
+});
+
+describe("the one policy: the composer's intent is the preview dialog's route", () => {
+    it.each([
+        { isComparisonValid: false, isStreaming: false, isThreadComposer: true, threadId: "thread-1" },
+        { isComparisonValid: false, isStreaming: true, isThreadComposer: true, threadId: "thread-1" },
+        { isComparisonValid: true, isStreaming: true, isThreadComposer: true, threadId: "thread-1" },
+        { isComparisonValid: false, isStreaming: true, isThreadComposer: false, threadId: "thread-1" },
+        { isComparisonValid: false, isStreaming: true, isThreadComposer: true, threadId: undefined },
+    ])("agrees with `sendRoute` for %o", (state) => {
+        const canQueue = state.isThreadComposer && !state.isComparisonValid && Boolean(state.threadId);
+
+        expect(composerSubmitIntent({ ...THREAD, ...state })).toBe(sendRoute({ canQueue, isOffline: false, isStreaming: state.isStreaming }));
     });
 });

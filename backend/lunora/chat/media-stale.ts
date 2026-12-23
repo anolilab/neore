@@ -22,17 +22,10 @@ import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
+import { MEDIA_GENERATING_MARKERS } from "./lib/media-run-stamp";
 import { ABANDONED_MEDIA_TEXT, stampedJobId } from "./media-abandon";
 
 const MINUTE_MS = 60 * 1000;
-
-/** The placeholder texts the generate actions write (image, audio, video, music). */
-export const MEDIA_GENERATING_MARKERS: ReadonlySet<string> = new Set([
-    "__AUDIO_GENERATING__",
-    "__IMAGE_GENERATING__",
-    "__MUSIC_GENERATING__",
-    "__VIDEO_GENERATING__",
-]);
 
 const MEDIA_MODES: ReadonlySet<string> = new Set(["image", "music", "text-to-speech", "video"]);
 

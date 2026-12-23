@@ -115,7 +115,7 @@
                 "retry_delay": 5,
                 "dead_letter_queue": "neore-backend-jobs-dlq"
             },
-            { "queue": "neore-backend-jobs-dlq", "max_batch_size": 10, "max_retries": 0 },
+            { "queue": "neore-backend-jobs-dlq", "max_batch_size": 10, "max_retries": 3, "retry_delay": 30 },
             {
                 "queue": "neore-backend-sub-agents",
                 "max_batch_size": 10,

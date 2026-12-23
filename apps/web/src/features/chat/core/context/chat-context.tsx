@@ -13,10 +13,11 @@
 import { useLingui } from "@lingui/react/macro";
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { resolveRetiredModelId } from "@neore/ai/models";
+import { MEDIA_GENERATING_MARKERS } from "@neore/backend/chat/media-run-stamp";
 import type { Id } from "@neore/backend/dataModel";
 import { markdownToPlainText } from "@neore/chat-ui/utils/markdown-text";
 import { getVisibleUserText } from "@neore/chat-ui/utils/page-context";
-import { registerStreamOfThread } from "@neore/client-runtime";
+import { currentUnlockProof, registerStreamOfThread } from "@neore/client-runtime";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -48,7 +49,16 @@ import { createReadinessGate } from "../utils/readiness-gate";
 import { markTurnEnded } from "../utils/turn-ended";
 import { runEditMessage, runReloadMessage } from "./branch-actions";
 import type { ChangedSettings, StreamingMessage } from "./chat-action-shared";
-import { stopTarget, toAppError } from "./chat-action-shared";
+import {
+    hasSettledReplyForPrompt,
+    hasStoppableMediaRun,
+    hasStoppableRunForPrompt,
+    MEDIA_PLACEHOLDER_WAIT_MS,
+    replyIdsOfPrompt,
+    stopsMediaRun,
+    stopTarget,
+    toAppError,
+} from "./chat-action-shared";
 import ChatContextProviders from "./chat-context-providers";
 import type {
     ChatActionsContextValue,
@@ -608,9 +618,22 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     // Without the reset, a regenerate after a short reply the live query never saw
     // fell back to the PREVIOUS send's stream id and replayed that reply.
     const turnRef = useRef(0);
+    // The media run this client is waiting on: its chat and prompt, the model the send used (so the skeleton names it before any server row),
+    // the replies the prompt already had (an earlier run's, never this one's), and whether its pending row was seen.
+    const [mediaWait, setMediaWait] = useState<{ known: string[]; messageId: string; model: string; seen: boolean; threadId: string; turn: number } | null>(
+        null,
+    );
+    // The media kick-off requests in flight, one per run (keyed by the run's prompt, so a second kick-off never replaces the first), and the Stops
+    // pressed while they were (`kickOffMedia`, `cancelStream`): the server ignores a stop recorded before it took a run's request, so Stop aborts
+    // the request and keeps the press for THAT run, in THAT chat, to stop it if the request had landed after all. The provider outlives a thread
+    // switch, so both name their chat, and neither reaches into another one.
+    const kickoffsRef = useRef(new Map<string, { controller: AbortController; messageId: string; threadId: string; turn: number }>());
+    const stopRequestsRef = useRef<{ at: number; messageId: string; threadId: string }[]>([]);
     const startTurn = useCallback((): number => {
         turnRef.current += 1;
         setGatewayInfo(NO_GATEWAY_INFO);
+        // A new turn owns the pending state now: the wait of an earlier media run (and its timer) ends.
+        setMediaWait(null);
 
         return turnRef.current;
     }, []);
@@ -702,18 +725,117 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
 
     const { mutateAsync: abortStreamMutation } = useMutation(crpc.chat.functions.abortStreamByMessageId.mutationOptions());
     const { mutateAsync: abortThreadStreamMutation } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
+    const { mutateAsync: stopMediaMutation } = useMutation(crpc.chat.media_stop.stopMediaGeneration.mutationOptions());
     const streamingMessageRef = useRef<StreamingMessage | null>(null);
+
+    // A media run is no stream, so nothing ends the optimistic `isRegenerating` of its send when the job is done. It follows the data
+    // instead: from the kick-off until the job's placeholder row (an `__IMAGE_GENERATING__` marker) has appeared and then settled (success,
+    // failed or stopped: no marker any more). A job that fails before it saves a placeholder leaves no row to settle, so the wait is bounded.
+    // The wait belongs to the turn that kicked the run off (`turn`): Stop and every later turn end it, and nothing it does reaches a newer
+    // turn's pending state.
+    const mediaPlaceholderPending = useMemo(
+        () =>
+            messages.some(
+                (message) =>
+                    message.role === "assistant" &&
+                    message.parts.some((part) => part.type === "text" && MEDIA_GENERATING_MARKERS.has((part as { text?: string }).text ?? "")),
+            ),
+        [messages],
+    );
+
+    useEffect(() => {
+        if (mediaWait === null) {
+            return;
+        }
+
+        // A wait of an earlier turn has nothing to say about this one.
+        if (mediaWait.turn !== turnRef.current) {
+            setMediaWait(null);
+
+            return;
+        }
+
+        // A reply of this run's prompt that is already settled ends it, whether or not its pending row was ever seen: a job that fails in a second
+        // hands this tab only the finished row (success, failed or stopped).
+        if (hasSettledReplyForPrompt(messages, mediaWait.messageId, mediaWait.known)) {
+            setMediaWait(null);
+            setIsRegenerating(false);
+
+            return;
+        }
+
+        if (mediaPlaceholderPending && !mediaWait.seen) {
+            setMediaWait({ ...mediaWait, seen: true });
+        } else if (!mediaPlaceholderPending && mediaWait.seen) {
+            setMediaWait(null);
+            setIsRegenerating(false);
+        }
+    }, [mediaPlaceholderPending, mediaWait, messages]);
+
+    useEffect(() => {
+        if (mediaWait === null || mediaWait.seen) {
+            return undefined;
+        }
+
+        const { turn } = mediaWait;
+        const timer = setTimeout(() => {
+            setMediaWait(null);
+
+            if (turn === turnRef.current) {
+                setIsRegenerating(false);
+            }
+        }, MEDIA_PLACEHOLDER_WAIT_MS);
+
+        return () => {
+            clearTimeout(timer);
+        };
+    }, [mediaWait]);
 
     // Posts the media kick-off for a reply `/v1/chat` created. A refusal (the daily limit, a 401, a 404) or a
     // dead connection goes to the chat error UI of the thread; `onRefused` clears the caller's sending state.
     const kickOffMedia = useCallback(
-        (media: { messageId: string; streamingConfig: { contentType: string; imageSize?: string; model: string }; threadId: string }, onRefused?: () => void) =>
-            kickOffMediaGeneration(
+        (
+            media: { messageId: string; streamingConfig: { contentType: string; imageSize?: string; model: string }; threadId: string },
+            onRefused?: () => void,
+            turnArgument?: number,
+        ) => {
+            // A default parameter reading a ref is not lowerable by the compiler: resolve it here.
+            const turn = turnArgument ?? turnRef.current;
+
+            // The run has no stream to end `isRegenerating`: it ends with its placeholder row (below), unless a newer turn has started
+            // since the send began, which then owns the pending state.
+            if (turn === turnRef.current) {
+                setMediaWait({
+                    known: replyIdsOfPrompt(messagesRef.current, media.messageId),
+                    messageId: media.messageId,
+                    model: media.streamingConfig.model,
+                    seen: false,
+                    threadId: media.threadId,
+                    turn,
+                });
+            }
+
+            const controller = new AbortController();
+
+            kickoffsRef.current.set(media.messageId, { controller, messageId: media.messageId, threadId: media.threadId, turn });
+
+            return kickOffMediaGeneration(
                 media,
                 authHeader(),
                 () => t`Could not reach the server to start generating. Check your connection and try again.`,
-                onRefused,
-            ),
+                () => {
+                    setMediaWait((current) => (current?.turn === turn ? null : current));
+                    onRefused?.();
+                },
+                controller.signal,
+            ).finally(() => {
+                const own = kickoffsRef.current.get(media.messageId);
+
+                if (own !== undefined && own.controller === controller) {
+                    kickoffsRef.current.delete(media.messageId);
+                }
+            });
+        },
         [authHeader, t],
     );
 
@@ -772,6 +894,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                         guestNoteSessionNotReady: () =>
                             t`We could not confirm your session in time. The guest's message was not sent; send it again from the Guests tab.`,
                         localTextOnly: () => t`Local models are text only. Remove the attachments to send.`,
+                        mediaRunNotSent: () => t`We could not confirm your session in time. The run was not started; try again.`,
                         ownerRequestOpen: () => t`The owner has a request open in this chat that only they can answer. Your message is still in the composer.`,
                         sessionNotReady: () =>
                             t`We could not confirm your session in time. Your message is still in the composer. Please try sending it again.`,
@@ -812,8 +935,22 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     );
 
     const cancelStream = useCallback(async () => {
+        // The chat's media runs whose kick-off request has not been answered yet: the server may not have taken it, and a stop recorded before it
+        // does is ignored by design (a stop of an older run must not stop a later one). Abort the request, and keep the press for that run: its
+        // placeholder showing means the request had landed after all, and it is stopped then (the effect below). Only this chat's: a request still
+        // out for another chat the person switched away from is not theirs to cancel here.
+        const inThisChat = [...kickoffsRef.current.values()].filter((kickoff) => kickoff.threadId === threadId);
+
+        for (const kickoff of inThisChat) {
+            stopRequestsRef.current.push({ at: Date.now(), messageId: kickoff.messageId, threadId: kickoff.threadId });
+            kickoff.controller.abort();
+            kickoffsRef.current.delete(kickoff.messageId);
+        }
+
         // Clear optimistic streaming state immediately so the placeholder disappears
         setIsRegenerating(false);
+        // The wait of a media run (and its timer) ends with the Stop: a later turn's pending state is not its to clear.
+        setMediaWait(null);
 
         // A local reply is stopped in the browser; what arrived so far is still saved.
         if (cancelLocalTurn()) {
@@ -831,6 +968,29 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         }
 
         const target = stopTarget({ activeStreamId, streamingMessage: streamingMessageRef.current });
+
+        // An image, video or audio run is a job, not a stream: the stream aborts below reach nothing of it, so Stop also asks the server to
+        // stop the person's media runs of this chat (a queued one never calls the provider; a running one's result is dropped). It is
+        // started here and awaited last: a text stream that is live beside it (the composer was switched meanwhile) is aborted without
+        // waiting on it, and a failure of either is handled on its own.
+        let mediaStop: Promise<void> | undefined;
+
+        // Read apart: the compiler cannot reorder a call and a ref read inside one object literal.
+        const composerMode = threadId ? useModelStore.getState().getComposerMode(threadId) : undefined;
+        const currentMessages = messagesRef.current;
+
+        if (threadId && composerMode !== undefined && stopsMediaRun({ composerMode, messages: currentMessages })) {
+            if (target === "none") {
+                trackEvent("stream_cancelled", { model });
+            }
+
+            mediaStop = stopMediaMutation({ threadId: threadId as Id<"threads">, unlockProof: currentUnlockProof(threadId) })
+                .then(() => undefined)
+                .catch((stopError: unknown) => {
+                    providerLogger.error("[ChatProvider] Failed to stop the media run", { error: stopError });
+                    toastStopError(stopError);
+                });
+        }
 
         if (target === "message" && streamingMessageRef.current) {
             trackEvent("stream_cancelled", { model });
@@ -858,7 +1018,19 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
                 liftQueuePauseOnRefusal(threadId, abortError);
             }
         }
-    }, [abortStreamMutation, abortThreadStreamMutation, activeStreamId, setIsRegenerating, model, cancelLocalTurn, threadId, toastStopError]);
+
+        await mediaStop;
+    }, [
+        abortStreamMutation,
+        abortThreadStreamMutation,
+        activeStreamId,
+        setIsRegenerating,
+        model,
+        cancelLocalTurn,
+        stopMediaMutation,
+        threadId,
+        toastStopError,
+    ]);
 
     const reloadMessage = useCallback(
         async (messageId: string) => {
@@ -1009,12 +1181,49 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         };
     }, [messages, messagesStatus, isMessagesReady, isEmpty, loadMore]);
 
+    const signedInUserId = sessionData?.user?.id;
+    // A media run of THIS chat is pending from the client's side: its kick-off is in flight or its server row has not settled. It has no
+    // placeholder (and no author mark) yet, so Stop must not wait for one: pressed now, it aborts the kick-off or stops the run once it exists.
+    const isMediaRunPending = mediaWait !== null && mediaWait.threadId === threadId;
+    const mediaRunModel = isMediaRunPending ? mediaWait.model : undefined;
+    const hasOwnStoppableRun = useMemo(() => hasStoppableMediaRun(messages, signedInUserId), [messages, signedInUserId]);
+    const isMediaRunStoppable = hasOwnStoppableRun || isMediaRunPending;
+
+    // A new chat in this provider owns neither the kick-offs nor the Stops of the one before.
+    useEffect(() => {
+        kickoffsRef.current.clear();
+        stopRequestsRef.current = [];
+    }, [threadId]);
+
+    // A Stop pressed while a media kick-off was still in flight (`cancelStream`): the request was aborted, but an abort does not show that the
+    // server never took it. When the person's own run for THAT prompt shows up in THIS chat, it is stopped now, and this stop is later than the
+    // request, which the job honours. An older run still pending, or another prompt's, does not count. Only for a while: the wait running out ends it.
+    useEffect(() => {
+        const now = Date.now();
+
+        stopRequestsRef.current = stopRequestsRef.current.filter((request) => request.threadId === threadId && now - request.at <= MEDIA_PLACEHOLDER_WAIT_MS);
+
+        for (const request of stopRequestsRef.current) {
+            if (!threadId || !hasStoppableRunForPrompt(messages, request.messageId, signedInUserId)) {
+                continue;
+            }
+
+            stopRequestsRef.current = stopRequestsRef.current.filter((other) => other !== request);
+            stopMediaMutation({ threadId: threadId as Id<"threads">, unlockProof: currentUnlockProof(threadId) }).catch((stopError: unknown) => {
+                providerLogger.error("[ChatProvider] Failed to stop the media run that started after Stop", { error: stopError });
+                toastStopError(stopError);
+            });
+        }
+    }, [messages, signedInUserId, stopMediaMutation, threadId, toastStopError]);
+
     const streamingContextValue = useMemo((): ChatStreamingContextValue => {
         return {
             activeStreamId,
             gatewayUrl: gatewayInfo.gatewayUrl,
             isLocalModel: localTarget !== undefined,
             isLocalStreaming,
+            isMediaRunStoppable,
+            mediaRunModel,
             isStreaming,
             isThreadStreaming,
             isPausable,
@@ -1029,6 +1238,8 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         isStreaming,
         isThreadStreaming,
         isLocalStreaming,
+        isMediaRunStoppable,
+        mediaRunModel,
         localTarget,
         streamingMessageId,
         activeStreamId,
