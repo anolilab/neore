@@ -35,12 +35,18 @@ let created: ServerAgents[];
 let records: ServerRecord[] | undefined;
 /** Set once the core has dropped a server: its secret is gone, so nothing can be signed for it any more. */
 let secretGone: boolean;
+/** What the core was asked to check on a server before an agent started there, in order with the starts. */
+let events: string[];
+/** The server's agent is Neore's own (the core's flag on its plan). */
+let ownAgent: boolean;
+/** Why the check of the server's host binary is refused, when it is. */
+let checkRefusal: string | undefined;
 
 const SERVER = "srv-1";
 
 const record = (): ServerRecord => {
     return {
-        acpAgents: [{ args: [], command: "/opt/agent", envNames: [], install: null, key: "fake", label: "Fake" }],
+        acpAgents: [{ args: [], command: "/opt/agent", envNames: [], firstParty: false, install: null, key: "fake", label: "Fake" }],
         acpConsents: [{ agentKey: "fake", folderId: "f1", folderLabel: "work", folderPath: scratch.work }],
         deviceId: SERVER,
         name: "build-box",
@@ -66,6 +72,7 @@ const setup = (extra: Partial<ServerAgentsOptions> = {}): { remote: RemoteAgents
     const core = {
         hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string): string => {
             started.push({ agentKey, deviceId, folder, handle });
+            events.push("start");
 
             // The "server": the scripted agent, with its bytes handed back the way the core hands them.
             const child = spawnAgent(scratch.plan({}, folder), agentKey);
@@ -109,7 +116,17 @@ const setup = (extra: Partial<ServerAgentsOptions> = {}): { remote: RemoteAgents
                     throw new Error("not approved");
                 }
 
-                return JSON.stringify(scratch.plan({}, folder));
+                return JSON.stringify({ ...scratch.plan({}, folder), firstParty: ownAgent });
+            },
+            hostAgentCheckAsync: async () => {
+                events.push("check");
+
+                // A fake ssh runner: the real one asks nobody, so a server that needs a passphrase and has no shared connection is refused.
+                if (checkRefusal !== undefined) {
+                    throw new Error(checkRefusal);
+                }
+
+                return "";
             },
             signTurn: (payload) => {
                 if (secretGone) {
@@ -146,6 +163,9 @@ beforeEach(() => {
     created = [];
     records = undefined;
     secretGone = false;
+    events = [];
+    ownAgent = false;
+    checkRefusal = undefined;
 });
 
 afterEach(async () => {
@@ -166,6 +186,34 @@ afterEach(async () => {
     } finally {
         scratch.dispose();
     }
+});
+
+describe("Neore's own agent on a server", () => {
+    it("has its host binary checked before it is started, and another agent is not checked", async () => {
+        ownAgent = true;
+
+        const { servers } = setup();
+
+        await servers.get(SERVER).acp.startSession("fake", "Neore on build-box", scratch.work, { sessionId: "session-own", threadId: "thread-own" });
+        expect(events).toEqual(["check", "start"]);
+
+        events = [];
+        ownAgent = false;
+        await servers.get(SERVER).acp.startSession("fake", "Fake on build-box", scratch.work, { sessionId: "session-other", threadId: "thread-other" });
+        expect(events).toEqual(["start"]);
+    });
+
+    it("is refused with the check's plain message, and nothing starts, when the server cannot be checked without asking", async () => {
+        ownAgent = true;
+        checkRefusal = "Neore's own coding agent is not started on build-box: its host software could not be checked without asking you";
+
+        const { servers } = setup();
+        const refused = servers.get(SERVER).acp.startSession("fake", "Neore on build-box", scratch.work, { sessionId: "session-own", threadId: "thread-own" });
+
+        await expect(refused).rejects.toThrow("could not be checked without asking you");
+        expect(events).toEqual(["check"]);
+        expect(started).toEqual([]);
+    });
 });
 
 describe("coding agents on a server", () => {

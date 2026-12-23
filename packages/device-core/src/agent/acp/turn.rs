@@ -32,6 +32,7 @@ impl Agent {
         else {
             return self.out.send(error_frame(id, -32602, "unknown session"));
         };
+        crate::thread_hardening::all_threads();
         let text: Vec<&str> = params
             .get("prompt")
             .and_then(Value::as_array)
@@ -53,7 +54,8 @@ impl Agent {
             calls: 0,
             shrink: 0,
             call: 0,
-            tool: 0,
+            tools: HashSet::new(),
+            done: Vec::new(),
             cancel: Arc::new(AtomicBool::new(false)),
             answers: HashMap::new(),
             open: Vec::new(),
@@ -125,12 +127,14 @@ impl Agent {
 
         let until = Instant::now() + TOOL_STOP_WAIT;
 
-        while turn.tool != 0 {
+        while !turn.tools.is_empty() {
             match self
                 .rx
                 .recv_timeout(until.saturating_duration_since(Instant::now()))
             {
-                Ok(Ev::Tool(run, _)) if run == turn.tool => turn.tool = 0,
+                Ok(Ev::Tool(run, _)) => {
+                    turn.tools.remove(&run);
+                }
                 Ok(_) => {}
                 Err(_) => break,
             }
@@ -147,18 +151,18 @@ impl Agent {
             self.usage(turn, &completion);
 
             let cut_off = completion.stop == Stop::Length;
-            let prepared: Vec<(String, String, Result<Value, String>)> = completion
+            let prepared: Vec<Call> = completion
                 .tool_calls
                 .iter()
                 .enumerate()
                 .map(|(position, call)| {
                     let last = position + 1 == completion.tool_calls.len();
 
-                    (
-                        call.id.clone(),
-                        call.name.clone(),
-                        arguments(&call.raw, cut_off && last),
-                    )
+                    Call {
+                        id: call.id.clone(),
+                        name: call.name.clone(),
+                        input: arguments(&call.raw, cut_off && last),
+                    }
                 })
                 .collect();
             // The reasoning leads the message, as it was sent: it goes back unchanged beside a tool call.
@@ -168,11 +172,11 @@ impl Agent {
                 blocks.push(Block::Text(completion.text.clone()));
             }
 
-            for (id, name, input) in &prepared {
+            for call in &prepared {
                 blocks.push(Block::ToolUse {
-                    id: id.clone(),
-                    name: name.clone(),
-                    input: input.clone().unwrap_or_else(|_| json!({})),
+                    id: call.id.clone(),
+                    name: call.name.clone(),
+                    input: call.input.clone().unwrap_or_else(|_| json!({})),
                 });
             }
 

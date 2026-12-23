@@ -8,9 +8,10 @@ mod exec;
 mod model;
 mod out;
 mod session;
+mod together;
 mod turn;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,9 +29,15 @@ use super::provider::{
     Block, Completion, Delta, Effort, Message, ModelInfo, Provider, ProviderError, Request, Role,
     Stop,
 };
-use super::tools::{self, Tool, Tools};
+use super::secrets::Scrubber;
+use super::tools::{
+    self, Ctx, PlanEntry, Preview, Shown, Tool, Tools, PLAN_MAX_CHARS, PLAN_MAX_ENTRIES,
+};
 
 pub const PROTOCOL_VERSION: u64 = 1;
+
+/// What a session is told besides the agent's own prompt, from the folder it opened in.
+pub type ContextFn = Arc<dyn Fn(&str) -> String + Send + Sync>;
 
 pub struct Config {
     pub providers: Vec<Arc<dyn Provider>>,
@@ -58,6 +65,14 @@ pub struct Config {
     pub default_context: u64,
     /// US dollars per token, input and output, for a model whose list gives no price.
     pub price: Option<(f64, f64)>,
+    /// Removes the agent's keys from every tool result before the model sees it.
+    pub scrub: Scrubber,
+    /// What a session is told besides the agent's own prompt, from the folder it was opened in (project instructions);
+    /// called once, when the session opens.
+    pub context: Option<ContextFn>,
+    /// The calls of one reply run together, those that touch one file one after the other (`together.rs`; the `s4b` arm).
+    /// Off: they run one at a time, in order, as ever.
+    pub parallel: bool,
 }
 
 impl Config {
@@ -80,6 +95,9 @@ impl Config {
             max_tokens: 16_384,
             default_context: 128_000,
             price: None,
+            scrub: Scrubber::default(),
+            context: None,
+            parallel: false,
         }
     }
 }
@@ -94,6 +112,37 @@ enum Ev {
 enum ModelEv {
     Delta(Delta),
     Done(Result<Completion, ProviderError>),
+}
+
+/// A tool call the model made, as the loop takes it: the id the answer must carry, the tool named, and the arguments (or why
+/// they could not be read).
+struct Call {
+    id: String,
+    name: String,
+    input: Result<Value, String>,
+}
+
+/// What a call came to, for the model: the text of its result and whether it is an error.
+#[derive(Clone)]
+struct Answer {
+    text: String,
+    is_error: bool,
+}
+
+impl Answer {
+    fn ok(text: String) -> Answer {
+        Answer {
+            text,
+            is_error: false,
+        }
+    }
+
+    fn error(text: impl Into<String>) -> Answer {
+        Answer {
+            text: text.into(),
+            is_error: true,
+        }
+    }
 }
 
 /// How a turn ends.
@@ -113,7 +162,8 @@ enum End {
 
 enum Wake {
     Model(ModelEv),
-    Tool(Result<String, String>),
+    /// A tool run ended; its result is in `Turn::done`.
+    Tool,
     /// A frame was handled; look at the turn again.
     Input,
     Timeout,
@@ -127,9 +177,12 @@ struct Turn {
     calls: u32,
     /// How many of the shrink targets this prompt has used up.
     shrink: usize,
-    /// The model call and the tool run this turn is waiting for (0: none).
+    /// The model call this turn is waiting for (0: none).
     call: u64,
-    tool: u64,
+    /// The tool runs it is waiting for (one, or the calls of a reply together), and the results of those that have ended and
+    /// were not taken yet: a result that arrives while the person is being asked is kept here, never dropped.
+    tools: HashSet<u64>,
+    done: Vec<(u64, Result<String, String>)>,
     cancel: Arc<AtomicBool>,
     answers: HashMap<u64, Value>,
     /// Tool calls shown as pending or running, which a cancel or an error closes.
@@ -169,6 +222,7 @@ pub fn run<R: BufRead + Send + 'static, W: Write + Send + 'static>(
     let reader = tx.clone();
 
     thread::spawn(move || {
+        crate::thread_hardening::this_thread();
         for line in input.lines() {
             let Ok(line) = line else { break };
 
@@ -213,6 +267,11 @@ pub fn run<R: BufRead + Send + 'static, W: Write + Send + 'static>(
             Ok(_) => {}
         }
     }
+
+    // The input ended or the output closed: whatever a tool still runs is ended, and its scratch folder removed.
+    for tool in &agent.cfg.tools {
+        tool.shutdown();
+    }
 }
 
 impl Agent {
@@ -247,7 +306,11 @@ impl Agent {
                     return Wake::Input;
                 }
                 Ok(Ev::Model(call, event)) if call == turn.call => return Wake::Model(event),
-                Ok(Ev::Tool(run, result)) if run == turn.tool => return Wake::Tool(result),
+                Ok(Ev::Tool(run, result)) if turn.tools.remove(&run) => {
+                    turn.done.push((run, result));
+
+                    return Wake::Tool;
+                }
                 // The late word of a call or a tool nobody waits for.
                 Ok(_) => {}
             }
@@ -283,13 +346,21 @@ impl Agent {
                 }
             }
             (Some("session/cancel"), None) => {
-                if let Some(turn) = turn {
-                    if params
-                        .get("sessionId")
-                        .and_then(Value::as_str)
-                        .is_none_or(|id| id == turn.session)
-                    {
-                        self.cancel(turn);
+                let named = params.get("sessionId").and_then(Value::as_str);
+
+                match turn {
+                    Some(turn) => {
+                        if named.is_none_or(|id| id == turn.session) {
+                            self.cancel(turn);
+                        }
+                    }
+                    // No turn runs: what a tool keeps running for the session (a background process) is what a cancel ends.
+                    None => {
+                        if let Some(session) = named.filter(|id| self.sessions.contains_key(*id)) {
+                            for tool in &self.cfg.tools {
+                                tool.cancel_idle(session);
+                            }
+                        }
                     }
                 }
             }
@@ -310,13 +381,17 @@ impl Agent {
         }
     }
 
-    /// The first thing a cancel does is end every process a tool started; nothing waits for anything else first.
+    /// The first thing a cancel does is end every process a tool started for the session; nothing waits for anything else
+    /// first. The flag is set before the tools are told: a tool that starts a process just after `cancel_session` looked sees
+    /// the flag when it registers the process, and ends it itself, so no process of the turn outlives the answer. Another
+    /// session's processes are not the cancel's to end.
     fn cancel(&mut self, turn: &mut Turn) {
+        turn.cancel.store(true, Ordering::SeqCst);
+
         for tool in &self.cfg.tools {
-            tool.cancel_all();
+            tool.cancel_session(&turn.session);
         }
 
-        turn.cancel.store(true, Ordering::SeqCst);
         turn.cancelled = true;
     }
 }

@@ -278,3 +278,151 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   - **A restore the app stopped in** is finished or undone from the local window only (`device/checkpoint-resume.ts`, `LOCAL_CHANNEL.checkpointsInterrupted` / `checkpointsResume`, rows in `window/checkpoint-restores.ts`): the buttons are drawn only for a folder (or worktree) that has an interrupted journal, the window names ids and one of two words, and the main process asks once in a native dialog (Cancel is the default and the cancel button) before `Checkpoints.resume`, which is held to what an apply is held to (refused while a session of the root runs, queues or hands a prompt over or a commit of it runs, folder lock, hooks quiet). The restore an undo itself was cut short in is finished, never undone in turn. The answer is a fixed sentence with counts; a file or git error is never shown. Until one is finished or undone, every plan and apply of the root answers `interrupted`.
   - **Posting** (`host-events.ts#CHECKPOINT_POSTING`): the one switch for recording and posting. A `checkpoint` event goes in a post of its own (`TurnChannel.takeBatch`), after `turn_start` and, for `after`, before `turn_end`; a receiver that refuses a post holding only a checkpoint (an older backend, HTTP 400) costs that event and the rest of that turn's checkpoints, never its output. Turn the constant off BEFORE rolling any ingest receiver back.
 
+- **The agent on Windows: what CI measured** (`powershell.rs`, `shell.rs`, `agent/winproc.rs`). Windows PowerShell 5.1 on a `windows-latest` runner (2 cores, hundreds of modules installed): a cleared start took 17 to 19 s, up to 40 s on a loaded run, because the wrapper's first cmdlet made it analyse every module folder of the machine; with no cmdlet before the four core modules are imported by their `$PSHOME` manifests it takes 0.29 to 0.31 s. `PSModulePath` limited to the system's two folders removes the rest of that cost and keeps a project's or Documents module from loading. The command's timeout counts from the start event (`NEORE_SHELL_STARTED`, a random per-run name with a descriptor that names only the user and SYSTEM); a shell that is not in full language mode or cannot signal exits `20051` and the host reports that the command was not run, only when the event was never set. A runner's administrator account has UAC off, so a plain child holds `SeDebugPrivilege`, which bypasses every descriptor: the tests probe from a restricted copy of the token (no privilege, Administrators deny-only). `NEORE_REQUIRE_SANDBOX` stays unset on Windows until the confinement slice; `NEORE_REQUIRE_SHORT_NAMES=1` and `NEORE_REQUIRE_FAST_START=1` make the 8.3 rows and the start-time check failures instead of skipped (the CI steps set them).
+
+## Starting Neore's own agent
+
+The agent is registered as the command `@neore-host` with exactly the arguments `["agent"]`, under any key (the command is
+its identity, so an app update or a moved app drops no folder approval). `agent_policy.rs` (ungated, so a `neore-host`
+built without `keychain` calls it) holds `first_party`, the sentinel, `check_sentinel` (the one refusal of the name with other
+arguments, called by `validate_agent` for every writer and by a host asked to start one), `is_secret_name` and `prepare`.
+`prepare` is the one assembly of a start for both starters: the policy appended to the saved arguments as `--policy <json>`,
+the variables `is_secret_name` picks (`_KEY`, `_TOKEN`, `_SECRET`, `_PASSWORD`) removed from the environment, and the first
+stdin line they make (`{}` when there are none: the agent reads a line and refuses to go on without one). `SpawnPlan.secret_names`
+stays the wider masking list.
+
+**Computer** (`acp.rs#acp_spawn_plan`): the sentinel is resolved before a probe makes its scratch folder, to the bundle's
+binary for this machine (`install::Bundle::checked_binary`: the file is hashed against the manifest, must be executable on
+Unix, and the plan runs that same path; no bundle or no entry for this platform means the agent is not offered). The policy
+holds the approved folder as its one root, the person's shell settings, the account shell's `PATH` (`login_path.rs`, read once,
+never from the agent), `secrets: "stdin"` and the app's data folder. The plan carries `first_party`, `secrets` (for masking) and
+`secrets_line` (what the desktop writes, as it is, before any other byte).
+
+**Server**: the desktop awaits `host_agent_check` (the addon's async call, in the server plan step) which runs the status script
+over ssh and refuses anything but `current`. It needs a live connection first, never asks the person anything (a server that needs
+a passphrase and has no shared connection is refused with a plain message) and leaves one pass per check, which one
+`host_agent_start` uses within two minutes; the start itself runs no ssh. `neore-host` (`agent_host/launch.rs`) resolves the name
+to its own `current_exe`, builds the policy from the request's shell flags and its working folder (`dataDir` null, and the one
+root narrower than the folders shared with the server, as on a computer), reads the login `PATH`, and writes the key line before
+it reads any desktop byte.
+
+**The check-then-start window** (a binary swapped between the hash and the start) is **not closed on Linux** (hashing through one
+open descriptor and starting from it would close it, but the desktop starts the child through Node, which takes a path) and **not
+closed on macOS** (no equivalent; the binaries are signed before they are hashed). **On Windows it is not measured**: the system
+may deny a write to a running image, which may close it; nothing has shown that it does. The key notice states it wherever it is
+not measured closed.
+
+
+## The `apply_patch` arm
+
+An arm is a tool of the first-party agent that is off unless whoever starts the agent switches it on (`NEORE_AGENT_ARMS`, a comma
+list; `toolkit/mod.rs#Arms`). The eval adds it to the plan's environment after the core built the plan, as it adds the model, so the
+model, the folder and a person's own variables cannot set it, and nothing in the app sets it yet. A name the build does not know ends
+the start: an eval must not run the baseline under a feature's name. Each arm is kept only if the eval shows it pays (plan 046,
+rule 6); `s4a` adds `apply_patch` and is judged on the four `s4a` tasks.
+
+**The patch** (`toolkit/patch.rs`) is a list of changes, each a path and either `content` (a new file) or `edits`
+(`old_string`/`new_string` replacements applied in order, matched as `edit_file` matches them). Every file is planned first with
+the rules of `write_file` and `edit_file` (`Toolkit::write_target`, `editable_text`) and the writer's own checks
+(`fs::batch::check`: size, protected paths, a name that is free, a file that opens for writing, one name when hard links are
+refused), so a patch that could not be written never reaches a question. A text may pass the file limit between two edits but
+never `edit::MAX_WORKING_BYTES`; the approximate match gives up after a fixed number of comparisons and says so. Two changes
+that name one file are refused (compared without regard to case on Windows and macOS).
+
+**What the person is shown.** The request carries `locations` (every file, as a plain path) and, per file, either an ACP `diff`
+(old and new text, only when both are small: a client takes a `diff` for the whole file, as the desktop's summary of a turn's
+changes does) or the text of every hunk (`toolkit/hunks.rs`: every changed place with three lines around it). The request's details
+as the desktop builds them must fit what the window keeps (15 KiB of the 16 KiB `MAX_DETAILS`); a call that cannot is answered with
+"split it" and is not asked about, as is a call that cannot be made (`Tool::preview` returns `Err`). The run applies only a plan
+whose digest is the one the person was shown (`Ctx::approved`).
+
+**All or none** (`fs/batch.rs`). After the checks, files are written in order; when one write fails, the earlier ones are put back
+and a file made by this patch is removed, through the confined walk (a folder swapped for a link in between fails the walk, so a
+name in another folder is never removed). A name taken since the check is not removed. What it does not cover: a process killed
+in the middle leaves the files written so far (no journal); a file is emptied before it is written, so a disk that also fails the
+restore can lose it (the reply then names the files that could not be put back); a file another process changes between the check
+and the write is overwritten; planning a patch (up to 50 files) runs on the thread that serves the protocol, so a cancel waits for it.
+
+## The `search` and `find_files` tools
+
+Same arm (`s4a`), in `toolkit/search.rs`, with the `.gitignore` subset in `toolkit/gitignore.rs`. Both run in the process (no shell, no
+program the platform may lack), reach only the approved folders and never follow a link: one walk through `fs::dir_entries`, then,
+for `search`, `fs::open_regular`, the gate the files view uses too (a regular file with one name, and on Windows a real path that is
+not closed, so a short name or a link cannot hide a secret-looking file). Neither records a read, so a file found by a search is still
+one `write_file` wants `read_file` for.
+
+**What a search never opens or lists**: a name or a path `closed_to_search` (`agent/secrets.rs`: the files view's credential names,
+`.git` included, and `looks_secret`), judged below the approved folder, and counted in the reply, never named. A folder that itself
+looks secret (an approved folder at or under `.ssh`, `.aws`, `.gnupg` or `gcloud`) is asked about once per call, as `read_file`
+asks about a path (`Toolkit::asks_above_root`, shared with `outline`), not refused: a project under a folder called `gcloud` works after the question. A start
+path that is below the approved folder and closed is refused. A matched line is scrubbed of held keys before it is cut to its width.
+
+**Bounds**, all stated in the reply when they ended it, every one that applied (a skipped deep folder does not hide that the count
+limit was also reached): matches or paths (50 by default, 200 at most), 16 KiB of reply (the byte limit is worded apart from the
+count limit), 20,000 entries (a folder cut by it lists in the volume's own order, so the reply says the listing is incomplete),
+24 folder levels (one folder is passed over, its siblings are not), 5 seconds and the cancel flag (also inside rule matching). A
+file over 1 MiB, or with a NUL anywhere in it, is counted as binary.
+
+**`.gitignore`** is read through the confined open (a link is not followed; text that is not UTF-8 is read lossily; a file over 256 KiB
+is read to its last whole line) and matched by a hand-written subset (`!`, anchored and folder-only patterns, `*`, `?`, `[..]`, `**`,
+nested files and the files of the folders above the start); `.git/info/exclude` and the global file are not read. Rules it cannot use
+(over 256 characters or 6 stars) are counted, a cut file is said, and matching is bounded in steps per entry and per walk, said when
+hit. A model's glob (`find_files`'s pattern, `search`'s `glob`) is read by the same matcher with `{a,b}` (one level), a leading `./`
+dropped and a name with `[` also matched literally; what cannot be read (nested or unclosed braces, an empty alternative, a trailing
+`/`, a leading `!`) is an error, not an empty answer.
+
+**No ignore library.** One was measured (2026-12-22, macOS, release host binary, `--no-default-features --features agent`): 6,117,040
+to 7,429,680 bytes (+1,312,640, +21.5%), eleven more crates, 179 s to 207 s of user CPU for a clean build, licences fine, no keyring or
+dbus; its musl and Windows builds were not tried. About 250 lines do what the tools need, so it was not added; revisit if the subset
+turns out to miss rules people write.
+
+## The `outline` and `plan` tools
+
+Same arm (`s4a`); `toolkit/outline.rs`, `toolkit/plan.rs`, and what the read tools share in `toolkit/confined.rs`.
+
+**`outline`** lists the declarations of one Rust, Python, TypeScript/JavaScript or Markdown file with their line numbers, by line
+rules (`Rules`: words before the keyword, the deepest indentation, the keywords), no parser, and says so in every reply: one in a
+string or comment is shown, one in an unusual layout is missed. Indentation is all it knows of depth: Rust takes 8 columns and
+Python 4, so the items of a module and of an `impl` or class body are listed and so is a nested `fn` or `const` at 4 columns in a
+function body; TypeScript takes the left margin only, so the methods of a class are not listed (the tool's description says so).
+Markdown headings skip code fences (the same mark, at least as long, closes one; a backtick fence's info string cannot hold a
+backtick, so a code span of three backticks opens none) and a YAML block at the top. A byte-order mark and CRLF change nothing.
+
+It holds to what `search` holds to, because it shows lines of a file without asking: `Toolkit::resolve_read` resolves the path
+inside the approved folders (a link is followed as `read_file` follows it, a target outside is refused) and refuses a name
+`closed_to_search` judges BELOW the folder, as the model wrote it and as the real file it leads to, so a link with a harmless name
+cannot open a secret and a link named like a secret is not read either (`search`'s start path is judged the same; `read_file` asks
+about both). The refusal is outright, not a question. The folder itself is asked about as `search` asks
+(`Toolkit::asks_above_root`: an approved folder at or under `.ssh`, `.aws`, `.gnupg` or `gcloud`). The file is read by
+`confined::read_text`, the one read `search` uses: `fs::open_regular` (a regular file with one name, on Windows a real path that is
+not closed), then 1 MiB at most (said when the file is longer), and a NUL means binary, refused. Bounds: 300 declarations, a line
+cut after 120 characters with an ellipsis, 16 KiB of reply. A line is scrubbed of held keys before the cut.
+
+**`plan`** is the model's checklist: entries with a status (`pending`, `in_progress`, `completed`) and a priority (`high`,
+`medium` default, `low`), the whole list each call, 1 to 25 entries (`PLAN_MAX_ENTRIES`), 300 characters each
+(`PLAN_MAX_CHARS`). Nothing is kept and nothing on the computer changes; the reply is a count, and says when entries are cut. The
+person sees it as the ACP `plan` session update (`schema.json`: `Plan`, `PlanEntry`, status and priority enums exactly). The
+tool only checks the call. `Tool::plan_update` returns typed `PlanEntry` values whose status and priority are closed enums, and
+`acp/out.rs#plan_update`, on the agent's one writer, builds the update from them, takes the first 25, removes held keys BEFORE it
+cuts each text to 300 characters (so no key straddles the cut), and `acp/exec.rs` sends it only for a call that succeeded. A tool
+has no way to name another `session/update`, which is why the hook returns plan entries and not a frame.
+
+## The `process` tool
+
+`process` (arm `s4b`, `toolkit/process.rs`) starts a command in the background and reads, lists and stops it; rules are in `packages/device-core/AGENTS.md`, the mechanism is here.
+
+- **One start path.** A start is planned from the same `shell_run` plan `bash` runs from, and `Action::shell_start` turns that plan into a command, a folder and a `shell::SpawnSpec` (sandbox, cleared environment, shell, job): the one value a foreground run (`RunOptions`) and a kept-running one (`TerminalSpec`, `Terminal::start_with`) both take, so a confinement option added there reaches both. `Terminal::start` (the ACP terminal) is unchanged and always sandboxed, and a `shell_run` background job (`jobs.rs`, the chat-side tool) starts through the same `start_with` with a plain `SpawnSpec` and no lifeline; the two have separate tables and limits, since a job belongs to a chat and a signed envelope and a process to an agent session; `start_with` may run unsandboxed when the person allowed it, as `bash` does. The watcher keeps the output's tail and counts the bytes it dropped from the front, so an offset in the whole output is that count plus an index.
+- **Ownership and bounds.** A session reads, lists and stops only its own; 8 per session and 16 in all, 1 MiB of output each, a lifetime of 600 s unless asked and an hour at most. A start lets nothing go to find room (it asks first, without counting the ended ones that were told), `add` lets the oldest such go under the same lock that inserts. A cancel of a turn ends the processes of the session it was sent for and no other's (`Tool::cancel_session`); a `session/cancel` with no turn running ends those of the session it names (`Tool::cancel_idle`); the agent's stop and end end all. A person has no list of them: only the model can `list` and `stop`.
+- **The end of the agent.** On Windows the job the agent joined is closed with it. On Unix each process is started with a watchdog in its own process group (`shell::LIFELINE_WATCHDOG`): the agent holds the write end of a pipe (close-on-exec) and the shell's descriptor 3 is the read end, so when the agent is gone however it went (the desktop's `SIGKILL` of its group on quit leaves the tools' own groups alone) the watchdog reads end-of-file and kills the group. `PR_SET_PDEATHSIG` is not used: it follows the thread that spawned the child, and a tool's thread ends with the call.
+- **Reading is scrubbing a window.** A read asks for the bytes before the offset too, so an offset inside a key shows none of what is left of it; at the front of a tail whose start was dropped a run that is the end of a held key (four bytes or more) is not shown, since nothing says where it began; a cut by size never ends inside a key and, while the process runs, bytes that could be the start of one, or of a character, are held back (the reply says output may still be arriving, which is not the same as more to read now). `Scrubber::safe_end`, `finish_len`, `leading_end`, `trailing_start`.
+- **Not built.** Standard input and a terminal (they contradict rule 1), a command that passes its timeout moving to the background, readiness checks, a stop that tries `TERM` first. On Windows the shell's exit-code trailer is taken off the whole output when the process has ended (so offsets handed out before can shift: a read clamps at the end), the lifetime counts from the shell's own start signal and a shell that never ran the command says so in the output; none of it has run on Windows, only type-checked.
+
+## Parallel calls
+
+The calls a model writes in one reply run together only with the `s4b` arm (`Config::parallel`, set in `agent/mod.rs#equip`); with it off, and for a reply of one call, the loop of `acp/exec.rs` runs them one at a time, exactly as before. Rules are in `packages/device-core/AGENTS.md`, the reasoning is here.
+
+- **One loop, the main thread.** `acp/together.rs` takes the calls in the order written. For each it finds the tool, asks it what it touches (`Tool::footprint`), waits while an earlier call that is still going holds a file this one needs, and only then shows it, asks about it and queues it. So every question is judged on the files as they are after what the call depends on (a patch is planned and shown from the file an earlier edit left, its digest still matches, and a read of a link a command just made asks as it would have), the questions come one at a time in call order, and the main thread stays the only writer. Approved calls run on threads of their own, at most 4 at a time; their results are kept in `Turn::done` (also those that arrive while the person is being asked) and go back in the order of the calls.
+- **The claims** (`locks.rs`). A claim is all of a call's files at once, taken after the person's yes and released when the call ends. A call is blocked only by a claim of an earlier call, so a wait always points to a lower number and there is no cycle; a claim is never waited for by anything that holds one. A call that needs a question also waits until no call holds any file, so no claim exists while a question is open. A consequence worth knowing: with the real tools every write asks, so writes to different files run one after the other; what overlaps is reads, scans (`list`, `search`, `find_files`) and the checklist.
+- **What a call touches** (`toolkit/footprint.rs`, the one table). A file is named by `locks::key` of the path the confinement resolves (`fs::resolve_for_write`), without the `\\?\` prefix and case-folded where the volume folds it, so two spellings of a file are one claim, and a read and a write of one file meet; the patch's "named twice" check uses the same key. A command and every `process` call touch everything (`Exclusive`), and are judged before the session's folder is, so they keep their place when it no longer resolves. Two `plan` calls conflict with each other only, because the plan updates go out in completion order. A path that does not resolve is a scan (a read: scratch files and refusals) or alone (a write). A tool that declares nothing runs alone.
+- **Cancel.** A cancel (or the end of the input) ends the loop at once; every call has a result ("cancelled before it ran" or "finished"), and the claims, which live in the loop, go with it. `Tool::cancel_session` ends the cancelled session's background processes and, because only one turn runs at a time, every command run of the turn; another session's processes are left alone.
+- **Not built.** The sequential path is not folded into this loop (it stays until the arm has been judged); a call that waits for an earlier one holds back the calls after it, since questions must stay in call order.

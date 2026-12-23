@@ -13,7 +13,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -179,6 +179,12 @@ struct SshState {
     /// Stands in for ssh in tests that need a session they can pause.
     #[cfg(test)]
     connector: Option<Connector>,
+    /// What a test says the server's host binary is, in place of asking it over ssh.
+    #[cfg(test)]
+    binary_status: Mutex<Option<Result<crate::install::BinaryStatus, String>>>,
+    /// The passes of `host_agent_check` not yet used, by device id and agent key: one entry per check that passed, each
+    /// used by one start and dropped when it is older than `HOST_CHECK_VALID`. The start itself runs no ssh.
+    host_checks: Mutex<HashMap<(String, String), Vec<Instant>>>,
     /// The servers (by device id) whose host software is being installed or upgraded. No session may start on one.
     upgrading: Mutex<Vec<(String, Target)>>,
 }
@@ -244,6 +250,9 @@ impl DeviceState {
                 root: Root::Home,
                 #[cfg(test)]
                 connector: None,
+                #[cfg(test)]
+                binary_status: Mutex::new(None),
+                host_checks: Mutex::default(),
                 upgrading: Mutex::default(),
             },
         }
@@ -258,6 +267,25 @@ impl DeviceState {
         self.ssh.root = root;
 
         self
+    }
+
+    /// The host binary of this computer's own platform from the bundle the build ships, after it was hashed against the
+    /// manifest: the program the first-party agent starts. The path returned is the one that was hashed. Why not, in the
+    /// person's words, when there is no bundle, no entry for this machine, or the file is not the shipped one.
+    pub(crate) fn host_binary_for_computer(&self) -> Result<PathBuf, String> {
+        const UNAVAILABLE: &str = "Neore's own coding agent is not available here";
+
+        let bundle = self
+            .ssh
+            .bundle
+            .as_ref()
+            .map_err(|error| format!("{UNAVAILABLE}: {error}"))?;
+        let triple = crate::install::computer_target()
+            .ok_or_else(|| format!("{UNAVAILABLE}: this platform has no host software"))?;
+
+        bundle
+            .checked_binary(triple)
+            .map_err(|error| format!("{UNAVAILABLE}: {error}"))
     }
 
     /// The folder `device.json` lives in: what else the device keeps on disk (agent installs) goes beside it.

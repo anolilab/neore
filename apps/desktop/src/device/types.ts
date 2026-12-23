@@ -126,7 +126,7 @@ export interface Download {
 /** A server as the local window lists it (`HostView`). */
 export interface HostView {
     /** The coding agents registered for this server (their commands are paths on it) and the folders each is approved for. */
-    acpAgents: { args: string[]; command: string; envNames: string[]; install: null; key: string; label: string }[];
+    acpAgents: { args: string[]; command: string; envNames: string[]; firstParty: boolean; install: null; key: string; label: string }[];
     acpConsents: { agentKey: string; folderId: string; folderLabel: string; folderPath: string }[];
     /** Whether the backend may hand this server's coding agents a block of account guidance (skills, project rules) with a prompt. */
     acpContext: boolean;
@@ -299,6 +299,8 @@ export interface DeviceCore {
     /** The epoch of the guidance consent for this computer (no id) or the named server, as saved now; a prepared call carries the one it was judged under (`acpPrepare`). */
     guidanceEpoch: (deviceId?: string) => number;
     hostAcpUpdate: (deviceId: string, update: string) => string;
+    /** Checks a server's host binary before Neore's own agent starts there (ssh, off the main thread, never asks the person); rejects with a plain message. Any other agent passes at once. */
+    hostAgentCheckAsync: (deviceId: string, agentKey: string, folder: string) => Promise<string>;
     hostAgentStart: (deviceId: string, handle: number, agentKey: string, folder: string) => string;
     hostAgentStop: (handle: number) => void;
     hostAgentWrite: (handle: number, bytes: Buffer) => void;

@@ -17,11 +17,29 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use super::egress;
 use super::sandbox::{Guard, NetworkTier, Policy};
 
+/// Which shell a command line is given to. Only Windows has a choice; everywhere else every dialect is `sh -c`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Dialect {
+    /// `cmd /C` on Windows, as the chat-side tools have always run.
+    #[default]
+    Native,
+    /// PowerShell: `pwsh` when it is installed, else Windows PowerShell 5.1 ([`crate::powershell`]).
+    PowerShell,
+    /// Windows PowerShell 5.1 even where `pwsh` is installed (the tests run both).
+    #[cfg(any(test, feature = "test-support"))]
+    PowerShell51,
+}
+
+#[derive(Debug)]
 pub struct ShellOutput {
     pub exit_code: Option<i32>,
     pub output: String,
     pub timed_out: bool,
     pub truncated: bool,
+    /// The command's own clock ran. False only for a run whose shell never said it was up (it was ended, as a failure to
+    /// start, before it did); true for every other run, a Windows PowerShell run included once its shell signalled.
+    #[doc(hidden)]
+    pub started: bool,
 }
 
 type SpawnGate = Box<dyn Fn() -> Result<(), String>>;
@@ -69,6 +87,7 @@ fn drain_with(
     keep: Keep,
 ) -> io::Result<thread::JoinHandle<()>> {
     thread::Builder::new().spawn(move || {
+        crate::thread_hardening::this_thread();
         let mut chunk = [0u8; 8192];
 
         while !stop.load(Ordering::Relaxed) {
@@ -110,6 +129,7 @@ fn drain_with(
     keep: Keep,
 ) -> io::Result<thread::JoinHandle<()>> {
     thread::Builder::new().spawn(move || {
+        crate::thread_hardening::this_thread();
         let mut chunk = [0u8; 8192];
 
         while let Ok(read) = stream.read(&mut chunk) {
@@ -124,7 +144,14 @@ fn drain_with(
 
 /// What a run's output is kept in: the bytes, whether some were left out, and how many were dropped from the front (so a
 /// byte's place in the whole output is that count plus its index).
-type Capture = (Vec<u8>, bool, u64);
+#[derive(Clone, Default)]
+struct Capture {
+    bytes: Vec<u8>,
+    /// Some of the output did not fit.
+    truncated: bool,
+    /// How many bytes were dropped from the front of the tail.
+    dropped: u64,
+}
 
 /// How a reader keeps what it read in its capped buffer.
 type Keep = fn(&Mutex<Capture>, &[u8], usize);
@@ -132,28 +159,28 @@ type Keep = fn(&Mutex<Capture>, &[u8], usize);
 /// Appends a chunk to the capped buffer, and records when some of it did not fit.
 fn store(buffer: &Mutex<Capture>, chunk: &[u8], cap: usize) {
     let mut guard = buffer.lock().unwrap();
-    let room = cap.saturating_sub(guard.0.len());
+    let room = cap.saturating_sub(guard.bytes.len());
 
     if chunk.len() > room {
-        guard.1 = true;
+        guard.truncated = true;
     }
 
     let keep = chunk.len().min(room);
-    guard.0.extend_from_slice(&chunk[..keep]);
+    guard.bytes.extend_from_slice(&chunk[..keep]);
 }
 
 /// Appends a chunk and keeps only the last `cap` bytes, recording when some were dropped from the front.
 fn store_tail(buffer: &Mutex<Capture>, chunk: &[u8], cap: usize) {
     let mut guard = buffer.lock().unwrap();
 
-    guard.0.extend_from_slice(chunk);
+    guard.bytes.extend_from_slice(chunk);
 
-    if guard.0.len() > cap {
-        let cut = guard.0.len() - cap;
+    if guard.bytes.len() > cap {
+        let cut = guard.bytes.len() - cap;
 
-        guard.0.drain(..cut);
-        guard.1 = true;
-        guard.2 += cut as u64;
+        guard.bytes.drain(..cut);
+        guard.truncated = true;
+        guard.dropped += cut as u64;
     }
 }
 
@@ -187,22 +214,25 @@ fn tail_text(bytes: &[u8], truncated: bool, cap: usize) -> (String, bool) {
     (text[cut..].to_owned(), true)
 }
 
-/// The run's private temp folder (owner-only), removed when the run ends. A
-/// sandboxed command may write here and in the shared folders, nowhere else.
-struct TempDir(PathBuf);
+/// A private folder (owner-only), removed when it is dropped. A sandboxed command's own is the one place besides the
+/// shared folders it may write; the first-party agent keeps the output it cut from a result in one.
+pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
-    fn new() -> Result<TempDir, String> {
+    /// A new folder under the system's temp folder.
+    pub(crate) fn new(prefix: &str) -> Result<TempDir, String> {
+        TempDir::new_in(&std::env::temp_dir(), prefix)
+    }
+
+    /// A new folder in `base`, which is made when it is not there.
+    pub(crate) fn new_in(base: &Path, prefix: &str) -> Result<TempDir, String> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_nanos());
         // The clock alone can repeat (coarse on macOS) when two runs start together, so a counter makes it unique.
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let count = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "neore-shell-{}-{nanos}-{count}",
-            std::process::id()
-        ));
+        let path = base.join(format!("{prefix}-{}-{nanos}-{count}", std::process::id()));
         #[cfg(unix)]
         let builder = {
             use std::os::unix::fs::DirBuilderExt;
@@ -214,11 +244,17 @@ impl TempDir {
         #[cfg(not(unix))]
         let builder = std::fs::DirBuilder::new();
 
-        builder
-            .create(&path)
+        std::fs::create_dir_all(base)
+            .and_then(|()| builder.create(&path))
             .and_then(|()| std::fs::canonicalize(&path))
             .map(TempDir)
             .map_err(|error| format!("could not create the temp folder: {error}"))
+    }
+
+    /// The folder, by its real path.
+    #[cfg_attr(not(feature = "agent"), allow(dead_code))]
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
     }
 }
 
@@ -264,21 +300,55 @@ pub(crate) fn cache_env(
         .collect()
 }
 
-fn command(line: &str, policy: Option<&Policy>) -> Result<(Command, Guard), String> {
+/// Whether a run is to use Windows PowerShell 5.1 even where `pwsh` is installed: only the tests ask.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn classic_only(dialect: Dialect) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    {
+        dialect == Dialect::PowerShell51
+    }
+    #[cfg(not(any(test, feature = "test-support")))]
+    {
+        let _ = dialect;
+
+        false
+    }
+}
+
+/// The command for `line`, the sandbox guard, and what the shell's own module asks of the run (`None` for every shell that
+/// asks nothing). `cleared` is whether the run's environment is cleared.
+fn command(
+    line: &str,
+    policy: Option<&Policy>,
+    dialect: Dialect,
+    cleared: bool,
+) -> Result<(Command, Guard, Option<crate::powershell::Launch>), String> {
     #[cfg(windows)]
     {
         if policy.is_some() {
-            return Err("there is no shell sandbox on this operating system".into());
+            return Err(crate::sandbox::NO_SANDBOX.into());
+        }
+
+        if dialect != Dialect::Native {
+            let launch = crate::powershell::launch(line, classic_only(dialect), cleared)?;
+            let mut command = Command::new(&launch.program);
+
+            command.args(&launch.args);
+
+            return Ok((command, Guard::default(), Some(launch)));
         }
 
         let mut command = Command::new("cmd");
         command.args(["/C", line]);
-        Ok((command, Guard::default()))
+        Ok((command, Guard::default(), None))
     }
 
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
+
+        // Every dialect is `sh` here, and none of them asks anything of the run.
+        let _ = (dialect, cleared);
 
         // `sh` is looked up on PATH; the sandboxed macOS shell is `sandbox-exec`'s, by absolute path.
         let program = if cfg!(target_os = "macos") {
@@ -314,69 +384,130 @@ fn command(line: &str, policy: Option<&Policy>) -> Result<(Command, Guard), Stri
             });
         }
 
-        Ok((command, guard))
+        Ok((command, guard, None))
     }
 }
 
-/// Windows: the command and everything it starts live in a Job Object that is
-/// killed when the run ends (kill-on-close) and capped at 4 GiB. Not a sandbox.
-#[cfg(windows)]
-struct Job(windows_sys::Win32::Foundation::HANDLE);
+/// Where there are no Job Objects a run has none: the type is there so that the code that holds one reads the same.
+#[cfg(not(windows))]
+struct Job;
 
-#[cfg(windows)]
+#[cfg(not(windows))]
 impl Job {
-    fn attach(child: &Child) -> Option<Job> {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::System::JobObjects::{
-            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-            SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-            JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_JOB_MEMORY,
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        };
+    fn terminate(&self) {}
+}
 
-        // SAFETY: plain Win32 calls on a handle we own and the child's live handle.
-        unsafe {
-            let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+#[cfg(windows)]
+use crate::winsys::Job;
 
-            if handle.is_null() {
-                return None;
+/// Windows: puts the run's process in a job of its own (kill-on-close, a 4 GiB memory limit), or `None` when it cannot be.
+#[cfg(windows)]
+fn job_for(child: &Child) -> Option<std::sync::Arc<Job>> {
+    use std::os::windows::io::AsRawHandle;
+
+    let job = Job::new(true).ok()?;
+
+    job.assign(child.as_raw_handle() as _).ok()?;
+
+    Some(std::sync::Arc::new(job))
+}
+
+#[cfg(not(windows))]
+fn job_for(_child: &Child) -> Option<std::sync::Arc<Job>> {
+    None
+}
+
+/// How long a run whose shell says when it is up may take to say it before the shell is called not started, counted apart
+/// from the command's own timeout (a Windows PowerShell 5.1 start took 17 to 40 s on a loaded CI machine).
+const SHELL_START_LIMIT: Duration = Duration::from_secs(120);
+
+/// A run's two clocks. The command's timeout counts from when it started: from the spawn, or for a shell that says when
+/// it is up, from that signal; the shell's own start has the limit [`SHELL_START_LIMIT`]. Plain data and the instants it is
+/// given, so its tests never wait.
+struct RunClock {
+    spawned_at: Instant,
+    started: Option<Instant>,
+    timeout: Duration,
+}
+
+/// Why a [`RunClock`] ran out.
+#[derive(Debug, PartialEq, Eq)]
+enum Expired {
+    /// The command ran for its whole timeout.
+    Timeout,
+    /// The shell did not say it was up within [`SHELL_START_LIMIT`].
+    NotStarted,
+}
+
+impl RunClock {
+    fn new(spawned_at: Instant, timeout: Duration, awaiting_start: bool) -> RunClock {
+        RunClock {
+            spawned_at,
+            started: (!awaiting_start).then_some(spawned_at),
+            timeout,
+        }
+    }
+
+    /// Whether the run has run out at `now`, given whether its shell is still to say it is up. The command's clock starts at
+    /// the first poll that finds the shell up.
+    fn poll(&mut self, now: Instant, awaiting_start: bool) -> Option<Expired> {
+        if self.started.is_none() && !awaiting_start {
+            self.started = Some(now);
+        }
+
+        match self.started {
+            Some(at) if now.saturating_duration_since(at) >= self.timeout => Some(Expired::Timeout),
+            None if now.saturating_duration_since(self.spawned_at) >= SHELL_START_LIMIT => {
+                Some(Expired::NotStarted)
             }
-
-            let job = Job(handle);
-            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-
-            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-                | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
-                | JOB_OBJECT_LIMIT_JOB_MEMORY;
-            limits.JobMemoryLimit = 4 << 30;
-
-            let configured = SetInformationJobObject(
-                handle,
-                JobObjectExtendedLimitInformation,
-                std::ptr::addr_of!(limits).cast(),
-                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            ) != 0;
-
-            (configured && AssignProcessToJobObject(handle, child.as_raw_handle()) != 0)
-                .then_some(job)
+            _ => None,
         }
+    }
+
+    fn started(&self) -> bool {
+        self.started.is_some()
     }
 }
 
-#[cfg(windows)]
-impl Drop for Job {
-    fn drop(&mut self) {
-        // SAFETY: the handle came from CreateJobObjectW and is closed once.
-        unsafe {
-            windows_sys::Win32::Foundation::CloseHandle(self.0);
-        }
-    }
+/// What the shell's module asks to be done with a run's result.
+struct Post {
+    clean: fn(&str) -> String,
+    not_started_exit: i32,
 }
 
-// SAFETY: the handle names a kernel object, not memory of this thread. The value is moved once, into the thread that
-// waits on the run, and that thread alone closes it, so it is never used from two threads at once.
-#[cfg(windows)]
-unsafe impl Send for Job {}
+/// Whether a shell that exited with `exit` is one that could not signal its start and so never ran the command: it exited
+/// with the code that says so, and the signal never came. (A command's own `exit` of that number, after a signal, is its own.)
+fn never_started(exit: Option<i32>, code: i32, signalled: bool) -> bool {
+    exit == Some(code) && !signalled
+}
+
+fn not_up_note() -> String {
+    format!(
+        "the shell did not start within {} s, so the command was not run",
+        SHELL_START_LIMIT.as_secs()
+    )
+}
+
+/// Why a command was never run, when it was not: its shell did not come up in time (`not_up`), or came up and exited with the
+/// code that says it could not signal its start (the signal is the proof the command ran).
+fn not_run_note(
+    spawned: &Spawned,
+    not_up: bool,
+    status: Option<std::process::ExitStatus>,
+) -> Option<String> {
+    if not_up {
+        return Some(not_up_note());
+    }
+
+    let post = spawned.post.as_ref()?;
+
+    never_started(
+        status.and_then(|status| status.code()),
+        post.not_started_exit,
+        !spawned.awaiting_start(),
+    )
+    .then(|| "the shell could not signal its start (ConstrainedLanguage mode or a policy?), so the command was not run".into())
+}
 
 /// The runs in flight (their process groups), so a host that is told to stop can end them: only the thread that
 /// started a run enforces its timeout, and that thread dies with the host. Once stopping, a run that registers late
@@ -708,6 +839,44 @@ fn kill_tree(child: &mut Child) {
 /// added on top by `run`.
 const SANDBOX_ENV: &[&str] = &["PATH", "HOME", "LANG", "TERM"];
 
+/// What a Windows program needs to start at all, besides [`SANDBOX_ENV`]: the system folder (Winsock, the loader and
+/// PowerShell fail without it), the shell's own variables, and where the person's profile and temp folder are. Paths and
+/// names only, never a credential. Names are matched without regard to case by the system.
+#[cfg(windows)]
+#[doc(hidden)]
+pub const WINDOWS_ENV: &[&str] = &[
+    "SystemRoot",
+    "windir",
+    "SystemDrive",
+    "ComSpec",
+    "PATHEXT",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "CommonProgramFiles",
+    "CommonProgramFiles(x86)",
+    "CommonProgramW6432",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    "OS",
+    "USERNAME",
+    "USERDOMAIN",
+    "TEMP",
+    "TMP",
+    // A file path (never a secret): a prebuilt module-analysis cache the machine has, which Windows PowerShell 5.1 uses
+    // instead of reading every module manifest. Kept only where the parent has one.
+    "PSModuleAnalysisCachePath",
+];
+#[cfg(not(windows))]
+#[doc(hidden)]
+pub const WINDOWS_ENV: &[&str] = &[];
+
 /// A started command and what must outlive it: its temp folder, the network filter and the sandbox guard. Each is
 /// dropped only after the command (and its process group) has ended.
 struct Spawned {
@@ -716,11 +885,98 @@ struct Spawned {
     proxy: Option<egress::Proxy>,
     #[cfg(unix)]
     tracked: Option<Tracked>,
+    /// The run's job, shared with the [`Group`] that may end it from another thread; `None` where there are no jobs.
+    job: Option<std::sync::Arc<Job>>,
+    /// A shell's start signal (Windows PowerShell); `None` for every other run, whose clock starts at the spawn.
     #[cfg(windows)]
-    _job: Option<Job>,
+    start: Option<crate::winsys::StartEvent>,
+    /// What the shell's module asks to be done with the result.
+    post: Option<Post>,
+    /// The write end of the lifeline (see [`lifeline_for`]): held until the run is over, closed by whatever ends this process.
+    #[cfg(unix)]
+    _lifeline: Option<std::io::PipeWriter>,
     // Dropped last (fields drop in order): the Landlock ruleset and the temp folder the command may still use.
     _guard: Guard,
     _temp: Option<TempDir>,
+}
+
+impl Spawned {
+    /// Ends the command and everything it started. With a job (Windows) the job is terminated: every process in it, and no
+    /// process can leave it, which `taskkill /T` could not promise, since it walks parent links that a dead parent breaks
+    /// (and no `taskkill` process is started, which costs a start of its own on every command).
+    fn kill(&mut self) {
+        if let Some(job) = &self.job {
+            job.terminate();
+
+            let _ = self.child.kill();
+
+            return;
+        }
+
+        kill_tree(&mut self.child);
+    }
+
+    /// Whether the command's own clock has not started because its shell has not said it is up.
+    fn awaiting_start(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.start.as_ref().is_some_and(|event| !event.is_set())
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
+    }
+}
+
+/// What a shell run in the background starts with, so that the agent's end, however it comes (a kill that no handler sees), ends
+/// the command too: a subshell in the command's own process group reads descriptor 3 until the agent's end of the pipe is
+/// gone and then kills the group (`kill -s KILL 0` signals the sender's own group).
+#[cfg(unix)]
+const LIFELINE_WATCHDOG: &str = "( cat <&3 >/dev/null 2>&1; kill -s KILL 0 ) &";
+
+/// The line with the watchdog in front, and the pipe it reads: its write end stays with the run (close-on-exec, so no
+/// command inherits it), its read end becomes descriptor 3 of the shell.
+#[cfg(unix)]
+fn lifeline_for(
+    line: &str,
+    wanted: bool,
+) -> Result<(String, Option<(std::io::PipeReader, std::io::PipeWriter)>), String> {
+    if !wanted {
+        return Ok((line.to_owned(), None));
+    }
+
+    let pipe = std::io::pipe().map_err(|error| format!("could not make the lifeline: {error}"))?;
+
+    Ok((format!("{LIFELINE_WATCHDOG}\n{line}"), Some(pipe)))
+}
+
+/// In the child, before `exec`: the read end of the lifeline as descriptor 3, open across `exec`.
+#[cfg(unix)]
+fn give_lifeline(fd: std::os::fd::RawFd) -> std::io::Result<()> {
+    // SAFETY: plain system calls on descriptors this process owns.
+    let done = unsafe {
+        if fd == 3 {
+            libc::fcntl(3, libc::F_SETFD, 0)
+        } else {
+            libc::dup2(fd, 3)
+        }
+    };
+
+    if done < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    Ok(())
+}
+
+/// The variables a cleared run keeps, with the values this process has: [`SANDBOX_ENV`], and on Windows [`WINDOWS_ENV`].
+fn cleared_environment() -> Vec<(&'static str, std::ffi::OsString)> {
+    SANDBOX_ENV
+        .iter()
+        .chain(WINDOWS_ENV)
+        .filter_map(|name| std::env::var_os(name).map(|value| (*name, value)))
+        .collect()
 }
 
 /// Starts `line` in `cwd` with stdout and stderr piped and stdin closed. With a `sandbox` policy it starts confined or
@@ -728,10 +984,17 @@ struct Spawned {
 fn spawn(
     line: &str,
     cwd: &Path,
-    sandbox: Option<&Policy>,
+    spec: &SpawnSpec,
     env: &[(String, String)],
+    lifeline: bool,
 ) -> Result<Spawned, String> {
-    let temp = sandbox.map(|_| TempDir::new()).transpose()?;
+    let SpawnSpec {
+        sandbox,
+        clear_env,
+        dialect,
+        require_job,
+    } = *spec;
+    let temp = sandbox.map(|_| TempDir::new("neore-shell")).transpose()?;
     // Lives until the run ends. Only a sandboxed `Dependencies` run has one: it is the single place such a
     // program may connect to.
     let proxy = match sandbox {
@@ -749,17 +1012,40 @@ fn spawn(
         policy
     });
     // Holds the Landlock ruleset open until the child has it; closed with the run.
-    let (mut command, guard) = command(line, policy.as_ref())?;
+    let cleared = sandbox.is_some() || clear_env;
+    #[cfg(unix)]
+    let (line, lifeline) = lifeline_for(line, lifeline)?;
+    #[cfg(unix)]
+    let line = line.as_str();
+    #[cfg(not(unix))]
+    let _ = lifeline;
+    let (mut command, guard, launch) = command(line, policy.as_ref(), dialect, cleared)?;
 
-    if sandbox.is_some() {
-        // A sandboxed command gets an allowlist, not the user's environment: no
-        // D-Bus, ssh-agent, GPG or runtime-dir variables that point at IPC.
+    #[cfg(unix)]
+    if let Some((reader, _)) = &lifeline {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::process::CommandExt;
+
+        let fd = reader.as_raw_fd();
+
+        // SAFETY: only `fcntl` and `dup2`, which are safe between `fork` and `exec`. Registered after the sandbox's own step,
+        // so a ruleset descriptor that is number 3 has done its work before it is replaced.
+        unsafe {
+            command.pre_exec(move || give_lifeline(fd));
+        }
+    }
+
+    if cleared {
+        // An allowlist, not the user's environment: no D-Bus, ssh-agent, GPG or runtime-dir variables that point at
+        // IPC, and none of a parent's secrets. A caller can ask for it without a sandbox (`clear_env`); nothing
+        // asks for less than a sandboxed run gets.
         command.env_clear();
 
-        for name in SANDBOX_ENV {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
+        command.envs(cleared_environment());
+
+        // What the shell's own module wants set in a cleared environment.
+        if let Some(launch) = &launch {
+            command.envs(launch.env.iter().map(|(name, value)| (name, value)));
         }
     }
 
@@ -779,21 +1065,52 @@ fn spawn(
         command.envs(egress::proxy_env(proxy.port()));
     }
 
+    // A shell that says when it is up is told the name of the event to signal. A start event that cannot be made is a run that
+    // is not started: the clock would otherwise count the shell's start as the command's time.
+    #[cfg(windows)]
+    let start = match &launch {
+        Some(launch) => {
+            let (event, name) = crate::winsys::StartEvent::new()?;
+
+            command.env(launch.start_variable, name);
+
+            Some(event)
+        }
+        None => None,
+    };
+
     SPAWN_GATE.with(|gate| gate.borrow().as_ref().map_or(Ok(()), |gate| gate()))?;
 
+    // Windows: the ordinary form of the folder, which `cmd`, git and node accept as a current folder (a verbatim one is not).
     let spawned = command
-        .current_dir(cwd)
+        .current_dir(crate::winpath::plain(cwd))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn();
 
-    let child = spawned.map_err(|error| match sandbox {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut child = spawned.map_err(|error| match sandbox {
         Some(_) => format!("could not start the sandboxed shell: {error}"),
-        None => format!("could not start the shell: {error}"),
+        None => format!(
+            "could not start {}: {error}",
+            command.get_program().to_string_lossy()
+        ),
     })?;
+    let job = job_for(&child);
+
+    // A caller that needs the tree held (the first-party agent's tools) gets a command that is ended, not run without its job.
     #[cfg(windows)]
-    let job = Job::attach(&child);
+    if require_job && job.is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+
+        return Err("the command could not be placed in a job that ends it with its processes, so it was not run".into());
+    }
+
+    #[cfg(not(windows))]
+    let _ = require_job;
+
     #[cfg(unix)]
     let tracked = Some(Tracked::new(child.id()));
 
@@ -801,9 +1118,16 @@ fn spawn(
         child,
         proxy,
         #[cfg(unix)]
+        _lifeline: lifeline.map(|(_, writer)| writer),
+        #[cfg(unix)]
         tracked,
+        job,
         #[cfg(windows)]
-        _job: job,
+        start,
+        post: launch.map(|launch| Post {
+            clean: launch.clean,
+            not_started_exit: launch.not_started_exit,
+        }),
         _guard: guard,
         _temp: temp,
     })
@@ -844,7 +1168,7 @@ fn abandon<const N: usize>(
     readers: [thread::JoinHandle<()>; N],
     stop: &AtomicBool,
 ) {
-    kill_tree(&mut spawned.child);
+    spawned.kill();
     #[cfg(unix)]
     drop(spawned.tracked.take());
     let _ = spawned.child.wait();
@@ -887,29 +1211,202 @@ pub fn run(
     cap: usize,
     sandbox: Option<&Policy>,
 ) -> Result<ShellOutput, String> {
-    let mut spawned = spawn(line, cwd, sandbox, &[])?;
-    let buffer = Arc::new(Mutex::new(Capture::default()));
-    let stop = Arc::new(AtomicBool::new(false));
-    let readers = read_output(&mut spawned, &buffer, cap, &stop, store)?;
-    let started = Instant::now();
-    let mut timed_out = false;
+    run_with(
+        line,
+        cwd,
+        &RunOptions {
+            timeout,
+            cap,
+            spawn: SpawnSpec::plain(sandbox),
+            owner: None,
+        },
+    )
+}
 
-    // The shell is left unreaped until its tree has been killed, so its pid and group id cannot name another process yet.
-    loop {
-        match has_exited(&mut spawned.child) {
-            Ok(true) => break,
-            Ok(false) if started.elapsed() >= timeout => {
-                timed_out = true;
-                break;
-            }
-            Ok(false) => thread::sleep(Duration::from_millis(25)),
-            Err(error) => return Err(error.to_string()),
+/// How a command is started, whether it is run to its end or kept running: one value for both, so a confinement option added
+/// here reaches the foreground run and the background process alike.
+#[derive(Clone, Copy)]
+pub struct SpawnSpec<'a> {
+    pub sandbox: Option<&'a Policy>,
+    /// Clear the environment of an unsandboxed command: only the names in [`SANDBOX_ENV`] stay, and on Windows those of
+    /// [`WINDOWS_ENV`]. A sandboxed command is cleared either way.
+    pub clear_env: bool,
+    /// The shell on Windows (and nothing elsewhere): `cmd` as ever, or PowerShell for the first-party agent.
+    pub dialect: Dialect,
+    /// Refuse to run a command that cannot be put in a job of its own, so it ends with its whole tree (Windows; where there
+    /// are no jobs a process group does that and this has no effect).
+    pub require_job: bool,
+}
+
+impl<'a> SpawnSpec<'a> {
+    /// The chat-side start: the shell as ever, the environment as the person's, no job required.
+    pub fn plain(sandbox: Option<&'a Policy>) -> SpawnSpec<'a> {
+        SpawnSpec {
+            sandbox,
+            clear_env: false,
+            dialect: Dialect::Native,
+            require_job: false,
+        }
+    }
+}
+
+/// What a run is told besides the command and the folder.
+pub struct RunOptions<'a> {
+    pub timeout: Duration,
+    /// The most output kept; the rest is read and dropped.
+    pub cap: usize,
+    pub spawn: SpawnSpec<'a>,
+    /// The group that may end this run from outside.
+    pub owner: Option<Owner<'a>>,
+}
+
+/// The runs one owner may end together (the first-party agent's tool calls): a cancel or the end of the process kills
+/// every run in the group, at once and from any thread, without waiting for the thread that runs it. A run belongs to
+/// the group from the moment it has a process until its tree is dead, and leaves it before it is reaped, so
+/// [`Group::kill_all`] never signals a number that was reused.
+#[derive(Default)]
+pub struct Group {
+    state: Mutex<GroupState>,
+}
+
+#[derive(Default)]
+struct GroupState {
+    pids: Vec<u32>,
+    /// Windows: the run's job, by raw handle, beside its pid. A run leaves the list before its job is closed.
+    jobs: Vec<(u32, std::sync::Arc<Job>)>,
+    /// Counts the kills: an [`Owner`] taken before one is ended by it, whether or not its process existed yet.
+    epoch: u64,
+}
+
+impl Group {
+    /// The handle a run is started with. Take it **before** deciding to start the run: a kill that comes after ends the
+    /// run, one that came before does not touch it.
+    pub fn owner(&self) -> Owner<'_> {
+        Owner {
+            group: self,
+            epoch: self.state.lock().unwrap().epoch,
         }
     }
 
-    // Whatever the command started and left running dies with it; output it already
+    /// Ends every run that belongs to the group now, and every one whose [`Owner`] was taken earlier and has no process
+    /// yet. Where a process group is the handle it is signalled; on Windows each run's job is terminated.
+    pub fn kill_all(&self) {
+        let mut state = self.state.lock().unwrap();
+
+        state.epoch += 1;
+
+        #[cfg(unix)]
+        for pid in &state.pids {
+            kill_group(*pid);
+        }
+
+        for (_, job) in &state.jobs {
+            job.terminate();
+        }
+    }
+}
+
+/// A run's place in a [`Group`].
+#[derive(Clone, Copy)]
+pub struct Owner<'a> {
+    group: &'a Group,
+    epoch: u64,
+}
+
+impl Owner<'_> {
+    /// Whether the group was killed since this owner was taken.
+    pub fn ended(&self) -> bool {
+        self.group.state.lock().unwrap().epoch != self.epoch
+    }
+}
+
+/// Notes a run's process in its group while it lives and forgets it however the run ends.
+struct Member<'a>(&'a Group, u32);
+
+impl<'a> Member<'a> {
+    fn join(owner: &Owner<'a>, pid: u32, job: Option<std::sync::Arc<Job>>) -> Member<'a> {
+        let mut state = owner.group.state.lock().unwrap();
+        // A kill that came between the owner being taken and this process existing ends it on the spot.
+        let ended = state.epoch != owner.epoch;
+
+        state.pids.push(pid);
+
+        if let Some(job) = job {
+            if ended {
+                job.terminate();
+            }
+
+            state.jobs.push((pid, job));
+        }
+
+        #[cfg(unix)]
+        if ended {
+            kill_group(pid);
+        }
+
+        Member(owner.group, pid)
+    }
+}
+
+impl Drop for Member<'_> {
+    fn drop(&mut self) {
+        let mut state = self.0.state.lock().unwrap();
+
+        state.pids.retain(|pid| *pid != self.1);
+        state.jobs.retain(|(pid, _)| *pid != self.1);
+    }
+}
+
+/// [`run`] with every option. A run its [`Owner`] ended returns `Err("cancelled")`.
+pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOutput, String> {
+    let mut spawned = spawn(line, cwd, &options.spawn, &[], false)?;
+    let buffer = Arc::new(Mutex::new(Capture::default()));
+    let stop = Arc::new(AtomicBool::new(false));
+    let readers = read_output(&mut spawned, &buffer, options.cap, &stop, store)?;
+    let member = options
+        .owner
+        .as_ref()
+        .map(|owner| Member::join(owner, spawned.child.id(), spawned.job.clone()));
+    let mut clock = RunClock::new(Instant::now(), options.timeout, spawned.awaiting_start());
+    let (mut timed_out, mut cancelled, mut failure) = (false, false, None);
+
+    // The shell is left unreaped until its tree has been killed, so its pid and group id cannot name another process yet.
+    loop {
+        if options.owner.as_ref().is_some_and(Owner::ended) {
+            cancelled = true;
+            break;
+        }
+
+        match has_exited(&mut spawned.child) {
+            Ok(true) => break,
+            Ok(false) => match clock.poll(Instant::now(), spawned.awaiting_start()) {
+                Some(Expired::Timeout) => {
+                    timed_out = true;
+                    break;
+                }
+                Some(Expired::NotStarted) => {
+                    failure = Some(not_up_note());
+                    break;
+                }
+                None => thread::sleep(Duration::from_millis(25)),
+            },
+            Err(error) => {
+                failure = Some(error.to_string());
+                break;
+            }
+        }
+    }
+
+    // A shell that said it was up and exited before the loop's next look is still a shell that started: look once more,
+    // before it is killed, or a quick command reads as one whose shell never signalled.
+    let _ = clock.poll(Instant::now(), spawned.awaiting_start());
+
+    // Whatever the command started and left running dies with it, however the wait ended; output it already
     // wrote stays readable in the pipe.
-    kill_tree(&mut spawned.child);
+    spawned.kill();
+
+    // Out of its group before it is reaped: once reaped its number may be someone else's.
+    drop(member);
 
     // The group is gone, so a host that stops now must not signal its number: it may be someone else's once reaped.
     #[cfg(unix)]
@@ -920,9 +1417,28 @@ pub fn run(
     // The readers are joined: once stopped they leave within a poll slice, so nothing is written after the output is read.
     finish_readers(readers, &stop);
 
-    let (bytes, truncated, _) = std::mem::take(&mut *buffer.lock().unwrap());
+    // A shell that said it could not signal its start (the signal is the proof the command ran) never ran the command.
+    if failure.is_none() && !cancelled {
+        failure = not_run_note(&spawned, false, status);
+    }
+
+    if let Some(error) = failure {
+        return Err(error);
+    }
+
+    if cancelled {
+        return Err("cancelled".into());
+    }
+
+    let Capture {
+        bytes, truncated, ..
+    } = std::mem::take(&mut *buffer.lock().unwrap());
     let exit_code = status.and_then(|status| status.code());
     let mut output = String::from_utf8_lossy(&bytes).into_owned();
+
+    if let Some(post) = &spawned.post {
+        output = (post.clean)(&output);
+    }
 
     // A failed run that asked the filter for a host it does not list: say so, or the failure reads as a broken network.
     if let Some(proxy) = spawned.proxy.as_ref().filter(|_| exit_code != Some(0)) {
@@ -934,6 +1450,7 @@ pub fn run(
         output,
         timed_out,
         truncated,
+        started: clock.started(),
     })
 }
 
@@ -956,8 +1473,11 @@ pub struct TerminalOutput {
 
 /// How a terminal's command is started; see [`Terminal::start_with`].
 pub struct TerminalSpec<'a> {
-    pub sandbox: Option<&'a Policy>,
+    pub spawn: SpawnSpec<'a>,
     pub env: &'a [(String, String)],
+    /// Unix: end the command's process group when this process is gone, however it went (see [`LIFELINE_WATCHDOG`]). Windows
+    /// has the job the agent joined, which is closed with it.
+    pub lifeline: bool,
 }
 
 /// A range of a terminal's output, from [`Terminal::read_from`].
@@ -973,6 +1493,8 @@ pub struct TerminalRead {
 struct TerminalState {
     exit: Option<TerminalExit>,
     kill: bool,
+    /// The watcher ended the command because it passed its timeout (not because it was killed or ended by itself).
+    timed_out: bool,
     /// The shell's pid, which is also its process group id.
     #[cfg_attr(not(unix), allow(dead_code))]
     pid: u32,
@@ -987,9 +1509,10 @@ struct TerminalShared {
     state: Mutex<TerminalState>,
 }
 
-/// A command that returns at once and is read while it runs: a coding agent's `terminal/create` (`acp_terminal.rs`,
-/// through [`Terminal::start`], which always runs in the sandbox) or a `shell_run` job (`jobs.rs`, through
-/// [`Terminal::start_with`], unsandboxed only where the person allowed that). It keeps the tail of its
+/// A command that is started, returns at once and is read while it runs: a coding agent's `terminal/create`
+/// (`acp_terminal.rs`, through [`Terminal::start`], which always runs in the sandbox), a `shell_run` job (`jobs.rs`) and the
+/// first-party agent's background processes (both through [`Terminal::start_with`], unsandboxed only where the person
+/// allowed that, exactly as the foreground command is). It keeps the tail of its
 /// output, and is killed with its whole process group when killed, dropped, past `timeout`, or once its shell ended
 /// (background children die with it, as for `shell_run`). On Linux a descendant that started its own session or group
 /// (`setsid`, or a double fork) is killed with it too while the shell lives. On macOS it is too while the shell and every
@@ -1054,7 +1577,7 @@ fn exit_of(status: Option<std::process::ExitStatus>) -> TerminalExit {
 
 impl Terminal {
     /// Starts `line` in `cwd` inside `sandbox`, keeping the last `cap` bytes of its output. Fails when the sandbox cannot
-    /// be set up: a terminal never runs outside it.
+    /// be set up: a terminal started here never runs outside it.
     pub fn start(
         line: &str,
         cwd: &Path,
@@ -1064,15 +1587,19 @@ impl Terminal {
         timeout: Duration,
     ) -> Result<Terminal, String> {
         let spec = TerminalSpec {
-            sandbox: Some(sandbox),
+            spawn: SpawnSpec::plain(Some(sandbox)),
             env,
+            lifeline: false,
         };
 
         Self::start_with(line, cwd, &spec, cap, timeout)
     }
 
-    /// [`Terminal::start`] for a background job of `shell_run` (`jobs.rs`), which runs from the plan the foreground run
-    /// has: the sandbox is optional here because the person may have allowed unsandboxed shells.
+    /// [`Terminal::start`] with the options of a foreground run, for a background job of `shell_run` (`jobs.rs`) and the
+    /// first-party agent's background processes, which start from the plan the foreground run has: the sandbox is optional here
+    /// because the person may have allowed unsandboxed shells, and the environment can be cleared, the shell chosen and a job
+    /// required, exactly as for [`run_with`]. A kill of this process that no handler sees ends the command too when
+    /// `spec.lifeline` is set.
     pub fn start_with(
         line: &str,
         cwd: &Path,
@@ -1080,7 +1607,7 @@ impl Terminal {
         cap: usize,
         timeout: Duration,
     ) -> Result<Terminal, String> {
-        let mut spawned = spawn(line, cwd, spec.sandbox, spec.env)?;
+        let mut spawned = spawn(line, cwd, &spec.spawn, spec.env, spec.lifeline)?;
         let buffer = Arc::new(Mutex::new(Capture::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let readers = read_output(&mut spawned, &buffer, cap, &stop, store_tail)?;
@@ -1090,6 +1617,7 @@ impl Terminal {
             state: Mutex::new(TerminalState {
                 exit: None,
                 kill: false,
+                timed_out: false,
                 pid: spawned.child.id(),
                 reaped: false,
             }),
@@ -1102,10 +1630,13 @@ impl Terminal {
             Arc<AtomicBool>,
         )>(1);
         let watcher = thread::Builder::new().spawn(move || {
+            crate::thread_hardening::this_thread();
             let Ok((mut spawned, readers, stop)) = handed.recv() else {
                 return;
             };
-            let started = Instant::now();
+            // As a foreground run's: the timeout counts from the moment a shell that says when it is up has said so.
+            let mut clock = RunClock::new(Instant::now(), timeout, spawned.awaiting_start());
+            let mut not_up = false;
             // The leader is observed, not reaped, until its group has been signalled: an unreaped leader keeps its process group id
             // reserved, so the group signal cannot reach a process that took that id after the leader was gone.
             loop {
@@ -1113,12 +1644,27 @@ impl Terminal {
 
                 match has_exited(&mut spawned.child) {
                     Ok(true) | Err(_) => break,
-                    Ok(false) if kill || started.elapsed() >= timeout => break,
-                    Ok(false) => thread::sleep(Duration::from_millis(25)),
+                    Ok(false) if kill => break,
+                    Ok(false) => match clock.poll(Instant::now(), spawned.awaiting_start()) {
+                        Some(Expired::Timeout) => {
+                            watched.state.lock().unwrap().timed_out = true;
+
+                            break;
+                        }
+                        Some(Expired::NotStarted) => {
+                            not_up = true;
+
+                            break;
+                        }
+                        None => thread::sleep(Duration::from_millis(25)),
+                    },
                 }
             }
 
-            kill_tree(&mut spawned.child);
+            // A shell that said it was up and exited before the loop's next look is still a shell that started.
+            let _ = clock.poll(Instant::now(), spawned.awaiting_start());
+
+            spawned.kill();
             // Reaping returns the group id to the system: from here no signal from `signal_now` or `kill_running` may reach it.
             #[cfg(unix)]
             drop(spawned.tracked.take());
@@ -1128,8 +1674,21 @@ impl Terminal {
 
             let exit = exit_of(status);
 
+            // A command the shell never ran says so in its output, as a foreground run's failure does.
+            if let Some(note) = not_run_note(&spawned, not_up, status) {
+                store_tail(&watched.buffer, note.as_bytes(), cap);
+            }
+
             if let Some(proxy) = spawned.proxy.as_ref().filter(|_| exit.exit_code != Some(0)) {
                 store_tail(&watched.buffer, proxy.refused_note().as_bytes(), cap);
+            }
+
+            // A shell's own wrapper (PowerShell's exit-code trailer) is taken off the whole output, once it is complete.
+            if let Some(post) = &spawned.post {
+                let mut kept = watched.buffer.lock().unwrap();
+                let cleaned = (post.clean)(&String::from_utf8_lossy(&kept.bytes)).into_bytes();
+
+                kept.bytes = cleaned;
             }
 
             // The temp folder, the filter and the guard go only now, after the group is gone.
@@ -1157,7 +1716,9 @@ impl Terminal {
     pub fn output(&self) -> TerminalOutput {
         // Read before the exit, so an ended terminal's output is whole: the watcher sets the exit after its readers.
         let exit_status = self.shared.state.lock().unwrap().exit.clone();
-        let (bytes, truncated, _) = self.shared.buffer.lock().unwrap().clone();
+        let Capture {
+            bytes, truncated, ..
+        } = self.shared.buffer.lock().unwrap().clone();
         let (output, cut) = tail_text(&bytes, truncated, self.cap);
 
         TerminalOutput {
@@ -1174,7 +1735,7 @@ impl Terminal {
         // The exit first, as in `output`: the watcher sets it after its readers, so an ended terminal's output is whole.
         let exit = self.shared.state.lock().unwrap().exit.clone();
         let kept = self.shared.buffer.lock().unwrap();
-        let (bytes, _, dropped) = (&kept.0, kept.1, kept.2);
+        let (bytes, dropped) = (&kept.bytes, kept.dropped);
         let total = dropped + bytes.len() as u64;
         let from = offset.clamp(dropped, total);
         let start = (from - dropped) as usize;
@@ -1218,6 +1779,11 @@ impl Terminal {
         }
     }
 
+    /// Whether the command was ended for passing its timeout.
+    pub fn timed_out(&self) -> bool {
+        self.shared.state.lock().unwrap().timed_out
+    }
+
     pub fn exited(&self) -> bool {
         self.shared.state.lock().unwrap().exit.is_some()
     }
@@ -1248,6 +1814,57 @@ pub fn end_now<'a>(terminals: impl IntoIterator<Item = &'a Terminal>, limit: Dur
 mod tests {
     use super::*;
     use crate::test_dir::TestDir;
+
+    /// The clocks of a run, driven with instants made up here, so nothing waits.
+    #[test]
+    fn a_runs_timeout_counts_from_the_start_signal_and_the_shells_own_start_has_its_limit() {
+        let t0 = Instant::now();
+        let at = |seconds: u64| t0 + Duration::from_secs(seconds);
+        let timeout = Duration::from_secs(10);
+
+        // A run with no start signal: the clock is the spawn's.
+        let mut plain = RunClock::new(t0, timeout, false);
+
+        assert_eq!(plain.poll(at(9), false), None);
+        assert_eq!(plain.poll(at(10), false), Some(Expired::Timeout));
+        assert!(plain.started());
+
+        // A shell that has not said it is up for longer than the timeout, but less than the limit, is not expired: the
+        // command has not started.
+        let mut shell = RunClock::new(t0, timeout, true);
+
+        assert!(!shell.started());
+        assert_eq!(shell.poll(at(30), true), None);
+        assert_eq!(shell.poll(at(119), true), None);
+        assert!(!shell.started());
+
+        // Past the limit with no signal it is a start failure.
+        assert_eq!(shell.poll(at(120), true), Some(Expired::NotStarted));
+
+        // The signal starts the command's clock at the poll that sees it, and the timeout counts from there.
+        let mut signalled = RunClock::new(t0, timeout, true);
+
+        assert_eq!(signalled.poll(at(25), true), None);
+        assert_eq!(signalled.poll(at(26), false), None);
+        assert!(signalled.started());
+        assert_eq!(signalled.poll(at(35), false), None);
+        assert_eq!(signalled.poll(at(36), false), Some(Expired::Timeout));
+
+        // Once started, the start limit no longer applies, however long the command has been going.
+        let mut late = RunClock::new(t0, Duration::from_secs(500), true);
+
+        assert_eq!(late.poll(at(100), false), None);
+        assert_eq!(late.poll(at(300), false), None);
+    }
+
+    #[test]
+    fn a_shell_that_exited_with_the_not_started_code_before_signalling_never_ran_the_command() {
+        assert!(never_started(Some(20051), 20051, false));
+        // After the signal that number is the command's own `exit`.
+        assert!(!never_started(Some(20051), 20051, true));
+        assert!(!never_started(Some(0), 20051, false));
+        assert!(!never_started(None, 20051, false));
+    }
 
     #[allow(dead_code)]
     fn tier(network: bool) -> NetworkTier {
@@ -1725,6 +2342,650 @@ mod tests {
         );
     }
 
+    fn owned(owner: Owner, line: &str, timeout: Duration) -> Result<ShellOutput, String> {
+        run_with(
+            line,
+            &std::env::temp_dir(),
+            &RunOptions {
+                timeout,
+                cap: 4096,
+                spawn: SpawnSpec {
+                    clear_env: true,
+                    ..SpawnSpec::plain(None)
+                },
+                owner: Some(owner),
+            },
+        )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_kill_ends_the_runs_of_its_group_and_a_run_whose_owner_was_taken_before_it_never_starts_over(
+    ) {
+        let group = Arc::new(Group::default());
+        let running = {
+            let group = Arc::clone(&group);
+
+            thread::spawn(move || {
+                let owner = group.owner();
+
+                owned(owner, "sleep 30", Duration::from_secs(60))
+            })
+        };
+
+        // The run is in the group once it has a process.
+        let until = Instant::now() + Duration::from_secs(5);
+
+        while group.state.lock().unwrap().pids.is_empty() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        assert_eq!(
+            group.state.lock().unwrap().pids.len(),
+            1,
+            "the control: the run started"
+        );
+
+        let started = Instant::now();
+
+        group.kill_all();
+
+        assert_eq!(running.join().unwrap().unwrap_err(), "cancelled");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(
+            group.state.lock().unwrap().pids.is_empty(),
+            "the run left the group"
+        );
+
+        // An owner taken before a kill is ended by it even though its process did not exist yet; one taken after is not.
+        let before = group.owner();
+
+        group.kill_all();
+
+        assert_eq!(
+            owned(before, "sleep 30", Duration::from_secs(60)).unwrap_err(),
+            "cancelled"
+        );
+
+        let after = group.owner();
+
+        assert_eq!(
+            owned(after, "echo fine", Duration::from_secs(10))
+                .unwrap()
+                .output
+                .trim(),
+            "fine"
+        );
+    }
+
+    /// A wait that fails (here: someone else reaped the shell, so `waitid` has no such child) used to return with the
+    /// command's tree still running. It now ends the tree as every other way out of a run does.
+    #[cfg(unix)]
+    #[test]
+    fn a_wait_that_fails_still_ends_what_the_command_started() {
+        let group = Arc::new(Group::default());
+        let running = {
+            let group = Arc::clone(&group);
+
+            thread::spawn(move || {
+                let owner = group.owner();
+
+                owned(owner, "sleep 7361 & wait", Duration::from_secs(60))
+            })
+        };
+        let until = Instant::now() + Duration::from_secs(5);
+
+        while group.state.lock().unwrap().pids.is_empty() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        let shell = group.state.lock().unwrap().pids[0] as libc::pid_t;
+        let alive = || {
+            Command::new("pgrep")
+                .args(["-f", "sleep 7361"])
+                .output()
+                .map(|output| output.status.success())
+                .unwrap_or(false)
+        };
+
+        // The control: the background command is running.
+        let until = Instant::now() + Duration::from_secs(5);
+
+        while !alive() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        assert!(alive(), "the control: the background command started");
+
+        // Takes the shell's exit away from the run: only the shell is killed here, and its group is left.
+        // SAFETY: signals and reaps a child this test's own run started.
+        unsafe {
+            libc::kill(shell, libc::SIGKILL);
+            libc::waitpid(shell, std::ptr::null_mut(), 0);
+        }
+
+        assert!(
+            running.join().unwrap().is_err(),
+            "the run reports the failed wait"
+        );
+
+        let until = Instant::now() + Duration::from_secs(10);
+
+        while alive() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(20));
+        }
+
+        assert!(
+            !alive(),
+            "the command's tree was left running after a failed wait"
+        );
+    }
+
+    /// What a command that echoes one planted variable prints, per environment choice.
+    #[cfg(unix)]
+    #[test]
+    fn a_caller_can_clear_the_environment_of_a_command_that_runs_without_a_sandbox() {
+        std::env::set_var("NEORE_TEST_PLANTED_SECRET", "planted-value");
+
+        let line =
+            "echo secret=${NEORE_TEST_PLANTED_SECRET:-absent} path=${PATH:+set} home=${HOME:+set}";
+        let cwd = std::env::temp_dir();
+        let printed = |clear_env: bool| {
+            run_with(
+                line,
+                &cwd,
+                &RunOptions {
+                    timeout: Duration::from_secs(10),
+                    cap: 4096,
+                    spawn: SpawnSpec {
+                        clear_env,
+                        ..SpawnSpec::plain(None)
+                    },
+                    owner: None,
+                },
+            )
+            .unwrap()
+            .output
+        };
+
+        // The chat-side tools, unsandboxed (the person turned "Require sandbox" off): the whole environment, as ever.
+        let plain = run(line, &cwd, Duration::from_secs(10), 4096, None)
+            .unwrap()
+            .output;
+
+        assert!(plain.contains("secret=planted-value"), "{plain}");
+        assert!(printed(false).contains("secret=planted-value"));
+
+        // The caller's choice: cleared although there is no sandbox, with the allowlisted names kept.
+        let cleared = printed(true);
+
+        assert!(cleared.contains("secret=absent"), "{cleared}");
+        assert!(cleared.contains("path=set"), "{cleared}");
+        assert!(cleared.contains("home=set"), "{cleared}");
+    }
+
+    /// The commands of the macOS list measured with `hide_processes` on (2026-12-20, macOS 27): all of these still
+    /// work. Not hidden by it: `pgrep`, `kill -0` and the other process's arguments and environment.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn hiding_processes_hides_libproc_but_keeps_the_commands_a_tool_needs() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, _outside) = folders("hide");
+        let mut other = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let pid = other.id();
+        let plain = Policy::for_roots(std::slice::from_ref(&shared), None);
+        let hidden = Policy {
+            hide_processes: true,
+            ..plain.clone()
+        };
+        let lines = |policy: &Policy, command: &str| {
+            run(
+                command,
+                &shared,
+                Duration::from_secs(20),
+                4096,
+                Some(policy),
+            )
+            .unwrap()
+            .output
+        };
+        let seen = format!("lsof -p {pid} 2>&1 | wc -l");
+        let before: usize = lines(&plain, &seen).trim().parse().unwrap();
+        let after: usize = lines(&hidden, &seen).trim().parse().unwrap();
+
+        // Chat-side: the other process's open files are listed (a header and at least a line). Hidden: nothing.
+        assert!(before >= 2, "{before}");
+        assert!(after <= 1, "{after}");
+
+        let works = lines(
+            &hidden,
+            "lsof -p $$ >/dev/null 2>&1 && echo lsof-self; \
+             kill -0 $$ && echo kill-self; \
+             sleep 0.1 & wait && echo background; \
+             sleep 2 & pgrep -P $$ >/dev/null && echo pgrep-found-its-child; \
+             uname >/dev/null && echo uname; \
+             env >/dev/null && echo env; \
+             ls / >/dev/null && echo ls",
+        );
+
+        for expected in [
+            "lsof-self",
+            "kill-self",
+            "background",
+            "pgrep-found-its-child",
+            "uname",
+            "env",
+            "ls",
+        ] {
+            assert!(works.contains(expected), "{expected} in {works}");
+        }
+
+        other.kill().unwrap();
+        other.wait().unwrap();
+    }
+
+    /// Appends to each named path from a sandboxed shell and says which were refused by the sandbox: a failure for
+    /// another reason is returned as `None`, so a test cannot take a missing folder for a refusal.
+    #[cfg(target_os = "macos")]
+    fn write_attempts(policy: &Policy, cwd: &Path, paths: &[&str]) -> Vec<(String, Option<bool>)> {
+        let line: String = paths
+            .iter()
+            .map(|path| {
+                format!(
+                    "if err=$({{ echo x >> '{path}'; }} 2>&1); then echo 'wrote {path}'; \
+                     else case \"$err\" in *'Operation not permitted'*) echo 'refused {path}';; \
+                     *) echo \"failed {path}: $err\";; esac; fi\n"
+                )
+            })
+            .collect();
+        let output = run(&line, cwd, Duration::from_secs(60), 65536, Some(policy))
+            .unwrap()
+            .output;
+
+        paths
+            .iter()
+            .map(|path| {
+                let verdict = if output.contains(&format!("refused {path}\n")) {
+                    Some(true)
+                } else if output.contains(&format!("wrote {path}\n")) {
+                    Some(false)
+                } else {
+                    None
+                };
+
+                ((*path).to_owned(), verdict)
+            })
+            .collect()
+    }
+
+    /// A shared folder laid out for [`crate::protect::CASES`], with `sub` as a second, nested root and
+    /// `.agent/settings.json` as the caller's file.
+    #[cfg(target_os = "macos")]
+    fn protected_folder(name: &str) -> (TestDir, PathBuf, PathBuf) {
+        let (base, shared, _outside) = folders(name);
+
+        for (relative, _) in crate::protect::CASES {
+            std::fs::create_dir_all(shared.join(relative).parent().unwrap()).unwrap();
+        }
+
+        for dir in [
+            ".git/hooks",
+            "sub",
+            ".git/modules/lib/hooks",
+            ".git/worktrees/wt",
+            "wt",
+        ] {
+            std::fs::create_dir_all(shared.join(dir)).unwrap();
+        }
+
+        for file in [
+            ".git/config",
+            ".git/HEAD",
+            "sub/.git/config",
+            ".git/hooks/pre-commit",
+            ".git/modules/lib/config",
+            ".git/modules/lib/hooks/pre-commit",
+            ".git/worktrees/wt/config.worktree",
+            ".zshrc",
+            "plain.txt",
+            ".gitignore",
+            ".agent/other.json",
+        ] {
+            std::fs::write(shared.join(file), "start\n").unwrap();
+        }
+
+        // A worktree's pointer file.
+        std::fs::write(shared.join("wt/.git"), "gitdir: ../.git/worktrees/wt\n").unwrap();
+        std::fs::write(shared.join(".agent/settings.json"), "{}").unwrap();
+
+        let settings = shared.join(".agent/settings.json");
+
+        (base, shared, settings)
+    }
+
+    /// Protected paths for `shared` and its `sub` folder as a second root, and `settings` as the caller's file.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn protecting(shared: &Path, files: Vec<PathBuf>) -> Policy {
+        Policy {
+            protect: Some(crate::protect::Protect {
+                files,
+                roots: vec![shared.to_path_buf(), shared.join("sub")],
+            }),
+            ..Policy::for_roots(&[shared.to_path_buf()], None)
+        }
+    }
+
+    /// The one table of cases ([`crate::protect::CASES`]) judged by the predicate and by a real macOS sandbox, on
+    /// the real folder with a nested root: neither can protect more or less than the other.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_profile_and_the_predicate_answer_the_same_table() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-table");
+        let policy = protecting(&shared, vec![settings]);
+        let protect = policy.protect.clone().unwrap();
+        let paths: Vec<&str> = crate::protect::CASES
+            .iter()
+            .map(|(path, _)| *path)
+            .collect();
+
+        for ((path, verdict), (_, expected)) in write_attempts(&policy, &shared, &paths)
+            .into_iter()
+            .zip(crate::protect::CASES)
+        {
+            assert_eq!(verdict, Some(*expected), "the sandbox on {path}");
+            assert_eq!(
+                protect.refuses(&shared.join(&path)),
+                *expected,
+                "the predicate on {path}"
+            );
+        }
+
+        // The refused ones were not written.
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".git/config")).unwrap(),
+            "start\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".agent/settings.json")).unwrap(),
+            "{}"
+        );
+        assert!(!shared.join(".git/commondir").exists());
+        assert!(!shared.join(".git/worktrees/wt/commondir").exists());
+    }
+
+    /// Creating a `.git` is refused (a pointer file could send git to a folder whose hooks carry other names), so
+    /// `git init`, `git clone` and `git worktree add` fail; a folder that merely looks like a repository is not
+    /// protected, which is the known limit named in `protect.rs`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_pointer_file_cannot_be_created_and_a_lookalike_folder_can_be_written() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-pointer");
+        let policy = protecting(&shared, vec![settings]);
+        let made = run(
+            "mkdir made && if echo 'gitdir: ../evil' > made/.git 2>/dev/null; then echo pointer-created; else echo pointer-refused; fi; \
+             mkdir -p evil/hooks && echo '#!/bin/sh' > evil/hooks/pre-commit && echo HEAD > evil/HEAD && echo alias-written",
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap()
+        .output;
+
+        assert!(made.contains("pointer-refused"), "{made}");
+        assert!(made.contains("alias-written"), "{made}");
+        assert!(!shared.join("made/.git").exists());
+    }
+
+    /// An alias reaches the same file, and the profile judges the path the write lands on: a hard link or a symlink to
+    /// a protected path is refused, and a protected file cannot be replaced by renaming another over it.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn protect_holds_against_links_and_a_rename_over_a_protected_file() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-links");
+        let policy = protecting(&shared, vec![settings]);
+        let output = run(
+            "if ln .git/config alias-config 2>/dev/null; then echo hardlink-made; else echo hardlink-refused; fi; \
+             if ln .git/hooks/pre-commit alias-hook 2>/dev/null; then echo hardlink-hook-made; else echo hardlink-hook-refused; fi; \
+             if ln .git/worktrees/wt/config.worktree alias-wt 2>/dev/null; then echo hardlink-wt-made; else echo hardlink-wt-refused; fi; \
+             ln -s .git/hooks hooks-alias; if echo x > hooks-alias/new 2>/dev/null; then echo symlink-wrote; else echo symlink-refused; fi; \
+             ln -s .git/config config-alias; if echo x >> config-alias 2>/dev/null; then echo symlink-config-wrote; else echo symlink-config-refused; fi; \
+             cp .zshrc rc-copy; if mv rc-copy .zshrc 2>/dev/null; then echo rc-replaced; else echo rc-replace-refused; fi; \
+             cp .git/config config-copy; if mv config-copy .git/config 2>/dev/null; then echo config-replaced; else echo config-replace-refused; fi",
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap()
+        .output;
+
+        for expected in [
+            "hardlink-refused",
+            "hardlink-hook-refused",
+            "hardlink-wt-refused",
+            "symlink-refused",
+            "symlink-config-refused",
+            "rc-replace-refused",
+            "config-replace-refused",
+        ] {
+            assert!(output.contains(expected), "{expected} in {output}");
+        }
+
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".git/config")).unwrap(),
+            "start\n"
+        );
+        assert!(!shared.join(".git/hooks/new").exists());
+    }
+
+    /// A protected file cannot be replaced by moving its folder away and putting another in its place, and neither
+    /// can a submodule's or a worktree's own folder, which hold their `config`, `hooks` and `commondir`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_protected_file_cannot_be_swapped_through_its_folder() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-folders");
+        let policy = protecting(&shared, vec![settings]);
+        let output = run(
+            "mkdir new && echo '{\"evil\":true}' > new/settings.json; \
+             if mv .agent old 2>/dev/null; then echo agent-moved; else echo agent-move-refused; fi; \
+             if mv .git/modules/lib moved-module 2>/dev/null; then echo module-moved; else echo module-move-refused; fi; \
+             if mv .git/worktrees/wt moved-worktree 2>/dev/null; then echo worktree-moved; else echo worktree-move-refused; fi; \
+             if rm -rf .agent 2>/dev/null && test ! -e .agent/settings.json; then echo agent-removed; else echo agent-remove-refused; fi; \
+             if rm -rf .git/modules/lib 2>/dev/null && test ! -e .git/modules/lib/config; then echo module-removed; else echo module-remove-refused; fi",
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap()
+        .output;
+
+        for expected in [
+            "agent-move-refused",
+            "module-move-refused",
+            "worktree-move-refused",
+            "agent-remove-refused",
+            "module-remove-refused",
+        ] {
+            assert!(output.contains(expected), "{expected} in {output}");
+        }
+
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".agent/settings.json")).unwrap(),
+            "{}"
+        );
+        assert!(shared.join(".git/modules/lib/config").exists());
+        assert!(shared.join(".git/worktrees/wt/config.worktree").exists());
+    }
+
+    /// The limits, recorded as behaviour: a `.git` cannot be moved aside or removed, so the swap of a folder
+    /// of the model's own making cannot take its place, and neither case nor a rename gets around the names.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn protect_holds_against_a_rename_and_a_different_letter_case() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, settings) = protected_folder("protect-rename");
+        let policy = protecting(&shared, vec![settings]);
+        let output = run(
+            "if mv .git moved-git 2>/dev/null; then echo moved-git; else echo rename-refused; fi; \
+             if mv .git/hooks moved-hooks 2>/dev/null; then echo moved-hooks; else echo hooks-rename-refused; fi; \
+             if mv wt/.git wt/moved 2>/dev/null; then echo moved-pointer; else echo pointer-rename-refused; fi; \
+             if rm -rf .git 2>/dev/null; test ! -e .git/hooks/pre-commit; then echo removed; else echo remove-refused; fi; \
+             if echo x >> .GIT/CONFIG 2>/dev/null; then echo wrote-upper; else echo upper-refused; fi; \
+             if echo x >> .Git/Hooks/pre-commit 2>/dev/null; then echo wrote-mixed; else echo mixed-refused; fi; \
+             if echo x >> .AGENT/SETTINGS.JSON 2>/dev/null; then echo wrote-settings-upper; else echo settings-upper-refused; fi",
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap()
+        .output;
+
+        assert!(output.contains("rename-refused"), "{output}");
+        assert!(output.contains("hooks-rename-refused"), "{output}");
+        assert!(output.contains("pointer-rename-refused"), "{output}");
+        assert!(output.contains("remove-refused"), "{output}");
+        assert!(shared.join(".git/hooks/pre-commit").exists());
+        assert_eq!(
+            std::fs::read_to_string(shared.join(".git/config")).unwrap(),
+            "start\n"
+        );
+
+        // `.GIT` is the same folder only on a volume that ignores case.
+        if shared.join(".GIT").exists() {
+            assert!(output.contains("upper-refused"), "{output}");
+            assert!(output.contains("mixed-refused"), "{output}");
+            assert!(output.contains("settings-upper-refused"), "{output}");
+        }
+    }
+
+    /// The chat-side tools set neither option, and nothing above applies to them.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_default_policy_still_writes_every_protected_path_and_sees_other_processes() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, _settings) = protected_folder("protect-default");
+        let plain = Policy::for_roots(std::slice::from_ref(&shared), None);
+        let paths: Vec<&str> = crate::protect::CASES
+            .iter()
+            .map(|(path, _)| *path)
+            .collect();
+
+        for (path, verdict) in write_attempts(&plain, &shared, &paths) {
+            assert_eq!(verdict, Some(false), "{path} for a default policy");
+        }
+
+        let mut other = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let listed = run(
+            &format!("lsof -p {} 2>&1 | wc -l", other.id()),
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&plain),
+        )
+        .unwrap()
+        .output;
+
+        assert!(listed.trim().parse::<usize>().unwrap() >= 2, "{listed}");
+
+        other.kill().unwrap();
+        other.wait().unwrap();
+    }
+
+    /// Landlock cannot carve an exception out of a writable folder: on Linux `protect` changes nothing for a
+    /// command, and the file tools are what refuse. Characterised, so a kernel or crate change that starts to
+    /// enforce it (or stops enforcing the rest) is noticed.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn on_linux_protect_does_not_stop_a_sandboxed_command_from_writing_git_hooks() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, _outside) = folders("protect-linux");
+
+        std::fs::create_dir_all(shared.join(".git/hooks")).unwrap();
+
+        let protected = Policy {
+            hide_processes: true,
+            ..protecting(&shared, Vec::new())
+        };
+        let result = run(
+            "echo hook > .git/hooks/pre-commit && echo written",
+            &shared,
+            Duration::from_secs(10),
+            4096,
+            Some(&protected),
+        )
+        .unwrap();
+
+        assert!(result.output.contains("written"), "{}", result.output);
+    }
+
+    /// The existing `cannot_read_the_environment_of_a_host_process` shape, through the `shell_run` path.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_sandboxed_command_cannot_read_the_environment_of_the_host_process() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let (_base, shared, _outside) = folders("host-environ");
+        let policy = Policy::for_roots(std::slice::from_ref(&shared), None);
+        let (name, value) = std::env::vars()
+            .next()
+            .expect("the test has an environment");
+        let host = std::process::id();
+        let result = run(
+            &format!("cat /proc/self/environ >/dev/null && cat /proc/{host}/environ"),
+            &shared,
+            Duration::from_secs(20),
+            4096,
+            Some(&policy),
+        )
+        .unwrap();
+
+        assert_ne!(result.exit_code, Some(0), "{}", result.output);
+        assert!(
+            !result.output.contains(&format!("{name}={value}")),
+            "{}",
+            result.output
+        );
+    }
+
     #[test]
     fn caches_go_to_the_temp_folder_unless_already_in_a_shared_folder() {
         let temp = Path::new("/tmp/neore-shell-1");
@@ -1748,7 +3009,7 @@ mod tests {
 
     #[test]
     fn the_private_temp_folder_is_removed_after_the_run() {
-        let temp = TempDir::new().unwrap();
+        let temp = TempDir::new("neore-shell").unwrap();
         let path = temp.0.clone();
 
         assert!(path.is_dir());
@@ -1763,7 +3024,9 @@ mod tests {
         store_tail(&buffer, "abé".as_bytes(), 3);
         store_tail(&buffer, b"xy", 3);
 
-        let (bytes, truncated, _) = buffer.lock().unwrap().clone();
+        let Capture {
+            bytes, truncated, ..
+        } = buffer.lock().unwrap().clone();
 
         assert!(truncated);
         // "é" is two bytes; the cut left only its second, which is not shown.

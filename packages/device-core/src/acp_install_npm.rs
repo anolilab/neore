@@ -321,27 +321,6 @@ fn valid_integrity(text: &str) -> bool {
     })
 }
 
-fn base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-
-    for chunk in bytes.chunks(3) {
-        let n = u32::from(chunk[0]) << 16
-            | u32::from(*chunk.get(1).unwrap_or(&0)) << 8
-            | u32::from(*chunk.get(2).unwrap_or(&0));
-
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(TABLE[(n >> (18 - 6 * i) & 63) as usize] as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-
-    out
-}
-
 fn program_path(text: &str, name: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(text);
     let named = path.file_name().is_some_and(|file| file == name);
@@ -883,7 +862,7 @@ fn digests(file: &mut impl Read) -> Result<(String, String), String> {
 
         if read == 0 {
             return Ok((
-                format!("sha512-{}", base64(&sha512.finalize())),
+                format!("sha512-{}", crate::base64::encode(&sha512.finalize())),
                 to_hex(&sha256.finalize()),
             ));
         }

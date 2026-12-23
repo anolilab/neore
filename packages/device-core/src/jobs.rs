@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::sandbox::Policy;
-use crate::shell::{self, Terminal, TerminalSpec};
+use crate::shell::{self, SpawnSpec, Terminal, TerminalSpec};
 
 /// Commands left running in the background at once, on this computer.
 pub const MAX_RUNNING: usize = 4;
@@ -126,8 +126,9 @@ impl Jobs {
         }
 
         let spec = TerminalSpec {
-            sandbox: start.sandbox,
+            spawn: SpawnSpec::plain(start.sandbox),
             env: &[],
+            lifeline: false,
         };
         let terminal = Arc::new(Terminal::start_with(
             start.command,

@@ -39,6 +39,7 @@ jobs:
             packages: "${{ steps.changes.outputs.packages }}"
             e2e: "${{ steps.changes.outputs.e2e }}"
             desktop: "${{ steps.changes.outputs.desktop }}"
+            eval: "${{ steps.changes.outputs.eval }}"
             timings-key: "${{ steps.timings.outputs.cache-matched-key }}"
         steps:
             - name: "Harden Runner"
@@ -683,7 +684,9 @@ jobs:
               timeout-minutes: 10
               uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
               with:
-                  workspaces: "packages/device-core -> target"
+                  workspaces: |
+                      packages/device-core -> target
+                      packages/device-core-node -> target
 
             # The Linux keyring backend (`keyring`'s Secret Service) links libdbus at build time.
             - name: "Install libdbus for the Linux keyring"
@@ -712,7 +715,7 @@ jobs:
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
                   NEORE_REQUIRE_SSHD: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-fail-fast"
 
             # The `headless` feature (a machine that pairs itself by code, `headless/`) is off by default, so the
             # run above never compiles it. Its tests use an in-memory keychain, so they need no desktop keychain.
@@ -729,14 +732,77 @@ jobs:
 
             # The `agent` feature (`neore-host agent`, the first-party coding agent) is off by default too, yet
             # `host-bundle.mjs` ships the host binary with it. Like the main run it requires the sandbox, so the
-            # sandboxed vectors cannot skip silently; its tests drive the agent against a local scripted model. The
-            # rest of the suite runs without the feature in the step below, so only what the feature adds runs here.
+            # sandboxed vectors cannot skip silently; its tests drive the agent against a local scripted model (the tools called
+            # directly, over ACP, the built binary's hardening and its start as the starters make it (`agent_start`: `--policy`
+            # appended and the keys on the first line, on every platform; `agent_host_stdio`: a server's host starting it, Unix),
+            # whose Unix-only files are empty on Windows, where
+            # the `agent_windows_*` files run in the steps below: paths, PowerShell, the process's own security descriptor and its job). The
+            # rest of the suite (the ungated `agent_policy` and `agent_host` tests included) runs without the feature in the main step above,
+            # so only what the feature adds runs here: the `agent::` and `net::` unit tests and the one launch test that needs the agent built in.
+            # NEORE_REQUIRE_SANDBOX stays unset on Windows: it has no sandbox until the confinement slice.
             - name: "Run the agent feature's tests"
               timeout-minutes: 20
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib -- agent:: net::"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent --test agent_robustness --test agent_binary --test agent_tools --test agent_guard --test agent_patch --test agent_search --test agent_outline_plan --test agent_process --test agent_parallel --test agent_parallel_tools --test agent_session --test agent_hardening --test agent_start --test agent_host_stdio --no-fail-fast && cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --lib --no-fail-fast -- agent:: net:: agent_host::launch::tests::the_sentinel_is_this_hosts_own_binary"
+
+            # The addon's own tests (its terminal and slot handling). Its test binary does not link on
+            # Windows (the N-API symbols are the host's), where the addon is built and smoke-tested by the desktop job instead.
+            - name: "Run the addon's tests"
+              if: "matrix.os != 'windows-latest'"
+              timeout-minutes: 20
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core-node/Cargo.toml --lib --no-fail-fast"
+
+            # The Windows-only agent suites, one binary per step, so a failure in one does not hide behind another's and
+            # one run reports every failing test. Two test threads: each PowerShell start is heavy on a 2-core runner.
+            # `NEORE_REQUIRE_SHORT_NAMES` turns the 8.3 rows from "left out where the volume has no short names" into failures.
+            - name: "Run the Windows agent tests: paths and files"
+              if: "matrix.os == 'windows-latest'"
+              timeout-minutes: 20
+              shell: "bash"
+              env:
+                  NEORE_REQUIRE_SHORT_NAMES: "1"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent_windows_paths --no-fail-fast -- --test-threads=2"
+
+            - name: "Run the Windows agent tests: PowerShell"
+              if: "matrix.os == 'windows-latest'"
+              timeout-minutes: 20
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent_windows_shell --no-fail-fast -- --test-threads=2"
+
+            - name: "Run the Windows agent tests: process, descriptors and handles"
+              if: "matrix.os == 'windows-latest'"
+              timeout-minutes: 20
+              shell: "bash"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent_windows_process --no-fail-fast -- --test-threads=2"
+
+            # The start-time check runs alone, on one thread, so no other test's PowerShell competes for the 2 cores while it
+            # measures; it runs only with the variable set.
+            - name: "Run the Windows agent tests: start time"
+              if: "matrix.os == 'windows-latest'"
+              timeout-minutes: 10
+              shell: "bash"
+              env:
+                  NEORE_REQUIRE_FAST_START: "1"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test agent_windows_speed --no-fail-fast -- --test-threads=1"
+
+            # The `agent_windows_*.rs` files are empty off Windows and a `cfg` mistake would empty them here too, with the
+            # steps above still green: this one compares the `#[test]` functions in the files with the tests the four
+            # binaries list, so none can go missing unseen.
+            - name: "Require the Windows-only agent tests to be built"
+              if: "matrix.os == 'windows-latest'"
+              shell: "pwsh"
+              run: |
+                  $written = (Get-ChildItem packages/device-core/tests -Filter 'agent_windows_*.rs' | Select-String -Pattern '^\s*#\[test\]').Count
+                  $listed = 0
+                  foreach ($binary in 'agent_windows_paths', 'agent_windows_shell', 'agent_windows_process', 'agent_windows_speed') {
+                      $list = cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --test $binary -- --list 2>&1 | Out-String
+                      $listed += ([regex]::Matches($list, ': test')).Count
+                  }
+                  if ($written -eq 0 -or $listed -ne $written) { throw "$listed Windows agent tests are built but $written are written: a cfg gate removed some" }
+                  Write-Output "$listed Windows agent tests are built"
 
             # Records whether this runner's OpenSSH can multiplex (ControlMaster), for the plan's S5 note. The
             # step fails when it cannot reach a verdict (no sshd, no login), so a broken setup gets fixed.
@@ -753,7 +819,7 @@ jobs:
               shell: "bash"
               env:
                   NEORE_REQUIRE_SANDBOX: "${{ matrix.os != 'windows-latest' && '1' || '' }}"
-              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features"
+              run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --no-fail-fast"
 
             # The host holds no pairing, so it must not link the keyring (or libdbus, which the
             # keyring's Secret Service backend needs). Runs after libdbus-dev is installed, so a
@@ -990,7 +1056,9 @@ jobs:
             - name: "Cache Rust build"
               uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
               with:
-                  workspaces: "packages/device-core-node -> target"
+                  workspaces: |
+                      packages/device-core-node -> target
+                      packages/device-core -> target
 
             - name: "Build the device-execution addon"
               run: "pnpm --filter @neore/device-core-node run build"
@@ -1005,6 +1073,36 @@ jobs:
 
             - name: "Smoke-test the bundles and the addon"
               run: "pnpm --filter @neore/desktop run smoke"
+
+            # Neore's own agent on Windows, through the desktop's real session code: the per-agent platform gate lets it
+            # start, its keys arrive on the first line of its input and are masked, a settings change ends its session by the end
+            # of its input (then `taskkill`) with no tool process of the turn left, and the app's quit ends it. Built here, and a
+            # missing binary fails.
+            - name: "Build neore-host with the agent feature (Windows)"
+              run: "cargo build --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --bin neore-host"
+
+            - name: "Run the first-party agent's desktop test (Windows)"
+              env:
+                  NEORE_HOST_BIN: "${{ github.workspace }}\\packages\\device-core\\target\\debug\\neore-host.exe"
+                  NEORE_REQUIRE_AGENT_BIN: "1"
+              run: "pnpm --filter @neore/desktop exec vitest run src/acp/agent-binary.test.ts src/acp/agent-platform.test.ts src/acp/process.tree.test.ts src/acp/process.secrets.test.ts src/acp/shell-policy.test.ts"
+
+            # The host bundle's Windows target: built as the release builds it (no keyring, with the agent), after proving the
+            # keyring check would refuse the pairing half, then run once: the shipped binary carries the agent and ends
+            # when its input does. The binary is NOT Authenticode signed (the owner's step; `host-bundle.mjs` says so).
+            - name: "Prove the keyring refusal for the Windows host"
+              run: "node apps/desktop/scripts/host-bundle.mjs refusal x86_64-pc-windows-msvc"
+
+            - name: "Build the Windows host binary"
+              run: "node apps/desktop/scripts/host-bundle.mjs build x86_64-pc-windows-msvc"
+
+            - name: "Run the Windows host binary and write its manifest entry"
+              shell: "cmd"
+              run: |
+                  apps\desktop\host-bundle\neore-host-x86_64-pc-windows-msvc.exe agent < NUL
+                  if errorlevel 1 exit /b 1
+                  node apps/desktop/scripts/host-bundle.mjs manifest --allow-partial
+                  findstr /C:"x86_64-pc-windows-msvc" apps\desktop\host-bundle\manifest.json
 
             # The shell on a real ConPTY: the host process, the session and the shell selection. The rest of the
             # desktop unit tests are not part of this job yet.
@@ -1022,8 +1120,146 @@ jobs:
             - name: "Run the terminal end-to-end tests"
               run: "pnpm --filter @neore/desktop exec playwright test --grep terminal"
 
+    # The coding eval's checks (`evals/coding`): every task's check (Node, Python, cargo) must fail on the untouched copy and
+    # pass with the reference answer, on Linux and on Windows. No model, no key. `NEORE_REQUIRE_EVAL_TOOLS` turns a toolchain
+    # that does not run into a failure, so the job cannot go green while it skips the checks it names. These rows run the checks
+    # only (no addon, no host bundle); the first-party agent's start path, on Windows too, runs in `eval-first-party`.
+    eval-checks:
+        name: "Coding eval checks (${{ matrix.os }})"
+        if: "needs.files-changed.outputs.eval == 'true'"
+        needs: "files-changed"
+        runs-on: "${{ matrix.os }}"
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                os: ["ubuntu-24.04", "windows-latest"]
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: "Setup resources and environment"
+              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              with:
+                  enable-nx-cache: "false" # no Nx in this repo: the cache never hits
+                  node-version: "22"
+                  skip-playwright: "true"
+
+            - name: "Install Rust (stable)"
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+
+            - name: "Verify the coding eval's checks"
+              env:
+                  NEORE_REQUIRE_EVAL_TOOLS: "1"
+              run: "pnpm --filter @neore/desktop run eval:acp:verify"
+
+    # The coding eval's first-party start path (`pnpm eval:acp:first-party`, `src/acp/eval/first-party.eval.ts`): the real `device-core` addon loaded in the eval's own Node
+    # process, the real `neore-host agent` from a host bundle built here, and a scripted model on 127.0.0.1, so no model and no key.
+    # `NEORE_REQUIRE_FIRST_PARTY_EVAL` turns a missing addon or bundle into a failure. Linux and macOS run it sandboxed; Windows has
+    # no shell sandbox until S1w-b, so its run says `EVAL_ACP_ALLOW_UNCONFINED` out loud and records the agent's commands as unconfined.
+    eval-first-party:
+        name: "Coding eval, first-party start path (${{ matrix.os }})"
+        if: "needs.files-changed.outputs.eval == 'true'"
+        needs: "files-changed"
+        runs-on: "${{ matrix.os }}"
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - os: "ubuntu-24.04"
+                      target: "x86_64-unknown-linux-musl"
+                    - os: "macos-latest"
+                      target: "aarch64-apple-darwin"
+                    - os: "windows-latest"
+                      target: "x86_64-pc-windows-msvc"
+        steps:
+            - name: "Harden Runner"
+              uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
+              with:
+                  egress-policy: "audit"
+
+            - name: "Git checkout"
+              uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: "Setup resources and environment"
+              uses: "anolilab/workflows/step/setup@1f3a7f7e561f7690fe19dea5d2ed225def53c908" # v26.0.6
+              with:
+                  enable-nx-cache: "false" # no Nx in this repo: the cache never hits
+                  node-version: "22"
+                  skip-playwright: "true"
+
+            - name: "Install Rust (stable)"
+              uses: "dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31" # v1
+              with:
+                  toolchain: "stable"
+                  targets: "${{ matrix.target }}"
+
+            - name: "Cache Rust build"
+              uses: "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0" # v2.9.3
+              with:
+                  workspaces: |
+                      packages/device-core -> target
+                      packages/device-core-node -> target
+
+            # The addon links libdbus for the Linux keyring; the agent's static host build needs a C compiler for musl (aws-lc).
+            - name: "Install libdbus and a musl C compiler"
+              if: "runner.os == 'Linux'"
+              shell: "bash"
+              run: |
+                  bash .github/scripts/apt-retry.sh sudo apt-get install -y libdbus-1-dev pkg-config musl-tools
+                  bash .github/scripts/musl-cross.sh
+
+            - name: "Build the device-execution addon"
+              run: "pnpm --filter @neore/device-core-node run build"
+
+            - name: "Build the host bundle for this machine"
+              shell: "bash"
+              env:
+                  CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: "rust-lld"
+              run: |
+                  set -euo pipefail
+                  node apps/desktop/scripts/host-bundle.mjs build "${{ matrix.target }}"
+                  node apps/desktop/scripts/host-bundle.mjs manifest --allow-partial
+
+            # The eval's own packages (the runner drives the desktop's ACP client, which imports them).
+            - name: "Build the workspace packages"
+              run: "pnpm build:packages"
+
+            - name: "Run the first-party start path"
+              shell: "bash"
+              env:
+                  NEORE_REQUIRE_FIRST_PARTY_EVAL: "1"
+                  # Windows has no shell sandbox yet (S1w-b): the run goes on unconfined and the baseline file says so.
+                  EVAL_ACP_ALLOW_UNCONFINED: "${{ runner.os == 'Windows' && '1' || '' }}"
+              run: "pnpm --filter @neore/desktop run eval:acp:first-party"
+
     test-required-check:
-        needs: ["files-changed", "test", "storybook", "rust-worker", "e2e", "device-core", "desktop-package", "desktop-macos-check", "desktop-windows-check"]
+        needs:
+            [
+                "files-changed",
+                "test",
+                "storybook",
+                "rust-worker",
+                "e2e",
+                "device-core",
+                "desktop-package",
+                "desktop-macos-check",
+                "desktop-windows-check",
+                "eval-checks",
+                "eval-first-party",
+            ]
         name: "Check Test Run"
         # `always()` and nothing else: a job skipped by its own `if:` reports
         # success to a ruleset, so gating this one on its needs' results made the

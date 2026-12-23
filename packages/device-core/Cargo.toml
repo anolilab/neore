@@ -32,8 +32,10 @@ mcp-bridge = ["dep:ureq"]
 # `neore-host agent` (`agent/`): Neore's own coding agent, ACP over stdio, model calls over HTTPS. Keyless and
 # independent of `keychain`, so a host built with it still links no keyring; the addon never turns it on.
 agent = ["dep:ureq"]
-# `store::test_keychain`, the in-memory keychain the integration tests install. Off in every build that ships: only
-# this crate's own dev-dependency below turns it on, so `install()` is not in the addon or the host.
+# What only the tests use: `store::test_keychain` (the in-memory keychain the integration tests install), the agent's
+# `Replay` provider, and `actions::Confinement::pretend_no_sandbox` (plan as on a computer with no sandbox). Off in
+# every build that ships: only this crate's own dev-dependency below turns it on, so none of them is in the addon or
+# the host.
 test-support = []
 
 # The relay of `neore-host mcp-bridge` against a fake MCP server.
@@ -53,6 +55,77 @@ required-features = ["agent"]
 
 [[test]]
 name = "agent_binary"
+required-features = ["agent"]
+
+# The tools of the first-party agent called directly (`agent_tools`, and `agent_guard` for its write guard) and driven
+# over ACP (`agent_session`), and the binary's hardening and secrets (`agent_hardening`).
+[[test]]
+name = "agent_tools"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_guard"
+required-features = ["agent"]
+
+# The `apply_patch` arm: off by default, all or none, confined like the other file tools, shown as a diff.
+[[test]]
+name = "agent_patch"
+required-features = ["agent"]
+
+# `search` and `find_files` of the same arm: bounds, the secret-name rules, links, outside folders, `.gitignore`.
+[[test]]
+name = "agent_search"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_outline_plan"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_process"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_parallel"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_parallel_tools"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_session"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_hardening"
+required-features = ["agent"]
+
+# The agent started as its starters start it: `--policy` appended, the keys on the first line (every platform), and
+# behind `neore-host --stdio` on a server (`agent_host_stdio`, Unix).
+[[test]]
+name = "agent_start"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_host_stdio"
+required-features = ["agent"]
+
+# The same agent on Windows: its tools' paths, its PowerShell, its process hardening and its process tree.
+[[test]]
+name = "agent_windows_paths"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_windows_shell"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_windows_process"
+required-features = ["agent"]
+
+[[test]]
+name = "agent_windows_speed"
 required-features = ["agent"]
 
 [dev-dependencies]
@@ -86,4 +159,19 @@ keyring = { version = "3", features = ["apple-native"], optional = true }
 [target.'cfg(windows)'.dependencies]
 # The pairing secret (`store.rs`) in the Windows credential store.
 keyring = { version = "3", features = ["windows-native"], optional = true }
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
+# Job Objects (`shell.rs`, `agent/winproc.rs`), the agent's own process security descriptor, console stop events and the
+# file handle checks of `fs.rs`.
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_ErrorReporting",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

@@ -39,6 +39,7 @@ import { RemoteAgents } from "../acp/remote-process";
 import { runRequestedStart } from "../acp/requested-start";
 import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
+import { shellPolicyChange } from "../acp/shell-policy";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
 import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, SpawnPlan } from "../acp/types";
@@ -524,6 +525,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             plan: async (agentKey, folder) => JSON.parse(await core.acpSpawnPlanAsync(agentKey, folder)) as SpawnPlan,
+            registered: (agentKey) => (JSON.parse(core.acpView()) as AcpView).agents.find((agent) => agent.key === agentKey),
             sleepLock,
             spawn: spawnAgent,
             // Run by the core in the shell sandbox, after a once-only prompt in this computer's window.
@@ -1359,6 +1361,21 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     local(LOCAL_CHANNEL.settingsGet, () => requireTransport().settingsGet());
 
+    /**
+     * Ends the sessions of Neore's own agent whose launch policy moved with a settings update (`shellPolicyChange`): a running one keeps the policy it
+     * started with, so a change of "Require sandbox" or the network tier, for this computer or a server, ends it. The computer's and the servers' go in parallel.
+     */
+    const endOutdatedFirstParty = async (before: SettingsView, after: SettingsView): Promise<void> => {
+        const moved = shellPolicyChange(before, after);
+        const computer = async (): Promise<void> => {
+            const view = JSON.parse(requireCore().acpView()) as AcpView;
+
+            await state.acp?.closeFirstParty(view);
+        };
+
+        await Promise.all([moved.computer ? computer() : undefined, ...moved.servers.map(async (deviceId) => await state.servers?.closeFirstParty(deviceId))]);
+    };
+
     local(LOCAL_CHANNEL.settingsUpdate, async (update) => {
         const json = readSettingsUpdate(update);
         const { acpContext, folderFeatures, host, unpair } = JSON.parse(json) as {
@@ -1388,6 +1405,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     await flushHost();
                 }
 
+                // What the shell policy was before: a session of Neore's own agent was started under it.
+                const shellBefore = requireTransport().settingsGet();
                 // The core emits `changed` itself, so the site resends its manifest (this computer's and each server's, which reports `acpContext`).
                 const view = requireTransport().settingsUpdate(json);
 
@@ -1405,21 +1424,27 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                     ]);
                     await state.commands?.settleRevocations();
                 } finally {
-                    // A folder's worktrees switch was turned off, or an unpair switched them all off: the sessions that work in a worktree
-                    // end first, as the core no longer covers their folder.
-                    if (folderFeatures !== undefined || unpair === true) {
-                        const covered = JSON.parse(requireCore().acpView()) as AcpView;
+                    // Their own work: neither waits for the other, and a failure of one does not skip the other.
+                    await Promise.all([
+                        endOutdatedFirstParty(shellBefore, view),
+                        (async () => {
+                            // A folder's worktrees switch was turned off, or an unpair switched them all off: the sessions that work in a worktree
+                            // end first, as the core no longer covers their folder.
+                            if (folderFeatures !== undefined || unpair === true) {
+                                const covered = JSON.parse(requireCore().acpView()) as AcpView;
 
-                        // A commit under way in such a worktree stops with them: its later git steps do not start.
-                        stopUnapprovedCommits(covered);
-                        await state.acp?.closeUnapproved(covered);
-                        // Copies kept for a folder that is no longer approved are deleted with it, and an unpair keeps the consents but ends the account's: all of them go.
-                        await dropCheckpointStores(unpair === true ? new Set() : new Set(covered.consents.map((consent) => consent.folderId)));
-                    }
+                                // A commit under way in such a worktree stops with them: its later git steps do not start.
+                                stopUnapprovedCommits(covered);
+                                await state.acp?.closeUnapproved(covered);
+                                // Copies kept for a folder that is no longer approved are deleted with it, and an unpair keeps the consents but ends the account's: all of them go.
+                                await dropCheckpointStores(unpair === true ? new Set() : new Set(covered.consents.map((consent) => consent.folderId)));
+                            }
 
-                    // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started
-                    // under those approvals stop. The settings are saved, so this does not wait on the command log being written.
-                    await state.servers?.reviewApprovals();
+                            // A server's shared folders may have shrunk, and the core dropped the approvals outside them: the agents that were started
+                            // under those approvals stop. The settings are saved, so this does not wait on the command log being written.
+                            await state.servers?.reviewApprovals();
+                        })(),
+                    ]);
                 }
 
                 // The answer is read again: the one the update returned is from before the cleanup above, which can have taken long

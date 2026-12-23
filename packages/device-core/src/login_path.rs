@@ -1,0 +1,400 @@
+//! The `PATH` of the person's login shell, for the first-party agent (S1c, question 4 of the plan).
+//!
+//! An app started from the Dock, or a host started by `sshd`, does not have the `PATH` the person's terminal has, so the
+//! tools the agent's commands look for (node, cargo, brew's) would not be found. **The side that starts the agent reads
+//! it, never the agent**: the core at plan time on a computer, `neore-host` at agent start on a server.
+//!
+//! The shell is the one in the account database, not `$SHELL` (unset on a server). It runs detached, as a login and
+//! interactive shell, from the home folder, with standard input closed and a time limit, and prints a fixed marker line
+//! followed by `printenv PATH` (`printenv`, not `echo`: fish joins `PATH` with spaces under `echo`). The rc files print
+//! to standard output too, so only the text after the last marker is taken. On a timeout or any failure there is no
+//! answer and the caller keeps the `PATH` it has. Nothing is read on Windows.
+
+use std::path::Path;
+#[cfg(unix)]
+use std::time::Duration;
+
+/// How long the shell may take.
+#[cfg(unix)]
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Printed before the `PATH`, so what the rc files print is told apart from it.
+#[cfg(unix)]
+const MARKER: &str = "NEORE_LOGIN_PATH:";
+
+/// The most of its output that is read: a `PATH` is short.
+#[cfg(unix)]
+const MAX_OUTPUT_BYTES: u64 = 64 * 1024;
+
+/// The login shell's `PATH` for this account, or `None` where it cannot be read. Cached for the run: the first answer is
+/// kept, and a failure is not retried.
+#[cfg(not(any(test, feature = "test-support")))]
+pub fn login_path() -> Option<String> {
+    static CACHE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+    CACHE
+        .get_or_init(|| {
+            let (shell, home) = account_shell()?;
+
+            read_from(&shell, &home)
+        })
+        .clone()
+}
+
+/// A test never runs the real person's shell: it names a stand-in ([`test_shell`]), or gets no answer.
+#[cfg(any(test, feature = "test-support"))]
+pub fn login_path() -> Option<String> {
+    let home = std::env::var_os("HOME").map_or_else(|| std::path::PathBuf::from("/"), Into::into);
+
+    test_shell::get().and_then(|shell| read_from(&shell, &home))
+}
+
+/// The account's shell and home folder, from the account database.
+#[cfg(unix)]
+#[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
+fn account_shell() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    use std::ffi::CStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut buffer = vec![0u8; 16 * 1024];
+    // SAFETY: `passwd` is plain data; `getpwuid_r` fills it and the buffer, which both outlive the reads below.
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    // SAFETY: every pointer is to memory this function owns, the length is the buffer's.
+    let status = unsafe {
+        libc::getpwuid_r(
+            libc::getuid(),
+            &mut entry,
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+            &mut found,
+        )
+    };
+
+    if status != 0 || found.is_null() || entry.pw_shell.is_null() || entry.pw_dir.is_null() {
+        return None;
+    }
+
+    // SAFETY: both are NUL-terminated strings inside `buffer`, valid until it is dropped.
+    let (shell, home) = unsafe { (CStr::from_ptr(entry.pw_shell), CStr::from_ptr(entry.pw_dir)) };
+
+    Some((
+        std::path::PathBuf::from(std::ffi::OsStr::from_bytes(shell.to_bytes())),
+        std::path::PathBuf::from(std::ffi::OsStr::from_bytes(home.to_bytes())),
+    ))
+}
+
+#[cfg(not(unix))]
+#[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
+fn account_shell() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    None
+}
+
+/// The text after the last marker line in `stdout`: the shell's `PATH`, or `None` when there is none.
+#[cfg(unix)]
+fn path_in(stdout: &str) -> Option<String> {
+    let path = stdout
+        .lines()
+        .rev()
+        .find_map(|line| line.trim_end().strip_prefix(MARKER))?
+        .trim();
+
+    (!path.is_empty() && !path.contains('\0')).then(|| path.to_owned())
+}
+
+/// Runs `shell` as a login, interactive shell in `home` and returns its `PATH`. The shell gets this process's own
+/// environment, which on a Dock start is bare: what it reads from its rc files is the point.
+///
+/// The shell is a session leader of its own (`setsid`: no controlling terminal to stall on), and standard output is read
+/// by a thread that is never waited for to the end: an rc file can start a background job that keeps the pipe open long
+/// after the shell is gone, and neither it nor the shell may hold the caller (or every later start behind the cache).
+/// The answer is what had arrived when the shell exited (plus a moment for the last bytes), or nothing at the time limit.
+///
+/// **Known limit:** a job an rc file starts under job control (an interactive shell has it) gets a process group of its
+/// own and is not ended with the shell's, so the reader thread and the job can outlive this call; a job without job
+/// control is in the shell's group and goes with it.
+#[cfg(unix)]
+pub fn read_from(shell: &Path, home: &Path) -> Option<String> {
+    use std::io::Read;
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use std::sync::mpsc;
+    use std::time::Instant;
+
+    /// How long the last bytes may take to arrive once the shell has exited.
+    const LAST_BYTES: Duration = Duration::from_millis(300);
+
+    // `printenv`, after the marker, on its own line: fish and others print `PATH` as one colon-separated line there.
+    let script = format!("printf '\\n{MARKER}'; printenv PATH");
+    let mut command = Command::new(shell);
+
+    command
+        .args(["-l", "-i", "-c", &script])
+        .current_dir(home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+
+    // SAFETY: `setsid` is async-signal-safe and takes no pointers, which is all that may run between fork and exec.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+
+            Ok(())
+        });
+    }
+
+    let mut child = command.spawn().ok()?;
+    let pid = child.id();
+    let mut pipe = child.stdout.take()?;
+    let (sender, chunks) = mpsc::channel::<Vec<u8>>();
+
+    // Detached: it ends when every holder of the pipe has closed it, which a background job may delay for a long time.
+    std::thread::spawn(move || {
+        let mut buffer = [0u8; 4096];
+        let mut total = 0u64;
+
+        while let Ok(read) = pipe.read(&mut buffer) {
+            total += read as u64;
+
+            if read == 0
+                || total > MAX_OUTPUT_BYTES
+                || sender.send(buffer[..read].to_vec()).is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    let started = Instant::now();
+    let mut output = Vec::new();
+    let mut exited_at: Option<Instant> = None;
+
+    let answered = loop {
+        while let Ok(chunk) = chunks.try_recv() {
+            output.extend(chunk);
+        }
+
+        match exited_at {
+            Some(at) if at.elapsed() >= LAST_BYTES => break true,
+            Some(_) => {}
+            None => match child.try_wait() {
+                Ok(Some(_)) => exited_at = Some(Instant::now()),
+                Ok(None) if started.elapsed() < TIMEOUT => {}
+                _ => break false,
+            },
+        }
+
+        std::thread::sleep(Duration::from_millis(10));
+    };
+
+    // What the shell started in its own group goes; a job that left it (job control) is not ours to find.
+    // SAFETY: plain syscall; the group is the one `setsid` made for the child.
+    unsafe {
+        libc::kill(-(pid as libc::pid_t), libc::SIGKILL);
+    }
+
+    let _ = child.wait();
+
+    if !answered {
+        return None;
+    }
+
+    path_in(&String::from_utf8_lossy(&output))
+}
+
+#[cfg(not(unix))]
+pub fn read_from(_shell: &Path, _home: &Path) -> Option<String> {
+    None
+}
+
+/// What a test says the login shell is: none by default, so no test runs a person's own shell.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_shell {
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    static SHELL: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+    /// The folder the stand-in shell adds to the `PATH` it was started with.
+    pub const TOOLS_DIR: &str = "/opt/person/bin";
+
+    pub fn set(shell: Option<PathBuf>) {
+        *SHELL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = shell;
+    }
+
+    pub(super) fn get() -> Option<PathBuf> {
+        SHELL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// A shell that is a script: it prints what an rc file does, runs `body`, and then runs the command it was given
+    /// (`-l -i -c <command>`, so the command is the last argument).
+    #[cfg(unix)]
+    pub fn fake_shell(dir: &std::path::Path, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+
+        let path = dir.join("fake-shell");
+
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\nfor last; do :; done\n{body}\neval \"$last\"\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        path
+    }
+
+    /// Makes every test of this process see one stand-in login shell: it adds [`TOOLS_DIR`] to whatever `PATH` it
+    /// started with. The same shell for all of them, so tests that run side by side agree on the answer.
+    #[cfg(unix)]
+    pub fn use_fake_login_shell() {
+        static FAKE: std::sync::OnceLock<(crate::test_dir::TestDir, PathBuf)> =
+            std::sync::OnceLock::new();
+
+        let (_, shell) = FAKE.get_or_init(|| {
+            let dir = crate::test_dir::TestDir::new("fake-login-shell");
+            let shell = fake_shell(
+                &dir,
+                &format!("echo 'last login: today'\nPATH=\"$PATH:{TOOLS_DIR}\"\nexport PATH"),
+            );
+
+            (dir, shell)
+        });
+
+        set(Some(shell.clone()));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::test_shell::{fake_shell, TOOLS_DIR};
+    use super::*;
+    use crate::test_dir::TestDir;
+
+    #[test]
+    fn the_path_is_the_text_after_the_last_marker_whatever_the_rc_files_printed() {
+        assert_eq!(
+            path_in("welcome\nNEORE_LOGIN_PATH:/a:/b\n").as_deref(),
+            Some("/a:/b")
+        );
+        assert_eq!(
+            path_in("NEORE_LOGIN_PATH:/old\nbanner\nNEORE_LOGIN_PATH:/new\n").as_deref(),
+            Some("/new")
+        );
+        assert_eq!(path_in("just a banner\n"), None);
+        assert_eq!(path_in("NEORE_LOGIN_PATH:\n"), None);
+    }
+
+    /// A Dock-style start: the app's own `PATH` is bare (this process has whatever cargo gave it, the stand-in shell
+    /// ignores it), and the login shell's `PATH` is read anyway, with the rc output around it left out.
+    #[test]
+    fn a_login_shell_gives_its_path_to_an_app_that_has_a_bare_one() {
+        let dir = TestDir::new("login-path");
+        let shell = fake_shell(
+            &dir,
+            &format!("echo 'last login: today'\nPATH=\"/usr/bin:/bin:{TOOLS_DIR}\"\nexport PATH"),
+        );
+        let path = read_from(&shell, &dir).expect("the shell answers");
+
+        assert_eq!(path, format!("/usr/bin:/bin:{TOOLS_DIR}"));
+    }
+
+    /// A background job in the shell's own group is ended with it: nothing of this call is left running.
+    #[test]
+    fn a_background_job_in_the_shells_group_does_not_outlive_the_call() {
+        let dir = TestDir::new("login-path-group");
+        let pids = dir.join("job.pid");
+        let shell = fake_shell(
+            &dir,
+            &format!(
+                "sleep 3600 &\necho $! > '{}'\nPATH=\"/usr/bin:/bin:{TOOLS_DIR}\"\nexport PATH",
+                pids.display()
+            ),
+        );
+
+        assert!(read_from(&shell, &dir).is_some());
+
+        let job: i32 = std::fs::read_to_string(&pids)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        // SAFETY: signal 0 only asks whether the pid exists.
+        let alive = || unsafe { libc::kill(job, 0) } == 0;
+        // Reaped by init a moment after the kill.
+        let gone = (0..100).any(|_| {
+            if alive() {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+
+                false
+            } else {
+                true
+            }
+        });
+
+        if !gone {
+            // SAFETY: plain syscall on a pid this test started.
+            unsafe {
+                libc::kill(job, libc::SIGKILL);
+            }
+        }
+
+        assert!(gone, "the background job outlived the call");
+    }
+
+    /// An rc file that starts a background job under job control: the job has a process group of its own, outlives the shell
+    /// and keeps the shell's standard output open. The answer must not wait for it (a hang here is a hung test).
+    #[test]
+    fn a_background_job_that_holds_the_pipe_does_not_hold_the_answer() {
+        let dir = TestDir::new("login-path-background");
+        let pids = dir.join("job.pid");
+        let shell = fake_shell(
+            &dir,
+            &format!(
+                "set -m\nsleep 3600 &\necho $! > '{}'\nPATH=\"/usr/bin:/bin:{TOOLS_DIR}\"\nexport PATH",
+                pids.display()
+            ),
+        );
+        let path = read_from(&shell, &dir);
+        let job = std::fs::read_to_string(&pids)
+            .ok()
+            .and_then(|text| text.trim().parse::<i32>().ok());
+
+        // Not left running by this test, whatever the outcome.
+        if let Some(job) = job {
+            // SAFETY: plain syscall on a pid this test started.
+            unsafe {
+                libc::kill(job, libc::SIGKILL);
+            }
+        }
+
+        assert_eq!(path, Some(format!("/usr/bin:/bin:{TOOLS_DIR}")));
+        assert!(job.is_some(), "the shell did not start its background job");
+    }
+
+    #[test]
+    fn the_account_database_names_a_shell_and_a_home() {
+        let (shell, home) = account_shell().expect("this account is in the database");
+
+        assert!(shell.is_absolute(), "{shell:?}");
+        assert!(home.is_dir(), "{home:?}");
+    }
+
+    #[test]
+    fn a_shell_that_does_not_answer_gives_none_and_never_hangs() {
+        let dir = TestDir::new("login-path-none");
+
+        assert_eq!(read_from(&dir.join("no-such-shell"), &dir), None);
+
+        // Exits without printing the marker (an rc file that ends the shell early).
+        let early = fake_shell(&dir, "exit 0");
+
+        assert_eq!(read_from(&early, &dir), None);
+    }
+}

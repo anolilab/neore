@@ -404,7 +404,7 @@ fn a_cancel_kills_the_running_tool_first_and_closes_its_call() {
     });
     assert!(
         probe.told_to_stop.load(Ordering::SeqCst) < probe.saw_cancel.load(Ordering::SeqCst),
-        "cancel_all comes first"
+        "cancel_session comes first"
     );
 
     let frames = client.frames();

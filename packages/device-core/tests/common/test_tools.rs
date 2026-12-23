@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use device_core::agent::{Config, Tool, ToolSpec};
+use device_core::agent::{Config, Ctx, Tool, ToolSpec};
 use serde_json::{json, Value};
 
 /// What a test tool saw. `told_to_stop` and `saw_cancel` are places in one order (1, 2, ...; 0 is never), so a test can
@@ -40,11 +40,11 @@ impl Tool for TestTool {
         }
     }
 
-    fn needs_permission(&self, _: &Value) -> bool {
+    fn needs_permission(&self, _: &Ctx, _: &Value) -> bool {
         self.permission
     }
 
-    fn run(&self, input: Value, cancel: &AtomicBool) -> Result<String, String> {
+    fn run(&self, _: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String> {
         self.probe.ran.lock().unwrap().push(input);
 
         match self.name {
@@ -65,7 +65,7 @@ impl Tool for TestTool {
         }
     }
 
-    fn cancel_all(&self) {
+    fn cancel_session(&self, _session: &str) {
         self.probe.cancelled.fetch_add(1, Ordering::SeqCst);
         self.probe
             .told_to_stop

@@ -51,6 +51,24 @@ desktop:
     - ".github/actions/**"
     - ".github/file-filters.yml"
 
+# The coding eval's fixtures and the code that checks them (`pnpm --filter @neore/desktop run eval:acp:verify`).
+eval:
+    - "evals/coding/**"
+    - "apps/desktop/src/acp/eval/**"
+    - "apps/desktop/vitest.eval.config.ts"
+    # What the first-party start path (`eval-first-party`) runs: the core and its addon, the host bundle, and the desktop's start of the agent.
+    - "packages/device-core/**"
+    - "packages/device-core-node/**"
+    - "apps/desktop/scripts/host-bundle.mjs"
+    - "apps/desktop/src/acp/process.ts"
+    - "apps/desktop/src/acp/agent-platform.ts"
+    - "apps/desktop/src/acp/types.ts"
+    - "pnpm-lock.yaml"
+    - "pnpm-workspace.yaml"
+    - "package.json"
+    - ".github/workflows/test.yml"
+    - ".github/file-filters.yml"
+
 packages: &packages
     - "**/tsconfig*.json"
     - "pnpm-lock.yaml"

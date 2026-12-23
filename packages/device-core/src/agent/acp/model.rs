@@ -85,7 +85,7 @@ impl Agent {
         };
         let request = Request {
             model,
-            system: system_prompt(&session.cwd, &session.mode),
+            system: system_prompt(&session.cwd, &session.mode) + &session.context,
             messages,
             tools: self.cfg.tools.iter().map(|tool| tool.spec()).collect(),
             effort: self.session(turn).effort,
@@ -232,6 +232,7 @@ impl Agent {
         turn.call = call;
 
         thread::spawn(move || {
+            crate::thread_hardening::this_thread();
             let result = catch_unwind(AssertUnwindSafe(|| {
                 provider.stream(&request, &flag, &mut |delta| {
                     let _ = tx.send(Ev::Model(call, ModelEv::Delta(delta)));
@@ -293,7 +294,7 @@ impl Agent {
                 }
                 Wake::Cancelled => break Err(CallError::Cancelled),
                 Wake::Closed => break Err(CallError::Closed),
-                Wake::Tool(_) | Wake::Input => {}
+                Wake::Tool | Wake::Input => {}
             }
         };
 

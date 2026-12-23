@@ -214,6 +214,37 @@ pub fn a_tool(id: &str, name: &str, args: &str, stop: &str) -> Reply {
     )
 }
 
+/// An Anthropic reply of several tool calls, `(id, name, arguments)` each, in one message.
+pub fn a_reply_of(calls: &[(String, &str, Value)]) -> Reply {
+    let mut body = event(
+        "message_start",
+        json!({ "type": "message_start", "message": { "usage": { "input_tokens": 10 } } }),
+    );
+
+    for (index, (id, name, args)) in calls.iter().enumerate() {
+        body += &event(
+            "content_block_start",
+            json!({ "type": "content_block_start", "index": index, "content_block": { "type": "tool_use", "id": id, "name": name } }),
+        );
+        body += &event(
+            "content_block_delta",
+            json!({ "type": "content_block_delta", "index": index, "delta": { "type": "input_json_delta", "partial_json": args.to_string() } }),
+        );
+        body += &event(
+            "content_block_stop",
+            json!({ "type": "content_block_stop", "index": index }),
+        );
+    }
+
+    body += &event(
+        "message_delta",
+        json!({ "type": "message_delta", "delta": { "stop_reason": "tool_use" }, "usage": { "output_tokens": 5 } }),
+    );
+    body += &event("message_stop", json!({ "type": "message_stop" }));
+
+    Reply::Sse(body)
+}
+
 /// An Anthropic reply that says nothing.
 pub fn a_nothing() -> Reply {
     Reply::Sse(
@@ -249,4 +280,33 @@ pub fn config(mock: &Mock) -> Config {
 
     config.backoff = Duration::from_millis(5);
     config
+}
+
+/// What the tools answered, as the model saw it in its last request: each result's text and whether it was an error.
+pub fn tool_results(mock: &Mock) -> Vec<(String, bool)> {
+    let posts = mock.posts();
+    let last = posts.last().expect("a request");
+
+    last["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|message| message["content"].as_array().cloned().unwrap_or_default())
+        .filter(|block| block["type"] == "tool_result")
+        .map(|block| {
+            (
+                block["content"].as_str().unwrap_or("").to_owned(),
+                block["is_error"] == json!(true),
+            )
+        })
+        .collect()
+}
+
+/// [`tool_results`] as one text.
+pub fn tool_text(mock: &Mock) -> String {
+    tool_results(mock)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect::<Vec<_>>()
+        .join("\n")
 }

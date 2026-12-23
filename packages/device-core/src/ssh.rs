@@ -497,19 +497,9 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn base64_encode_unpadded(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-
-    for chunk in bytes.chunks(3) {
-        let group = chunk.iter().enumerate().fold(0u32, |acc, (index, byte)| {
-            acc | (u32::from(*byte) << (16 - 8 * index))
-        });
-
-        for index in 0..=chunk.len() {
-            out.push(BASE64[((group >> (18 - 6 * index)) & 63) as usize] as char);
-        }
-    }
-
-    out
+    crate::base64::encode(bytes)
+        .trim_end_matches('=')
+        .to_owned()
 }
 
 /// The keys `ssh-keyscan` reads from the server, without authenticating.

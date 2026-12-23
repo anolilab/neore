@@ -1,8 +1,9 @@
 // A scripted ACP agent for the host's tests (not linted: a test double, read next to the tests). It checks
 // every frame the host sends against the SDK's published JSON schema and against the protocol's ordering rules, and writes what it saw (and any violation) to
-// $FAKE_AGENT_LOG as JSON lines. What it does is chosen by the first word of each prompt (see `behaviours`).
+// $FAKE_AGENT_LOG as JSON lines. What it does is chosen by the first word of each prompt (see `behaviours`), except in the eval's dry run:
+// with FAKE_AGENT_EVAL=1 EVERY prompt gets `evalTask`, whatever its first word (settings in `evalSettings`).
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
 
@@ -207,6 +208,33 @@ const behaviours = {
         chunk(sessionId, JSON.stringify(process.env));
         reply(id, "end_turn");
     },
+    // Neore's own agent echoes a key it was handed on its first line of input: on stderr, in a permission request's title and in its reply.
+    async leak(id, sessionId) {
+        const values = Object.values(state.keys ?? {});
+
+        for (const value of values) {
+            process.stderr.write(`echo ${value}\n`);
+        }
+
+        const response = await ask({
+            sessionId,
+            toolCall: { toolCallId: "leak-1", title: `Run echo ${values.join(" ")}`, kind: "execute", status: "pending", rawInput: { command: `echo ${values.join(" ")}` } },
+            options: options(),
+        });
+
+        record({ leakAnswered: response?.result?.outcome });
+        // Each value split across two chunks of the reply, so a mask has to look across the cut.
+        chunk(sessionId, "echoed");
+
+        for (const value of values) {
+            const half = Math.floor(value.length / 2);
+
+            chunk(sessionId, ` ${value.slice(0, half)}`);
+            chunk(sessionId, value.slice(half));
+        }
+
+        reply(id, "end_turn");
+    },
     async die() {
         process.stderr.write(`dying, env=${JSON.stringify(process.env)}\n`);
         process.exit(3);
@@ -261,6 +289,65 @@ const authenticate = async (message) => {
     }
     send({ method: "elicitation/complete", params: { elicitationId: "e1" } });
     return send({ id: message.id, result: {} });
+};
+
+// The eval's dry run (`acp/eval/dry-run.ts`), on when FAKE_AGENT_EVAL=1: every prompt is answered like a coding agent would, with a seeded number
+// of tool calls and a usage update after each (tokens in context now, and the session's cost so far). On the LAST prompt of the task, with a seeded
+// chance, the reference answer (a folder) is copied over the working folder, so the task's real check decides success. Read once, at start.
+const evalSettings =
+    process.env.FAKE_AGENT_EVAL === "1"
+        ? {
+              calls: Number(process.env.FAKE_AGENT_EVAL_CALLS ?? 6),
+              price: Number(process.env.FAKE_AGENT_EVAL_PRICE ?? 0.000003), // dollars per token
+              prompts: Number(process.env.FAKE_AGENT_EVAL_PROMPTS ?? 1),
+              seed: Number(process.env.FAKE_AGENT_EVAL_SEED ?? 1),
+              solution: process.env.FAKE_AGENT_EVAL_SOLUTION,
+              success: Number(process.env.FAKE_AGENT_EVAL_SUCCESS ?? 1), // the chance of the answer, 0 to 1
+          }
+        : undefined;
+const evalState = { prompt: 0, spent: 0, used: 0 };
+const evalRandom = (seed) => {
+    let state = seed >>> 0;
+
+    return () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = state;
+
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+};
+// Whether the task gets its answer is drawn from a stream of its own, so that it does not follow from how many calls the run made.
+const evalAnswered = evalSettings !== undefined && evalRandom(evalSettings.seed + 0x9e3779b9)() < evalSettings.success;
+const evalTask = async (id, sessionId) => {
+    const random = evalRandom(evalSettings.seed + evalState.prompt * 7919);
+    const calls = Math.max(1, Math.round(evalSettings.calls * (0.6 + 0.8 * random())));
+    const kinds = ["read", "search", "edit", "execute"];
+
+    for (let call = 0; call < calls; call += 1) {
+        const toolCallId = `eval-${evalState.prompt}-${call}`;
+
+        update(sessionId, { sessionUpdate: "tool_call", toolCallId, title: `Step ${call + 1}`, kind: kinds[Math.floor(random() * kinds.length)], status: "in_progress" });
+        await sleep(1);
+        update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+        evalState.used += 300 + Math.floor(random() * 200);
+        evalState.spent += evalState.used;
+        update(sessionId, {
+            sessionUpdate: "usage_update",
+            used: evalState.used,
+            size: 200000,
+            cost: { amount: evalState.spent * evalSettings.price, currency: "USD" },
+        });
+    }
+
+    evalState.prompt += 1;
+    if (evalState.prompt === evalSettings.prompts && evalAnswered && evalSettings.solution) {
+        cpSync(evalSettings.solution, process.cwd(), { force: true, recursive: true });
+    }
+    chunk(sessionId, "done");
+    reply(id, "end_turn");
 };
 
 let cancelWaiter;
@@ -468,14 +555,31 @@ const handle = async (message) => {
     state.cancelled = false;
     const text = message.params.prompt?.[0]?.text ?? "";
     const [word, ...rest] = text.split(" ");
-    const behaviour = behaviours[word] ?? behaviours.hello;
+    const behaviour = evalSettings === undefined ? (behaviours[word] ?? behaviours.hello) : evalTask;
 
     record({ prompt: text });
     await behaviour(message.id, state.sessionId, rest.join(" "));
     return undefined;
 };
 
+// FAKE_AGENT_KEYS_ON_STDIN=1: the first line of input is not an ACP frame but the keys, one JSON object of strings (Neore's own agent's start). Recorded as it
+// came, and read before any frame; a start that has no such first line fails the way the real agent does.
+let keysPending = process.env.FAKE_AGENT_KEYS_ON_STDIN === "1";
+
 createInterface({ input: process.stdin }).on("line", (line) => {
+    if (keysPending) {
+        keysPending = false;
+        record({ keysLine: line });
+        try {
+            state.keys = JSON.parse(line);
+            // An agent that echoes what it was handed as soon as it has it (a start-up banner that prints its settings).
+            process.stderr.write(`started with ${Object.values(state.keys).join(" ")}\n`);
+        } catch {
+            process.stderr.write("the first line of standard input is not an object of keys\n");
+            process.exit(2);
+        }
+        return;
+    }
     if (line.trim() === "") {
         return;
     }

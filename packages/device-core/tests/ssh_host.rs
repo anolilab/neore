@@ -881,6 +881,90 @@ fn the_bundled_host_installs_once_starts_and_a_second_install_uploads_nothing() 
 }
 
 #[test]
+fn the_first_party_agents_start_check_tells_the_shipped_binary_from_a_replaced_or_missing_one() {
+    use install::BinaryStatus;
+
+    let Some(sshd) = sshd_binary() else { return };
+    let server = Server::start(&sshd, "bstat");
+    let (target, paths) = (server.target("client"), server.paths("a"));
+    let (bundle, root, bytes, _) = bundle_and_root(&server, local_triple());
+    let interact: Arc<dyn Interact> = trusting();
+    let remote = Remote {
+        interact: &interact,
+        paths: &paths,
+        target: &target,
+    };
+    let installed = server
+        .dir
+        .join("host-root")
+        .join(HOST_VERSION)
+        .join("neore-host");
+
+    // Nothing installed there.
+    assert_eq!(
+        install::binary_status(&remote, &bundle, &root).unwrap(),
+        BinaryStatus::Missing
+    );
+
+    install::install(&remote, &bundle, &root).unwrap();
+    assert_eq!(
+        install::binary_status(&remote, &bundle, &root).unwrap(),
+        BinaryStatus::Current
+    );
+
+    // A different file at the same path, still executable: not the shipped one.
+    let mut other = bytes.clone();
+
+    other.push(0);
+    fs::write(&installed, &other).unwrap();
+    assert_eq!(
+        install::binary_status(&remote, &bundle, &root).unwrap(),
+        BinaryStatus::Different
+    );
+
+    // Its bytes are back but it is not executable: no host a connection could start.
+    fs::write(&installed, &bytes).unwrap();
+    fs::set_permissions(&installed, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        install::binary_status(&remote, &bundle, &root).unwrap(),
+        BinaryStatus::Missing
+    );
+
+    end_master(&target, &paths);
+}
+
+/// A server whose key needs a passphrase, with no shared connection: the check asks nobody (the interaction here declines
+/// the one question it is asked) and answers with an error at once, where waiting for an answer would hang.
+#[test]
+fn the_start_check_of_a_server_that_wants_a_passphrase_is_refused_and_does_not_wait() {
+    let Some(sshd) = sshd_binary() else { return };
+    let server = Server::start(&sshd, "bpass");
+    let (target, paths) = (server.target("client_enc"), server.paths("a"));
+    let (bundle, root, _, _) = bundle_and_root(&server, local_triple());
+    let declining = Arc::new(Scripted {
+        trust: true,
+        ..Scripted::default()
+    });
+    let interact: Arc<dyn Interact> = Arc::clone(&declining) as Arc<dyn Interact>;
+    let remote = Remote {
+        interact: &interact,
+        paths: &paths,
+        target: &target,
+    };
+    let error = install::binary_status(&remote, &bundle, &root).unwrap_err();
+
+    assert!(!error.is_empty());
+    assert_eq!(
+        declining.prompts.lock().unwrap().len(),
+        1,
+        "the passphrase was asked for exactly once, and not answered"
+    );
+    assert!(!error.contains(PASSPHRASE));
+
+    end_master(&target, &paths);
+}
+
+#[test]
 fn a_wrong_checksum_leaves_nothing_executable_at_the_final_path() {
     let Some(sshd) = sshd_binary() else { return };
     let server = Server::start(&sshd, "wrongsum");

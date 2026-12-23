@@ -38,6 +38,10 @@ use crate::agent_env::{app_vars, built_env, validate_env_var};
 use crate::frame::{CHUNK_HEADER_BYTES, CHUNK_TAG, STDERR_TAG};
 use crate::outbox::Outbox;
 
+mod launch;
+
+use launch::plan_launch;
+
 /// Agents running on one host at once.
 pub const MAX_AGENTS: usize = 8;
 const MAX_ARGS: usize = 50;
@@ -168,6 +172,13 @@ pub struct AgentParams {
     pub env: BTreeMap<String, String>,
     /// The shared folders for this server.
     pub roots: Vec<String>,
+    /// "Require sandbox for shell commands" turned OFF for this server, stored inverted like the desktop's: a request that
+    /// leaves it out requires a sandbox. Read only for the first-party agent, whose policy the host builds.
+    #[serde(default)]
+    pub allow_unsandboxed_shell: bool,
+    /// "Allow network for shell commands" turned ON for this server. Left out, the network is blocked. First-party only.
+    #[serde(default)]
+    pub allow_shell_network: bool,
 }
 
 /// Variables the host sets itself, from what this machine has. The person's list is ignored for them: with forwarding on,
@@ -292,13 +303,14 @@ pub fn run_agent(
 
     let cwd = working_folder(params)?;
     let env = agent_environment(app_vars(std::env::vars_os()), &params.env)?;
-    let mut command = Command::new(&params.command);
+    let launch = plan_launch(params, &cwd, env, crate::login_path::login_path)?;
+    let mut command = Command::new(&launch.program);
 
     command
-        .args(&params.args)
+        .args(&launch.args)
         .current_dir(&cwd)
         .env_clear()
-        .envs(&env)
+        .envs(&launch.env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -331,7 +343,11 @@ pub fn run_agent(
     if let Some(pipe) = child.stdin.take() {
         let exited = Arc::clone(&exited);
 
-        threads.push(thread::spawn(move || feed_stdin(pipe, &input, &exited)));
+        let preamble = launch.preamble.map(String::into_bytes);
+
+        threads.push(thread::spawn(move || {
+            feed_stdin(pipe, preamble, &input, &exited);
+        }));
     }
 
     let mut pumps = Vec::new();
@@ -525,7 +541,12 @@ fn relay(outbox: &Outbox, frame: &[u8], done: &AtomicBool) -> bool {
 /// Writes the desktop's input to the agent's stdin until the stream ends, the agent exits or the pipe closes. The pipe
 /// is non-blocking, so an agent that does not read it cannot hold this thread past its own exit.
 #[cfg(unix)]
-fn feed_stdin(mut pipe: std::process::ChildStdin, input: &AgentInput, exited: &AtomicBool) {
+fn feed_stdin(
+    mut pipe: std::process::ChildStdin,
+    preamble: Option<Vec<u8>>,
+    input: &AgentInput,
+    exited: &AtomicBool,
+) {
     use std::os::fd::AsRawFd;
 
     let fd = pipe.as_raw_fd();
@@ -535,6 +556,13 @@ fn feed_stdin(mut pipe: std::process::ChildStdin, input: &AgentInput, exited: &A
         let flags = libc::fcntl(fd, libc::F_GETFL);
 
         libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+    }
+
+    // The first-party agent's keys go first, before any of the desktop's bytes are taken from the queue.
+    if let Some(line) = preamble {
+        if write_until_exit(&mut pipe, &line, exited).is_err() {
+            return;
+        }
     }
 
     loop {
@@ -654,6 +682,8 @@ mod tests {
         std::fs::create_dir_all(root.join("inside")).unwrap();
 
         let params = |cwd: &str| AgentParams {
+            allow_shell_network: false,
+            allow_unsandboxed_shell: false,
             args: Vec::new(),
             command: "true".into(),
             cwd: cwd.to_owned(),
@@ -722,6 +752,8 @@ mod tests {
     #[cfg(unix)]
     fn params_in(root: &std::path::Path, cwd: &std::path::Path) -> AgentParams {
         AgentParams {
+            allow_shell_network: false,
+            allow_unsandboxed_shell: false,
             args: Vec::new(),
             command: "true".into(),
             cwd: cwd.to_string_lossy().into_owned(),

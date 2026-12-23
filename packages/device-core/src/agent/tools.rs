@@ -1,12 +1,100 @@
-//! What the model may call. S1a registers none; the next slice registers the file and shell tools, and the tests here
-//! register their own.
+//! What the model may call: the file and shell tools of `toolkit`, and whatever a test registers.
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::locks::Footprint;
 use super::provider::ToolSpec;
+
+/// What a call is made in. It comes from the agent's own state (the session the client opened, the mode the person
+/// chose), never from the model's arguments.
+#[derive(Clone, Debug)]
+pub struct Ctx {
+    pub session: String,
+    /// The folder the client opened the session in; a tool uses it only when it lies inside an approved folder.
+    pub cwd: String,
+    /// Plan mode: describe changes, make none.
+    pub read_only: bool,
+    /// What the person said yes to: the digest of the [`Preview`] they were shown (empty when the tool showed none).
+    /// `None` when no question was asked. A tool whose preview shows what it will change runs only against that digest.
+    pub approved: Option<String>,
+}
+
+/// What a permission request shows besides the call's input: the files a call names and what changes in each. Built from
+/// the files as they are when the question is asked.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Preview {
+    /// What changes, one entry per file.
+    pub content: Vec<Shown>,
+    /// Identifies the plan the content was made from; the call runs only if it still plans the same.
+    pub digest: String,
+    /// The files the call names, as absolute paths.
+    pub locations: Vec<String>,
+}
+
+/// One file's change as the person reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// The whole file before (`None` for one that is made) and after: an ACP `diff`, which a client takes for the whole file.
+    Diff {
+        new: String,
+        old: Option<String>,
+        path: String,
+    },
+    /// The places that change, as text: for a file too large to show whole.
+    Text(String),
+}
+
+/// The most entries of a plan the agent sends, and the longest entry text in characters. The sender applies them, so a
+/// tool cannot send more.
+pub const PLAN_MAX_ENTRIES: usize = 25;
+pub const PLAN_MAX_CHARS: usize = 300;
+
+/// A plan entry's status and priority, as ACP spells them (`schema.json`, `PlanEntryStatus` and `PlanEntryPriority`). Closed
+/// enums: a value outside them cannot be built, so cannot be sent.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanStatus {
+    Pending,
+    InProgress,
+    Completed,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanPriority {
+    High,
+    Medium,
+    Low,
+}
+
+impl PlanStatus {
+    /// What a model may write, for its tool's schema and for the words of a refusal.
+    pub const NAMES: [&'static str; 3] = ["pending", "in_progress", "completed"];
+
+    pub fn parse(name: &str) -> Option<Self> {
+        serde_json::from_value(Value::from(name)).ok()
+    }
+}
+
+impl PlanPriority {
+    pub const NAMES: [&'static str; 3] = ["high", "medium", "low"];
+
+    pub fn parse(name: &str) -> Option<Self> {
+        serde_json::from_value(Value::from(name)).ok()
+    }
+}
+
+/// One entry of the checklist a tool asks the agent to show the person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PlanEntry {
+    pub content: String,
+    pub priority: PlanPriority,
+    pub status: PlanStatus,
+}
 
 pub trait Tool: Send + Sync {
     fn spec(&self) -> ToolSpec;
@@ -22,15 +110,46 @@ pub trait Tool: Send + Sync {
     }
 
     /// Whether this call is asked about first, as an ACP permission request. A tool that answers `false` runs at once.
-    fn needs_permission(&self, _input: &Value) -> bool {
+    fn needs_permission(&self, _ctx: &Ctx, _input: &Value) -> bool {
         true
     }
 
-    /// Runs the call, on a thread of its own. `cancel` is set when the turn is cancelled.
-    fn run(&self, input: Value, cancel: &AtomicBool) -> Result<String, String>;
+    /// What the person is shown of this call beside its input, when the call changes files: the paths it names, so a
+    /// client can judge each, and the change in each. `Ok(None)` for a call that has nothing to add; `Err` with the
+    /// reasons when the call cannot be made, so that nobody is asked about it.
+    fn preview(&self, _ctx: &Ctx, _input: &Value) -> Result<Option<Preview>, String> {
+        Ok(None)
+    }
 
-    /// Ends everything this tool started (its process tree), called first on a cancel, before anything else is done.
-    fn cancel_all(&self) {}
+    /// The checklist this call asks the agent to show, from the same input. It is the only thing a tool can ask the agent to
+    /// send to the client, and it is typed: the agent, on its one writer, builds the ACP `plan` update from it (applying the
+    /// bounds and the scrub again) and sends it only when the call succeeded. A tool cannot name any other update.
+    fn plan_update(&self, _input: &Value) -> Option<Vec<PlanEntry>> {
+        None
+    }
+
+    /// What the call touches, so that the calls of one reply that touch the same file run in the order they were written and the
+    /// others together (`locks.rs`; only when the agent runs a reply's calls together, the `s4b` arm). Judged when the call is
+    /// about to begin, after every earlier call it could depend on has finished. A tool that does not say runs alone.
+    fn footprint(&self, _ctx: &Ctx, _input: &Value) -> Footprint {
+        Footprint::Exclusive
+    }
+
+    /// Runs the call, on a thread of its own. `cancel` is set when the turn is cancelled.
+    fn run(&self, ctx: &Ctx, input: Value, cancel: &AtomicBool) -> Result<String, String>;
+
+    /// Ends what this tool started for `session` (its process tree), called first on a cancel of that session's turn, before
+    /// anything else is done. What another session started in an earlier turn (a background process) is not touched: a
+    /// cancel is one session's. The command runs of the turn are the exception, and safe to end whole: they all belong to
+    /// the one turn that runs, because only one turn runs at a time.
+    fn cancel_session(&self, _session: &str) {}
+
+    /// A `session/cancel` came while no turn of that session runs: whatever the tool keeps running for the session ends.
+    fn cancel_idle(&self, _session: &str) {}
+
+    /// The agent's input ended and it is stopping: whatever the tool holds beyond a call (a scratch folder) is let go.
+    /// A call still running was ended by `cancel_session` first.
+    fn shutdown(&self) {}
 }
 
 pub type Tools = Vec<Arc<dyn Tool>>;
@@ -184,7 +303,7 @@ mod tests {
                 }
             }
 
-            fn run(&self, _: Value, _: &AtomicBool) -> Result<String, String> {
+            fn run(&self, _: &Ctx, _: Value, _: &AtomicBool) -> Result<String, String> {
                 Ok(String::new())
             }
         }

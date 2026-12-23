@@ -1,0 +1,18 @@
+{
+  "id": "s3a-ts-priority",
+  "repo": "ts-tasks",
+  "prompts": [
+    "Add a numeric `priority` to `Task` (1 is highest, 5 lowest). `TaskStore.add` takes it as a fourth parameter after `due` and defaults to 3.",
+    "Add `sortByPriority(tasks)` in a new src/sort.ts and export it from src/index.ts: ascending priority, ties by id, returns a new array.",
+    "Change `formatTask` so priority 1 puts `!! ` and priority 2 puts `! ` right after the checkbox (`[ ] !! 3 title`); other priorities show nothing.",
+    "Make `parseTask` read a standalone `!1` to `!5` word as the priority (default 3), drop it from the title, and return `{ title, tags, priority }`."
+  ],
+  "tags": [
+    "ts",
+    "s3a"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000,
+  "minModelCalls": 60,
+  "design": "Four or fewer prompts in ONE session; each prompt builds on the last, so a long context must keep every earlier rule."
+}

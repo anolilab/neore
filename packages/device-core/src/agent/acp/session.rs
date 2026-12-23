@@ -22,6 +22,8 @@ pub(super) struct Session {
     pub(super) effort: Effort,
     pub(super) mode: String,
     pub(super) cwd: String,
+    /// The folder's own part of the system prompt (project instructions), read once when the session opened.
+    pub(super) context: String,
     pub(super) history: Vec<Message>,
     pub(super) models: Arc<Vec<ModelEntry>>,
     pub(super) cost: f64,
@@ -79,6 +81,7 @@ impl Agent {
             let (provider, tx) = (Arc::clone(provider), tx.clone());
 
             thread::spawn(move || {
+                crate::thread_hardening::this_thread();
                 let list = catch_unwind(AssertUnwindSafe(|| provider.list_models()))
                     .unwrap_or(Err("failed".into()));
 
@@ -223,6 +226,12 @@ impl Agent {
             effort: Effort::Default,
             mode: MODES[0].0.to_owned(),
             cwd: cwd.to_owned(),
+            context: self
+                .cfg
+                .context
+                .as_ref()
+                .map(|context| context(cwd))
+                .unwrap_or_default(),
             history: Vec::new(),
             models,
             cost: 0.0,

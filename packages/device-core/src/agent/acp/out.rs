@@ -77,6 +77,32 @@ impl Agent {
         self.out.send(json!({ "method": "session/update", "params": { "sessionId": session, "update": body } }));
     }
 
+    /// The ACP `plan` update: the whole checklist, which a client shows in place of the last one. The one update a tool can ask
+    /// for, built here from typed entries, so it carries nothing but their fields. This is the one place the entries are
+    /// bounded and scrubbed: at most [`PLAN_MAX_ENTRIES`] of them and [`PLAN_MAX_CHARS`] characters each, a key removed
+    /// BEFORE the cut so none can straddle it.
+    pub(super) fn plan_update(&mut self, session: &str, entries: &[PlanEntry]) {
+        let entries: Vec<PlanEntry> = entries
+            .iter()
+            .take(PLAN_MAX_ENTRIES)
+            .map(|entry| PlanEntry {
+                content: self
+                    .cfg
+                    .scrub
+                    .scrub(&entry.content)
+                    .chars()
+                    .take(PLAN_MAX_CHARS)
+                    .collect(),
+                ..entry.clone()
+            })
+            .collect();
+
+        self.update(
+            session,
+            json!({ "sessionUpdate": "plan", "entries": entries }),
+        );
+    }
+
     pub(super) fn chunk(&mut self, session: &str, kind: &str, text: &str) {
         self.update(
             session,

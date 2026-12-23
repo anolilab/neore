@@ -1,0 +1,358 @@
+/**
+ * What `pnpm --filter @neore/desktop eval:acp` does, read from environment variables (`scripts/eval-acp.mjs` runs it).
+ * The default is the dry run: the fake agent, no cost, no network. A live run spends money, so it takes nothing for granted:
+ * it needs the agents file, a run budget and a cost budget, all named by the person who starts it.
+ *
+ * | variable | meaning |
+ * | --- | --- |
+ * | `EVAL_ACP_MODE` | `dry` (default) or `live` |
+ * | `EVAL_ACP_RUNS` | runs per task per arm, default 5 (rule 6) |
+ * | `EVAL_ACP_TASKS` | comma list of task ids, set names (`s3a`, `shared`, ...) or tags; default every task |
+ * | `EVAL_ACP_OUT` | folder for the file; default `evals/coding/baselines` (live) or the temp folder (dry) |
+ * | `EVAL_ACP_SEED` | base seed, default 1 |
+ * | `EVAL_ACP_AGENTS` | live: the JSON file of agents (`live.ts`) |
+ * | `EVAL_ACP_MAX_RUNS`, `EVAL_ACP_MAX_COST_USD` | live: the budgets, required; dry: `MAX_RUNS` defaults to 5000 |
+ * | `EVAL_ACP_COMPARE` | `baselineId,featureId`: also run rule 6 between two arms (a dry run compares its own two) |
+ * | `EVAL_ACP_PROMPT_TIMEOUT_MS` | how long one prompt may run, default 10 minutes |
+ * | `EVAL_ACP_AGENT_KIND` | dry: `first-party` runs Neore's own agent (`neore-host agent`) through the core's spawn plan against a scripted model, instead of the fake agent |
+ * | `EVAL_ACP_ARM` | dry first-party run (see `EVAL_ACP_AGENT_KIND`): a tool arm (`s4a`, `arms.ts`) to run beside the agent without it, and compared with it by rule 6. A live run names arms in its agents file |
+ * | `EVAL_ACP_HOST_BUNDLE` | the folder with `neore-host` and its `manifest.json` (default `NEORE_HOST_BUNDLE`, then `apps/desktop/host-bundle`) |
+ * | `EVAL_ACP_NETWORK` | the first-party agent's shell network tier: `off` (default), `dependencies` or `on` |
+ * | `EVAL_ACP_ALLOW_UNCONFINED` | `1`: where this machine has no shell sandbox, run the first-party agent's commands unconfined anyway ("Require sandbox" off). The file records it |
+ */
+import { readFileSync } from "node:fs";
+
+import { agentSupported } from "../agent-platform";
+import type { ArmName } from "./arms";
+import { ARM_NAMES, describeArm, isArmName } from "./arms";
+import type { BaselineFile } from "./baseline";
+import { buildBaseline, writeBaseline } from "./baseline";
+import { armIdOf, dryArmPair, dryArms, dryFirstPartyArm } from "./dry-run";
+import type { CoreLoader, FirstPartySettings } from "./first-party";
+import { hostBundleFrom, isNetworkTier, NETWORK_TIERS } from "./first-party";
+import { armOf, parseLiveAgents } from "./live";
+import type { AgentFacts, EvalArm, EvalConfig, RunBudget, RunRecord } from "./runner";
+import { EvalStopError, plannedRuns, runEval } from "./runner";
+import type { EvalTask } from "./tasks";
+import { loadTasks, validateTasks } from "./tasks";
+import type { ToolProbe } from "./workspace";
+import { toolProblems } from "./workspace";
+
+export interface CommandResult {
+    file: BaselineFile;
+    path: string | undefined;
+}
+
+const numberOf = (env: NodeJS.ProcessEnv, name: string): number | undefined => {
+    const raw = env[name];
+
+    if (raw === undefined || raw === "") {
+        return undefined;
+    }
+
+    const value = Number(raw);
+
+    if (!Number.isFinite(value) || value <= 0) {
+        throw new Error(`${name} must be a positive number`);
+    }
+
+    return value;
+};
+
+/** Task ids, set names and tags: a task is in when it matches any entry. */
+export const selectTasks = (tasks: ReadonlyArray<EvalTask>, selection: string | undefined): EvalTask[] => {
+    if (selection === undefined || selection.trim() === "") {
+        return [...tasks];
+    }
+
+    const wanted = selection
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+    const chosen = tasks.filter((task) => wanted.some((entry) => task.id === entry || task.tags.includes(entry)));
+    const unknown = wanted.filter((entry) => tasks.every((task) => !(task.id === entry || task.tags.includes(entry))));
+
+    if (unknown.length > 0) {
+        throw new Error(`no task, set or tag named ${unknown.join(", ")}`);
+    }
+
+    return chosen;
+};
+
+/** What a mode decides: its arms, its budget, whether a missing cost stops it, and whether an invalid baseline fails it. */
+interface ModeSettings {
+    /** The tool arm the run compares with the agent as it is, when it was asked to. */
+    arm?: ArmName;
+    arms: EvalArm[];
+    budget: RunBudget;
+    comparison: { baseline: string; feature: string } | undefined;
+    refuseInvalid: boolean;
+    requireCost: boolean;
+}
+
+/** What the person chose for Neore's own agent: where its host bundle is, its network tier, and whether it may run unconfined where there is no sandbox. */
+const firstPartySettings = (env: NodeJS.ProcessEnv, loadCore: CoreLoader | undefined, platform: NodeJS.Platform): FirstPartySettings => {
+    const network = env.EVAL_ACP_NETWORK ?? "off";
+
+    if (!isNetworkTier(network)) {
+        throw new Error(`EVAL_ACP_NETWORK is ${NETWORK_TIERS.join(", ")}`);
+    }
+
+    const hostBundle = hostBundleFrom(env);
+
+    return {
+        allowUnconfined: env.EVAL_ACP_ALLOW_UNCONFINED === "1",
+        ...(hostBundle !== undefined && { hostBundle }),
+        ...(loadCore !== undefined && { loadCore }),
+        network,
+        platform,
+    };
+};
+
+/** The tool arm a dry run was asked to compare, when it was asked for one: an arm is a tool of Neore's own agent, so it needs the first-party dry run. */
+const armChosen = (chosen: string | undefined, kind: string | undefined): ArmName | undefined => {
+    if (chosen === undefined || chosen === "") {
+        return undefined;
+    }
+
+    if (kind !== "first-party") {
+        throw new Error("EVAL_ACP_ARM goes with the first-party dry run (EVAL_ACP_AGENT_KIND): an arm is a tool of Neore's own agent");
+    }
+
+    if (!isArmName(chosen)) {
+        throw new Error(`EVAL_ACP_ARM is ${ARM_NAMES.join(", ")}`);
+    }
+
+    return chosen;
+};
+
+/** A dry run has defaults for everything; a live one spends money, so it takes nothing for granted: its agents and both budgets are named. */
+const resolveMode = (env: NodeJS.ProcessEnv, loadCore: CoreLoader | undefined, platform: NodeJS.Platform): ModeSettings => {
+    const mode = env.EVAL_ACP_MODE ?? "dry";
+    const maxRuns = numberOf(env, "EVAL_ACP_MAX_RUNS");
+    const maxCostUsd = numberOf(env, "EVAL_ACP_MAX_COST_USD");
+
+    if (mode === "dry") {
+        const kind = env.EVAL_ACP_AGENT_KIND;
+        const arm = armChosen(env.EVAL_ACP_ARM, kind);
+
+        if (arm !== undefined) {
+            // The agent as it is and with the arm on: two real agents, one scripted model each, compared by rule 6 on the arm's set.
+            return {
+                arm,
+                arms: dryArmPair(arm, firstPartySettings(env, loadCore, platform)),
+                budget: { maxCostUsd, maxRuns: maxRuns ?? 5000 },
+                comparison: { baseline: "first-party", feature: armIdOf(arm) },
+                refuseInvalid: false,
+                requireCost: true,
+            };
+        }
+
+        if (kind === "first-party") {
+            // The real agent and the real start path; only the model is scripted. It requires a cost as a live run does, so the stop on a missing cost is exercised.
+            return {
+                arms: [dryFirstPartyArm(firstPartySettings(env, loadCore, platform))],
+                budget: { maxCostUsd, maxRuns: maxRuns ?? 5000 },
+                comparison: undefined,
+                refuseInvalid: false,
+                requireCost: true,
+            };
+        }
+
+        if (kind !== undefined && kind !== "") {
+            throw new Error('EVAL_ACP_AGENT_KIND is "first-party" (or left out for the fake agent)');
+        }
+
+        return {
+            arms: dryArms(),
+            budget: { maxCostUsd, maxRuns: maxRuns ?? 5000 },
+            comparison: { baseline: "baseline", feature: "feature" },
+            refuseInvalid: false,
+            requireCost: false,
+        };
+    }
+
+    if (mode !== "live") {
+        throw new Error("EVAL_ACP_MODE is dry or live");
+    }
+
+    if (env.EVAL_ACP_ARM !== undefined && env.EVAL_ACP_ARM !== "") {
+        throw new Error('EVAL_ACP_ARM is for the first-party dry run: a live run names its arms in the agents file ("arms": ["s4a"] on a first-party entry)');
+    }
+
+    if (maxRuns === undefined || maxCostUsd === undefined || env.EVAL_ACP_AGENTS === undefined) {
+        throw new Error("a live run needs EVAL_ACP_AGENTS, EVAL_ACP_MAX_RUNS and EVAL_ACP_MAX_COST_USD: it spends money, so the budgets are yours to name");
+    }
+
+    const own = firstPartySettings(env, loadCore, platform);
+    const arms = parseLiveAgents(readFileSync(env.EVAL_ACP_AGENTS, "utf8")).map((agent) => armOf(agent, own, env));
+
+    return { arms, budget: { maxCostUsd, maxRuns }, comparison: undefined, refuseInvalid: true, requireCost: true };
+};
+
+/** The two arms rule 6 compares, when the person names them. */
+const comparisonNamed = (env: NodeJS.ProcessEnv, arms: ReadonlyArray<EvalArm>): ModeSettings["comparison"] => {
+    if (env.EVAL_ACP_COMPARE === undefined) {
+        return undefined;
+    }
+
+    const [baseline, feature] = env.EVAL_ACP_COMPARE.split(",").map((entry) => entry.trim());
+
+    if (arms.every((arm) => arm.id !== baseline) || arms.every((arm) => arm.id !== feature)) {
+        throw new Error("EVAL_ACP_COMPARE names two arms of this run: baseline,feature");
+    }
+
+    return { baseline, feature };
+};
+
+const summaryLines = (file: BaselineFile): string[] =>
+    file.sets.map((set) => {
+        const shown = (metric: (typeof set)["turns"]): string =>
+            `noise ${metric.runNoise.toFixed(3)}, smallest detectable ${metric.smallestDetectableReduction === null ? "none up to 60%" : `${(metric.smallestDetectableReduction * 100).toFixed(0)}%`}`;
+
+        return `${set.agent} ${set.set} (${String(set.tasks)} tasks): turns ${shown(set.turns)}; tokens ${shown(set.tokens)}`;
+    });
+
+/** What a test may replace: the core the first-party arm loads, where its lines go, the platform it believes it is on, and the tool probe. */
+export interface EvalCommandOptions {
+    loadCore?: CoreLoader;
+    log?: (line: string) => void;
+    platform?: NodeJS.Platform;
+    probe?: ToolProbe;
+}
+
+export const evalCommand = async (env: NodeJS.ProcessEnv, options: EvalCommandOptions = {}): Promise<CommandResult> => {
+    const { loadCore, log = () => {}, platform = process.platform, probe } = options;
+    const mode = env.EVAL_ACP_MODE ?? "dry";
+    const settings = resolveMode(env, loadCore, platform);
+
+    // The desktop starts only Neore's own agent on Windows (`agentSupported`): a command from the agents file, and the fake agent, would fail to start on every run.
+    if (settings.arms.some((arm) => !agentSupported({ firstParty: arm.kind === "first-party" }, platform))) {
+        throw new Error(
+            "the eval's agent runs are not supported on Windows yet for third-party agents and the fake agent: only Neore's own agent starts there, so use the first-party dry run (EVAL_ACP_AGENT_KIND) or a first-party entry of the agents file. The checks run on Windows (`eval:acp:verify`)",
+        );
+    }
+
+    const comparison = comparisonNamed(env, settings.arms) ?? settings.comparison;
+    const all = loadTasks();
+    const problems = validateTasks(all);
+
+    if (problems.length > 0) {
+        throw new Error(`the task set is not as the plan requires: ${problems.join("; ")}`);
+    }
+
+    const tasks = selectTasks(all, env.EVAL_ACP_TASKS);
+    const missing = toolProblems(tasks, probe);
+
+    // Before any run is paid for: a check that cannot run would otherwise be recorded as the agent failing.
+    if (missing.length > 0) {
+        throw new Error(`cannot start, the checks of the selected tasks need tools this machine lacks: ${missing.join("; ")}`);
+    }
+
+    const runs = numberOf(env, "EVAL_ACP_RUNS") ?? 5;
+    const config = {
+        arms: settings.arms,
+        budget: settings.budget,
+        onRecord: (record: RunRecord, done: number, total: number) => {
+            log(
+                `${String(done)}/${String(total)} ${record.arm} ${record.taskId} #${String(record.run)}: ${record.success ? "ok" : "failed"}, ${String(record.turns)} turns${record.costUsd === undefined ? "" : `, $${record.costUsd.toFixed(4)}`}`,
+            );
+        },
+        promptTimeoutMs: numberOf(env, "EVAL_ACP_PROMPT_TIMEOUT_MS"),
+        requireCost: settings.requireCost,
+        runs,
+        seed: numberOf(env, "EVAL_ACP_SEED") ?? 1,
+        tasks,
+    };
+
+    const closeArms = async (): Promise<void> => {
+        await Promise.all(settings.arms.map(async (arm) => arm.close?.()));
+    };
+
+    try {
+        return await runPrepared(settings, config, { comparison, env, log, mode, runs, tasks });
+    } finally {
+        await closeArms();
+    }
+};
+
+interface Prepared {
+    comparison: ModeSettings["comparison"];
+    env: NodeJS.ProcessEnv;
+    log: (line: string) => void;
+    mode: string;
+    runs: number;
+    tasks: EvalTask[];
+}
+
+/** One line per agent about how it starts, loud where it is not confined. */
+const factLines = (facts: ReadonlyArray<AgentFacts>): string[] =>
+    facts.flatMap((agent) => {
+        if (agent.firstParty === undefined) {
+            return [];
+        }
+
+        const { modelRoute, shell } = agent.firstParty;
+        const unconfined = shell.confinement === "unconfined";
+        const line = `${agent.id}: the first-party agent, model ${modelRoute}, shell ${shell.confinement}, network ${shell.networkTier}${shell.networkEnforced ? "" : " (not enforced)"}`;
+
+        return unconfined ? [line, `WARNING ${agent.id}: no shell sandbox here (${shell.sandboxUnavailable ?? ""}): its commands run UNCONFINED on this machine, and the network tier is not enforced`] : [line];
+    });
+
+const runPrepared = async (settings: ModeSettings, config: EvalConfig, prepared: Prepared): Promise<CommandResult> => {
+    const { comparison, env, log, mode, runs, tasks } = prepared;
+    // Before any run is paid for: an agent that cannot start as asked (no host bundle, no sandbox) says so now.
+    const described = await Promise.all(settings.arms.map(async (arm) => arm.prepare?.() ?? arm.describe?.()));
+    const agents = described.filter((facts): facts is AgentFacts => facts !== undefined);
+
+    for (const line of factLines(agents)) {
+        log(line);
+    }
+
+    if (settings.arm !== undefined) {
+        log(describeArm(settings.arm));
+    }
+
+    log(`${mode} run: ${String(plannedRuns(config))} runs (${String(tasks.length)} tasks x ${String(settings.arms.length)} arms x ${String(runs)} runs)`);
+
+    const finish = (records: ReadonlyArray<RunRecord>, stoppedBecause?: string): CommandResult => {
+        const file = buildBaseline({
+            agents,
+            comparison,
+            complete: stoppedBecause === undefined,
+            mode: mode === "live" ? "live" : "dry",
+            records,
+            runsPerTask: runs,
+            stoppedBecause,
+            tasks,
+        });
+        const path = records.length === 0 ? undefined : writeBaseline(file, env.EVAL_ACP_OUT);
+
+        return { file, path };
+    };
+
+    try {
+        const result = finish(await runEval(config));
+
+        log(`wrote ${result.path ?? "nothing"}`);
+
+        for (const line of [...summaryLines(result.file), ...result.file.notes.map((note) => `WARNING ${note}`), ...result.file.problems.map((problem) => `note: ${problem}`)]) {
+            log(line);
+        }
+
+        // A live baseline that is not one (a missing cost, a variance nobody measured, a partial set) is paid for, so it is kept, and refused.
+        if (settings.refuseInvalid && result.file.problems.length > 0) {
+            throw new Error(`the baseline in ${result.path ?? "nowhere"} is not a valid baseline: ${result.file.problems.join("; ")}`);
+        }
+
+        return result;
+    } catch (error) {
+        if (error instanceof EvalStopError) {
+            const { path } = finish(error.records, `${error.reason}: ${error.message}`);
+
+            throw new Error(`STOPPED (${error.reason}): ${error.message}${path === undefined ? "" : `. The runs so far are in ${path}`}`, { cause: error });
+        }
+
+        throw error;
+    }
+};
