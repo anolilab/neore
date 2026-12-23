@@ -6557,6 +6557,10 @@ msgstr "by a collaborator"
 msgid "By a deleted account"
 msgstr "By a deleted account"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "By another member"
+msgstr "By another member"
+
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "By day, newest first."
 msgstr "By day, newest first."
@@ -16905,6 +16909,10 @@ msgstr "For {name}"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For a deleted account"
 msgstr "For a deleted account"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "For another member"
+msgstr "For another member"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "For detailed information including conversations and messages, please use the Data Export feature."

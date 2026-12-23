@@ -6,6 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DELETED_USER_MARKER } from "../gdpr/constants";
+import { compareStrings } from "../lib/collections";
 import schema from "../schema";
 import { listSharingHistory } from "./functions";
 
@@ -151,6 +152,28 @@ describe("the organization view", () => {
         expect(ids(await list(ALICE, { view: "organization" }))).toStrictEqual([shared]);
     });
 
+    it("pages its own rows with a filter on, however many share a time", async () => {
+        await member(ALICE, "owner");
+        const written: string[] = [];
+
+        for (let index = 0; index < 9; index += 1) {
+            written.push(await event({ actorId: BOB, kind: "thread.org_shared", organizationId: ORG, ownerId: BOB }));
+            await event({ actorId: BOB, kind: "thread.org_unshared", organizationId: ORG, ownerId: BOB });
+        }
+
+        const seen: string[] = [];
+        let cursor: string | null = null;
+
+        do {
+            const result: any = await list(ALICE, { cursor, kind: "thread.org_shared", limit: 4, view: "organization" });
+
+            seen.push(...ids(result));
+            cursor = result.continueCursor;
+        } while (cursor !== null);
+
+        expect(seen.toSorted(compareStrings)).toStrictEqual(written.toSorted(compareStrings));
+    });
+
     it("is refused to an admin, to a member, to someone with no organization, and to an owner since demoted", async () => {
         await member(ALICE, "admin");
         await member(BOB, "member");
@@ -228,5 +251,50 @@ describe("what a response holds", () => {
         const { page } = await list(ALICE, { view: "mine" });
 
         expect(page.map((row: any) => row.itemTitle)).toStrictEqual(["Own chat", undefined, "Card title", undefined]);
+    });
+
+    it("gives no title for a grant that ended, and one for a share only while viewer and owner are members", async () => {
+        const chat = async (): Promise<string> => {
+            const threadId = await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "Theirs", userId: BOB }));
+
+            await run(async (ctx) => await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: BOB, threadId, title: "Card", updatedAt: NOW }));
+
+            return threadId;
+        };
+        const grant = async (threadId: string, extra: Record<string, unknown>): Promise<void> => {
+            await run(
+                async (ctx) => await ctx.db.insert("threadAccess", { grantedAt: NOW, ownerId: BOB, permission: "read", threadId, userId: ALICE, ...extra }),
+            );
+        };
+        const expired = await chat();
+        const tombstoned = await chat();
+        const shared = await chat();
+
+        await grant(expired, { expiresAt: NOW - 1 });
+        await grant(tombstoned, { revision: -2 });
+        await run(async (ctx) => await ctx.db.insert("threadShares", { organizationId: ORG, orgSharedAt: NOW, ownerId: BOB, shareId: "s1", threadId: shared }));
+        await member(ALICE, "member");
+        await member(BOB, "member");
+
+        for (const [index, itemId] of [expired, tombstoned, shared].entries()) {
+            await event({ actorId: ALICE, at: NOW - index, itemId });
+        }
+
+        const titles = async () => {
+            const { page } = await list(ALICE, { view: "mine" });
+
+            return page.map((row: any) => row.itemTitle);
+        };
+
+        expect(await titles()).toStrictEqual([undefined, undefined, "Card"]);
+
+        // The viewer leaves: the share row is still there and names nothing.
+        await run(async (ctx) => {
+            const { page } = await ctx.db.member.findMany({ where: { userId: ALICE } });
+
+            await ctx.db.delete("member", page[0]._id);
+        });
+
+        expect(await titles()).toStrictEqual([undefined, undefined, undefined]);
     });
 });

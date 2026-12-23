@@ -65,9 +65,10 @@ export const actorLine = (person: SharingHistoryPerson): MessageDescriptor => {
             return msg`By you`;
         }
         default: {
-            const name = person.name ?? "";
+            const { name } = person;
 
-            return msg`By ${name}`;
+            // An account can have no name (a sign-up by link sends none); its address is not shown in its place.
+            return name ? msg`By ${name}` : msg`By another member`;
         }
     }
 };
@@ -81,9 +82,9 @@ export const subjectLine = (person: SharingHistoryPerson): MessageDescriptor => 
             return msg`For you`;
         }
         default: {
-            const name = person.name ?? "";
+            const { name } = person;
 
-            return msg`For ${name}`;
+            return name ? msg`For ${name}` : msg`For another member`;
         }
     }
 };

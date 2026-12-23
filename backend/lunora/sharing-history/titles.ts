@@ -2,6 +2,11 @@
  * The current title of each chat in a history page, for the viewer who can still read it: their own chat, one shared with them by
  * invitation, or one shared with the organization they work in. Any other chat has no title here, and the view names it only as a
  * chat. A history row never holds a title itself.
+ *
+ * Grants, share rows and memberships are read on the primary, as the history rows are: a row saying access ended must not come with
+ * the title a lagging replica would still grant. An organization share is judged as the shared list judges it (`agent/shared-lists.ts`):
+ * from the row and the memberships, not the marker on the owner's shard, so a row left by a failed or superseded share can still name
+ * a title its organization was shown, until the sweep removes it.
  */
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -43,7 +48,11 @@ export const readableChatTitles = async (
     }
 
     const readable = new Set<Id<"threads">>();
-    const { page: grants } = await ctx.db.threadAccess.findMany({ limit: others.length * 2, where: { threadId: { in: others }, userId } });
+    const { page: grants } = await ctx.db.threadAccess.findMany({
+        consistency: "primary",
+        limit: others.length * 2,
+        where: { threadId: { in: others }, userId },
+    });
 
     for (const grant of storedRows(grants)) {
         if (!isTombstonedGrant(grant) && hasThreadReadAccess({ access: grant, now, thread: { userId: grant.ownerId }, userId })) {
@@ -52,7 +61,11 @@ export const readableChatTitles = async (
     }
 
     if (organizationId !== undefined) {
-        const { page: shares } = await ctx.db.threadShares.findMany({ limit: others.length * 2, where: { organizationId, threadId: { in: others } } });
+        const { page: shares } = await ctx.db.threadShares.findMany({
+            consistency: "primary",
+            limit: others.length * 2,
+            where: { organizationId, threadId: { in: others } },
+        });
 
         if (shares.length > 0) {
             const { callerIsMember, ownerJoinedAt } = await memberships(
@@ -60,6 +73,7 @@ export const readableChatTitles = async (
                 organizationId,
                 userId,
                 shares.map((share) => share.ownerId),
+                { primary: true },
             );
 
             for (const share of shares) {

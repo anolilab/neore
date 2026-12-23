@@ -6558,6 +6558,10 @@ msgstr "由协作者"
 msgid "By a deleted account"
 msgstr "操作人：已删除的账户"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "By another member"
+msgstr "操作人：另一位成员"
+
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "By day, newest first."
 msgstr "按天，最新的在前。"
@@ -16906,6 +16910,10 @@ msgstr "对象：{name}"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For a deleted account"
 msgstr "对象：已删除的账户"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "For another member"
+msgstr "对象：另一位成员"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "For detailed information including conversations and messages, please use the Data Export feature."

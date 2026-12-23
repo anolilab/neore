@@ -6558,6 +6558,10 @@ msgstr "共同編集者による編集"
 msgid "By a deleted account"
 msgstr "実行者: 削除されたアカウント"
 
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "By another member"
+msgstr "実行者: 別のメンバー"
+
 #: src/features/admin/components/admin-provider-cache-row.tsx
 msgid "By day, newest first."
 msgstr "日別（新しい順）。"
@@ -16906,6 +16910,10 @@ msgstr "対象: {name}"
 #: src/features/sharing-history/lib/describe-event.ts
 msgid "For a deleted account"
 msgstr "対象: 削除されたアカウント"
+
+#: src/features/sharing-history/lib/describe-event.ts
+msgid "For another member"
+msgstr "対象: 別のメンバー"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "For detailed information including conversations and messages, please use the Data Export feature."

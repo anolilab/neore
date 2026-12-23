@@ -30,6 +30,8 @@ describe("the words of a history row", () => {
         expect(say(actorLine({ type: "deleted" }))).toBe("By a deleted account");
         expect(say(actorLine({ type: "system" }))).toBe("Done automatically");
         expect(say(subjectLine({ name: "Carol", type: "person" }))).toBe("For Carol");
+        expect(say(actorLine({ name: "", type: "person" }))).toBe("By another member");
+        expect(say(subjectLine({ type: "person" }))).toBe("For another member");
     });
 
     it("shows a title only when there is one, and the level change when there is one", () => {
