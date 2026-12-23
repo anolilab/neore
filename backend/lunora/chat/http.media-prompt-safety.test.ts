@@ -271,3 +271,35 @@ describe("/chat/start sends that have nothing to check", () => {
         expect(check.asked).toEqual([]);
     });
 });
+
+describe("/chat/start with a paused media send", () => {
+    const pauseEverything = async (userId: string) =>
+        await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: 1, userId }));
+
+    it.each([
+        ["a prompt", { prompt: "damn" }],
+        ["an attached document", { fileIds: ["k57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r"] }],
+    ])("answers PAUSED for %s without asking the model, leaving nothing behind", async (_name, body) => {
+        attached.extractedText = "damn";
+        check.answer = { verdict: "flagged" };
+        await pauseEverything("owner");
+
+        const response = await start({ clientMessageId: "client-1", ...body });
+
+        expect(response.status).toBe(409);
+        await expect(response.json()).resolves.toMatchObject({ code: "PAUSED" });
+        expect(check.asked).toEqual([]);
+        expect(await leftBehind()).toEqual(NOTHING);
+    });
+
+    it("tells a stranger to a thread nothing of its owner's pause, and asks nothing about their prompt", async () => {
+        const threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", userId: "someone-else" }));
+
+        await pauseEverything("someone-else");
+
+        const response = await start({ prompt: "damn", threadId });
+
+        expect(response.status).toBe(404);
+        expect(check.asked).toEqual([]);
+    });
+});
