@@ -3,7 +3,7 @@
  * only the owner raises or lowers anyone's. A grant is bound to the member row it was set for, so a member who left and came back
  * does not get an old level back (`access.ts`).
  *
- * Budget: access 3 + member 1 + grant 1 + write 3 + state ensure 0-2 + bumps 6 = 16.
+ * Budget: access 3 + member 1 + grant 1 + write 3 (4 where an earlier membership's row is replaced) + state ensure 0-2 + bumps 6 = 17.
  */
 import { LunoraError } from "lunorash/server";
 
@@ -64,13 +64,19 @@ export const setMemberLevel = async (
             updatedAt: ctx.now,
         };
 
-        if (existing) {
+        if (existing && existing.memberId === fields.memberId) {
             const { applied } = await db.patchIf("projectNoteGrants", existing._id, { patch: fields, where: { updatedAt: existing.updatedAt } });
 
             if (!applied) {
                 throw new LunoraError("CONFLICT", "The member's level was changed meanwhile. Reload it and try again.");
             }
         } else {
+            // The row of an earlier membership is replaced, never rewritten: the clean-up deletes such a row by its id (`sweep.ts`),
+            // and must not take the new level with it.
+            if (existing) {
+                await db.delete("projectNoteGrants", existing._id);
+            }
+
             try {
                 await db.insert("projectNoteGrants", { ...fields, projectId: project._id, userId: target.userId });
             } catch (error) {
