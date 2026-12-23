@@ -127,6 +127,14 @@ describe("prompt queue persistence", () => {
         expect(editQueuedPrompt(tried, "a", "go further", "b").items[0]).toStrictEqual({ attachments: [], id: "b", text: "go further" });
     });
 
+    it("keeps the text of a queued message when it is edited into /fork: the command is never queued", () => {
+        const queued: PromptQueueState<never> = { items: [{ attachments: [], id: "a", text: "go" }], paused: false };
+
+        expect(editQueuedPrompt(queued, "a", "/fork", "b").items).toStrictEqual(queued.items);
+        expect(editQueuedPrompt(queued, "a", "  /FORK try again", "b").items).toStrictEqual(queued.items);
+        expect(editQueuedPrompt(queued, "a", "/forked", "b").items[0]).toStrictEqual({ attachments: [], id: "b", text: "/forked" });
+    });
+
     it("keeps a queued draft's not-typed mark across a reload and an edit, and reads an unknown one as marked", () => {
         const marked: PromptQueueState<never> = { items: [{ attachments: [], draftFrom: "sharedPrompt", id: "a", text: "go" }], paused: false };
 

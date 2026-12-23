@@ -17,7 +17,7 @@ const harness = vi.hoisted(() => {
     return {
         flag: true as boolean | undefined,
         /** What `/fork` answers: whether the chat was forked. */
-        fork: vi.fn(async (_call: { isStreaming: boolean; text: string }) => true),
+        fork: vi.fn(async (_call: { hasFiles: boolean; isStreaming: boolean; text: string }) => true),
         /** Whether the chat has a finished reply the person owns, as the source reports it. */
         hasTarget: true,
         followUpSteer: false,
@@ -296,6 +296,8 @@ describe("ComposerInput with /fork in the draft", () => {
         harness.threadId = undefined;
         harness.isStreaming = false;
         harness.sseStreamState = null;
+        harness.runner = null;
+        useChatUIStore.setState({ composerAttachments: [] });
     });
 
     it("forks and sends nothing to the model, then takes the command from the draft", async () => {
@@ -304,7 +306,7 @@ describe("ComposerInput with /fork in the draft", () => {
         pressSend();
         await forked();
 
-        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ isStreaming: false, text: "/fork" });
+        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ hasFiles: false, isStreaming: false, text: "/fork" });
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(useChatUIStore.getState().composerText).toBe("");
     });
@@ -328,7 +330,7 @@ describe("ComposerInput with /fork in the draft", () => {
         pressSend();
         await forked();
 
-        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ isStreaming: false, text: "/fork try another way" });
+        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ hasFiles: false, isStreaming: false, text: "/fork try another way" });
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(useChatUIStore.getState().composerText).toBe("/fork try another way");
     });
@@ -342,7 +344,7 @@ describe("ComposerInput with /fork in the draft", () => {
         pressSend();
         await forked();
 
-        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ isStreaming: true, text: "/fork" });
+        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ hasFiles: false, isStreaming: true, text: "/fork" });
         expect(harness.sendMessage).not.toHaveBeenCalled();
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toEqual([]);
         expect(useChatUIStore.getState().composerText).toBe("/fork");
@@ -412,7 +414,91 @@ describe("ComposerInput with /fork in the draft", () => {
         fireEvent.click(screen.getByRole("button", { name: "Fork from the menu" }));
         await forked();
 
-        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ isStreaming: false, text: "/fork" });
+        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ hasFiles: false, isStreaming: false, text: "/fork" });
         expect(harness.sendMessage).not.toHaveBeenCalled();
+    });
+    it("is not steered into a running reply by the Steer button: it refuses and keeps the draft", async () => {
+        harness.isStreaming = true;
+        harness.sseStreamState = "stream-1";
+        harness.runner = { groups: { turns: { followUp: { kind: "steer" } } } };
+        harness.fork.mockImplementation(async () => false);
+        renderComposer();
+        typeDraft("/fork");
+        fireEvent.click(screen.getByRole("button", { name: "Steer" }));
+        await forked();
+
+        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ hasFiles: false, isStreaming: true, text: "/fork" });
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toEqual([]);
+        expect(useChatUIStore.getState().composerText).toBe("/fork");
+    });
+
+    it("is not queued by the Queue button while a reply streams", async () => {
+        harness.isStreaming = true;
+        harness.sseStreamState = "stream-1";
+        harness.fork.mockImplementation(async () => false);
+        renderComposer();
+        typeDraft("/fork");
+        fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+        await forked();
+
+        expect(harness.fork).toHaveBeenCalledOnce();
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toEqual([]);
+        expect(useChatUIStore.getState().composerText).toBe("/fork");
+    });
+
+    it.each([
+        ["a finished upload", "complete"],
+        ["an upload still going", "uploading"],
+    ] as const)("is not sent with %s: it refuses, and the text and the file stay", async (_label: string, status: "complete" | "uploading") => {
+        harness.fork.mockImplementation(async (call: { hasFiles: boolean }) => !call.hasFiles);
+        renderComposer();
+        typeDraft("/fork");
+        act(() => {
+            useChatUIStore.setState({
+                composerAttachments: [{ file: new File(["x"], "notes.txt"), id: "file-1", name: "notes.txt", status, type: "file" }],
+            });
+        });
+        pressSend();
+        await forked();
+
+        expect(harness.fork).toHaveBeenCalledExactlyOnceWith({ hasFiles: true, isStreaming: false, text: "/fork" });
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toEqual([]);
+        expect(useChatUIStore.getState().composerText).toBe("/fork");
+        expect(useChatUIStore.getState().composerAttachments).toHaveLength(1);
+    });
+
+    it("leaves another chat's /fork when the fork it started in the first chat finishes", async () => {
+        let finish: (forkedNow: boolean) => void = () => {};
+
+        harness.fork.mockImplementation(
+            async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the configured Node range (22.0) predates it
+                await new Promise<boolean>((resolve) => {
+                    finish = resolve;
+                }),
+        );
+
+        const view = renderComposer();
+
+        typeDraft("/fork");
+        pressSend();
+
+        // The person moves to another chat and types the same command there while the first fork is still out.
+        harness.threadId = "thread-2";
+        view.rerender(
+            <QueryClientProvider client={new QueryClient()}>
+                <ComposerInput />
+            </QueryClientProvider>,
+        );
+        typeDraft("/fork");
+
+        await act(async () => {
+            finish(true);
+            await Promise.resolve();
+        });
+
+        expect(useChatUIStore.getState().composerText).toBe("/fork");
     });
 });

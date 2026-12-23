@@ -2948,6 +2948,22 @@ describe("/fork in the coding-agent composer", () => {
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toEqual([]);
     });
 
+    it("is not queued or used to stop the reply by the Interrupt and send button: it says to wait, and the draft stays", async () => {
+        mount({ ...forkable(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "/fork");
+        fireEvent.keyDown(box, { key: "Escape" });
+        fireEvent.click(await screen.findByRole("button", { name: "Interrupt and send" }));
+
+        await waitFor(() => expect(toast.info).toHaveBeenCalledWith("Wait for the reply to finish, then try again."));
+        expect(box.value).toBe("/fork");
+        expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(false);
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toEqual([]);
+        expect(sendCalls()).toEqual([]);
+    });
+
     it("is not listed before the session has ended a turn, but a typed /fork still reaches the server's answer, never the agent", async () => {
         mount(session({ agentLabel: "Example agent", agentState: { availableCommands: COMMANDS }, capabilities: forks }));
 

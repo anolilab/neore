@@ -45,7 +45,7 @@ const REPLY = { id: "reply-3", index: 2 };
 type State = Parameters<typeof useForkChat>[0];
 
 const READY: State = { isOwner: true, target: REPLY, threadId: "thread-1" };
-const BARE = { isStreaming: false, text: "/fork" };
+const BARE = { hasFiles: false, isStreaming: false, text: "/fork" };
 
 afterEach(() => {
     harness.createBranch.mockReset();
@@ -77,27 +77,31 @@ describe("useForkChat", () => {
         ["a new chat", { threadId: undefined }, BARE, "Send a message first. There is nothing to fork yet."],
         ["a chat with no finished reply", { target: null }, BARE, "There is no finished reply to fork from yet."],
         ["a chat that is not the person's", { isOwner: false }, BARE, "Only the owner of a chat can fork it."],
-        ["a reply that is still streaming", {}, { isStreaming: true, text: "/fork" }, "Wait for the reply to finish, then try again."],
+        ["files attached to the draft", {}, { hasFiles: true, isStreaming: false, text: "/fork" }, "/fork takes no files. Remove them to fork this chat."],
+        ["a reply that is still streaming", {}, { hasFiles: false, isStreaming: true, text: "/fork" }, "Wait for the reply to finish, then try again."],
         [
             "text after the command",
             {},
-            { isStreaming: false, text: "/fork try another way" },
+            { hasFiles: false, isStreaming: false, text: "/fork try another way" },
             "/fork takes no text after it. Remove the text to fork this chat.",
         ],
-    ])("does not fork %s, and says why", async (_label: string, state: Partial<State>, call: { isStreaming: boolean; text: string }, message: string) => {
-        expect.assertions(3);
+    ])(
+        "does not fork %s, and says why",
+        async (_label: string, state: Partial<State>, call: { hasFiles: boolean; isStreaming: boolean; text: string }, message: string) => {
+            expect.assertions(3);
 
-        const { result } = renderHook(() => useForkChat({ ...READY, ...state }));
-        let forked: boolean | undefined;
+            const { result } = renderHook(() => useForkChat({ ...READY, ...state }));
+            let forked: boolean | undefined;
 
-        await act(async () => {
-            forked = await result.current.fork(call);
-        });
+            await act(async () => {
+                forked = await result.current.fork(call);
+            });
 
-        expect(forked).toBe(false);
-        expect(harness.createBranch).not.toHaveBeenCalled();
-        expect(toast.info).toHaveBeenCalledExactlyOnceWith(message);
-    });
+            expect(forked).toBe(false);
+            expect(harness.createBranch).not.toHaveBeenCalled();
+            expect(toast.info).toHaveBeenCalledExactlyOnceWith(message);
+        },
+    );
 
     it.each([
         [{ code: "FORBIDDEN" }, "Only the owner of a chat can fork it."],

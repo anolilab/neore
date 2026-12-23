@@ -5,7 +5,8 @@ import { isForkAttempt } from "@/features/chat/fork/fork-logic";
 
 /**
  * What a composer submit does with its draft:
- * - `compact` / `clear` / `fork`: runs the command, and sends nothing (`/fork` with text after it runs nothing and keeps the text);
+ * - `compact` / `clear`: runs the command, and sends nothing;
+ * - `fork`: runs the command or refuses it, and sends nothing, with files attached or text after it too (the draft stays whole);
  * - `queue`: joins the thread's local queue, as a reply is still streaming;
  * - `wait`: nothing, as a reply is streaming and this composer has no queue (a comparison, a new chat);
  * - `send`: sends it.
@@ -31,16 +32,17 @@ export const composerSubmitIntent = ({
     threadId,
 }: ComposerSubmitState): ComposerSubmitIntent => {
     // A new chat has no thread yet: a command still runs there, and answers why it cannot.
-    if (!hasAttachments && (isThreadComposer || !threadId)) {
-        if (isCompactCommand(text)) {
+    if (isThreadComposer || !threadId) {
+        if (!hasAttachments && isCompactCommand(text)) {
             return "compact";
         }
 
-        if (isClearCommand(text)) {
+        if (!hasAttachments && isClearCommand(text)) {
             return "clear";
         }
 
-        // Before the streaming branch: a `/fork` typed during a reply is never queued to reach the model later; the command says why it waits.
+        // Before the streaming branch, and with files too: a `/fork` is never queued to reach the model later or sent with a file. The
+        // command refuses (it takes no text or files) and the draft stays whole.
         if (isForkAttempt(text)) {
             return "fork";
         }

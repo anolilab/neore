@@ -19,6 +19,7 @@ const forking = new Set<string>();
 
 /** What the composer knows when the person runs `/fork`. */
 export interface ForkCall {
+    hasFiles: boolean;
     isStreaming: boolean;
     text: string;
 }
@@ -69,6 +70,7 @@ const useForkChat = (state: {
             if (gate !== undefined) {
                 const messages = {
                     busy: t`Wait for the reply to finish, then try again.`,
+                    has_files: t`/fork takes no files. Remove them to fork this chat.`,
                     has_text: t`/fork takes no text after it. Remove the text to fork this chat.`,
                     no_reply: t`There is no finished reply to fork from yet.`,
                     no_thread: t`Send a message first. There is nothing to fork yet.`,

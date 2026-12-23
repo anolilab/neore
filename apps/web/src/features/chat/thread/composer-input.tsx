@@ -77,7 +77,7 @@ import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import type { ForkCommandState } from "@/features/chat/fork/fork-command-source";
 import ForkCommandSource from "@/features/chat/fork/fork-command-source";
-import { isForkCommand } from "@/features/chat/fork/fork-logic";
+import { clearsDraftAfterFork, isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
@@ -855,11 +855,6 @@ const ComposerInput = ({
         forkRef.current = state;
         setForkReady(state.hasTarget);
     }, []);
-    // The menu's `/fork`: the same command a typed one runs, from the bare command only.
-    const forkFromMenu = useCallback(
-        async (): Promise<boolean> => (await forkRef.current?.fork({ isStreaming: isStreaming || isSendStarting(threadId), text: "/fork" })) ?? false,
-        [isStreaming, threadId],
-    );
     // The chat this composer shows now, and whether it is still mounted: a `/clear` that finishes after the person moved to
     // another chat must leave that chat's draft alone.
     // `visits` counts the chats this composer has shown, so a send-and-next that began in one chat can tell the person left and came back.
@@ -904,6 +899,34 @@ const ComposerInput = ({
 
     // Composer state from store
     const { addAttachment, attachments, clear, removeAttachment, setText, text, updateAttachment } = useComposerState();
+
+    // `/fork`, from every way the draft is sent: the typed command and the menu's run this one. It forks or says why not and never sends
+    // anything, so no path may queue it or hand it to the model. The command leaves the draft only when the fork is made, and only the
+    // draft of the chat it was run from: another chat's `/fork`, typed meanwhile, is not this one's to clear.
+    const runForkCommand = useCallback(
+        async (forkText: string): Promise<boolean> => {
+            const startedThreadId = threadId;
+            const { attachedReferences, composerAttachments } = useChatUIStore.getState();
+            const forked =
+                (await forkRef.current?.fork({
+                    hasFiles: composerAttachments.length > 0 || attachedReferences.length > 0,
+                    isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId),
+                    text: forkText,
+                })) ?? false;
+
+            if (forked) {
+                const { mounted, threadId: currentThreadId } = composerStateRef.current;
+
+                if (clearsDraftAfterFork({ currentThreadId, draft: useChatUIStore.getState().composerText, mounted, startedThreadId })) {
+                    setText("");
+                }
+            }
+
+            return forked;
+        },
+        [isMediaRunStoppable, isStreaming, setText, threadId],
+    );
+    const forkFromMenu = useCallback(async (): Promise<boolean> => await runForkCommand("/fork"), [runForkCommand]);
     const {
         allow: allowSecretDraft,
         hasSecret,
@@ -1571,6 +1594,13 @@ const ComposerInput = ({
             return;
         }
 
+        // `/fork` is a command: it never joins the reply as a steer or restarts it, and the draft stays unless the fork is made.
+        if (isForkAttempt(steerText)) {
+            void runForkCommand(steerText);
+
+            return;
+        }
+
         // A draft that looks like a secret waits for the person's answer first, as a send does.
         if (holdsSecretSend(steerText, "steer")) {
             return;
@@ -1619,7 +1649,7 @@ const ComposerInput = ({
             .then(() => settleSteer(threadId, steerId, "accepted"))
             .catch((error: unknown) => settleSteer(threadId, steerId, wasRefused(error) ? "refused" : "accepted"))
             .finally(() => clearTimeout(unanswered));
-    }, [canSteer, cancelStream, clear, isOffline, disabled, followUp, holdsSecretSend, promptHistory, sseStreamState, steerRun, t, threadId]);
+    }, [canSteer, cancelStream, clear, isOffline, disabled, followUp, holdsSecretSend, promptHistory, runForkCommand, sseStreamState, steerRun, t, threadId]);
 
     const notifyFailedUpload = useCallback(
         (fileName: string) => {
@@ -1674,6 +1704,25 @@ const ComposerInput = ({
                 return false;
             }
 
+            const intent = composerSubmitIntent({
+                hasAttachments: draftAttachments.length > 0,
+                isComparisonValid,
+                // Another send in this thread has begun (a guest note's) and its reply does not stream yet: this one waits too.
+                // An own media run still generating counts (its placeholder row survives a reload, which `isStreaming` does not): a follow-up queues.
+                isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId),
+                isThreadComposer,
+                text: draftText,
+                threadId,
+            });
+
+            // `/fork` is decided before any path that keeps the draft to send later: the upload wait and the queue would hand it to the model.
+            // With files attached it refuses and keeps both the text and the files.
+            if (intent === "fork") {
+                void runForkCommand(draftText);
+
+                return true;
+            }
+
             const pendingAttachments = draftAttachments.filter((a) => a.status !== "complete");
 
             // Text being converted to a file leaves the draft once its upload succeeds, so the wait is for the file alone.
@@ -1703,17 +1752,6 @@ const ComposerInput = ({
 
             // Every upload is done, so this send goes out now: a wait still pending would read the cleared draft as an edit.
             setUploadWait(null);
-
-            const intent = composerSubmitIntent({
-                hasAttachments: draftAttachments.length > 0,
-                isComparisonValid,
-                // Another send in this thread has begun (a guest note's) and its reply does not stream yet: this one waits too.
-                // An own media run still generating counts (its placeholder row survives a reload, which `isStreaming` does not): a follow-up queues.
-                isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId),
-                isThreadComposer,
-                text: draftText,
-                threadId,
-            });
 
             // A follow-up while a reply streams only joins the local queue, which waits for the network before it sends.
             if (
@@ -1755,23 +1793,6 @@ const ComposerInput = ({
                 };
 
                 void finishClear();
-
-                return true;
-            }
-
-            // `/fork` continues from the last finished reply in a new chat and sends nothing. It never queues behind a running reply or
-            // reaches the model: a refusal is told in a toast and the draft stays, as it does when the server refuses. A fork that
-            // opens the new chat takes the bare command from the draft, wherever the person is by then.
-            if (intent === "fork") {
-                const finishFork = async () => {
-                    const forked = (await forkRef.current?.fork({ isStreaming: isStreaming || isSendStarting(threadId), text: draftText })) ?? false;
-
-                    if (forked && isForkCommand(useChatUIStore.getState().composerText)) {
-                        setText("");
-                    }
-                };
-
-                void finishFork();
 
                 return true;
             }
@@ -1942,6 +1963,7 @@ const ComposerInput = ({
             sendTarget,
             converting,
             holdsSecretSend,
+            runForkCommand,
         ],
     );
 

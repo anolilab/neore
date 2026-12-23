@@ -1861,6 +1861,10 @@ msgid "// Empty"
 msgstr "// 空"
 
 #: src/features/chat/fork/use-fork-chat.ts
+msgid "/fork takes no files. Remove them to fork this chat."
+msgstr "/fork にファイルは付けられません。このチャットをフォークするには、ファイルを削除してください。"
+
+#: src/features/chat/fork/use-fork-chat.ts
 #: src/features/chat/host/host-composer.tsx
 msgid "/fork takes no text after it. Remove the text to fork this chat."
 msgstr "/fork の後にテキストは付けられません。このチャットをフォークするには、テキストを削除してください。"

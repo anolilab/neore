@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { forkGateRefusal, forkRefusalOf, isForkAttempt, isForkCommand, isForkWithText, lastCompletedReply } from "./fork-logic";
+import { clearsDraftAfterFork, forkGateRefusal, forkRefusalOf, isForkAttempt, isForkCommand, isForkWithText, lastCompletedReply } from "./fork-logic";
 
 type Gate = Parameters<typeof forkGateRefusal>[0];
 
 const REPLY = { id: "m2", index: 1 };
-const READY: Gate = { isOwner: true, isStreaming: false, target: REPLY, text: "/fork", threadId: "thread-1" };
+const READY: Gate = { hasFiles: false, isOwner: true, isStreaming: false, target: REPLY, text: "/fork", threadId: "thread-1" };
 
 describe("the /fork command", () => {
     it.each(["/fork", "  /FORK  ", "/Fork\n"])("reads %j as the bare command", (text: string) => {
@@ -68,6 +68,7 @@ describe(forkGateRefusal, () => {
     it.each([
         ["a new chat", { threadId: undefined }, "no_thread"],
         ["text after the command", { text: "/fork try another way" }, "has_text"],
+        ["files attached to the draft", { hasFiles: true }, "has_files"],
         ["a reply that streams", { isStreaming: true }, "busy"],
         ["no finished reply", { target: null }, "no_reply"],
         ["a chat that is not the person's", { isOwner: false }, "not_owner"],
@@ -97,5 +98,25 @@ describe(forkRefusalOf, () => {
         [undefined, "failed"],
     ])("reads %j as %s", (error: unknown, refusal: string) => {
         expect(forkRefusalOf(error)).toBe(refusal);
+    });
+});
+
+describe(clearsDraftAfterFork, () => {
+    const SAME = { currentThreadId: "a", draft: "/fork", mounted: true, startedThreadId: "a" };
+
+    it("clears the bare command in the composer it was run from, still on the same chat", () => {
+        expect(clearsDraftAfterFork(SAME)).toBe(true);
+        expect(clearsDraftAfterFork({ ...SAME, draft: "  /FORK " })).toBe(true);
+    });
+
+    it("leaves another chat's draft, even the same word, and a draft changed since", () => {
+        expect(clearsDraftAfterFork({ ...SAME, currentThreadId: "b" })).toBe(false);
+        expect(clearsDraftAfterFork({ ...SAME, currentThreadId: undefined })).toBe(false);
+        expect(clearsDraftAfterFork({ ...SAME, draft: "/fork and more" })).toBe(false);
+        expect(clearsDraftAfterFork({ ...SAME, draft: "" })).toBe(false);
+    });
+
+    it("leaves the draft once the composer is gone", () => {
+        expect(clearsDraftAfterFork({ ...SAME, mounted: false })).toBe(false);
     });
 });

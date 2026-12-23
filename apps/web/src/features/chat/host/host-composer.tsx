@@ -767,8 +767,59 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             .then((outcome) => dispatch({ outcome, type: "stop-answered" }));
     };
 
+    const commands = session?.agentState?.availableCommands;
+    // `/fork` is the app's own command, so one the agent lists itself wins: its command is shown as it is and its text is sent to it.
+    // An agent that has not listed commands (yet) has none to keep, so the app takes the word: sent to it, `/fork` would only be a message.
+    const ownsFork = commands === undefined || !agentAdvertisesFork(commands);
+    const forkSupported = isAvailable(capabilityOf(session?.capabilities, "sessions.fork"));
+    // Why `/fork` cannot be offered now. The server still decides what the session read does not show (a session it has no id for yet).
+    // `no_reply` is read off the session's own turns, which a fresh fork has none of although its chat holds the copied history: it only
+    // keeps the menu entry away, and a typed `/fork` goes on to the confirmation, where the server answers for the chat.
+    const forkRefusal = hostForkRefusal({
+        busy: running || sending || interrupting,
+        hasFinishedTurn: session?.lastEndStreamId !== undefined,
+        hasText: isForkAttempt(text) && !isForkCommand(text),
+        starting,
+        supported: forkSupported,
+    });
+    const forkMessages = {
+        busy: t`Wait for the reply to finish, then try again.`,
+        has_text: t`/fork takes no text after it. Remove the text to fork this chat.`,
+        no_reply: t`There is no finished reply to fork from yet.`,
+        starting: t`Wait for the agent to be ready, then try again.`,
+        unsupported: t`This agent cannot fork a session.`,
+    };
+
+    /** A typed `/fork`: opens the confirmation, or says why not. The draft stays either way; it goes once the fork is made. */
+    const runForkCommand = () => {
+        if (forkRefusal !== undefined && forkRefusal !== "no_reply") {
+            toast.info(forkMessages[forkRefusal]);
+
+            return;
+        }
+
+        setForkOpen(true);
+    };
+
+    /** The fork is made: the command leaves the draft, unless the person has typed something else since. */
+    const forkMade = () => {
+        if (!isForkCommand(boxText.current)) {
+            return;
+        }
+
+        boxText.current = "";
+        setText("");
+    };
+
     /** Interrupt and send: the text goes to the head of the queue, then the running reply is stopped, so it goes next. */
     const interrupt = () => {
+        // The same command check as the send's: both buttons reach the queue through here, and `/fork` must never be queued.
+        if (ownsFork && isForkAttempt(text)) {
+            runForkCommand();
+
+            return;
+        }
+
         const wasPaused = usePromptQueueStore.getState().queues[threadId]?.paused === true;
 
         // Not the id of a direct send whose answer was lost: the reply stopped here may be that very send, and a resend under
@@ -849,50 +900,6 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     } else if (queueing) {
         sendLabel = t`Queue`;
     }
-
-    const commands = session?.agentState?.availableCommands;
-    // `/fork` is the app's own command, so one the agent lists itself wins: its command is shown as it is and its text is sent to it.
-    // An agent that has not listed commands (yet) has none to keep, so the app takes the word: sent to it, `/fork` would only be a message.
-    const ownsFork = commands === undefined || !agentAdvertisesFork(commands);
-    const forkSupported = isAvailable(capabilityOf(session?.capabilities, "sessions.fork"));
-    // Why `/fork` cannot be offered now. The server still decides what the session read does not show (a session it has no id for yet).
-    // `no_reply` is read off the session's own turns, which a fresh fork has none of although its chat holds the copied history: it only
-    // keeps the menu entry away, and a typed `/fork` goes on to the confirmation, where the server answers for the chat.
-    const forkRefusal = hostForkRefusal({
-        busy: running || sending || interrupting,
-        hasFinishedTurn: session?.lastEndStreamId !== undefined,
-        hasText: isForkAttempt(text) && !isForkCommand(text),
-        starting,
-        supported: forkSupported,
-    });
-    const forkMessages = {
-        busy: t`Wait for the reply to finish, then try again.`,
-        has_text: t`/fork takes no text after it. Remove the text to fork this chat.`,
-        no_reply: t`There is no finished reply to fork from yet.`,
-        starting: t`Wait for the agent to be ready, then try again.`,
-        unsupported: t`This agent cannot fork a session.`,
-    };
-
-    /** A typed `/fork`: opens the confirmation, or says why not. The draft stays either way; it goes once the fork is made. */
-    const runForkCommand = () => {
-        if (forkRefusal !== undefined && forkRefusal !== "no_reply") {
-            toast.info(forkMessages[forkRefusal]);
-
-            return;
-        }
-
-        setForkOpen(true);
-    };
-
-    /** The fork is made: the command leaves the draft, unless the person has typed something else since. */
-    const forkMade = () => {
-        if (!isForkCommand(boxText.current)) {
-            return;
-        }
-
-        boxText.current = "";
-        setText("");
-    };
 
     /** Enter and the primary button do the same: interrupt while steering, otherwise queue or send. */
     const sendOrInterrupt = () => {

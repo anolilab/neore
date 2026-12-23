@@ -35,13 +35,15 @@ export const lastCompletedReply = (messages: ReadonlyArray<ForkMessage>): ForkTa
 };
 
 /** Why a `/fork` is not run before the server is asked, in the order they are checked. */
-export type ForkGateRefusal = "busy" | "has_text" | "no_reply" | "no_thread" | "not_owner";
+export type ForkGateRefusal = "busy" | "has_files" | "has_text" | "no_reply" | "no_thread" | "not_owner";
 
 /**
  * What stops a `/fork` before it is sent. `isOwner` is false only when the access read answered that the person is not the chat's
  * owner: while it is still loading the server decides (`branchThread` refuses a non-owner), so an unknown owner is not a refusal here.
  */
 export const forkGateRefusal = (state: {
+    /** Files or references are attached to the draft: they stay with it, and the command takes none. */
+    hasFiles: boolean;
     isOwner: boolean | undefined;
     isStreaming: boolean;
     target: ForkTarget | null;
@@ -54,6 +56,10 @@ export const forkGateRefusal = (state: {
 
     if (isForkWithText(state.text)) {
         return "has_text";
+    }
+
+    if (state.hasFiles) {
+        return "has_files";
     }
 
     if (state.isStreaming) {
@@ -94,3 +100,14 @@ export const forkRefusalOf = (error: unknown): ForkRefusal => {
         }
     }
 };
+
+/**
+ * Whether a `/fork` that just finished takes itself from the composer: only the composer it was run from, still shown, on the same
+ * chat, with the draft still the bare command. Another chat's draft, even the same word, is not this fork's to clear.
+ */
+export const clearsDraftAfterFork = (state: {
+    currentThreadId: string | undefined;
+    draft: string;
+    mounted: boolean;
+    startedThreadId: string | undefined;
+}): boolean => state.mounted && state.currentThreadId === state.startedThreadId && isForkCommand(state.draft);

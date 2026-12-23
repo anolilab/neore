@@ -1861,6 +1861,10 @@ msgid "// Empty"
 msgstr "// Vazio"
 
 #: src/features/chat/fork/use-fork-chat.ts
+msgid "/fork takes no files. Remove them to fork this chat."
+msgstr "/fork não aceita arquivos. Remova-os para criar uma cópia deste chat."
+
+#: src/features/chat/fork/use-fork-chat.ts
 #: src/features/chat/host/host-composer.tsx
 msgid "/fork takes no text after it. Remove the text to fork this chat."
 msgstr "/fork não aceita texto depois do comando. Remova o texto para criar uma cópia deste chat."
