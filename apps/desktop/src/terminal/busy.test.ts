@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { anyShellBusy } from "./busy.js";
 
@@ -16,11 +16,13 @@ describe("anyShellBusy", () => {
         await expect(anyShellBusy([10], "win32", async () => "0\r\n")).resolves.toBe(false);
     });
 
-    it("reads a failed check as busy", async () => {
+    it("reads a failed or timed out check as idle", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+
         await expect(
             anyShellBusy([10], "linux", async () => {
                 throw new Error("no ps");
             }),
-        ).resolves.toBe(true);
+        ).resolves.toBe(false);
     });
 });
