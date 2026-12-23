@@ -14,6 +14,7 @@ import { readUserProfiles } from "../chat/lib/thread-participants";
 import { BODY_KEEP_MS, MAX_PROPOSAL_BODY_BYTES, PENDING_PER_ITEM, PENDING_PER_PERSON, PENDING_TTL_MS } from "../content-proposals/limits";
 import {
     claimProposal,
+    deleteProposalBody,
     findProposalBody,
     insertProposal,
     isClaimed,
@@ -31,6 +32,7 @@ import { mayEditProject } from "./edit-access";
 import { readableProject } from "./functions";
 import { MAX_RULE_FILE_LENGTH, MAX_RULE_ID_LENGTH } from "./rule-file-limits";
 import {
+    ABSENT_FILE,
     applyRuleFileChange,
     changedFileId,
     normalizeRuleFileChange,
@@ -83,10 +85,31 @@ const changeOf = (proposal: Pick<Proposal, "itemRef" | "op">, suggestion: Sugges
     return { file: suggestion.file, op: proposal.op };
 };
 
+/** The queue's mark and the history row for a suggestion the rule files now hold. */
+const markAccepted = async (ctx: MutationCtx, proposal: Proposal, approverId: string, viaAdmin: boolean): Promise<void> => {
+    if (await settleProposal(ctx, proposal, { decidedBy: approverId, keepBodyFor: BODY_KEEP_MS, status: "accepted" })) {
+        await recordProposalEvent(ctx, proposal, { actorId: approverId, id: proposal._id, kind: "proposal.accepted", viaAdmin });
+    }
+};
+
 export const createRuleFileProposal = authMutation
     .use(refuseImpersonated(IMPERSONATING))
     .use(rateLimit("projects/update"))
     .input({
+        /**
+         * The file the suggester started from, for `replace` and `remove`: a change written against an older one would undo what
+         * came since.
+         */
+        base: v.optional(
+            v.object({
+                content: v.string().max(MAX_RULE_FILE_LENGTH),
+                description: v.optional(v.string().max(MAX_LENGTH.short)),
+                globs: v.optional(v.array(v.string().max(MAX_LENGTH.short)).max(RULE_GLOBS_INPUT_MAX)),
+                id: v.string().max(MAX_RULE_ID_LENGTH),
+                mode: v.union(v.literal("always"), v.literal("auto"), v.literal("glob")),
+                title: v.string().max(MAX_LENGTH.short),
+            }),
+        ),
         /** The suggested file for `add` and `replace`. */
         file: v.optional(
             v.object({
@@ -104,7 +127,7 @@ export const createRuleFileProposal = authMutation
         projectId: v.id("projects"),
     })
     .output(v.id("contentProposals"))
-    .mutation(async ({ args: { file, fileId, note, op, projectId }, ctx }) => {
+    .mutation(async ({ args: { base, file, fileId, note, op, projectId }, ctx }) => {
         const { userId } = ctx.user;
         const project = await readableProject(ctx, projectId, userId, { primary: true });
 
@@ -123,7 +146,8 @@ export const createRuleFileProposal = authMutation
         const legacy = current.find((candidate) => isLegacyContextFile(candidate));
 
         // The legacy text is not a file of the list yet: only the owner's next save makes it one.
-        if (fileId === LEGACY_CONTEXT_RULE_ID || fileId === legacy?.id) {
+        // The reserved id is taken by no new file; once saved, the carried file keeps it and is an ordinary one.
+        if (fileId === legacy?.id || (op === "add" && fileId === LEGACY_CONTEXT_RULE_ID)) {
             throw new LunoraError("BAD_REQUEST", "This text can be suggested against once the owner has saved the rule files");
         }
 
@@ -133,8 +157,9 @@ export const createRuleFileProposal = authMutation
 
         const baseRevision = await ruleFileState(current, fileId);
         const exists = current.some((candidate) => candidate.id === fileId);
+        const startedFrom = base === undefined ? ABSENT_FILE : await ruleFileState([base], fileId);
 
-        if (op === "add" ? exists : !exists) {
+        if (op === "add" ? exists : !exists || startedFrom !== baseRevision) {
             throw new LunoraError("CONFLICT", "The rule files were changed meanwhile. Reload them and suggest again.");
         }
 
@@ -175,8 +200,16 @@ export const createRuleFileProposal = authMutation
             throw new LunoraError("UNPROCESSABLE", "You have too many suggestions waiting");
         }
 
+        // One an accept holds is not withdrawn from under it.
+        if (replaced.some((proposal) => isClaimed(proposal, ctx.now))) {
+            throw new LunoraError("CONFLICT", "Your earlier suggestion is being applied. Try again in a moment.");
+        }
+
         for (const proposal of replaced) {
-            if (await settleProposal(ctx, proposal, { decidedBy: userId, status: "withdrawn" })) {
+            // An accept that wrote the file and stopped before the mark is finished, not withdrawn.
+            if (await ruleFileSuggestionApplied(current, proposal)) {
+                await markAccepted(ctx, proposal, SYSTEM_ACTOR, false);
+            } else if (await settleProposal(ctx, proposal, { decidedBy: userId, status: "withdrawn" })) {
                 await recordProposalEvent(ctx, proposal, { actorId: userId, id: proposal._id, kind: "proposal.withdrawn" });
             }
         }
@@ -193,6 +226,14 @@ export const createRuleFileProposal = authMutation
             proposerId: userId,
         };
         const id = await insertProposal(ctx, proposal, body);
+
+        // Deleted since the check above: its erase may have run before this insert, so this one goes.
+        if ((await deleteUnderway(ctx, projectId)) || !(await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: projectId } }))) {
+            await deleteProposalBody(ctx, id);
+            await ctx.db.delete("contentProposals", id);
+
+            throw new LunoraError("NOT_FOUND", "Project not found");
+        }
 
         await recordProposalEvent(ctx, proposal, { actorId: userId, id, kind: "proposal.requested" });
 
@@ -330,13 +371,6 @@ export const getRuleFileProposal = authQuery
         };
     });
 
-/** The queue's mark and the history row for a suggestion the rule files now hold. */
-const markAccepted = async (ctx: MutationCtx, proposal: Proposal, approverId: string, viaAdmin: boolean): Promise<void> => {
-    if (await settleProposal(ctx, proposal, { decidedBy: approverId, keepBodyFor: BODY_KEEP_MS, status: "accepted" })) {
-        await recordProposalEvent(ctx, proposal, { actorId: approverId, id: proposal._id, kind: "proposal.accepted", viaAdmin });
-    }
-};
-
 /** Writes an accepted suggestion through the owner's save, after claiming it, so a withdraw meanwhile loses. */
 const applySuggestion = async (ctx: MutationCtx, project: Project, proposal: Proposal, change: RuleFileChange): Promise<void> => {
     if (!(await claimProposal(ctx, proposal))) {
@@ -441,8 +475,8 @@ export const decideRuleFileProposal = authMutation
             throw new LunoraError("NOT_FOUND", "Project not found");
         }
 
-        // The project moved to another organization (or to none) since.
-        if (project.organizationId !== proposal.organizationId) {
+        // The project moved to another organization (or to none) or stopped taking suggestions since.
+        if (project.organizationId !== proposal.organizationId || project.ruleFileOrgAccess !== "suggest") {
             await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "void" });
 
             return { status: "void" as const };

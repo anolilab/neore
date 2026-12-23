@@ -53,6 +53,8 @@ const RuleFileSuggestDialog = ({ onClose, projectId, target }: { onClose: () => 
 
         try {
             await mutateAsync({
+                // The file this change was written from, so one written against an older file is refused.
+                ...(existing && { base: existing }),
                 ...(!removing && { file }),
                 fileId,
                 ...(note.trim() && { note: note.trim() }),

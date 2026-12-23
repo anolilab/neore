@@ -62,6 +62,7 @@ describe("suggesting a rule-file change", () => {
         fireEvent.click(screen.getByRole("button", { name: "Send suggestion" }));
 
         expect(calls.create).toHaveBeenCalledWith({
+            base: file,
             file: { ...file, content: "Use spaces." },
             fileId: "style",
             note: "readability",
@@ -77,7 +78,7 @@ describe("suggesting a rule-file change", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Send suggestion" }));
 
-        expect(calls.create).toHaveBeenCalledWith({ fileId: "style", op: "remove", projectId: "p1" });
+        expect(calls.create).toHaveBeenCalledWith({ base: file, fileId: "style", op: "remove", projectId: "p1" });
     });
 
     it("gives a new file an id of its own", () => {

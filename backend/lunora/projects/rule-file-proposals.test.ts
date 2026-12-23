@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eraseProposalsOfProject, sweepContentProposals } from "../content-proposals/jobs";
 import { CLAIM_TTL_MS, PENDING_TTL_MS } from "../content-proposals/limits";
 import { compareStrings } from "../lib/collections";
+import { updateProject } from "../agent/projects";
 import schema from "../schema";
 import { eraseSharingEventsOfProject } from "../sharing-history/gdpr";
 import { listProjectRuleFiles, setProjectRuleFiles, setRuleFileOrgAccess } from "./functions";
@@ -117,7 +118,7 @@ const project = async (fields: Record<string, unknown> = {}): Promise<string> =>
 };
 
 const replace = async (projectId: string, content: string, userId = MEMBER, file = STYLE): Promise<string> =>
-    await call(userId, createRuleFileProposal, { file: { ...file, content }, fileId: file.id, op: "replace", projectId });
+    await call(userId, createRuleFileProposal, { base: file, file: { ...file, content }, fileId: file.id, op: "replace", projectId });
 
 const decide = async (userId: string, proposalId: string, decision: string): Promise<string> => {
     const { status } = await call(userId, decideRuleFileProposal, { decision, proposalId });
@@ -208,7 +209,7 @@ describe("offering a suggestion", () => {
         await expect(replace(projectId, "x", MEMBER, { ...STYLE, id: "gone" })).rejects.toThrow("changed meanwhile");
         await expect(call(MEMBER, createRuleFileProposal, { file: STYLE, fileId: "style", op: "add", projectId })).rejects.toThrow("changed meanwhile");
         await expect(
-            call(MEMBER, createRuleFileProposal, { file: { ...STYLE, globs: [], mode: "glob" }, fileId: "style", op: "replace", projectId }),
+            call(MEMBER, createRuleFileProposal, { base: STYLE, file: { ...STYLE, globs: [], mode: "glob" }, fileId: "style", op: "replace", projectId }),
         ).rejects.toThrow();
         expect(await rows("contentProposals")).toStrictEqual([]);
     });
@@ -235,6 +236,72 @@ describe("offering a suggestion", () => {
         await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
         expect(await stored("projects", projectId)).toMatchObject({ context: "Old instructions." });
         await expect(fileIds(projectId)).resolves.toStrictEqual(["context", "tests"]);
+    });
+});
+
+describe("a suggestion's starting point", () => {
+    it("refuses a change written against an older file", async () => {
+        const projectId = await project();
+
+        await save(projectId, [{ ...STYLE, content: "The owner's." }, TESTS]);
+
+        await expect(replace(projectId, "Use spaces.")).rejects.toThrow("changed meanwhile");
+        await expect(call(MEMBER, createRuleFileProposal, { base: STYLE, fileId: "style", op: "remove", projectId })).rejects.toThrow("changed meanwhile");
+    });
+
+    it("takes suggestions against the carried file once the owner saved it", async () => {
+        const projectId = await run(
+            async (ctx) =>
+                await ctx.db.insert("projects", {
+                    context: "Old instructions.",
+                    createdAt: NOW,
+                    organizationId: ORG,
+                    title: "Old",
+                    updatedAt: NOW,
+                    userId: OWNER,
+                }),
+        );
+        const listed = await files(projectId);
+
+        await save(projectId, listed);
+        await call(OWNER, setRuleFileOrgAccess, { access: "suggest", projectId });
+
+        const [carried] = await files(projectId);
+        const id = await call(MEMBER, createRuleFileProposal, {
+            base: carried,
+            file: { ...carried, content: "New instructions." },
+            fileId: carried.id,
+            op: "replace",
+            projectId,
+        });
+
+        await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
+        await expect(contents(projectId)).resolves.toStrictEqual([[carried.id, "New instructions."]]);
+    });
+
+    it("leaves one being applied alone", async () => {
+        const projectId = await project();
+        const id = await replace(projectId, "Use spaces.");
+
+        await run(async (ctx) => await ctx.db.patch("contentProposals", id, { claimedAt: Date.now() }));
+
+        await expect(replace(projectId, "Use two spaces.")).rejects.toThrow("being applied");
+        expect(await stored("contentProposals", id)).toMatchObject({ status: "pending" });
+    });
+
+    it("takes no decision once the owner lowers the level, or the project moved through its own update", async () => {
+        const lowered = await project();
+        const first = await replace(lowered, "a");
+
+        await call(OWNER, setRuleFileOrgAccess, { access: "view", projectId: lowered });
+
+        await expect(decide(OWNER, first, "accept")).resolves.toBe("void");
+
+        const movedProject = await project();
+
+        await run(async (ctx) => await ctx.runMutation(updateProject, { patch: { organizationId: "org-2" }, projectId: movedProject }));
+
+        expect(await stored("projects", movedProject)).toMatchObject({ ruleFileOrgAccess: "none" });
     });
 });
 
@@ -280,7 +347,7 @@ describe("deciding", () => {
     it("adds and removes a file", async () => {
         const projectId = await project();
         const added = await call(MEMBER, createRuleFileProposal, { file: { ...STYLE, id: "new", title: "New" }, fileId: "new", op: "add", projectId });
-        const removed = await call(MEMBER, createRuleFileProposal, { fileId: "tests", op: "remove", projectId });
+        const removed = await call(MEMBER, createRuleFileProposal, { base: TESTS, fileId: "tests", op: "remove", projectId });
 
         await expect(decide(OWNER, added, "accept")).resolves.toBe("accepted");
         await expect(decide(OWNER, removed, "accept")).resolves.toBe("accepted");
@@ -297,7 +364,7 @@ describe("deciding", () => {
         await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
         await expect(fileAt(projectId, 1)).resolves.toMatchObject({ content: "More tests." });
 
-        const second = await replace(projectId, "Use two spaces.");
+        const second = await replace(projectId, "Use two spaces.", MEMBER, { ...STYLE, content: "Use spaces." });
 
         await save(projectId, [{ ...STYLE, content: "The owner's." }, TESTS]);
 

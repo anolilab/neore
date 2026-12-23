@@ -519,13 +519,23 @@ export const setRuleFileOrgAccess = authMutation
             return null;
         }
 
+        // Guarded on the organization too: a move between the read and this write clears the level, and must not get it back.
         const { applied } = await context.db.patchIf("projects", projectId, {
             patch: { ruleFileOrgAccess: access },
-            where: { ruleFileOrgAccess: project.ruleFileOrgAccess ?? null },
+            where: { organizationId: project.organizationId, ruleFileOrgAccess: project.ruleFileOrgAccess ?? null },
         });
 
         if (!applied) {
             throw new LunoraError("CONFLICT", "The access level changed while you were saving it. Try again.");
+        }
+
+        // It stops taking suggestions: what is pending goes too.
+        if (previous === "suggest") {
+            await context.scheduler.runAfter(0, internal.content_proposals.jobs.voidItemProposals, {
+                before: context.now,
+                itemId: projectId,
+                kind: "ruleFile",
+            });
         }
 
         await recordSharingEventAfterWrite(context, {
