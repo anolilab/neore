@@ -19,6 +19,11 @@ import { AddMarkStep } from "@tiptap/pm/transform";
 import { inOpenFence } from "../../composer-paste/paste-plan";
 import { parsePullRequestLink } from "../pull-request-link";
 
+interface TextRange {
+    from: number;
+    to: number;
+}
+
 const WHITESPACE = /\s/u;
 /** Stands for a leaf in the text read around a paste: it is neither a space nor part of a link. */
 const LEAF = "\u{FFFC}";
@@ -38,8 +43,8 @@ const inInlineCode = (textBefore: string): boolean => {
 };
 
 /** The range one paste transaction inserted, in the document after it; `null` when it changed nothing or more than one place. */
-const insertedRange = (transaction: Transaction): { from: number; to: number } | null => {
-    let found: { from: number; to: number } | null = null;
+const insertedRange = (transaction: Transaction): TextRange | null => {
+    let found: TextRange | null = null;
     let places = 0;
 
     transaction.mapping.maps.forEach((map, index) => {
@@ -55,7 +60,7 @@ const insertedRange = (transaction: Transaction): { from: number; to: number } |
 };
 
 /** `range` after the transactions that came after the one it was read from; `null` when one of them changed the text inside it. */
-const mapThrough = (range: { from: number; to: number }, later: ReadonlyArray<Transaction>): { from: number; to: number } | null => {
+const mapThrough = (range: TextRange, later: ReadonlyArray<Transaction>): TextRange | null => {
     let { from, to } = range;
 
     for (const transaction of later) {
@@ -139,7 +144,7 @@ const chipFromPaste = (transactions: ReadonlyArray<Transaction>, state: EditorSt
  * inside `<a href>` in pasted HTML), which a click outside the chip's own link would follow. Looks at the places the changes touched.
  */
 const unmarkedChips = (transactions: ReadonlyArray<Transaction>, state: EditorState): Transaction | null => {
-    const changed: { from: number; to: number }[] = [];
+    const changed: TextRange[] = [];
 
     for (const transaction of transactions) {
         if (!transaction.docChanged) {
