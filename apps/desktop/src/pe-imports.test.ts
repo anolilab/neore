@@ -15,7 +15,7 @@ import { checkStaticRuntime, peImports, runtimeImports } from "../scripts/pe-imp
 const SECTION_RVA = 0x10_00;
 const SECTION_RAW = 0x02_00;
 
-const makePe = (dlls: readonly string[], options: { pe32?: boolean; noDirectory?: boolean } = {}): Buffer => {
+const makePe = (dlls: ReadonlyArray<string>, options: { noDirectory?: boolean; pe32?: boolean } = {}): Buffer => {
     const pe32 = options.pe32 ?? false;
     const peOffset = 0x80;
     const optionalSize = pe32 ? 224 : 240;
@@ -31,7 +31,7 @@ const makePe = (dlls: readonly string[], options: { pe32?: boolean; noDirectory?
     file.writeUInt32LE(0x00_00_45_50, peOffset);
     file.writeUInt16LE(1, peOffset + 6);
     file.writeUInt16LE(optionalSize, peOffset + 20);
-    file.writeUInt16LE(pe32 ? 0x10b : 0x20b, optional);
+    file.writeUInt16LE(pe32 ? 0x1_0b : 0x2_0b, optional);
     // The import directory: the second data directory, 120 bytes into a PE32+ optional header and 104 into a PE32 one.
     file.writeUInt32LE(options.noDirectory ? 0 : SECTION_RVA, optional + (pe32 ? 104 : 120));
     // The section header: virtual size at +8, virtual address at +12, raw size at +16, raw pointer at +20.
@@ -51,12 +51,19 @@ const makePe = (dlls: readonly string[], options: { pe32?: boolean; noDirectory?
     return file;
 };
 
+const NOT_PE = /not a PE file/u;
+const NO_SIGNATURE = /no PE signature/u;
+const NO_IMPORTS = /no imports at all/u;
+const BAD_TEXT = (length: number) => Buffer.from("not an executable".padEnd(length, " "));
+
 const directories: string[] = [];
 
 afterEach(() => {
-    for (const directory of directories.splice(0)) {
+    for (const directory of directories) {
         rmSync(directory, { force: true, recursive: true });
     }
+
+    directories.length = 0;
 });
 
 const onDisk = (bytes: Buffer): string => {
@@ -85,14 +92,14 @@ describe("peImports", () => {
     });
 
     it("refuses a file that is not a PE file", () => {
-        expect(() => peImports(Buffer.from("#!/bin/sh\necho hi\n".padEnd(0x100, " ")))).toThrow(/not a PE file/u);
-        expect(() => peImports(Buffer.alloc(8))).toThrow(/not a PE file/u);
+        expect(() => peImports(BAD_TEXT(0x1_00))).toThrow(NOT_PE);
+        expect(() => peImports(Buffer.alloc(8))).toThrow(NOT_PE);
 
         const noSignature = makePe(["KERNEL32.dll"]);
 
         noSignature.writeUInt32LE(0, 0x80);
 
-        expect(() => peImports(noSignature)).toThrow(/no PE signature/u);
+        expect(() => peImports(noSignature)).toThrow(NO_SIGNATURE);
     });
 });
 
@@ -119,15 +126,22 @@ describe("runtimeImports", () => {
 
 describe("checkStaticRuntime", () => {
     it("returns the runtime imports of a file on disk", () => {
-        expect(checkStaticRuntime(onDisk(makePe(["KERNEL32.dll", "VCRUNTIME140.dll"])))).toEqual(["VCRUNTIME140.dll"]);
-        expect(checkStaticRuntime(onDisk(makePe(["KERNEL32.dll"])))).toEqual([]);
+        const dirty = onDisk(makePe(["KERNEL32.dll", "VCRUNTIME140.dll"]));
+        const clean = onDisk(makePe(["KERNEL32.dll"]));
+
+        expect(checkStaticRuntime(dirty)).toEqual(["VCRUNTIME140.dll"]);
+        expect(checkStaticRuntime(clean)).toEqual([]);
     });
 
     it("fails on a file with no imports, so an unread table cannot pass as a clean one", () => {
-        expect(() => checkStaticRuntime(onDisk(makePe([], { noDirectory: true })))).toThrow(/no imports at all/u);
+        const empty = onDisk(makePe([], { noDirectory: true }));
+
+        expect(() => checkStaticRuntime(empty)).toThrow(NO_IMPORTS);
     });
 
     it("fails on a file that is not a PE file", () => {
-        expect(() => checkStaticRuntime(onDisk(Buffer.from("not an executable".padEnd(0x100, " "))))).toThrow(/not a PE file/u);
+        const text = onDisk(BAD_TEXT(0x1_00));
+
+        expect(() => checkStaticRuntime(text)).toThrow(NOT_PE);
     });
 });
