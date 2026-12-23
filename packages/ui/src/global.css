@@ -158,7 +158,8 @@
     --primary-label: var(--primary-foreground);
 }
 
-.dark {
+/* Not again on a dark part of a dark page: there it would undo the accent and the contrast the person chose, which sit on `:root`. */
+.dark:where(:not(.dark .dark)) {
     --background: var(--brand-ink);
     --foreground: var(--brand-frost);
     --card: #16181b;
@@ -167,7 +168,10 @@
     --popover-foreground: var(--brand-frost);
     --primary: var(--brand-lime);
     --primary-foreground: var(--brand-obsidian);
+    /* Again here, for a dark part of a light page: from `:root` it would inherit the light values. */
     --primary-text: var(--primary);
+    --primary-label: #000000;
+    --primary-hover: color-mix(in oklab, var(--primary) 80%, transparent);
     --secondary: #23262b;
     --secondary-foreground: var(--brand-frost);
     --muted: #23262b;

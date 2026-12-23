@@ -288,17 +288,18 @@ const SectionBadge = ({ className, index, light = false, title }: { className?: 
             />
             <motion.div
                 className={clsx("inline-block font-mono text-xs tracking-widest", {
-                    "text-background/40": light,
+                    "text-brand-graphite": light,
                     "text-foreground/40": !light,
                 })}
                 transition={{ delay: 0.15, duration: 0.4, ease: "easeOut" }}
                 variants={{ hidden: { opacity: 0, x: -10 }, visible: { opacity: 1, x: 0 } }}
             >
-                [ <span className="text-primary-text">{String(index).padStart(2, "0")}</span> / <span>{String(TOTAL_SECTIONS).padStart(2, "0")}</span> ]
+                [ <span className={light ? "text-brand-obsidian" : "text-primary-text"}>{String(index).padStart(2, "0")}</span> /{" "}
+                <span>{String(TOTAL_SECTIONS).padStart(2, "0")}</span> ]
             </motion.div>
             <motion.span
                 className={clsx("text-sm font-medium tracking-wide", {
-                    "text-background/60": light,
+                    "text-brand-graphite": light,
                     "text-foreground/60": !light,
                 })}
                 transition={{ delay: 0.25, duration: 0.4, ease: "easeOut" }}
@@ -399,7 +400,7 @@ const GatewayLandingPage: FC = () => {
             {/* ================================================================ */}
             {/* DARK ZONE: Hero + Providers */}
             {/* ================================================================ */}
-            <div data-nav-theme="dark" id="hero">
+            <div className="dark bg-background text-foreground flow-root" data-nav-theme="dark" id="hero">
                 {/* Hero */}
                 <section className="relative container mx-auto mt-px flex min-h-[85svh] flex-col items-center justify-center border-x px-4 pt-24 pb-12 sm:min-h-screen sm:pt-32 sm:pb-20">
                     <SectionSeperator />
@@ -629,7 +630,7 @@ const GatewayLandingPage: FC = () => {
             {/* ================================================================ */}
             {/* DARK ZONE: Mid-page CTA */}
             {/* ================================================================ */}
-            <div data-nav-theme="dark">
+            <div className="dark bg-background text-foreground" data-nav-theme="dark">
                 <section className="bg-primary border-brand-silver -mt-px border-t">
                     <div className="border-primary/20 container mx-auto px-4 py-14 text-center sm:px-6 sm:py-20 lg:px-10">
                         <FadeIn variant="scale">
@@ -834,7 +835,7 @@ const GatewayLandingPage: FC = () => {
             {/* ================================================================ */}
             {/* DARK ZONE: CTA */}
             {/* ================================================================ */}
-            <div data-nav-theme="dark">
+            <div className="dark bg-background text-foreground" data-nav-theme="dark">
                 <SectionBadge index={7} title={t`Get Started`} />
 
                 <section>
@@ -916,7 +917,7 @@ const GatewayLandingPage: FC = () => {
             {/* END LIGHT ZONE */}
 
             {/* Footer */}
-            <div data-nav-theme="dark">
+            <div className="dark bg-background text-foreground" data-nav-theme="dark">
                 <GatewayFooter />
             </div>
         </div>

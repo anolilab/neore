@@ -32,7 +32,7 @@ const Navbar: FC<{ theme?: NavTheme }> = ({ theme = "dark" }) => {
         <header
             className={cn(
                 "sticky top-0 z-50 w-full border-b transition-colors duration-300",
-                isDark ? "bg-background border-white/10" : "border-brand-silver bg-brand-white",
+                isDark ? "dark bg-background text-foreground border-white/10" : "border-brand-silver bg-brand-white",
             )}
         >
             <div
