@@ -45,7 +45,7 @@ import {
     MEMORY_COMMAND_RATE_LIMITED_NOTICE,
 } from "./lib/memory-command";
 import type { ChatCommand } from "./lib/chat-commands";
-import { isPairedDirectChat, newCommandReply, parseChatCommand } from "./lib/chat-commands";
+import { isPairedDirectChat, newCommandReply, parseChatCommand, stopCommandReply } from "./lib/chat-commands";
 import { failureCause } from "./lib/failure-cause";
 import type { InboundMessage } from "./lib/types";
 import { isFreshInbound, UNSUPPORTED_CONTENT_NOTICE } from "./lib/types";
@@ -182,8 +182,8 @@ const answerMemoryCommand = async (
 /**
  * A chat command from the paired contact (`lib/chat-commands.ts`): answered with a fixed text, never by the model. The action
  * decides what the chat gets, from the connection as it reads it just before the send, so a pairing that changed in between
- * sends nothing. What the platform said about the chat travels with the command. `/new` is the one that writes, so it runs
- * here, in arrival order with the messages that follow it, and its mutation schedules the answer.
+ * sends nothing. What the platform said about the chat travels with the command. `/new` and `/stop` act on the chat, so they run
+ * here, in arrival order with the messages that follow them, and their mutation schedules the answer.
  */
 const answerChatCommand = async (
     context: HttpActionCtx,
@@ -194,8 +194,8 @@ const answerChatCommand = async (
     externalThreadId: string,
     receivedAt: number,
 ): Promise<void> => {
-    if (command === "new") {
-        await resetChat(context, connection, message, notice, externalThreadId, receivedAt);
+    if (command === "new" || command === "stop") {
+        await runChatCommand(context, connection, message, notice, { command, externalThreadId, receivedAt });
 
         return;
     }
@@ -212,37 +212,32 @@ const answerChatCommand = async (
 };
 
 /**
- * `/new`: the web's `/clear` for the chat, claimed by the inbound message so a repeat resets once. The mutation reads the
- * pairing again at the write and schedules the answer in the same transaction. A reset that throws wrote nothing: it is
- * logged by its name and code and answered with a notice.
+ * `/new` (the web's `/clear` for the chat, claimed by the inbound message so a repeat resets once) and `/stop` (asks the reply
+ * being written to stop). Each mutation reads the pairing again at the write and schedules the answer in the same transaction.
+ * One that throws wrote nothing: it is logged by its name and code and answered with a notice.
  */
-const resetChat = async (
+const runChatCommand = async (
     context: HttpActionCtx,
     connection: Doc<"messengerConnections">,
     message: InboundMessage,
     notice: CommandNotice,
-    externalThreadId: string,
-    receivedAt: number,
+    { command, externalThreadId, receivedAt }: { command: "new" | "stop"; externalThreadId: string; receivedAt: number },
 ): Promise<void> => {
+    const common = { answer: notice, connectionId: connection._id, externalThreadId, platformUserId: message.senderId, userId: connection.userId };
+
     try {
-        await context.runMutation(internal.messenger.functions.resetMessengerChat, {
-            answer: notice,
-            clientId: message.eventId,
-            connectionId: connection._id,
-            externalThreadId,
-            platformUserId: message.senderId,
-            receivedAt,
-            userId: connection.userId,
-        });
+        await (command === "new"
+            ? context.runMutation(internal.messenger.functions.resetMessengerChat, { ...common, clientId: message.eventId, receivedAt })
+            : context.runMutation(internal.messenger.functions.stopMessengerChat, common));
     } catch (error) {
-        console.error("[Messenger] /new failed", failureCause(error));
+        console.error(`[Messenger] /${command} failed`, failureCause(error));
 
         await httpScheduler(context).runAfter(0, internal.messenger.respond.sendChatCommandReply, {
             ...notice,
-            command: "new",
+            command,
             connectionId: connection._id,
             platformUserId: message.senderId,
-            text: newCommandReply("failed", notice.platform),
+            text: command === "new" ? newCommandReply("failed", notice.platform) : stopCommandReply("failed"),
             userId: connection.userId,
         });
     }
