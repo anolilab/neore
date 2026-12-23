@@ -87,7 +87,7 @@
   exactly that one (`model: "auto"` and `/internal/route` are for other callers). The cost-notice
   threshold is `PROMPT_CACHE_COLD_START_TOKENS` (`@neore/ai/models`), shared with the gateway's
   downgrade policy.
-  The handoff also carries a cloud thread's task list as a closed, quoted `WORK STATE` section (`agent/work-state.ts`, replayed from the path's `taskList` results; none past a `/clear` or a bounded walk that did not reach the top; carved out of the budget, never added to it; a title `redactSecrets` would change is withheld). A rule stated only in the conversation can still fall off a host handoff with the older turns.
+  The handoff also carries a cloud thread's task list as a closed, quoted `WORK STATE` section (`agent/work-state.ts`, replayed from the path's `taskList` results; none past a `/clear` or a bounded walk that did not reach the top; carved out of the budget, never added to it; a title `redactSecrets` would change is withheld). A host thread's section is its newest session's checkpoint instead (`acp/AGENTS.md`). A rule stated only in the conversation can still fall off a host handoff with the older turns.
 
 - **Grant revisions** (`agent/grant-revision.ts`) — each grant write advances a per-thread-and-grantee count (`threadAccessRevisions`) that outlives the row; non-owner answers carry it, web cards drop older ones. A guest merge marks, folds, unmarks; a write racing the purge takes itself back; a stamped row grants nothing (`live-grant.ts`).
 - **Typed words column** (`messages.typedText`) — `text` stays as sent; `typedText` is only what the person typed

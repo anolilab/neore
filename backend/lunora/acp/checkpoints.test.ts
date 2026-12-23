@@ -62,6 +62,7 @@ const send = await import("./send");
 const gdpr = await import("./gdpr");
 const { RESTORE_NOTICE } = await import("./lib/restore-notice");
 const { editTargetOf } = await import("./lib/edit-target");
+const { workStateOfSession } = await import("./lib/work-checkpoint");
 const { deleteSessionsOfThread } = await import("./functions");
 const { resolveLeafRow, walkPath } = await import("../agent/branch-rows");
 
@@ -591,6 +592,50 @@ describe("the list of paths", () => {
 
         return { callId, device, messageId, threadId };
     };
+
+    it("drops the work a switch would carry once files are to be put back, and not for a dry run", async () => {
+        const { callId, device, messageId, threadId } = await planned();
+
+        await answerPlan(device, callId);
+
+        const { _id } = await session(threadId);
+        const checkpoint = {
+            capturedAt: 1,
+            entries: [{ status: "done", title: "Add the table" }],
+            lastChecks: [],
+            promptMessageId: messageId,
+            summaryEpoch: 0,
+        };
+
+        await run(async (ctx) => await ctx.db.patch("acpSessions", _id, { checkpoint }));
+
+        const carried = async () => {
+            const state = (await session(threadId)) as never;
+
+            return await run(async (ctx) => {
+                const thread = await ctx.db.get("threads", threadId);
+                const message = await ctx.db.get("messages", messageId);
+
+                return await workStateOfSession(ctx, thread, state, message);
+            });
+        };
+
+        const again = (await plan(threadId, messageId)) as { callId: string };
+
+        // A dry run that is still open changes no file, so it holds nothing back.
+        expect(await carried()).toBeDefined();
+        await answerPlan(device, again.callId);
+        const applied = (await apply(threadId, messageId)) as { callId: string };
+
+        expect((await session(threadId)).checkpoint).toBeUndefined();
+
+        // A turn typed on the computer while the restore waits writes it again: not carried while the restore is open, gone when it ends.
+        await run(async (ctx) => await ctx.db.patch("acpSessions", _id, { checkpoint }));
+
+        expect(await carried()).toBeUndefined();
+        await answer(device, applied.callId, { output: JSON.stringify({ phrase: "restore_refused" }), status: "completed" });
+        expect((await session(threadId)).checkpoint).toBeUndefined();
+    });
 
     it("is kept by a dry run that answered, read through a query, and blanked when the client acknowledges it", async () => {
         const { callId, device, threadId } = await planned();

@@ -35,18 +35,29 @@ const state = vi.hoisted(() => {
         /** The rows the memory page answers with, and the users it was asked for. */
         memoryReads: [] as string[],
         memoryRows: [] as Record<string, unknown>[],
+        /** What Telegram was asked to list in a chat's menu, and whether it takes it or the call throws. */
+        menuOk: true,
+        menus: [] as { chatId: string; commands: string[]; token: string }[],
+        menuThrows: false,
         mutations: [] as { args: unknown; path: string }[],
         noticeDue: true,
         /** Runs when the bot keys are read: a pairing reset that lands during that read. */
         onKeyRead: undefined as (() => void) | undefined,
         paused: false,
+        /** Set: releasing the marker throws it. */
+        releaseError: undefined as Error | undefined,
         replyFiles: [] as { filename?: string; key: string; mediaType: string }[],
+        /** The marker `claimKeyFenced` hands the run: its `claimedAt`, or `null` when another run holds the chat. */
+        runClaim: 1234 as number | null,
         runs: [] as Record<string, unknown>[],
         sentMedia: [] as { chatId: string; mediaType: string; platform: string }[],
         sentText: [] as { chatId: string; platform: string; text: string }[],
         setting: null as { enabled: boolean; groups?: string[] } | null,
         settingArgs: [] as unknown[],
         slack: true,
+        /** Whether `/stop` has been asked, and what each read of it was asked about. */
+        stopped: false,
+        stopReads: [] as unknown[],
         /** Telegram's send result: `true` delivered, `false` refused, `"throw"` a network error. */
         telegram: true as boolean | "throw",
     };
@@ -102,6 +113,15 @@ vi.mock("./platforms/telegram", async (importOriginal) => {
 
             return state.telegram;
         },
+        setTelegramCommands: async (token: string, chatId: string, commands: { command: string }[]) => {
+            state.menus.push({ chatId, commands: commands.map((entry) => entry.command), token });
+
+            if (state.menuThrows) {
+                throw new Error("telegram is unreachable");
+            }
+
+            return state.menuOk;
+        },
     };
 });
 
@@ -146,7 +166,7 @@ vi.mock("../lib/storage-read", () => {
     };
 });
 
-const { answerChatCommand, answerMemoryCommand, memoryDigestText, respondToInbound } = await import("./respond");
+const { answerChatCommand, answerMemoryCommand, memoryDigestText, registerCommandMenu, respondToInbound } = await import("./respond");
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -167,6 +187,16 @@ const ctx = () =>
             state.mutations.push({ args, path });
 
             switch (path) {
+                case "lib_claim_once:claimKeyFenced": {
+                    return state.runClaim;
+                }
+                case "lib_claim_once:releaseKey": {
+                    if (state.releaseError) {
+                        throw state.releaseError;
+                    }
+
+                    return null;
+                }
                 case "messenger_functions:chargeReplyToolRound": {
                     return state.charge;
                 }
@@ -174,7 +204,7 @@ const ctx = () =>
                     return state.noticeDue;
                 }
                 case "messenger_functions:claimThreadReply": {
-                    return { claimed: true };
+                    return { claimed: true, newestUserMessageId: "message-9" };
                 }
                 case "messenger_functions:markAiDisclosed": {
                     return null;
@@ -244,6 +274,11 @@ const ctx = () =>
                 case "messenger_functions:listReplyMedia": {
                     return state.replyFiles;
                 }
+                case "messenger_functions:stopRequested": {
+                    state.stopReads.push(args);
+
+                    return state.stopped;
+                }
                 case "messenger_functions:threadRecentMedia": {
                     return "none";
                 }
@@ -288,8 +323,15 @@ beforeEach(() => {
     state.runs = [];
     state.sentMedia = [];
     state.sentText = [];
+    state.menuOk = true;
+    state.menuThrows = false;
+    state.menus = [];
+    state.releaseError = undefined;
+    state.runClaim = 1234;
     state.setting = null;
     state.settingArgs = [];
+    state.stopped = false;
+    state.stopReads = [];
 });
 
 afterEach(() => {
@@ -563,7 +605,7 @@ describe("/memory answer", () => {
 
 describe("/help and /status answers", () => {
     const answerCommand = async (
-        command: "help" | "new" | "status",
+        command: "help" | "new" | "status" | "stop",
         fields: { direct?: boolean; directUnknown?: boolean; inboundAt?: number; platform?: string; platformChatId?: string; text?: string } = {},
     ) => {
         if (fields.platform !== undefined) {
@@ -644,6 +686,16 @@ describe("/help and /status answers", () => {
 
         await expect(answerCommand("new", { text: "Started a new conversation." })).rejects.toThrow("was not sent");
         await expect(answerCommand("help")).resolves.toBeUndefined();
+
+        logged.mockRestore();
+    });
+
+    it("lets a failed send of /stop's answer reach the scheduler, as /new's", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        state.telegram = "throw";
+
+        await expect(answerCommand("stop", { text: "Nothing is running." })).rejects.toThrow("The answer to /stop was not sent");
 
         logged.mockRestore();
     });
@@ -737,6 +789,162 @@ describe("/help and /status answers", () => {
         await answerCommand("help", { inboundAt: NOW - 25 * HOUR, platform: "whatsapp" });
 
         expect(state.sentText).toStrictEqual([]);
+    });
+});
+
+describe("/stop of a reply being written", () => {
+    const marker = { key: "thread-1", scope: "messenger-run" };
+
+    it("takes the run marker before the model is called, gives the run a way to ask for a stop, and releases the marker after the send", async () => {
+        await respond();
+
+        expect(mutationPaths().filter((path) => path.startsWith("lib_claim_once"))).toStrictEqual([
+            "lib_claim_once:claimKeyFenced",
+            "lib_claim_once:releaseKey",
+        ]);
+        expect(state.mutations.find((entry) => entry.path === "lib_claim_once:claimKeyFenced")?.args).toMatchObject({
+            ...marker,
+            ttlMs: 10 * 60 * 1000,
+            userId: "owner",
+        });
+        expect(state.mutations.find((entry) => entry.path === "lib_claim_once:releaseKey")?.args).toStrictEqual({ ...marker, claimedAt: 1234 });
+        expect(state.sentText).toHaveLength(1);
+
+        // The run asks between its steps: the stop is looked up by this run's marker and by the message the reply answers.
+        state.stopReads = [];
+
+        expect(await (state.runs[0]!.shouldStop as () => Promise<boolean>)()).toBe(false);
+        expect(state.stopReads).toStrictEqual([{ newestUserMessageId: "message-9", runClaimedAt: 1234, threadId: "thread-1" }]);
+    });
+
+    it("runs no model and sends nothing when the stop came before the reply started, and still frees the marker", async () => {
+        state.stopped = true;
+
+        await respond();
+
+        expect(state.runs).toStrictEqual([]);
+        expect(state.sentText).toStrictEqual([]);
+        expect(mutationPaths()).toContain("lib_claim_once:releaseKey");
+    });
+
+    it("does not send the reply of a run that was stopped while it was running, and does not tell the owner it failed", async () => {
+        state.afterRun = () => {
+            state.stopped = true;
+        };
+
+        await respond();
+
+        expect(state.runs).toHaveLength(1);
+        expect(state.sentText).toStrictEqual([]);
+        expect(mutationPaths()).toContain("lib_claim_once:releaseKey");
+    });
+
+    it("says nothing of an error when a run that was stopped then throws", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        state.afterRun = () => {
+            state.stopped = true;
+
+            throw new Error("the run was cut");
+        };
+
+        await respond();
+
+        expect(state.sentText).toStrictEqual([]);
+        expect(logged).not.toHaveBeenCalled();
+
+        logged.mockRestore();
+    });
+
+    it("still tells the owner a run that failed on its own went wrong", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        state.afterRun = () => {
+            throw new Error("the model failed");
+        };
+
+        await respond();
+
+        expect(state.sentText).toStrictEqual([{ chatId: "chat-1", platform: "telegram", text: expect.stringContaining("encountered an error") }]);
+        expect(mutationPaths()).toContain("lib_claim_once:releaseKey");
+
+        logged.mockRestore();
+    });
+
+    it("answers anyway when another run holds the chat's marker, and releases nothing it does not own", async () => {
+        state.runClaim = null;
+
+        await respond();
+
+        expect(state.sentText).toHaveLength(1);
+        expect(mutationPaths()).not.toContain("lib_claim_once:releaseKey");
+
+        // Only a stop sent before this reply started can apply to it: it has no run of its own to name.
+        state.stopReads = [];
+
+        await (state.runs[0]!.shouldStop as () => Promise<boolean>)();
+
+        expect(state.stopReads).toStrictEqual([{ newestUserMessageId: "message-9", threadId: "thread-1" }]);
+    });
+
+    it("keeps a reply that was made when releasing the marker fails", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        state.releaseError = new Error("release failed");
+
+        await respond();
+
+        expect(state.sentText).toStrictEqual([{ chatId: "chat-1", platform: "telegram", text: "Here is your picture." }]);
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining("run marker"), expect.any(Error));
+
+        logged.mockRestore();
+    });
+});
+
+describe("Telegram command menu", () => {
+    const args = { connectionId: "connection-1" as never, platform: "telegram", platformChatId: "chat-1", platformUserId: "contact-1", userId: "owner" };
+
+    it("lists the commands in the paired chat's menu", async () => {
+        await registerCommandMenu(ctx(), args);
+
+        expect(state.menus).toStrictEqual([{ chatId: "chat-1", commands: ["help", "new", "stop", "status", "memory"], token: "tg" }]);
+    });
+
+    it("sets nothing for another platform, a connection that moved to another contact or chat, or one that is gone", async () => {
+        // A Slack connection paired as a Slack contact is not a Telegram chat, whatever the bot keys hold.
+        state.memoryConnection = { ...state.memoryConnection, platform: "slack" };
+        await registerCommandMenu(ctx(), { ...args, platform: "slack" });
+        state.memoryConnection = { platform: "telegram", platformChatId: "chat-1", platformUserId: "contact-1", status: "active", userId: "owner" };
+        await registerCommandMenu(ctx(), { ...args, platformUserId: "someone-else" });
+        await registerCommandMenu(ctx(), { ...args, platformChatId: "chat-9" });
+        state.memoryConnection = null;
+        await registerCommandMenu(ctx(), args);
+
+        expect(state.menus).toStrictEqual([]);
+    });
+
+    it("sets nothing when the pairing is reset while the bot keys are read", async () => {
+        state.onKeyRead = () => {
+            state.memoryConnection = { ...state.memoryConnection, platformUserId: undefined };
+        };
+
+        await registerCommandMenu(ctx(), args);
+
+        expect(state.menus).toStrictEqual([]);
+    });
+
+    it("logs a refusal or a failed call, and neither throws", async () => {
+        const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+        state.menuOk = false;
+        await expect(registerCommandMenu(ctx(), args)).resolves.toBeUndefined();
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining("did not take the command menu"));
+
+        state.menuThrows = true;
+        await expect(registerCommandMenu(ctx(), args)).resolves.toBeUndefined();
+        expect(logged).toHaveBeenCalledWith(expect.stringContaining("Failed to set the Telegram command menu"), expect.anything());
+
+        logged.mockRestore();
     });
 });
 

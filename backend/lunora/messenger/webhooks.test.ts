@@ -470,13 +470,12 @@ describe("Telegram through acceptInbound", () => {
     it("sends everything else to the model: a bare word on Telegram, an unknown /word, a command with trailing text", async () => {
         const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
         const { context, replies, scheduledPaths } = httpContext(KEYS);
-        const texts = ["help", "status", "new", "/foo", "/new hello", "/help me", "/stop"];
+        const texts = ["help", "status", "new", "/foo", "/new hello", "/help me", "/stop now", "stop"];
 
         for (const [index, text] of texts.entries()) {
             await send(context, connectionId, update(index + 1, NOW_SECONDS, text));
         }
 
-        // `/stop` is no command yet, so it is an ordinary message.
         expect(scheduledPaths()).toStrictEqual(texts.map(() => "messenger_respond:generateAndSendResponse"));
         expect(replies()).toHaveLength(texts.length);
         // Rows share a timestamp here, so compare as a set.
@@ -659,7 +658,7 @@ describe("Slack through acceptInbound", () => {
         expect(scheduledPaths()).toStrictEqual(["messenger_respond:sendMemoryDigest"]);
     });
 
-    it("takes `help`, `status` and `new` without the slash on Slack, and still sends bare `stop` to the model", async () => {
+    it("takes `help`, `status`, `new` and `stop` without the slash on Slack", async () => {
         const connectionId = await connection("slack", { platformChatId: "D1", platformUserId: SENDER });
         const { context, replies, scheduledPaths } = httpContext(KEYS);
         const dm = (text: string, ts: number) =>
@@ -678,9 +677,9 @@ describe("Slack through acceptInbound", () => {
             "messenger_respond:sendChatCommandReply",
             "messenger_respond:sendChatCommandReply",
             "messenger_respond:sendChatCommandReply",
-            "messenger_respond:generateAndSendResponse",
+            "messenger_respond:sendChatCommandReply",
         ]);
-        expect(replies()).toHaveLength(1);
+        expect(replies()).toHaveLength(0);
     });
 
     it("resets the Slack thread /new is sent in, and tells a top-level or unknown thread there is nothing to clear", async () => {

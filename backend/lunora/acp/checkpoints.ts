@@ -35,6 +35,7 @@ import { clearRestorePlanOutput, sweepOldCheckpoints } from "./lib/checkpoint-ro
 import { CHECKPOINT_KEEP_MS } from "./lib/constants";
 import { REFUSAL_PREFIX } from "./lib/calls";
 import { ownHostThread } from "./lib/host-thread";
+import { dropWorkCheckpoint } from "./lib/drop-work-checkpoint";
 import { hasOpenFileWork } from "./lib/open-calls";
 import { phraseOfRefusal } from "./lib/restore-reasons";
 import { isAnswer, parseRestoreOutput, RESTORE_PLAN_MAX_ROWS, restoredFiles } from "./lib/restore-result";
@@ -205,6 +206,9 @@ const startRestore = async (
         }
 
         await ctx.db.patch("acpCheckpoints", row._id, { planCallId: call.callId as never });
+    } else {
+        // Files are about to be put back, which can undo what the agent's plan says is done: dropped now, however the restore ends.
+        await dropWorkCheckpoint(ctx, session);
     }
 
     return { callId: call.callId, sent: true };

@@ -1,5 +1,5 @@
 /**
- * `/help`, `/status` and `/new`: the paired owner steers a messenger chat with a fixed word, answered by
+ * `/help`, `/status`, `/new` and `/stop`: the paired owner steers a messenger chat with a fixed word, answered by
  * `respond.ts#answerChatCommand` with no thread row and no model run.
  * The sender is already verified by pairing (`messenger/pairing.ts`), so a command is only ever seen from the owner.
  */
@@ -12,13 +12,13 @@ import type { MessengerReplyToolGroup, StoredReplyTools } from "./reply-tools";
 import { activeReplyToolGroups } from "./reply-tools";
 import { withoutLeadingMention } from "./types";
 
-export type ChatCommand = "help" | "new" | "status";
+export type ChatCommand = "help" | "new" | "status" | "stop";
 
 /**
  * `/help` or Telegram's `/help@my_bot` (group 1), or the bare `help` (group 2): the whole message. Arguments are not
  * ignored: `/help me` is not a command. The `@bot` suffix belongs to the slash form only.
  */
-const CHAT_COMMAND = /^\s*(?:\/(help|new|status)(?:@\S+)?|(help|new|status))\s*$/iu;
+const CHAT_COMMAND = /^\s*(?:\/(help|new|status|stop)(?:@\S+)?|(help|new|status|stop))\s*$/iu;
 
 /**
  * Where the leading slash is optional. Slack and Teams keep a leading slash for their own commands, and a Discord
@@ -39,12 +39,12 @@ export const isPairedDirectChat = (chat: { chatId: string; direct?: boolean }, p
     chat.direct === true && chat.chatId === pairedChatId;
 
 const HELP_TEXT =
-    "/help: this list\n/new: start a new conversation; the history stays, the AI starts fresh\n/status: how this chat replies (in your direct chat with this bot)\n/memory: what this bot remembers about you (in your direct chat with this bot)";
+    "/help: this list\n/new: start a new conversation; the history stays, the AI starts fresh\n/stop: stop the reply being written; it is not sent, and what it used is still charged\n/status: how this chat replies (in your direct chat with this bot)\n/memory: what this bot remembers about you (in your direct chat with this bot)";
 
 /** Slack and Teams swallow a typed slash for their own commands, so their users are told the bare word works. */
 const slashIsSwallowed = (platform: MessengerPlatform): boolean => platform === "slack" || platform === "teams";
 
-const HELP_SLASH_OPTIONAL_NOTE = "\nHere the slash is optional: send `help`, `new` or `status` on its own.";
+const HELP_SLASH_OPTIONAL_NOTE = "\nHere the slash is optional: send `help`, `new`, `stop` or `status` on its own.";
 
 export const helpText = (platform: MessengerPlatform): string => (slashIsSwallowed(platform) ? `${HELP_TEXT}${HELP_SLASH_OPTIONAL_NOTE}` : HELP_TEXT);
 
@@ -103,6 +103,31 @@ export const newCommandReply = (outcome: MessengerResetOutcome | "failed", platf
         ? "Nothing to clear here. On Slack each thread is its own conversation: send new inside a thread to restart it."
         : "Nothing to clear.";
 };
+
+/** What `/stop` did (`functions.ts#stopMessengerChat`). `silent` is a chat nobody may touch from a messenger, which is never answered. */
+export const vMessengerStopOutcome = v.union(v.literal("nothing"), v.literal("silent"), v.literal("stopped"), v.literal("stopping"));
+
+export type MessengerStopOutcome = Infer<typeof vMessengerStopOutcome>;
+
+/** The reply to `/stop`. `stopped` says what a stop cannot undo: the model call already running was charged, and its text stays in the chat's history. */
+const STOP_COMMAND_REPLIES: Record<Exclude<MessengerStopOutcome | "failed", "silent">, string> = {
+    failed: NEW_COMMAND_FAILED_NOTICE,
+    nothing: "Nothing is running.",
+    stopped: "Stopped. The reply in progress is not sent; what it used is still charged.",
+    stopping: "Already stopping.",
+};
+
+export const stopCommandReply = (outcome: MessengerStopOutcome | "failed"): string | undefined =>
+    outcome === "silent" ? undefined : STOP_COMMAND_REPLIES[outcome];
+
+/** The commands Telegram's menu lists in the paired chat (`respond.ts#registerCommandMenu`): names are Telegram's (lowercase, no slash), descriptions at most 256 characters. */
+export const TELEGRAM_MENU_COMMANDS: ReadonlyArray<{ command: string; description: string }> = [
+    { command: "help", description: "List the commands" },
+    { command: "new", description: "Start a new conversation" },
+    { command: "stop", description: "Stop the reply being written" },
+    { command: "status", description: "Show how replies are set up" },
+    { command: "memory", description: "Show what the bot remembers about you" },
+];
 
 const TOOL_GROUP_LABELS: Record<MessengerReplyToolGroup, string> = {
     codeExecution: "code",

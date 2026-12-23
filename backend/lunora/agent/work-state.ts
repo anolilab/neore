@@ -1,11 +1,13 @@
 /**
- * Where the previous agent's work stood when a switch handed the thread over: the task list the model kept in
- * the conversation (`chat/tools/task-list.ts`), as a short, closed, quoted section of the handoff.
+ * Where the previous agent's work stood when a switch handed the thread over, as a short, closed, quoted section of
+ * the handoff. A cloud thread's is derived from the task list the model kept in the conversation
+ * (`chat/tools/task-list.ts`); a coding agent's is what its last turn left on the session
+ * (`acp/lib/work-checkpoint.ts`).
  *
  * The section is a record to check, never an instruction: it is built from a closed shape (a title and one of four
- * statuses per task, no output, no environment, no file contents), each title is one line of at most
- * {@link TITLE_MAX_CHARACTERS} characters, and a title that `redactSecrets` would change is withheld whole. It is
- * derived from the thread's own rows at the switch and stored only inside the divider's handoff text.
+ * statuses per task, and a computer's last commands with their exit codes; no output, no environment, no file
+ * contents), each title is one line of at most {@link TITLE_MAX_CHARACTERS} characters, and a title or command that
+ * `redactSecrets` would change is withheld whole. It reaches another model only inside the divider's handoff text.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -29,11 +31,21 @@ export interface WorkEntry {
     title: string;
 }
 
+/** A command a coding agent ran in a terminal, in the short form `acp/lib/work-checkpoint.ts` makes, and how it exited. */
+export interface WorkCheck {
+    exit: number;
+    label: string;
+}
+
 export interface WorkState {
-    /** When the newest task-list result was saved (milliseconds): the time the section shows, never the clock at compose. */
+    /** When the state was saved (milliseconds): the time the section shows, never the clock at compose. */
     capturedAt: number;
     /** The unfinished tasks in the order they first appeared, then the finished ones in the order they were finished. */
     entries: WorkEntry[];
+    /** A computer's latest commands, newest first; a cloud task list holds none. */
+    lastChecks?: WorkCheck[];
+    /** Tasks the source already left out of `entries`, counted into "and N more". */
+    omitted?: { done: number; open: number };
 }
 
 /** What the section may weigh: characters for a cloud model, UTF-8 bytes (as the signed call carries it) for a computer. */
@@ -43,8 +55,9 @@ export const WORK_STATE_MAX_BYTES = 1500;
 /** Longest a task title is shown, in characters. */
 export const TITLE_MAX_CHARACTERS = 100;
 
-const MAX_DONE_SHOWN = 10;
-const MAX_ACTIVE_SHOWN = 10;
+export const MAX_DONE_SHOWN = 10;
+export const MAX_ACTIVE_SHOWN = 10;
+export const MAX_CHECKS_SHOWN = 3;
 
 /** What replaces a title that looked like a secret. */
 export const WITHHELD_TITLE = "[withheld: looked like a secret]";
@@ -181,6 +194,9 @@ export const workStateOfPath = async (
 const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 const WHITESPACE = /\s+/g;
 
+/** `text` with invisible characters gone and every run of whitespace one space. */
+export const oneLine = (text: string): string => text.replaceAll(INVISIBLE, " ").replaceAll(WHITESPACE, " ").trim();
+
 /**
  * One task title as one line: the sensitive-term placeholders it holds read as their label (a stored tool input keeps the
  * placeholder; a computer must not be sent one, and a model gets the same label so one rule holds for both), invisible characters out, one line, the
@@ -188,7 +204,7 @@ const WHITESPACE = /\s+/g;
  * {@link TITLE_MAX_CHARACTERS} characters. `undefined` for a title with nothing left.
  */
 export const cleanTitle = (title: string): string | undefined => {
-    const line = viewText(title).replaceAll(INVISIBLE, " ").replaceAll(WHITESPACE, " ").trim();
+    const line = oneLine(viewText(title));
 
     if (line === "") {
         return undefined;
@@ -229,20 +245,25 @@ export const renderWorkState = (state: WorkState | undefined, target: "cloud" | 
     // The one that was begun comes before the open ones, so a cut for size or count takes open tasks first.
     const active = [...titled.filter((entry) => entry.status === "in_progress"), ...titled.filter((entry) => entry.status === "open")];
 
-    // Dropped for size first from the oldest finished task, then from the end of the open ones.
+    // Dropped for size first from the oldest finished task, then from the end of the open ones, then from the oldest command.
     let doneShown = done.slice(-MAX_DONE_SHOWN);
     let activeShown = active.slice(0, MAX_ACTIVE_SHOWN);
+    let checksShown = (state.lastChecks ?? []).slice(0, MAX_CHECKS_SHOWN).flatMap((check) => {
+        const label = cleanTitle(check.label);
+
+        return label === undefined ? [] : [`\`${label}\` exited ${String(check.exit)}`];
+    });
 
     const build = (): string | undefined => {
         const inProgress = activeShown.filter((entry) => entry.status === "in_progress").map((entry) => entry.title);
         const open = activeShown.filter((entry) => entry.status === "open").map((entry) => entry.title);
-        const activeMore = more(active.length - activeShown.length);
+        const activeMore = more(active.length - activeShown.length + (state.omitted?.open ?? 0));
+        const doneCount = done.length + (state.omitted?.done ?? 0);
         const lines = [
-            ...(doneShown.length > 0 || done.length > 0
-                ? [`marked done by the previous agent: ${[...doneShown, ...more(done.length - doneShown.length)].join(" | ")}`]
-                : []),
+            ...(doneCount > 0 ? [`marked done by the previous agent: ${[...doneShown, ...more(doneCount - doneShown.length)].join(" | ")}`] : []),
             ...(inProgress.length > 0 ? [`in progress when it stopped (result unknown, verify before redoing): ${inProgress.join(" | ")}`] : []),
             ...(open.length > 0 || activeMore.length > 0 ? [`open: ${[...open, ...activeMore].join(" | ")}`] : []),
+            ...(checksShown.length > 0 ? [`run in a terminal in its last turn, newest first: ${checksShown.join(" | ")}`] : []),
         ];
 
         if (lines.length === 0) {
@@ -269,6 +290,8 @@ export const renderWorkState = (state: WorkState | undefined, target: "cloud" | 
             doneShown = doneShown.slice(1);
         } else if (activeShown.length > 0) {
             activeShown = activeShown.slice(0, -1);
+        } else if (checksShown.length > 0) {
+            checksShown = checksShown.slice(0, -1);
         } else {
             return undefined;
         }
