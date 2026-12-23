@@ -501,4 +501,22 @@ describe("ComposerInput with /fork in the draft", () => {
 
         expect(useChatUIStore.getState().composerText).toBe("/fork");
     });
+    it("is neither sent nor fanned out by a composer that has an override, a model comparison's: it refuses and keeps the draft", async () => {
+        const override = vi.fn();
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ComposerInput onSubmitOverride={override} />
+            </QueryClientProvider>,
+        );
+        typeDraft("/fork");
+        pressSend();
+        await forked();
+
+        expect(override).not.toHaveBeenCalled();
+        expect(harness.sendMessage).not.toHaveBeenCalled();
+        expect(harness.fork).not.toHaveBeenCalled();
+        expect(harness.showInfo).toHaveBeenCalledWith("/fork cannot be used here. Open the chat itself to fork it.", expect.anything());
+        expect(useChatUIStore.getState().composerText).toBe("/fork");
+    });
 });

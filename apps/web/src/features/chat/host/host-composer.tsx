@@ -1137,6 +1137,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         const next = cleanPromptText(editing.text);
+
+        // `/fork` is the app's command here, so a queued message may not become one: the editor stays open with the typed text.
+        // An agent that lists a `fork` command of its own keeps it, and its text can be queued as any other.
+        if (ownsFork && isForkAttempt(next)) {
+            toast.info(t`/fork cannot be queued. Remove it from the message to save your edit.`);
+
+            return;
+        }
+
         const position = queue.items.findIndex((item) => item.id === editing.id);
         const original = queue.items[position]?.text;
 

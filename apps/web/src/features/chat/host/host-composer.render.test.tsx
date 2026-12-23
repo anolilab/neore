@@ -2964,6 +2964,38 @@ describe("/fork in the coding-agent composer", () => {
         expect(sendCalls()).toEqual([]);
     });
 
+    describe("a queued message edited into /fork", () => {
+        const QUEUE_EDIT = "Edit queued message";
+        const QUEUED_MESSAGE = "then run the tests";
+        const queueOne = async (running: Record<string, unknown>) => {
+            mount({ ...running, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            fireEvent.change(box, { target: { value: QUEUED_MESSAGE } });
+            fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+            fireEvent.click(await screen.findByRole("button", { name: EDIT_BUTTON }));
+            fireEvent.change(screen.getByLabelText(QUEUE_EDIT), { target: { value: "/fork" } });
+            fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        };
+        const queuedTexts = () => usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text);
+
+        it("is refused with a message and the editor stays open with the typed text", async () => {
+            await queueOne(forkable());
+
+            await waitFor(() => expect(toast.info).toHaveBeenCalledWith("/fork cannot be queued. Remove it from the message to save your edit."));
+            expect(queuedTexts()).toEqual([QUEUED_MESSAGE]);
+            expect((screen.getByLabelText(QUEUE_EDIT) as HTMLTextAreaElement).value).toBe("/fork");
+        });
+
+        it("is saved when the agent lists a fork command of its own", async () => {
+            await queueOne(forkable({ agentState: { availableCommands: [{ description: "The agent's own fork", name: "fork" }] } }));
+
+            await waitFor(() => expect(queuedTexts()).toEqual(["/fork"]));
+            expect(toast.info).not.toHaveBeenCalled();
+        });
+    });
+
     it("is not listed before the session has ended a turn, but a typed /fork still reaches the server's answer, never the agent", async () => {
         mount(session({ agentLabel: "Example agent", agentState: { availableCommands: COMMANDS }, capabilities: forks }));
 

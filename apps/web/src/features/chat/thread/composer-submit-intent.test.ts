@@ -57,8 +57,10 @@ describe(composerSubmitIntent, () => {
         expect(composerSubmitIntent({ ...THREAD, hasAttachments: true, text: "/fork try another way" })).toBe("fork");
     });
 
-    it("sends a fork command typed in another composer than the thread's as a message", () => {
-        expect(composerSubmitIntent({ ...THREAD, isThreadComposer: false, text: "/fork" })).toBe("send");
+    it("runs a fork command in a composer other than the thread's too: a comparison fans a message out to every model", () => {
+        expect(composerSubmitIntent({ ...THREAD, isThreadComposer: false, text: "/fork" })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, isComparisonValid: true, isThreadComposer: false, text: "/fork" })).toBe("fork");
+        expect(composerSubmitIntent({ ...THREAD, isStreaming: true, isThreadComposer: false, text: "/fork" })).toBe("fork");
     });
 
     it("treats a command with an attachment as a message", () => {

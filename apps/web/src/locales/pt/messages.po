@@ -1860,6 +1860,15 @@ msgstr "há {years} anos"
 msgid "// Empty"
 msgstr "// Vazio"
 
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "/fork cannot be queued. Remove it from the message to save your edit."
+msgstr "/fork não pode entrar na fila. Remova-o da mensagem para salvar sua edição."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "/fork cannot be used here. Open the chat itself to fork it."
+msgstr "/fork não pode ser usado aqui. Abra o próprio chat para criar uma cópia dele."
+
 #: src/features/chat/fork/use-fork-chat.ts
 msgid "/fork takes no files. Remove them to fork this chat."
 msgstr "/fork não aceita arquivos. Remova-os para criar uma cópia deste chat."

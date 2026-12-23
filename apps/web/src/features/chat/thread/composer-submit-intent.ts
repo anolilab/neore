@@ -6,7 +6,7 @@ import { isForkAttempt } from "@/features/chat/fork/fork-logic";
 /**
  * What a composer submit does with its draft:
  * - `compact` / `clear`: runs the command, and sends nothing;
- * - `fork`: runs the command or refuses it, and sends nothing, with files attached or text after it too (the draft stays whole);
+ * - `fork`: runs the command or refuses it, and sends nothing, in any composer, with files attached or text after it too (the draft stays whole);
  * - `queue`: joins the thread's local queue, as a reply is still streaming;
  * - `wait`: nothing, as a reply is streaming and this composer has no queue (a comparison, a new chat);
  * - `send`: sends it.
@@ -40,12 +40,12 @@ export const composerSubmitIntent = ({
         if (!hasAttachments && isClearCommand(text)) {
             return "clear";
         }
+    }
 
-        // Before the streaming branch, and with files too: a `/fork` is never queued to reach the model later or sent with a file. The
-        // command refuses (it takes no text or files) and the draft stays whole.
-        if (isForkAttempt(text)) {
-            return "fork";
-        }
+    // In every composer, before the streaming branch, and with files too: a `/fork` is never queued to reach the model later, sent with a
+    // file, or sent to each model a comparison composer fans out to. It forks or refuses, and the draft stays whole.
+    if (isForkAttempt(text)) {
+        return "fork";
     }
 
     // Queue, wait or send is the shared policy (`core/utils/send-guard.ts`), which the preview dialog's run asks too. Offline is not decided here:

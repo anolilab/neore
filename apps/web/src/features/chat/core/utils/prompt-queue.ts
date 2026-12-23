@@ -24,7 +24,6 @@ import type { ReferenceSelection } from "@/features/chat/components/reference-pi
 import type { MediaRunOverrides } from "@/features/chat/core/context/send-message";
 import type { SearchMode } from "@/features/chat/core/stores/model-store";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
-import { isForkAttempt } from "@/features/chat/fork/fork-logic";
 
 /**
  * What a queued message may carry in place of the composer's choice at the time it is sent. Absent means the message follows
@@ -128,7 +127,7 @@ export const prependPrompt = <A>(state: PromptQueueState<A>, item: QueuedPrompt<
 /**
  * Replaces the text of a queued message in place, so it keeps its place. A changed text takes `newId`, and an unchanged one
  * keeps its id. A steered message is already in the running reply, so it cannot be edited here. Hidden characters go, as
- * on enqueue. A `/fork` is a command, never a message: an edit into one keeps the text the item had, so no queued item ever carries it.
+ * on enqueue.
  *
  * `overrides` is the model and search mode the message should have after the edit, replacing what it had (a field left out
  * means the composer's choice at send time); left out altogether, they stay as they were. A changed model or mode alone is
@@ -141,7 +140,7 @@ export const editQueuedPrompt = <A>(state: PromptQueueState<A>, id: string, text
         items: state.items.map((item) => {
             // Text that is only hidden characters is no message: the item keeps its text rather than becoming empty. A message
             // that carries attachments is still one without text, so its model and search mode can be saved.
-            if (item.id !== id || item.steer !== undefined || isForkAttempt(text) || (cleanPromptText(text) === "" && item.attachments.length === 0)) {
+            if (item.id !== id || item.steer !== undefined || (cleanPromptText(text) === "" && item.attachments.length === 0)) {
                 return item;
             }
 

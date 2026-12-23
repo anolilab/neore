@@ -905,6 +905,14 @@ const ComposerInput = ({
     // draft of the chat it was run from: another chat's `/fork`, typed meanwhile, is not this one's to clear.
     const runForkCommand = useCallback(
         async (forkText: string): Promise<boolean> => {
+            // Only a chat's own composer (and a new chat's) has the source that can fork. Any other, a model comparison's included,
+            // would fan the text out as a message, so it refuses and keeps the draft.
+            if (forkRef.current === null) {
+                showInfo(t`/fork cannot be used here. Open the chat itself to fork it.`, { id: "composer-fork-unavailable" });
+
+                return false;
+            }
+
             const startedThreadId = threadId;
             const { attachedReferences, composerAttachments } = useChatUIStore.getState();
             const forked =
@@ -924,7 +932,7 @@ const ComposerInput = ({
 
             return forked;
         },
-        [isMediaRunStoppable, isStreaming, setText, threadId],
+        [isMediaRunStoppable, isStreaming, setText, t, threadId],
     );
     const forkFromMenu = useCallback(async (): Promise<boolean> => await runForkCommand("/fork"), [runForkCommand]);
     const {
