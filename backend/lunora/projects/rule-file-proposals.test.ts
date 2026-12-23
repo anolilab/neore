@@ -183,6 +183,10 @@ describe("the level", () => {
 
         await expect(read(MEMBER, listProjectRuleFiles, { projectId })).resolves.toMatchObject({ access: "suggest", canEdit: false, canSuggest: true });
         await expect(read(OWNER, listProjectRuleFiles, { projectId })).resolves.toMatchObject({ canEdit: true, canSuggest: false });
+
+        const personal = await run(async (ctx) => await ctx.db.insert("projects", { createdAt: NOW, title: "Mine", updatedAt: NOW, userId: OWNER }));
+
+        await expect(read(OWNER, listProjectRuleFiles, { projectId: personal })).resolves.not.toHaveProperty("access");
         await expect(call(MEMBER, setProjectRuleFiles, { projectId, revision: "x", ruleFiles: [] })).rejects.toThrow("Project not found");
     });
 });

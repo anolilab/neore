@@ -2,7 +2,7 @@
  * What a suggestion sends, and how the review shows it: only what changed, every change on a line of its own, and every character
  * that would not be seen written out. Text nobody can read is how a bad instruction passes a review.
  */
-import { findHiddenText } from "@neore/ai/utils";
+import { revealHidden } from "@/lib/reveal-hidden";
 
 import type { DiffLine } from "./skill-builder";
 import { diffLines } from "./skill-builder";
@@ -29,22 +29,6 @@ export const toSuggestionArgs = (values: SkillFormValues, skill: EditableSkill):
         ...(note && { note }),
         variables: payload.variables,
     };
-};
-
-const hiddenName = (character: string): string => `⟨U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`;
-
-/** The text with each character that draws nothing, or reorders its neighbours, written as its code point. */
-export const revealHidden = (text: string): { count: number; text: string } => {
-    const found = findHiddenText(text);
-    let shown = "";
-    let from = 0;
-
-    for (const { index, length } of found) {
-        shown += text.slice(from, index) + hiddenName(text.slice(index, index + length));
-        from = index + length;
-    }
-
-    return { count: found.length, text: shown + text.slice(from) };
 };
 
 export type SuggestionField = "instructions" | "preferredModel" | "reasoningEffort" | "searchMode" | "tools" | "variables" | "voice";

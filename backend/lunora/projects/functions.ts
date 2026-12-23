@@ -378,8 +378,8 @@ export const listProjectRuleFiles = authQuery
         v.union(
             v.null(),
             v.object({
-                /** What the owner lets the other members of the organization do; `view` when nothing was set. */
-                access: v.union(v.literal("view"), v.literal("suggest")),
+                /** What the owner lets the other members of the organization do; absent for a project of none. */
+                access: v.optional(v.union(v.literal("view"), v.literal("suggest"))),
                 canEdit: v.boolean(),
                 /** May offer a change the owner decides. */
                 canSuggest: v.boolean(),
@@ -415,7 +415,7 @@ export const listProjectRuleFiles = authQuery
         const access = project.ruleFileOrgAccess === "suggest" ? ("suggest" as const) : ("view" as const);
 
         return {
-            access,
+            ...(project.organizationId && { access }),
             canEdit,
             // `readableProject` admitted a caller who is not the owner through their membership of the project's organization.
             canSuggest: !canEdit && access === "suggest" && !!project.organizationId && !!project.userId,

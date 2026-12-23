@@ -2843,6 +2843,7 @@ msgstr "Cor de destaque atualizada"
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/user-invitations-card.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Accept"
@@ -2869,6 +2870,7 @@ msgstr "Aceite ou recuse convites para participar de organizações"
 msgid "Accept the suggested next prompt with Tab"
 msgstr "Aceitar com Tab o próximo prompt sugerido"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"
 msgstr "Aceita"
@@ -3475,8 +3477,8 @@ msgstr "Adicionado à sua revisão. Nada é publicado até você enviar a revis�
 msgid "Added, switched off"
 msgstr "Adicionado, desativado"
 
+#: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
-#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Added:"
 msgstr "Adicionado:"
 
@@ -4336,6 +4338,8 @@ msgid "Also viewing"
 msgstr "Também visualizando"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Always"
 msgstr "Sempre"
@@ -4791,6 +4795,8 @@ msgid "Application Error"
 msgstr "Erro do aplicativo"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "Applies"
 msgstr "Aplica-se"
 
@@ -6569,6 +6575,7 @@ msgstr "por um colaborador"
 msgid "By a deleted account"
 msgstr "Por uma conta excluída"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "By another member"
@@ -6600,6 +6607,7 @@ msgstr "Por modelo, os com mais tokens de prompt primeiro."
 msgid "by you"
 msgstr "por você"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "By you"
@@ -6754,6 +6762,7 @@ msgstr "Pode gerenciar"
 msgid "Can manage team settings and members"
 msgstr "Pode gerenciar as configurações e os membros da equipe"
 
+#: src/features/projects/components/rule-file-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Can suggest changes"
@@ -6842,6 +6851,7 @@ msgstr "Canadá"
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/projects/components/project-team-notes.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
@@ -7113,6 +7123,7 @@ msgid "Chain-of-thought transparency at speed"
 msgstr "Transparência da cadeia de pensamento com velocidade"
 
 #: src/features/evals/components/run-comparison.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 msgid "Change"
 msgstr "Variação"
 
@@ -8044,6 +8055,7 @@ msgstr "Seu computador está clonando. Isso pode levar um minuto."
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
@@ -14912,6 +14924,7 @@ msgstr "expirado"
 
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/settings/connectors/connector-card.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Expired"
@@ -16433,7 +16446,12 @@ msgstr "Entrada de arquivo"
 msgid "File manager"
 msgstr "Gerenciador de arquivos"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "File patterns"
+msgstr "Padrões de arquivo"
+
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "File patterns, one per line"
 msgstr "Padrões de arquivo, um por linha"
 
@@ -19916,6 +19934,8 @@ msgstr "instruções"
 
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
@@ -22851,6 +22871,7 @@ msgstr "Os membros podem usá-la. Proprietários e administradores da organizaç
 msgid "Members of {organizationName} can attach this collection and the AI can cite it for them. Only you can change it."
 msgstr "Membros de {organizationName} podem anexar esta coleção e a IA pode citá-la para eles. Só você pode alterá-la."
 
+#: src/features/projects/components/rule-file-access.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of the organization"
 msgstr "Membros da organização"
@@ -24051,6 +24072,8 @@ msgstr "nome"
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -24529,6 +24552,10 @@ msgstr "Novo dataset"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "New Export"
 msgstr "Nova exportação"
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "New file"
+msgstr "Novo arquivo"
 
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
@@ -25161,6 +25188,7 @@ msgstr "Não é mais compartilhado com a organização"
 msgid "No longer shared with your organization"
 msgstr "Não está mais compartilhado com a sua organização"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "No longer wanted"
 msgstr "Não é mais necessária"
@@ -27320,6 +27348,7 @@ msgstr "Opcional. Critérios que o juiz usa para avaliar a resposta."
 msgid "Optional. Defaults to the skill's preferred model, then the default model."
 msgstr "Opcional. Usa o modelo preferido da habilidade e, depois, o modelo padrão."
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Optional. Shown to whoever reviews it."
 msgstr "Opcional. Exibido para quem for revisar."
@@ -27531,6 +27560,7 @@ msgstr "Outros modelos de vídeo"
 msgid "Our privacy policy explains how we collect, use, and protect your personal data in accordance with GDPR and other applicable data protection laws."
 msgstr "Nossa política de privacidade explica como coletamos, usamos e protegemos seus dados pessoais de acordo com o RGPD e outras leis de proteção de dados aplicáveis."
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Out of date"
 msgstr "Desatualizada"
@@ -30584,6 +30614,7 @@ msgstr "Usuários comuns"
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/user-invitations-card.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
@@ -30594,6 +30625,7 @@ msgstr "Recusar"
 msgid "Reject this suggestion?"
 msgstr "Rejeitar esta sugestão?"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Rejected"
 msgstr "Recusada"
@@ -30735,6 +30767,10 @@ msgstr "Lembrar de mim"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Reminder, once, at"
 msgstr ""
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "Removal"
+msgstr "Remoção"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx
 #: ../../packages/ui/src/components/combobox.tsx
@@ -31023,8 +31059,8 @@ msgstr "Removido dos favoritos"
 msgid "Removed server"
 msgstr "Servidor removido"
 
+#: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
-#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Removed:"
 msgstr "Removido:"
 
@@ -31739,11 +31775,16 @@ msgstr "Reverter"
 msgid "Reverting…"
 msgstr "Revertendo…"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Review"
 msgstr "Revisar"
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "Review {what}"
+msgstr "Revisar {what}"
 
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Review and add"
@@ -33508,6 +33549,7 @@ msgstr "Enviar agora a mensagem na fila {0}"
 msgid "Send reply now"
 msgstr "Enviar resposta agora"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Send suggestion"
@@ -35021,6 +35063,7 @@ msgstr "Algo deu errado do nosso lado. Tente novamente em instantes."
 msgid "Something went wrong. Nothing was changed. Try again."
 msgstr "Algo deu errado. Nada foi alterado. Tente novamente."
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/skills/components/skill-list.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
@@ -36398,7 +36441,9 @@ msgstr "Os critérios de sucesso devem ter no máximo {CRITERIA_MAX} caracteres"
 msgid "Successfully imported {imported} conversations from {0}"
 msgstr "{imported} conversas importadas de {0} com sucesso"
 
+#: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-item.tsx
 msgid "Suggest a change"
@@ -36408,9 +36453,18 @@ msgstr "Sugerir uma alteração"
 msgid "Suggest a change to {changed}"
 msgstr "Sugerir uma alteração em {changed}"
 
+#: src/features/projects/components/project-rule-files.tsx
+msgid "Suggest a change to {name}"
+msgstr "Sugerir uma alteração em {name}"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggest a decision"
 msgstr "Sugerir uma decisão"
+
+#: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
+msgid "Suggest a new rule file"
+msgstr "Sugerir um novo arquivo de regras"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggest a note"
@@ -36427,6 +36481,18 @@ msgstr "Sugira soluções inovadoras para reduzir o lixo plástico"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggest note"
 msgstr "Sugerir nota"
+
+#: src/features/projects/components/project-rule-files.tsx
+msgid "Suggest removing"
+msgstr "Sugerir remoção"
+
+#: src/features/projects/components/project-rule-files.tsx
+msgid "Suggest removing {name}"
+msgstr "Sugerir a remoção de {name}"
+
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
+msgid "Suggest removing this file"
+msgstr "Sugerir a remoção deste arquivo"
 
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx
 msgid "Suggest scheduled tasks"
@@ -36445,10 +36511,12 @@ msgstr "Sugeridos"
 msgid "Suggested answers"
 msgstr "Respostas sugeridas"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggested change"
 msgstr "Alteração sugerida"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggested changes"
 msgstr "Alterações sugeridas"
@@ -36460,6 +36528,10 @@ msgstr "Próximo prompt sugerido: {nextPromptSuggestion}. Pressione Tab para ins
 #: src/features/settings/lib/settings-keywords.ts
 msgid "suggested prompt"
 msgstr "prompt sugerido"
+
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "Suggested removal"
+msgstr "Remoção sugerida"
 
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Suggested tasks"
@@ -36477,6 +36549,7 @@ msgstr "Sugestão aceita"
 msgid "Suggestion accepted."
 msgstr "Sugestão aceita."
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion applied"
 msgstr "Sugestão aplicada"
@@ -36497,6 +36570,7 @@ msgstr "Sugestão expirada"
 msgid "Suggestion out of date"
 msgstr "Sugestão desatualizada"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion rejected"
@@ -36506,6 +36580,7 @@ msgstr "Sugestão recusada"
 msgid "Suggestion rejected."
 msgstr "Sugestão rejeitada."
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
 msgid "Suggestion sent"
 msgstr "Sugestão enviada"
@@ -36518,6 +36593,7 @@ msgstr "Sugestão enviada."
 msgid "Suggestion updates"
 msgstr "Atualizações das sugestões"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion withdrawn"
@@ -36534,6 +36610,7 @@ msgstr "sugestões"
 #: src/features/develop/components/guide-tab.tsx
 #: src/features/develop/components/guide-view.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-item.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Suggestions"
@@ -38293,6 +38370,14 @@ msgstr "Não foi possível conectar a extensão."
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "A extensão poderá ler e enviar chats como {0}. Você pode desconectá-la a qualquer momento saindo da conta na extensão ou encerrando a sessão dela nas configurações da sua conta."
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "The file changed since this was suggested, so it can no longer be applied."
+msgstr "O arquivo mudou desde esta sugestão, que não pode mais ser aplicada."
+
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "The file changed since this was suggested. Ask for a new suggestion."
+msgstr "O arquivo mudou desde esta sugestão. Peça uma nova."
+
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
@@ -38814,6 +38899,14 @@ msgstr "O segredo anterior continua sendo aceito até {0}."
 msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
 msgstr "O processador deste computador está muito ocupado há algum tempo. As execuções do agente podem ficar lentas."
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "The project no longer takes this suggestion."
+msgstr "O projeto não aceita mais esta sugestão."
+
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
+msgid "The project's owner decides whether your change is applied."
+msgstr "O proprietário do projeto decide se sua alteração será aplicada."
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The project's owner has to turn sharing on again first."
 msgstr "Primeiro o proprietário do projeto precisa reativar o compartilhamento."
@@ -39068,14 +39161,17 @@ msgstr "O subagente"
 msgid "The sub-agent could not start."
 msgstr "O subagente não pôde ser iniciado."
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "The suggested text is no longer kept."
 msgstr "O texto sugerido não é mais mantido."
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "The suggestion could not be loaded."
 msgstr "Não foi possível carregar a sugestão."
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "The suggestions could not be loaded."
 msgstr "Não foi possível carregar as sugestões."
@@ -40373,10 +40469,12 @@ msgstr "Este subagente tem outras solicitações em espera. Responder a esta o d
 msgid "This sub-agent run is no longer available."
 msgstr "Esta execução do subagente não está mais disponível."
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "This suggestion contains invisible characters, written out below as ⟨U+…⟩. Check them before you accept."
 msgstr "Esta sugestão contém caracteres invisíveis, escritos abaixo como ⟨U+…⟩. Verifique-os antes de aceitar."
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "This suggestion has expired."
 msgstr "Esta sugestão expirou."
@@ -43155,9 +43253,14 @@ msgid "Vietnamese (Vietnam)"
 msgstr "Vietnamita (Vietnã)"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "View"
 msgstr "Visualização"
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "View {what}"
+msgstr "Ver {what}"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "View a summary of the personal data we process about you (GDPR Article 15 - Right of Access)"
@@ -43222,6 +43325,7 @@ msgstr "Ver a última novidade: {0}"
 msgid "View on Google Maps"
 msgstr "Ver no Google Maps"
 
+#: src/features/projects/components/rule-file-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "View only"
@@ -43455,6 +43559,7 @@ msgstr "Aguarde a resposta terminar e tente novamente."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Waiting"
 msgstr "Aguardando"
@@ -43995,10 +44100,14 @@ msgid "When a reply pauses because a usage limit was reached, it resumes by itse
 msgstr "Quando uma resposta é pausada porque um limite de uso foi atingido, ela retoma sozinha quando o limite é redefinido. Desativado: ela espera você retomar."
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When files match"
 msgstr "Quando os arquivos correspondem"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When needed"
 msgstr "Quando necessário"
 
@@ -44023,6 +44132,8 @@ msgid "When to delegate"
 msgstr "Quando delegar"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When to read it"
 msgstr "Quando lê-lo"
 
@@ -44141,6 +44252,7 @@ msgstr "Por que o {0}"
 msgid "Why <0>Neore.</0>"
 msgstr "Por que <0>Neore.</0>"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Why this change?"
 msgstr "Por que esta alteração?"
@@ -44210,6 +44322,7 @@ msgid "With this, it fires when the text starts to contain the phrase, not on ev
 msgstr "Com isto, ele dispara quando o texto passa a conter a frase, e não a cada alteração."
 
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Withdraw"
 msgstr "Retirar"
@@ -44218,6 +44331,7 @@ msgstr "Retirar"
 msgid "Withdraw this suggestion?"
 msgstr "Retirar esta sugestão?"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Withdrawn"
 msgstr "Retirada"

@@ -3,6 +3,7 @@ import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 
+import { ago, DAY } from "@/storybook/clock";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers } from "@/storybook/lunora";
 
@@ -14,7 +15,7 @@ const FILES = [
     { content: "Run the deploy script, then check the logs.", description: "How we deploy a release", id: "deploy", mode: "auto" as const, title: "Deploy" },
 ];
 
-const ruleFiles = (canEdit: boolean) => lunora(api.projects.functions.listProjectRuleFiles, { canEdit, files: FILES, revision: "r1" });
+const ruleFiles = (canEdit: boolean) => lunora(api.projects.functions.listProjectRuleFiles, { canEdit, canSuggest: false, files: FILES, revision: "r1" });
 
 const REPOSITORY = { id: "repo-1", isDefault: true, revision: 0, url: "https://github.com/acme/web.git" };
 
@@ -105,6 +106,50 @@ export const ReadOnly: Story = {
         await expect(await canvas.findByText("How we deploy a release")).toBeVisible();
         await expect(canvas.getByText("When needed")).toBeVisible();
         await expect(canvas.queryByRole("button", { name: "Import files" })).toBeNull();
+    },
+};
+
+/** A project of an organization that takes suggestions, with one waiting. */
+const suggestable = (canEdit: boolean) =>
+    lunoraHandlers(
+        ...userFixtures(),
+        lunora(api.projects.functions.listProjectRuleFiles, { access: "suggest", canEdit, canSuggest: !canEdit, files: FILES, revision: "r1" }),
+        noRepositories,
+        lunora(api.projects.rule_file_proposals.listRuleFileProposals, [
+            {
+                canDecide: canEdit,
+                createdAt: ago(DAY),
+                fileId: "style",
+                fileTitle: "Style",
+                id: "proposal_1" as never,
+                isMine: !canEdit,
+                op: "replace" as const,
+                proposerName: "Grace Hopper",
+                status: "pending" as const,
+            },
+        ]),
+    );
+
+/** A member at "can suggest changes": they read the files, offer a change to each or a new one, and see their own suggestions. */
+export const MemberMaySuggest: Story = {
+    parameters: { msw: { handlers: { lunora: suggestable(false) } } },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+
+        await expect(await canvas.findByRole("button", { name: "Suggest a change to Style" })).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "Suggest a new rule file" })).toBeVisible();
+        await expect(await canvas.findByRole("button", { name: "View Style" })).toBeVisible();
+    },
+};
+
+/** The owner with a suggestion waiting, and the choice of what members may do. */
+export const OwnerWithSuggestion: Story = {
+    parameters: { msw: { handlers: { lunora: suggestable(true) } } },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement);
+
+        await expect(await canvas.findByRole("button", { name: "Review Style" })).toBeVisible();
+        await expect(canvas.getByRole("combobox", { name: "Members of the organization" })).toBeVisible();
     },
 };
 

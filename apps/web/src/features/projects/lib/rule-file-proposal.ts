@@ -1,0 +1,54 @@
+/** How a suggested rule-file change reads in its review: each part that differs, line by line, hidden characters written out. */
+import { diffLines } from "@/features/skills/lib/skill-builder";
+import { revealHidden } from "@/lib/reveal-hidden";
+
+export type RuleFileMode = "always" | "auto" | "glob";
+
+export interface SuggestedRuleFile {
+    content: string;
+    description?: string;
+    globs?: string[];
+    id: string;
+    mode: RuleFileMode;
+    title: string;
+}
+
+export type RuleFilePart = "content" | "description" | "mode" | "patterns" | "title";
+
+/**
+ * The changed parts between the file as it is (`undefined` for a new one) and as suggested (`undefined` for a removal), and how
+ * many characters in the suggested text would not be seen.
+ */
+export const buildRuleFileDiff = (
+    current: SuggestedRuleFile | undefined,
+    suggested: SuggestedRuleFile | undefined,
+    modeLabels: Record<RuleFileMode, string>,
+): { changes: { field: RuleFilePart; lines: ReturnType<typeof diffLines> }[]; hidden: number } => {
+    const textOf = (file: SuggestedRuleFile | undefined): Record<RuleFilePart, string> => {
+        return {
+            content: file?.content ?? "",
+            description: file?.description ?? "",
+            mode: file ? modeLabels[file.mode] : "",
+            // Quoted, so a pattern with a line break cannot read as two.
+            patterns: (file?.globs ?? []).map((glob) => JSON.stringify(glob)).join("\n"),
+            title: file?.title ?? "",
+        };
+    };
+    const before = textOf(current);
+    const after = textOf(suggested);
+    const changes: { field: RuleFilePart; lines: ReturnType<typeof diffLines> }[] = [];
+    let hidden = 0;
+
+    for (const field of ["title", "mode", "patterns", "description", "content"] as const) {
+        if (before[field] === after[field]) {
+            continue;
+        }
+
+        const next = revealHidden(after[field]);
+
+        hidden += next.count;
+        changes.push({ field, lines: diffLines(revealHidden(before[field]).text, next.text) });
+    }
+
+    return { changes, hidden };
+};

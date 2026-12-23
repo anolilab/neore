@@ -6,17 +6,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from "@neore/ui/components/skeleton";
 import { toast } from "sonner";
 
+import ReviewDiff from "@/components/review-diff";
+import { revealHidden } from "@/lib/reveal-hidden";
+
 import { useDecideSkillProposal, useSkillProposal } from "../hooks/use-skill-proposals";
 import type { SkillSuggestionContent, SuggestionField } from "../lib/skill-proposal";
-import { buildSuggestionDiff, revealHidden } from "../lib/skill-proposal";
-
-const LINE_STYLES = {
-    added: "bg-emerald-500/10 px-3 whitespace-pre-wrap break-words",
-    removed: "bg-red-500/10 px-3 whitespace-pre-wrap break-words line-through decoration-red-500/40",
-    same: "text-muted-foreground px-3 whitespace-pre-wrap break-words",
-} as const;
-
-const LINE_MARKERS = { added: "+ ", removed: "− ", same: "  " } as const;
+import { buildSuggestionDiff } from "../lib/skill-proposal";
 
 /** One suggestion against the skill as it is now. Its proposer can only read it and take it back. */
 const SkillProposalReviewDialog = ({
@@ -42,7 +37,6 @@ const SkillProposalReviewDialog = ({
         variables: t`Variables`,
         voice: t`Voice`,
     };
-    const lineLabels = { added: t`Added:`, removed: t`Removed:` };
 
     const decide = async (decision: "accept" | "reject" | "withdraw") => {
         try {
@@ -97,23 +91,12 @@ const SkillProposalReviewDialog = ({
                     {note !== undefined && <p className="text-sm whitespace-pre-wrap">{note.text}</p>}
                     {proposal && !suggestion && <p className="text-muted-foreground text-sm">{t`The suggested text is no longer kept.`}</p>}
                     {diff && (
-                        <ul aria-label={t`Suggested changes`} className="space-y-3">
-                            {diff.changes.map((change) => (
-                                <li className="border-border/50 rounded-lg border text-xs" key={change.field}>
-                                    <p className="border-border/50 border-b px-3 py-1.5 font-medium">{fieldLabels[change.field]}</p>
-                                    <div className="max-h-60 overflow-auto font-mono">
-                                        {change.lines.map((line, index) => (
-                                            // Lines are positional; the diff is rebuilt, never reordered.
-                                            <div className={LINE_STYLES[line.kind]} key={index}>
-                                                <span aria-hidden="true">{LINE_MARKERS[line.kind]}</span>
-                                                {line.kind !== "same" && <span className="sr-only">{lineLabels[line.kind]} </span>}
-                                                {line.text}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
+                        <ReviewDiff
+                            label={t`Suggested changes`}
+                            parts={diff.changes.map((change) => {
+                                return { key: change.field, label: fieldLabels[change.field], lines: change.lines };
+                            })}
+                        />
                     )}
                 </DialogPanel>
                 <DialogFooter className="border-border/50 border-t" variant="bare">

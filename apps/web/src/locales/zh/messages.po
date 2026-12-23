@@ -2843,6 +2843,7 @@ msgstr "强调色已更新"
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/user-invitations-card.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Accept"
@@ -2869,6 +2870,7 @@ msgstr "接受或拒绝加入组织的邀请"
 msgid "Accept the suggested next prompt with Tab"
 msgstr "用 Tab 接受建议的下一条提示"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"
 msgstr "已接受"
@@ -3475,8 +3477,8 @@ msgstr "已添加到你的审查。在你提交审查之前不会发布任何内
 msgid "Added, switched off"
 msgstr "已添加，处于关闭状态"
 
+#: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
-#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Added:"
 msgstr "新增："
 
@@ -4336,6 +4338,8 @@ msgid "Also viewing"
 msgstr "同时在看"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Always"
 msgstr "始终"
@@ -4791,6 +4795,8 @@ msgid "Application Error"
 msgstr "应用错误"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "Applies"
 msgstr "应用方式"
 
@@ -6569,6 +6575,7 @@ msgstr "由协作者"
 msgid "By a deleted account"
 msgstr "操作人：已删除的账户"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "By another member"
@@ -6600,6 +6607,7 @@ msgstr "按模型，提示词 token 最多的在前。"
 msgid "by you"
 msgstr "由你"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "By you"
@@ -6754,6 +6762,7 @@ msgstr "可管理"
 msgid "Can manage team settings and members"
 msgstr "可管理团队设置和成员"
 
+#: src/features/projects/components/rule-file-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Can suggest changes"
@@ -6842,6 +6851,7 @@ msgstr "加拿大"
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/projects/components/project-team-notes.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
@@ -7113,6 +7123,7 @@ msgid "Chain-of-thought transparency at speed"
 msgstr "快速且透明的思维链"
 
 #: src/features/evals/components/run-comparison.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 msgid "Change"
 msgstr "变化"
 
@@ -8044,6 +8055,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
@@ -14912,6 +14924,7 @@ msgstr "已过期"
 
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/settings/connectors/connector-card.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Expired"
@@ -16433,7 +16446,12 @@ msgstr "文件输入"
 msgid "File manager"
 msgstr "文件管理器"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "File patterns"
+msgstr "文件匹配模式"
+
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "File patterns, one per line"
 msgstr "文件模式（每行一个）"
 
@@ -19916,6 +19934,8 @@ msgstr "指令"
 
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
@@ -22851,6 +22871,7 @@ msgstr "成员可以使用。组织所有者和管理员仍可编辑。"
 msgid "Members of {organizationName} can attach this collection and the AI can cite it for them. Only you can change it."
 msgstr "{organizationName} 的成员可以附加此集合，AI 也可以为他们引用它。只有你可以修改它。"
 
+#: src/features/projects/components/rule-file-access.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of the organization"
 msgstr "组织成员"
@@ -24051,6 +24072,8 @@ msgstr "名称"
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -24529,6 +24552,10 @@ msgstr "新建数据集"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "New Export"
 msgstr "新建导出"
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "New file"
+msgstr "新文件"
 
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
@@ -25161,6 +25188,7 @@ msgstr "已停止与组织共享"
 msgid "No longer shared with your organization"
 msgstr "已不再与你的组织共享"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "No longer wanted"
 msgstr "已作废"
@@ -27320,6 +27348,7 @@ msgstr "可选。评委用来为答案评分的标准。"
 msgid "Optional. Defaults to the skill's preferred model, then the default model."
 msgstr "可选。默认使用技能的首选模型，其次是默认模型。"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Optional. Shown to whoever reviews it."
 msgstr "可选。会显示给审核人。"
@@ -27531,6 +27560,7 @@ msgstr "其他视频模型"
 msgid "Our privacy policy explains how we collect, use, and protect your personal data in accordance with GDPR and other applicable data protection laws."
 msgstr "我们的隐私政策说明了我们如何依据 GDPR 及其他适用的数据保护法律收集、使用和保护你的个人数据。"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Out of date"
 msgstr "已过时"
@@ -30584,6 +30614,7 @@ msgstr "普通用户"
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/user-invitations-card.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
@@ -30594,6 +30625,7 @@ msgstr "拒绝"
 msgid "Reject this suggestion?"
 msgstr "要拒绝这条建议吗？"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Rejected"
 msgstr "已拒绝"
@@ -30735,6 +30767,10 @@ msgstr "记住我"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Reminder, once, at"
 msgstr ""
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "Removal"
+msgstr "删除"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx
 #: ../../packages/ui/src/components/combobox.tsx
@@ -31023,8 +31059,8 @@ msgstr "已从收藏中移除"
 msgid "Removed server"
 msgstr "已删除的服务器"
 
+#: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
-#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Removed:"
 msgstr "移除："
 
@@ -31739,11 +31775,16 @@ msgstr "撤销"
 msgid "Reverting…"
 msgstr "正在撤销…"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Review"
 msgstr "审核"
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "Review {what}"
+msgstr "审核 {what}"
 
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Review and add"
@@ -33508,6 +33549,7 @@ msgstr "立即发送排队消息 {0}"
 msgid "Send reply now"
 msgstr "立即发送回复"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Send suggestion"
@@ -35021,6 +35063,7 @@ msgstr "我们这边出了点问题，请稍后重试。"
 msgid "Something went wrong. Nothing was changed. Try again."
 msgstr "出了点问题。未做任何更改。请重试。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/skills/components/skill-list.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
@@ -36398,7 +36441,9 @@ msgstr "成功标准不能超过 {CRITERIA_MAX} 个字符"
 msgid "Successfully imported {imported} conversations from {0}"
 msgstr "已成功从 {0} 导入 {imported} 个对话"
 
+#: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-item.tsx
 msgid "Suggest a change"
@@ -36408,9 +36453,18 @@ msgstr "建议修改"
 msgid "Suggest a change to {changed}"
 msgstr "建议修改 {changed}"
 
+#: src/features/projects/components/project-rule-files.tsx
+msgid "Suggest a change to {name}"
+msgstr "建议修改 {name}"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggest a decision"
 msgstr "建议一项决策"
+
+#: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
+msgid "Suggest a new rule file"
+msgstr "建议新增规则文件"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggest a note"
@@ -36427,6 +36481,18 @@ msgstr "提出减少塑料垃圾的创新方案"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggest note"
 msgstr "建议笔记"
+
+#: src/features/projects/components/project-rule-files.tsx
+msgid "Suggest removing"
+msgstr "建议删除"
+
+#: src/features/projects/components/project-rule-files.tsx
+msgid "Suggest removing {name}"
+msgstr "建议删除 {name}"
+
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
+msgid "Suggest removing this file"
+msgstr "建议删除此文件"
 
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx
 msgid "Suggest scheduled tasks"
@@ -36445,10 +36511,12 @@ msgstr "推荐"
 msgid "Suggested answers"
 msgstr "建议的答案"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggested change"
 msgstr "建议的修改"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggested changes"
 msgstr "建议的修改内容"
@@ -36460,6 +36528,10 @@ msgstr "建议的下一条提示：{nextPromptSuggestion}。按 Tab 键插入。
 #: src/features/settings/lib/settings-keywords.ts
 msgid "suggested prompt"
 msgstr "建议的提示"
+
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "Suggested removal"
+msgstr "建议的删除"
 
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Suggested tasks"
@@ -36477,6 +36549,7 @@ msgstr "建议已接受"
 msgid "Suggestion accepted."
 msgstr "已接受建议。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion applied"
 msgstr "已应用建议"
@@ -36497,6 +36570,7 @@ msgstr "建议已过期"
 msgid "Suggestion out of date"
 msgstr "建议已过时"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion rejected"
@@ -36506,6 +36580,7 @@ msgstr "已拒绝建议"
 msgid "Suggestion rejected."
 msgstr "已拒绝建议。"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
 msgid "Suggestion sent"
 msgstr "建议已发送"
@@ -36518,6 +36593,7 @@ msgstr "建议已发送。"
 msgid "Suggestion updates"
 msgstr "建议更新"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion withdrawn"
@@ -36534,6 +36610,7 @@ msgstr "建议"
 #: src/features/develop/components/guide-tab.tsx
 #: src/features/develop/components/guide-view.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-item.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Suggestions"
@@ -38293,6 +38370,14 @@ msgstr "无法连接扩展。"
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "该扩展将能够以 {0} 的身份读取和发送聊天。你可以随时在扩展中退出登录，或在账号设置中结束其会话来断开连接。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "The file changed since this was suggested, so it can no longer be applied."
+msgstr "提出建议后文件已发生变化，无法再应用。"
+
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "The file changed since this was suggested. Ask for a new suggestion."
+msgstr "提出建议后文件已发生变化。请让对方重新提出。"
+
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
@@ -38814,6 +38899,14 @@ msgstr "在 {0} 之前，仍会接受之前的密钥。"
 msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
 msgstr "这台电脑的处理器已持续高负载一段时间。代理运行可能会变慢。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "The project no longer takes this suggestion."
+msgstr "该项目不再接受此建议。"
+
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
+msgid "The project's owner decides whether your change is applied."
+msgstr "由项目所有者决定是否应用你的修改。"
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The project's owner has to turn sharing on again first."
 msgstr "需要先由项目所有者重新开启共享。"
@@ -39068,14 +39161,17 @@ msgstr "子代理"
 msgid "The sub-agent could not start."
 msgstr "子代理无法启动。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "The suggested text is no longer kept."
 msgstr "建议的文本已不再保留。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "The suggestion could not be loaded."
 msgstr "无法加载该建议。"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "The suggestions could not be loaded."
 msgstr "无法加载建议列表。"
@@ -40373,10 +40469,12 @@ msgstr "此子代理还有其他待处理的请求。回答这一条后它会继
 msgid "This sub-agent run is no longer available."
 msgstr "此子代理运行已不可用。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "This suggestion contains invisible characters, written out below as ⟨U+…⟩. Check them before you accept."
 msgstr "此建议包含不可见字符，已在下方以 ⟨U+…⟩ 标出。接受前请检查。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "This suggestion has expired."
 msgstr "该建议已过期。"
@@ -43155,9 +43253,14 @@ msgid "Vietnamese (Vietnam)"
 msgstr "越南语（越南）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "View"
 msgstr "视图"
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "View {what}"
+msgstr "查看 {what}"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "View a summary of the personal data we process about you (GDPR Article 15 - Right of Access)"
@@ -43222,6 +43325,7 @@ msgstr "查看最新更新：{0}"
 msgid "View on Google Maps"
 msgstr "在 Google 地图上查看"
 
+#: src/features/projects/components/rule-file-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "View only"
@@ -43455,6 +43559,7 @@ msgstr "请等待回复完成后再重试。"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Waiting"
 msgstr "等待中"
@@ -43995,10 +44100,14 @@ msgid "When a reply pauses because a usage limit was reached, it resumes by itse
 msgstr "回复因达到用量上限而暂停时，上限重置后会自动继续。关闭时，需要你手动继续。"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When files match"
 msgstr "文件匹配时"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When needed"
 msgstr "需要时"
 
@@ -44023,6 +44132,8 @@ msgid "When to delegate"
 msgstr "何时委派"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When to read it"
 msgstr "何时读取"
 
@@ -44141,6 +44252,7 @@ msgstr "为什么选择 {0}"
 msgid "Why <0>Neore.</0>"
 msgstr "为什么选择 <0>Neore。</0>"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Why this change?"
 msgstr "为什么要这样修改？"
@@ -44210,6 +44322,7 @@ msgid "With this, it fires when the text starts to contain the phrase, not on ev
 msgstr "启用后，它会在文本开始包含该短语时触发，而不是每次更改都触发。"
 
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Withdraw"
 msgstr "撤回"
@@ -44218,6 +44331,7 @@ msgstr "撤回"
 msgid "Withdraw this suggestion?"
 msgstr "要撤回这条建议吗？"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Withdrawn"
 msgstr "已撤回"
