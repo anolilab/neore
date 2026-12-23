@@ -1695,6 +1695,8 @@ pub struct TerminalRead {
 
 struct TerminalState {
     exit: Option<TerminalExit>,
+    /// When the exit was recorded, so the runtime of an ended command stops growing.
+    ended: Option<Instant>,
     kill: bool,
     /// The watcher ended the command because it passed its timeout (not because it was killed or ended by itself).
     timed_out: bool,
@@ -1725,6 +1727,7 @@ struct TerminalShared {
 pub struct Terminal {
     shared: Arc<TerminalShared>,
     cap: usize,
+    started: Instant,
 }
 
 #[cfg(unix)]
@@ -1826,6 +1829,7 @@ impl Terminal {
             changed: std::sync::Condvar::new(),
             state: Mutex::new(TerminalState {
                 exit: None,
+                ended: None,
                 kill: false,
                 timed_out: false,
                 pid: spawned.child.id(),
@@ -1906,7 +1910,14 @@ impl Terminal {
 
             // The temp folder, the filter and the guard go only now, after the group is gone.
             drop(spawned);
-            watched.state.lock().unwrap().exit = Some(exit);
+
+            {
+                let mut state = watched.state.lock().unwrap();
+
+                state.exit = Some(exit);
+                state.ended = Some(Instant::now());
+            }
+
             watched.changed.notify_all();
         });
 
@@ -1922,7 +1933,11 @@ impl Terminal {
             return Err("the terminal watcher stopped before it took the command".into());
         }
 
-        Ok(Terminal { shared, cap })
+        Ok(Terminal {
+            shared,
+            cap,
+            started: Instant::now(),
+        })
     }
 
     /// The tail of the output so far and, once the command has ended, how it ended.
@@ -1999,6 +2014,15 @@ impl Terminal {
 
     pub fn exited(&self) -> bool {
         self.shared.state.lock().unwrap().exit.is_some()
+    }
+
+    /// How long the command has run: up to now while it runs, up to its end once it has ended.
+    pub fn runtime(&self) -> Duration {
+        let ended = self.shared.state.lock().unwrap().ended;
+
+        ended
+            .unwrap_or_else(Instant::now)
+            .saturating_duration_since(self.started)
     }
 }
 

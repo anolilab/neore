@@ -36,6 +36,7 @@ import { PREVIEW_REASON, PreviewController } from "./preview/controller";
 import type { OpenablePreview } from "./preview/eligibility";
 import { probeHttp } from "./preview/probe";
 import type { AgentProcess, Spawner } from "./process";
+import type { ProcessRow } from "./processes";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
@@ -540,6 +541,7 @@ export class AcpManager {
                         appVersion: this.options.appVersion,
                         cancelGraceMs: this.options.cancelGraceMs,
                         ...(recorded && { checkpoints: checkpointsOf(checkpoints, root) }),
+                        firstParty: plan.firstParty,
                         folder: plan.cwd,
                         folderIsRemote: this.options.folderIsRemote,
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
@@ -936,6 +938,21 @@ export class AcpManager {
     /** Closes the session's preview window, if one is open. */
     public closePreview(sessionId: string): void {
         this.previews.close(sessionId);
+    }
+
+    /**
+     * The background processes Neore's own agent keeps for the session, when its `s4b` arm is on; empty for any other session. Read from the
+     * agent, never from the page: the page names the session and nothing more.
+     */
+    public async backgroundProcesses(sessionId: string): Promise<ProcessRow[]> {
+        const session = this.require(sessionId);
+
+        return session.processControl ? await session.backgroundProcesses() : [];
+    }
+
+    /** Ends one of them (the agent's own `neore/stopProcess`, not a prompt) and says where it stands. */
+    public async stopBackgroundProcess(sessionId: string, id: string): Promise<ProcessRow> {
+        return await this.require(sessionId).stopBackgroundProcess(id);
     }
 
     /** Ends one listening server of the session and its own descendants; never the agent (`ports/ports.ts`). */

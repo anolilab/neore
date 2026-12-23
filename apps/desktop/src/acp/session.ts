@@ -31,8 +31,10 @@ import type { PermissionGate, PermissionOutcome } from "./permission";
 import { describePermission, offeredOptions, remoteOptions } from "./permission";
 import { planOf } from "./plan";
 import type { AgentProcess } from "./process";
+import type { ProcessRow } from "./processes";
+import { isProcessId, readProcessList, readStoppedProcess } from "./processes";
 import type { Handshake } from "./protocol";
-import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
+import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode, withTimeout } from "./protocol";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, RpcError } from "./rpc-error";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalExitStatus, TerminalHost } from "./terminals";
@@ -231,6 +233,8 @@ export interface SessionOptions {
     capabilityReport?: (handshake: Handshake) => CapabilityReport;
     /** Records the folder's files around each turn (`checkpoints/`), bound to this session's root. Absent: no turn is recorded. */
     checkpoints?: SessionCheckpoints;
+    /** The core's `firstParty` flag of the plan this session runs: Neore's own agent. Only then may the person list and stop its background processes (`processControl`). */
+    firstParty?: boolean;
     folder: string;
     /** The folder is on another machine: this computer's own files say nothing about what the agent changed there, so none are read. */
     folderIsRemote?: boolean;
@@ -287,6 +291,11 @@ export interface SessionOptions {
     /** The thread the backend made for a session it started. */
     threadId?: string;
 }
+
+/** How long the agent has to list its processes, and to stop one (its own wait for a stopped process to end is five seconds). */
+const PROCESS_LIST_TIMEOUT_MS = 5000;
+const PROCESS_STOP_TIMEOUT_MS = 10_000;
+const MAX_PROCESS_ERROR_CHARS = 200;
 
 /** How many updates may wait for the session's id: enough for an agent's startup burst, bounded against a flood. */
 const MAX_EARLY_UPDATES = 32;
@@ -856,9 +865,48 @@ export class AgentSession {
             endReason: this.endReason,
             folder: this.options.folder,
             id: this.sessionId,
+            // Said only where it is true, so a session without the arm reads exactly as it did.
+            ...this.processControl && { processControl: true as const },
             queued: this.queue.length,
             status: this.status,
         };
+    }
+
+    /**
+     * Whether the person may list and stop this session's background processes: Neore's own agent (the core's flag, never its name or its
+     * environment), on this computer, which said in its handshake that it keeps some (its `s4b` arm is on), and still running.
+     */
+    public get processControl(): boolean {
+        return this.options.firstParty === true
+            && this.options.folderIsRemote !== true
+            && this.agent?.processControl === true
+            && this.status !== "ended"
+            && this.status !== "starting";
+    }
+
+    /** The session's background processes, as the agent lists them now. */
+    public async backgroundProcesses(): Promise<ProcessRow[]> {
+        this.requireProcessControl();
+
+        const answer = await this.askAboutProcesses(METHOD.processes, { sessionId: this.agentSessionId }, PROCESS_LIST_TIMEOUT_MS);
+
+        return readProcessList(answer, this.options.process.scrub);
+    }
+
+    /**
+     * Ends one of them and says where it stands. The agent signals it at once and answers when it has ended or after five seconds;
+     * this waits longer than that. Not a prompt: the model is not asked and learns of it from a note on the process's next result.
+     */
+    public async stopBackgroundProcess(id: string): Promise<ProcessRow> {
+        this.requireProcessControl();
+
+        if (!isProcessId(id)) {
+            throw new Error("that is not a process of this agent");
+        }
+
+        const answer = await this.askAboutProcesses(METHOD.stopProcess, { id, sessionId: this.agentSessionId }, PROCESS_STOP_TIMEOUT_MS);
+
+        return readStoppedProcess(answer, this.options.process.scrub);
     }
 
     public snapshot(): SessionSnapshot {
@@ -872,6 +920,24 @@ export class AgentSession {
             status: this.status,
             turns: this.turns.map((turn) => turn.toState()),
         };
+    }
+
+    private requireProcessControl(): void {
+        if (!this.processControl) {
+            throw new Error("this session keeps no background processes you can stop");
+        }
+    }
+
+    /** One request to the agent; what it says in a failure is shown scrubbed and short, as the agent's words. */
+    private async askAboutProcesses(method: string, params: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
+        try {
+            return await withTimeout(this.connection.request(method, params), timeoutMs, "the agent did not answer in time");
+        } catch (error) {
+            const said = error instanceof Error ? error.message : String(error);
+
+            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
+            throw new Error(this.options.process.scrub(said).slice(0, MAX_PROCESS_ERROR_CHARS));
+        }
     }
 
     /** Whether the option (`key`) changed after the count `since`, which a change request took when it was asked for. */

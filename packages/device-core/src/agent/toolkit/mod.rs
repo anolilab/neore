@@ -39,7 +39,7 @@ use super::context::session_context;
 use super::locks::Footprint;
 use super::provider::ToolSpec;
 use super::secrets::{looks_secret, Scrubber};
-use super::tools::{Ctx, PlanEntry, Preview, Ran, Tool, Tools};
+use super::tools::{Ctx, PendingStop, PlanEntry, Preview, ProcessView, Ran, Tool, Tools};
 use crate::actions::{self, Action};
 use crate::agent_policy::Resolved;
 use crate::fs::{self, Contents};
@@ -1014,6 +1014,28 @@ impl Tool for Builtin {
     fn cancel_idle(&self, session: &str) {
         if self.kind == Kind::Process {
             self.kit.processes.kill_session(session);
+        }
+    }
+
+    fn controls_processes(&self) -> bool {
+        self.kind == Kind::Process
+    }
+
+    fn process_views(&self, session: &str) -> Vec<ProcessView> {
+        if self.kind == Kind::Process {
+            self.kit.processes.views(session, &self.kit.scrubber)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn stop_process_for_person(&self, session: &str, id: &str) -> Result<PendingStop, String> {
+        if self.kind == Kind::Process {
+            self.kit
+                .processes
+                .stop_for_person(session, id, &self.kit.scrubber)
+        } else {
+            Err("this tool keeps no processes".into())
         }
     }
 

@@ -108,8 +108,8 @@ pub use replay::Replay;
 pub use secrets::Scrubber;
 pub use toolkit::Toolkit;
 pub use tools::{
-    Ctx, PlanEntry, PlanPriority, PlanStatus, Preview, Shown, Tool, PLAN_MAX_CHARS,
-    PLAN_MAX_ENTRIES,
+    Ctx, PendingStop, PlanEntry, PlanPriority, PlanStatus, Preview, ProcessView, Shown, Tool,
+    PLAN_MAX_CHARS, PLAN_MAX_ENTRIES,
 };
 
 /// Two prices in US dollars per million tokens (`shape` names them), as dollars per token.

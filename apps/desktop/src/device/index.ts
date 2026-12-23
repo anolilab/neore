@@ -96,6 +96,7 @@ import {
     readPairing,
     readPortTarget,
     readPreviewRequest,
+    readProcessHandle,
     readPrompt,
     readPromptAnswer,
     readRequestId,
@@ -1927,6 +1928,12 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpPorts, (id) => requireAcp().ports(readSessionId(id)));
 
     local(LOCAL_CHANNEL.acpPortStop, (id, pid, startedAt, name) => requireAcp().stopPort(readSessionId(id), readPortTarget(pid, startedAt, name)));
+
+    // Local window only, like the ports: the background processes of Neore's own agent (its `s4b` arm). The window names a session and a
+    // process handle the agent gave it; the manager asks the agent itself, so no page, backend call or ACP command can list or stop one.
+    local(LOCAL_CHANNEL.acpProcesses, (id) => requireAcp().backgroundProcesses(readSessionId(id)));
+
+    local(LOCAL_CHANNEL.acpProcessStop, (id, process) => requireAcp().stopBackgroundProcess(readSessionId(id), readProcessHandle(process)));
 
     // Local window only, like the ports list: no page, backend call or ACP command can open a preview. The request names a process and
     // a port; the manager re-checks both and builds the address itself.

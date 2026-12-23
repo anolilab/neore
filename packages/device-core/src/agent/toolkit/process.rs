@@ -12,14 +12,15 @@
 //! `shell::LIFELINE_WATCHDOG`; on Windows the job the agent joined).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
 use super::{first_line, number_arg, refuse_in_plan_mode, text_arg, Toolkit};
-use crate::agent::tools::Ctx;
+use crate::agent::secrets::Scrubber;
+use crate::agent::tools::{Ctx, PendingStop, ProcessView};
 use crate::shell::{self, Terminal, TerminalExit, TerminalSpec};
 
 /// How many processes a session keeps, running or ended and not yet let go, and how many the agent keeps for all its sessions.
@@ -116,15 +117,25 @@ pub(super) fn needs_permission(input: &Value) -> bool {
     Action::of(input) == Some(Action::Start)
 }
 
+/// Who ended a process with a stop, if anyone did: the model (`process stop`) or the person (`neore/stopProcess`). The first one
+/// to ask is the one that counts.
+const STOPPED_BY_NOBODY: u8 = 0;
+const STOPPED_BY_MODEL: u8 = 1;
+const STOPPED_BY_PERSON: u8 = 2;
+
 struct Entry {
     terminal: Terminal,
     session: String,
     command: String,
     lifetime: Duration,
+    started_at: SystemTime,
     /// Where the next read without an offset starts.
     cursor: Mutex<u64>,
     /// Its end was told to the model.
     told: AtomicBool,
+    /// One of the `STOPPED_BY_*` values. Set before the process is signalled, so whoever sees it ended sees who ended it; the
+    /// exit signal says nothing on Windows.
+    stopper: AtomicU8,
 }
 
 impl Entry {
@@ -136,6 +147,53 @@ impl Entry {
         self.terminal.wait(Duration::ZERO)
     }
 
+    /// Ends the process now, on behalf of `by`, and says whether it was still running. The one stop the model's and the person's
+    /// both use, so the lifeline, the process group (or job) and the book-keeping behave the same.
+    fn request_stop(&self, by: u8) -> bool {
+        let was_running = self.exit().is_none();
+
+        if was_running {
+            let _ = self.stopper.compare_exchange(
+                STOPPED_BY_NOBODY,
+                by,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            );
+        }
+
+        self.terminal.signal_now();
+
+        was_running
+    }
+
+    /// Where the process stands, for the person.
+    fn view(&self, id: u64, command: String) -> ProcessView {
+        // What is held: the tail kept, not everything ever written (`total` counts the part dropped from the front too).
+        let read = self.terminal.read_from(0, 0);
+        let exit = self.exit();
+        let state = match &exit {
+            None => "running",
+            Some(_) if self.terminal.timed_out() => "timedOut",
+            Some(_) if self.stopper.load(Ordering::SeqCst) != STOPPED_BY_NOBODY => "stopped",
+            Some(_) => "exited",
+        };
+        let exit = exit.unwrap_or_default();
+
+        ProcessView {
+            id: format!("p{id}"),
+            command,
+            state,
+            exit_code: exit.exit_code,
+            signal: exit.signal,
+            started_at: self
+                .started_at
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis() as u64),
+            runtime_ms: self.terminal.runtime().as_millis() as u64,
+            output_bytes: read.total - read.from,
+        }
+    }
+
     fn status(&self) -> String {
         match self.exit() {
             None => "is running".into(),
@@ -143,6 +201,9 @@ impl Entry {
                 "reached its lifetime of {} s and was ended",
                 self.lifetime.as_secs()
             ),
+            Some(_) if self.stopper.load(Ordering::SeqCst) == STOPPED_BY_PERSON => {
+                "was stopped by the person".into()
+            }
             Some(TerminalExit {
                 exit_code: Some(code),
                 ..
@@ -277,6 +338,45 @@ impl Processes {
             })
     }
 
+    /// The session's own processes, for the person: the same filter as `get`, the same scrubbed command as the model's list.
+    pub(super) fn views(&self, session: &str, scrubber: &Scrubber) -> Vec<ProcessView> {
+        let entries: Vec<(u64, Arc<Entry>)> = self
+            .table
+            .lock()
+            .unwrap()
+            .entries
+            .iter()
+            .filter(|(_, entry)| entry.session == session)
+            .map(|(id, entry)| (*id, Arc::clone(entry)))
+            .collect();
+
+        entries
+            .iter()
+            .map(|(id, entry)| entry.view(*id, shown_command(scrubber, &entry.command)))
+            .collect()
+    }
+
+    /// A stop the person asked for. The process is signalled here, at once; waiting for it to end is left to the caller, on a
+    /// thread that may wait. It is not told to the model as ended: the model hears of it on its next result, with the note
+    /// that the person stopped it.
+    pub(super) fn stop_for_person(
+        &self,
+        session: &str,
+        handle: &str,
+        scrubber: &Scrubber,
+    ) -> Result<PendingStop, String> {
+        let (id, entry) = self.get(session, handle)?;
+        let command = shown_command(scrubber, &entry.command);
+
+        entry.request_stop(STOPPED_BY_PERSON);
+
+        Ok(PendingStop::new(move || {
+            entry.terminal.wait(STOP_WAIT);
+
+            entry.view(id, command)
+        }))
+    }
+
     /// Ends the processes of one session, now (a `session/cancel` while no turn runs).
     pub(super) fn kill_session(&self, session: &str) {
         self.table.lock().unwrap().entries.retain(|_, entry| {
@@ -326,6 +426,12 @@ impl Processes {
             })
             .collect()
     }
+}
+
+/// A process's command as the model and the person are shown it: its first line, with the agent's keys removed from the WHOLE
+/// command before the line is cut, so a key that straddles the cut is not left half shown.
+fn shown_command(scrubber: &Scrubber, command: &str) -> String {
+    first_line(&scrubber.scrub(command), LIST_WIDTH)
 }
 
 /// The length of the longest prefix of `bytes` that does not end inside a character: a character cut by the end of what is
@@ -437,8 +543,10 @@ impl Toolkit {
             session: ctx.session.clone(),
             command: command.to_owned(),
             lifetime,
+            started_at: SystemTime::now(),
             cursor: Mutex::new(0),
             told: AtomicBool::new(false),
+            stopper: AtomicU8::new(STOPPED_BY_NOBODY),
         })?;
 
         // A cancel that came after the owner was taken and has already emptied the table did not see this process.
@@ -569,9 +677,7 @@ impl Toolkit {
 
     fn stop_process(&self, ctx: &Ctx, input: &Value) -> Result<String, String> {
         let (id, entry) = self.processes.get(&ctx.session, text_arg(input, "id")?)?;
-        let was_running = entry.exit().is_none();
-
-        entry.terminal.signal_now();
+        let was_running = entry.request_stop(STOPPED_BY_MODEL);
 
         if entry.terminal.wait(STOP_WAIT).is_none() {
             return Err(format!(
@@ -601,7 +707,7 @@ impl Toolkit {
                     "p{id}: {}; {} bytes unread; {}",
                     entry.status(),
                     entry.unread(),
-                    first_line(&entry.command, LIST_WIDTH)
+                    shown_command(&self.scrubber, &entry.command)
                 )
             })
             .collect();

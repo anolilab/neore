@@ -90,9 +90,21 @@ impl Agent {
             "authMethods": [],
         });
 
+        let mut meta = serde_json::Map::new();
+
         // Where the tools are confined (Windows), the desktop shows whether the confinement is on in its "check version" notice.
         if let Some(confinement) = &self.cfg.confinement {
-            result["_meta"] = json!({ "neore/confinement": confinement });
+            meta.insert("neore/confinement".into(), json!(confinement));
+        }
+
+        // The person can list and stop the background processes (`neore/processes`, `neore/stopProcess`): said only while a tool
+        // keeps some, so a start without the arm answers exactly as before.
+        if self.controls_processes() {
+            meta.insert("neore/processes".into(), json!(true));
+        }
+
+        if !meta.is_empty() {
+            result["_meta"] = Value::Object(meta);
         }
 
         self.out.send(json!({ "id": id, "result": result }));
