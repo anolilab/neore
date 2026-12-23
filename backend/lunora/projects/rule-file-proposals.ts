@@ -49,8 +49,6 @@ const IMPERSONATING = "Suggestions cannot be made or decided while impersonating
 /** Patterns one suggested file may carry: loose, `normalizeRuleFiles` names the real limit. */
 const RULE_GLOBS_INPUT_MAX = 50;
 
-type Project = Doc<"projects">;
-
 interface Suggestion {
     file?: RuleFile;
     note?: string;
@@ -372,7 +370,7 @@ export const getRuleFileProposal = authQuery
     });
 
 /** Writes an accepted suggestion through the owner's save, after claiming it, so a withdraw meanwhile loses. */
-const applySuggestion = async (ctx: MutationCtx, project: Project, proposal: Proposal, change: RuleFileChange): Promise<void> => {
+const applySuggestion = async (ctx: MutationCtx, project: Doc<"projects">, proposal: Proposal, change: RuleFileChange): Promise<void> => {
     if (!(await claimProposal(ctx, proposal))) {
         throw new LunoraError("CONFLICT", "This suggestion was already decided");
     }

@@ -33,7 +33,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { fitTitle, importRuleFiles, needsMode, unreservedTitle } from "../lib/rule-file-import";
+import { fitTitle, importRuleFiles, needsMode, patternsOf, unreservedTitle } from "../lib/rule-file-import";
+import type { RuleFileMode } from "../lib/rule-file-proposal";
 import ComputerRuleFileImport from "./computer-rule-file-import";
 import type { RepoImportResult } from "./repo-rule-file-import";
 import RepoRuleFileImport from "./repo-rule-file-import";
@@ -80,8 +81,6 @@ const limitRefusal = (error: unknown, files: RuleFileDraft[]): { code: RuleFileR
     return file && { code: code as RuleFileRefusal, file };
 };
 
-type RuleFileMode = "always" | "auto" | "glob";
-
 /** A file's field a save was refused for: marked invalid, described by the error and focused. */
 type RuleFileField = "content" | "description" | "patterns" | "title";
 
@@ -114,12 +113,6 @@ interface RuleFileDraft {
     patterns: string;
     title: string;
 }
-
-const patternsOf = (patterns: string): string[] =>
-    patterns
-        .split("\n")
-        .map((pattern) => pattern.trim())
-        .filter(Boolean);
 
 const toDraft = (file: { content: string; description?: string; globs?: string[]; id: string; mode: RuleFileMode; title: string }): RuleFileDraft => {
     return {

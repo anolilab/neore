@@ -14,15 +14,10 @@ import { toast } from "sonner";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 
 import { useCreateRuleFileProposal } from "../hooks/use-rule-file-proposals";
+import { patternsOf } from "../lib/rule-file-import";
 import type { RuleFileMode, SuggestedRuleFile } from "../lib/rule-file-proposal";
 
 export type RuleFileSuggestionTarget = { file: SuggestedRuleFile; op: "remove" | "replace" } | { op: "add" };
-
-const patternsOf = (patterns: string): string[] =>
-    patterns
-        .split("\n")
-        .map((pattern) => pattern.trim())
-        .filter(Boolean);
 
 /** A member's change to one rule file, a new one, or the removal of one, with why. The owner decides. */
 const RuleFileSuggestDialog = ({ onClose, projectId, target }: { onClose: () => void; projectId: string; target: RuleFileSuggestionTarget }) => {

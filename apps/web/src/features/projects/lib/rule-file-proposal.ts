@@ -1,4 +1,5 @@
 /** How a suggested rule-file change reads in its review: each part that differs, line by line, hidden characters written out. */
+import type { DiffLine } from "@/features/skills/lib/skill-builder";
 import { diffLines } from "@/features/skills/lib/skill-builder";
 import { revealHidden } from "@/lib/reveal-hidden";
 
@@ -23,7 +24,7 @@ export const buildRuleFileDiff = (
     current: SuggestedRuleFile | undefined,
     suggested: SuggestedRuleFile | undefined,
     modeLabels: Record<RuleFileMode, string>,
-): { changes: { field: RuleFilePart; lines: ReturnType<typeof diffLines> }[]; hidden: number } => {
+): { changes: { field: RuleFilePart; lines: DiffLine[] }[]; hidden: number } => {
     const textOf = (file: SuggestedRuleFile | undefined): Record<RuleFilePart, string> => {
         return {
             content: file?.content ?? "",
@@ -36,7 +37,7 @@ export const buildRuleFileDiff = (
     };
     const before = textOf(current);
     const after = textOf(suggested);
-    const changes: { field: RuleFilePart; lines: ReturnType<typeof diffLines> }[] = [];
+    const changes: { field: RuleFilePart; lines: DiffLine[] }[] = [];
     let hidden = 0;
 
     for (const field of ["title", "mode", "patterns", "description", "content"] as const) {

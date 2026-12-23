@@ -5,6 +5,7 @@
  */
 import { v } from "lunorash/server";
 
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
@@ -30,23 +31,23 @@ export const RETENTION_PAGE = 8;
 export const ORGANIZATION_ERASE_PAGE = 8;
 
 /** Whether the item holds what a claimed suggestion asked for. */
-const itemHolds = async (ctx: Pick<MutationCtx, "db">, proposal: Proposal): Promise<boolean> => {
+const itemHolds = async (ctx: MutationCtx, proposal: Proposal): Promise<boolean> => {
     if (proposal.kind === "skill") {
-        const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } });
+        const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as Id<"skills"> } });
 
         return skill !== null && (await suggestionApplied(skill, proposal));
     }
 
-    const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } });
+    const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: proposal.itemId as Id<"projects"> } });
 
-    return project !== null && (await ruleFileSuggestionApplied(await readProjectRuleFiles(ctx as MutationCtx, project, { primary: true }), proposal));
+    return project !== null && (await ruleFileSuggestionApplied(await readProjectRuleFiles(ctx, project, { primary: true }), proposal));
 };
 
 /**
  * Ends a pending suggestion nobody decided, as `status`; one an accept wrote and never marked is marked accepted instead. `false`
  * while an accept holds it: a later run takes it.
  */
-const endUndecided = async (ctx: Pick<MutationCtx, "db" | "now">, proposal: Proposal, status: "expired" | "void"): Promise<boolean> => {
+const endUndecided = async (ctx: MutationCtx, proposal: Proposal, status: "expired" | "void"): Promise<boolean> => {
     if (isClaimed(proposal, ctx.now)) {
         return false;
     }

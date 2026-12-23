@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { Skeleton } from "@neore/ui/components/skeleton";
@@ -39,7 +40,7 @@ const RuleFileProposalReviewDialog = ({ onApplied, onClose, proposalId }: { onAp
 
     const decide = async (decision: "accept" | "reject" | "withdraw") => {
         try {
-            const { status } = await mutateAsync({ decision, proposalId: proposalId as never });
+            const { status } = await mutateAsync({ decision, proposalId: proposalId as Id<"contentProposals"> });
             const outcomes = {
                 accepted: t`Suggestion applied`,
                 expired: t`This suggestion has expired.`,
