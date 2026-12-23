@@ -44,7 +44,7 @@ describe("checkLabelOf", () => {
         ["cd backend && pnpm codegen", "pnpm codegen"],
         ["pnpm test 2>&1", "pnpm test"],
         ['grep "needle" src', "grep"],
-        ["deploy --token abc production", "deploy"],
+        ["deploy --region abc production", "deploy"],
         [`make ${"x".repeat(41)} all`, "make"],
     ])("shortens %s", (command, label) => {
         expect(checkLabelOf(command)).toBe(label);
