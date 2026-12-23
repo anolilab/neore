@@ -12,7 +12,7 @@
  *
  * A run budget stops the eval (an {@link EvalStopError} that carries the runs so far); it never cuts a run short silently.
  */
-import { existsSync, realpathSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 
@@ -175,6 +175,8 @@ export interface EvalConfig {
     runs: number;
     /** Dollars one run may spend: past it the session is cancelled and the run is marked `costCapped`. Read from the exact cost when the arm can correct it. */
     runMaxCostUsd?: number;
+    /** A folder that gets one file of the agent's output frames per run. */
+    transcriptsDir?: string;
     seed?: number;
     spawner?: Spawner;
     startupTimeoutMs?: number;
@@ -583,6 +585,17 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
         watchApproximateCost(agent, () => {
             seen.state.costApproximate = true;
         });
+        if (config.transcriptsDir !== undefined) {
+            // Local only: every frame the agent writes (tool calls and their results), one file per run.
+            mkdirSync(config.transcriptsDir, { mode: 0o700, recursive: true });
+
+            const transcript = path.join(config.transcriptsDir, `${arm.id}__${task.id}__${String(run)}.jsonl`);
+
+            agent.stdout.on("data", (chunk: Buffer | string) => {
+                appendFileSync(transcript, chunk, { mode: 0o600 });
+            });
+        }
+
         watchCacheTokens(agent, (cache) => {
             seen.state.cache.creation += cache.creation;
             seen.state.cache.read += cache.read;

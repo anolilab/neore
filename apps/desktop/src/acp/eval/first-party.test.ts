@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { armEnvironment, ARMS, ARMS_VARIABLE, describeArm, parseArms } from "./arms";
 import { buildBaseline } from "./baseline";
 import { evalCommand } from "./command";
+import { agentPath } from "./env";
 import type { CoreSeam, FirstPartyOptions } from "./first-party";
 import { firstPartyArm, hostBundleFrom } from "./first-party";
 import { armOf, parseLiveAgents } from "./live";
@@ -189,7 +190,8 @@ describe("the first-party arm starts the agent from the core's spawn plan", () =
         // What the eval adds to the core's plan: the two settings it may not name to the core, so the agent can work out a dollar cost.
         const { NEORE_AGENT_SESSIONS_DIR: sessions, ...rest } = plan.env;
 
-        expect(rest).toEqual({ NEORE_AGENT_MODEL: "openai:a-model", NEORE_AGENT_PRICE: "3,15", PATH: "/bin" });
+        // The PATH is the eval's own allow-list (`agentPath`), not the one the core's plan carried.
+        expect(rest).toEqual({ NEORE_AGENT_MODEL: "openai:a-model", NEORE_AGENT_PRICE: "3,15", PATH: agentPath() });
         // The saved sessions of a run go inside the eval's own data folder, which is removed with it: never the person's home.
         expect(sessions).toBeDefined();
         expect(path.basename(path.dirname(sessions as string))).toMatch(EVAL_CORE_FOLDER);

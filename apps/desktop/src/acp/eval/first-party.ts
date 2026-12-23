@@ -29,6 +29,7 @@ import type { DeviceCore, DeviceCoreConstructor, NetworkTier, SettingsView } fro
 import type { SpawnPlan } from "../types";
 import type { ArmName } from "./arms";
 import { armEnvironment } from "./arms";
+import { agentPath, withLoginPath, withPath } from "./env";
 import type { AgentFacts, EvalArm, SpawnContext } from "./runner";
 import { removeQuietly } from "./workspace";
 
@@ -385,7 +386,17 @@ export const firstPartyArm = (options: FirstPartyOptions, environment: NodeJS.Pr
                     throw new Error(`${options.id}: the core's plan is not the first-party agent's (no firstParty flag or keys line)`);
                 }
 
-                return { dispose, plan: { ...plan, env: { ...plan.env, ...routeSettings(route, options.arms, endpoint?.contextTokens, path.join(dataDirectory as string, "agent-sessions")) } } };
+                // The agent's PATH is built here (`agentPath`): the shell that started the eval may hold a stand-in for a system program, and both the plan's environment and the login PATH the policy reports inherit it.
+                const commandPath = agentPath(environment, options.platform);
+
+                return {
+                    dispose,
+                    plan: {
+                        ...plan,
+                        args: plan.args.map((argument) => withLoginPath(argument, commandPath)),
+                        env: withPath({ ...plan.env, ...routeSettings(route, options.arms, endpoint?.contextTokens, path.join(dataDirectory as string, "agent-sessions")) }, commandPath),
+                    },
+                };
             } catch (error) {
                 dispose();
 
