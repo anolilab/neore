@@ -14,8 +14,8 @@ The rules for working in `backend/lunora/content-proposals/` (suggested changes 
 - Accept order (`skills/proposals.ts`): read on the primary; a CLAIMED suggestion whose content the target already holds past the
   base is marked accepted, whatever is asked (a crash between the write and the mark heals); else claim, one guarded write on the
   target, never retried in a loop, the revision, the mark, the history row. Never the proposer's own decision.
-- Caps and ages are in `limits.ts`. A text goes 30 days after the decision, at once on withdrawal, expiry and void; a header after
-  24 months. An item that stops taking suggestions queues `voidItemProposals`.
+- Caps and ages are in `limits.ts`. A text goes 30 days after the decision, at once on withdrawal, expiry and void; a header once
+  it is as old as a sharing event may get. An item that stops taking suggestions queues `voidItemProposals`.
 - Account erasure (`gdpr.ts`): suggestions against the account's items go, its pending ones go, its decided ones are
   pseudonymised. A deleted organization's go through its queued erase. A merge moves all user columns.
 - One call of a job or an erase step is one page of one kind of work: keep it under 50 D1 statements.
