@@ -394,7 +394,7 @@ const useQueueActions = () => {
         [withdrawHeldSteer, withdrawSteer],
     );
 
-    /** A proposed message the reply's owner kept out, found when the queue asked what became of it. */
+    /** Hands back a proposed message the reply's owner kept out, and says so. */
     const giveBack = useCallback(
         (threadId: string, prompt: QueuedChatPrompt) => {
             returnToSender(threadId, prompt);
@@ -673,7 +673,7 @@ const useQueueActions = () => {
         removePromptRef.current = removePrompt;
     }, [removePrompt]);
 
-    return { removePrompt, sendNextPrompt };
+    return { giveBack, removePrompt, sendNextPrompt };
 };
 
 const QueueChip: FC<{
@@ -944,7 +944,7 @@ const ComposerPromptQueue: FC = () => {
     const headEditing = editOpen && queue.items[0]?.id === edit.id;
     // Kept with its thread: a switch of chats must not read the previous thread's edit as this one's close.
     const wasHeadEditing = useRef<{ editing: boolean; threadId: string | undefined }>({ editing: edit !== undefined, threadId });
-    const { removePrompt, sendNextPrompt } = useQueueActions();
+    const { giveBack, removePrompt, sendNextPrompt } = useQueueActions();
     const modeSaving = usePermissionModeSaving(threadId);
     const wasModeSaving = useRef(modeSaving);
     const crpc = useCRPC();
@@ -1003,10 +1003,9 @@ const ComposerPromptQueue: FC = () => {
 
         for (const prompt of vetoed) {
             remove(threadId, prompt.id);
-            returnToSender(threadId, prompt);
-            showInfo(t`The chat's owner did not add your message to their reply, so it was not sent.`);
+            giveBack(threadId, prompt);
         }
-    }, [activeStream, queue.items, t, threadId]);
+    }, [activeStream, giveBack, queue.items, threadId]);
 
     // Runner: act only on a streaming -> idle transition within the same thread.
     const observedRef = useRef({ isStreaming, threadId });

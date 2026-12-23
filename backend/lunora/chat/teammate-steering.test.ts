@@ -189,7 +189,9 @@ const answer = async (procedure: typeof acceptHeldSteer | typeof vetoHeldSteer, 
 
 const takeBack = async (steerId: string, userId = WRITER): Promise<string> => await outcomeOf(withdrawHeldSteer, userId, { steerId });
 
-const live = async (userId: string): Promise<{ heldSteers?: { id: string; text: string }[]; ownSteers?: { status: string; steerId: string }[] }> =>
+const live = async (
+    userId: string,
+): Promise<{ heldSteers?: { id: string; text: string }[]; ownSteers?: { status: string; steerId: string }[]; takesTeammates?: true }> =>
     (await as(userId).query(getActiveStreamForThread as never, { threadId } as never)) as never;
 
 const HELD_ID = `${WRITER}:s1`;
@@ -251,12 +253,15 @@ describe("proposeSteer", () => {
         const rows = await harness.run(async (ctx: any) => await ctx.db.query("notifications").collect());
 
         expect(rows).toMatchObject([{ link: `/chat/${threadId}`, title: "T", type: "teammate_message", userId: OWNER }]);
-        expect(rows).toHaveLength(1);
         expect(JSON.stringify(rows)).not.toContain("secret plans");
     });
 
     it("offers the send only to a writer of a reply that takes it", async () => {
-        const offered = async (userId: string) => ((await live(userId)) as { takesTeammates?: true }).takesTeammates;
+        const offered = async (userId: string) => {
+            const { takesTeammates } = await live(userId);
+
+            return takesTeammates;
+        };
 
         await expect(offered(WRITER)).resolves.toBe(true);
         await expect(offered(OWNER)).resolves.toBeUndefined();

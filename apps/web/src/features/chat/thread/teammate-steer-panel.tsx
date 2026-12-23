@@ -8,6 +8,8 @@
 
 import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import type { ReturnOf } from "@lunora/react";
+import type { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
@@ -23,14 +25,7 @@ import { showError } from "@/lib/toast";
 /** How often a shown message is confirmed; the server counts the viewing broken after twice this and a bit. */
 const ACK_EVERY_MS = 5000;
 
-interface HeldSteer {
-    acceptedAt?: number;
-    authorId: string;
-    id: string;
-    seenAt?: number;
-    text: string;
-    windowMs: number;
-}
+type HeldSteer = NonNullable<NonNullable<ReturnOf<typeof api.chat.streaming.getActiveStreamForThread>>["heldSteers"]>[number];
 
 /** A confirmation is about now: offline it fails at once, never held to be sent when the tab may be hidden. */
 const AT_ONCE_OR_NOT = [{ networkMode: "always", retry: 0 }, { onlineOnly: true }] as const;
@@ -70,9 +65,9 @@ const useViewingAcks = (held: ReadonlyArray<HeldSteer>, list: RefObject<HTMLDivE
                 return;
             }
 
-            const apply = ({ now, open }: { now: number; open: { id: string; seenAt: number; windowMs: number }[] }): boolean => {
+            const apply = ({ now, open }: ReturnOf<typeof api.chat.teammate_steering.ackHeldSteer>): void => {
                 if (stopped) {
-                    return false;
+                    return;
                 }
 
                 setViewing({ seenAt: Object.fromEntries(open.map((entry) => [entry.id, entry.seenAt])), serverAhead: now - Date.now() });
@@ -81,8 +76,6 @@ const useViewingAcks = (held: ReadonlyArray<HeldSteer>, list: RefObject<HTMLDivE
 
                 clearTimeout(due);
                 due = waits.length > 0 ? setTimeout(confirm, Math.min(...waits) + 100) : undefined;
-
-                return true;
             };
 
             const texts = [...(list.current?.querySelectorAll<HTMLElement>("[data-held-steer]") ?? [])];
@@ -95,7 +88,7 @@ const useViewingAcks = (held: ReadonlyArray<HeldSteer>, list: RefObject<HTMLDivE
             void ackHeldSteer({ ids: onScreen, streamId: streamId as Id<"persistentStreams">, threadId: threadId as Id<"threads"> })
                 .then(apply)
                 // A confirmation that fails leaves the message waiting, which is the safe side; the next one tries again.
-                .catch(() => false);
+                .catch(() => undefined);
         };
 
         confirm();
@@ -120,15 +113,17 @@ const useSecondsLeft = (deadline: number | undefined): number | undefined => {
     const [now, setNow] = useState(() => Date.now());
 
     useEffect(() => {
+        if (deadline === undefined) {
+            return undefined;
+        }
+
         const tick = (): void => {
             setNow(Date.now());
         };
-        // No wait to count down: nothing ticks.
-        const interval = deadline === undefined ? undefined : setInterval(tick, 500);
 
-        if (deadline !== undefined) {
-            tick();
-        }
+        tick();
+
+        const interval = setInterval(tick, 500);
 
         return () => {
             clearInterval(interval);

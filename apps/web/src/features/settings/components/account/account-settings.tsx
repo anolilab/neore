@@ -23,10 +23,9 @@ import { useLayoutState, useUserPreferences } from "@/features/layout/hooks/use-
 import NotificationSettings from "@/features/notifications/components/notification-settings";
 import ImageResizeSetting from "@/features/settings/components/account/image-resize-setting";
 import TabAcceptSuggestionSetting from "@/features/settings/components/account/tab-accept-suggestion-setting";
+import TeammateSteerWindowRow from "@/features/settings/components/account/teammate-steer-window-row";
 import ChatActionConfirmControls from "@/features/settings/components/chat/chat-action-confirm-settings";
 import ChatLifecycleControls from "@/features/settings/components/chat/chat-lifecycle-settings";
-
-import TeammateSteerWindowRow from "./teammate-steer-window-row";
 
 // BCP 47 defaults for each supported UI locale. Hoisted to avoid recreation on every render.
 const LOCALE_DEFAULTS: Record<string, string> = { de: "de-DE", en: "en-US" };

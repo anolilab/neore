@@ -27,6 +27,7 @@ import { authAction, authMutation, type AuthMutationCtx, authQuery, rateLimit } 
 import { patchRow } from "../lib/patch";
 import { gatewayFetch } from "../lib/services";
 import { MAX_LENGTH } from "../lib/validators";
+import { notifyQuietly } from "../notifications/notify";
 import { activeGoalsOf } from "./goals/rows";
 import {
     ackHeldSteers,
@@ -47,7 +48,6 @@ import { ownerRequestOpen } from "./lib/owner-run-guard";
 import { epochOf } from "./lib/run-epoch";
 import { readSensitiveTermMask } from "./lib/sensitive-terms-read";
 import type { SteerEntry } from "./lib/steer-queue";
-import { notifyQuietly } from "../notifications/notify";
 import { ensureStartClaimRoute } from "./start-claim";
 import { threadGateOutcome, throwUnlessGranted } from "./lib/thread-gate";
 

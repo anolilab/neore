@@ -551,6 +551,7 @@ describe("ComposerInput follow-up steer default", () => {
         harness.mustSignIn = false;
         harness.isStreaming = true;
         harness.sseStreamState = "stream-1";
+        harness.takesTeammates = false;
         harness.threadId = "thread-1";
         harness.runner = { groups: { turns: { followUp: { kind: "steer" } } } };
         usePromptQueueStore.setState({ offlineHolds: {}, queues: {} });
@@ -591,8 +592,6 @@ describe("ComposerInput follow-up steer default", () => {
         expect(harness.propose).toHaveBeenCalledWith(expect.objectContaining({ streamId: "stream-1", text: "a follow-up" }));
         expect(harness.mutate).not.toHaveBeenCalled();
         expect(usePromptQueueStore.getState().queues["thread-1"]?.items[0]).toMatchObject({ steer: { teammate: true } });
-
-        harness.takesTeammates = false;
     });
 
     it("queues the follow-up as before when the person's default is off", () => {

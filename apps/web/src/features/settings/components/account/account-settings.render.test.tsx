@@ -120,6 +120,7 @@ vi.mock("@/features/notifications/components/notification-settings", () => {
 vi.mock("./teammate-steer-window-row", () => {
     return { default: () => null };
 });
+
 vi.mock("@/features/settings/components/chat/chat-lifecycle-settings", () => {
     return { default: () => null };
 });

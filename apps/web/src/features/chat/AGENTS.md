@@ -83,10 +83,10 @@ file is `PreviewFile` with a `rel`; its panel reads its own bytes, an image is a
 - Don't create chat components without proper TypeScript types
 - A click that opens a chat (a sub-agent's link) goes through `useOpenChatClick` (`split/use-open-chat.ts`): it honours the
   "where a sub-agent or side chat opens" setting and the Ctrl, Cmd and middle-click places. A plain `Link` to `/chat/$threadId` skips both.
-- Don't import `@tiptap/extension-emoji` statically in the composer: its data is ~64 KB gzipped. Load it through
-  `thread/composer-tiptap/emoji-shortcode/emoji-index.ts`, which the composer starts once the list can open.
+- Don't import `@tiptap/extension-emoji` statically in the composer: its data is ~64 KB gzipped. Load it through `thread/composer-tiptap/emoji-shortcode/emoji-index.ts`, which the composer starts once the list can open.
 - A composer text-input rule must be a plugin registered after `VimMode`, not an editor prop: editor props are asked
-  before plugins, so a props handler runs ahead of vim's normal mode (`composer-tiptap/wrap-selection.ts`). A teammate's proposed message (`steer.teammate`) is withdrawn with `withdrawHeldSteer` and never sent by itself once vetoed; the owner's panel confirms it only while its whole text is rendered, so never clamp it.
+  before plugins, so a props handler runs ahead of vim's normal mode (`composer-tiptap/wrap-selection.ts`).
+- A teammate's proposed message (`steer.teammate`) is withdrawn with `withdrawHeldSteer` and never sent by itself once vetoed; the owner's panel confirms it only while its whole text is on screen, so never clamp it.
 - Never send a draft attachment that is not complete. A send pressed during an upload waits (`thread/upload-send-wait.ts`);
   a failed upload stops it, any edit (removing a file included) ends it with a notice, and a chat or account change, a
   manual Stop or a manual send that goes out ends it quietly. Keep the pending check in `handleSubmit` when changing it.
