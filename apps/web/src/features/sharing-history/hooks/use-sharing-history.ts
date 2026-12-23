@@ -9,7 +9,7 @@ import type { SharingHistoryItemKind, SharingHistoryPage } from "../lib/describe
 
 export const SHARING_HISTORY_ROOT = "sharing-history";
 
-export type SharingHistoryScope = { threadId: string; view: "thread" } | { view: "mine" | "organization" };
+export type SharingHistoryScope = { projectId: string; view: "project" } | { threadId: string; view: "thread" } | { view: "mine" | "organization" };
 
 export interface SharingHistoryFilters {
     itemKind?: SharingHistoryItemKind;
@@ -33,6 +33,7 @@ export const useSharingHistory = (scope: SharingHistoryScope, filters: SharingHi
             await client.query(api.sharing_history.functions.listSharingHistory, {
                 cursor: pageParam,
                 view: scope.view,
+                ...(scope.view === "project" && { projectId: scope.projectId as Id<"projects"> }),
                 ...(scope.view === "thread" && { threadId: scope.threadId as Id<"threads"> }),
                 ...filters,
             }),
