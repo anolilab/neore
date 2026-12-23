@@ -286,6 +286,11 @@ msgstr "{0, plural, one {# bajt} few {# bajty} many {# bajtów} other {# bajta}}
 msgid "{0, plural, one {# char} other {# chars}}"
 msgstr "{0, plural, one {# znak} few {# znaki} many {# znaków} other {# znaku}}"
 
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again from the list.} other {# chats will no longer be pinned. You can pin them again from the list.}}"
+msgstr "{0, plural, one {# czat nie będzie już przypięty. Możesz go ponownie przypiąć z listy.} few {# czaty nie będą już przypięte. Możesz je ponownie przypiąć z listy.} many {# czatów nie będzie już przypiętych. Możesz je ponownie przypiąć z listy.} other {# czatu nie będzie już przypiętego. Możesz go ponownie przypiąć z listy.}}"
+
 #. placeholder {0}: rollup.failing
 #: src/features/develop/components/checks-tab.tsx
 msgid "{0, plural, one {# check is failing} other {# checks are failing}}"
@@ -539,6 +544,11 @@ msgstr "{0, plural, one {Pokaż # wynik więcej} few {Pokaż # wyniki więcej} m
 #: src/features/chat/thread/widgets/video-search-results.tsx
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, one {Pokaż # film więcej} few {Pokaż # filmy więcej} many {Pokaż # filmów więcej} other {Pokaż # filmu więcej}}"
+
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {Unpin # chat?} other {Unpin # chats?}}"
+msgstr "{0, plural, one {Odpiąć # czat?} few {Odpiąć # czaty?} many {Odpiąć # czatów?} other {Odpiąć # czatu?}}"
 
 #. placeholder {0}: unsupportedParams.length
 #. placeholder {1}: unsupportedParams.join(", ")
@@ -1801,6 +1811,14 @@ msgstr "{total, plural, one {Użyto # narzędzia · {tail}} few {Użyto # narzę
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "{totalReplies} w ostatnim roku ({activeDays}), wydano {totalCost}."
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
+msgstr "{unpinned, plural, one {Odpięto # wątek.} few {Odpięto # wątki.} many {Odpięto # wątków.} other {Odpięto # wątku.}}"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
+msgstr "{unpinned, plural, one {Odpięto # wątek.} few {Odpięto # wątki.} many {Odpięto # wątków.} other {Odpięto # wątku.}} Nie udało się odpiąć: {failedCount}."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
@@ -15612,6 +15630,10 @@ msgstr "Nie udało się odłączyć konta"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unpin thread"
 msgstr "Nie udało się odpiąć wątku"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Failed to unpin threads"
+msgstr "Nie udało się odpiąć wątków"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Failed to update agent settings"
@@ -41201,6 +41223,7 @@ msgstr "Niezrównana płynność ruchu"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Unpin"
 msgstr "Odepnij"
