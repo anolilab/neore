@@ -8,10 +8,20 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { measureDb } from "../../test/db-cost";
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { cascadeDeleteUser } from "../auth/hooks";
+import { runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import { promoteMemoryToProjectNote, setMemberNoteLevel } from "./functions";
 import { eraseProjectNotes } from "./gdpr";
-import { deleteSuggestionsOfGoneMembers, PRUNE_PAGE, pruneProjectNoteGrants, REPLACEMENT_GRACE_MS, SWEEP_NOTES_PAGE, sweepProjectNotes } from "./sweep";
+import {
+    deleteSuggestionsOfGoneMembers,
+    PRUNE_PAGE,
+    pruneProjectNoteGrants,
+    REPLACEMENT_GRACE_MS,
+    STALE_GRANT_KEEP_MS,
+    SWEEP_NOTES_PAGE,
+    sweepOwnProjectNotes,
+    sweepProjectNotes,
+} from "./sweep";
 import {
     addMember,
     EDITOR,
@@ -31,6 +41,7 @@ import {
     seedNote,
     STRANGER,
     SUGGESTER,
+    turnOn,
     world,
 } from "./test-support";
 
@@ -318,14 +329,44 @@ describe("the daily sweep", () => {
         expect(after.states).toBe(1);
     });
 
-    it("keeps the grants of an organization the project left while their members are there", async () => {
+    /** Moves the project to the other organization, `ago` before now. */
+    const move = async (projectId: string, ago: number) =>
+        await run(async (ctx) => await ctx.db.patch("projects", projectId, { organizationChangedAt: Date.now() - ago, organizationId: OTHER_ORG }));
+
+    it("keeps the levels of an organization the project left, for a while, so a move back finds them", async () => {
         const { projectId } = await world(harness);
         const before = await snapshot();
 
-        await run(async (ctx) => await ctx.db.patch("projects", projectId, { organizationId: OTHER_ORG }));
+        await move(projectId, STALE_GRANT_KEEP_MS - 60_000);
         await sweep();
 
         await expect(snapshot()).resolves.toStrictEqual(before);
+    });
+
+    it("drops those levels once the project has been gone long enough, and nothing else", async () => {
+        const { projectId } = await world(harness);
+
+        await seedNote(harness, projectId, { title: "kept" });
+        await move(projectId, STALE_GRANT_KEEP_MS + 60_000);
+        await sweep();
+
+        const after = await snapshot();
+
+        expect(after).toStrictEqual({ grants: [], notes: ["kept:active"], states: 1 });
+
+        await sweep();
+
+        await expect(snapshot()).resolves.toStrictEqual(after);
+    });
+
+    it("counts from when a level was set where the move was never stamped", async () => {
+        const { projectId } = await world(harness);
+
+        // `world` sets every level at time 1.
+        await run(async (ctx) => await ctx.db.patch("projects", projectId, { organizationId: OTHER_ORG }));
+        await sweep();
+
+        await expect(rowsOf(harness, "projectNoteGrants", { projectId })).resolves.toHaveLength(0);
     });
 
     it("reaches every page of every table", async () => {
@@ -359,6 +400,40 @@ describe("the daily sweep", () => {
 
         // The deployment counts a claim three times and a delete twice: up to three more a row than the statements seen here.
         expect(cost.global + SWEEP_NOTES_PAGE * 3).toBeLessThanOrEqual(25);
+    });
+});
+
+describe("an owner's own sweep, from shard housekeeping", () => {
+    const ownSweep = async (userId: string) => await runInShard(userId, async () => await drain(sweepOwnProjectNotes));
+    const queued = () => harness.scheduler.list().filter((job: any) => job.functionPath === "project_notes_sweep:sweepProjectNotes");
+
+    it("repairs the rows of the owner's projects and nobody else's, once a day", async () => {
+        const { members, projectId } = await world(harness);
+        const other = await makeProject(harness, { userId: STRANGER });
+
+        await turnOn(harness, other, { ownerId: STRANGER });
+        await seedNote(harness, other, { authorId: "never-a-member", ownerId: STRANGER, status: "suggested", title: "theirs" });
+        await suggestion(projectId, EDITOR);
+        await removeMember(harness, members[EDITOR]!);
+        await ownSweep(OWNER);
+
+        await expect(rowsOf(harness, "projectNotes", { ownerId: OWNER })).resolves.toHaveLength(0);
+        await expect(rowsOf(harness, "projectNotes", { ownerId: STRANGER })).resolves.toHaveLength(1);
+        await expect(rowsOf(harness, "projectNoteGrants", { userId: EDITOR })).resolves.toHaveLength(0);
+
+        const walked = queued().length;
+
+        await ownSweep(OWNER);
+
+        expect(queued()).toHaveLength(walked);
+    });
+
+    it("walks nothing for a user with no team notes, and nothing off a user shard", async () => {
+        await world(harness);
+        await ownSweep(PLAIN);
+        await drain(sweepOwnProjectNotes);
+
+        expect(queued()).toHaveLength(0);
     });
 });
 

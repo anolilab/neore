@@ -4,14 +4,16 @@
  * - Queued when an organization's memberships change (`auth.ts`, `auth/hooks.ts`, `auth/gdpr.ts`): a member who is gone loses
  *   their grants and their waiting suggestions. What they wrote and someone accepted stays.
  * - Once a day on `__root__` ({@link sweepProjectNotes}), for a removal the queue never delivered and for what has no event: rows
- *   of a project that is gone, and a replaced row whose second write failed.
+ *   of a project that is gone, a replaced row whose second write failed, and a level of an organization its project left long ago.
+ * - From shard housekeeping ({@link sweepOwnProjectNotes}), once a day for a project owner: the same repairs over their own rows.
  *
  * Access never waits for any of it: `noteAccessOf` re-reads the member row at each use, and a reader already treats a replaced
  * row as replaced. So nothing here moves a project's `revision`: no run reads differently after it.
  *
- * A grant of another organization than the project's is left while its member is there: it is ignored, and deleting it would give
- * a member the default again, above a `hidden` the owner had set, when the project moves back. A suggestion of a project that
- * moved is left too until its organization copy is the project's again: the re-stamp may make it its author's once more.
+ * A grant of another organization than the project's is ignored, and kept {@link STALE_GRANT_KEEP_MS} after the project's last
+ * move: a project moved back within that finds a `hidden` still in place, where deleting it at once would give the member the
+ * default again. A suggestion of a project that moved is left until its organization copy is the project's again: the re-stamp
+ * may make it its author's once more.
  *
  * Writes of other people go on meanwhile, and nothing locks:
  *
@@ -28,6 +30,7 @@
  * - sweep, notes:        1 page + 1 projects + 1 replaced rows + SWEEP_NOTES_PAGE (member read + claim + delete) = 21
  * - sweep, grants:       1 page + 1 projects + 1 member read + SWEEP_PAGE deletes                      = 23
  * - sweep, state:        1 page + 1 projects                                                           = 2
+ * - own sweep:           1 state read, on the one run a day that takes the claim
  */
 import { v } from "lunorash/server";
 
@@ -35,14 +38,16 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { membersAmong } from "../agent/org-share";
+import { claimOnce } from "../lib/claim-once";
 import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
-import { ROOT_SHARD_KEY } from "../lib/shard-context";
+import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
 import type { NoteRow } from "./notes";
 import { replacedPatch } from "./replaced";
+import { dayOf } from "./text";
 
 const noteLogger = logger.scope("project-notes");
 
@@ -56,6 +61,10 @@ export const SWEEP_PAGE = 10;
 export const SWEEP_NOTES_PAGE = 3;
 /** How old a replacement must be before the sweep finishes it: its writer retires the replaced row right after inserting it. */
 export const REPLACEMENT_GRACE_MS = 10 * 60 * 1000;
+/** How long a level set for an organization the project has left waits, ignored, before it is dropped. */
+export const STALE_GRANT_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const OWN_SWEEP_SCOPE = "project-notes-sweep";
+const OWN_SWEEP_CLAIM_TTL_MS = 48 * 60 * 60 * 1000;
 
 const vPrunePhase = v.union(v.literal("grants"), v.literal("suggestions"));
 const vSweepPhase = v.union(v.literal("notes"), v.literal("grants"), v.literal("state"));
@@ -121,39 +130,48 @@ export const deleteSuggestionsOfGoneMembers = async (ctx: MutationCtx, organizat
     }
 };
 
+/** Where a project is now, and since when. */
+interface Place {
+    organizationChangedAt?: number;
+    organizationId?: string;
+}
+
 /**
- * The rows of `rows` whose project is still there, and each such project's organization. The erasure of each project that is
- * gone is queued (`gdpr.ts`), which takes its notes, grants and state row together; queued twice it finds nothing the second time.
+ * The rows of `rows` whose project is still there, and where each such project is. The erasure of each project that is gone is
+ * queued (`gdpr.ts`), which takes its notes, grants and state row together; queued twice it finds nothing the second time.
  */
 const ofLivingProjects = async <Row extends { projectId: Id<"projects"> }>(
     ctx: MutationCtx,
     rows: Row[],
-): Promise<{ living: Row[]; organizationOf: Map<string, string | undefined> }> => {
+): Promise<{ living: Row[]; places: Map<string, Place> }> => {
     const projectIds = [...new Set(rows.map((row) => row.projectId))];
 
     if (projectIds.length === 0) {
-        return { living: [], organizationOf: new Map() };
+        return { living: [], places: new Map() };
     }
 
     const { page } = await ctx.db.projects.findMany({ consistency: "primary", limit: projectIds.length, where: { _id: { in: projectIds } } });
-    const organizationOf = new Map(storedRows(page).map((project) => [project._id as string, project.organizationId]));
-    const gone = projectIds.filter((id) => !organizationOf.has(id as string));
+    const places = new Map<string, Place>(storedRows(page).map((project) => [project._id as string, project]));
+    const gone = projectIds.filter((id) => !places.has(id as string));
 
     for (const projectId of gone) {
         await ctx.scheduler.runAfter(0, internal.project_notes.gdpr.eraseProjectNotes, { projectId });
     }
 
-    return { living: rows.filter((row) => organizationOf.has(row.projectId as string)), organizationOf };
+    return { living: rows.filter((row) => places.has(row.projectId as string)), places };
 };
 
 /**
  * The waiting suggestions of members among `rows`, of projects still there and still of the organization the row names. The
  * owner's own stay whatever their membership.
  */
-const suggestionsToCheck = (rows: NoteRow[], organizationOf: Map<string, string | undefined>): NoteRow[] =>
+const suggestionsToCheck = (rows: NoteRow[], places: Map<string, Place>): NoteRow[] =>
     rows.filter(
         (row) =>
-            row.status === "suggested" && !!row.authorId && row.authorId !== row.ownerId && organizationOf.get(row.projectId as string) === row.organizationId,
+            row.status === "suggested" &&
+            !!row.authorId &&
+            row.authorId !== row.ownerId &&
+            places.get(row.projectId as string)?.organizationId === row.organizationId,
     );
 
 /**
@@ -186,9 +204,9 @@ export const pruneProjectNoteGrants = internalMutation
                     where: { organizationId, status: "suggested" },
                 }),
             );
-            const { living, organizationOf } = await ofLivingProjects(ctx, notes.page);
+            const { living, places } = await ofLivingProjects(ctx, notes.page);
 
-            await deleteSuggestionsOfGoneMembers(ctx, organizationId, suggestionsToCheck(living, organizationOf));
+            await deleteSuggestionsOfGoneMembers(ctx, organizationId, suggestionsToCheck(living, places));
             next = notes;
         }
 
@@ -233,10 +251,13 @@ const finishReplacements = async (ctx: MutationCtx, rows: NoteRow[]): Promise<vo
     }
 };
 
-const sweepNotesPage = async (ctx: MutationCtx, cursor: string | null): Promise<Page> => {
-    const notes = storedPage(await ctx.db.projectNotes.findMany({ consistency: "primary", cursor, limit: SWEEP_NOTES_PAGE }));
-    const { living, organizationOf } = await ofLivingProjects(ctx, notes.page);
-    const suggestions = suggestionsToCheck(living, organizationOf);
+/** Whose rows a sweep walks: everyone's, or those of the projects one person owns (`by_owner`). */
+const rowsOf = (ownerId: string | undefined) => (ownerId === undefined ? {} : { where: { ownerId } });
+
+const sweepNotesPage = async (ctx: MutationCtx, cursor: string | null, ownerId?: string): Promise<Page> => {
+    const notes = storedPage(await ctx.db.projectNotes.findMany({ consistency: "primary", cursor, limit: SWEEP_NOTES_PAGE, ...rowsOf(ownerId) }));
+    const { living, places } = await ofLivingProjects(ctx, notes.page);
+    const suggestions = suggestionsToCheck(living, places);
     const organizationIds = new Set(suggestions.map((row) => row.organizationId));
 
     for (const organizationId of organizationIds) {
@@ -250,17 +271,29 @@ const sweepNotesPage = async (ctx: MutationCtx, cursor: string | null): Promise<
     return notes;
 };
 
-const sweepGrantsPage = async (ctx: MutationCtx, cursor: string | null): Promise<Page> => {
-    const grants = storedPage(await ctx.db.projectNoteGrants.findMany({ consistency: "primary", cursor, limit: SWEEP_PAGE }));
-    const { living } = await ofLivingProjects(ctx, grants.page);
+const sweepGrantsPage = async (ctx: MutationCtx, cursor: string | null, ownerId?: string): Promise<Page> => {
+    const grants = storedPage(await ctx.db.projectNoteGrants.findMany({ consistency: "primary", cursor, limit: SWEEP_PAGE, ...rowsOf(ownerId) }));
+    const { living, places } = await ofLivingProjects(ctx, grants.page);
+    const expired = living.filter((grant) => {
+        const place = places.get(grant.projectId as string)!;
 
-    await deleteGrantsOfGoneMembers(ctx, living);
+        // A project moved before moves were stamped counts from when the level was set.
+        return place.organizationId !== grant.organizationId && ctx.now - (place.organizationChangedAt ?? grant.updatedAt) > STALE_GRANT_KEEP_MS;
+    });
+
+    for (const grant of expired) {
+        await ctx.db.delete("projectNoteGrants", grant._id);
+    }
+
+    const current = living.filter((grant) => !expired.includes(grant));
+
+    await deleteGrantsOfGoneMembers(ctx, current);
 
     return grants;
 };
 
-const sweepStatePage = async (ctx: MutationCtx, cursor: string | null): Promise<Page> => {
-    const states = storedPage(await ctx.db.projectNoteState.findMany({ consistency: "primary", cursor, limit: SWEEP_PAGE }));
+const sweepStatePage = async (ctx: MutationCtx, cursor: string | null, ownerId?: string): Promise<Page> => {
+    const states = storedPage(await ctx.db.projectNoteState.findMany({ consistency: "primary", cursor, limit: SWEEP_PAGE, ...rowsOf(ownerId) }));
 
     await ofLivingProjects(ctx, states.page);
 
@@ -270,15 +303,19 @@ const sweepStatePage = async (ctx: MutationCtx, cursor: string | null): Promise<
 const SWEEPS = { grants: sweepGrantsPage, notes: sweepNotesPage, state: sweepStatePage } as const;
 const NEXT_SWEEP = { grants: "state", notes: "grants", state: undefined } as const;
 
-/** The daily backstop (`crons.ts`): a page of every note, then of every grant, then of every state row, one page a run. */
+/**
+ * A page of every note, then of every grant, then of every state row, one page a run: the daily backstop (`crons.ts`), and with
+ * `ownerId` the same over one owner's rows.
+ */
 export const sweepProjectNotes = internalMutation
-    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), phase: v.optional(vSweepPhase) })
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), ownerId: v.optional(v.string().max(MAX_LENGTH.id)), phase: v.optional(vSweepPhase) })
     .output(v.null())
-    .mutation(async ({ args: { cursor, phase = "notes" }, ctx }) => {
-        const page = await SWEEPS[phase](ctx, cursor ?? null);
+    .mutation(async ({ args: { cursor, ownerId, phase = "notes" }, ctx }) => {
+        const page = await SWEEPS[phase](ctx, cursor ?? null, ownerId);
+        const scope = ownerId === undefined ? {} : { ownerId };
 
         if (!page.isDone && page.continueCursor) {
-            await ctx.scheduler.runAfter(0, internal.project_notes.sweep.sweepProjectNotes, { cursor: page.continueCursor, phase });
+            await ctx.scheduler.runAfter(0, internal.project_notes.sweep.sweepProjectNotes, { ...scope, cursor: page.continueCursor, phase });
 
             return null;
         }
@@ -286,7 +323,29 @@ export const sweepProjectNotes = internalMutation
         const following = NEXT_SWEEP[phase];
 
         if (following) {
-            await ctx.scheduler.runAfter(0, internal.project_notes.sweep.sweepProjectNotes, { phase: following });
+            await ctx.scheduler.runAfter(0, internal.project_notes.sweep.sweepProjectNotes, { ...scope, phase: following });
+        }
+
+        return null;
+    });
+
+/**
+ * Housekeeping sweep (`shardSweeps()`), on the owner's shard: once a day, {@link sweepProjectNotes} over the rows of the projects
+ * this user owns. The day's claim is the shard's own, so a run that finds it taken reads nothing in D1, and a user with no team
+ * notes costs one read a day.
+ */
+export const sweepOwnProjectNotes = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const ownerId = currentUserShard();
+
+        if (ownerId === undefined || !(await claimOnce(ctx, OWN_SWEEP_SCOPE, `${ownerId}:${dayOf(ctx.now)}`, OWN_SWEEP_CLAIM_TTL_MS, ownerId))) {
+            return null;
+        }
+
+        if ((await ctx.db.projectNoteState.findFirst({ where: { ownerId } })) !== null) {
+            await ctx.scheduler.runAfter(0, internal.project_notes.sweep.sweepProjectNotes, { ownerId });
         }
 
         return null;

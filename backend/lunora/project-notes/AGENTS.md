@@ -49,13 +49,15 @@ project; its two list queries are `NEVER_LIVE`.
   pulls a note from readers, erasing the account removes it) and sets `authorId: ""`, `authorGone: true` on accepted rows (text stays; `patch` refuses `undefined` and `null` reads back as `null`, so `""`, never a `replace`). Nothing
   here changes a row's `updatedById` or `retiredById` except an author or the owner, so clearing them on the author's row suffices.
 - **Clean-up** (`sweep.ts`): a membership change queues `pruneProjectNoteGrants` for the organization (from `auth.ts`,
-  `auth/hooks.ts`, `auth/gdpr.ts`), and a daily `sweepProjectNotes` repairs: a gone member's grants and waiting suggestions,
-  rows of a gone project, a replaced row whose second write failed (only while its replacement is active, and old enough).
-  A grant of an organization the project LEFT stays while its member does (dropping it would lift a `hidden` if it moved back),
-  and so does a suggestion whose organization copy is not the project's. Writes go on meanwhile: a suggestion is claimed before
-  its delete, `setMemberLevel` never rewrites an earlier membership's grant row, and a replaced row is retired only in the
-  version its replacement was made from (`replacedVersion`). Neither moves a `revision`, so keep it from changing what a run or a list reads. `auth.ts` imports this module: it must
-  not import `notes.ts` or `access.ts` (a cycle that stops most functions loading; `prepare:deploy` catches it, `tsc` does not).
+  `auth/hooks.ts`, `auth/gdpr.ts`). `sweepProjectNotes` repairs what no event reached, daily over everything and, from shard
+  housekeeping (`sweepOwnProjectNotes`), daily over an owner's rows: a gone member's grants and waiting suggestions, rows of a
+  gone project, a replaced row whose second write failed (only while its replacement is active, and old enough).
+  A grant of an organization the project LEFT is ignored and kept `STALE_GRANT_KEEP_MS` after the last move, so a project moved
+  back soon still finds a `hidden`; then it goes. A suggestion whose organization copy is not the project's stays. Writes go on
+  meanwhile: a suggestion is claimed before its delete, `setMemberLevel` never rewrites an earlier membership's grant row, and a
+  replaced row is retired only in the version its replacement was made from (`replacedVersion`). Neither moves a `revision`, so
+  keep it from changing what a run or a list reads. `auth.ts` imports this module: it must not import `notes.ts` or `access.ts`
+  (a cycle that stops most functions loading; `prepare:deploy` catches it, `tsc` does not).
 - **Promote** (`promoteMemoryToProjectNote`): a memory `readableByKey` admits into a note, a suggestion below `edit`. No page
   calls it yet.
 - **Moves**: a project that changed organization serves nothing until its owner turns the notes on again, which rewrites the state
