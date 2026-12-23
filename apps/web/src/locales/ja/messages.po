@@ -245,6 +245,10 @@ msgstr "({path} と同じファイル)"
 msgid "(shared)"
 msgstr "（共有）"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "(this one)"
+msgstr "（これ）"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "(too large)"
@@ -1220,9 +1224,26 @@ msgstr "{hiddenColumns, plural, other {他 # 列は表示されていません�
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {メッセージから # 個の不可視文字を削除しました。}}"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
+msgstr "{hostLabel}がこれらをマージキューに追加しました。まだマージされていません。チェックが通るとキューがマージします。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} could not be reached. Try again in a moment."
 msgstr "{hostLabel} に接続できませんでした。しばらくしてからもう一度お試しください。"
+
+#. placeholder {0}: outcome.reason
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} could not merge these: {0}"
+msgstr "{hostLabel}はこれらをマージできませんでした: {0}"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} could not merge these."
+msgstr "{hostLabel}はこれらをマージできませんでした。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} does not list this {requestNoun} in its stack, so it cannot be merged from here."
+msgstr "{hostLabel}はこの{requestNoun}をスタックに含めていないため、ここからマージできません。"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "{hostLabel} does not show which ways of merging this repository allows to your account."
@@ -1236,6 +1257,10 @@ msgstr "{hostLabel} にはまとめてレビューする機能がないため、
 msgid "{hostLabel} has rules this {requestNoun} does not meet yet. You can still try: {hostLabel} will say what is missing."
 msgstr "この{requestNoun}はまだ {hostLabel} のルールを満たしていません。それでも試すことはできます。足りないものは {hostLabel} が表示します。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} is merging these in the background. They are not merged yet."
+msgstr "{hostLabel}がバックグラウンドでこれらをマージしています。まだマージされていません。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} is not connected."
 msgstr "{hostLabel} に接続されていません。"
@@ -1244,6 +1269,10 @@ msgstr "{hostLabel} に接続されていません。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} はこの変更の一部しか一覧に表示していません。{0} 個のファイルはガイドに含まれていません。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
+msgstr "{hostLabel}にはこのマージの結果がもうありません。{hostLabel}で{requestNoun}を確認してください。"
 
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "{hostLabel} now shortens this description, so your description cannot be saved here. The title can still be saved."
@@ -2117,9 +2146,21 @@ msgstr "9:16 比率"
 msgid "99.99% SLA"
 msgstr "99.99% の SLA"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} below this one in its stack is closed, so the stack cannot be merged from here."
+msgstr "スタック内でこれより下の{requestNoun}がクローズされているため、ここからスタックをマージできません。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} in the stack has new commits since you opened this page, so nothing was merged. Look at the list again."
+msgstr "このページを開いてから、スタック内の{requestNoun}に新しいコミットがあるため、何もマージされませんでした。一覧をもう一度確認してください。"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "A {requestNoun} needs a title. Enter one to save."
 msgstr "{requestNoun}にはタイトルが必要です。保存するには入力してください。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "A {requestNoun} that would be merged with this one is still a draft. Mark it ready on {hostLabel} first."
+msgstr "これと一緒にマージされる{requestNoun}がまだ下書きです。先に{hostLabel}で準備完了にしてください。"
 
 #. placeholder {0}: i18n.number(MAX_TITLE)
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -5349,6 +5390,10 @@ msgid "Auto-layout (L)"
 msgstr "自動レイアウト（L）"
 
 #: src/features/develop/components/merge-panel.tsx
+msgid "Auto-merge is not available for a {requestNoun} in a stack."
+msgstr "スタック内の{requestNoun}では自動マージを利用できません。"
+
+#: src/features/develop/components/merge-panel.tsx
 msgid "Auto-merge is off."
 msgstr "自動マージはオフです。"
 
@@ -7207,6 +7252,10 @@ msgstr "チェック {0} の種類"
 #: src/features/evals/components/case-fields.tsx
 msgid "Check {0} value"
 msgstr "チェック {0} の値"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Check again"
+msgstr "もう一度確認"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Check every (minutes)"
@@ -9817,6 +9866,10 @@ msgstr "確認できませんでした。もう一度試す前に {hostLabel} �
 msgid "Could not confirm the change to auto-merge. Check on {hostLabel} before you try again."
 msgstr "自動マージの変更を確認できませんでした。もう一度試す前に {hostLabel} を確認してください。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "Could not confirm whether these were merged. Check on {hostLabel} before you try again."
+msgstr "これらがマージされたか確認できませんでした。もう一度試す前に{hostLabel}で確認してください。"
+
 #: src/features/develop/components/pull-request-edit-action.tsx
 msgid "Could not confirm which version of this {requestNoun} you are editing. Reload the page and try again."
 msgstr "この {requestNoun} のどのバージョンを編集しているか確認できませんでした。ページを再読み込みして、もう一度お試しください。"
@@ -10147,6 +10200,10 @@ msgstr "このスキルの設定を読み込めませんでした。"
 #: src/features/develop/components/pull-request-fixes.tsx
 msgid "Could not read what blocks {name}. Try again"
 msgstr "{name} をブロックしている内容を読み取れませんでした。再試行"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Could not read where this merge stands. Check again, or look on {hostLabel}."
+msgstr "このマージの状況を読み取れませんでした。もう一度確認するか、{hostLabel}で確認してください。"
 
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not read your devices, so the steps cannot be checked yet. The links still work."
@@ -18752,6 +18809,10 @@ msgstr "待機中"
 msgid "Idle for at least"
 msgstr "非アクティブの期間（以上）"
 
+#: src/features/chat/thread/stack-merge-details.tsx
+msgid "If any of them, or the base branch, changed before you approve, nothing is merged. Changes made while the merge is still running are not checked, except on the top one."
+msgstr "承認する前にこれらのいずれかまたはベースブランチが変更されていた場合、何もマージされません。マージの実行中に行われた変更は、一番上のものを除いて確認されません。"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "If it kept the review as pending, submit or delete it there first."
 msgstr "レビューが保留のまま残っている場合は、先にそちらで送信または削除してください。"
@@ -22594,6 +22655,11 @@ msgstr "メニュー"
 msgid "Merge"
 msgstr "マージ"
 
+#. placeholder {0}: String(landing.length)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge all {0}"
+msgstr "{0}件すべてマージ"
+
 #: ../../packages/ui/src/lib/tiptap-table-bubble.tsx
 msgid "Merge cells"
 msgstr "セルを結合"
@@ -22601,6 +22667,10 @@ msgstr "セルを結合"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge commit"
 msgstr "マージコミット"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge it"
+msgstr "マージ"
 
 #: src/features/develop/lib/use-request-noun.ts
 msgid "merge request"
@@ -22614,9 +22684,22 @@ msgstr "マージリクエストがマージされました"
 msgid "Merge request opened"
 msgstr "マージリクエストが作成されました"
 
+#. placeholder {0}: String(stackMerge.pullRequests.length)
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Merge these {0} pull requests?"
+msgstr "これら{0}件のプルリクエストをマージしますか？"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge this {requestNoun}?"
 msgstr "この{requestNoun}をマージしますか？"
+
+#: src/features/chat/thread/tool-approval.tsx
+msgid "Merge this pull request?"
+msgstr "このプルリクエストをマージしますか？"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merge this stack?"
+msgstr "このスタックをマージしますか？"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merge when ready"
@@ -22643,15 +22726,27 @@ msgstr "マージ済みのチャットはアーカイブされます"
 msgid "Merged into a similar memory"
 msgstr "似たメモリに統合されました"
 
+#. placeholder {0}: shortList(pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merged on {hostLabel}: {0}."
+msgstr "{hostLabel}でマージしました: {0}。"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Merged on {hostLabel}."
 msgstr "{hostLabel} 上でマージされました。"
 
+#. placeholder {0}: String(STACK_MERGE_MAX)
+#: src/features/develop/components/stack-merge.tsx
+msgid "Merging this would land more than {0} at once. Merge a lower one first."
+msgstr "一度に{0}件を超えてマージすることになります。先に下のものをマージしてください。"
+
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Merging waits for the latest state of this {requestNoun}."
 msgstr "この {requestNoun} の最新の状態を待っているため、マージはできません。"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Merging…"
 msgstr "マージ中…"
 
@@ -25399,6 +25494,7 @@ msgid "not measured"
 msgstr "未測定"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "Not merged"
 msgstr "未マージ"
 
@@ -37190,6 +37286,10 @@ msgstr "アシスタントにシークレットが必要です"
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "アシスタントは、あなたが入力した内容だけをもとに、自分で見つけた手順を保存し、今後のチャットで提案します。それぞれ表示、編集、アーカイブ、削除ができます。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "The base branch has moved on since you opened this page, so nothing was merged. Look at the list again."
+msgstr "このページを開いてからベースブランチが進んだため、何もマージされませんでした。一覧をもう一度確認してください。"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "The base of this {requestNoun} is not confirmed. Reload the page, then submit again. Your review is kept."
 msgstr "この {requestNoun} のベースが確認できていません。ページを再読み込みしてから、もう一度送信してください。レビューは保持されています。"
@@ -38276,6 +38376,10 @@ msgstr "スキルをインポートできませんでした。"
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "このボットのチャットが一覧に表示し、スラッシュコマンドで実行できるスキルと、新しいチャットが始まるプロジェクトです。"
 
+#: src/features/develop/components/stack-merge.tsx
+msgid "The stack has changed since you opened this page, so nothing was merged. Look at the list again."
+msgstr "このページを開いてからスタックが変わったため、何もマージされませんでした。一覧をもう一度確認してください。"
+
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "The stopped message has not been run on this agent."
 msgstr "停止したメッセージは、このエージェントではまだ実行されていません。"
@@ -38551,6 +38655,18 @@ msgstr "考えています..."
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Thinking…"
 msgstr "考え中…"
+
+#: src/features/develop/components/merge-panel.tsx
+msgid "This {requestNoun} is in a stack, which cannot be merged from here. Merge it on {hostLabel}."
+msgstr "この{requestNoun}はスタック内にあり、ここからはマージできません。{hostLabel}でマージしてください。"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "This {requestNoun} is in a stack. Merging it also merges every open {requestNoun} below it. All of these land, from the bottom up:"
+msgstr "この{requestNoun}はスタック内にあります。マージすると、その下にある開いている{requestNoun}もすべてマージされます。これらすべてが下から順に入ります:"
+
+#: src/features/develop/components/stack-merge.tsx
+msgid "This {requestNoun} is not open."
+msgstr "この{requestNoun}は開いていません。"
 
 #: src/features/develop/components/merge-panel.tsx
 msgid "This {requestNoun} is still a draft."
@@ -39207,6 +39323,19 @@ msgstr "このメモリを元に戻せませんでした。しばらくしてか
 msgid "This memory has since been deleted."
 msgstr "このメモリはその後削除されました。"
 
+#. placeholder {0}: String(landing.length)
+#. placeholder {1}: stack.baseBranch
+#. placeholder {2}: shortList(expected.pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "This merges {0} {requestNoun}s into {1} with “{methodLabel}” on {hostLabel}, from the bottom up: {2}. If any of them, or the base branch, has changed since you opened this page, nothing is merged."
+msgstr "{0}件の{requestNoun}を「{methodLabel}」で{hostLabel}上の{1}に、下から順にマージします: {2}。このページを開いてからいずれか、またはベースブランチが変わっていれば、何もマージされません。"
+
+#. placeholder {0}: stack.baseBranch
+#. placeholder {1}: shortList(expected.pullRequests)
+#: src/features/develop/components/stack-merge.tsx
+msgid "This merges the {requestNoun} into {0} with “{methodLabel}” on {hostLabel}: {1}. If it, or the base branch, has changed since you opened this page, nothing is merged."
+msgstr "この{requestNoun}を「{methodLabel}」で{hostLabel}上の{0}にマージします: {1}。このページを開いてから、これまたはベースブランチが変わっていれば、何もマージされません。"
+
 #. placeholder {0}: headSha.slice(0, 7)
 #. placeholder {1}: methodLabels[method]
 #: src/features/develop/components/merge-panel.tsx
@@ -39278,6 +39407,7 @@ msgid "This page is not available"
 msgstr "このページは利用できません"
 
 #: src/features/develop/components/merge-panel.tsx
+#: src/features/develop/components/stack-merge.tsx
 msgid "This page may be out of date, so nothing was merged. Reload it and try again."
 msgstr "このページは古い可能性があるため、何もマージされませんでした。再読み込みしてもう一度お試しください。"
 
@@ -39352,6 +39482,12 @@ msgstr "このプロンプトで設定される内容："
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "This pull request already has as many threads linked as it can keep."
 msgstr "このプルリクエストには、保持できる上限までスレッドがリンクされています。"
+
+#. placeholder {0}: stack.baseBranch
+#. placeholder {1}: stack.baseSha.slice(0, 7)
+#: src/features/chat/thread/stack-merge-details.tsx
+msgid "This pull request is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
+msgstr "このプルリクエストはスタック内にあります。マージすると、その下にある開いているものもすべてマージされます。これらすべてが下から順に{0}（{1}）に入ります:"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."

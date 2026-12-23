@@ -1,4 +1,5 @@
 import { api } from "@neore/backend/api";
+import type { MergeMethod } from "@neore/backend/source-control/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { createLunoraActionQueryOptions, useAction, useLunora } from "@/lib/lunora/crpc";
@@ -42,7 +43,7 @@ export const useChecksAndMergeActions = (address: PullRequestAddress) => {
 
     return {
         autoMerge: useMutation({
-            mutationFn: async (input: { enabled: boolean; expected: MergeComparison; headSha: string; method: "merge" | "rebase" | "squash" }) =>
+            mutationFn: async (input: { enabled: boolean; expected: MergeComparison; headSha: string; method: MergeMethod }) =>
                 await setAutoMerge({ ...address, ...input }),
             // A refused write may be the host holding it to a comparison the page has left (a retarget keeps the head): the header is read
             // again, not only the merge status, so the next confirmation names the base the host has now. A refresh under way holds
@@ -50,14 +51,50 @@ export const useChecksAndMergeActions = (address: PullRequestAddress) => {
             onSettled: async (outcome) => await refresh(...(outcome?.status === "rejected" ? ["pull", "merge"] : ["merge"])),
         }),
         merge: useMutation({
-            mutationFn: async (input: { expected: MergeComparison; headSha: string; method: "merge" | "rebase" | "squash" }) =>
-                await merge({ ...address, ...input }),
+            mutationFn: async (input: { expected: MergeComparison; headSha: string; method: MergeMethod }) => await merge({ ...address, ...input }),
             // A merge the host may have taken is refreshed too: the page then shows what the host says.
             onSettled: async () => await refresh("pull", "merge", "checks"),
         }),
         rerun: useMutation({
             mutationFn: async (checkId: string) => await rerun({ ...address, checkId }),
             onSettled: async () => await refresh("checks"),
+        }),
+    };
+};
+
+/** What a person confirmed for a stack merge: the stack, its base branch and commit, and every pull request that lands, from the bottom up. */
+export interface ConfirmedStackInput {
+    baseBranch: string;
+    baseSha: string;
+    pullRequests: { headSha: string; number: number }[];
+    stackNumber: number;
+}
+
+/**
+ * The writes of a stack merge, and the read of where one stands. The host merges a stack in the background, so a merge answers where it
+ * stands and the panel reads it again a few times, then only when the person asks: nothing here polls on its own.
+ */
+export const useStackMergeActions = (address: PullRequestAddress) => {
+    const queryClient = useQueryClient();
+    const userId = useDevelopUser();
+    const mergeStack = useAction(api.source_control.stack_merge_functions.mergeStack);
+    const readResult = useAction(api.source_control.stack_merge_functions.getStackMergeResult);
+    const refresh = async (...kinds: string[]) =>
+        await Promise.all(kinds.map(async (kind) => await queryClient.invalidateQueries({ queryKey: [DEVELOP_QUERY_ROOT, userId, kind, address] })));
+
+    return {
+        merge: useMutation({
+            mutationFn: async (input: { expected: ConfirmedStackInput; method: MergeMethod }) => await mergeStack({ ...address, ...input }),
+            // A refused merge shows the stack as the host has it now, so the next confirmation lists what would land then.
+            onSettled: async () => await refresh("pull", "merge", "checks"),
+        }),
+        result: useMutation({
+            mutationFn: async (input: { pullRequests: ConfirmedStackInput["pullRequests"]; uuid: string }) => await readResult({ ...address, ...input }),
+            onSettled: async (outcome) => {
+                if (outcome?.status !== "pending") {
+                    await refresh("pull", "merge", "checks");
+                }
+            },
         }),
     };
 };

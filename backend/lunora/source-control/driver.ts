@@ -21,6 +21,7 @@ import type {
     HostView,
     InboxPage,
     InboxSection,
+    BackgroundMerge,
     MergedPullRequest,
     MergeMethod,
     MergeRequest,
@@ -29,6 +30,7 @@ import type {
     PullRequestEdit,
     PullRequestRef,
     PullRequestReview,
+    PullRequestStack,
     RepoPoll,
     ReviewSubmission,
     ReviewThread,
@@ -113,6 +115,12 @@ export interface HostDriver {
      */
     mergePullRequest: (request: HostRequest, ref: PullRequestRef, merge: MergeRequest, beforeWrite?: () => Promise<void>) => Promise<MergedPullRequest>;
     /**
+     * Asks the host to merge a pull request of a stack and every open one below it, in the background, pinned to the head of `ref`.
+     * The host's own rules always apply: there is no way to ask it to bypass them. `beforeWrite` runs immediately before the call:
+     * the caller re-reads the stack there. Optional, with `merge.stack`.
+     */
+    mergeStack?: (request: HostRequest, ref: PullRequestRef, merge: MergeRequest, beforeWrite?: () => Promise<void>) => Promise<BackgroundMerge>;
+    /**
      * The repository address in the form the host's API takes (`owner/name`), or `null` when it is not one. Nothing
      * is checked against the host: whether the user can see the repository is the first poll's answer.
      */
@@ -123,10 +131,17 @@ export interface HostDriver {
      * spares the call that finds out who is signed in.
      */
     pollReviewRequests: (request: HostRequest, repo: string, known: { etag: string | null; login: string | null }) => Promise<RepoPoll>;
+    /** Where a background merge `mergeStack` started stands now, by the id the host gave it. Optional, with `merge.stack`. */
+    readBackgroundMerge?: (request: HostRequest, ref: PullRequestRef, id: string) => Promise<BackgroundMerge>;
     /** The part of one check's log that says why it failed, cut to `maxChars`. The caller picks the check from `listChecks` of the head it read. */
     readCheckLog: (request: HostRequest, ref: PullRequestRef, checkId: string, maxChars: number, timeoutMs?: number) => Promise<CheckLog>;
     /** The comparison the pull request is at right now (its head commit and its base branch and commit): what a files read is checked against. */
     readComparison: (request: HostRequest, ref: PullRequestRef) => Promise<PullComparison>;
+    /**
+     * The stack the pull request is in, every member from the bottom up, or `null` when it is in none. A stack that cannot be read in
+     * full (a member missing, an order that is not the chain of branches) throws: nothing is ever merged from part of one.
+     */
+    readStack?: (request: HostRequest, ref: PullRequestRef) => Promise<PullRequestStack | null>;
     /** Posts a reply to the thread `commentId` belongs to, at once. */
     replyToThread: (request: HostRequest, ref: PullRequestRef, commentId: string, body: string) => Promise<{ id: string }>;
     /** Adds reviewers by login to the ones already requested. */

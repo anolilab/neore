@@ -297,6 +297,7 @@ describe("getMergeStatus", () => {
             autoMergeAllowed: true,
             autoMergeEnabled: false,
             methods: ["squash", "rebase"],
+            stack: null,
             state: "blocked",
         });
     });

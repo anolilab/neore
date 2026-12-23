@@ -15,6 +15,7 @@ import type { PullRequestAddress } from "../lib/use-develop";
 import { useChecksAndMergeActions, useMergeStatus } from "../lib/use-merge";
 import { useReviewMessages } from "../lib/use-review-messages";
 import FailureNotice from "./failure-notice";
+import StackMerge from "./stack-merge";
 
 type Pending = "auto" | "autoOff" | "merge";
 
@@ -88,6 +89,9 @@ const MergePanel = ({
     }
 
     const { autoMergeAllowed, autoMergeEnabled, methods, state } = status.data;
+    // A pull request of a stack lands every open one below it: it merges as the listed stack, never alone and never by auto-merge.
+    const stack = status.data.stack ?? null;
+    const canMergeStack = isHostCapabilityAvailable(capabilities, "merge.stack");
     const allowedMethod = methodToUse(methods, chosen);
     const autoMergeActive = canAutoMerge && autoMergeEnabled;
 
@@ -203,14 +207,33 @@ const MergePanel = ({
                     ))}
                 </RadioGroup>
             )}
+            {stack !== null && stack !== "unreadable" && allowedMethod !== null && canMergeStack && (
+                <StackMerge
+                    address={address}
+                    busy={working}
+                    headSha={headSha}
+                    hostLabel={hostLabel}
+                    method={method}
+                    methodLabel={methodLabels[method]}
+                    requestNoun={requestNoun}
+                    stack={stack}
+                    stale={stale}
+                />
+            )}
+            {stack !== null && (stack === "unreadable" || !canMergeStack) && (
+                <p className="text-muted-foreground text-xs">{t`This ${requestNoun} is in a stack, which cannot be merged from here. Merge it on ${hostLabel}.`}</p>
+            )}
+            {stack !== null && canAutoMerge && !autoMergeEnabled && (
+                <p className="text-muted-foreground text-xs">{t`Auto-merge is not available for a ${requestNoun} in a stack.`}</p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
-                {canMerge && allowedMethod !== null && (
+                {stack === null && canMerge && allowedMethod !== null && (
                     // Focusable while disabled, as the other panels' buttons are: a refresh that starts under a keyboard user does not drop focus to the document.
                     <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("merge")}>
                         {actions.merge.isPending ? t`Merging…` : methodLabels[method]}
                     </Button>
                 )}
-                {canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
+                {stack === null && canAutoMerge && allowedMethod !== null && autoMergeAllowed && !autoMergeEnabled && (
                     <Button disabled={busy} focusableWhenDisabled onClick={() => setPending("auto")} variant="outline">
                         {t`Merge when ready`}
                     </Button>

@@ -53,6 +53,8 @@ let harness: ReturnType<typeof lunoraTest>;
 
 beforeEach(() => {
     harness = lunoraTest(schema as never);
+    // A pull request in no stack, unless a test says otherwise: turning auto-merge on asks the host first.
+    vi.spyOn(DEVELOP_DRIVER, "readStack").mockResolvedValue(null);
 });
 
 afterEach(() => {
