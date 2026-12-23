@@ -35,7 +35,7 @@ vi.mock("./hang-up", () => {
 
 const fake = vi.hoisted(() => {
     return {
-        appListeners: new Map<string, () => void>(),
+        appListeners: new Map<string, (event?: unknown) => void>(),
         clipboardText: "from-clipboard",
         copied: [] as string[],
         handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -81,7 +81,7 @@ vi.mock("electron", async () => {
     BrowserWindow.getFocusedWindow = () => null;
 
     return {
-        app: { on: (event: string, listener: () => void) => fake.appListeners.set(event, listener) },
+        app: { on: (event: string, listener: (event?: unknown) => void) => fake.appListeners.set(event, listener) },
         BrowserWindow,
         clipboard: {
             readText: () => fake.clipboardText,
@@ -454,7 +454,7 @@ describe.skipIf(process.platform === "win32")("a terminal on a server", () => {
         await terminals.openSsh(server());
         await startShell();
 
-        fake.appListeners.get("before-quit")?.();
+        fake.appListeners.get("before-quit")?.({ defaultPrevented: false });
 
         expect(hangUp).toHaveBeenCalledWith(9000);
     });
@@ -735,6 +735,16 @@ describe("ending a terminal", () => {
         expect(hosts[1]?.posted[0]).toMatchObject({ type: "spawn" });
     });
 
+    it("leaves the shells alone while a quit waits for the person's answer", async () => {
+        await terminals.open(folder);
+        await startShell();
+
+        fake.appListeners.get("before-quit")?.({ defaultPrevented: true });
+
+        expect(hangUp).not.toHaveBeenCalled();
+        expect(terminals.pids()).toEqual([9000]);
+    });
+
     it("kills every shell when the app quits", async () => {
         vi.spyOn(process, "kill").mockImplementation(() => true);
 
@@ -744,7 +754,7 @@ describe("ending a terminal", () => {
         await startShell();
 
         // Electron's order: `before-quit`, then the windows close, then `will-quit`.
-        fake.appListeners.get("before-quit")?.();
+        fake.appListeners.get("before-quit")?.({ defaultPrevented: false });
 
         expect(hangUp).toHaveBeenCalledWith(9000);
         expect(hangUp).toHaveBeenCalledWith(9001);
@@ -776,7 +786,7 @@ describe("ending a terminal", () => {
         await terminals.open(path.dirname(folder));
         await startShell();
 
-        fake.appListeners.get("before-quit")?.();
+        fake.appListeners.get("before-quit")?.({ defaultPrevented: false });
         // The first shell exits on the hangup; the second one traps it.
         alive.delete(9000);
 
@@ -796,7 +806,7 @@ describe("ending a terminal", () => {
 
         try {
             await terminals.open(folder);
-            fake.appListeners.get("before-quit")?.();
+            fake.appListeners.get("before-quit")?.({ defaultPrevented: false });
             vi.advanceTimersByTime(6000);
             await startShell();
 
@@ -814,7 +824,7 @@ describe("ending a terminal", () => {
         try {
             await terminals.open(folder);
             await startShell();
-            fake.appListeners.get("before-quit")?.();
+            fake.appListeners.get("before-quit")?.({ defaultPrevented: false });
             vi.advanceTimersByTime(6000);
             lastWindow().close();
             signal.mockClear();
@@ -832,7 +842,7 @@ describe("ending a terminal", () => {
 
         const starting = startShell();
 
-        fake.appListeners.get("before-quit")?.();
+        fake.appListeners.get("before-quit")?.({ defaultPrevented: false });
 
         // No session exists yet, so only the host itself can be ended.
         expect(hosts[0]?.handle.kill).toHaveBeenCalled();

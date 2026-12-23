@@ -151,6 +151,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     } = {};
     /** Every site window that has made a trusted relay call and is still open: progress and changes go to each. */
     const sites = new Set<WebContents>();
+    /** Relayed device calls and agent installs under way: a quit would cut them off (`onRunningWork`). */
+    const inFlight = { calls: 0, installs: 0 };
     const localUrl = pathToFileURL(LOCAL_PAGE).href;
 
     /** One turn at a time for each worktree: a start in it and a removal of it never overlap. */
@@ -1032,6 +1034,24 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     }, REAP_INTERVAL_MS);
 
     reap.unref();
+    options.onRunningWork?.(() => {
+        const work: string[] = [];
+
+        if (state.acp?.isWorking() === true || state.servers?.isWorking() === true || state.early?.waiting === true) {
+            work.push("A coding agent is working or waiting for your approval.");
+        }
+
+        if (inFlight.calls > 0 || cloneRuns.busy) {
+            work.push("A task sent to this computer is still running.");
+        }
+
+        if (inFlight.installs > 0) {
+            work.push("A coding agent is being installed.");
+        }
+
+        return work;
+    });
+
     app.on("will-quit", () => {
         clearInterval(reap);
         state.sweep?.stop();
@@ -1168,12 +1188,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     relay(DEVICE_CHANNEL.execute, async (_event, call) => {
         const { envelope, signature } = readSigned(call);
 
-        // A coding-agent command is not a device tool: it has no prompt of its own, and its receipt is written here.
-        if (isAcpEnvelope(envelope)) {
-            return await requireCommands().execute(envelope, signature);
-        }
+        inFlight.calls += 1;
 
-        return requireTransport().execute(envelope, signature);
+        try {
+            // A coding-agent command is not a device tool: it has no prompt of its own, and its receipt is written here.
+            if (isAcpEnvelope(envelope)) {
+                return await requireCommands().execute(envelope, signature);
+            }
+
+            return await requireTransport().execute(envelope, signature);
+        } finally {
+            inFlight.calls -= 1;
+        }
     });
 
     relay(DEVICE_CHANNEL.openSettings, () => {
@@ -1576,7 +1602,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const install = async (): Promise<AcpView | null> => await installer.install(key, readAgentVersion(version));
         // An install changes the program a sign-out checks the account of: refused during one, and one waits for it. Always
         // through the manager, even before anything else made it, or a sign-out started meanwhile would not see the install.
-        const view = await requireAcp().usingAgent(key, install);
+        let view: AcpView | null;
+
+        inFlight.installs += 1;
+
+        try {
+            view = await requireAcp().usingAgent(key, install);
+        } finally {
+            inFlight.installs -= 1;
+        }
 
         if (view !== null) {
             state.acp?.forgetReport(key);
@@ -1766,6 +1800,8 @@ export interface DeviceIpcOptions {
     isTrusted: (event: IpcMainInvokeEvent) => boolean;
     /** Called once the core has loaded, with what the shell knows of this computer's shared folders (`open-folder.ts`). */
     onFolders?: (folders: LocalFolders) => void;
+    /** Called once the core has loaded, with what a quit would stop right now, in words for the person (`quit-guard.ts`). */
+    onRunningWork?: (running: () => string[]) => void;
     /** Opens a terminal from the device window. Absent in tests that do not cover it. */
     terminal?: TerminalOpener;
 }

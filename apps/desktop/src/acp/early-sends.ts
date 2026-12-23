@@ -72,6 +72,11 @@ export class EarlySends {
 
     public constructor(private readonly options: EarlySendsOptions) {}
 
+    /** Whether a message is waiting for its session to open. */
+    public get waiting(): boolean {
+        return this.held.size > 0;
+    }
+
     /** Sends the message now, or holds it. Throws to refuse one for a session that has ended. */
     public submit(command: { context?: string; sessionId: string; text: string; turnId: string }, call: AppliedCall): Held | typeof ACCEPTED {
         const { context, sessionId, text, turnId } = command;

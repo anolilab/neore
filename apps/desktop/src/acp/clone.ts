@@ -388,6 +388,11 @@ export class CloneRuns {
         return controller.signal;
     }
 
+    /** Whether any clone or commit is under way. */
+    public get busy(): boolean {
+        return this.running.size > 0;
+    }
+
     /** Whether a run given exactly this folder is under way: what removing the folder must wait for. */
     public isRunningIn(folderPath: string): boolean {
         return [...this.folders].some(([callId, folder]) => folder === folderPath && this.running.has(callId));
