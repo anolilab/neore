@@ -167,7 +167,7 @@ export const createSkillFromAgent = internalMutation
         await rateLimitGuard({ ...ctx, rateLimitKey: "skills/create", user: { plan: isPremium ? "premium" : null, userId } } as never);
 
         const { additionalTools, category, ...fields } = input;
-        const skill = insertSkill(
+        const skillId = await insertSkill(
             ctx,
             { ...(thread.organizationId && { activeOrganizationId: thread.organizationId }), isPremium, userId },
             {
@@ -179,17 +179,12 @@ export const createSkillFromAgent = internalMutation
                 source: { type: "editor" },
                 tags: fields.tags ?? [],
             },
-        );
-        let skillId: Id<"skills">;
-
-        try {
-            skillId = await skill;
-        } catch (error) {
+        ).catch(async (error: unknown) => {
             // The `.global()` rows survive the rollback: a half-made skill would hold its slug and block every retry.
             await removeHalfMadeSkill(ctx, userId, input.slug);
 
             throw error;
-        }
+        });
 
         // In the transaction that inserted: a throw above takes nothing, a redelivery finds the claim.
         await claimOnce(ctx, CLAIM_SCOPE, claimKey, CLAIM_TTL_MS, userId);
