@@ -310,7 +310,7 @@ export const endRememberDispatch = internalMutation
     });
 
 /** Most memories one user-facing read looks at. */
-const MEMORY_READ_CAP = 2000;
+export const MEMORY_READ_CAP = 2000;
 
 /**
  * The row as the settings UI sees it. `botNames` holds the names of the user's bots that still exist.
