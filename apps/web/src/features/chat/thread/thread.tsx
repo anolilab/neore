@@ -15,7 +15,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import cn from "@neore/ui/utils/cn";
 import { useMutation } from "@tanstack/react-query";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { ArrowDownIcon, CornerLeftUpIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useMemo, useRef } from "react";

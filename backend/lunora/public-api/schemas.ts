@@ -335,6 +335,10 @@ export const zSearchQuerySchema = z.object({
     q: z.string().meta({ description: "Search text, 1-2000 characters." }),
 });
 
+export const zMemorySearchQuerySchema = zSearchQuerySchema.extend({
+    limit: z.string().optional().meta({ description: "Most memories to return, 1-10 (default 10)." }),
+});
+
 export const zMeSchema = z.object({
     apiKeyId: z.string(),
     scopes: z.array(z.string()),

@@ -28,6 +28,8 @@ export const DEVICE_CHANNEL = {
     progress: "neore:device:progress",
     shareMachineFolder: "neore:device:share-machine-folder",
     status: "neore:device:status",
+    /** The page saw this computer removed on the web: background commands stop. */
+    stopShellJobs: "neore:device:stop-shell-jobs",
 } as const;
 
 export const LOCAL_CHANNEL = {
@@ -55,6 +57,10 @@ export const LOCAL_CHANNEL = {
     acpSend: "neore:device-local:acp-send",
     acpSession: "neore:device-local:acp-session",
     acpSessions: "neore:device-local:acp-sessions",
+    acpSignInAttempts: "neore:device-local:acp-sign-in-attempts",
+    acpSignInCancel: "neore:device-local:acp-sign-in-cancel",
+    acpSignInOpen: "neore:device-local:acp-sign-in-open",
+    acpSignInStart: "neore:device-local:acp-sign-in-start",
     acpSignInStatus: "neore:device-local:acp-sign-in-status",
     acpSignOut: "neore:device-local:acp-sign-out",
     acpStart: "neore:device-local:acp-start",

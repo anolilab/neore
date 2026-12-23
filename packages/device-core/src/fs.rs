@@ -660,7 +660,7 @@ mod confined {
                 return;
             }
         };
-        let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+        let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
 
         // SAFETY: the handle is open and the buffer is a `FILE_DISPOSITION_INFO` of the size passed.
         let marked = unsafe {

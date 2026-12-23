@@ -63,7 +63,7 @@ const READER_POLL: Duration = Duration::from_millis(50);
 #[cfg(unix)]
 fn drain_with(
     mut stream: impl Read + AsRawFd + Send + 'static,
-    buffer: Arc<Mutex<(Vec<u8>, bool)>>,
+    buffer: Arc<Mutex<Capture>>,
     cap: usize,
     stop: Arc<AtomicBool>,
     keep: Keep,
@@ -104,7 +104,7 @@ fn drain_with(
 #[cfg(not(unix))]
 fn drain_with(
     mut stream: impl Read + Send + 'static,
-    buffer: Arc<Mutex<(Vec<u8>, bool)>>,
+    buffer: Arc<Mutex<Capture>>,
     cap: usize,
     _stop: Arc<AtomicBool>,
     keep: Keep,
@@ -122,11 +122,15 @@ fn drain_with(
     })
 }
 
+/// What a run's output is kept in: the bytes, whether some were left out, and how many were dropped from the front (so a
+/// byte's place in the whole output is that count plus its index).
+type Capture = (Vec<u8>, bool, u64);
+
 /// How a reader keeps what it read in its capped buffer.
-type Keep = fn(&Mutex<(Vec<u8>, bool)>, &[u8], usize);
+type Keep = fn(&Mutex<Capture>, &[u8], usize);
 
 /// Appends a chunk to the capped buffer, and records when some of it did not fit.
-fn store(buffer: &Mutex<(Vec<u8>, bool)>, chunk: &[u8], cap: usize) {
+fn store(buffer: &Mutex<Capture>, chunk: &[u8], cap: usize) {
     let mut guard = buffer.lock().unwrap();
     let room = cap.saturating_sub(guard.0.len());
 
@@ -139,7 +143,7 @@ fn store(buffer: &Mutex<(Vec<u8>, bool)>, chunk: &[u8], cap: usize) {
 }
 
 /// Appends a chunk and keeps only the last `cap` bytes, recording when some were dropped from the front.
-fn store_tail(buffer: &Mutex<(Vec<u8>, bool)>, chunk: &[u8], cap: usize) {
+fn store_tail(buffer: &Mutex<Capture>, chunk: &[u8], cap: usize) {
     let mut guard = buffer.lock().unwrap();
 
     guard.0.extend_from_slice(chunk);
@@ -149,6 +153,7 @@ fn store_tail(buffer: &Mutex<(Vec<u8>, bool)>, chunk: &[u8], cap: usize) {
 
         guard.0.drain(..cut);
         guard.1 = true;
+        guard.2 += cut as u64;
     }
 }
 
@@ -849,7 +854,7 @@ fn abandon<const N: usize>(
 /// Starts the readers of a spawned command's stdout and stderr. When one cannot start, the command is ended first.
 fn read_output(
     spawned: &mut Spawned,
-    buffer: &Arc<Mutex<(Vec<u8>, bool)>>,
+    buffer: &Arc<Mutex<Capture>>,
     cap: usize,
     stop: &Arc<AtomicBool>,
     keep: Keep,
@@ -883,7 +888,7 @@ pub fn run(
     sandbox: Option<&Policy>,
 ) -> Result<ShellOutput, String> {
     let mut spawned = spawn(line, cwd, sandbox, &[])?;
-    let buffer = Arc::new(Mutex::new((Vec::new(), false)));
+    let buffer = Arc::new(Mutex::new(Capture::default()));
     let stop = Arc::new(AtomicBool::new(false));
     let readers = read_output(&mut spawned, &buffer, cap, &stop, store)?;
     let started = Instant::now();
@@ -915,7 +920,7 @@ pub fn run(
     // The readers are joined: once stopped they leave within a poll slice, so nothing is written after the output is read.
     finish_readers(readers, &stop);
 
-    let (bytes, truncated) = std::mem::take(&mut *buffer.lock().unwrap());
+    let (bytes, truncated, _) = std::mem::take(&mut *buffer.lock().unwrap());
     let exit_code = status.and_then(|status| status.code());
     let mut output = String::from_utf8_lossy(&bytes).into_owned();
 
@@ -949,6 +954,22 @@ pub struct TerminalOutput {
     pub truncated: bool,
 }
 
+/// How a terminal's command is started; see [`Terminal::start_with`].
+pub struct TerminalSpec<'a> {
+    pub sandbox: Option<&'a Policy>,
+    pub env: &'a [(String, String)],
+}
+
+/// A range of a terminal's output, from [`Terminal::read_from`].
+pub struct TerminalRead {
+    pub bytes: Vec<u8>,
+    /// Where `bytes` starts in the whole output.
+    pub from: u64,
+    /// How many bytes the command has written so far.
+    pub total: u64,
+    pub exit: Option<TerminalExit>,
+}
+
 struct TerminalState {
     exit: Option<TerminalExit>,
     kill: bool,
@@ -961,13 +982,14 @@ struct TerminalState {
 }
 
 struct TerminalShared {
-    buffer: Arc<Mutex<(Vec<u8>, bool)>>,
+    buffer: Arc<Mutex<Capture>>,
     changed: std::sync::Condvar,
     state: Mutex<TerminalState>,
 }
 
-/// A command started for a coding agent's `terminal/create` (`acp_terminal.rs`): it returns at once and is read
-/// while it runs. It always runs in the sandbox (the type takes a policy, never an absent one), keeps the tail of its
+/// A command that returns at once and is read while it runs: a coding agent's `terminal/create` (`acp_terminal.rs`,
+/// through [`Terminal::start`], which always runs in the sandbox) or a `shell_run` job (`jobs.rs`, through
+/// [`Terminal::start_with`], unsandboxed only where the person allowed that). It keeps the tail of its
 /// output, and is killed with its whole process group when killed, dropped, past `timeout`, or once its shell ended
 /// (background children die with it, as for `shell_run`). On Linux a descendant that started its own session or group
 /// (`setsid`, or a double fork) is killed with it too while the shell lives. On macOS it is too while the shell and every
@@ -1041,8 +1063,25 @@ impl Terminal {
         cap: usize,
         timeout: Duration,
     ) -> Result<Terminal, String> {
-        let mut spawned = spawn(line, cwd, Some(sandbox), env)?;
-        let buffer = Arc::new(Mutex::new((Vec::new(), false)));
+        let spec = TerminalSpec {
+            sandbox: Some(sandbox),
+            env,
+        };
+
+        Self::start_with(line, cwd, &spec, cap, timeout)
+    }
+
+    /// [`Terminal::start`] for a background job of `shell_run` (`jobs.rs`), which runs from the plan the foreground run
+    /// has: the sandbox is optional here because the person may have allowed unsandboxed shells.
+    pub fn start_with(
+        line: &str,
+        cwd: &Path,
+        spec: &TerminalSpec,
+        cap: usize,
+        timeout: Duration,
+    ) -> Result<Terminal, String> {
+        let mut spawned = spawn(line, cwd, spec.sandbox, spec.env)?;
+        let buffer = Arc::new(Mutex::new(Capture::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let readers = read_output(&mut spawned, &buffer, cap, &stop, store_tail)?;
         let shared = Arc::new(TerminalShared {
@@ -1118,13 +1157,33 @@ impl Terminal {
     pub fn output(&self) -> TerminalOutput {
         // Read before the exit, so an ended terminal's output is whole: the watcher sets the exit after its readers.
         let exit_status = self.shared.state.lock().unwrap().exit.clone();
-        let (bytes, truncated) = self.shared.buffer.lock().unwrap().clone();
+        let (bytes, truncated, _) = self.shared.buffer.lock().unwrap().clone();
         let (output, cut) = tail_text(&bytes, truncated, self.cap);
 
         TerminalOutput {
             exit_status,
             output,
             truncated: truncated || cut,
+        }
+    }
+
+    /// Up to `max` bytes of the output from byte `offset` of the whole output (its first byte is 0, whatever was dropped from
+    /// the tail since). An `offset` before the kept tail starts at the tail (`from` says where); one past the
+    /// end waits there. Reading changes nothing, so the same range can be read again.
+    pub fn read_from(&self, offset: u64, max: usize) -> TerminalRead {
+        // The exit first, as in `output`: the watcher sets it after its readers, so an ended terminal's output is whole.
+        let exit = self.shared.state.lock().unwrap().exit.clone();
+        let kept = self.shared.buffer.lock().unwrap();
+        let (bytes, _, dropped) = (&kept.0, kept.1, kept.2);
+        let total = dropped + bytes.len() as u64;
+        let from = offset.clamp(dropped, total);
+        let start = (from - dropped) as usize;
+
+        TerminalRead {
+            bytes: bytes[start..bytes.len().min(start.saturating_add(max))].to_vec(),
+            from,
+            total,
+            exit,
         }
     }
 
@@ -1214,7 +1273,7 @@ mod tests {
     #[test]
     fn a_reader_returns_once_stopped_even_while_its_pipe_stays_open() {
         let (reader, writer) = std::io::pipe().expect("pipe");
-        let buffer = Arc::new(Mutex::new((Vec::new(), false)));
+        let buffer = Arc::new(Mutex::new(Capture::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let handle = drain_with(reader, buffer, 64, stop.clone(), store).expect("reader");
 
@@ -1699,12 +1758,12 @@ mod tests {
 
     #[test]
     fn a_tail_keeps_the_end_and_drops_a_character_split_at_the_front() {
-        let buffer = Mutex::new((Vec::new(), false));
+        let buffer = Mutex::new(Capture::default());
 
         store_tail(&buffer, "abé".as_bytes(), 3);
         store_tail(&buffer, b"xy", 3);
 
-        let (bytes, truncated) = buffer.lock().unwrap().clone();
+        let (bytes, truncated, _) = buffer.lock().unwrap().clone();
 
         assert!(truncated);
         // "é" is two bytes; the cut left only its second, which is not shown.

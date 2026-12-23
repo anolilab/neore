@@ -39,6 +39,11 @@
       "type": "queue_consumer"
     },
     {
+      "binding": "neore-backend-sub-agents",
+      "resource": "neore-backend-sub-agents",
+      "type": "queue_consumer"
+    },
+    {
       "binding": "QUEUE_JOBS",
       "resource": "neore-backend-jobs",
       "type": "queue_producer"
@@ -46,6 +51,11 @@
     {
       "binding": "QUEUE_JOBS_DEAD_LETTERS",
       "resource": "neore-backend-jobs-dlq",
+      "type": "queue_producer"
+    },
+    {
+      "binding": "QUEUE_SUB_AGENTS",
+      "resource": "neore-backend-sub-agents",
       "type": "queue_producer"
     },
     {
@@ -147,5 +157,17 @@
     "env"
   ],
   "vars": [],
-  "version": 1
+  "version": 1,
+  "secrets": [
+    "AUTH_SECRET",
+    "AUTH_URL",
+    "CREEM_API_KEY",
+    "CREEM_WEBHOOK_SECRET",
+    "LUNORA_ADMIN_TOKEN",
+    "LUNORA_RELAY_SECRET",
+    "RESEND_API_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_SUBJECT"
+  ]
 }

@@ -943,6 +943,10 @@ msgstr "{activeCount} serveurs MCP actifs sur {0}"
 msgid "{address}: {reason}"
 msgstr "{address} : {reason}"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentLabel} in {folderLabel} on {computer}"
+msgstr "{agentLabel} dans {folderLabel} sur {computer}"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{agentLabel} sur {repo}"
@@ -950,6 +954,10 @@ msgstr "{agentLabel} sur {repo}"
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} est déconnecté sur {computerName}. Ouvre Neore sur cet ordinateur et connecte-toi dans Appareils."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+msgstr "{agentName} a atteint sa limite d'utilisation. Vous pouvez continuer avec un autre agent ou un modèle cloud ; ce compte-là est facturé."
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -1087,6 +1095,10 @@ msgstr "{days} j"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{days}d ago"
 msgstr "il y a {days} j"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached, so nothing was stopped."
+msgstr "{device} est injoignable, rien n’a donc été arrêté."
 
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
@@ -7292,6 +7304,10 @@ msgstr "Choisissez un fichier .txt avec un souvenir par ligne, ou un fichier .js
 msgid "Choose a .txt or .json file."
 msgstr "Choisissez un fichier .txt ou .json."
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Choose a cloud model…"
+msgstr "Choisir un modèle cloud…"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "Choisir un modèle"
@@ -10037,6 +10053,10 @@ msgstr "Impossible d’ouvrir la pull request."
 msgid "Could not pair this computer. Try again."
 msgstr "Impossible d'associer cet ordinateur. Réessayez."
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Could not pause the reply. Please try again."
+msgstr "Impossible de mettre la réponse en pause. Veuillez réessayer."
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Could not post the comment"
 msgstr "Impossible de publier le commentaire"
@@ -10221,6 +10241,10 @@ msgstr "Impossible d’envoyer la modification."
 msgid "Could not send the message."
 msgstr "Impossible d’envoyer le message."
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not send the message. Please try again."
+msgstr "Impossible d'envoyer le message. Veuillez réessayer."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not send your answer."
 msgstr "Impossible d’envoyer votre réponse."
@@ -10288,6 +10312,10 @@ msgstr "Impossible d’arrêter le sous-agent."
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Could not stop the worker."
 msgstr "Impossible d’arrêter le worker."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not switch the agent. Please try again."
+msgstr "Impossible de changer d'agent. Veuillez réessayer."
 
 #: src/features/chat/model-settings/use-model-combobox.ts
 msgid "Could not switch the model. Please try again."
@@ -19773,6 +19801,10 @@ msgstr "Ticket assigné"
 msgid "Issue tracking and project management"
 msgstr "Suivi des tickets et gestion de projet"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "It can send or pay, so it cannot be set to Auto."
+msgstr "Cet outil peut envoyer ou payer : il ne peut donc pas être réglé sur Auto."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "Il n’existe pas, ou votre compte {hostLabel} ne peut pas le voir."
@@ -20032,6 +20064,10 @@ msgstr "Conserver les fichiers"
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "Keep full history"
 msgstr "Conserver tout l’historique"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Keep going"
+msgstr "Continuer"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Keep it"
@@ -27417,6 +27453,7 @@ msgstr "Chemin"
 
 #: ../../packages/ui/src/components/file-renderers/audio-waveform-player.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
+#: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Pause"
 msgstr "Pause"
@@ -27432,6 +27469,10 @@ msgstr "Les réponses suspendues reprendront une fois la limite réinitialisée"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will wait for you to resume them"
 msgstr "Les réponses suspendues attendront que vous les repreniez"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Pausing after the current step"
+msgstr "Mise en pause après l’étape en cours"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Pay for what <0>you use.</0>"
@@ -30499,6 +30540,10 @@ msgstr "Répondre"
 msgid "Reply complete"
 msgstr "Réponse terminée"
 
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "Reply paused"
+msgstr "Réponse en pause"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
 msgstr "Réponse prête"
@@ -31379,6 +31424,10 @@ msgstr "Historique des exécutions"
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "Run History"
 msgstr "Historique des exécutions"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Run it again"
+msgstr "Relancer"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "Run progress"
@@ -34934,6 +34983,10 @@ msgstr "Connexion au serveur en cours..."
 msgid "still running"
 msgstr "toujours en cours"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}"
+msgstr "Toujours en cours en arrière-plan sur {device}"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "Informations sur les actions et les devises"
@@ -34981,6 +35034,10 @@ msgstr "Arrêter et vider la file d’attente"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Stop browser session"
 msgstr "Arrêter la session de navigateur"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stop command"
+msgstr "Arrêter la commande"
 
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-input-area.tsx
@@ -35031,6 +35088,14 @@ msgstr "Arrêté"
 msgid "Stopped at budget"
 msgstr "Arrêtée (budget atteint)"
 
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit."
+msgstr "Arrêté à la limite d'utilisation de l'agent."
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit. It resets {time}."
+msgstr "Arrêté à la limite d'utilisation de l'agent. Réinitialisation le {time}."
+
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped by you"
 msgstr "Arrêté par vous"
@@ -35066,6 +35131,10 @@ msgstr "Arrêté : vous avez envoyé un nouveau message"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "Arrêté."
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stopping the background command…"
+msgstr "Arrêt de la commande en arrière-plan…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -35723,6 +35792,10 @@ msgstr "Bokeh tourbillonnant, vintage"
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
 msgstr "Changer de compte"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Switch agent"
+msgstr "Changer d'agent"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch AI model"
@@ -37085,6 +37158,10 @@ msgstr "L’agent de code n’a pas pu démarrer."
 msgid "The collection \"{name}\" will be removed. Its chats are not deleted."
 msgstr "La collection « {name} » sera supprimée. Ses chats ne sont pas supprimés."
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command could not be stopped. Try again."
+msgstr "Impossible d’arrêter la commande. Réessayez."
+
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
 msgstr "La ligne de commande de l’ordinateur ci-dessous sera connectée en tant que {email}, avec un accès en lecture seule à vos conversations, compétences, tâches, connaissances et souvenirs via l’API. Elle reçoit sa propre clé API, que vous pouvez révoquer dans les paramètres."
@@ -37719,6 +37796,10 @@ msgstr "Le trousseau du système d’exploitation"
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "Une demande est ouverte dans cette discussion et seul le propriétaire peut y répondre. Votre message reste dans la zone de saisie."
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "The owner's reply is running. Only they can pause it."
+msgstr "La réponse du propriétaire est en cours. Seule cette personne peut la mettre en pause."
+
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "The owner's reply is running. Only they can stop it."
 msgstr "La réponse du propriétaire est en cours ; seul le propriétaire peut l'arrêter."
@@ -37993,6 +38074,10 @@ msgstr "La compétence n’a pas pu être importée."
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "Les compétences que les discussions de ce bot affichent et peuvent lancer avec une commande slash, et le projet dans lequel démarrent ses nouvelles discussions."
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "The stopped message has not been run on this agent."
+msgstr "Le message interrompu n'a pas été exécuté sur cet agent."
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
@@ -39046,6 +39131,10 @@ msgstr ""
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This removes the model files from your computer. You can pull it again later."
 msgstr "Cela supprime les fichiers du modèle de votre ordinateur. Vous pourrez le télécharger à nouveau plus tard."
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "This reply cannot be paused. You can stop it instead."
+msgstr "Cette réponse ne peut pas être mise en pause. Vous pouvez l’arrêter."
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository is already listed."

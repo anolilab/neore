@@ -655,7 +655,12 @@ const applyTurnPost = async (
         const end = fresh.find((event) => event.kind === "turn_end");
 
         if (end?.kind === "turn_end") {
-            await finishHostTurn(ctx, live, { changes: end.summary?.files.length ? end.summary : undefined, error: end.error, reason: end.reason }, now);
+            await finishHostTurn(
+                ctx,
+                live,
+                { changes: end.summary?.files.length ? end.summary : undefined, error: end.error, reason: end.reason, usageLimit: end.usageLimit },
+                now,
+            );
         }
 
         return { ended: true, next: seq, outcome: "applied" };

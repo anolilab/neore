@@ -23,7 +23,10 @@ vi.mock("./tool-builder", () => {
                 ...Object.fromEntries((skillConfig?.additionalTools ?? []).map((name) => [name, fakeTool(name)])),
             };
         },
-        listBuiltInTools: () => [{ available: true, category: "interaction", name: "scheduleFollowUp" }],
+        listBuiltInTools: () => [
+            { available: true, category: "interaction", name: "scheduleFollowUp" },
+            { available: true, category: "codingAgent", name: "delegateToSubAgent" },
+        ],
         PULL_REQUEST_TOOLS: [],
     };
 });
@@ -183,5 +186,22 @@ describe("the follow-up tool is absent from every run nobody is at, even when th
         const { tools } = await build({ headless: true, snapshot: { mcpServerNames: [], toolNames: ["dateTime", TOOL] }, threadId: "thread-1" });
 
         expect(Object.keys(tools)).toStrictEqual(["dateTime"]);
+    });
+});
+
+describe("the sub-agent wait tool", () => {
+    const delegates = { skillTools: { additionalTools: ["delegateToSubAgent"] }, threadId: "thread-1" };
+
+    it("comes with the delegate tool in a chat a person is in", async () => {
+        expect(await offeredTo(delegates)).toContain("waitForSubAgents");
+        expect(await offeredTo({ threadId: "thread-1" })).not.toContain("waitForSubAgents");
+    });
+
+    // A headless run that waited would hold the queue its children run on.
+    it("is absent from a headless run that may still delegate", async () => {
+        const names = await offeredTo({ ...delegates, headless: true, headlessApproved: ["delegateToSubAgent"] });
+
+        expect(names).toContain("delegateToSubAgent");
+        expect(names).not.toContain("waitForSubAgents");
     });
 });

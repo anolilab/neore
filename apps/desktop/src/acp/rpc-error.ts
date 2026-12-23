@@ -6,9 +6,13 @@ export const INVALID_PARAMS = -32_602;
 export class RpcError extends Error {
     public readonly code: number;
 
-    public constructor(code: number, message: string) {
+    /** The agent's structured detail, unvalidated: read only the fields you check. */
+    public readonly data: unknown;
+
+    public constructor(code: number, message: string, data?: unknown) {
         super(message);
         this.name = "RpcError";
         this.code = code;
+        this.data = data;
     }
 }

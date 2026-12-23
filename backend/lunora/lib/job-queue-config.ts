@@ -31,6 +31,16 @@ export const JOBS_QUEUE_CONSUMER = {
 } as const;
 
 /**
+ * The sub-agent queue's consumer. A batch of three (the fan-out of one thread) so children sent together run together
+ * instead of one after another until the queue scales up; the wait is what that costs a lone child.
+ */
+export const SUB_AGENTS_QUEUE_CONSUMER = {
+    batchSize: 3,
+    maxConcurrency: 20,
+    maxWaitTimeMs: 1000,
+} as const;
+
+/**
  * Where `backend/wrangler.jsonc` (LOCAL dev) deliberately differs from the
  * deploy — and nowhere else; `deploy-bindings.test.ts` checks both halves.
  *

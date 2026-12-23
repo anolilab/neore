@@ -12,7 +12,7 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useAuth } from "@lunora/react";
 import type { SessionAuthStatus } from "@neore/client-runtime";
-import { seedHydratedAuthToken, TOKEN_RETRY_DELAY_MS, tokenRefreshDelayMs } from "@neore/client-runtime";
+import { installBearer, seedHydratedAuthToken, TOKEN_RETRY_DELAY_MS, tokenRefreshDelayMs } from "@neore/client-runtime";
 import { IconSpriteSheet } from "@neore/ui/components/ai-elements/provider-icon";
 import { CSPProvider } from "@neore/ui/components/csp-provider";
 import { DirectionProvider } from "@neore/ui/components/direction";
@@ -212,7 +212,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
 
                     if (status === "unauthenticated") {
                         // The session has ended: drop the bearer and stop renewing it.
-                        lunoraClient.setAuthToken(null);
+                        lunoraClient.setAuthToken(null, null);
 
                         return;
                     }
@@ -221,7 +221,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
                     // Setting the same string changes nothing, so the effect would never re-run
                     // and renewal would stop for this session. Treat it as a failed attempt.
                     if (token && token !== rpcToken) {
-                        lunoraClient.setAuthToken(token);
+                        installBearer(lunoraClient, token);
 
                         return;
                     }
@@ -251,7 +251,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
         void (async () => {
             const token = await getSessionToken();
 
-            lunoraClient.setAuthToken(token ?? null);
+            installBearer(lunoraClient, token ?? null);
             queryClient.clear();
         })();
     });
@@ -385,7 +385,7 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
                 if (token) {
                     // Sets `rpcToken`, which re-runs this effect and tears the
                     // chain down through the cleanup below.
-                    lunoraClient.setAuthToken(token);
+                    installBearer(lunoraClient, token);
                 } else {
                     scheduleRetry();
                 }

@@ -188,4 +188,15 @@ describe("an agent that does not report its children", () => {
         expect(turn?.tools.map((tool) => tool.id)).toEqual(["task1"]);
         expect(calls).toEqual(["tool:task1:in_progress"]);
     });
+
+    it("tells a child still open at a usage limit as failed", async () => {
+        const { agent, children, session, update } = await begin({ report: REPORTS_CHILDREN });
+
+        update(spawn);
+        update(message("working"), "task1");
+        agent.say({ error: { code: -32_003, message: "Quota exceeded" }, id: agent.written.at(-1)?.id });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        expect(children.at(-1)?.event).toMatchObject({ kind: "end", status: "failed" });
+    });
 });

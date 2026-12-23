@@ -1130,6 +1130,10 @@ export const schema = defineSchema({
         error: v.optional(v.string()),
         exitCode: v.optional(v.number()),
         input: v.string(),
+        // A background command this `shell_run` call left running (`devices/lib/jobs.ts`), and when it ends at the latest.
+        // `jobExpiresAt` becomes 0 once the computer says it no longer runs.
+        jobExpiresAt: v.optional(v.number()),
+        jobId: v.optional(v.string()),
         // A send that carries the account's guidance: the computer's `manifestIssuedAt` when it was queued. A refusal that says the computer
         // switched sharing off clears the switch only while the row still holds this value, so an opt-in renewed since is left alone.
         manifestIssuedAt: v.optional(v.number()),
@@ -1155,6 +1159,8 @@ export const schema = defineSchema({
         .index("by_deviceId_status", ["deviceId", "status"])
         .index("by_userId_toolCallId", ["userId", "toolCallId"])
         .index("by_userId_createdAt", ["userId", "createdAt"])
+        .index("by_threadId_status", ["threadId", "status"])
+        .index("by_threadId_jobExpiresAt", ["threadId", "jobExpiresAt"])
         .index("by_status_deadline", ["status", "deadline"])
         .index("by_createdAt", ["createdAt"]),
     /**
@@ -2886,6 +2892,11 @@ export const schema = defineSchema({
         ),
         // The rows a run paused on, one per pause (`rate-limit-pause.ts#planPause`): a step is paused on once, a run three times.
         pausedSteps: v.optional(v.array(v.string())),
+        // The person paused the run (`chat/run-pause.ts`): set and cleared with `pause`, beside `pauseAwaitsPerson`, so no resume is queued.
+        // Sub-agent runs of the chat that have not started, and their results, wait while it stands (`chat/lib/held-run.ts`).
+        pauseHeld: v.optional(v.literal(true)),
+        // The person asked the running reply to pause: the run stops at its next step boundary (`holdRunForPerson`).
+        pauseRequestedAt: v.optional(v.number()),
         // The provider gave no reset time, so the pause's `retryAt` is the default wait, not a reset (`pauseRunForRateLimit`).
         pauseResetUnreported: v.optional(v.literal(true)),
         // The snooze a rate-limit pause put on its chat (`pauseRunForRateLimit`): the reset time it set, and the value it replaced
@@ -4102,10 +4113,17 @@ export const schema = defineSchema({
         // A one-shot run's reaper deadline once it waited on an approval (`awaiting`): the approval's expiry while it
         // waits, a fresh run window once it resumes. Unset = the window from `createdAt`.
         reapAt: v.optional(v.number()),
+        // When the lead's pause released this queued run (`releaseHeldRuns`): its reaper window starts again from here.
+        releasedAt: v.optional(v.number()),
         result: v.optional(v.string()),
         // When the result was written to the parent thread, in the same transaction as the message.
         // The post waits while the parent is still streaming (`sub-agents/functions.ts:postRunResult`).
         resultPostedAt: v.optional(v.number()),
+        // When the reply that waited for the result ended well, so it is delivered there (`sub-agents/waits.ts`): set instead
+        // of `resultPostedAt`, and nothing is posted.
+        resultTakenAt: v.optional(v.number()),
+        // The reply (`replyKey`) whose saved wait answer holds the result; posted after all if that reply does not end well.
+        resultTakenBy: v.optional(v.string()),
         // The approval id the run last resumed with (`resumeRunForAnswer`): its continuation streams under that key.
         resumedBy: v.optional(v.string()),
         // The role the run launched with, resolved at admission (`sub-agents/roles.ts`).

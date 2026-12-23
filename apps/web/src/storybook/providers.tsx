@@ -1,7 +1,7 @@
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { LunoraClient } from "@lunora/client";
-import { connectLiveQueries, createQueryClient } from "@neore/client-runtime";
+import { connectLiveQueries, createQueryClient, installBearer } from "@neore/client-runtime";
 import { DirectionProvider } from "@neore/ui/components/direction";
 import { Toaster } from "@neore/ui/components/sonner";
 import { TooltipProvider } from "@neore/ui/components/tooltip";
@@ -167,7 +167,7 @@ export const AppProviders = ({ children, connection, direction, featureFlags, pe
         const session = sessionFor(persona);
 
         if (session) {
-            lunoraClient.setAuthToken(session.session.token);
+            installBearer(lunoraClient, session.session.token);
         }
 
         return { lunoraClient, queryClient };

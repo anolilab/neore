@@ -350,7 +350,15 @@ export class AcpManager {
     public async withAgent<Result>(
         agentKey: string,
         folder: string | null,
-        handlers: { notification?: (method: string, params: unknown) => void },
+        handlers: {
+            notification?: (method: string, params: unknown) => void;
+
+            /**
+             * Answers the agent's requests. With it the connection also offers URL elicitation, so an agent may ask for a link to be
+             * shown: only a connection opened to sign in sets it (`sign-in.ts`). Without it every request is refused.
+             */
+            request?: (method: string, params: unknown) => Promise<unknown>;
+        },
         use: (agent: {
             connection: JsonRpcConnection;
             handshake: Handshake;
@@ -372,8 +380,12 @@ export class AcpManager {
 
         const connection = new JsonRpcConnection(child.stdout, child.stdin, {
             notification: (method, params) => handlers.notification?.(method, params),
-            request: async () => {
-                throw new Error("no requests while the agent is not in a session");
+            request: async (method, params) => {
+                if (handlers.request === undefined) {
+                    throw new Error("no requests while the agent is not in a session");
+                }
+
+                return await handlers.request(method, params);
             },
         });
 
@@ -381,7 +393,7 @@ export class AcpManager {
             let handshake: Handshake;
 
             try {
-                handshake = await initialize(connection, this.options.appVersion, this.options.startupTimeoutMs);
+                handshake = await initialize(connection, this.options.appVersion, this.options.startupTimeoutMs, { elicitationUrl: handlers.request !== undefined });
             } catch (error) {
                 // A stdin write to a missing command fails with EPIPE, and its spawn error can arrive a tick later.
                 // Wait briefly for the process to settle (`exited` also resolves on a spawn error), so the stderr
@@ -946,6 +958,20 @@ export class AcpManager {
         return count;
     }
 
+    /**
+     * Whether quitting now would stop work of these sessions (see `AgentSession.working`), or lose a typed prompt not yet handed over.
+     * Not `sendReservations`: those outlast a finished turn until the backend records its start.
+     */
+    public isWorking(): boolean {
+        for (const session of this.sessions.values()) {
+            if (session.working()) {
+                return true;
+            }
+        }
+
+        return this.sendChains.size > 0;
+    }
+
     public summaries(): SessionSummary[] {
         return Array.from(this.sessions.values(), (session) => session.summary());
     }
@@ -1395,7 +1421,11 @@ export class AcpManager {
     }
 
     private changed(): void {
-        this.changeTimer ??= setTimeout(() => {
+        if (this.changeTimer !== undefined) {
+            return;
+        }
+
+        this.changeTimer = setTimeout(() => {
             this.changeTimer = undefined;
             this.options.onChange();
         }, CHANGE_INTERVAL_MS);

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { helpText, parseChatCommand, statusNotice, statusText } from "./chat-commands";
+import { helpText, newCommandReply, parseChatCommand, statusNotice, statusText } from "./chat-commands";
 
 describe("parseChatCommand", () => {
     it.each([
         ["telegram", "/help", "help"],
         ["telegram", "  /STATUS  ", "status"],
         ["telegram", "/help@my_bot", "help"],
+        ["telegram", "/NEW@my_bot", "new"],
+        ["slack", "new", "new"],
+        ["discord", "new", "new"],
         ["whatsapp", "/status", "status"],
         ["slack", "/help", "help"],
         ["slack", "help", "help"],
@@ -25,10 +28,9 @@ describe("parseChatCommand", () => {
         ["telegram", "status"],
         ["line", "stop"],
         ["wechat", "new"],
-        // `/new` and `/stop` are not answered by any command yet, so they are ordinary text on every platform.
-        ["telegram", "/new"],
+        // `/stop` is not a command yet, so it is ordinary text on every platform.
         ["telegram", "/stop@my_bot"],
-        ["slack", "new"],
+        ["slack", "stop"],
         ["slack", "/stop"],
         // Only a message that is exactly the command counts.
         ["telegram", "/help me"],
@@ -68,12 +70,26 @@ describe("answers", () => {
         expect(statusNotice({ directUnknown: true }, "discord")).toContain("On Discord");
     });
 
+    it.each([
+        ["reset", "telegram", "Started a new conversation."],
+        ["nothing", "telegram", "Nothing to clear."],
+        ["nothing", "slack", "Nothing to clear here. On Slack each thread is its own conversation: send new inside a thread to restart it."],
+        ["failed", "telegram", "Couldn't do that right now. Please try again in a moment."],
+        ["busy", "telegram", "/new works once the last message has been answered. Wait for the reply, or send a message and try again."],
+        ["summarising", "telegram", "Your chat is being condensed. Try /new again in a moment."],
+        ["unavailable", "telegram", "/new is not available in this chat."],
+        ["repeat", "telegram", undefined],
+        ["silent", "telegram", undefined],
+    ] as const)("answers a /new that came out %s on %s with %j", (outcome, platform, reply) => {
+        expect(newCommandReply(outcome, platform)).toBe(reply);
+    });
+
     it("lists the commands that exist", () => {
         expect(
             helpText("telegram")
                 .split("\n")
                 .map((line) => line.split(":", 1)[0]),
-        ).toStrictEqual(["/help", "/status", "/memory"]);
+        ).toStrictEqual(["/help", "/new", "/status", "/memory"]);
     });
 
     it("shows nothing of the connection but its tool setting, and a model line that follows it", () => {

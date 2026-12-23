@@ -943,6 +943,10 @@ msgstr "{activeCount}/{0} 个 MCP 服务器已启用"
 msgid "{address}: {reason}"
 msgstr "{address}：{reason}"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentLabel} in {folderLabel} on {computer}"
+msgstr "{computer} 上 {folderLabel} 中的 {agentLabel}"
+
 #: src/features/coding-agents/components/coding-agent-run-view.tsx
 msgid "{agentLabel} on {repo}"
 msgstr "{repo} 上的 {agentLabel}"
@@ -950,6 +954,10 @@ msgstr "{repo} 上的 {agentLabel}"
 #: src/features/chat/host/host-composer.tsx
 msgid "{agentName} is signed out on {computerName}. Open Neore on that computer and sign in under Devices."
 msgstr "{agentName} 已在 {computerName} 上退出登录。请在该电脑上打开 Neore，并在“设备”中登录。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "{agentName} reached its usage limit. You can continue with another agent or a cloud model; that account is billed."
+msgstr "{agentName} 已达到使用上限。您可以改用其他代理或云端模型继续，费用计入相应账户。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "{applied} filed, {refused} not: {reason}"
@@ -1087,6 +1095,10 @@ msgstr "{days}天"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{days}d ago"
 msgstr "{days} 天前"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "{device} can't be reached, so nothing was stopped."
+msgstr "无法连接到 {device}，因此未停止任何内容。"
 
 #: src/features/settings/components/personalization/memory-file-import.tsx
 msgid "{done} of {total} entries processed"
@@ -7292,6 +7304,10 @@ msgstr "请选择每行一条记忆的 .txt 文件，或包含记忆列表的 .j
 msgid "Choose a .txt or .json file."
 msgstr "请选择 .txt 或 .json 文件。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Choose a cloud model…"
+msgstr "选择云端模型…"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "选择模型"
@@ -10037,6 +10053,10 @@ msgstr "无法打开拉取请求。"
 msgid "Could not pair this computer. Try again."
 msgstr "无法配对此计算机。请重试。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Could not pause the reply. Please try again."
+msgstr "无法暂停回复。请重试。"
+
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Could not post the comment"
 msgstr "无法发布评论"
@@ -10221,6 +10241,10 @@ msgstr "无法发送更改。"
 msgid "Could not send the message."
 msgstr "无法发送消息。"
 
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not send the message. Please try again."
+msgstr "无法发送消息，请重试。"
+
 #: src/features/chat/host/host-composer.tsx
 msgid "Could not send your answer."
 msgstr "无法发送你的回答。"
@@ -10288,6 +10312,10 @@ msgstr "无法停止子智能体。"
 #: src/features/sub-agents/components/worker-stop-bar.tsx
 msgid "Could not stop the worker."
 msgstr "无法停止工作进程。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Could not switch the agent. Please try again."
+msgstr "无法切换代理，请重试。"
 
 #: src/features/chat/model-settings/use-model-combobox.ts
 msgid "Could not switch the model. Please try again."
@@ -19773,6 +19801,10 @@ msgstr "议题已分配"
 msgid "Issue tracking and project management"
 msgstr "问题跟踪与项目管理"
 
+#: src/features/settings/components/chat/tool-permissions-settings.tsx
+msgid "It can send or pay, so it cannot be set to Auto."
+msgstr "该工具可以发送内容或付款，因此无法设为“自动”。"
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "It does not exist, or your {hostLabel} account cannot see it."
 msgstr "它不存在，或你的 {hostLabel} 账号看不到它。"
@@ -20032,6 +20064,10 @@ msgstr "保留文件"
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
 msgid "Keep full history"
 msgstr "保留完整历史"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Keep going"
+msgstr "继续运行"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Keep it"
@@ -27417,6 +27453,7 @@ msgstr "路径"
 
 #: ../../packages/ui/src/components/file-renderers/audio-waveform-player.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
+#: src/features/chat/thread/run-pause-control.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Pause"
 msgstr "暂停"
@@ -27432,6 +27469,10 @@ msgstr "暂停的回复将在上限重置后继续"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Paused replies will wait for you to resume them"
 msgstr "暂停的回复将等待你手动继续"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "Pausing after the current step"
+msgstr "将在当前步骤后暂停"
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Pay for what <0>you use.</0>"
@@ -30499,6 +30540,10 @@ msgstr "回复"
 msgid "Reply complete"
 msgstr "回复完成"
 
+#: src/features/chat/thread/rate-limit-pause-notice.tsx
+msgid "Reply paused"
+msgstr "回复已暂停"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Reply ready"
 msgstr "回复已就绪"
@@ -31379,6 +31424,10 @@ msgstr "运行历史"
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "Run History"
 msgstr "运行历史"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Run it again"
+msgstr "再次运行"
 
 #: src/features/evals/components/run-detail.tsx
 msgid "Run progress"
@@ -34934,6 +34983,10 @@ msgstr "仍在连接服务器..."
 msgid "still running"
 msgstr "仍在运行"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Still running in the background on {device}"
+msgstr "仍在 {device} 上于后台运行"
+
 #: src/features/chat/thread/composer-search-mode.tsx
 msgid "Stock and currency information"
 msgstr "股票和汇率信息"
@@ -34981,6 +35034,10 @@ msgstr "停止并清空队列"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Stop browser session"
 msgstr "停止浏览器会话"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stop command"
+msgstr "停止命令"
 
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/composer-input-area.tsx
@@ -35031,6 +35088,14 @@ msgstr "已停止"
 msgid "Stopped at budget"
 msgstr "因预算停止"
 
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit."
+msgstr "因代理达到使用上限而停止。"
+
+#: src/features/chat/thread/usage-limit-note.tsx
+msgid "Stopped at the agent's usage limit. It resets {time}."
+msgstr "因代理达到使用上限而停止。将于 {time} 重置。"
+
 #: src/features/chat/goal/goal-notes.tsx
 msgid "Stopped by you"
 msgstr "已被你停止"
@@ -35066,6 +35131,10 @@ msgstr "已停止：你发送了新消息"
 #: src/features/local-models/lib/local-errors.ts
 msgid "Stopped."
 msgstr "已停止。"
+
+#: src/features/devices/components/device-tool-call.tsx
+msgid "Stopping the background command…"
+msgstr "正在停止后台命令…"
 
 #: src/features/sub-agents/components/worker-list.tsx
 #: src/features/sub-agents/components/worker-stop-bar.tsx
@@ -35723,6 +35792,10 @@ msgstr "旋涡状焦外，复古"
 #: src/features/auth/components/settings/account/account-cell.tsx
 msgid "Switch Account"
 msgstr "切换账号"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "Switch agent"
+msgstr "切换代理"
 
 #: src/features/chat/thread/composer-tiptap/slash-command-popup.tsx
 msgid "Switch AI model"
@@ -37085,6 +37158,10 @@ msgstr "编程智能体无法启动。"
 msgid "The collection \"{name}\" will be removed. Its chats are not deleted."
 msgstr "集合“{name}”将被删除，其中的对话不会被删除。"
 
+#: src/features/devices/components/device-tool-call.tsx
+msgid "The command could not be stopped. Try again."
+msgstr "无法停止该命令。请重试。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "The command line on the computer below will be signed in as {email}, with read-only access to your chats, skills, tasks, knowledge and memories through the API. It gets its own API key, which you can revoke in Settings."
 msgstr "下方电脑的命令行将以 {email} 身份登录，并通过 API 对你的聊天、技能、任务、知识和记忆拥有只读访问权限。它会获得自己的 API 密钥，你可以在设置中撤销。"
@@ -37719,6 +37796,10 @@ msgstr "操作系统钥匙串"
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "所有者在此聊天中有一个待处理的请求，只有所有者能够回应。你的消息仍保留在输入框中。"
 
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "The owner's reply is running. Only they can pause it."
+msgstr "所有者的回复正在运行。只有所有者可以暂停。"
+
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "The owner's reply is running. Only they can stop it."
 msgstr "所有者的回复正在生成。只有所有者可以停止它。"
@@ -37993,6 +38074,10 @@ msgstr "无法导入该技能。"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "此机器人的聊天会列出并可通过斜杠命令运行的技能，以及其新聊天开始所在的项目。"
+
+#: src/features/chat/thread/usage-limit-offer.tsx
+msgid "The stopped message has not been run on this agent."
+msgstr "停止的消息尚未在此代理上运行。"
 
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
@@ -39046,6 +39131,10 @@ msgstr ""
 #: src/features/local-models/components/ollama-model-manager.tsx
 msgid "This removes the model files from your computer. You can pull it again later."
 msgstr "这会从你的电脑中删除模型文件。你以后可以重新拉取。"
+
+#: src/features/chat/thread/run-pause-control.tsx
+msgid "This reply cannot be paused. You can stop it instead."
+msgstr "此回复无法暂停。你可以改为停止它。"
 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This repository is already listed."

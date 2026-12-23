@@ -83,6 +83,10 @@ pub struct CallEnvelope {
     /// The backend's clock when it signed the call; 0 when an older backend did not say. Only used to explain a refusal.
     #[serde(default)]
     pub issued_at: u64,
+    /// The backend can stop background commands, so a `shell_run` may leave one running (`jobs.rs`). An older backend
+    /// leaves it out and a command is stopped at its timeout.
+    #[serde(default)]
+    pub shell_jobs: bool,
     pub kind: String,
     pub nonce: String,
     #[serde(default)]

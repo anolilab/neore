@@ -166,6 +166,7 @@ const { scheduleReplyUsage } = await import("../usage/schedule");
 const { loadRunContext } = await import("./lib/agent-run");
 const { runStreamingAgent } = await import("./execute");
 const { pauseRunForRateLimit, retryPausedRunsNow, stopActiveForThread } = await import("./streaming/persistent/library");
+const { cancelPauseRun, pauseRun } = await import("./run-pause");
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -1925,5 +1926,277 @@ describe("the usage-limit settings of a rate-limited run", () => {
         });
 
         expect(second.status).toBe("done");
+    });
+});
+
+describe("a person pauses the reply", () => {
+    const asOwner = () => harness.withIdentity({ userId: OWNER } as never);
+    const askPause = async () => (await asOwner().mutation(pauseRun as never, { threadId: ids.threadId } as never)) as { result: string };
+    const heldFlags = async () =>
+        await harness.run(async (ctx: any) => {
+            const stream = await ctx.db.get("persistentStreams", ids.streamId as never);
+
+            return { held: stream?.pauseHeld, requested: stream?.pauseRequestedAt };
+        });
+
+    const resume = async () => {
+        const { retryRateLimitedRun } = await import("./rate-limit-retry");
+
+        return await asOwner().mutation(retryRateLimitedRun as never, { streamId: ids.streamId, threadId: ids.threadId } as never);
+    };
+
+    beforeEach(() => {
+        modelState.withTools = true;
+    });
+
+    it("stops after the current step, keeps it, and continues on resume without running the tool again", async () => {
+        const model = planned([toolCallStep("echo", "call-1"), textStep("Done.")]);
+
+        modelState.model = model;
+
+        await expect(askPause()).resolves.toStrictEqual({ result: "requested" });
+        await run();
+
+        const paused = await readState();
+
+        expect(["pending", "streaming"]).toContain(paused.streamStatus);
+        expect(paused.threadStatus).toBe("running");
+        expect(paused.pauseAwaitsPerson).toBe(true);
+        expect(await heldFlags()).toStrictEqual({ held: true, requested: undefined });
+        // The tool's step is saved whole, and nothing is queued to resume it.
+        expect(paused.rows.map((row) => row.role)).toStrictEqual(["user", "assistant", "tool"]);
+        expect(model.doStreamCalls).toHaveLength(1);
+        expect(enqueued).toHaveLength(0);
+        expect(scheduleReplyUsage).not.toHaveBeenCalled();
+
+        await expect(resume()).resolves.toStrictEqual({ resumed: true });
+        await run({ resume: enqueued[0]!.args.resume as string });
+
+        const state = await readState();
+
+        expect(state.streamStatus).toBe("done");
+        expect(state.chunkText).toContain("Done.");
+        expect(state.rows.filter((row) => row.role === "tool")).toHaveLength(1);
+        expect(await heldFlags()).toStrictEqual({ held: undefined, requested: undefined });
+        expect(scheduleReplyUsage).toHaveBeenCalledOnce();
+    }, 30_000);
+
+    it("lets a reply that has nothing left to do finish", async () => {
+        modelState.model = planned([textStep("Hello there.")]);
+
+        await askPause();
+        await run();
+
+        const state = await readState();
+
+        expect(state.streamStatus).toBe("done");
+        expect(state.pause).toBeUndefined();
+    });
+
+    it("runs on when the request is taken back first", async () => {
+        const model = planned([toolCallStep("echo", "call-1"), textStep("Done.")]);
+
+        modelState.model = model;
+
+        await askPause();
+        await asOwner().mutation(cancelPauseRun as never, { threadId: ids.threadId } as never);
+        await run();
+
+        expect(model.doStreamCalls).toHaveLength(2);
+        await expect(readState()).resolves.toMatchObject({ streamStatus: "done" });
+    });
+
+    it("turns a rate-limit wait into a wait for the person, so the queued resume does nothing", async () => {
+        modelState.model = planned([rateLimited()]);
+
+        await run();
+
+        const queued = enqueued[0]!.args.resume as string;
+
+        await expect(askPause()).resolves.toStrictEqual({ result: "paused" });
+
+        modelState.builtAgents = 0;
+        await run({ resume: queued });
+
+        expect(modelState.builtAgents).toBe(0);
+        await expect(readState()).resolves.toMatchObject({ pauseAwaitsPerson: true });
+    });
+
+    it("leaves a paused reply paused when another reply's wait is ended for the thread", async () => {
+        modelState.model = planned([toolCallStep("echo", "call-1"), textStep("Done.")]);
+
+        await askPause();
+        await run();
+
+        await expect(harness.run(async (ctx: any) => await ctx.runMutation(retryPausedRunsNow, { threadId: ids.threadId }))).resolves.toBe(false);
+    });
+
+    it("keeps the reset time of a limit wait it pauses, so resuming early and hitting the limit again pauses instead of failing", async () => {
+        modelState.model = planned([rateLimited(), rateLimited(), textStep("Hello there.")]);
+
+        await run();
+
+        const { pause } = await readState();
+        const limited = pause!;
+
+        await askPause();
+
+        await expect(readState()).resolves.toMatchObject({ pause: { retryAt: limited.retryAt } });
+        await expect(resume()).resolves.toStrictEqual({ resumed: true });
+        await run({ resume: enqueued.at(-1)!.args.resume as string });
+
+        const state = await readState();
+
+        expect(["pending", "streaming"]).toContain(state.streamStatus);
+        expect(state.chunkText).not.toContain("Error:");
+        expect(state.pause).toBeDefined();
+    }, 30_000);
+
+    it("tells a collaborator they cannot resume it, and does not hold their send off", async () => {
+        const { ownerRequestOpen } = await import("./lib/owner-run-guard");
+        const open = async () =>
+            await harness.run(async (ctx: any) => await ownerRequestOpen(ctx, await ctx.db.get("threads", ids.threadId as never), Date.now()));
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: ids.threadId, userId: "guest-1" });
+        });
+        modelState.model = planned([toolCallStep("echo", "call-1"), textStep("Done.")]);
+        await askPause();
+        await run();
+
+        await expect(open()).resolves.toBe(false);
+
+        const { retryRateLimitedRun } = await import("./rate-limit-retry");
+
+        await expect(
+            harness
+                .withIdentity({ userId: "guest-1" } as never)
+                .mutation(retryRateLimitedRun as never, { streamId: ids.streamId, threadId: ids.threadId } as never),
+        ).rejects.toThrow("can resume it");
+    }, 30_000);
+
+    it("holds nothing when a newer reply took the thread before the step ended", async () => {
+        const script = scriptedModel([toolCallStep("echo", "call-1"), textStep("Done.")], async () => {
+            await harness.run(async (ctx: any) => {
+                const streams = await ctx.db
+                    .query("persistentStreams")
+                    .withIndex("by_threadId", (q: any) => q.eq("threadId", ids.threadId))
+                    .collect();
+
+                if (streams.length === 1) {
+                    await ctx.db.insert("persistentStreams", {
+                        expiresAt: Date.now() + 60_000,
+                        messageId: "newer",
+                        status: "pending",
+                        streamingConfig: { contentType: "text", model: "test-model" },
+                        threadId: ids.threadId,
+                        userId: OWNER,
+                    });
+                }
+            });
+        });
+
+        modelState.model = script;
+        await askPause();
+        await run();
+
+        await expect(heldFlags()).resolves.toMatchObject({ held: undefined });
+        await expect(readState()).resolves.toMatchObject({ streamStatus: "done" });
+    }, 30_000);
+
+    it("offers no Pause on a continuation after an approval", async () => {
+        const { getActiveStreamForThread } = await import("./streaming");
+        const active = async () => await asOwner().query(getActiveStreamForThread as never, { threadId: ids.threadId } as never);
+
+        await expect(active()).resolves.not.toHaveProperty("pausable");
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("toolApprovalRuns", { status: "approved", streamId: ids.streamId, threadId: ids.threadId, userId: OWNER } as never);
+        });
+
+        await expect(active()).resolves.toMatchObject({ pausable: false });
+        await expect(askPause()).resolves.toStrictEqual({ result: "unsupported" });
+    });
+
+    it("ignores a click that names a reply or a pause that is no longer the current one", async () => {
+        modelState.model = planned([rateLimited()]);
+
+        await run();
+
+        const staleClick = { streamId: "another-reply", threadId: ids.threadId };
+
+        await expect(asOwner().mutation(pauseRun as never, staleClick as never)).resolves.toStrictEqual({ result: "idle" });
+        await askPause();
+        enqueued.length = 0;
+
+        const { retryRateLimitedRun } = await import("./rate-limit-retry");
+        const stale = { pauseId: "an-earlier-pause", streamId: ids.streamId, threadId: ids.threadId };
+
+        await expect(asOwner().mutation(retryRateLimitedRun as never, stale as never)).resolves.toStrictEqual({ resumed: false });
+        expect(enqueued).toHaveLength(0);
+    });
+
+    it("keeps the reset time of a paused limit wait while its early resume is still queued", async () => {
+        modelState.model = planned([rateLimited()]);
+
+        await run();
+
+        const { pause } = await readState();
+
+        await askPause();
+        await resume();
+
+        await expect(readState()).resolves.toMatchObject({ pause: { retryAt: pause!.retryAt } });
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("persistentStreams", ids.streamId as never))).resolves.toMatchObject({
+            pauseHeld: true,
+        });
+    });
+
+    it("cancels the queued run in the person's Stop itself, without starting it", async () => {
+        modelState.model = planned([toolCallStep("echo", "call-1"), textStep("Done.")]);
+        await askPause();
+        await run();
+
+        const runId = await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("subAgentRuns", {
+                    createdAt: Date.now() + 1000,
+                    depth: 1,
+                    mode: "worker",
+                    parentThreadId: ids.threadId,
+                    status: "queued",
+                    task: "T",
+                    updatedAt: Date.now(),
+                    userId: OWNER,
+                }),
+        );
+
+        enqueued.length = 0;
+        await harness.run(async (ctx: any) => await ctx.runMutation(stopActiveForThread, { refuseOwnerRunFor: OWNER, threadId: ids.threadId }));
+
+        await expect(harness.run(async (ctx: any) => await ctx.db.get("subAgentRuns", runId))).resolves.toMatchObject({ status: "cancelled" });
+        expect(enqueued).toHaveLength(0);
+    });
+
+    it("leaves a coding agent's turn alone: its usage limit has its own offer, so it gets no Pause and no pause notice", async () => {
+        const { getActiveStreamForThread } = await import("./streaming");
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", ids.streamId as never, { producer: "host" }));
+
+        await expect(askPause()).resolves.toStrictEqual({ result: "unsupported" });
+
+        const active = await asOwner().query(getActiveStreamForThread as never, { threadId: ids.threadId } as never);
+
+        expect(active).toMatchObject({ pausable: false });
+        expect(active).not.toHaveProperty("pause");
+    });
+
+    it("refuses a collaborator pausing the owner's reply", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: ids.threadId, userId: "guest-1" });
+        });
+
+        await expect(harness.withIdentity({ userId: "guest-1" } as never).mutation(pauseRun as never, { threadId: ids.threadId } as never)).rejects.toThrow();
+        await expect(heldFlags()).resolves.toMatchObject({ requested: undefined });
     });
 });

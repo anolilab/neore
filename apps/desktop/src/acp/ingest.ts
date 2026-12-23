@@ -577,7 +577,7 @@ export class HostPoster implements SessionObserver {
         this.channels.get(turnId)?.enqueue({ kind: "permission_resolved", outcome, requestId: capRequestId(requestId) });
     }
 
-    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary): void {
+    public turnEnded(sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary, resetAt?: number): void {
         const channel = this.channels.get(turnId);
 
         if (channel === undefined) {
@@ -591,7 +591,7 @@ export class HostPoster implements SessionObserver {
 
         // A turn that failed leaves no reply to show files in; one without an image reference has nothing to read.
         if (info === undefined || this.stopped || this.options.media === undefined || endReasonOf(reason) === "failed" || imageReferences(text).length === 0) {
-            channel.end(endReasonOf(reason), error, summary);
+            channel.end(endReasonOf(reason), error, summary, reason === "usage_limit" ? { ...(resetAt !== undefined && { resetAt }) } : undefined);
 
             return;
         }

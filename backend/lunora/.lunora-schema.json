@@ -21,6 +21,7 @@
     "add-run-args-system-context",
     "add-steer-text-length",
     "add-tool-kind-permission-chunks",
+    "add-usage-limit-persistent-chunks",
     "add-worktree-persistent-chunks",
     "backfill-approval-organization",
     "backfill-approval-reply-key",
@@ -7866,6 +7867,18 @@
           "optional": false,
           "unique": false
         },
+        "jobExpiresAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "jobId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "manifestIssuedAt": {
           "kind": "number",
           "nullable": false,
@@ -8061,6 +8074,20 @@
           "fields": [
             "status",
             "deadline"
+          ],
+          "unique": false
+        },
+        "by_threadId_jobExpiresAt": {
+          "fields": [
+            "threadId",
+            "jobExpiresAt"
+          ],
+          "unique": false
+        },
+        "by_threadId_status": {
+          "fields": [
+            "threadId",
+            "status"
           ],
           "unique": false
         },
@@ -23396,6 +23423,21 @@
                       ]
                     }
                   }
+                },
+                "usageLimit": {
+                  "kind": "object",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "fields": {
+                    "resetAt": {
+                      "kind": "number",
+                      "nullable": false,
+                      "optional": true,
+                      "unique": false,
+                      "refined": true
+                    }
+                  }
                 }
               }
             },
@@ -24700,6 +24742,19 @@
           "optional": true,
           "unique": false,
           "literal": "\"interrupted\""
+        },
+        "pauseHeld": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
+        "pauseRequestedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "pauseResetUnreported": {
           "kind": "literal",
@@ -31484,6 +31539,12 @@
           "optional": true,
           "unique": false
         },
+        "releasedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "result": {
           "kind": "string",
           "nullable": false,
@@ -31492,6 +31553,18 @@
         },
         "resultPostedAt": {
           "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "resultTakenAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "resultTakenBy": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false

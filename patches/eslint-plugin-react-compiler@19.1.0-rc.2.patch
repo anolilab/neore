@@ -1,0 +1,13 @@
+diff --git a/dist/index.js b/dist/index.js
+index 7605d3d46020bada4c96f6ef58980443c0c1b0f1..88e96cfa41273d61368afaea6153a34743fcc98d 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -33792,7 +33792,7 @@ var EnvironmentConfigSchema = import_zod3.z.object({
+    * A function that, given the name of a module, can optionally return a description
+    * of that module's type signature.
+    */
+-  moduleTypeProvider: import_zod3.z.nullable(import_zod3.z.function().args(import_zod3.z.string())).default(null),
++  moduleTypeProvider: import_zod3.z.nullable(import_zod3.z.custom((value) => typeof value === "function")).default(null),
+   /**
+    * A list of functions which the application compiles as macros, where
+    * the compiler must ensure they are not compiled to rename the macro or separate the

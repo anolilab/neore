@@ -347,12 +347,14 @@ const makeCore = () => {
         promptCurrent: vi.fn(() => null),
         promptSecret: vi.fn(),
         reapIdleServers: vi.fn(),
+        runningShellJobs: vi.fn(() => 0),
         settingsGet: vi.fn(() => JSON.stringify({ hosts: [], paired: false, roots: [] })),
         settingsUpdate: vi.fn(() => JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: ["/x"] })),
         signTurn: vi.fn((payload: string) => `sig:${String(payload.length)}`),
         signWorktreeState: vi.fn((payload: string) => `wt:${String(payload.length)}`),
         status: vi.fn(() => JSON.stringify({ accountLabel: null, deviceId: null, platform: "macos" })),
         stop: vi.fn(),
+        stopShellJobs: vi.fn(async () => true),
     };
 };
 

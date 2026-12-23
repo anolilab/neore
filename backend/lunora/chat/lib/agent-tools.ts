@@ -30,6 +30,7 @@ import type { MCPServerConfig } from "./mcp-tools";
 import { mcpToolOrigin } from "./mcp-tool-fingerprint";
 import { closeMCPClients, getMCPTools } from "./mcp-tools";
 import { isSafeToRepeat } from "./repeatable-tools";
+import { type DeferredTool, deferServerTools } from "./tool-discovery";
 import { connectorTrustId, mcpTrustId } from "./low-risk-trust";
 import type { ToolProgressSink } from "./mcp-progress";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
@@ -37,6 +38,8 @@ import type { SearchMode } from "./tool-builder";
 import { ToolName } from "../tools";
 import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
+import { waitForSubAgentsTool } from "../tools/wait-for-sub-agents";
+import { MESSAGE_WORKER_TOOL_NAME, SUB_AGENT_TOOL_NAME, WAIT_FOR_SUB_AGENTS_BUDGET_MS, WAIT_FOR_SUB_AGENTS_TOOL_NAME } from "../../sub-agents/logic";
 import { type ListedProcedure, procedureReadTool, type ProcedureReadRun } from "../tools/procedure-read";
 import { PROCEDURE_READ_TOOL } from "./person-tools";
 import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-input";
@@ -159,6 +162,8 @@ export interface BuildAgentToolsOptions {
 export interface BuildAgentToolsResult {
     /** Calls the quick check let run unasked, by tool call id. Fills as the run goes; `finishRun` stamps them onto the saved calls. */
     autoApprovals: AutoApprovals;
+    /** The server tools not offered until `findTools` finds them (`tool-discovery.ts`); pass to `offerLoadedToolsEachStep`. */
+    deferred?: DeferredTool[];
     /** MUST be closed by the caller (`closeMCPClients`) once the run finishes. */
     mcpClients: MCPClient[];
     /** Runtime name -> real server and tool, for every MCP tool in `tools`. Stamped onto saved tool calls for display. */
@@ -286,6 +291,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     if (permissionCap === "off" || (headless && !headlessCanAsk && permissionCap !== "auto")) {
         return {
             autoApprovals: {},
+            deferred: [],
             mcpClients: [],
             mcpLabels: {},
             mcpServerNames: [],
@@ -562,7 +568,11 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             ? createRunLowRiskCheck(ctx, { organizationId, threadId, untrustedContext: Promise.resolve(untrustedContext), userId })
             : undefined;
 
-    const { removed, requiresApproval, tools } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {
+    const {
+        removed,
+        requiresApproval,
+        tools: permitted,
+    } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {
         ...(origin === "outside_agent" && { apiKeyOrigin: true }),
         headless,
         ...(headlessApproved && { headlessApproved: new Set(headlessApproved) }),
@@ -575,8 +585,20 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         timedGrants,
     });
 
+    // Over the permitted tools only, so one the run may not use is never found.
+    const { deferred, tools } = await deferServerTools(
+        permitted,
+        new Map([...mcpResult.descriptors].map(([name, mcp]) => [name, mcp.connectorSlug ?? mcp.serverName])),
+    );
+
     if (removed.length > 0 || requiresApproval.length > 0) {
         toolsLogger.debug(`[TOOLS] Permissions: ${removed.length} removed, ${requiresApproval.length} require approval`, { removed, requiresApproval });
+    }
+
+    // Beside the delegate tools of a run a person is in: a headless run never waits, so a child's queue cannot hold itself
+    // up, and it follows whatever removed those tools (permissions, a cap, a bot, an API-key run).
+    if (!headless && threadId !== undefined && (SUB_AGENT_TOOL_NAME in tools || MESSAGE_WORKER_TOOL_NAME in tools)) {
+        tools[WAIT_FOR_SUB_AGENTS_TOOL_NAME] = waitForSubAgentsTool(Date.now() + WAIT_FOR_SUB_AGENTS_BUDGET_MS) as ToolSet[string];
     }
 
     const permissionKeys = Object.fromEntries(Object.keys(tools).map((name) => [name, describe(name)?.key ?? toolPermissionKey("builtin", name)]));
@@ -615,6 +637,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
 
     return {
         autoApprovals: quickCheck?.approvals ?? {},
+        deferred,
         mcpClients: mcpResult.clients,
         mcpLabels,
         mcpServerNames: selectedServers.map((s) => s.name),

@@ -7,6 +7,7 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { syncActiveAgent } from "../../../agent/agent-switch";
+import { stopThreadJobs } from "../../../devices/lib/jobs";
 import { addMessagesHandler, deleteMessage } from "../../../agent/messages";
 import { parentOf } from "../../../agent/branch-rows";
 import { patchThread, takeThreadRunSeq } from "../../../agent/table-writes";
@@ -25,6 +26,7 @@ import { assertCurrentRun, epochOf, RUN_REPLACED } from "../../lib/run-epoch";
 import { runStreamingAgentFields } from "../../lib/streaming-run-args";
 import { streamLockedAfterStart } from "../../lib/thread-gate";
 import { type OpenToolProgress, openToolProgress } from "../../lib/mcp-progress";
+import { cancelHeldWork, HELD_PAUSE_TTL_MS, releaseHeldWork } from "../../lib/held-run";
 import { discardPausedThreadSecrets, discardThreadSecrets, replyKeyOfStream } from "../../lib/secret-requests";
 import { recordRunEnd } from "../../../public-api/events-log";
 import { findPendingRequestOnLatestTurn } from "../../lib/tool-approval-claim";
@@ -438,6 +440,12 @@ export const stopActiveForThread = internalMutation
             }
         }
 
+        // The commands the run left on the person's computers stop with it. Another person's stop ends none of the owner's.
+        // `onlyNamed` ends a sub-agent's own continuation, not the chat's run, so its commands stay.
+        if (args.onlyNamed !== true && protectedOwner === undefined) {
+            await stopThreadJobs(ctx, args.threadId as Id<"threads">, ctx.now);
+        }
+
         // Replies that stay live share a reply key with a stopped continuation when one pause started several: its
         // references are theirs too, so they are not discarded under them.
         const stopping = new Set(streams.map((stream) => stream._id));
@@ -481,7 +489,14 @@ export const stopActiveForThread = internalMutation
                 ...(stream.runClaimedAt !== undefined && { stoppedAt: ctx.now }),
                 ...(steers && { steers }),
                 ...(waiting && { pausedRun: undefined }),
+                ...(stream.pauseHeld === true && { pauseHeld: undefined }),
             });
+
+            // A person's Stop ends what the pause held with the reply, here: released first, it could start and be charged before
+            // the caller's own cancel of the delegated runs. Any other stop releases it.
+            if (stream.pauseHeld === true) {
+                await (args.refuseOwnerRunFor === undefined ? releaseHeldWork(ctx, stream) : cancelHeldWork(ctx, stream));
+            }
 
             // No run is left to end this reply and drop what it was holding: one that never started, or one waiting out a limit.
             if (waiting || stream.runClaimedAt === undefined) {
@@ -1141,7 +1156,11 @@ export const endPausedRun = async (ctx: MutationCtx, stream: Doc<"persistentStre
     // No run will take a follow-up typed during the pause: its text goes, as on every other end of a stream.
     const steers = withoutQueuedText(stream.steers as SteerEntry[] | undefined);
 
-    await patchRow(ctx.db, "persistentStreams", stream, { pausedRun: undefined, status: "done", ...(steers && { steers }) });
+    await patchRow(ctx.db, "persistentStreams", stream, { pausedRun: undefined, pauseHeld: undefined, status: "done", ...(steers && { steers }) });
+
+    if (stream.pauseHeld === true) {
+        await releaseHeldWork(ctx, stream);
+    }
 
     // A stopped wait gives its chat back: the snooze the pause put on it ends with the pause.
     await liftPauseSnooze(ctx, stream);
@@ -1266,7 +1285,8 @@ export const pauseRunForRateLimit = internalMutation
             ...((args.timeZone ?? earlier?.timeZone) && { timeZone: args.timeZone ?? earlier?.timeZone }),
         };
         // The person resumes this run themselves (`resumeAfterLimit: false`): the pause is the same, only no resume is queued.
-        const awaitsPerson = args.resumeAfterLimit === false;
+        const held = stream.pauseRequestedAt !== undefined && !(await isSuperseded(ctx, stream, args.from));
+        const awaitsPerson = args.resumeAfterLimit === false || held;
         const pause = {
             from: args.from,
             id: `${ctx.now}-${pausedSteps.length}`,
@@ -1296,11 +1316,13 @@ export const pauseRunForRateLimit = internalMutation
         const previous = otherOwner === undefined ? current : otherOwner.pauseSnooze?.previousUntil;
 
         await patchRow(ctx.db, "persistentStreams", stream, {
-            expiresAt: Math.max(stream.expiresAt, plan.retryAt + STREAM_TTL_MS),
+            expiresAt: Math.max(stream.expiresAt, plan.retryAt + STREAM_TTL_MS, held ? ctx.now + HELD_PAUSE_TTL_MS : 0),
             pause,
             pauseAwaitsPerson: awaitsPerson ? true : undefined,
             pausedRun,
             pausedSteps,
+            pauseHeld: held ? true : undefined,
+            pauseRequestedAt: undefined,
             // The provider gave no reset time: `retryAt` is the default wait, not a reset the person can rely on.
             pauseResetUnreported: args.retryAt === undefined ? true : undefined,
             // Not stamped as the owner's choice (`snoozeChosenAt` is left alone), so an owner's own snooze chosen before this
@@ -1318,6 +1340,80 @@ export const pauseRunForRateLimit = internalMutation
         }
 
         return { paused: true, retryAt: plan.retryAt };
+    });
+
+/** Whether the person asked this run to pause: read by the run between two steps. */
+export const isPauseRequested = internalQuery
+    .input({ streamId: v.id("persistentStreams") })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const stream = await ctx.db.get("persistentStreams", args.streamId);
+
+        return stream?.pauseRequestedAt !== undefined;
+    });
+
+/**
+ * The run that stopped between two steps because its person asked: the stream stays live with a pause that queues no resume, the
+ * same one a manual usage-limit wait uses, so Resume, Stop, the usage record and the step cap work as they do there. When the
+ * request was withdrawn after the run had already stopped, the resume is queued at once. `false` when the stream is not live or
+ * holds a delivered steer (its resume would put rows under the wrong prompt) or a newer reply has taken the thread (a hold would
+ * park that reply's delegated work): the caller then ends the reply where it is.
+ */
+export const holdRunForPerson = internalMutation
+    .input({
+        from: v.string().max(MAX_LENGTH.id),
+        replyRowIds: v.array(v.string().max(MAX_LENGTH.id)),
+        run: v.object({ ...runStreamingAgentFields }),
+        runEpoch: v.optional(v.number()),
+        skill: v.optional(v.object({ id: v.optional(v.string().max(MAX_LENGTH.id)), name: v.string().max(MAX_LENGTH.short) })),
+        stepsUsed: v.number(),
+        streamId: v.id("persistentStreams"),
+        timeZone: v.optional(v.string().max(MAX_LENGTH.short)),
+    })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        const stream = await ctx.db.persistentStreams.findFirst({ where: { _id: args.streamId } });
+
+        if (!stream || !isLiveStream(stream) || stream.pause !== undefined) {
+            return false;
+        }
+
+        assertCurrentRun(stream, args.runEpoch);
+
+        if ((stream.steers as SteerEntry[] | undefined)?.some((entry) => entry.status === "delivered") || (await isSuperseded(ctx, stream, args.from))) {
+            return false;
+        }
+
+        const earlier = stream.pausedRun;
+        const held = stream.pauseRequestedAt !== undefined;
+        const pause = {
+            from: args.from,
+            id: `${ctx.now}-p`,
+            reason: "rate_limit" as const,
+            retryAt: ctx.now,
+            run: args.run,
+            status: 0,
+        };
+
+        await patchRow(ctx.db, "persistentStreams", stream, {
+            expiresAt: Math.max(stream.expiresAt, ctx.now + (held ? HELD_PAUSE_TTL_MS : STREAM_TTL_MS)),
+            pause,
+            pauseAwaitsPerson: held ? true : undefined,
+            pausedRun: {
+                replyRowIds: [...new Set([...(earlier?.replyRowIds ?? []), ...args.replyRowIds])],
+                stepsUsed: (earlier?.stepsUsed ?? 0) + args.stepsUsed,
+                ...((args.skill ?? earlier?.skill) && { skill: args.skill ?? earlier?.skill }),
+                ...((args.timeZone ?? earlier?.timeZone) && { timeZone: args.timeZone ?? earlier?.timeZone }),
+            },
+            pauseHeld: held ? true : undefined,
+            pauseRequestedAt: undefined,
+        });
+
+        if (!held) {
+            await enqueueRunResume(pause, 0);
+        }
+
+        return true;
     });
 
 const vResumeClaim = v.object({
@@ -1373,6 +1469,7 @@ export const claimRunResume = internalMutation
             pause: undefined,
             pauseAwaitsPerson: undefined,
             pauseCause: undefined,
+            pauseHeld: undefined,
             pauseResetUnreported: undefined,
             pauseSnooze: undefined,
             // This invocation's own claim: the ceiling its beats may extend the expiry to counts from here (`beatExpiry`).
@@ -1380,6 +1477,10 @@ export const claimRunResume = internalMutation
             runEpoch: epoch,
             toolsInFlight: undefined,
         });
+
+        if (stream.pauseHeld === true) {
+            await releaseHeldWork(ctx, stream);
+        }
 
         const done = stream.pausedRun;
 
@@ -1405,6 +1506,10 @@ export const claimRunResume = internalMutation
  */
 export const retryPausedRunsNow = internalMutation
     .input({
+        /** Only the pause the person saw: a reply paused again since is left as it is. */
+        pauseId: v.optional(v.string().max(MAX_LENGTH.short)),
+        /** The person asking: a reply its person paused is resumed only by them or the thread's owner. */
+        resumedBy: v.optional(v.string().max(MAX_LENGTH.id)),
         /** Only this paused reply, when the caller means one reply's own wait (a manual Resume); absent: every paused reply of the thread. */
         streamId: v.optional(v.string().max(MAX_LENGTH.id)),
         threadId: v.string().max(MAX_LENGTH.id),
@@ -1412,6 +1517,7 @@ export const retryPausedRunsNow = internalMutation
     .output(v.boolean())
     .mutation(async ({ args, ctx }) => {
         const live = await liveStreamsOf(ctx, args.threadId);
+        const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
         const resumes: Doc<"persistentStreams">[] = [];
         let resumed = false;
 
@@ -1423,7 +1529,13 @@ export const retryPausedRunsNow = internalMutation
             }
 
             // An interrupted run's resume is the watchdog's (`interrupted.ts`): there is no wait to end early.
-            if (!pause || stream.pauseCause !== undefined) {
+            if (!pause || stream.pauseCause !== undefined || (args.pauseId !== undefined && pause.id !== args.pauseId)) {
+                continue;
+            }
+
+            // A reply its person paused resumes only when it is named, by that person or the thread's owner: "Retry now" for another
+            // reply's rate limit leaves it paused.
+            if (stream.pauseHeld === true && (args.streamId === undefined || (args.resumedBy !== stream.userId && args.resumedBy !== thread?.userId))) {
                 continue;
             }
 
@@ -1436,7 +1548,12 @@ export const retryPausedRunsNow = internalMutation
 
             const due = { ...pause, retryAt: ctx.now };
 
-            await ctx.db.patch("persistentStreams", stream._id, { pause: due, ...(early && { earlySteps: [...(stream.earlySteps ?? []), pause.from] }) });
+            // A reply its person paused keeps its reset time until the resume claims it: the send guard reads it
+            // (`ownerRequestOpen`), and a job that is late or lost must not lift that.
+            await ctx.db.patch("persistentStreams", stream._id, {
+                ...(stream.pauseHeld !== true && { pause: due }),
+                ...(early && !stream.earlySteps?.includes(pause.from) && { earlySteps: [...(stream.earlySteps ?? []), pause.from] }),
+            });
             await enqueueRunResume(due, 0);
             resumes.push(stream);
             resumed = true;

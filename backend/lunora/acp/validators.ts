@@ -30,6 +30,11 @@ export const vHostEndReason = v.union(
     v.literal("stopped"),
 );
 
+/** A host agent's usage-limit stop, as its `turn_end` says and the saved reply keeps. `resetAt` is epoch ms. */
+export const vUsageLimit = v.object({
+    resetAt: v.optional(v.number().check((at) => Number.isSafeInteger(at) && at > 0, { message: "A time in epoch milliseconds" })),
+});
+
 /**
  * An id the agent chose, as the computer checks it: at most 128 UTF-8 bytes. A character count would admit an id the computer
  * refuses, after the change is already sent.
@@ -426,6 +431,8 @@ export const vHostEvent = v.union(
                 patch: v.optional(v.union(v.string().max(MAX_PATCH_CHARS), v.object({ tooLarge: v.literal(true) }))),
             }),
         ),
+        // Beside `failed`: the agent's account is out of quota, with the reset time if the agent gave one.
+        usageLimit: v.optional(vUsageLimit),
     }),
 );
 

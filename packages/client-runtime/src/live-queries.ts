@@ -122,6 +122,20 @@ const optedOut = (query: Query): boolean => {
 };
 
 /**
+ * Installs `token` under its own subject, which Lunora requires with every
+ * bearer: it keys ordering and the offline queue, so a refresh for the same user
+ * keeps queued writes and another user's token drops them. `null` signs out.
+ * Returns the subject.
+ */
+export const installBearer = (client: Pick<LunoraClient, "setAuthToken">, token: string | null): string | null => {
+    const subject = tokenSubject(token);
+
+    client.setAuthToken(token, subject);
+
+    return subject;
+};
+
+/**
  * The JWT subject, or the token itself when it is not a JWT. Only compared, never
  * trusted — the backend verifies the token on upgrade.
  */

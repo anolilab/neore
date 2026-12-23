@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandSeparator } from "@neore/ui/components/command";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { Braces, MessageSquare, User } from "lucide-react";
 import type { JSX, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

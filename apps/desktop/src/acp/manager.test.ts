@@ -120,6 +120,22 @@ describe("a session", () => {
         expect(manager.hasLiveSession(scratch.work, "nobody")).toBe(false);
     });
 
+    it("counts as working while a turn runs, and not once it is stopped", async () => {
+        const id = await start();
+
+        await idle(id);
+
+        expect(manager.isWorking()).toBe(false);
+
+        manager.send(id, "hang");
+
+        expect(manager.isWorking()).toBe(true);
+
+        await manager.close(id);
+
+        expect(manager.isWorking()).toBe(false);
+    });
+
     it("still holds the folder of an ended session until its process has exited, and tells the app when it has", async () => {
         const held: number[] = [];
         const watched: { manager?: AcpManager } = {};

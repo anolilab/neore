@@ -6,6 +6,7 @@ import { recordRunEnd } from "../../../public-api/events-log";
 import { remindPendingApprovals } from "../../lib/approval-reminder";
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { type SteerEntry, withoutQueuedText } from "../../lib/steer-queue";
+import { cancelHeldWork } from "../../lib/held-run";
 import { purgeExpiredToolApprovalRuns } from "../../lib/tool-approval-cleanup";
 import { releaseThread } from "./host";
 
@@ -45,7 +46,17 @@ export const cleanupExpiredStreams = internalMutation.input({}).mutation(async (
             await recordPausedRunUsage(ctx, stream);
         }
 
-        await patchRow(ctx.db, "persistentStreams", stream, { status: "timeout", ...(steers && { steers }), ...(waiting && { pausedRun: undefined }) });
+        await patchRow(ctx.db, "persistentStreams", stream, {
+            status: "timeout",
+            ...(steers && { steers }),
+            ...(waiting && { pausedRun: undefined }),
+            ...(stream.pauseHeld === true && { pauseHeld: undefined }),
+        });
+
+        if (stream.pauseHeld === true) {
+            await cancelHeldWork(ctx, stream);
+        }
+
         await recordRunEnd(ctx, { outcome: "failed", streamId: stream._id, threadId: stream.threadId });
 
         // A run that died without reaching `failRun` (evicted, or a dropped redelivery)

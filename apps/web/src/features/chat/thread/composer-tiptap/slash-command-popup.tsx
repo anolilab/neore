@@ -13,7 +13,7 @@ import type { StoredRow } from "@neore/backend/stored-row";
 import { ProviderIcon } from "@neore/ui/components/ai-elements/provider-icon";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandItem, CommandList } from "@neore/ui/components/command";
 import { useMutation } from "@tanstack/react-query";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { CheckIcon, FileText, Star, Zap } from "lucide-react";
 import type { FC } from "react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";

@@ -99,7 +99,7 @@ dev` copes since [anolilab/lunora#934](https://github.com/anolilab/lunora/issues
       deploy start it from the repo root — pnpm runs the script in the package
       dir from anywhere in the workspace. So **starting
       the backend needs the Rust toolchain** (`rustup target add
-wasm32-unknown-unknown`, `cargo install worker-build --version 0.8.7
+wasm32-unknown-unknown`, `cargo install worker-build --version 0.9.0
 --locked`) unless `services/document-parser/build/` is already there; the
       script skips when `build/` is newer than the sources (a cold release build
       is ~6 min). worker-build downloads wasm-bindgen/wasm-opt/esbuild itself;
@@ -290,6 +290,7 @@ first real request. They were found by driving the app in a browser
 - **`.global()` tables have no legacy reader.** `ctx.db.query(t).withIndex(...)`
   throws at runtime. Global tables must go through the ORM facade:
   `ctx.db.<table>.findFirst({ where })` / `.findMany({ where, orderBy, limit, cursor })`.
+  It type-checks all the same (anolilab/lunora#2152).
   Sharded/root tables still accept the old builder, which is why this hides until
   a D1 table is hit. `backend/lunora/lib/global-table-reader.test.ts` catches it
   and names the call site.
@@ -406,7 +407,7 @@ to undefined`) although its type accepts it. **`null` is no way out** for a
   rate limits (per IP / admin seed), and anything an anonymous caller writes.
 - **Scheduler lanes: one SchedulerDO per user shard.** Upstream builds
   `createScheduler({ namespace })` with no `instanceName` and never defaults a
-  job's `shardKey` — so without `lib/shard-scheduler.ts` a job scheduled on a
+  job's `shardKey` (anolilab/lunora#2150) — so without `lib/shard-scheduler.ts` a job scheduled on a
   user's shard runs on `__root__` and finds none of their rows. That stamping
   is the load-bearing half. The other half sends each `/schedule` to its TARGET
   shard's own instance (`shard:<userId>`); root jobs keep `default`. Since

@@ -23,6 +23,8 @@ import { getCurrentUserInternal } from "../auth/lib/helper";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { createStreamToken } from "../chat/streaming/persistent/stream-token";
 import type { DeviceTaintSource } from "../devices/lib/taint";
+import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTypedMarksOfMessage, parseNotTypedDraft } from "../lib/not-typed-text";
+import { vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { claimedAtOf, claimOnce } from "../lib/claim-once";
 import { checkRateLimit, getUserTier } from "../lib/rate-limiter";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -87,6 +89,8 @@ export interface SendToHostInput {
     fromMessageId?: string;
     /** The person's own send (`/hosts/send`): the turn may carry their account guidance (`lib/host-context-send.ts`). The guide's send and a worker's brief do not yet. */
     hostContext?: boolean;
+    /** The marks of text the person did not type, saved on the prompt. */
+    notTyped?: NotTypedMarks;
     /** The caller's verified active organization, unset in the personal space. A thread filed under one is capped by that one. */
     organizationId?: string;
     plan: "free" | "premium";
@@ -263,6 +267,11 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             appWritten: args.appWritten,
             context,
             handoff,
+            // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
+            marks: mergeNotTypedMarks(
+                args.notTyped ?? {},
+                target?.outcome === "ok" ? notTypedMarksOfMessage(target.row.message as { content?: unknown; role?: unknown }) : {},
+            ),
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
             restoreNotice,
             session,
@@ -298,6 +307,8 @@ export const sendToHost = internalMutation
         fromMessageId: v.optional(v.string().max(MAX_LENGTH.id)),
         // An admin acting as the person (the verified sign-in's mark, `getSessionOrganizationForCap`): their send carries no account guidance.
         impersonated: v.optional(v.boolean()),
+        // The marks of text the person did not type: they only mark the saved prompt (`lib/not-typed-text.ts`).
+        notTyped: v.optional(vNotTypedMarks),
         // The caller's verified active organization (`getSessionOrganizationForCap`).
         organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         // The caller's tier, as `/chat/start` takes it: the limit a paying account has is its own.
@@ -357,6 +368,7 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     }
 
     const {
+        draftFrom: rawDraftFrom,
         fromMessageId,
         requestId,
         text: rawText,
@@ -366,7 +378,10 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     // Hidden characters go before the cap and the empty check, so both apply to the text sent. No client can skip this.
     const text = typeof rawText === "string" ? stripHiddenText(rawText).text : rawText;
 
+    const draftFrom = parseNotTypedDraft(rawDraftFrom);
+
     if (
+        draftFrom === null ||
         typeof requestId !== "string" ||
         typeof threadId !== "string" ||
         typeof text !== "string" ||
@@ -414,9 +429,17 @@ export const hostSendHttpAction = async (context: HttpActionCtx, request: Reques
     const plan = getUserTier({ plan: user?.plan ?? null }) === "premium" ? "premium" : "free";
     const organizationId = placed.organizationId ?? undefined;
 
+    // Marked as `/chat/start` marks it: the draft's source, and what only the server knows (an admin acting as the owner, an extension's grant).
+    const notTyped = mergeNotTypedMarks(
+        placed.extension === true ? { draft: "extension" } : {},
+        notTypedMarksOfDraftFrom(draftFrom),
+        placed.impersonating === true ? { impersonated: true } : {},
+    );
+
     const result = await context.runMutation(internal.acp.send.sendToHost, {
         fromMessageId,
         impersonated: placed.impersonating === true,
+        notTyped,
         organizationId,
         plan,
         requestId,

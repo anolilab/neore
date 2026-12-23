@@ -42,6 +42,7 @@ import { resolveLeafRow } from "../agent/branch-rows";
 import { addMessagesHandler, getMaxMessage } from "../agent/messages";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { isThreadStreaming } from "../agent/thread-streaming";
+import { type EndedPause, isRunHeld, isSentByReply, isThreadHeld } from "../chat/lib/held-run";
 import { clearAwaitingInput, insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { hostOrganizationRefusal } from "../acp/lib/organization-cap";
 import { sessionOfThread } from "../acp/lib/sessions";
@@ -72,6 +73,7 @@ import { findPendingRequestOnLatestTurn, latestTurnRows, openRequestsOfLatestTur
 import { denyToolApprovalRun, isToolApprovalRunExpired, PENDING_APPROVAL_TTL_MS, pendingApprovalCutoff } from "../chat/lib/tool-approval-cleanup";
 import { MAX_LENGTH } from "../lib/validators";
 import { RUN_STALE_MS, RUN_WATCH_RETRY } from "../chat/lib/interrupted-run";
+import { isAlwaysAllowRefused } from "../chat/lib/tool-permissions";
 import { HOST_SESSION_BUSY_RETRY_MS, HOST_START_MAX_ATTEMPTS, hostRunActivity, hostStartRetryDelayMs, sendHostRunTurn } from "./host-runs";
 
 import { admittedThreadMessages } from "../agent/admitted-thread-db";
@@ -126,6 +128,7 @@ import { vDispatchSource, vHostRunnerRequest, vSubAgentRoleName, vSubAgentRunMod
 import type { SubAgentRoleName, SubAgentRunRole } from "./roles";
 import { isRoleModelAllowed, resolveHostRoleLaunch, resolveRoleLaunch } from "./roles";
 import { delegationProjectId, effectiveRoleSettings, roleModelRefusal } from "./role-settings";
+import { takingReplyOutcome } from "./waits";
 
 type RunDoc = Doc<"subAgentRuns">;
 
@@ -446,7 +449,9 @@ const startQueuedRun = async (ctx: MutationCtx, run: Pick<RunDoc, "_id" | "mode"
         return;
     }
 
-    await enqueueJob(internal.sub_agents.execute.runSubAgent, { runId: run._id });
+    // Their own queue: a lead waiting for this run holds a jobs-queue invocation, and a queue adds no consumer while a
+    // batch is processing, so on the same queue the run could sit behind its own waiter.
+    await enqueueJob(internal.sub_agents.execute.runSubAgent, { runId: run._id }, { queue: "subAgents" });
 
     if (run.mode !== "worker") {
         await ctx.scheduler.runAfter(SUB_AGENT_STALE_MS, internal.sub_agents.functions.reapRun, { runId: run._id });
@@ -1131,6 +1136,11 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
         return null;
     }
 
+    // The person paused the reply that delegated this: it waits its turn, and `releaseHeldRuns` starts it again.
+    if (await isRunHeld(ctx, run)) {
+        return null;
+    }
+
     // A worker's thread exists already, so the link `linkChildThread` makes for a one-shot run is not made again.
     const worker = run.mode === "worker" && run.childThreadId ? await ctx.db.get("threads", run.childThreadId as Id<"threads">) : null;
 
@@ -1186,6 +1196,66 @@ export const claimQueuedRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns">
     }
 
     return run;
+};
+
+/** Queued runs of one lead looked at per release; a lead's fan-out cap keeps real counts far below. */
+const HELD_RUNS_RELEASED = 50;
+
+/**
+ * The queued runs `stream`'s pause held and nothing holds now: none unless it was the thread owner's reply. Newest first, so
+ * cancelling never moves a worker's line on to a run that is about to be cancelled too.
+ */
+const runsHeldBy = async (ctx: Pick<MutationCtx, "db">, stream: EndedPause): Promise<RunDoc[]> => {
+    const thread = await ctx.db.get("threads", stream.threadId as Id<"threads">);
+
+    if (thread?.userId !== stream.userId) {
+        return [];
+    }
+
+    const queued = await ctx.db
+        .query("subAgentRuns")
+        .withIndex("by_parentThreadId_and_status", (q) => q.eq("parentThreadId", stream.threadId).eq("status", "queued"))
+        .order("desc")
+        .take(HELD_RUNS_RELEASED);
+    const held: RunDoc[] = [];
+
+    for (const run of queued) {
+        if (isSentByReply(run, stream._creationTime) && !(await isRunHeld(ctx, run))) {
+            held.push(run);
+        }
+    }
+
+    return held;
+};
+
+/**
+ * A held pause was resumed or superseded: its queued runs are put on the queue again and held results posted, in the
+ * transaction that cleared the hold, so no reaper finds a released run without its new window.
+ */
+export const releaseHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Promise<void> => {
+    const held = await runsHeldBy(ctx, stream);
+
+    for (const run of held) {
+        // The wait was not the run's: the reaper scheduled before the pause finds it not yet due.
+        if (run.mode !== "worker") {
+            await patchById(ctx.db, "subAgentRuns", run._id, { releasedAt: Date.now() });
+        }
+
+        await startQueuedRun(ctx, run);
+    }
+
+    await releaseHeldResults(ctx, stream.threadId);
+};
+
+/** A held pause expired or its owner stopped the reply: the queued runs it held are ended, and held results posted. */
+export const cancelHeldRuns = async (ctx: MutationCtx, stream: EndedPause): Promise<void> => {
+    const held = await runsHeldBy(ctx, stream);
+
+    for (const run of held) {
+        await cancelSubAgentRun(ctx, run._id);
+    }
+
+    await releaseHeldResults(ctx, stream.threadId);
 };
 
 /** `queued` → `running`; `null` when the run is gone or already claimed. */
@@ -1528,7 +1598,7 @@ export const releaseHeldResults = async (ctx: MutationCtx, childThreadId: string
             .take(HELD_RESULTS_RELEASED);
 
         for (const row of nested) {
-            if (row.resultPostedAt === undefined && row.postFailed === undefined && postsBack(row)) {
+            if (row.resultPostedAt === undefined && row.resultTakenAt === undefined && row.postFailed === undefined && postsBack(row)) {
                 await schedulePostCheck(ctx, row, 0, { attempt: 0 }, { coalesce: true });
             }
         }
@@ -1551,7 +1621,14 @@ export const releaseHeldResults = async (ctx: MutationCtx, childThreadId: string
 export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">, attempt: number, failures = 0, waits = 0): Promise<boolean> => {
     const run = await ctx.db.get("subAgentRuns", runId);
 
-    if (!run || isActiveSubAgentStatus(run.status) || run.resultPostedAt !== undefined || run.postFailed !== undefined || !postsBack(run)) {
+    if (
+        !run ||
+        isActiveSubAgentStatus(run.status) ||
+        run.resultPostedAt !== undefined ||
+        run.resultTakenAt !== undefined ||
+        run.postFailed !== undefined ||
+        !postsBack(run)
+    ) {
         return false;
     }
 
@@ -1572,6 +1649,31 @@ export const postRunResult = async (ctx: MutationCtx, runId: Id<"subAgentRuns">,
         await schedulePostCheck(ctx, run, heldPostDelayMs(waits), { attempt, failures, waits: waits + 1 });
 
         return false;
+    }
+
+    // A paused lead takes no result however long it stays paused: the post waits, without spending its attempts. Ahead of the
+    // wait's own check below, which would count a paused reply as live and spend one at every look.
+    if (await isThreadHeld(ctx, run.parentThreadId)) {
+        await schedulePostCheck(ctx, run, heldPostDelayMs(waits), { attempt, failures, waits: waits + 1 });
+
+        return false;
+    }
+
+    // A wait returned this result to a reply (`waits.ts`): it is delivered only if that reply comes to a good end.
+    if (run.resultTakenBy !== undefined) {
+        const reply = await takingReplyOutcome(ctx, run.parentThreadId, run.resultTakenBy);
+
+        if (reply === "live") {
+            await schedulePostCheck(ctx, run, postRetryDelayMs(attempt), { attempt: attempt + 1, failures });
+
+            return false;
+        }
+
+        if (reply === "kept") {
+            await patchById(ctx.db, "subAgentRuns", run._id, { resultTakenAt: Date.now() });
+
+            return false;
+        }
     }
 
     if (attempt < SUB_AGENT_POST_MAX_ATTEMPTS && (await isThreadStreaming(ctx, run.parentThreadId))) {
@@ -2166,6 +2268,11 @@ export const reapSubAgentRun = async (ctx: MutationCtx, runId: Id<"subAgentRuns"
         return;
     }
 
+    // A run held by its lead's pause has not started: its clock starts when the pause ends (`releaseHeldRuns` queues a new reaper).
+    if (run?.status === "queued" && (await isRunHeld(ctx, run))) {
+        return;
+    }
+
     if (run?.mode !== "worker") {
         // A run that waited on an approval owns a later deadline, with a reaper of its own scheduled for it.
         if (run && !oneShotReapDue(run, now)) {
@@ -2406,7 +2513,7 @@ const markResultsGone = async (ctx: MutationCtx, threadId: string, from: { curso
         read += page.page.length;
 
         for (const run of page.page) {
-            if (run.resultPostedAt === undefined && run.postFailed === undefined) {
+            if (run.resultPostedAt === undefined && run.resultTakenAt === undefined && run.postFailed === undefined) {
                 await patchById(ctx.db, "subAgentRuns", run._id, { postFailed: GONE_PARENT_REASON });
             }
         }
@@ -2618,6 +2725,8 @@ const cutAt = (text: string, max: number): string => {
 };
 
 const vSubAgentApproval = v.object({
+    // The tool is never allowed for good (`isAlwaysAllowRefused`): the card offers no "Always allow".
+    alwaysRefused: v.boolean(),
     approvalId: v.string(),
     childThreadId: v.id("threads"),
     input: v.string(),
@@ -2643,6 +2752,7 @@ const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: Pendin
     const shown = cutAt(input, SUB_AGENT_APPROVAL_INPUT_MAX);
 
     return {
+        alwaysRefused: isAlwaysAllowRefused((request.toolName && row.config.toolPermissionKeys?.[request.toolName]) || ""),
         approvalId: row.approvalId,
         childThreadId: row.threadId as Id<"threads">,
         input: shown,

@@ -31,6 +31,7 @@ import { LEFT_ORGANIZATION_MESSAGE } from "../../auth/lib/organization-policy";
 import type { MessageDoc } from "../../agent/validators";
 import { streamLogger } from "../../lib/logger";
 import { buildAgentTools, type ProcedureOffer } from "./agent-tools";
+import { offerLoadedToolsEachStep } from "./tool-discovery";
 import { answerFilesMessage, filesTheModelReads, loadAskUserFiles, modelReads, withAnswerFiles } from "./ask-user-files";
 import { loadModelFilterRules, organizationModelListApplies } from "./model-filter-rules";
 import { threadPolicySpace } from "./policy-space";
@@ -2198,6 +2199,8 @@ export const resumeApprovedRun = async (
             toolNames: Object.keys(toolResult.tools),
             userId,
         });
+
+        offerLoadedToolsEachStep(streamTextArgs, Object.keys(toolResult.tools), toolResult.deferred);
 
         await options.beforeStream?.();
 

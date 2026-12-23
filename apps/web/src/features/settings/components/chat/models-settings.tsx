@@ -14,7 +14,7 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Switch } from "@neore/ui/components/switch";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { Filter, RotateCcw, Search, X } from "lucide-react";
 import type { FC } from "react";
 import { useMemo, useState } from "react";

@@ -66,6 +66,7 @@ import {
     stampSavedToolCalls,
 } from "./lib/agent-run";
 import { buildAgentTools } from "./lib/agent-tools";
+import { offerLoadedToolsEachStep } from "./lib/tool-discovery";
 import { chargeCompactionCall } from "./lib/compaction-quota";
 import { getMaxSteps, getModelContextWindow } from "./lib/auto-continue";
 import { type RepeatedCallGuard, repeatedCallGuard } from "./lib/repeated-call-guard";
@@ -606,6 +607,7 @@ export const runStreamingAgent = internalAction
                           })
                         : {
                               autoApprovals: {},
+                              deferred: [],
                               mcpClients: [],
                               mcpLabels: {},
                               mcpServerNames: [],
@@ -814,8 +816,21 @@ export const runStreamingAgent = internalAction
                 // The loop the repeated-call guard ended the turn on: its closing line is written once the run has ended.
                 const loopGuard = repeatedCallGuard();
 
+                // Set when the person's pause ended the loop between two steps: the run is held below instead of finished.
+                let pauseAsked = false;
+
                 streamTextArgs.stopWhen = [
                     ...stopWhenStopped(ctx, streamId, maxSteps),
+                    async () => {
+                        // A delivered steer cannot be resumed from, and a stateless run keeps no rows: both run on to their end.
+                        if (!threadStatelessMode && steering.steered().length === 0) {
+                            pauseAsked = await ctx
+                                .runQuery(internal.chat.streaming.persistent.library.isPauseRequested, { streamId: streamId as Id<"persistentStreams"> })
+                                .catch(() => false);
+                        }
+
+                        return pauseAsked;
+                    },
                     ({ steps }: { steps: Parameters<RepeatedCallGuard["stop"]>[0]["steps"] }) => {
                         stepsFinished.count = steps.length;
 
@@ -836,6 +851,8 @@ export const runStreamingAgent = internalAction
                     toolNames: Object.keys(tools),
                     userId,
                 });
+
+                offerLoadedToolsEachStep(streamTextArgs, Object.keys(tools), toolResult.deferred);
 
                 const result = await threadObject.streamText(streamTextArgs, {
                     admittedRun: true,
@@ -977,6 +994,62 @@ export const runStreamingAgent = internalAction
                 // No token counts here: awaiting `totalUsage` on the live path could
                 // reject or stall a run that otherwise finished; a log line must not.
                 ctx.log.event("chat.run_streaming_agent", { autoContinue: isAutoContinue, model });
+
+                // The person paused the reply and it stopped between two steps: it is held, not finished. Skipped when the run had
+                // nothing left to do anyway (its cap, a loop, a request the person must answer).
+                const heldFrom = result.savedMessages?.at(-1)?._id;
+
+                if (
+                    pauseAsked &&
+                    heldFrom !== undefined &&
+                    loopGuard.finding === undefined &&
+                    stepsFinished.count < maxSteps &&
+                    collectApprovalRequestIds(result.savedMessages).length === 0 &&
+                    !replaced &&
+                    !stopping.signal.aborted
+                ) {
+                    try {
+                        if (pending.text || pending.reasoning) {
+                            await ctx.runMutation(internal.chat.streaming.persistent.library.addChunk, {
+                                final: false,
+                                ...(pending.reasoning && { reasoning: pending.reasoning }),
+                                runEpoch,
+                                streamId: streamId as Id<"persistentStreams">,
+                                text: pending.text,
+                            });
+                        }
+
+                        const held = await ctx.runMutation(internal.chat.streaming.persistent.library.holdRunForPerson, {
+                            from: heldFrom,
+                            replyRowIds: (result.savedMessages ?? []).map((row) => row._id),
+                            run: runArgs,
+                            runEpoch,
+                            ...(skill && { skill }),
+                            stepsUsed: stepsFinished.count,
+                            streamId: streamId as Id<"persistentStreams">,
+                            ...(runContext.prefs.timezone && { timeZone: runContext.prefs.timezone }),
+                        });
+
+                        if (held) {
+                            return;
+                        }
+                    } catch (error) {
+                        if (wasReplaced(error)) {
+                            onReplaced();
+
+                            return;
+                        }
+
+                        // A stop landed in between: the write was refused, and the stop is what ends the run.
+                        if (await isStreamStopped(ctx, streamId)) {
+                            await stoppedAt(error);
+
+                            return;
+                        }
+
+                        throw error;
+                    }
+                }
 
                 // A reply that spent its step cap on a tool step has no answer text: one more call, with tools off, writes the
                 // wrap-up (`lib/cap-wrap-up.ts`). It runs before the stream is finished, so a stop still lands on it. It is

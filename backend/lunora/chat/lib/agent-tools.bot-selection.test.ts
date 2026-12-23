@@ -314,7 +314,9 @@ describe("buildAgentTools with a bot's tool selection", () => {
 
         const { tools } = await buildAgentTools(ctx(), { headless: true, model: "m", organizationId: null, searchMode: "web", userId: "owner" });
 
-        expect(Object.keys(tools)).toHaveLength(5);
+        // Everything but mail's `send`: a tool that sends is not run unattended, whatever "always" is stored for it.
+        expect(Object.keys(tools)).toHaveLength(4);
+        expect(tools).not.toHaveProperty("mcp_mail__send");
         expect(lookups).toStrictEqual([]);
     });
 });

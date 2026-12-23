@@ -25,7 +25,7 @@ import {
     MAX_OPEN_CALLS_PER_DEVICE,
 } from "./lib/constants";
 import { signDevicePayload } from "./lib/signing";
-import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated } from "./lib/state";
+import { countOpenCalls, isDeviceOnline, isDeviceOutdated, usesActionBudget } from "./lib/state";
 import { vDeviceCallStatus } from "./validators";
 
 /** The ids the device knows, in its order. Keep in step with `FILES` in `global_instructions.rs`. */
@@ -149,7 +149,7 @@ export const startGlobalInstructionsCall = authMutation
             throw new LunoraError("CONFLICT", "This computer is offline", { data: { code: GLOBAL_INSTRUCTIONS_REFUSALS.OFFLINE } });
         }
 
-        if ((await countOpenCalls(ctx, device._id, (call) => !isAcpTool(call.toolName), MAX_OPEN_CALLS_PER_DEVICE)) >= MAX_OPEN_CALLS_PER_DEVICE) {
+        if ((await countOpenCalls(ctx, device._id, usesActionBudget, MAX_OPEN_CALLS_PER_DEVICE)) >= MAX_OPEN_CALLS_PER_DEVICE) {
             throw new LunoraError("TOO_MANY_REQUESTS", "This computer is busy", { data: { code: GLOBAL_INSTRUCTIONS_REFUSALS.BUSY } });
         }
 

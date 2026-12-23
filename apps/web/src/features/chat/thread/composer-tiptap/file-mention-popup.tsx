@@ -20,7 +20,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandSeparator } from "@neore/ui/components/command";
 import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-utilities";
 import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
-import clsx from "clsx";
+import { clsx } from "clsx";
 import { FileIcon, FileImage, FileText, MessageSquareIcon, UploadIcon } from "lucide-react";
 import type { FC } from "react";
 import { createElement, Fragment, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";

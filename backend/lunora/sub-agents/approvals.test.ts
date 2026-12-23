@@ -756,6 +756,7 @@ describe("a waiting child's requests in its parent conversation", () => {
             SIBLING_ID,
         ]);
         expect(requests.find((request) => request.approvalId === APPROVAL_ID)).toStrictEqual({
+            alwaysRefused: false,
             approvalId: APPROVAL_ID,
             childThreadId: childId,
             input: JSON.stringify({ path: "/tmp/old.txt" }, null, 2),

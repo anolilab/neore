@@ -49,6 +49,8 @@ pub mod hmac;
 pub mod host;
 #[cfg(feature = "keychain")]
 pub mod install;
+#[cfg(feature = "keychain")]
+pub mod jobs;
 pub mod launch;
 #[cfg(feature = "keychain")]
 pub mod lifecycle;

@@ -40,6 +40,7 @@
         "./chat/permission-mode": "./lunora/chat/lib/thread-permission-mode.ts",
         "./chat/owner-guard-codes": "./lunora/chat/lib/owner-guard-codes.ts",
         "./chat/pins/pinnable": "./lunora/chat/pins/pinnable.ts",
+        "./chat/send-pay-tools": "./lunora/chat/lib/send-pay-tools.ts",
         "./chat/shared-chat-copy-codes": "./lunora/chat/lib/shared-chat-copy-codes.ts",
         "./chat/snapshot-error-codes": "./lunora/chat/lib/snapshot-error-codes.ts",
         "./chat/tags": "./lunora/chat/tags/logic.ts",
@@ -182,6 +183,11 @@
                 },
                 "neore-backend-jobs-dlq": {
                     "max_retries": 0
+                },
+                "neore-backend-sub-agents": {
+                    "max_retries": 2,
+                    "dead_letter_queue": "neore-backend-jobs-dlq",
+                    "retry_delay": 5
                 }
             }
         }

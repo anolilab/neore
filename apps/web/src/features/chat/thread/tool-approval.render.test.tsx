@@ -96,6 +96,18 @@ describe("tool approval card", () => {
         expect(screen.getByRole("button", { name: FOR_TODAY })).toBeTruthy();
     });
 
+    it("offers no Always allow for an MCP tool that sends, and keeps it for one that only reads posts", () => {
+        const { unmount } = render(<ToolApproval part={part("tool-mcp_Mail__send_email")} />);
+
+        expect(screen.queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
+        expect(screen.getByRole("button", { name: FOR_AN_HOUR })).toBeTruthy();
+
+        unmount();
+        render(<ToolApproval part={part("tool-mcp_Blog__get_post")} />);
+
+        expect(screen.getByRole("button", { name: ALWAYS_ALLOW })).toBeTruthy();
+    });
+
     it("offers neither for a device tool, whose call is approved again on the device", () => {
         render(<ToolApproval part={part("tool-device_abc123__fs_read")} />);
 

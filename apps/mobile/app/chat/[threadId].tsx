@@ -2,7 +2,7 @@ import type { LegendListRef } from "@legendapp/list/react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
-import { useRestoredOwnText } from "@neore/client-runtime";
+import { installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentRef } from "react";
@@ -927,7 +927,7 @@ const Chat = () => {
                 throw new ChatError("Your sign-in expired. Sign in again.");
             }
 
-            getClient().setAuthToken(jwt);
+            installBearer(getClient(), jwt);
 
             // A prompt of a new chat whose answer was lost: its chat may have been locked or deleted since (`savedChatStop`).
             const stop = resent ? await savedChatStop(resent, target, () => sendSession.isSignedOut()) : undefined;

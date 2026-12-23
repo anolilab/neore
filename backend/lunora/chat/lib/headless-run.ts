@@ -63,6 +63,7 @@ import {
     toPersonalization,
     withoutAskToolsOnLastStep,
 } from "./agent-run";
+import { FIND_TOOLS, offerLoadedToolsEachStep } from "./tool-discovery";
 import { buildAgentTools } from "./agent-tools";
 import { appWrittenPrompt } from "./attached-text";
 import { collectApprovalRequestIds, collectAskUserApprovalIds } from "./tool-approval-claim";
@@ -401,6 +402,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               userId,
           })
         : {
+              deferred: [],
               mcpClients: [],
               mcpLabels: {},
               mcpServerNames: [],
@@ -411,7 +413,9 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               tools: {},
           };
     const toolAllowlist =
-        options.toolAllowlist && options.toolAllowlistKeepsMcp ? [...options.toolAllowlist, ...Object.keys(toolResult.mcpLabels)] : options.toolAllowlist;
+        options.toolAllowlist && options.toolAllowlistKeepsMcp
+            ? [...options.toolAllowlist, ...Object.keys(toolResult.mcpLabels), FIND_TOOLS]
+            : options.toolAllowlist;
 
     // A stop the caller asked for, or the fence failing: either ends the run after the step that just finished.
     const { fence } = options;
@@ -483,6 +487,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         if (options.pauseForApproval) {
             withoutAskToolsOnLastStep(generateArgs, Object.keys(runTools), toolResult.requiresApproval, options.maxSteps ?? getMaxSteps(true));
         }
+
+        offerLoadedToolsEachStep(generateArgs, Object.keys(runTools), toolResult.deferred);
 
         let threadId: string;
         let thread;

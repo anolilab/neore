@@ -43,6 +43,13 @@ export const ACP_TOOLS: ReadonlyArray<string> = [
     "acp_restore",
 ];
 
+/** The tools a computer that runs background commands advertises (`jobs.ts`). The stop's presence is that capability. */
+export const SHELL_JOB_STOP_TOOL = "shell_job_stop";
+export const SHELL_JOB_OUTPUT_TOOL = "shell_job_output";
+
+/** What the computer answers for a job it does not have (`NO_SUCH_JOB` in `jobs.rs`, pinned by `constants.test.ts`). */
+export const NO_SUCH_JOB_ERROR = "there is no such background command in this chat (it may have been stopped or have expired)";
+
 export const GLOBAL_INSTRUCTIONS_LIST_TOOL = "instructions_list";
 export const GLOBAL_INSTRUCTIONS_READ_TOOL = "instructions_read";
 

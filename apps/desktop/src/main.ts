@@ -10,7 +10,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent, WebContents, WebPreferences } from "electron";
-import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, systemPreferences, Tray } from "electron";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, screen, session, shell, systemPreferences, Tray } from "electron";
 
 import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
@@ -29,6 +29,7 @@ import { createShellNotifier } from "./notifier.js";
 import type { LocalFolders } from "./open-folder.js";
 import { createOpenFolderHandlers, nodeFolderIo } from "./open-folder.js";
 import { nodeEnvironment, nodeSpawner } from "./open-targets.js";
+import { createQuitGuard, quitOnSignals } from "./quit-guard.js";
 import { recoveryPageUrl, shouldRecoverFromLoadFailure, shouldRecoverFromRendererGone } from "./recovery.js";
 import type { PendingSignIn, SignInHandoff } from "./sign-in.js";
 import { beginSignIn, completeSignIn, isFlowState, parseSignInCallback } from "./sign-in.js";
@@ -58,6 +59,8 @@ interface ShellState {
     /** The in-app path a clicked notification named, held for `takePendingNavigate`. */
     pendingNavigate?: string;
     pendingSignIn?: SignInHandoff;
+    /** What a quit would stop in the device module; set once the device core loaded. */
+    runningWork?: () => string[];
     signInFlow?: PendingSignIn;
     terminals?: TerminalController;
     tray?: Tray;
@@ -212,6 +215,15 @@ const openInBrowser = async (url: string): Promise<void> => {
         await shell.openExternal(url);
     } catch (error) {
         log(`could not open the browser: ${String(error)}`);
+    }
+};
+
+/** Opens an agent's sign-in link. `openInBrowser` logs a failed open, and the link is the agent's word: a failure here says nothing of it. */
+const openSignInLink = async (url: string): Promise<void> => {
+    try {
+        await shell.openExternal(url);
+    } catch {
+        log("could not open the browser for an agent's sign-in");
     }
 };
 
@@ -1486,6 +1498,15 @@ const registerIpc = (): void => {
         onFolders: (folders) => {
             state.folders = folders;
         },
+        onRunningWork: (running) => {
+            state.runningWork = running;
+        },
+        // An agent's sign-in link, after the person clicked Open. Only `https`, and a failure is logged without the link.
+        openLink: (url) => {
+            if (URL.parse(url)?.protocol === "https:") {
+                openSignInLink(url);
+            }
+        },
         terminal: state.terminals,
     });
 };
@@ -1606,6 +1627,9 @@ const start = (): void => {
     shellProbe.toggleQuickComposer = toggleQuickComposer;
     registerQuickComposerShortcut();
     dictation.register();
+    // Never holds a shutdown up. Windows does not emit `before-quit` for one at all.
+    powerMonitor.on("shutdown", () => quitGuard.systemShutdown());
+    quitOnSignals(quitGuard, process, process.platform);
     checkForUpdates();
 
     // Windows and Linux pass a deep link on the command line at first launch.
@@ -1676,8 +1700,61 @@ app.on("second-instance", (_event, argv) => {
     focusMain();
 });
 
-app.on("before-quit", () => {
-    state.isQuitting = true;
+const COMMAND_IN_TERMINAL = "A command is running in a terminal.";
+
+/** `undefined` when nothing could be lost, so the quit is not delayed at all. A shell at its prompt is only found out by asking the system. */
+const runningWork = (): Promise<string[]> | string[] | undefined => {
+    const work = state.runningWork?.() ?? [];
+    const terminal = state.terminals?.runningCommand();
+
+    if (terminal === undefined) {
+        return work.length === 0 ? undefined : work;
+    }
+
+    const withTerminal = async (): Promise<string[]> => ((await terminal) ? [...work, COMMAND_IN_TERMINAL] : work);
+
+    return withTerminal();
+};
+
+const askToQuit = async (work: string[]): Promise<boolean> => {
+    const options = {
+        buttons: ["Keep running", "Quit anyway"],
+        cancelId: 0,
+        defaultId: 0,
+        detail: `${work.join("\n")}\n\nQuitting stops this work.`,
+        message: "Quit Neore while work is still running?",
+        noLink: true,
+        type: "warning" as const,
+    };
+
+    // Asked from the tray or the dock the app may be behind others. A sheet on a hidden window would not be seen.
+    app.focus({ steal: true });
+
+    const parent = BrowserWindow.getFocusedWindow();
+    const result = parent === null || parent === state.composer ? await dialog.showMessageBox(options) : await dialog.showMessageBox(parent, options);
+
+    return result.response === 1;
+};
+
+const quitGuard = createQuitGuard({
+    ask: askToQuit,
+    // Without a tray the quit may come from closing the last window: the work keeps running, so give it a window again.
+    keepRunning: () => {
+        if (!canHideOnClose() && BrowserWindow.getAllWindows().every((win) => win === state.composer)) {
+            focusMain();
+        }
+    },
+    log,
+    quit: () => app.quit(),
+    refocus: () => app.focus({ steal: true }),
+    running: runningWork,
+});
+
+app.on("before-quit", (event) => {
+    // Registered before every other `before-quit` listener; they leave a held quit alone (`defaultPrevented`).
+    if (!quitGuard.holds(event)) {
+        state.isQuitting = true;
+    }
 });
 
 app.on("activate", () => {

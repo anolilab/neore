@@ -57,6 +57,9 @@ export const SEARCH_THRESHOLD = 0;
 /** The most rows `search_memory` returns. */
 export const SEARCH_MAX_RESULTS = 10;
 
+/** What a search ranks when its caller filters the hits again before cutting to {@link SEARCH_MAX_RESULTS}. */
+export const SEARCH_HEADROOM_RESULTS = 30;
+
 /** Rows each scope contributes to the candidate window. */
 export const CANDIDATE_WINDOW_SIZE = 100;
 

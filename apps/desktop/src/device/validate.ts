@@ -239,6 +239,9 @@ export const readAcpUpdate = (value: unknown): string => {
 
 export const readAgentKey = (value: unknown): string => text(value, "agent", 40);
 
+/** A sign-in method id the window names; main checks it against the agent's own list. */
+export const readSignInMethodId = (value: unknown): string => text(value, "sign-in method", 120);
+
 const FOLDER_ID = /^[0-9a-f]{16}$/u;
 
 /** An approved folder's opaque id, as the core made it (16 hex digits). */

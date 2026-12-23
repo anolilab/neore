@@ -101,6 +101,15 @@ export const openNativeDeviceSettings = async (): Promise<void> => {
     }
 };
 
+/** Stops this computer's background commands, once it was removed on the web. A no-op in a shell that runs none. */
+export const stopNativeShellJobs = async (): Promise<void> => {
+    try {
+        await getDeviceBridge()?.stopShellJobs?.();
+    } catch {
+        // They still stop on their own, unread.
+    }
+};
+
 /** Signed progress reports for calls this page relayed; a no-op until the shell advertises `device`. */
 export const onNativeDeviceProgress = (handler: (report: NativeDeviceProgress) => void): UnlistenFunction =>
     getDeviceBridge()?.onProgress(handler) ?? (() => {});
