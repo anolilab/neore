@@ -1377,6 +1377,7 @@ overrides:
 patchedDependencies:
   '@expo/plist@0.10.2': fb220eeab1e5424250af6083b371f46aa7813fbe12369e33e379375032182703
   eslint-plugin-react-compiler@19.1.0-rc.2: 641a3bf353ef313425a214672dd4a1791370b33d7bf3adbb1b25253fcfe5512f
+  react-native-external-keyboard@2.0.2: 01dd2c5830b16f2b3277d3dd6816ac1d484725b1bc5ced6944dbabd0c5cb2dbe
 
 importers:
 
@@ -1816,6 +1817,9 @@ importers:
       react-native:
         specifier: 0.88.2
         version: 0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2)
+      react-native-external-keyboard:
+        specifier: 2.0.2
+        version: 2.0.2(patch_hash=01dd2c5830b16f2b3277d3dd6816ac1d484725b1bc5ced6944dbabd0c5cb2dbe)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)
       react-native-gesture-handler:
         specifier: ~3.5.1
         version: 3.5.1(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)
@@ -22523,6 +22527,12 @@ packages:
       react-native: '*'
       react-native-gesture-handler: '>= 2.0.0'
       react-native-reanimated: '>= 2.0.0'
+
+  react-native-external-keyboard@2.0.2:
+    resolution: {integrity: sha512-TTxkvgjxShuKQ9kcQ6cvuoN2MSR1YL8bpyEWf/KtQPJfcGGVPLA+3R2xkJYN53Xd/ovLFkQ+3HKkVrGSoTlVfA==}
+    peerDependencies:
+      react: '>=19.2.0'
+      react-native: '>=0.87.0'
 
   react-native-gesture-handler@3.5.1:
     resolution: {integrity: sha512-2zkQx6LSoYX8Bvw/TM+E5VoCjrH6i7xaaZoK8lASinZy57JbGFf6UYNjwt/57crefvGoqwX5oXIZiHeZ4QlAqg==}
@@ -46594,6 +46604,11 @@ snapshots:
       react-native-gesture-handler: 3.5.1(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)
       react-native-reanimated: 4.7.1(react-native-worklets@0.13.3(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2))(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1)
       use-latest-callback: 0.2.6(react@19.3.1)
+
+  react-native-external-keyboard@2.0.2(patch_hash=01dd2c5830b16f2b3277d3dd6816ac1d484725b1bc5ced6944dbabd0c5cb2dbe)(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      react-native: 0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2)
 
   react-native-gesture-handler@3.5.1(react-native@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(@react-native/metro-config@0.88.2(@babel/core@7.29.13(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.4)(react@19.3.1)(supports-color@10.2.2))(react@19.3.1):
     dependencies:

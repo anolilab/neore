@@ -1,10 +1,13 @@
-import { Pressable, Text, TextInput, View } from "react-native";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { K } from "react-native-external-keyboard";
 
 import { useDictation } from "../voice/use-dictation";
 import { VoiceButton, VoiceStatus } from "../voice/voice-button";
 import { appendTranscript } from "../voice/voice-input";
 import type { DraftStore } from "./draft-store";
 import { useDraft } from "./draft-store";
+import { createHardwareEnter } from "./hardware-enter";
 
 interface ChatComposerProps {
     /** The composer's write control: off while offline or while a connection is checked. */
@@ -26,19 +29,27 @@ export const ChatComposer = ({ control, draft, isSendBlocked, onSend, safeBottom
     const text = useDraft(draft);
     // The words land in the draft, after anything typed meanwhile; they are never sent on their own.
     const voice = useDictation({ onText: (heard) => draft.set((current) => appendTranscript(current, heard)) });
+    // A hardware keyboard's Enter sends and its Shift+Enter keeps the newline; the on-screen Return key is still a newline.
+    const [hardwareEnter] = useState(createHardwareEnter);
+    const enter = { canSend: !isSendBlocked, draft, send: onSend };
 
     return (
         <>
             <View style={{ flexDirection: "row", gap: 8, padding: 12, paddingBottom: sendReason ? 12 : 12 + safeBottom }}>
-                <TextInput
+                <K.Input
                     accessibilityHint={control.reason}
                     accessibilityLabel="Message"
                     accessibilityState={{ disabled: control.disabled }}
+                    containerStyle={{ flex: 1 }}
                     editable={!control.disabled}
+                    haloEffect={false}
                     multiline
-                    onChangeText={draft.set}
+                    onChangeText={(next) => hardwareEnter.change(next, enter)}
+                    onSubmitEditing={() => hardwareEnter.submit(enter)}
                     placeholder="Message"
                     style={{ borderColor: "#ccc", borderRadius: 10, borderWidth: 1, flex: 1, padding: 10 }}
+                    // "newline" keeps the on-screen Return key a newline and the field focused after a send; the wrapper reports the hardware Enter.
+                    submitBehavior="newline"
                     value={text}
                 />
                 <VoiceButton disabledReason={control.reason} isDisabled={control.disabled} voice={voice} />

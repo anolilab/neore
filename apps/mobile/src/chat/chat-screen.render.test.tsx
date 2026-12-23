@@ -151,6 +151,16 @@ vi.mock(import("react-native"), () => ({
     View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 } as never));
 
+// The message box's keyboard wrapper, as the plain text box it wraps.
+// eslint-disable-next-line no-restricted-syntax -- the keyboard wrapper is a native view that cannot load in Node
+vi.mock(import("react-native-external-keyboard"), () => ({
+    K: {
+        Input: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
+                <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
+        ),
+    },
+} as never));
+
 // The list renders every row through the screen's own `renderItem`, as the real one does for the rows on screen.
 // eslint-disable-next-line no-restricted-syntax -- the native list cannot load in Node
 vi.mock(import("@legendapp/list/react-native"), () => ({

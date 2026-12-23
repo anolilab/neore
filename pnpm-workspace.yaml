@@ -727,3 +727,8 @@ patchedDependencies:
   # GHSA-mrhx-c7xc-m3w5: the plugin runs on zod 4 (see the override) once its one `z.function().args()` schema, a zod 3
   # API, is a `z.custom`. Its option errors still go through `zod-validation-error`.
   "eslint-plugin-react-compiler@19.1.0-rc.2": patches/eslint-plugin-react-compiler@19.1.0-rc.2.patch
+  # The hardware-Enter submit of `TextInputFocusWrapper` must not fire for a soft keyboard that reports its Return key as a key event
+  # (Android, FLAG_SOFT_KEYBOARD) or for an Enter that confirms composing text (iOS marked text; Android's input method takes
+  # that key itself). Android's composing span is NOT checked: word suggestions keep it set while typing normally.
+  # Drop it once the library checks both itself; `apps/mobile/src/chat/hardware-enter.ts` relies on it.
+  react-native-external-keyboard@2.0.2: patches/react-native-external-keyboard@2.0.2.patch
