@@ -74,8 +74,8 @@ export const telemetryMiddleware = createMiddleware<HonoEnv>(async (c, next) => 
         // Hono's matched route pattern (e.g. `/v1/chat/:id`), NOT the raw
         // pathname. Using the raw URL would let any unmatched 404 add a new
         // label combination to `gateway.requests_total`, blowing up metric
-        // cardinality on the backend. `routePath` defaults to `/` when no
-        // route matched, which is harmless.
+        // cardinality on the backend. Index -1 is the last route that matched; an
+        // unmatched request reports this middleware's own `/*`, which is harmless.
         const route = routePath(c, -1) || "/";
 
         telemetry.endSpan(rootSpan, {
