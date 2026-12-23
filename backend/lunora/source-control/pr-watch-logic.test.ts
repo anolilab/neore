@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    approvalsOf,
     decideWatch,
     PR_WATCH_MAX_WAKES,
     PR_WATCH_WAKE_COOLDOWN_MS,
@@ -22,13 +23,13 @@ const quiet: PullRequestObservation = {
     watcherLogin: "dev",
 };
 
-const baselined: PullRequestWatchState = { baselined: true, headSha: "aaa", wakes: 0 };
+const baselined: PullRequestWatchState = { baselined: true, extended: true, headSha: "aaa", wakes: 0 };
 
 describe("decideWatch", () => {
     it("ends the watch when the pull request is no longer open", () => {
-        for (const state of ["closed", "merged"] as const) {
-            expect(decideWatch(baselined, { ...quiet, state }, NOW)).toStrictEqual({ action: "end", reason: "closed", state: baselined });
-        }
+        expect(decideWatch(baselined, { ...quiet, state: "closed" }, NOW)).toStrictEqual({ action: "end", reason: "closed", state: baselined });
+        // Merged before the watch ever read it open: nothing to tell.
+        expect(decideWatch({}, { ...quiet, state: "merged" }, NOW)).toStrictEqual({ action: "end", reason: "closed", state: {} });
     });
 
     it("records the baseline silently, even when checks fail, the branch conflicts and a review exists", () => {
@@ -39,15 +40,18 @@ describe("decideWatch", () => {
         );
 
         expect(decision.action).toBe("baseline");
-        expect(decision.state).toStrictEqual({ baselined: true, checksHeadSha: "aaa", conflictHeadSha: "aaa", headSha: "aaa", reviewId: "r1" });
+        expect(decision.state).toStrictEqual({ baselined: true, checksHeadSha: "aaa", conflictHeadSha: "aaa", extended: true, headSha: "aaa", reviewId: "r1" });
     });
 
     it("keeps no undefined keys in the baseline of a quiet pull request", () => {
-        expect(decideWatch({}, quiet, NOW)).toStrictEqual({ action: "baseline", state: { baselined: true, headSha: "aaa" } });
+        expect(decideWatch({}, quiet, NOW)).toStrictEqual({ action: "baseline", state: { baselined: true, extended: true, headSha: "aaa" } });
     });
 
     it("a restart keeps the wake count, so it cannot reset the cap", () => {
-        expect(decideWatch({ wakes: 3 }, quiet, NOW)).toStrictEqual({ action: "baseline", state: { baselined: true, headSha: "aaa", wakes: 3 } });
+        expect(decideWatch({ wakes: 3 }, quiet, NOW)).toStrictEqual({
+            action: "baseline",
+            state: { baselined: true, extended: true, headSha: "aaa", wakes: 3 },
+        });
     });
 
     it("wakes once for failing checks on a new head, and not again for the same head", () => {
@@ -407,5 +411,111 @@ describe("storedWatchOf and stateOf", () => {
 
         expect(stored).toStrictEqual({ watch: { startedAt: 1, wakes: 1 }, watchPending: undefined });
         expect(stateOf({ watch: stored.watch })).toStrictEqual({ wakes: 1 });
+    });
+});
+
+describe("decideWatch: passing, settled, base, approval and merge", () => {
+    const running: PullRequestObservation = { ...quiet, checks: "pending", checksSettled: false };
+    const green: PullRequestObservation = { ...quiet, checksSettled: true };
+    const red: PullRequestObservation = { ...quiet, checks: "failing", checksSettled: true, failingCheckNames: ["ci"] };
+    const seen = decideWatch({}, { ...running, approvals: "", baseKey: "main@m1" }, NOW).state;
+
+    const reasonsOf = (decision: ReturnType<typeof decideWatch>): string[] => (decision.action === "wake" ? decision.reasons : []);
+    /** Past any cooldown of the decision before. */
+    const later = (step: number): number => NOW + step * PR_WATCH_WAKE_COOLDOWN_MS;
+
+    it("wakes once per head when its checks pass, and not for checks that passed before the watch started", () => {
+        const passed = decideWatch(seen, { ...green, baseKey: "main@m1" }, NOW);
+
+        expect(reasonsOf(passed)).toStrictEqual(["passed"]);
+        expect(decideWatch(passed.state, green, later(1)).action).toBe("none");
+        expect(reasonsOf(decideWatch(passed.state, { ...green, headSha: "bbb" }, later(1)))).toStrictEqual(["passed"]);
+        expect(decideWatch(decideWatch({}, green, NOW).state, green, later(1)).action).toBe("none");
+    });
+
+    it("says nothing passed while no check has run", () => {
+        expect(decideWatch(seen, { ...quiet, checksSettled: false }, NOW).action).toBe("none");
+    });
+
+    it("wakes again when the remaining checks finish after a failure", () => {
+        const failed = decideWatch(seen, { ...red, checksSettled: false }, NOW);
+
+        expect(reasonsOf(failed)).toStrictEqual(["checks"]);
+        expect(reasonsOf(decideWatch(failed.state, red, later(1)))).toStrictEqual(["settled"]);
+        // Already finished when the failure was seen: the failure's wake says it all.
+        const atOnce = decideWatch(seen, red, NOW);
+
+        expect(reasonsOf(atOnce)).toStrictEqual(["checks"]);
+        expect(decideWatch(atOnce.state, red, later(1)).action).toBe("none");
+    });
+
+    it("wakes once per head when the base branch moves, and records the new head's base silently", () => {
+        const moved = decideWatch(seen, { ...running, baseKey: "main@m2" }, NOW);
+
+        expect(reasonsOf(moved)).toStrictEqual(["base"]);
+        expect(decideWatch(moved.state, { ...running, baseKey: "main@m3" }, later(1)).action).toBe("none");
+
+        const pushed = decideWatch(moved.state, { ...running, baseKey: "main@m3", headSha: "bbb" }, later(1));
+
+        expect(pushed.action).toBe("none");
+        expect(reasonsOf(decideWatch(pushed.state, { ...running, baseKey: "release@m3", headSha: "bbb" }, later(2)))).toStrictEqual(["base"]);
+    });
+
+    it("wakes when the approvals change, not when they could not all be listed", () => {
+        const approved = decideWatch(seen, { ...running, approvals: "a:approved" }, NOW);
+
+        expect(reasonsOf(approved)).toStrictEqual(["approval"]);
+        expect(decideWatch(approved.state, running, later(1)).action).toBe("none");
+        expect(reasonsOf(decideWatch(approved.state, { ...running, approvals: "" }, later(1)))).toStrictEqual(["approval"]);
+    });
+
+    it("records the new keys silently for a watch started before they existed", () => {
+        const old = { baselined: true, headSha: "aaa" };
+        const first = decideWatch(old, { ...green, approvals: "a:approved", baseKey: "main@m1" }, NOW);
+
+        expect(first).toMatchObject({ action: "none", state: { extended: true, passedHeadSha: "aaa" } });
+    });
+
+    it("wakes for a merge, keeps the watch until that was delivered, then ends it", () => {
+        const merged: PullRequestObservation = { ...quiet, state: "merged" };
+        const woke = decideWatch({ ...seen, pending: ["checks"] }, merged, NOW);
+
+        expect(reasonsOf(woke)).toStrictEqual(["merged"]);
+        // Not delivered yet (the poll stores the reason as pending).
+        expect(reasonsOf(decideWatch({ ...woke.state, lastWakeAt: undefined, pending: ["merged"] }, merged, later(1)))).toStrictEqual(["merged"]);
+        expect(decideWatch(woke.state, merged, later(1))).toMatchObject({ action: "end", reason: "closed" });
+    });
+});
+
+describe("decideWatch: stale and baseline checks", () => {
+    const green: PullRequestObservation = { ...quiet, checksSettled: true };
+
+    it("records a passing baseline as settled too, so a later rerun is not reported as the rest finishing", () => {
+        const old = { baselined: true, checksHeadSha: "aaa", headSha: "aaa" };
+
+        expect(decideWatch(old, green, NOW).state.settledHeadSha).toBe("aaa");
+    });
+
+    it("drops a pass still waiting out the cooldown once a newer head arrives", () => {
+        const waiting = { ...baselined, lastWakeAt: NOW, passedHeadSha: "aaa", pending: ["passed" as const] };
+        const decision = decideWatch(waiting, { ...quiet, checks: "pending", headSha: "bbb" }, NOW + PR_WATCH_WAKE_COOLDOWN_MS);
+
+        expect(decision.action).toBe("none");
+        expect(decision.state.pending).toBeUndefined();
+    });
+});
+
+describe("approvalsOf", () => {
+    it("takes each other reviewer's newest verdict; a comment changes none and a dismissal removes it", () => {
+        const reviews = [
+            { authorLogin: "Bob", state: "commented" },
+            { authorLogin: "bob", state: "approved" },
+            { authorLogin: "eve", state: "dismissed" },
+            { authorLogin: "eve", state: "approved" },
+            { authorLogin: "amy", state: "changes_requested" },
+            { authorLogin: "Me", state: "approved" },
+        ];
+
+        expect(approvalsOf(reviews, "me")).toBe("amy:changes_requested,bob:approved");
     });
 });

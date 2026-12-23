@@ -632,6 +632,19 @@ export const backfillApprovalReplyKey = defineMigration({
 });
 
 /**
+ * A pull request watch gained wake reasons (approval, base moved, merged, checks passed or finished) and the optional keys
+ * that remember them (`source-control/pr-watch-logic.ts`). Only unions widened and optional keys were added, so every
+ * stored row still fits; a running watch records the new keys silently at its next read. A no-op, so `lunora prepare`
+ * records the wider shape in the baseline.
+ */
+export const widenPullRequestWatchTriggers = defineMigration({
+    id: "widen-pull-request-watch-triggers",
+    table: "pullRequestThreads",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A stored `turn_end` event's shape gained an optional `usageLimit`. The chunk never keeps it (the saved reply does), and a row
  * written before it has none: nothing is rewritten, so the migration only records the added optional key in the baseline.
  */

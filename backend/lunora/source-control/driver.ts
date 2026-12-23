@@ -84,6 +84,8 @@ export interface HostDriver {
      * create whose answer was lost and is retried records the pull request the host holds instead of opening another.
      */
     findOpenPullRequest?: (request: HostRequest, input: { head: string; repository: string }) => Promise<CreatedPullRequest | undefined>;
+    /** The commit `branch` of `repo` points at now; `undefined` for a name the host cannot be asked about. */
+    getBranchSha: (request: HostRequest, repo: string, branch: string) => Promise<string | undefined>;
     getMergeStatus: (request: HostRequest, ref: PullRequestRef) => Promise<MergeStatus>;
     getPullRequest: (request: HostRequest, ref: PullRequestRef) => Promise<PullRequestDetail>;
     /** The request headers the host's API wants, besides the token. */

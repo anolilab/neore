@@ -1974,3 +1974,26 @@ describe("the poller's record of a wake", () => {
         expect(row.watchPending).toEqual(["checks"]);
     });
 });
+
+describe("a merge whose wake already reached the model and failed", () => {
+    it("ends the watch: the merge never gets a newer marker, and no second paid turn runs", async () => {
+        const { linkId } = await seed({
+            watch: { baselined: true, merged: true, startedAt: STARTED_AT },
+            watchPending: ["merged"],
+            watchWakeCompleted: {
+                claim: LEASE,
+                done: true,
+                markers: { merged: "merged" },
+                modelReached: true,
+                reasons: ["merged"],
+                run: "run-1",
+                startedAt: STARTED_AT,
+                state: "running",
+            },
+        });
+
+        expect(await start(linkId)).toBe(false);
+        await expect(rowOf(linkId)).resolves.toMatchObject({ watchActive: false });
+        expect(runs).toHaveLength(0);
+    });
+});
