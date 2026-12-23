@@ -77,7 +77,7 @@ const PAYING_PAIRS: ReadonlyArray<{ nouns: ReadonlyArray<string>; verbs: Readonl
     { nouns: ["invoice", "invoices"], verbs: ["finalise", "finalize"] },
 ];
 
-/** Tools of our catalogued connectors (`connectors/seed.ts`) that send, though their name has none of the words. */
+/** Tools of our catalogued connectors (`connectors/seed.ts`) that send, listed whole because their names do not plainly say so. */
 const CATALOGUE_SEND_TOOLS: ReadonlySet<string> = new Set([
     // GitHub: each submits a review on a pull request.
     "create_and_submit_pull_request_review",
@@ -114,12 +114,12 @@ export const isSendOrPayTool = (toolName: string): boolean => {
         return true;
     }
 
-    const first = words.find((word) => SEND_PAY_WORDS.has(word) || HARMLESS_VERBS.has(word));
-
     // `get_and_send_report` still sends.
     if (words.some((word, index) => (word === "and" || word === "then") && SEND_PAY_WORDS.has(words[index + 1] ?? ""))) {
         return true;
     }
+
+    const first = words.find((word) => SEND_PAY_WORDS.has(word) || HARMLESS_VERBS.has(word));
 
     if (first !== undefined) {
         return SEND_PAY_WORDS.has(first);

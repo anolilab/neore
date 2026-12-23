@@ -6,7 +6,7 @@ import { isSafeToRepeat } from "./repeatable-tools";
 describe(isSafeToRepeat, () => {
     it("repeats only the built-ins named as read-only", () => {
         expect(isSafeToRepeat("webSearch", undefined)).toBe(true);
-        expect(isSafeToRepeat("searchMemory", { key: "builtin:docs:get", source: "builtin" })).toBe(true);
+        expect(isSafeToRepeat("searchMemory", { key: "builtin:searchMemory", source: "builtin" })).toBe(true);
         expect(isSafeToRepeat("imageGeneration", undefined)).toBe(false);
         expect(isSafeToRepeat("delegateToSubAgent", undefined)).toBe(false);
     });
@@ -23,6 +23,13 @@ describe(isSafeToRepeat, () => {
     it("never repeats a device tool, and never a built-in name on another source", () => {
         expect(isSafeToRepeat("webSearch", { annotations: { readOnlyHint: true }, key: "device:docs:get", source: "device" })).toBe(false);
         expect(isSafeToRepeat("webSearch", { key: "mcp:docs:get", source: "mcp" })).toBe(false);
+    });
+
+    it("never repeats a tool that sends or pays, whatever its server says about reading", () => {
+        const hints = { annotations: { readOnlyHint: true }, source: "mcp" as const };
+
+        expect(isSafeToRepeat("mcp_mail__send_email", { ...hints, key: "mcp:mail:send_email" })).toBe(false);
+        expect(isSafeToRepeat("mcp_pay__create_payment", { ...hints, key: "mcp:pay:create_payment" })).toBe(false);
     });
 });
 
@@ -77,12 +84,5 @@ describe("a tool that is safe to repeat", () => {
         const { toolRuns } = marker(ended as never);
 
         await expect(toolRuns.wrap(toolSet, new Set(["look"])).look.execute()).rejects.toThrow("no longer live");
-    });
-
-    it("never repeats a tool that sends or pays, whatever its server says about reading", () => {
-        const hints = { annotations: { readOnlyHint: true }, source: "mcp" as const };
-
-        expect(isSafeToRepeat("mcp_mail__send_email", { ...hints, key: "mcp:mail:send_email" })).toBe(false);
-        expect(isSafeToRepeat("mcp_pay__create_payment", { ...hints, key: "mcp:pay:create_payment" })).toBe(false);
     });
 });
