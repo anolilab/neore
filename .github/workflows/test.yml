@@ -976,6 +976,19 @@ jobs:
                   NEORE_EXPECT_TIER: "${{ matrix.expect }}"
               run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features windows-confinement-tests --test winconfine_windows --no-fail-fast -- --test-threads=1 --nocapture"
 
+            # The host as the bundle script builds it (`--release --locked`, `--no-default-features --features agent`: it links aws-lc,
+            # a C library that must also follow the static runtime), built here because this is the only arm64 Windows build of it.
+            # Built for the runner's own architecture, so no `--target`; `host-bundle.mjs build aarch64-pc-windows-msvc` would refuse the
+            # triple, which is not a bundle target (the release decision in docs/agents/device-core.md). Runs last, so a build
+            # problem never hides the confinement results above.
+            - name: "Check the arm64 release host binary imports no C runtime DLL"
+              if: "matrix.os == 'windows-11-arm'"
+              timeout-minutes: 30
+              shell: "bash"
+              run: |
+                  cargo build --manifest-path packages/device-core/Cargo.toml --release --locked --no-default-features --features agent --bin neore-host
+                  node apps/desktop/scripts/host-bundle.mjs imports packages/device-core/target/release/neore-host.exe
+
     # Packages the desktop shell without signing, so a packager break (the xmldom override,
     # a missing addon in the asar) shows on the PR instead of at the next `desktop-v*` tag.
     # Linux x64 only: it is the cheapest runner, and desktop.yml still builds every platform
@@ -1161,10 +1174,11 @@ jobs:
             - name: "Build neore-host with the agent feature (Windows)"
               run: "cargo build --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --bin neore-host"
 
-            # A clean Windows has no Visual C++ runtime: the binary must carry its own (`.cargo/config.toml`), or it does not start.
-            - name: "Check the Windows debug host binary imports no C runtime DLL"
+            # A clean Windows has no Visual C++ runtime: the binary and the addon must carry their own (`.cargo/config.toml`), or
+            # they do not start. The addon is the file `napi build` wrote beside `index.js` (`device-core-node.<platform>-<abi>.node`).
+            - name: "Check the Windows debug host binary and the addon import no C runtime DLL"
               shell: "bash"
-              run: "node apps/desktop/scripts/host-bundle.mjs imports packages/device-core/target/debug/neore-host.exe"
+              run: "node apps/desktop/scripts/host-bundle.mjs imports packages/device-core/target/debug/neore-host.exe packages/device-core-node/device-core-node.win32-x64-msvc.node"
 
             - name: "Run the first-party agent's desktop test (Windows)"
               env:
