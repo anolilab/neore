@@ -503,4 +503,18 @@ describe("a session's terminals", () => {
         expect(exitReport).toBeLessThan(turnEnd);
         expect(events[exitReport]?.tool).toMatchObject({ id: "call_1", output: "building...\nok" });
     });
+
+    it("are killed when the account's usage limit ends the turn", async () => {
+        const { finish, host } = fakeHost();
+        const { agent, session } = await open({ gate: allow([]), host });
+        const prompt = await busy(agent, session);
+
+        create(agent, 5);
+        await answerTo(agent, 5);
+        agent.say({ error: { code: -32_003, message: "Quota exceeded" }, id: prompt.id });
+
+        await expect.poll(() => host.kill.mock.calls).toEqual([[41]]);
+        finish({ exitCode: null, signal: "SIGKILL" });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+    });
 });

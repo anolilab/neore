@@ -82,13 +82,17 @@ const OwnUsageLimitOffer: FC = () => {
                 return;
             }
 
-            const outcome = await sendMessage(offer.text, undefined, { clientMessageId: offer.id, draftFrom: offer.draftFrom, noGoal: true }).catch(
-                (error: unknown) => {
-                    showError(error instanceof Error ? error : t`Could not send the message. Please try again.`);
+            const outcome = await sendMessage(offer.text, undefined, {
+                clientMessageId: offer.id,
+                draftFrom: offer.draftFrom,
+                // The model the switch named, whatever the composer holds by now.
+                model: thread?.activeAgent?.model,
+                standalone: true,
+            }).catch((error: unknown) => {
+                showError(error instanceof Error ? error : t`Could not send the message. Please try again.`);
 
-                    return undefined;
-                },
-            );
+                return undefined;
+            });
 
             // Nothing was sent: the button comes back.
             if (!outcome?.started) {
@@ -178,6 +182,7 @@ const OwnUsageLimitOffer: FC = () => {
                                 setPickingModel(false);
                                 await switchTo({ kind: "model", model });
                             }}
+                            singleOnly
                         />
                     </Suspense>
                 </DialogPopup>

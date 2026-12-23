@@ -123,3 +123,34 @@ describe("a send refused while the owner has a request open", () => {
         expect(fetch).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("a standalone send", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        showWarning.mockClear();
+    });
+
+    it.each([200, 409])("leaves the draft and its files alone and sends the text alone (answer %i)", async (status) => {
+        const sent = vi.fn(async (_url: string, _init: { body: string }) =>
+            Response.json(status === 200 ? { gatewayUrl: "https://gateway.test" } : { error: "OWNER_REQUEST_OPEN" }, { status }),
+        );
+
+        vi.stubGlobal("fetch", sent);
+
+        const attachment = { file: new File(["notes"], "notes.txt"), fileId: "file-1", id: "a1", name: "notes.txt", status: "complete", type: "document" };
+
+        useChatUIStore.getState().setComposerText("an unrelated draft");
+        useChatUIStore.setState({ composerAttachments: [attachment as never] });
+
+        await runSendMessage(env() as never, "the stopped prompt", undefined, { clientMessageId: "rerun-1", model: "switched", standalone: true });
+
+        expect(useChatUIStore.getState().composerText).toBe("an unrelated draft");
+        expect(useChatUIStore.getState().composerAttachments).toStrictEqual([attachment]);
+        expect(JSON.parse(sent.mock.calls[0]?.[1].body as string)).toMatchObject({
+            clientMessageId: "rerun-1",
+            mode: "text",
+            model: "switched",
+            prompt: "the stopped prompt",
+        });
+    });
+});

@@ -23,7 +23,7 @@ import { getCurrentUserInternal } from "../auth/lib/helper";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { createStreamToken } from "../chat/streaming/persistent/stream-token";
 import type { DeviceTaintSource } from "../devices/lib/taint";
-import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, parseNotTypedDraft } from "../lib/not-typed-text";
+import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTypedMarksOfMessage, parseNotTypedDraft } from "../lib/not-typed-text";
 import { vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { claimedAtOf, claimOnce } from "../lib/claim-once";
 import { checkRateLimit, getUserTier } from "../lib/rate-limiter";
@@ -267,7 +267,11 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
             appWritten: args.appWritten,
             context,
             handoff,
-            marks: args.notTyped,
+            // An edit keeps the marks of the prompt it replaces (`lib/not-typed-text.ts`).
+            marks: mergeNotTypedMarks(
+                args.notTyped ?? {},
+                target?.outcome === "ok" ? notTypedMarksOfMessage(target.row.message as { content?: unknown; role?: unknown }) : {},
+            ),
             parentMessageId: target?.outcome === "ok" ? target.parentId : undefined,
             restoreNotice,
             session,

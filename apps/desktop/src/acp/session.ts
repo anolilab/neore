@@ -1209,6 +1209,8 @@ export class AgentSession {
             this.cancelTimer = undefined;
         }
 
+        // As a Stop does: a command the turn started must not run on behind a turn that is over.
+        this.terminals?.killTurn(turn.id);
         await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
         turn.reachLimit(limit.resetAt);
         // The agent reports nothing more for this turn.
@@ -1338,7 +1340,9 @@ export class AgentSession {
         this.options.lifecycle?.turnEnded();
         this.forgetToolOutput(turn);
         // A child whose spawn call never reported its end is over with the turn: it must not take output from a later one.
-        this.children.endAll(reason === "cancelled" || this.cancelRequested ? "cancelled" : "completed");
+        const childOutcome = reason === "usage_limit" ? "failed" : "completed";
+
+        this.children.endAll(reason === "cancelled" || this.cancelRequested ? "cancelled" : childOutcome);
         this.children.discardUnclaimed();
 
         const settleMs = this.options.cancelSettleMs ?? DEFAULT_CANCEL_SETTLE_MS;
@@ -1349,7 +1353,8 @@ export class AgentSession {
         const settled = cancelled && this.queue.length > 0 ? sleep(settleMs) : undefined;
 
         // What waits would fail on the same spent account. It is held, not sent: a typed prompt goes back to the window's box.
-        if (turn.stopReason === "usage_limit") {
+        // Judged by what the agent said, not by how the turn is recorded: a Stop that keeps the queue must not start it on the spent account.
+        if (reason === "usage_limit") {
             this.dropQueue("usage_limit", NOT_SENT_AT_LIMIT, turn.resetAt);
         }
 

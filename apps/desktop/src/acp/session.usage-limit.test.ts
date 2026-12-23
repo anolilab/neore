@@ -133,4 +133,20 @@ describe("a usage-limit stop", () => {
 
         expect(turnEnded.mock.calls.find((call) => call[1] === "turn-2")?.[5]).toBe(Date.parse(RESETS_AT));
     });
+
+    it("holds a queue a Stop kept when the limit answers the stopped turn", async () => {
+        const { agent, session } = await setup();
+        const dropped = vi.fn();
+        const promptFrames = () => agent.written.filter((frame) => frame.method === "session/prompt");
+
+        session.send("first", "turn-1");
+        await expect.poll(() => promptFrames().length).toBe(1);
+        session.send("second", undefined, undefined, undefined, dropped);
+        session.cancel({ keepQueue: true });
+        agent.say({ error: { code: -32_003, message: "Quota exceeded" }, id: promptFrames()[0]?.id as number });
+        await expect.poll(() => session.snapshot().status).toBe("idle");
+
+        expect(dropped).toHaveBeenCalledOnce();
+        expect(promptFrames()).toHaveLength(1);
+    });
 });

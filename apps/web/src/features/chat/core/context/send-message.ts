@@ -141,10 +141,14 @@ export interface SendMessageOptions {
     guestMessageId?: string;
     /** A queued message's own model (`QueuedPrompt.model`) for this send, in place of the chat's. A local model's turn ignores it. */
     model?: string;
-    /** Send the text alone: neither an armed composer goal nor the chat's pinned one rides it, and an armed one stays armed. */
-    noGoal?: boolean;
     /** A queued message's own search mode for this send, in place of the composer's. */
     searchMode?: SearchMode;
+
+    /**
+     * A send that is not the composer's draft (a stopped prompt run again): a text turn of the given text alone. The draft, its files and
+     * reference images, unsent setting changes and an armed goal all stay as they are, sent or not.
+     */
+    standalone?: boolean;
 }
 
 /**
@@ -274,16 +278,16 @@ const runSendMessageBody = async (
     // A held guest note the owner sends on from the Guests tab: the server saves its own text, marked as the guest's. Only
     // that send carries the id, never one of the composer's or the queue's. It goes alone: never through the composer (the
     // owner's draft stays, on every path out), with no goal, no reference images and none of the composer's files.
-    const { clientMessageId, draftFrom, guestMessageId, noGoal } = options;
-    // A guest's note and a send that names no goal carry none.
-    const takesGoal = guestMessageId === undefined && noGoal !== true;
-    const attachedReferences = guestMessageId === undefined ? useChatUIStore.getState().attachedReferences : [];
+    const { clientMessageId, draftFrom, guestMessageId, standalone } = options;
+    // A guest's note and a standalone send go alone too: nothing of the composer's is read, cleared or written back.
+    const fromComposer = guestMessageId === undefined && standalone !== true;
+    const attachedReferences = fromComposer ? useChatUIStore.getState().attachedReferences : [];
     const modelAtStart = useModelStore.getState();
-    const currentMode = modelAtStart.getComposerMode(threadId || undefined);
+    const currentMode = standalone === true ? "text" : modelAtStart.getComposerMode(threadId || undefined);
     // A queued message's own choice, when it has one, or the picks of a failed queued send whose draft is submitted again, if
     // the chat still takes them (Auto, an agent or a media mode may have come on since). The local branch below runs on the
     // chat's model whatever they name.
-    const recoveredPicks = owner !== undefined && guestMessageId === undefined ? takeRecoveredPicks(owner, draftKeyOf(text, attachments)) : {};
+    const recoveredPicks = owner !== undefined && fromComposer ? takeRecoveredPicks(owner, draftKeyOf(text, attachments)) : {};
     const recovered = threadTakesQueuedPicks(threadDataRef.current, currentMode) ? recoveredPicks : {};
     const model = options.model ?? recovered.model ?? chatModel;
 
@@ -310,7 +314,7 @@ const runSendMessageBody = async (
         if (!(await authGate.wait(AUTH_READY_TIMEOUT_MS))) {
             providerLogger.error("[ChatProvider] Session not ready after waiting; send not delivered");
 
-            if (guestMessageId === undefined && sameSession()) {
+            if (fromComposer && sameSession()) {
                 restoreTextFor(owner, text, draftFrom);
             }
 
@@ -345,7 +349,8 @@ const runSendMessageBody = async (
     const turn = startTurn();
     const isCreatingNewThread = !threadId;
 
-    if (localTarget) {
+    // A standalone send runs on the model it names: a local model picked in the composer is the draft's, not its.
+    if (localTarget && standalone !== true) {
         // A local turn is saved as the owner's own words, so a guest's note goes only through the hosted path.
         if (guestMessageId !== undefined) {
             setOptimisticMessages(withoutMessage(optimisticId));
@@ -474,7 +479,7 @@ const runSendMessageBody = async (
         setIsRegenerating(false);
         setOptimisticMessages(withoutMessage(optimisticId));
 
-        if (guestMessageId === undefined && sameSession()) {
+        if (fromComposer && sameSession()) {
             if (textOnly) {
                 restoreTextFor(owner, text, draftFrom);
             } else {
@@ -493,7 +498,7 @@ const runSendMessageBody = async (
         // A guest's note sends none of them (system prompt, features, language, reasoning, stateless), so the thread's saved
         // ones apply and the owner's unsent changes stay for the owner's next send. Model, mode, search, MCP and the media
         // settings still come from the composer, as for any send.
-        const changedSettings = isCreatingNewThread || guestMessageId !== undefined || !isOwnerLive(owner) ? null : getChangedSettings(threadDataRef.current);
+        const changedSettings = isCreatingNewThread || !fromComposer || !isOwnerLive(owner) ? null : getChangedSettings(threadDataRef.current);
 
         consumedSettings = pendingSettings ?? changedSettings;
 
@@ -537,7 +542,7 @@ const runSendMessageBody = async (
         // applies, unless an admin is acting as the owner. The pin is what this tab last saved, else the cache the composer keeps live.
         let pinnedGoal: PinnedGoal | null = null;
 
-        if (currentMode === "text" && takesGoal && threadId && text.trim() && !useGoalComposer.getState().enabled && env.pinnedGoalAllowed) {
+        if (currentMode === "text" && fromComposer && threadId && text.trim() && !useGoalComposer.getState().enabled && env.pinnedGoalAllowed) {
             const pinOverride = pinOverrideFor(threadId);
             const pinOptions = crpc.chat.goals.functions.getPinnedGoal.queryOptions({
                 threadId: threadId as Id<"threads">,
@@ -547,7 +552,7 @@ const runSendMessageBody = async (
             pinnedGoal = pinOverride === undefined ? await withPinDeadline(queryClient.ensureQueryData(pinOptions)) : pinOverride;
         }
 
-        const goal = currentMode === "text" && takesGoal ? goalForMessage(text, pinnedGoal) : undefined;
+        const goal = currentMode === "text" && fromComposer ? goalForMessage(text, pinnedGoal) : undefined;
 
         if (goal) {
             requestBody.goal = goal;
@@ -625,7 +630,7 @@ const runSendMessageBody = async (
 
         // Clear composer and show thinking state immediately — before the network round-trip
         // so the UI feels instant and non-frozen while the server processes the request
-        if (guestMessageId === undefined) {
+        if (fromComposer) {
             clearSentDraft(owner, text, focusAtStart);
         }
 
@@ -724,7 +729,7 @@ const runSendMessageBody = async (
 
             // A goal is spent by the message that carried it; one armed in text mode does not wait out an image or video send.
             // A guest's note carries none, so the owner's armed goal waits for their own next message.
-            if (takesGoal) {
+            if (fromComposer) {
                 useGoalComposer.getState().setEnabled(false);
             }
 

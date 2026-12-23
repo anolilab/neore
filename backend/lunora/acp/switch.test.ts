@@ -2430,3 +2430,19 @@ describe("offered after a usage limit", () => {
         expect(prompt?.message.content).toMatchObject([{ providerOptions: { neore: { notTyped: { draft: "assistantText" } } } }]);
     });
 });
+
+describe("a host edit of a marked prompt", () => {
+    it("keeps the replaced prompt's not-typed mark", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device);
+        const sendMarked = async (requestId: string, extra: Row) =>
+            await run(async (ctx) => await ctx.runMutation(send.sendToHost, { plan: "free", requestId, text: requestId, threadId, userId: ownerId, ...extra }));
+        const promptOf = async (text: string) => (await rows("messages", { threadId })).find((message) => message.text === text) as Row;
+
+        await sendMarked("first", { notTyped: { draft: "extension" } });
+        await finishSentTurn(device, threadId);
+        await sendMarked("edited", { fromMessageId: (await promptOf("first"))._id });
+
+        expect((await promptOf("edited")).message.content).toMatchObject([{ providerOptions: { neore: { notTyped: { draft: "extension" } } } }]);
+    });
+});

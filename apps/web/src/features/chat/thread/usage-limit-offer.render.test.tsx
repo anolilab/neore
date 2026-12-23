@@ -98,7 +98,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
             };
         },
         useChatThread: () => {
-            return { thread: { runner: harness.runner, userId: harness.owner }, threadId: "t1" };
+            return { thread: { activeAgent: { model: "switched-model" }, runner: harness.runner, userId: harness.owner }, threadId: "t1" };
         },
     };
 });
@@ -208,7 +208,9 @@ describe("the offer after a usage limit", () => {
         show();
         await userEvent.click(await screen.findByRole("button", { name: "Run it again" }));
 
-        expect(harness.sent).toEqual([["fix the build", undefined, { clientMessageId: "rerun-1", draftFrom: "extension", noGoal: true }]]);
+        expect(harness.sent).toEqual([
+            ["fix the build", undefined, { clientMessageId: "rerun-1", draftFrom: "extension", model: "switched-model", standalone: true }],
+        ]);
     });
 
     it("asks nothing of someone who does not own the chat", () => {
