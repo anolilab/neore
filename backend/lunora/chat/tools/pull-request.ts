@@ -258,7 +258,7 @@ export const mergePullRequestTool = createTool<Target & { headSha: string; metho
 });
 
 export const watchPullRequestTool = createTool<Target, object, ToolContext>({
-    description: `Watch a linked pull request: this thread is woken, with a short note of what happened, when its checks fail, it conflicts with its base, or someone else reviews it. Watching costs a run each time, so at most five wakes happen per watch, at least ten minutes apart. Whatever is failing, conflicting or reviewed when the watch starts is not reported. The person is asked before it starts.`,
+    description: `Watch a linked pull request: this thread is woken, with a short note of what happened, when its checks fail, pass, or finish after a failure, it conflicts with its base, the base branch moves, someone else reviews it, its approvals change, or it is merged. Watching costs a run each time, so at most five wakes happen per watch, at least ten minutes apart. Whatever is already so when the watch starts is not reported. The person is asked before it starts.`,
     execute: async (context, input) => {
         const dependencies = dependenciesOf(context);
 

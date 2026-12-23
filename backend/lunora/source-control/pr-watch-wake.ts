@@ -82,8 +82,26 @@ export const isTerminalWakeError = (error: unknown): boolean =>
  */
 export const WAKE_TOOL_ALLOWLIST: ReadonlyArray<string> = ["readFailingChecks", "readPullRequest"];
 
-const vReason = v.union(v.literal("checks"), v.literal("conflict"), v.literal("review"));
-const vMarkers = v.object({ checks: v.optional(v.string()), conflict: v.optional(v.string()), review: v.optional(v.string()) });
+const vReason = v.union(
+    v.literal("approval"),
+    v.literal("base"),
+    v.literal("checks"),
+    v.literal("conflict"),
+    v.literal("merged"),
+    v.literal("passed"),
+    v.literal("review"),
+    v.literal("settled"),
+);
+const vMarkers = v.object({
+    approval: v.optional(v.string()),
+    base: v.optional(v.string()),
+    checks: v.optional(v.string()),
+    conflict: v.optional(v.string()),
+    merged: v.optional(v.string()),
+    passed: v.optional(v.string()),
+    review: v.optional(v.string()),
+    settled: v.optional(v.string()),
+});
 
 const vBegin = v.union(
     v.object({ status: v.literal("stale") }),
@@ -106,12 +124,19 @@ const vTurn = v.object({
     userId: v.string(),
 });
 
-type Markers = { checks?: string; conflict?: string; review?: string };
+type Markers = Partial<Record<WatchWakeReason, string>>;
+
+type Watch = NonNullable<Doc<"pullRequestThreads">["watch"]>;
 
 const REASON_TEXT: Record<WatchWakeReason, string> = {
+    approval: "who approves it or asks for changes is different now",
+    base: "its base branch moved",
     checks: "checks are failing on its latest commit",
     conflict: "it now conflicts with its base branch",
+    merged: "it was merged",
+    passed: "its checks passed on its latest commit",
     review: "someone else reviewed it",
+    settled: "the rest of its checks finished after the failure",
 };
 
 /**
@@ -126,19 +151,25 @@ export const wakePrompt = (target: { number: number; repository: string }, reaso
 
 const key = { linkId: v.id("pullRequestThreads"), run: v.optional(v.string()), startedAt: v.number() };
 
-const markersOf = (watch: { checksHeadSha?: string; conflictHeadSha?: string; reviewId?: string }): Markers => {
-    return {
-        ...(watch.checksHeadSha !== undefined && { checks: watch.checksHeadSha }),
-        ...(watch.conflictHeadSha !== undefined && { conflict: watch.conflictHeadSha }),
-        ...(watch.reviewId !== undefined && { review: watch.reviewId }),
+const markersOf = (watch: Partial<Watch>): Markers => {
+    const markers: Record<WatchWakeReason, string | undefined> = {
+        approval: watch.approvals,
+        base: watch.baseHeadSha,
+        checks: watch.checksHeadSha,
+        conflict: watch.conflictHeadSha,
+        merged: watch.merged === true ? "merged" : undefined,
+        passed: watch.passedHeadSha,
+        review: watch.reviewId,
+        settled: watch.settledHeadSha,
     };
+
+    return Object.fromEntries(Object.entries(markers).filter(([, marker]) => marker !== undefined));
 };
 
 /** The model a turn in the chat uses now: the active agent's if the chat was switched, else its own, else the default. */
 const modelOfThread = (thread: Doc<"threads"> | null): string => thread?.activeAgent?.model || thread?.model || DEFAULT_CHAT_MODEL;
 
-const currentMarker = (watch: { checksHeadSha?: string; conflictHeadSha?: string; reviewId?: string }, reason: WatchWakeReason): string | undefined =>
-    markersOf(watch)[reason];
+const currentMarker = (watch: Partial<Watch>, reason: WatchWakeReason): string | undefined => markersOf(watch)[reason];
 
 /**
  * The thread the turn would run in, or null when it cannot take one now: not the owner's, locked, deleted or being deleted, or with a reply pending or
@@ -321,6 +352,12 @@ export const claimWatchWake = internalMutation
             last.run === link.watchRun &&
             reasons.every((reason) => last.reasons.includes(reason) && last.markers[reason] === currentMarker(link.watch ?? {}, reason))
         ) {
+            // A merge never gets a newer marker, so a blocked one would hold its slot for good: the watch ends instead.
+            if (reasons.includes("merged")) {
+                await ctx.db.patch("pullRequestThreads", link._id, { watch: { ...link.watch, stoppedAt: ctx.now }, watchActive: false });
+                ctx.log.event("develop.watch_ended", { linkId: String(link._id), reason: "wake_failed" });
+            }
+
             return null;
         }
 

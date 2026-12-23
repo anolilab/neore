@@ -3478,12 +3478,19 @@ export const schema = defineSchema({
         // (`source-control/pr-watch-logic.ts`). Absent: no watch. Its keys are the decision's stored keys (`pr-watch-logic.ts#storedWatchOf`); the pending reasons live in `watchPending`.
         watch: v.optional(
             v.object({
+                approvals: v.optional(v.string()),
+                baseHeadSha: v.optional(v.string()),
+                baseKey: v.optional(v.string()),
                 baselined: v.optional(v.boolean()),
                 checksHeadSha: v.optional(v.string()),
                 conflictHeadSha: v.optional(v.string()),
+                extended: v.optional(v.boolean()),
                 headSha: v.optional(v.string()),
                 lastWakeAt: v.optional(v.number()),
+                merged: v.optional(v.boolean()),
+                passedHeadSha: v.optional(v.string()),
                 reviewId: v.optional(v.string()),
+                settledHeadSha: v.optional(v.string()),
                 startedAt: v.number(),
                 // Set when the person stopped the watch, or the pull request ended it. A stopped watch is kept, not removed.
                 stoppedAt: v.optional(v.number()),
@@ -3498,7 +3505,20 @@ export const schema = defineSchema({
         watchLeaseUntil: v.optional(v.number()),
         // Occurrences seen during a cooldown, delivered once the cooldown has passed (`source-control/pr-watch-logic.ts`).
         // Cleared by a fresh start; a stopped watch keeps whatever it had.
-        watchPending: v.optional(v.array(v.union(v.literal("checks"), v.literal("conflict"), v.literal("review")))),
+        watchPending: v.optional(
+            v.array(
+                v.union(
+                    v.literal("approval"),
+                    v.literal("base"),
+                    v.literal("checks"),
+                    v.literal("conflict"),
+                    v.literal("merged"),
+                    v.literal("passed"),
+                    v.literal("review"),
+                    v.literal("settled"),
+                ),
+            ),
+        ),
         // How the poller's host reads are failing, so a watch that cannot be read is not invisible (`source-control/pr-watch-poll.ts`): the last failure's
         // status and time, and how many reads in a row failed. Reset to zero attempts by the next read that lands. Never changes the watch's decision state.
         watchReadFailure: v.optional(
@@ -3526,14 +3546,34 @@ export const schema = defineSchema({
             v.object({
                 claim: v.number(),
                 done: v.boolean(),
-                markers: v.object({ checks: v.optional(v.string()), conflict: v.optional(v.string()), review: v.optional(v.string()) }),
+                markers: v.object({
+                    approval: v.optional(v.string()),
+                    base: v.optional(v.string()),
+                    checks: v.optional(v.string()),
+                    conflict: v.optional(v.string()),
+                    merged: v.optional(v.string()),
+                    passed: v.optional(v.string()),
+                    review: v.optional(v.string()),
+                    settled: v.optional(v.string()),
+                }),
                 // The order of the chat's newest message when the turn started: a turn that fails or is fenced is rolled back to it, so its prompt
                 // and any partial reply leave no trace and a retry does not repeat them in the chat.
                 markOrder: v.optional(v.number()),
                 // Set when the charge is kept, right before the model is asked, and kept through any settlement: the model may have generated
                 // for this occurrence, so no new paid turn is admitted for the same markers.
                 modelReached: v.optional(v.boolean()),
-                reasons: v.array(v.union(v.literal("checks"), v.literal("conflict"), v.literal("review"))),
+                reasons: v.array(
+                    v.union(
+                        v.literal("approval"),
+                        v.literal("base"),
+                        v.literal("checks"),
+                        v.literal("conflict"),
+                        v.literal("merged"),
+                        v.literal("passed"),
+                        v.literal("review"),
+                        v.literal("settled"),
+                    ),
+                ),
                 run: v.optional(v.string()),
                 startedAt: v.number(),
                 state: v.union(v.literal("completed"), v.literal("running")),
