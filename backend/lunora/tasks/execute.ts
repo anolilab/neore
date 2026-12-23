@@ -102,6 +102,7 @@ const runAgent = async (
     onModel: (model: string) => void,
     /** `keepLastThread` is set when this round falls back for a passing reason (`isPassingFallback`). */
     round: { cycle: string; index: number; keepLastThread: boolean; taskId: Id<"tasks"> },
+    onToolsUnavailable: (tools: string[]) => Promise<void>,
 ): Promise<{ answer: string; threadId: string }> => {
     const { userId } = claim;
     const skill = claim.skillId
@@ -184,6 +185,7 @@ const runAgent = async (
                     .catch((error: unknown) => console.warn(`[Tasks] Could not file thread ${id} in project ${project.projectId}:`, error));
             }
         },
+        onToolsUnavailable,
         organizationId: claim.organizationId ?? null,
         origin: "trigger",
         personalization: "full",
@@ -363,6 +365,9 @@ export const runTaskRound = internalAction
         let model: string | undefined;
         let answer: string;
         const place = { cycle: args.cycle, index: args.round, keepLastThread: claim.keepLastThread === true, taskId: args.taskId };
+        const onToolsUnavailable = async (tools: string[]): Promise<void> => {
+            await ctx.runMutation(internal.tasks.internal.recordUnavailableTools, { runId: claim.runId, tools });
+        };
 
         try {
             const run = await runAgent(
@@ -375,6 +380,7 @@ export const runTaskRound = internalAction
                     model = resolved;
                 },
                 place,
+                onToolsUnavailable,
             );
 
             answer = run.answer.trim();

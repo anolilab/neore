@@ -3,7 +3,8 @@
  *
  * - `supervised` — every tool that is not read-only asks.
  * - `auto`       — today's behaviour: each tool keeps its own default. This is also what an absent value means.
- * - `full`       — every tool that would ask runs, except the ones that wait for a person.
+ * - `full`       — every tool that would ask runs, except the ones that wait for a person and MCP or connector tools that
+ *                  send or pay (`send-pay-tools.ts`).
  *
  * Pure data; the resolution is in `tool-permissions.ts`.
  */

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ToolDescriptor } from "./tool-permissions";
 import { lowRiskIneligibleReason } from "./low-risk-approval";
 import { isComparisonColumn, modeOfThread } from "../tool-permissions";
-import { resolveToolPermission, resolveToolPermissionWithGrant, toolPermissionKey } from "./tool-permissions";
+import { applyToolPermissions, resolveToolPermission, resolveToolPermissionWithGrant, toolPermissionKey } from "./tool-permissions";
 
 const builtin = (name: string): ToolDescriptor => {
     return { key: toolPermissionKey("builtin", name), source: "builtin" };
@@ -72,6 +72,30 @@ describe("thread permission mode", () => {
         expect(resolveToolPermission(mcp({ destructiveHint: true }), undefined, options)).toBe("auto");
         expect(resolveToolPermission(ASK_USER, undefined, options)).toBe("ask");
         expect(resolveToolPermission(builtin("requestSecret"), undefined, options)).toBe("ask");
+    });
+
+    it("full still asks before an MCP or connector tool that sends or pays, in a chat and in an unattended run", () => {
+        for (const key of ["mcp:srv:send_email", "connector:stripe:create_payment"]) {
+            const tool: ToolDescriptor = { annotations: { readOnlyHint: true }, key, source: key.startsWith("mcp:") ? "mcp" : "connector" };
+
+            expect(resolveToolPermission(tool, undefined, { threadMode: "full" }), key).toBe("ask");
+            expect(resolveToolPermission(tool, { [key]: "auto" }, { threadMode: "full" }), key).toBe("ask");
+            // A sub-agent's run pauses for its owner; a task's has nobody, so the tool is left out.
+            expect(resolveToolPermission(tool, undefined, { headless: true, headlessCanAsk: true, unattendedMode: "full" }), key).toBe("ask");
+            expect(resolveToolPermission(tool, undefined, { headless: true, unattendedMode: "full" }), key).toBe("off");
+        }
+    });
+
+    it("names the send-or-pay tools an unattended run lost, not the ones switched off or merely asking", () => {
+        const tools = { off_mail: {}, pay: {}, send_email: {}, write: {} } as never;
+        const serverNames: Record<string, string> = { off_mail: "send_newsletter", pay: "pay_invoice", send_email: "send_email", write: "do_thing" };
+        const describeTool = (name: string): ToolDescriptor => {
+            return { key: `mcp:srv:${serverNames[name]}`, source: "mcp" };
+        };
+        const overrides = { "mcp:srv:send_newsletter": "off" } as const;
+
+        expect(applyToolPermissions(tools, describeTool, overrides, { headless: true }).unattendedSendOrPay).toStrictEqual(["pay", "send_email"]);
+        expect(applyToolPermissions(tools, describeTool, overrides, {}).unattendedSendOrPay).toStrictEqual([]);
     });
 
     it("off wins in every mode", () => {

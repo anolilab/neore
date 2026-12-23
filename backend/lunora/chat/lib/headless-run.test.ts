@@ -47,6 +47,7 @@ const seen = vi.hoisted(() => {
         saved: [] as unknown[][],
         system: [] as string[],
         tools: [] as string[][],
+        unattended: [] as string[],
     };
 });
 
@@ -145,6 +146,7 @@ vi.mock("./agent-tools", async () => {
                 // The notes search is set to `ask`, a tool kept for a run that may pause.
                 requiresApproval: ["mcp_notes_search"],
                 tools: { browser: {}, dateTime: {}, imageGeneration: {}, mcp_notes_search: { needsApproval: true }, webSearch, ...instructionRead },
+                unattendedSendOrPay: seen.unattended,
             };
         },
     };
@@ -353,6 +355,30 @@ describe("runHeadlessAgent personalization", () => {
         const ends = calls.map(([, args]) => args).filter((args) => args.outcome !== undefined);
 
         expect(ends.map((args) => args.outcome)).toStrictEqual(["failed"]);
+    });
+
+    it("tells the caller which tools the run went without, and runs on when recording them fails", async () => {
+        const onToolsUnavailable = vi.fn().mockRejectedValue(new Error("write failed"));
+
+        seen.unattended = ["mail: send_email"];
+
+        const result = await runHeadlessAgent(fakeCtx(), {
+            memory: false,
+            model: "test-model",
+            onToolsUnavailable,
+            organizationId: null,
+            origin: "trigger",
+            personalization: "full",
+            prompt: "Do the thing",
+            thread: { title: "Task" },
+            tools: "headless",
+            userId: "owner",
+        });
+
+        seen.unattended = [];
+
+        expect(onToolsUnavailable).toHaveBeenCalledExactlyOnceWith(["mail: send_email"]);
+        expect(result.threadId).toBe("thread-new");
     });
 
     it("keeps the owner's personalization out of a messenger reply", async () => {

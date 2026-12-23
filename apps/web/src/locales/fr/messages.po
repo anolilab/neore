@@ -1425,6 +1425,10 @@ msgstr "{modelCount, plural, one {Demandez n’importe quoi à # modèle...} oth
 msgid "{months}mo ago"
 msgstr "il y a {months} mois"
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+msgstr "{more, plural, one {# autre outil n’est pas listé.} other {# autres outils ne sont pas listés.}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, one {# autre} other {# autres}}"
@@ -14318,11 +14322,6 @@ msgstr "Chaque requête doit être signée. Envoyez <0>X-Neore-Timestamp</0> (l�
 msgid "Every Sunday at midnight"
 msgstr "Tous les dimanches à minuit"
 
-#: src/features/chat/thread/composer-permission-mode.tsx
-#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
-msgid "Every tool runs without asking, except those that need your answer"
-msgstr "Chaque outil s’exécute sans demander, sauf ceux qui nécessitent votre réponse"
-
 #: src/features/marketing/data/models-data.ts
 msgid "everyday"
 msgstr "quotidien"
@@ -25309,6 +25308,10 @@ msgstr "Non approuvé sur cet ordinateur."
 #: src/features/chat/thread/sandbox-files.tsx
 msgid "Not attached:"
 msgstr "Non joint :"
+
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
+msgstr "Indisponibles pour cette exécution : {list}. Ces outils peuvent envoyer ou payer, ils nécessitent donc votre approbation, et personne n’était là pour la donner."
 
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
@@ -40116,6 +40119,11 @@ msgstr "Les outils s’exécutent selon leurs propres réglages ; une vérificat
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Tools run without asking"
 msgstr "Les outils s'exécutent sans demander"
+
+#: src/features/chat/thread/composer-permission-mode.tsx
+#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
+msgid "Tools run without asking, except those that need your answer and connected tools that send or pay"
+msgstr "Les outils s’exécutent sans demander, sauf ceux qui attendent votre réponse et les outils connectés qui envoient ou paient"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."

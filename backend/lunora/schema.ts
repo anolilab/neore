@@ -94,6 +94,7 @@ import {
     vTaskSkipReason,
     vTaskSuggestionStatus,
     vTaskStatus,
+    vUnavailableTools,
     vVerdict,
 } from "./tasks/validators";
 import { vEventSource, vEventState, vPrecheck, vPrecheckSeen, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
@@ -4275,6 +4276,8 @@ export const schema = defineSchema({
         status: vTaskRunStatus,
         taskId: v.id("tasks"),
         threadId: v.optional(v.string()),
+        // Tools that send or pay which the run was not offered, as nobody could approve them (`tasks/AGENTS.md`).
+        unavailableTools: v.optional(vUnavailableTools),
         userId: v.string(),
         verdict: v.optional(vVerdict),
     })

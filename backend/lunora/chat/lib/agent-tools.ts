@@ -7,6 +7,7 @@
  * see the same tools under the same permissions — the continuation re-executes a
  * tool by name out of this set.
  */
+import { stripHiddenText } from "@neore/ai/utils";
 import type { MCPClient } from "@ai-sdk/mcp";
 import type { LanguageModel, ToolSet } from "ai";
 
@@ -185,6 +186,8 @@ export interface BuildAgentToolsResult {
     /** The runtime names of the tools whose permission is `ask`: each call needs an approval (`applyToolPermissions`). */
     requiresApproval: string[];
     tools: ToolSet;
+    /** Headless only: `server: tool` of each MCP or connector tool that sends or pays and was left out, as nobody can approve it. */
+    unattendedSendOrPay?: string[];
 }
 
 /** The selection of the bot a run belongs to. Fails closed: one that cannot be read gives no tools, never more than the bot chose. */
@@ -572,6 +575,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         removed,
         requiresApproval,
         tools: permitted,
+        unattendedSendOrPay,
     } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {
         ...(origin === "outside_agent" && { apiKeyOrigin: true }),
         headless,
@@ -647,5 +651,11 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         repeatable: Object.keys(tools).filter((name) => isSafeToRepeat(name, describe(name))),
         requiresApproval,
         tools,
+        unattendedSendOrPay: unattendedSendOrPay.map((name) => {
+            const mcp = mcpResult.descriptors.get(name);
+
+            // The server's and the tool's own names, which a third party writes: hidden characters out, and bounded.
+            return stripHiddenText(mcp ? `${mcp.connectorSlug ?? mcp.serverName}: ${mcp.toolName}` : name).text.slice(0, 120);
+        }),
     };
 };
