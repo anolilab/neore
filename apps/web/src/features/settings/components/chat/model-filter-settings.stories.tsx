@@ -4,7 +4,7 @@ import { expect, screen, userEvent, waitFor } from "storybook/test";
 
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle, lunoraPending } from "@/storybook/lunora";
+import { lunoraAnswered, lunoraError, lunoraHandlers, lunoraPending } from "@/storybook/lunora";
 
 import ModelFilterSettings from "./model-filter-settings";
 
@@ -27,6 +27,20 @@ const meta = {
 export default meta;
 
 type Story = StoryObj<typeof meta>;
+
+/** The switch is off until the preferences and the session have both been read: a click before then does nothing. */
+const readyZdrSwitch = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) => {
+    const find = async () => await canvas.findByRole("switch", { name: /zero data retention/i });
+
+    await waitFor(
+        async () => {
+            await expect(await find()).not.toHaveAttribute("aria-disabled", "true");
+        },
+        { timeout: 10_000 },
+    );
+
+    return await find();
+};
 
 /** No rules: every model is allowed. */
 export const NoRules: Story = {};
@@ -66,7 +80,7 @@ export const Loading: Story = {
     },
 };
 
-/** Preferences failed to load: the page renders without rules and an edit is refused. */
+/** Preferences failed to load: the page renders without rules and its controls are off. */
 export const LoadError: Story = {
     parameters: {
         msw: {
@@ -89,12 +103,7 @@ export const SaveFails: Story = {
     play: async ({ canvas }) => {
         const zdr = async () => await canvas.findByRole("switch", { name: /zero data retention/i });
 
-        // The edit builds on the loaded preferences: wait for them, and for the page to settle, so no refetch still in
-        // flight replaces the switch under the click. A click on a node that is gone never sends the save, and the wait
-        // for its answer below then runs out the whole test timeout.
-        await lunoraAnswered(api.auth.functions.getAIUserPreferences);
-        await lunoraIdle();
-        await userEvent.click(await zdr());
+        await userEvent.click(await readyZdrSwitch(canvas));
         // The toast shows once the save is answered, which a loaded runner can take longer than `findByText` waits for.
         await lunoraAnswered(api.auth.functions.updateAIUserPreferences);
         // The save was refused, so the failure toast shows, and the switch on the page now ends where it started.
@@ -110,11 +119,7 @@ export const ToggleZeroDataRetention: Story = {
     play: async ({ canvas }) => {
         const zdr = async () => await canvas.findByRole("switch", { name: /zero data retention/i });
 
-        // The edit builds on the loaded preferences: wait for them, and for the page to settle, so no refetch still in
-        // flight replaces the switch or the rules under the click.
-        await lunoraAnswered(api.auth.functions.getAIUserPreferences);
-        await lunoraIdle();
-        await userEvent.click(await zdr());
+        await userEvent.click(await readyZdrSwitch(canvas));
         await lunoraAnswered(api.auth.functions.updateAIUserPreferences);
         // The save went through (a refused one shows "Failed to update filter rules" instead)...
         await expect(await screen.findByText("Filter rules updated")).toBeInTheDocument();

@@ -9,6 +9,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
+import { pauseScopeOfThread, throwPaused } from "./lib/pause-scope";
 import { threadGateOutcome, throwUnlessGranted } from "./lib/thread-gate";
 
 /**
@@ -43,6 +44,12 @@ export const retryRateLimitedRun = authMutation
         // Refused aloud: the mutation below would skip it and answer `resumed: false`.
         if (stream?.pauseHeld === true && stream.userId !== userId && thread?.userId !== userId) {
             throw new LunoraError("FORBIDDEN", "Only the person whose reply this is, or the chat's owner, can resume it.");
+        }
+
+        const paused = await pauseScopeOfThread(ctx, threadId, userId);
+
+        if (paused !== undefined) {
+            throwPaused(paused);
         }
 
         const resumed = await ctx.runMutation(internal.chat.streaming.persistent.library.retryPausedRunsNow, {

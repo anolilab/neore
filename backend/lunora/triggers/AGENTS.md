@@ -44,6 +44,11 @@
   search past its budgets is a failed check, never "nothing new"; a refusal only the owner can cure (4xx, JSON-RPC protocol error) counts toward the pause (`refusedByGmail`), an outage backs off. A hold older than `CONNECTOR_HOLD_TTL_MS` is kept while its run waits for the queue, was taken by it and not started (`eventState.acceptedFiring`) or runs (`isEventRunOutstanding`, by `by_triggerId_firing`); switching the watcher back on keeps `seen` and the hold, and a delivery that finds the watcher off or paused lets go of its firing (`executeTrigger` → `switchOffConsumedMoment`); the release when the queue gives up invalidates stale checks like the commit (`withChecksInvalidated`). The run sees sender, subject and a short excerpt
   (redacted) only inside `<event-data>`, never the body, kept in the run log 28 days (not in `triggerExecutions.payload`: the firing carries `sensitive` to `createExecution`) and in the run's chat until the owner deletes it; event runs have `tools: "none"` and `botComputer` is for schedules only.
 
+- A public route reads its body through `lib/sign-request.ts#readBodyWithin` / `readTextWithin`, never `request.text()`,
+  `.json()` or `.arrayBuffer()`: a chunked body names no length and would be buffered whole before any cap.
+- **Paused** (bot or everything): a webhook delivery is accepted as usual; `executeTrigger` keeps it in `heldTriggerRuns` (`held-runs.ts`: once per payload, 20 per routine, then one `filtered` row) and it runs once when the pause ends. Schedule slots are skipped.
+- A held row stays small (payload cut to what a run frames, filters not re-run): read, delete and export them a few at a time, and drop them after 28 days. A `sensitive` or connector firing is never kept: its hold is let go.
+
 ## CHECK FIRST (SCHEDULED ROUTINES)
 
 Reasoning for every rule below: [docs/agents/triggers-check-first.md](../../../docs/agents/triggers-check-first.md). Read it before changing `precheck.ts`.

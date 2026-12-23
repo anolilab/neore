@@ -123,7 +123,7 @@ const PREFACE: Record<HandoffKind, string> = {
 const CLOSING = "END OF RECORD. What follows is the conversation itself, starting with the user's next message.";
 
 /** The handoff text. The same inputs always give the same bytes. */
-export const composeHandoff = (input: { kind: HandoffKind; omittedTurns?: number; summary?: string; tail: HandoffTurn[] }): string => {
+export const composeHandoff = (input: { kind: HandoffKind; omittedTurns?: number; summary?: string; tail: HandoffTurn[]; workState?: string }): string => {
     const parts: string[] = [PREFACE[input.kind]];
 
     if (input.omittedTurns !== undefined) {
@@ -135,6 +135,11 @@ export const composeHandoff = (input: { kind: HandoffKind; omittedTurns?: number
 
     if (input.summary) {
         parts.push(`SUMMARY OF THE EARLIER TURNS (written by a model, so detail may be missing):\n${quoteTranscript(input.summary.trim())}`);
+    }
+
+    // Already quoted, line by line (`agent/work-state.ts`); between the summary and the turns it was written beside.
+    if (input.workState) {
+        parts.push(input.workState);
     }
 
     parts.push(`${input.summary ? "THE MOST RECENT TURNS" : "THE TURNS"}, VERBATIM:\n${input.tail.map((turn) => renderTurn(turn)).join("\n")}`, CLOSING);
@@ -159,9 +164,10 @@ const tooLarge = (): HandoffTooLargeError =>
  * Splits the thread (newest turn first) into the verbatim tail and the older turns. When every turn fits
  * beside the frame the thread needs no summary and `older` is empty. Otherwise the tail is whole turns, newest
  * first, in what the summary leaves of the budget. A turn is never cut: when the newest alone does not fit, this
- * throws before anything is summarised or charged.
+ * throws before anything is summarised or charged. `reserved` is the characters of a section the handoff carries
+ * beside the turns (the work state): taken out of the budget, never added to it.
  */
-export const planHandoff = (newestFirst: ReadonlyArray<HandoffTurn>, limits: HandoffLimits = DEFAULT_HANDOFF_LIMITS): HandoffPlan => {
+export const planHandoff = (newestFirst: ReadonlyArray<HandoffTurn>, limits: HandoffLimits = DEFAULT_HANDOFF_LIMITS, reserved = 0): HandoffPlan => {
     if (newestFirst.length === 0) {
         return { older: [], tail: [] };
     }
@@ -169,7 +175,7 @@ export const planHandoff = (newestFirst: ReadonlyArray<HandoffTurn>, limits: Han
     const sizes = newestFirst.map((turn) => renderTurn(turn).length + 1);
     const frame = HANDOFF_FRAME_TOKENS * CHARACTERS_PER_TOKEN;
     const all = sizes.reduce((sum, size) => sum + size, 0);
-    const wholeBudget = limits.budgetTokens * CHARACTERS_PER_TOKEN - frame;
+    const wholeBudget = limits.budgetTokens * CHARACTERS_PER_TOKEN - frame - reserved;
 
     if (all <= wholeBudget) {
         return { older: [], tail: newestFirst.toReversed() };
@@ -195,6 +201,33 @@ export const planHandoff = (newestFirst: ReadonlyArray<HandoffTurn>, limits: Han
     return { older: newestFirst.slice(count).toReversed(), tail: newestFirst.slice(0, count).toReversed() };
 };
 
+/** The characters a section takes in the handoff: its text and the blank line that joins it. */
+const sectionCharacters = (section: string): number => section.length + 2;
+
+/**
+ * The plan {@link planHandoff} makes with a section reserved room. A section never makes a switch fail that works without it: when the
+ * turns do not fit beside it, the plan is made again with none and `section` comes back `undefined`.
+ */
+export const planWithSection = (
+    newestFirst: ReadonlyArray<HandoffTurn>,
+    limits: HandoffLimits,
+    section: string | undefined,
+): { plan: HandoffPlan; section: string | undefined } => {
+    if (!section) {
+        return { plan: planHandoff(newestFirst, limits), section: undefined };
+    }
+
+    try {
+        return { plan: planHandoff(newestFirst, limits, sectionCharacters(section)), section };
+    } catch (error) {
+        if (error instanceof HandoffTooLargeError) {
+            return { plan: planHandoff(newestFirst, limits), section: undefined };
+        }
+
+        throw error;
+    }
+};
+
 const encoder = new TextEncoder();
 
 /** UTF-8 bytes of `text` as a JSON string value, which is what a signed call carries it as. */
@@ -207,16 +240,18 @@ export const jsonBytes = (text: string): number => encoder.encode(JSON.stringify
  * cut: when the newest alone does not fit this throws, before anything is written.
  *
  * `omittedEarlier` says rows older than `newestFirst` exist, which the count cannot know. `kind` is `delta` for the turns
- * an agent that stepped away has not seen.
+ * an agent that stepped away has not seen. `workState` is a section carried beside the turns: it counts as part of the
+ * frame, so the turns lose room to it and the whole stays within `maxBytes`; when no turn fits beside it, it is left out.
  */
 export const composeTailHandoff = (
     newestFirst: ReadonlyArray<HandoffTurn>,
     maxBytes: number,
     omittedEarlier = false,
     kind: HandoffKind = "portable",
+    workState?: string,
 ): string => {
-    // The frame, and the longest line that can name the turns left out.
-    const room = maxBytes - jsonBytes(composeHandoff({ kind, omittedTurns: newestFirst.length + 1, tail: [] }));
+    // The frame, the section, and the longest line that can name the turns left out.
+    const room = maxBytes - jsonBytes(composeHandoff({ kind, omittedTurns: newestFirst.length + 1, tail: [], ...(workState && { workState }) }));
     let used = 0;
     let count = 0;
 
@@ -232,6 +267,10 @@ export const composeTailHandoff = (
     }
 
     if (count === 0 && newestFirst.length > 0) {
+        if (workState) {
+            return composeTailHandoff(newestFirst, maxBytes, omittedEarlier, kind);
+        }
+
         throw tooLarge();
     }
 
@@ -242,6 +281,7 @@ export const composeTailHandoff = (
         kind,
         ...((omitted > 0 || omittedEarlier) && { omittedTurns: omittedEarlier ? 0 : omitted }),
         tail: newestFirst.slice(0, count).toReversed(),
+        ...(workState && { workState }),
     });
 };
 

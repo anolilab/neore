@@ -73,6 +73,8 @@ const env = () => {
             guestNoteNotLocal: () => "hosted only",
             localTextOnly: () => "text only",
             ownerRequestOpen: () => "owner request open",
+            paused: () => "paused",
+
             sessionNotReady: () => "no session",
         },
         threadDataRef: { current: undefined },

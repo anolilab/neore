@@ -55,6 +55,7 @@ import FileMention from "./extensions/file-mention";
 import GhostCompletion, { getGhostCompletion } from "./extensions/ghost-completion";
 import PromptHistoryKeys from "./extensions/prompt-history-keys";
 import PromptSearchKey from "./extensions/prompt-search-key";
+import PullRequestChip from "./extensions/pull-request-chip";
 import QuoteChip, { refreshQuoteChipLabels } from "./extensions/quote-chip";
 import type { SlashCommandMatch } from "./extensions/slash-command";
 import SlashCommand from "./extensions/slash-command";
@@ -447,6 +448,7 @@ const ComposerTiptapEditor = ({
                     return { goToReply: t`Go to reply` };
                 },
             }),
+            PullRequestChip,
             // eslint-disable-next-line react-hooks/refs -- tiptap calls these options from editor events, never during render
             SlashCommand.configure({
                 onStateChange: handleSlashStateChange,

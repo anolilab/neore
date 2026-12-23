@@ -555,7 +555,7 @@ const AT_REST: ReadonlySet<TaskStatus> = new Set(["done", "failed", "todo"]);
 /** A due recurrence only re-queues a task that is at rest; one still in flight or awaiting review is left alone. */
 export const shouldRecurNow = (status: TaskStatus): boolean => AT_REST.has(status);
 
-export type TaskSkipReason = "awaiting_review" | "blocked" | "still_running";
+export type TaskSkipReason = "awaiting_review" | "blocked" | "paused" | "still_running";
 
 /** Why a due slot cannot start a task in `status`, or `undefined` when it can. */
 export const recurrenceSkipReason = (status: TaskStatus): TaskSkipReason | undefined => {

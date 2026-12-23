@@ -126,6 +126,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "pruneExpiredToolPermissionGrants", ref: internal.chat.tool_permissions.pruneExpiredToolPermissionGrants },
     // A run's saved prompt is cleared 28 days after the run settles (`triggers/functions.ts`); the run row stays.
     { name: "pruneExpiredRunPrompts", ref: internal.triggers.functions.pruneExpiredRunPrompts },
+    { name: "pruneExpiredHeldRuns", ref: internal.triggers.held_runs.pruneExpiredHeldRuns },
+    { name: "sweepPausedReleases", ref: internal.chat.pause_release.sweepPausedReleases },
     // References the agent was never able to spend within their 24 hours (`chat/request-secret.ts`).
     { name: "sweepRequestedSecrets", ref: internal.chat.request_secret.sweepRequestedSecrets },
     // OAuth sign-ins about to expire are renewed before a run needs them (`connectors/refresh-sweep.ts`); behind a PostHog flag.

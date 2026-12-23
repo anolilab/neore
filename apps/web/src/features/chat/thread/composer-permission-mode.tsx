@@ -49,7 +49,7 @@ export const ComposerPermissionMode: FC<ComposerPermissionModeProps> = ({ disabl
 
     const descriptions: Record<ThreadPermissionMode, string> = {
         auto: t`Tools run on their own settings; a quick check can clear low-risk calls`,
-        full: t`Every tool runs without asking, except those that need your answer`,
+        full: t`Tools run without asking, except those that need your answer and connected tools that send or pay`,
         supervised: t`Anything that is not a plain lookup asks first`,
     };
 

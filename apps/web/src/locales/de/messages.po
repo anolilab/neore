@@ -1425,6 +1425,10 @@ msgstr "{modelCount, plural, one {Frag # Modell irgendwas...} other {Frag # Mode
 msgid "{months}mo ago"
 msgstr "vor {months} Mon."
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "{more, plural, one {# more tool is not listed.} other {# more tools are not listed.}}"
+msgstr "{more, plural, one {# weiteres Tool ist nicht aufgeführt.} other {# weitere Tools sind nicht aufgeführt.}}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{more, plural, one {# more} other {# more}}"
 msgstr "{more, plural, one {# weitere} other {# weitere}}"
@@ -4964,6 +4968,10 @@ msgstr "Auswahl in einem Raster anordnen (G)"
 #: src/features/chat/thread/widgets/flight-widget.tsx
 msgid "Arrive:"
 msgstr "Ankunft:"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Arrow"
+msgstr "Pfeil"
 
 #: ../../packages/ui/src/components/keyboard-shortcuts.tsx
 msgid "Arrow Down"
@@ -9746,6 +9754,10 @@ msgstr "Der Berechtigungsmodus des Bots konnte nicht geändert werden."
 msgid "Could not change the model. Please try again."
 msgstr "Das Modell konnte nicht geändert werden. Bitte versuche es erneut."
 
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Could not change the pause. Please try again."
+msgstr "Die Pause konnte nicht geändert werden. Bitte versuche es erneut."
+
 #: src/features/chat/thread/composer-permission-mode.tsx
 msgid "Could not change the permission mode. Please try again."
 msgstr "Der Berechtigungsmodus konnte nicht geändert werden. Bitte versuche es erneut."
@@ -10175,6 +10187,10 @@ msgstr "Wiederherstellen fehlgeschlagen. Bitte versuche es erneut."
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "Could not resume its own session, so the conversation was handed over"
 msgstr "Die eigene Sitzung konnte nicht fortgesetzt werden, daher wurde die Unterhaltung übergeben"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Could not resume. Please try again."
+msgstr "Fortsetzen nicht möglich. Bitte versuche es erneut."
 
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "Could not retry. Please try again."
@@ -12048,6 +12064,10 @@ msgstr "Ein System oder eine Änderung entwerfen, die mehrere Teile betrifft."
 msgid "Desktop"
 msgstr "Desktop"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Desktop (1280 px)"
+msgstr "Desktop (1280 px)"
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "destructive"
 msgstr "destruktiv"
@@ -12722,6 +12742,20 @@ msgstr "Bild zeichnen"
 #: src/features/workflow/components/nodes/mask-section.tsx
 msgid "Draw Mask"
 msgstr "Maske zeichnen"
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on {attachmentName}"
+msgstr "Auf {attachmentName} zeichnen"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+#: src/features/chat/thread/composer-image-draw-dialog.tsx
+#: src/features/chat/thread/composer-input.tsx
+msgid "Draw on image"
+msgstr "Auf dem Bild zeichnen"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Drawing area"
+msgstr "Zeichenfläche"
 
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Drawing tools"
@@ -14288,11 +14322,6 @@ msgstr "Jede Anfrage muss signiert sein. Sende <0>X-Neore-Timestamp</0> (die akt
 msgid "Every Sunday at midnight"
 msgstr "Jeden Sonntag um Mitternacht"
 
-#: src/features/chat/thread/composer-permission-mode.tsx
-#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
-msgid "Every tool runs without asking, except those that need your answer"
-msgstr "Jedes Tool läuft ohne Nachfrage, außer denen, die deine Antwort brauchen"
-
 #: src/features/marketing/data/models-data.ts
 msgid "everyday"
 msgstr "Alltag"
@@ -14322,6 +14351,10 @@ msgstr "Alles aus Pro"
 #: src/features/marketing/components/landing-page.tsx
 msgid "Everything in Team"
 msgstr "Alles aus Team"
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Everything is paused. Nothing new starts until you resume."
+msgstr "Alles ist pausiert. Bis du fortsetzt, startet nichts Neues."
 
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Everything you need to know about Neore Gateway."
@@ -16436,6 +16469,10 @@ msgstr "Fisheye"
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Fisheye, extreme distortion"
 msgstr "Fisheye, extreme Verzerrung"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Fit panel"
+msgstr "An Panel anpassen"
 
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
@@ -25272,6 +25309,10 @@ msgstr "Auf diesem Computer nicht freigegeben."
 msgid "Not attached:"
 msgstr "Nicht angehängt:"
 
+#: src/features/tasks/components/task-unavailable-tools.tsx
+msgid "Not available in this run: {list}. These tools can send or pay, so they need your approval, and nobody was there to give it."
+msgstr "In diesem Lauf nicht verfügbar: {list}. Diese Tools können etwas senden oder bezahlen und brauchen daher deine Genehmigung, und niemand war da, um sie zu erteilen."
+
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-reviewers-action.tsx
@@ -25442,6 +25483,14 @@ msgstr "Nichts wird gespeichert, installiert oder aktiviert, bis du speicherst."
 #: src/features/home/components/home-page.tsx
 msgid "Nothing is waiting on you."
 msgstr "Nichts wartet auf dich."
+
+#: src/features/settings/components/chat/bots-settings.tsx
+#~ msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step and continue when you resume."
+#~ msgstr "Nichts Neues startet: keine Antworten, Aufgaben, Routinen oder Messenger-Antworten. Laufende Antworten halten nach dem aktuellen Schritt an und werden beim Fortsetzen weitergeführt."
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Nothing new starts: no replies, tasks, routines or messenger answers. Running replies stop after their current step where they can. Group chat replies, replies after a tool approval or after a message sent into them, your replies in other people's chats, and tasks or routines already running finish. Daily briefs, memory reflection, side questions and messages to a coding agent on your computer are not paused."
+msgstr "Nichts Neues startet: keine Antworten, Aufgaben, Routinen oder Messenger-Antworten. Laufende Antworten halten nach dem aktuellen Schritt an, wo das möglich ist. Antworten in Gruppenchats, Antworten nach einer Werkzeugfreigabe oder nach einer hineingesendeten Nachricht, deine Antworten in Chats anderer sowie bereits laufende Aufgaben und Routinen laufen zu Ende. Tagesübersichten, Gedächtnisreflexion, Zwischenfragen und Nachrichten an einen Coding-Agenten auf deinem Computer werden nicht pausiert."
 
 #: src/features/sub-agents/hooks/use-stop-worker.ts
 msgid "Nothing to stop: that run had already ended."
@@ -27485,10 +27534,21 @@ msgstr "Pfad"
 #: ../../packages/ui/src/components/file-renderers/audio-waveform-player.tsx
 #: ../../packages/ui/src/components/media-preview-dialog.tsx
 #: src/features/chat/thread/run-pause-control.tsx
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Pause"
 msgstr "Pausieren"
 
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Pause {0}"
+msgstr "{0} pausieren"
+
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Pause everything"
+msgstr "Alles pausieren"
+
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Paused"
 msgstr "Pausiert"
@@ -27685,6 +27745,10 @@ msgstr "Persönliche Informationen sind jetzt sichtbar"
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Personalization"
 msgstr "Personalisierung"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Phone (390 px)"
+msgstr "Smartphone (390 px)"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Phone number ID from WhatsApp > API Setup"
@@ -28409,6 +28473,10 @@ msgstr "Vorschau auf Reasoning-Fähigkeiten der nächsten Generation"
 #: src/features/marketing/data/models-data.ts
 msgid "Preview of next-generation capabilities"
 msgstr "Vorschau auf Fähigkeiten der nächsten Generation"
+
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Preview width"
+msgstr "Vorschaubreite"
 
 #: src/features/canvas/canvas-panel.tsx
 msgid "Preview: {label}"
@@ -30529,6 +30597,10 @@ msgstr "Spiele die Willkommenstour erneut ab, um dir die wichtigsten Funktionen 
 msgid "Replies"
 msgstr "Antworten"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "Replies already running in group chats, after a tool approval, after a message you sent into them, or in other people’s chats finish on their own."
+msgstr "Bereits laufende Antworten in Gruppenchats, nach einer Werkzeugfreigabe, nach einer hineingesendeten Nachricht oder in Chats anderer laufen zu Ende."
+
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "Replies and spend per day over the last 53 weeks"
 msgstr "Antworten und Ausgaben pro Tag in den letzten 53 Wochen"
@@ -30929,11 +31001,18 @@ msgstr "Ergebnis nicht zugestellt"
 msgid "Result per server"
 msgstr "Ergebnis je Server"
 
+#: src/features/chat/thread/paused-banner.tsx
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
+#: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "Resume"
 msgstr "Fortsetzen"
+
+#. placeholder {0}: bot.name
+#: src/features/settings/components/chat/bots-settings.tsx
+msgid "Resume {0}"
+msgstr "{0} fortsetzen"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume after a usage limit"
@@ -33988,6 +34067,10 @@ msgid "Skipped: another server has this name"
 msgstr "Übersprungen: Ein anderer Server hat diesen Namen"
 
 #: src/features/tasks/components/task-skipped-slot.tsx
+msgid "skipped: paused"
+msgstr "übersprungen: pausiert"
+
+#: src/features/tasks/components/task-skipped-slot.tsx
 msgid "skipped: still running"
 msgstr "übersprungen: läuft noch"
 
@@ -36001,6 +36084,10 @@ msgstr "Mit Tab zu den Zoom-Schaltflächen springen, dann zoomen Plus und Minus,
 msgid "Table"
 msgstr "Tabelle"
 
+#: src/features/canvas/components/canvas-code-preview.tsx
+msgid "Tablet (768 px)"
+msgstr "Tablet (768 px)"
+
 #: src/features/chat/tags/thread-tags-menu.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
 #: src/features/chat/thread-list/thread-node.tsx
@@ -36464,6 +36551,7 @@ msgstr "Text"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/sidebar/usage-card.tsx
+#: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
@@ -36556,6 +36644,10 @@ msgstr "Text, den die Antwort enthalten muss (ohne Beachtung der Groß-/Kleinsch
 #: src/features/evals/components/case-fields.tsx
 msgid "Text the answer must not contain"
 msgstr "Text, den die Antwort nicht enthalten darf"
+
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "Text to add, then press Enter"
+msgstr "Text eingeben, dann Enter drücken"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -37175,6 +37267,10 @@ msgstr "Der Chat wurde geforkt."
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "Der Chat ist nicht mehr angeheftet. Du kannst ihn in der Liste wieder anheften."
+
+#: src/features/chat/thread/paused-banner.tsx
+msgid "The chat’s owner paused this bot. You can send again when they resume it."
+msgstr "Der Inhaber des Chats hat diesen Bot pausiert. Du kannst wieder senden, sobald er fortgesetzt wird."
 
 #: src/features/chat/host/host-composer.tsx
 msgid "The chat's state could not be read, so queued messages wait."
@@ -38450,6 +38546,10 @@ msgstr "Diese Aktion kann nicht rückgängig gemacht werden. Dies wird die Organ
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "Dieser Agent kann seine eigene Sitzung nicht fortsetzen, daher wurde die Unterhaltung übergeben"
 
+#: src/features/chat/thread/paused-banner.tsx
+msgid "This bot is paused. Nothing new starts for it until you resume."
+msgstr "Dieser Bot ist pausiert. Bis du fortsetzt, startet für ihn nichts Neues."
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them."
 msgstr "Die Skills oder das Heimprojekt dieses Bots wurden an anderer Stelle geändert. Schließe diesen Dialog und öffne ihn erneut, um sie zu sehen."
@@ -38929,6 +39029,10 @@ msgstr "Dieser Host wurde erneut genehmigt, seit du diese Abfrage geöffnet hast
 msgid "This host's pull requests cannot be opened from here. The branch is pushed."
 msgstr "Pull Requests dieses Hosts lassen sich von hier aus nicht öffnen. Der Branch ist gepusht."
 
+#: src/features/chat/thread/composer-draw-dialog.tsx
+msgid "This image could not be opened"
+msgstr "Dieses Bild konnte nicht geöffnet werden"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "This image has been flagged for review"
 msgstr "Dieses Bild wurde zur Prüfung markiert"
@@ -38964,6 +39068,10 @@ msgstr "Das ist länger als {maxPasteChars} Zeichen. Füge es in Teilen ein und 
 #: src/features/projects/components/project-repositories.tsx
 msgid "This is not a valid branch name."
 msgstr "Das ist kein gültiger Branch-Name."
+
+#: src/features/chat/core/context/chat-context.tsx
+msgid "This is paused, so nothing new starts. Your message is still in the composer."
+msgstr "Dies ist pausiert, daher startet nichts Neues. Deine Nachricht steht noch im Eingabefeld."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This is the default branch; start a branch for this work first."
@@ -40011,6 +40119,11 @@ msgstr "Tools laufen nach ihren eigenen Einstellungen; ein Schnellcheck kann ris
 #: src/features/chat/thread/composer-status-line.tsx
 msgid "Tools run without asking"
 msgstr "Tools laufen ohne Rückfrage"
+
+#: src/features/chat/thread/composer-permission-mode.tsx
+#: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
+msgid "Tools run without asking, except those that need your answer and connected tools that send or pay"
+msgstr "Tools laufen ohne Nachfrage, außer denen, die deine Antwort brauchen, und verbundenen Tools, die senden oder bezahlen"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Tools that need your approval are not offered in messaging apps, because nobody can approve a card there."

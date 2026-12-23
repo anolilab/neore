@@ -13,6 +13,7 @@ import { ATTACH_WINDOW_EXPIRED_MESSAGE, attachCountWithinCap, attachWindowOpen, 
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
+import { pausedSendRefusal } from "./lib/pause-gate-http";
 import { assertPaidModel } from "./lib/enabled-model";
 import { MEDIA_RUN_STAMP_MAX_IMAGES } from "./lib/media-run-stamp";
 import { isMessageReferenceKind, mergeReferences, splitReferences } from "./reference-message";
@@ -780,21 +781,6 @@ export const runChatStart = async (
         return Response.json({ error: "User ID not found" }, { status: 401 });
     }
 
-    // An image or video prompt goes to the provider's own client, not through a model call the gateway would check: its text is
-    // checked here, first, before any claim, file attach, save or charge below (`lib/media-prompt-safety.ts`). A guest's model is pinned
-    // to text, and a held guest note is refused for a media model below with its own code (its text is the note's, not the body's), so
-    // neither is asked about. A regenerate carries no prompt: `/chat/media` checks the saved one.
-    if (
-        body.guestMessageId === undefined &&
-        sendContentTypeOf(user.isAnonymous === true ? ANONYMOUS_FREE_MODEL : resolveRetiredModelId(body.model)) !== "text"
-    ) {
-        const unsafe = await refuseUnsafeMediaPrompt(context, mediaPromptTexts({ negativePrompt: body.negativePrompt, prompt: body.prompt }));
-
-        if (unsafe) {
-            return unsafe;
-        }
-    }
-
     // The thread's shard: the caller's own, or — in a thread shared with them —
     // its owner's, where the thread, its messages and this run's stream live.
     // Everything below runs there.
@@ -1165,17 +1151,6 @@ const runChatStartOnShard = async (
         }
     }
 
-    // What a media send sends is the prompt AND the text of the documents attached to it: the early check above read the prompt before the files
-    // were read, so the documents are checked now, still before anything is saved, claimed for the send or charged (a refused send's attach
-    // claim is released by the caller). One text for all of them: the check takes few messages.
-    if (documentTexts.length > 0 && contentType !== "text" && guestNote === undefined) {
-        const unsafeDocuments = await refuseUnsafeMediaPrompt(context, [documentTexts.join("\n")]);
-
-        if (unsafeDocuments) {
-            return unsafeDocuments;
-        }
-    }
-
     const access = await accessPromise;
     const ownerRequestOpen = access?.outcome === "ok" && (await ownerRequestPromise) === true;
 
@@ -1225,6 +1200,55 @@ const runChatStartOnShard = async (
         return hostRunThreadResponse();
     }
 
+    // A bot thread always runs on its bot's model, whatever the composer sent. It is
+    // set here, before any write, so the stream config and the agent both see it.
+    // Bots chat in text only, so a media model is refused rather than swapped.
+    // A regenerate's gate answer is used only for the worker check above, so it reads the thread itself.
+    let threadBotId: string | undefined = access?.botId;
+    // Only a thread that was switched has an agent to look up (`agent/agent-switch.ts`).
+    let threadSwitched = access?.activeAgent !== undefined;
+    let foreignRegenerate = false;
+
+    if (validThreadId && body.regenerate && body.parentId) {
+        const ownThread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: validThreadId as Id<"threads"> });
+
+        // The regenerate branch skips the access gate above, so the host-run refusal is repeated here. Only for the
+        // owner (the only caller a regenerate admits): a stranger gets the answer any inaccessible thread gets.
+        if (ownThread?.userId === userId && isHostRunThread(ownThread)) {
+            return hostRunThreadResponse();
+        }
+
+        threadBotId ??= ownThread?.botId;
+        threadSwitched = ownThread?.activeAgent !== undefined;
+        foreignRegenerate = ownThread?.userId !== userId;
+    }
+
+    // Nothing new starts for a paused bot or person. Read here, after the access gate (a stranger learns nothing about what the
+    // owner paused) and before the media prompt check, itself a model call. Answered after the claim, like the owner's open request
+    // below: a resend of a finished send stays a duplicate, while one that would still start its run is refused. A regenerate
+    // of someone else's chat is not asked: the owner check further down refuses it, and must be the only answer it gets.
+    const pausedRefusal = foreignRegenerate ? undefined : await pausedSendRefusal(context, { botId: threadBotId, threadId: validThreadId, userId });
+
+    // An image or video prompt goes to the provider's own client, not through a model call the gateway would check: its text, and
+    // the text of the documents attached to it, is checked here, before the send's claim, reference resolve, save or charge
+    // (`lib/media-prompt-safety.ts`; a refused send's attach claim is released by the caller). A guest's model is pinned to text and a
+    // held guest note was refused for a media model above. A regenerate carries no prompt: `/chat/media` checks the saved one. A paused
+    // send is not asked about: it saves nothing, and is refused below unless it repeats one already saved.
+    if (!pausedRefusal && body.guestMessageId === undefined && contentType !== "text") {
+        const unsafePrompt = await refuseUnsafeMediaPrompt(context, mediaPromptTexts({ negativePrompt: body.negativePrompt, prompt: body.prompt }));
+
+        if (unsafePrompt) {
+            return unsafePrompt;
+        }
+
+        // One text for all the documents: the check takes few messages.
+        const unsafeDocuments = documentTexts.length > 0 ? await refuseUnsafeMediaPrompt(context, [documentTexts.join("\n")]) : undefined;
+
+        if (unsafeDocuments) {
+            return unsafeDocuments;
+        }
+    }
+
     // A media request's references are judged here too, before anything is saved: `/chat/media` refuses them with the same resolver
     // (the same 404), and by then the prompt is saved with no reply. `/chat/media` stays the authority (a message deleted in between).
     // A new chat has no messages of its own to name; a resend of a saved send is not checked again (its first try was).
@@ -1246,27 +1270,6 @@ const runChatStartOnShard = async (
         if (refused) {
             return referenceRefusedResponse();
         }
-    }
-
-    // A bot thread always runs on its bot's model, whatever the composer sent. It is
-    // set here, before any write, so the stream config and the agent both see it.
-    // Bots chat in text only, so a media model is refused rather than swapped.
-    // A regenerate's gate answer is used only for the worker check above, so it reads the thread itself.
-    let threadBotId: string | undefined = access?.botId;
-    // Only a thread that was switched has an agent to look up (`agent/agent-switch.ts`).
-    let threadSwitched = access?.activeAgent !== undefined;
-
-    if (validThreadId && body.regenerate && body.parentId) {
-        const ownThread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: validThreadId as Id<"threads"> });
-
-        // The regenerate branch skips the access gate above, so the host-run refusal is repeated here. Only for the
-        // owner (the only caller a regenerate admits): a stranger gets the answer any inaccessible thread gets.
-        if (ownThread?.userId === userId && isHostRunThread(ownThread)) {
-            return hostRunThreadResponse();
-        }
-
-        threadBotId ??= ownThread?.botId;
-        threadSwitched = ownThread?.activeAgent !== undefined;
     }
 
     // A chat whose bot was deleted is a plain chat again, so the bot rules apply only to a bot that still exists.
@@ -1455,6 +1458,16 @@ const runChatStartOnShard = async (
             },
             { status: 409 },
         );
+    }
+
+    if (pausedRefusal && startOutcome?.outcome !== "duplicate") {
+        if (startOutcome?.outcome === "claimed") {
+            await context
+                .runMutation(internal.chat.start_claim.releaseChatStart, { claim: startOutcome.claim })
+                .catch((error: unknown) => chatLogger.error("[chat] Could not release a refused send's claim; it lapses on its own", error));
+        }
+
+        return pausedRefusal;
     }
 
     // A resend whose saved record is gone (its claim lapsed between the read and this claim) is a new send to the claim, with
@@ -2246,6 +2259,12 @@ const editMessageAttached = async (
             return hostRunThreadResponse();
         }
 
+        const pausedRefusal = await pausedSendRefusal(context, { threadId, userId });
+
+        if (pausedRefusal) {
+            return pausedRefusal;
+        }
+
         // The edit's files are checked on the caller's own shard too: this route runs on the thread owner's (`onThreadShard`).
         // The claim is held from here until the outer handler answers.
         const fileAttach = await beginFileAttach(context, { fileIds, threadId, unlockProof, userId });
@@ -2801,6 +2820,13 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
             return response;
         }
     };
+
+    // After the access gate, so a stranger learns nothing about what the owner paused. Before the prompt check, itself a model call.
+    const pausedRefusal = await pausedSendRefusal(context, { threadId, userId: authenticatedUserId });
+
+    if (pausedRefusal) {
+        return await refuse(pausedRefusal);
+    }
 
     // The prompt the job will give the provider is the saved message's, and the negative prompt is this request's. Checked before the
     // references are resolved (their claims) and before the charge: a refused prompt costs nothing and queues nothing. A guest never

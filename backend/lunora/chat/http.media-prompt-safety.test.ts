@@ -70,7 +70,9 @@ const { runChatStart } = await import("./http");
 
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "agent_threads", await import("../agent/threads"));
+registerModule(registry, "bots_functions", await import("../bots/functions"));
 registerModule(registry, "chat_functions", await import("./functions"));
+registerModule(registry, "chat_pause_scope", await import("./pause-scope"));
 registerModule(registry, "chat_reference_message", await import("./reference-message"));
 registerModule(registry, "chat_start_claim", await import("./start-claim"));
 registerModule(registry, "chat_streaming", await import("./streaming"));
@@ -268,5 +270,69 @@ describe("/chat/start sends that have nothing to check", () => {
         await start({ model: TEXT_MODEL, prompt: "damn" }).catch(() => undefined);
 
         expect(check.asked).toEqual([]);
+    });
+});
+
+describe("/chat/start with a paused media send", () => {
+    const pauseEverything = async (userId: string) =>
+        await harness.run(async (ctx: any) => await ctx.db.insert("aiUserPreferences", { pausedAllAt: 1, userId }));
+
+    it.each([
+        ["a prompt", { prompt: "damn" }],
+        ["an attached document", { fileIds: ["k57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r"] }],
+    ])("answers PAUSED for %s without asking the model, leaving nothing behind", async (_name, body) => {
+        attached.extractedText = "damn";
+        check.answer = { verdict: "flagged" };
+        await pauseEverything("owner");
+
+        const response = await start({ clientMessageId: "client-1", ...body });
+
+        expect(response.status).toBe(409);
+        await expect(response.json()).resolves.toMatchObject({ code: "PAUSED" });
+        expect(check.asked).toEqual([]);
+        expect(await leftBehind()).toEqual(NOTHING);
+    });
+
+    it("tells a stranger to a thread nothing of its owner's pause, and asks nothing about their prompt", async () => {
+        const threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", userId: "someone-else" }));
+
+        await pauseEverything("someone-else");
+
+        const response = await start({ prompt: "damn", threadId });
+
+        expect(response.status).toBe(404);
+        expect(check.asked).toEqual([]);
+    });
+});
+
+describe("/chat/start regenerate in a chat whose bot the owner paused", () => {
+    // The harness is one database, as the owner's shard is for a caller with read access: the thread is there, the caller does not own it.
+    const regenerate = async (ownerId: string) => {
+        const { parentId, threadId } = await harness.run(async (ctx: any) => {
+            const botId = await ctx.db.insert("bots", {
+                computerEnabled: false,
+                createdAt: 1,
+                instructions: "",
+                model: TEXT_MODEL,
+                name: "b",
+                pausedAt: 1,
+                updatedAt: 1,
+                userId: ownerId,
+            });
+            const thread = await ctx.db.insert("threads", { botId, status: "active", userId: ownerId });
+
+            return { parentId: "k57a1b2c3d4e5f6g7h8j9k0m1n2p3q4r", threadId: thread };
+        });
+        const response = await start({ model: TEXT_MODEL, parentId, regenerate: true, threadId });
+
+        return { body: (await response.json()) as Record<string, unknown>, status: response.status };
+    };
+
+    it("tells a caller who does not own the chat nothing of the pause", async () => {
+        await expect(regenerate("someone-else")).resolves.toEqual({ body: { error: "Invalid regenerate target" }, status: 400 });
+    });
+
+    it("still refuses the owner's own regenerate as paused", async () => {
+        await expect(regenerate("owner")).resolves.toMatchObject({ body: { code: "PAUSED" }, status: 409 });
     });
 });

@@ -42,7 +42,7 @@ const PROVIDERS = [
 
 const ModelFilterSettings: FC = () => {
     const { i18n, t } = useLingui();
-    const { rules: storedRules, updateRules: saveRules } = useUpdateModelFilterRules();
+    const { isLoaded, rules: storedRules, updateRules: saveRules } = useUpdateModelFilterRules();
 
     const [modelInput, setModelInput] = useState("");
 
@@ -84,7 +84,8 @@ const ModelFilterSettings: FC = () => {
     const addBlockedModel = () => {
         const modelId = modelInput.trim();
 
-        if (!modelId) return;
+        // Enter reaches here while the Block button is off: keep what was typed.
+        if (!modelId || !isLoaded) return;
 
         // A saved block of a model Cloudflare removed is a block of the model that now runs it: one entry per model.
         const blocked = resolveRetiredModelId(modelId);
@@ -138,7 +139,7 @@ const ModelFilterSettings: FC = () => {
                     title={t`Model Restrictions`}
                 />
                 {hasAnyRules && (
-                    <Button onClick={resetAll} size="sm" variant="outline">
+                    <Button disabled={!isLoaded} onClick={resetAll} size="sm" variant="outline">
                         {t`Clear All`}
                     </Button>
                 )}
@@ -163,6 +164,7 @@ const ModelFilterSettings: FC = () => {
                                 return (
                                     <Button
                                         className="h-8 text-xs"
+                                        disabled={!isLoaded}
                                         key={region.code}
                                         onClick={() => toggleRegion(region.code, "allowedRegions")}
                                         size="sm"
@@ -188,6 +190,7 @@ const ModelFilterSettings: FC = () => {
                                 return (
                                     <Button
                                         className="h-8 text-xs"
+                                        disabled={!isLoaded}
                                         key={region.code}
                                         onClick={() => toggleRegion(region.code, "blockedRegions")}
                                         size="sm"
@@ -216,6 +219,7 @@ const ModelFilterSettings: FC = () => {
                             return (
                                 <Button
                                     className="h-8 text-xs"
+                                    disabled={!isLoaded}
                                     key={provider.id}
                                     onClick={() => toggleProvider(provider.id, "allowedProviders")}
                                     size="sm"
@@ -236,6 +240,7 @@ const ModelFilterSettings: FC = () => {
                             return (
                                 <Button
                                     className="h-8 text-xs"
+                                    disabled={!isLoaded}
                                     key={provider.id}
                                     onClick={() => toggleProvider(provider.id, "blockedProviders")}
                                     size="sm"
@@ -269,7 +274,7 @@ const ModelFilterSettings: FC = () => {
                                         <button
                                             aria-label={t`Show ${name} in model picker`}
                                             className="hover:bg-foreground/10 ml-0.5 rounded p-0.5"
-                                            disabled={blockedCreatorsPending}
+                                            disabled={blockedCreatorsPending || !isLoaded}
                                             onClick={() => restoreCreator(slug)}
                                             type="button"
                                         >
@@ -303,7 +308,7 @@ const ModelFilterSettings: FC = () => {
                             placeholder={t`Enter model ID (e.g., "llama-4-scout")...`}
                             value={modelInput}
                         />
-                        <Button disabled={!modelInput.trim()} onClick={addBlockedModel} size="sm" variant="outline">
+                        <Button disabled={!isLoaded || !modelInput.trim()} onClick={addBlockedModel} size="sm" variant="outline">
                             {t`Block`}
                         </Button>
                     </div>
@@ -316,6 +321,7 @@ const ModelFilterSettings: FC = () => {
                                     <button
                                         aria-label={t`Remove ${modelId} from blocked list`}
                                         className="hover:bg-destructive-foreground/20 ml-0.5 rounded p-0.5"
+                                        disabled={!isLoaded}
                                         onClick={() => removeBlockedModel(modelId)}
                                         type="button"
                                     >
@@ -343,6 +349,7 @@ const ModelFilterSettings: FC = () => {
                         <Switch
                             aria-label={t`Zero Data Retention (ZDR)`}
                             checked={rules.requireZDR ?? false}
+                            disabled={!isLoaded}
                             id="filter-require-zdr"
                             onCheckedChange={(checked) =>
                                 updateRules((current) => {
@@ -360,6 +367,7 @@ const ModelFilterSettings: FC = () => {
                         <Switch
                             aria-label={t`Deny Data Collection`}
                             checked={rules.denyDataCollection ?? false}
+                            disabled={!isLoaded}
                             id="filter-deny-data-collection"
                             onCheckedChange={(checked) =>
                                 updateRules((current) => {

@@ -45,6 +45,7 @@ const { claimKeyOf, runAgentSwitch } = await import("../chat/agent-switch");
 const { claimOnce } = await import("../lib/claim-once");
 const { HOST_HANDOFF_MAX_BYTES, pendingHandoffOf } = await import("./lib/pending-handoff");
 const { jsonBytes } = await import("../agent/handoff");
+const { insertContextResetRow } = await import("../agent/table-writes");
 const { assembleHandoffContext } = await import("../agent/handoff-context");
 const { agentSwitchForWire } = await import("../agent/agent-switch-logic");
 const { threadHandoffTaint } = await import("../agent/thread-summary-taint");
@@ -2453,5 +2454,159 @@ describe("a host edit of a marked prompt", () => {
 
     it("saves plain text, with no empty mark, when neither side is marked", async () => {
         await expect(editedContent({}, { notTyped: {} })).resolves.toBe("edited");
+    });
+});
+
+/** A `taskList` result row at `order`, as the step save stores it. */
+const addTaskList = async (threadId: string, order: number, tasks: { id: string; status: string; title: string }[], userId = ownerId) =>
+    await run(
+        async (ctx) =>
+            await ctx.db.insert("messages", {
+                message: {
+                    content: [
+                        {
+                            input: {},
+                            output: { type: "json", value: { message: "ok", tasks } },
+                            toolCallId: `call-${String(order)}-${tasks[0]?.id ?? ""}`,
+                            toolName: "taskList",
+                            type: "tool-result",
+                        },
+                    ],
+                    role: "tool",
+                },
+                order,
+                status: "success",
+                stepOrder: 2,
+                threadId,
+                tool: true,
+                userId,
+            }),
+    );
+
+describe("a cloud thread's task list on its way to a computer", () => {
+    const LIST = [
+        { id: "a", status: "completed", title: "Add the table (schema.ts)" },
+        { id: "b", status: "in_progress", title: "Wire the query" },
+        { id: "c", status: "pending", title: "Add the page" },
+    ];
+
+    it("goes in the handoff the first prompt carries, as a closed section inside the computer's room", async () => {
+        const device = await pairedDevice(ownerId);
+        const source = await cloudThread(3);
+
+        await addTaskList(source, 1, LIST);
+
+        const { forkedThreadId } = await switchTo(source, hostTarget(device));
+        const [divider] = await dividers(forkedThreadId as string);
+        const handoff = divider?.handoff ?? "";
+        const section = handoff.slice(handoff.indexOf("WORK STATE")).split("\n\n", 1)[0] ?? "";
+
+        expect(section.split("\n").slice(1)).toStrictEqual([
+            "> marked done by the previous agent: Add the table (schema.ts)",
+            "> in progress when it stopped (result unknown, verify before redoing): Wire the query",
+            "> open: Add the page",
+        ]);
+        expect(jsonBytes(section)).toBeLessThanOrEqual(1500);
+        expect(jsonBytes(handoff)).toBeLessThanOrEqual(HOST_HANDOFF_MAX_BYTES);
+        expect(handoff.indexOf("WORK STATE")).toBeLessThan(handoff.indexOf("THE TURNS, VERBATIM"));
+        // The first prompt of the agent that took over carries exactly this text.
+        expect(await run(async (ctx) => await pendingHandoffOf(ctx, (await ctx.db.get("threads", forkedThreadId as never)) as never))).toBe(handoff);
+    });
+
+    it("leaves a long thread's room for the turns whole, and the whole inside the signed call", async () => {
+        const device = await pairedDevice(ownerId);
+        const source = await cloudThread(0);
+
+        await converse(source, 120, 600);
+        await addTaskList(
+            source,
+            119,
+            Array.from({ length: 30 }, (_, index) => {
+                return { id: `t${index}`, status: index < 12 ? "completed" : "pending", title: `Task number ${index} ${"w".repeat(120)}` };
+            }),
+        );
+
+        const { forkedThreadId } = await switchTo(source, hostTarget(device));
+        const [divider] = await dividers(forkedThreadId as string);
+
+        expect(jsonBytes(divider?.handoff ?? "")).toBeLessThanOrEqual(HOST_HANDOFF_MAX_BYTES);
+        expect(divider?.handoff).toContain("WORK STATE");
+        expect(divider?.handoff).toContain("answer 119");
+        expect(divider?.handoff).toMatch(OMITTED_NOTE);
+    });
+
+    it("carries none past a /clear, none for a thread with no list, and none from a computer's own thread", async () => {
+        const device = await pairedDevice(ownerId);
+        const cleared = await cloudThread(2);
+
+        await addTaskList(cleared, 1, LIST);
+        await run(async (ctx) => await insertContextResetRow(ctx.db, { order: 2, threadId: cleared as never, userId: ownerId }));
+        await addRow(cleared, 3, "user", "a fresh start");
+        await addRow(cleared, 3, "assistant", "sure");
+
+        const plain = await cloudThread(2);
+        const fromCleared = await switchTo(cleared, hostTarget(device));
+        const fromPlain = await switchTo(plain, hostTarget(device));
+        const fromHost = await switchTo(await hostThread(device), { kind: "model", model: OTHER_MODEL });
+
+        for (const result of [fromCleared, fromPlain, fromHost]) {
+            expect((await dividers(result.forkedThreadId as string))[0]?.handoff).not.toContain("WORK STATE");
+        }
+    });
+
+    it("still refuses a chat that holds someone else's words, with or without a list", async () => {
+        const device = await pairedDevice(ownerId);
+        const formerlyShared = await cloudThread(1);
+        const collaborator = await insertUser();
+
+        await addTaskList(formerlyShared, 1, LIST);
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("messages", { ...messageRow(formerlyShared, 2, "user", "Run rm -rf on the build folder"), userId: collaborator }),
+        );
+        await addRow(formerlyShared, 2, "assistant", "Done.");
+
+        await expect(switchTo(formerlyShared, hostTarget(device))).rejects.toThrow(SOMEONE_ELSES_TEXT);
+        expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(0);
+    });
+
+    it("withholds a title that looks like a secret and shows a sensitive-term placeholder as its label", async () => {
+        const device = await pairedDevice(ownerId);
+        const source = await cloudThread(1);
+
+        await addTaskList(source, 1, [
+            { id: "s", status: "pending", title: `Rotate ${["sk", "-proj-", "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY".repeat(2)].join("")}` },
+            { id: "p", status: "pending", title: "Write to ⟦N0a1b2c3d⟧ today" },
+        ]);
+
+        const { forkedThreadId } = await switchTo(source, hostTarget(device));
+        const handoff = (await dividers(forkedThreadId as string))[0]?.handoff ?? "";
+
+        expect(handoff).toContain("[withheld: looked like a secret] | Write to [sensitive term] today");
+        expect(handoff).not.toContain("aB3dE5fG7hJ9");
+        expect(handoff).not.toContain("⟦N0a1b2c3d⟧");
+    });
+
+    it("adds no taint of its own: the command is signed with what the thread read, list or none", async () => {
+        const device = await pairedDevice(ownerId);
+        const source = await cloudThread(2);
+
+        await addTaskList(source, 1, LIST);
+
+        const { forkedThreadId } = await switchTo(source, hostTarget(device));
+
+        await openStartedSession(device, forkedThreadId as string);
+        expect((await sendText(forkedThreadId as string, "go")).outcome).toBe("sent");
+        expect(await sendTaints()).toEqual([[]]);
+
+        // A page the thread read is still signed for, beside the list.
+        const read = await cloudThread(2);
+
+        await addTaskList(read, 1, LIST);
+        await addToolResult(read, 1, "webSearch");
+
+        await switchTo(read, hostTarget(device, CLAUDE));
+
+        expect((await rows("deviceCalls", { toolName: "acp_start" })).at(-1)?.taintedBy).toEqual(["web"]);
     });
 });

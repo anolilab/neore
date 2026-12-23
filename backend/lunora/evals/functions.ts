@@ -15,6 +15,7 @@ import { LunoraError, v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { assertNotPaused } from "../chat/lib/pause-scope";
 import { enqueueJob } from "../lib/job-queue";
 import { internalMutation } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
@@ -778,6 +779,8 @@ export const startRun = authMutation
     .output(v.object({ runId: v.id("evalRuns") }))
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
+
+        await assertNotPaused(ctx, { userId });
         const organizationId = ctx.user.activeOrganization?.id;
 
         await requireEvalAccount(ctx, userId);

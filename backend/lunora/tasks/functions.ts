@@ -16,6 +16,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { assertNotPaused } from "../chat/lib/pause-scope";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchById, patchRow } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
@@ -50,7 +51,17 @@ import {
 import { isValidCronExpression } from "../triggers/schedule";
 import { requireTaskAccount } from "./account";
 import { loadUserTasks, promoteDependents, queueCycle, startTask, statusMap } from "./internal";
-import { vGoalStatus, vTaskRunDestination, vTaskRunNoticeReason, vTaskRunOrigin, vTaskRunStatus, vTaskSkipReason, vTaskStatus, vVerdict } from "./validators";
+import {
+    vGoalStatus,
+    vTaskRunDestination,
+    vTaskRunNoticeReason,
+    vTaskRunOrigin,
+    vTaskRunStatus,
+    vTaskSkipReason,
+    vTaskStatus,
+    vUnavailableTools,
+    vVerdict,
+} from "./validators";
 import { isValidBranchName, parseRepoUrl } from "../coding-agents/commands";
 import { vCodingAgentAssignment } from "../coding-agents/validators";
 import { MAX_LENGTH } from "../lib/validators";
@@ -138,6 +149,7 @@ const vTaskRuns = v.array(
         startedAt: v.number(),
         status: vTaskRunStatus,
         threadId: v.union(v.string(), v.null()),
+        unavailableTools: v.union(vUnavailableTools, v.null()),
         verdict: v.union(vVerdict, v.null()),
     }),
 );
@@ -557,6 +569,7 @@ export const getTaskRuns = authQuery
                 startedAt: run.startedAt,
                 status: run.status,
                 threadId: run.threadId ?? null,
+                unavailableTools: run.unavailableTools ?? null,
                 verdict: run.verdict ?? null,
             };
         });
@@ -875,6 +888,8 @@ export const runTask = authMutation
         // A manual run starts clean; a reviewer's note belongs to "retry with note".
         await patchById(ctx.db, "tasks", task._id, { reviewNote: undefined });
 
+        await assertNotPaused(ctx, { userId });
+
         const landed = await startTask(ctx, task, "manual", statusMap(await loadUserTasks(ctx, userId)), now);
 
         if (!landed) {
@@ -972,6 +987,8 @@ export const reviewTask = authMutation
         const reviewNote = optionalText(args.note, TASK_NOTE_MAX, "Note");
 
         await patchById(ctx.db, "tasks", task._id, { reviewNote });
+
+        await assertNotPaused(ctx, { userId });
 
         const landed = await startTask(ctx, task, "retry", statusMap(await loadUserTasks(ctx, userId)), now);
 

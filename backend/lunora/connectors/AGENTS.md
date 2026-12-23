@@ -11,6 +11,11 @@
   top-level redirect carries no bearer JWT. Connected grants join chat as MCP
   servers keyed `connector:<slug>:<tool>`. GitHub Actions reserves secret names
   starting `GITHUB_`, so `GITHUB_CONNECTOR_*` is fed from `CONNECTOR_GITHUB_*`.
+- **Client choice** (`lib/begin-flow.ts`): an operator env client, else dynamic registration when the authorization server has a `registration_endpoint`, else the app's
+  hosted client metadata document when it advertises `client_id_metadata_document_supported` (`clientSource: "metadata"`, a public client with no secret), else registration
+  fails as before. The document is the web route `/oauth/client.json` (`apps/web/src/routes/oauth/`), built by `lib/client-metadata.ts` from `SITE_URL` alone: its `client_id` is
+  its own URL, its one redirect is `connectorRedirectUri`, and nothing in it comes from a request. A plain-http, loopback or address-literal site offers none (404). Both
+  sides must read the same site origin, or the server finds a `client_id` that does not match the URL it fetched.
 - **Inbound mail** (`gmail-feed.ts`): the two read tools a watcher may call (`search_threads`, `get_thread`) are in the constant `GMAIL_INBOX_TOOL` (unverified against a
   live authenticated server; its response schema is strict, so a drift fails the check instead of reading as empty). Each message must be in the
   inbox and match the owner's `from:`/`subject:` terms (`gmail-query.ts`: Gmail's precedence, saved with every group explicit) and have a usable time. The client

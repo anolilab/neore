@@ -13,6 +13,7 @@ import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { Pause, Play } from "lucide-react";
 import type { FC } from "react";
 
+import { usePauseState } from "@/features/chat/core/hooks/use-pause-state";
 import { isOwnerRunRefusal } from "@/features/chat/core/utils/owner-run-refusal";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
@@ -38,6 +39,7 @@ const RunPauseControlView: FC<RunPauseControlViewProps> = ({ className, isPendin
 );
 
 interface RunPauseControlProps {
+    botId?: string | null;
     className?: string;
     requested: boolean;
     /** The reply the control sits under: a click that lands after another took its place does nothing. */
@@ -45,15 +47,17 @@ interface RunPauseControlProps {
     threadId: string;
 }
 
-export const RunPauseControl: FC<RunPauseControlProps> = ({ className, requested, streamId, threadId }) => {
+export const RunPauseControl: FC<RunPauseControlProps> = ({ botId, className, requested, streamId, threadId }) => {
     const crpc = useCRPC();
     const { t } = useLingui();
     const unlockProof = useUnlockProof(threadId);
+    const { scope: pausedScope } = usePauseState(botId, threadId);
     const { data: access } = useQuery(crpc.chat.sharing.getThreadAccess.queryOptions(threadId ? { threadId: threadId as never, unlockProof } : skipToken));
     const { isPending: isPausing, mutate: pause } = useMutation(crpc.chat.run_pause.pauseRun.mutationOptions());
     const { isPending: isCancelling, mutate: cancel } = useMutation(crpc.chat.run_pause.cancelPauseRun.mutationOptions());
 
-    if (access?.permission !== "write" && access?.permission !== "admin") {
+    // A paused bot or a pause of everything is lifted by the banner above the composer, never one reply at a time.
+    if (pausedScope !== undefined || (access?.permission !== "write" && access?.permission !== "admin")) {
         return null;
     }
 

@@ -49,6 +49,7 @@ export const ROUTE_SECTIONS: ReadonlySet<string> = new Set([
     "impressum",
     "invite",
     "models",
+    "oauth",
     "offline-shell",
     "p",
     "page-manifest",

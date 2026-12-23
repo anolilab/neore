@@ -87,6 +87,8 @@ const SYSTEM_DB_IMPORTERS = [
     "usage/organization.ts",
     "gdpr/functions.ts",
     "skills/create-skill.ts",
+    // Whether a pause of the chat owner's holds a run: the owner's chat and bot are read for that answer alone, never returned.
+    "chat/lib/pause-scope.ts",
     // Whether the lead is shared at all, before a worker is allowed to reach the owner's computer: a refusal, never rows.
     "sub-agents/functions.ts",
     "skills/marketplace.ts",
@@ -108,6 +110,13 @@ const SYSTEM_DB_IMPORTERS = [
     "chat/lib/snapshot-cap-repair.ts",
     "chat/lib/snapshot-slots.ts",
     "chat/lib/snapshot-store.ts",
+    // A project's team notes: the level is decided by `noteAccessOf` (`access.ts`), which reads the state, grant and rows past the policy (they
+    // belong to the owner); the writers (`notes.ts`, `grants.ts`, `state.ts`) write past it after that decision, since the policy refuses every client write.
+    "project-notes/access.ts",
+    "project-notes/functions.ts",
+    "project-notes/grants.ts",
+    "project-notes/notes.ts",
+    "project-notes/state.ts",
     // The one insert of the sharing history: the writers have decided who may act, and a `system` event has no session to own the row.
     "sharing-history/record.ts",
 ].toSorted(byName);

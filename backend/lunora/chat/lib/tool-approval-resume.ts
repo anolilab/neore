@@ -17,6 +17,7 @@ import { enqueueJob } from "../../lib/job-queue";
 import { persistentTextStreaming } from "../streaming";
 import type { ToolRunConfig } from "./tool-run-config";
 import type { AskUserQuestionAnswer } from "../tools/ask-user-constants";
+import { pauseScopeOfThread, throwPaused } from "./pause-scope";
 
 export interface ResumeClaimedRunArgs {
     /** The user's answer for an approved `askUser` call, or the reference of a saved `requestSecret` — becomes the tool result. Never a secret value. */
@@ -38,6 +39,13 @@ export interface ResumeClaimedRunArgs {
 /** Returns the new stream's id, which the claimed row now records. */
 export const resumeClaimedRun = async (ctx: MutationCtx, args: ResumeClaimedRunArgs): Promise<string> => {
     const { answer, answerFileIds, answers, approvalId, approved, config, denyReason, ownerId, runId, threadId } = args;
+
+    // Answering starts a new run. Refused inside the claim's transaction, so the request stays open for later.
+    const paused = await pauseScopeOfThread(ctx, threadId, config.startedBy ?? ownerId);
+
+    if (paused !== undefined) {
+        throwPaused(paused);
+    }
 
     // A sub-agent's run leaves its wait with the claim, not when the job starts: a second answer meanwhile is refused
     // (`claimToolApproval`) rather than claimed for a continuation that would find the run already running. Loaded

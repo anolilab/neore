@@ -14,6 +14,15 @@ const currentUser = vi.hoisted(() => {
     return { value: undefined as Record<string, unknown> | undefined };
 });
 
+// The pause check has its own queries (`lib/pause-gate-http.ts`), which would shift the answers queued below.
+const pause = vi.hoisted(() => {
+    return { refusal: undefined as Response | undefined };
+});
+
+vi.mock("./lib/pause-gate-http", () => {
+    return { pausedSendRefusal: async () => pause.refusal };
+});
+
 vi.mock("../auth/lib/helper", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../auth/lib/helper")>()),
@@ -66,6 +75,7 @@ describe("/chat/media prompt check", () => {
 
     beforeEach(() => {
         currentUser.value = { _id: USER, isAnonymous: false };
+        pause.refusal = undefined;
         runAction = vi.fn(async () => {
             return { verdict: "clean" };
         });
@@ -182,6 +192,7 @@ describe("/chat/media: a refusal after the prompt was saved leaves the prompt's 
 
     beforeEach(() => {
         currentUser.value = { _id: USER, isAnonymous: false };
+        pause.refusal = undefined;
         wrote = true;
         runAction = vi.fn(async () => {
             return { verdict: "clean" };
@@ -203,6 +214,19 @@ describe("/chat/media: a refusal after the prompt was saved leaves the prompt's 
             promptMessageId: MESSAGE_ID,
             threadId: THREAD_ID,
         });
+    });
+
+    it("writes it for a pause that came after the send, before the prompt check, charging nothing", async () => {
+        pause.refusal = Response.json({ code: "PAUSED", error: "PAUSED", message: "Paused." }, { status: 409 });
+
+        const response = await call();
+
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ error: "PAUSED", replySaved: true });
+        expect(refusals()[0]?.[1]).toMatchObject({ error: "Paused." });
+        expect(runAction).not.toHaveBeenCalled();
+        expect(chargingCalls(runMutation)).toHaveLength(0);
+        expect(queue.enqueue).not.toHaveBeenCalled();
     });
 
     it("writes it for a prompt the safety screen flags, and for one it cannot screen, retryably", async () => {
@@ -328,6 +352,7 @@ describe("/chat/media: what is screened is what is sent", () => {
 
     beforeEach(() => {
         currentUser.value = { _id: USER, isAnonymous: false };
+        pause.refusal = undefined;
         queue.enqueue.mockClear();
         runAction = vi.fn(async () => {
             return { verdict: "clean" };

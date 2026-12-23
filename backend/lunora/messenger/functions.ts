@@ -875,6 +875,16 @@ export const claimThreadReply = internalMutation
         return claimed ? { claimed: true as const, newestUserMessageId: plan.newestUserMessageId } : { claimed: false as const };
     });
 
+const PAUSED_NOTICE_SCOPE = "messenger-paused";
+
+/** Whether this chat is still to be told about the pause that began at `since`: once per pause and chat. */
+export const claimPausedNotice = internalMutation
+    .input({ since: v.number(), threadId: v.id("threads"), userId: v.string() })
+    .output(v.boolean())
+    .mutation(async ({ args: { since, threadId, userId }, ctx }) =>
+        claimOnce(ctx, PAUSED_NOTICE_SCOPE, `${threadId}:${String(since)}`, AI_DISCLOSURE_CLAIM_TTL_MS, userId),
+    );
+
 const AI_DISCLOSURE_SCOPE = "messenger-ai-disclosure";
 
 /** Whether a chat has already been told its replies come from an AI. */

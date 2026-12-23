@@ -2,8 +2,9 @@
  * Starting an OAuth flow against a remote MCP server — shared by catalogue
  * connectors (`startConnectorOAuth`) and the user's own servers
  * (`startMcpServerOAuth`). Discovers the authorization server, picks a client
- * (operator env, else dynamic registration), stores the single-use state with
- * the encrypted PKCE verifier, and returns the URL to send the browser to.
+ * (operator env, else dynamic registration, else the app's hosted client
+ * metadata document when the server accepts one), stores the single-use state
+ * with the encrypted PKCE verifier, and returns the URL to send the browser to.
  *
  * For a user's own server whose authorization server lives on another site, it
  * stops BEFORE registering a client and asks for confirmation instead
@@ -15,6 +16,7 @@ import { internal } from "../../_generated/internal";
 import type { ActionCtx } from "../../_generated/server";
 import { SITE_URL } from "../../env";
 import { connectorRedirectUri } from "./client-config";
+import { connectorClientMetadataUrl } from "./client-metadata";
 import type { EnvOAuthClient } from "./client-config";
 import { foreignAuthorizationServerHosts, isTrusted } from "./authorization-server-site";
 import type { OAuthClient } from "./mcp-oauth";
@@ -51,7 +53,7 @@ const requireRedirectUri = (): string => {
 
 export interface BeginOAuthFlowOptions {
     authorizeParams: { key: string; value: string }[];
-    /** A pre-registered client, or `null` to register one dynamically. */
+    /** A pre-registered client, or `null` to register one dynamically (or use the hosted metadata document). */
     envClient: (EnvOAuthClient & { prefix: string }) | null;
     mcpUrl: string;
     /** Scopes to request; empty means "whatever the server advertises". */
@@ -105,13 +107,25 @@ export const beginOAuthFlow = async (
     const { envClient } = options;
 
     let client: OAuthClient;
+    let clientSource: "dcr" | "env" | "metadata" = "dcr";
+
+    // A server that offers registration keeps using it: the hosted document is only for one that does not.
+    const metadataClientId =
+        !envClient && !authorizationServer.registrationEndpoint && authorizationServer.clientIdMetadataDocumentSupported
+            ? connectorClientMetadataUrl(SITE_URL)
+            : null;
 
     if (envClient) {
+        clientSource = "env";
         client = {
             clientId: envClient.clientId,
             ...(envClient.clientSecret && { clientSecret: envClient.clientSecret }),
             tokenEndpointAuthMethod: chooseTokenEndpointAuthMethod(authorizationServer.tokenEndpointAuthMethodsSupported, Boolean(envClient.clientSecret)),
         };
+    } else if (metadataClientId) {
+        // A public client: the server reads the redirect URI from the document, and there is no secret.
+        clientSource = "metadata";
+        client = { clientId: metadataClientId, tokenEndpointAuthMethod: "none" };
     } else {
         try {
             client = await registerClient(authorizationServer, {
@@ -133,8 +147,8 @@ export const beginOAuthFlow = async (
         flow: {
             ...(envClient && { clientEnvPrefix: envClient.prefix }),
             clientId: client.clientId,
-            clientSource: envClient ? "env" : "dcr",
-            // An env client's secret stays in env; only a DCR-issued one is stored.
+            clientSource,
+            // An env client's secret stays in env and a metadata client has none; only a DCR-issued one is stored.
             ...(!envClient && client.clientSecret && { encryptedClientSecret: await encryptConnectorSecret(client.clientSecret) }),
             encryptedCodeVerifier: await encryptConnectorSecret(codeVerifier),
             issuer: authorizationServer.issuer,

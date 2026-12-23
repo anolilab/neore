@@ -242,6 +242,11 @@ const ctx = () =>
                 return [];
             }
 
+            // Nothing is paused here; answered before the recorded reads, which these cases assert.
+            if (name === "pauseScopeForSend") {
+                return { ownThread: true };
+            }
+
             state.queries.push(name);
 
             if (name === "getTriggerInternal") {
@@ -1210,5 +1215,50 @@ describe("a routine that checks first", () => {
             expect(state.judgePrompts[0]).toContain("Only act on overdue invoices.");
             expect(state.runs).toHaveLength(1);
         });
+    });
+});
+
+describe("a run queued before its owner paused", () => {
+    it("is kept for the end of the pause instead of running or being dropped", async () => {
+        const base = ctx() as any;
+        const paused = {
+            ...base,
+            runQuery: async (ref: unknown, args: unknown) => {
+                const answer = await base.runQuery(ref, args);
+
+                return answer?.ownThread === true ? { ...answer, scope: "all" } : answer;
+            },
+        };
+
+        await (executeTrigger as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(paused, { triggerId: "trigger-1" });
+
+        expect(state.mutations).toMatchObject([{ args: { args: { triggerId: "trigger-1" }, triggerId: "trigger-1" }, name: "holdTriggerRun" }]);
+        expect(state.scheduled).toStrictEqual([]);
+        expect(state.queries).not.toContain("getBotForRun");
+    });
+
+    it("lets go of a firing's hold when nothing of the run was kept", async () => {
+        const base = ctx() as any;
+        const paused = {
+            ...base,
+            runMutation: async (ref: unknown, args: unknown) => {
+                const answer = await base.runMutation(ref, args);
+
+                return state.mutations.at(-1)?.name === "holdTriggerRun" ? "dropped" : answer;
+            },
+            runQuery: async (ref: unknown, args: unknown) => {
+                const answer = await base.runQuery(ref, args);
+
+                return answer?.ownThread === true ? { ...answer, scope: "all" } : answer;
+            },
+        };
+
+        await (executeTrigger as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(paused, {
+            firing: 5,
+            sensitive: true,
+            triggerId: "trigger-1",
+        });
+
+        expect(state.mutations.map((mutation) => mutation.name)).toStrictEqual(["holdTriggerRun", "switchOffConsumedMoment"]);
     });
 });

@@ -46,6 +46,7 @@ import { chargeRound, loadTaskAccount, refundRoundKeys, roundQuotaKeys, roundWin
 import { wakeLeaseHeld } from "./pr-watch-wake-lease";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { PR_WATCH_MAX_WAKES, PR_WATCH_WAKE_COOLDOWN_MS, type WatchWakeReason } from "./pr-watch-logic";
+import { pauseScopeOfThread } from "../chat/lib/pause-scope";
 
 /**
  * How long a claimed delivery holds the link. The turn is a queue job: one invocation is capped at 15 minutes, and the claim-once
@@ -262,6 +263,11 @@ export const claimWatchWake = internalMutation
         }
 
         if (link.watchWakeLeaseUntil !== undefined && ctx.now < link.watchWakeLeaseUntil) {
+            return null;
+        }
+
+        // Paused: the reasons stay pending, so a poll after the pause delivers them once.
+        if ((await pauseScopeOfThread(ctx, String(link.threadId))) !== undefined) {
             return null;
         }
 

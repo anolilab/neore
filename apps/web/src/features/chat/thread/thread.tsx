@@ -58,6 +58,7 @@ import ThreadFindBar from "./find/thread-find-bar";
 import JumpToLastMessageListener, { jumpTargetId } from "./jump-to-last-message";
 import MediaGalleryView from "./media-gallery-view";
 import MessageList, { scrollToMessage } from "./message-list";
+import { PausedBanner } from "./paused-banner";
 import SubAgentParentBreadcrumb from "./sub-agent-parent-breadcrumb";
 import TextSelectionMenu from "./text-selection-menu";
 import ThreadMinimap from "./thread-minimap";
@@ -417,6 +418,9 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                 ) : (
                                     <ComposerStub onActivate={onActivateComposer} />
                                 ))}
+                            {!worker && !isWorkerLoading && sessionData && (
+                                <PausedBanner botId={thread?.botId} className="mb-2 w-full" threadId={isNewThread ? undefined : threadId} />
+                            )}
                             {!worker &&
                                 !isWorkerLoading &&
                                 (composerActive ? (

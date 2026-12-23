@@ -178,6 +178,32 @@ describe("buildAgentTools under an ask cap", () => {
     });
 });
 
+describe("buildAgentTools in an unattended run", () => {
+    it("leaves out a server tool that sends and names it by its server", async () => {
+        mcpTools = {
+            descriptors: new Map([
+                ["mcp_mail__search", { serverName: "mail", toolName: "search" }],
+                ["mcp_mail__send_email", { serverName: "mail", toolName: "send_email" }],
+            ]),
+            tools: { mcp_mail__search: fakeTool("search"), mcp_mail__send_email: fakeTool("send") },
+        };
+        const runQuery = vi.fn();
+
+        runQuery.mockResolvedValueOnce([{ enabled: true, name: "mail", protocol: "http", url: "https://mail.example/mcp" }]).mockResolvedValueOnce(overrides);
+
+        const result = await buildAgentTools(noBot(runQuery), {
+            headless: true,
+            model: "test-model",
+            organizationId: null,
+            searchMode: "web",
+            userId: "user",
+        });
+
+        expect(result.tools["mcp_mail__send_email"]).toBeUndefined();
+        expect(result.unattendedSendOrPay).toStrictEqual(["mail: send_email"]);
+    });
+});
+
 describe("buildAgentTools under an organization's policy", () => {
     /** A run in a thread filed under `org-a`, whose policy sets `cap`; returns what was built and which policies were read. */
     const buildInOrganization = async (cap: "ask" | "auto" | "off", headless = false) => {
