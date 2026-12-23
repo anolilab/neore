@@ -19,6 +19,7 @@ import { stopHostTurn } from "../../../acp/lib/finish";
 import { enqueueJob } from "../../../lib/job-queue";
 import { activeGoalsOf, endActiveGoals, endGoalsOfStream } from "../../goals/rows";
 import { patchRow } from "../../../lib/patch";
+import { pauseScopeOfThread } from "../../lib/pause-scope";
 import { protectedOwnerFor, throwOwnerRun } from "../../lib/owner-run-guard";
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { planPause, RATE_LIMIT_RESUME_SLACK_MS } from "../../lib/rate-limit-pause";
@@ -1471,6 +1472,10 @@ export const claimRunResume = internalMutation
             pauseCause: undefined,
             pauseHeld: undefined,
             pauseResetUnreported: undefined,
+            // A run whose worker died is resumed while its bot or its owner is paused: it stops after one step.
+            ...((await pauseScopeOfThread(ctx, stream.threadId, stream.userId)) === undefined
+                ? { pauseScoped: undefined }
+                : { pauseRequestedAt: ctx.now, pauseScoped: true as const }),
             pauseSnooze: undefined,
             // This invocation's own claim: the ceiling its beats may extend the expiry to counts from here (`beatExpiry`).
             runClaimedAt: ctx.now,
@@ -1495,7 +1500,7 @@ export const claimRunResume = internalMutation
     });
 
 /**
- * "Retry now": every live stream of the thread that is waiting out a rate limit resumes at once. The wait is ended by
+ * The "Retry now" resume: every live stream of the thread that is waiting out a rate limit resumes at once. The wait is ended by
  * queueing the same resume the pause queued — the claim (`claimRunResume`) lets the first of the two run it and drops the
  * other. Asking again once the wait has ended queues nothing, except for a pause whose resume is overdue by
  * {@link RESUME_OVERDUE_MS}: it was lost, and another is queued (the claim keeps two from both running). Returns whether
@@ -1504,6 +1509,74 @@ export const claimRunResume = internalMutation
  * Cutting a wait short may hit the same limit again, so that step may pause once more (`earlySteps`); a resume that
  * waited the whole pause out gets no such allowance.
  */
+export const resumePausedRuns = async (
+    ctx: MutationCtx,
+    args: { pauseId?: string; resumedBy?: string; streamId?: string; threadId: string },
+): Promise<boolean> => {
+    const live = await liveStreamsOf(ctx, args.threadId);
+    const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
+    const resumes: Doc<"persistentStreams">[] = [];
+    let resumed = false;
+
+    for (const stream of live) {
+        const { pause } = stream;
+
+        if (args.streamId !== undefined && String(stream._id) !== args.streamId) {
+            continue;
+        }
+
+        // An interrupted run's resume is the watchdog's (`interrupted.ts`): there is no wait to end early.
+        if (!pause || stream.pauseCause !== undefined || (args.pauseId !== undefined && pause.id !== args.pauseId)) {
+            continue;
+        }
+
+        // A reply its person paused resumes only when it is named, by that person or the thread's owner: "Retry now" for another
+        // reply's rate limit leaves it paused.
+        if (stream.pauseHeld === true && (args.streamId === undefined || (args.resumedBy !== stream.userId && args.resumedBy !== thread?.userId))) {
+            continue;
+        }
+
+        // A paused bot, or a pause of everything of the run's owner: it is lifted there, never one reply at a time.
+        if ((await pauseScopeOfThread(ctx, args.threadId, stream.userId)) !== undefined) {
+            continue;
+        }
+
+        const early = pause.retryAt > ctx.now;
+
+        // A pause the person resumes has no queued resume that could be late: once its reset has passed it is due at once.
+        if (!early && stream.pauseAwaitsPerson !== true && pause.retryAt > ctx.now - RESUME_OVERDUE_MS) {
+            continue;
+        }
+
+        const due = { ...pause, retryAt: ctx.now };
+
+        // A reply its person paused keeps its reset time until the resume claims it: the send guard reads it
+        // (`ownerRequestOpen`), and a job that is late or lost must not lift that.
+        await ctx.db.patch("persistentStreams", stream._id, {
+            ...(stream.pauseHeld !== true && { pause: due }),
+            ...(early && !stream.earlySteps?.includes(pause.from) && { earlySteps: [...(stream.earlySteps ?? []), pause.from] }),
+        });
+        await enqueueRunResume(due, 0);
+        resumes.push(stream);
+        resumed = true;
+    }
+
+    // The snooze the waits put on the chat ends with the waits they end (an early resume runs the reply now). Lifted after the
+    // loop, so a reply resumed in this same call does not count as one still paused.
+    const leaving = new Set<string>(resumes.map((stream) => stream._id));
+
+    // Latest snooze first: lifting a later snooze restores the value it extended, and an earlier reply's snooze can then match it.
+    // In stream order the earlier lift finds nothing to match, and the chat stays snoozed to a reset that no longer holds it.
+    const latestFirst = resumes.toSorted((a, b) => (b.pauseSnooze?.until ?? 0) - (a.pauseSnooze?.until ?? 0));
+
+    for (const stream of latestFirst) {
+        await liftPauseSnooze(ctx, stream, leaving);
+    }
+
+    return resumed;
+};
+
+/** {@link resumePausedRuns} for a caller outside this transaction. */
 export const retryPausedRunsNow = internalMutation
     .input({
         /** Only the pause the person saw: a reply paused again since is left as it is. */
@@ -1515,61 +1588,4 @@ export const retryPausedRunsNow = internalMutation
         threadId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.boolean())
-    .mutation(async ({ args, ctx }) => {
-        const live = await liveStreamsOf(ctx, args.threadId);
-        const thread = await ctx.db.get("threads", args.threadId as Id<"threads">);
-        const resumes: Doc<"persistentStreams">[] = [];
-        let resumed = false;
-
-        for (const stream of live) {
-            const { pause } = stream;
-
-            if (args.streamId !== undefined && String(stream._id) !== args.streamId) {
-                continue;
-            }
-
-            // An interrupted run's resume is the watchdog's (`interrupted.ts`): there is no wait to end early.
-            if (!pause || stream.pauseCause !== undefined || (args.pauseId !== undefined && pause.id !== args.pauseId)) {
-                continue;
-            }
-
-            // A reply its person paused resumes only when it is named, by that person or the thread's owner: "Retry now" for another
-            // reply's rate limit leaves it paused.
-            if (stream.pauseHeld === true && (args.streamId === undefined || (args.resumedBy !== stream.userId && args.resumedBy !== thread?.userId))) {
-                continue;
-            }
-
-            const early = pause.retryAt > ctx.now;
-
-            // A pause the person resumes has no queued resume that could be late: once its reset has passed it is due at once.
-            if (!early && stream.pauseAwaitsPerson !== true && pause.retryAt > ctx.now - RESUME_OVERDUE_MS) {
-                continue;
-            }
-
-            const due = { ...pause, retryAt: ctx.now };
-
-            // A reply its person paused keeps its reset time until the resume claims it: the send guard reads it
-            // (`ownerRequestOpen`), and a job that is late or lost must not lift that.
-            await ctx.db.patch("persistentStreams", stream._id, {
-                ...(stream.pauseHeld !== true && { pause: due }),
-                ...(early && !stream.earlySteps?.includes(pause.from) && { earlySteps: [...(stream.earlySteps ?? []), pause.from] }),
-            });
-            await enqueueRunResume(due, 0);
-            resumes.push(stream);
-            resumed = true;
-        }
-
-        // The snooze the waits put on the chat ends with the waits they end (an early resume runs the reply now). Lifted after the
-        // loop, so a reply resumed in this same call does not count as one still paused.
-        const leaving = new Set<string>(resumes.map((stream) => stream._id));
-
-        // Latest snooze first: lifting a later snooze restores the value it extended, and an earlier reply's snooze can then match it.
-        // In stream order the earlier lift finds nothing to match, and the chat stays snoozed to a reset that no longer holds it.
-        const latestFirst = resumes.toSorted((a, b) => (b.pauseSnooze?.until ?? 0) - (a.pauseSnooze?.until ?? 0));
-
-        for (const stream of latestFirst) {
-            await liftPauseSnooze(ctx, stream, leaving);
-        }
-
-        return resumed;
-    });
+    .mutation(async ({ args, ctx }) => await resumePausedRuns(ctx, args));

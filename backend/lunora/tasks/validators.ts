@@ -38,7 +38,7 @@ export const vVerdict = v.object({
  * was still queued or running, its result waits on a review, or it waits on its
  * dependencies.
  */
-export const vTaskSkipReason = v.union(v.literal("still_running"), v.literal("awaiting_review"), v.literal("blocked"));
+export const vTaskSkipReason = v.union(v.literal("still_running"), v.literal("awaiting_review"), v.literal("blocked"), v.literal("paused"));
 
 /**
  * Where a recurring task's run goes: a new thread each run (the default, also

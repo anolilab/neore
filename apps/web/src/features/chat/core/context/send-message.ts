@@ -1,6 +1,7 @@
 import { stripHiddenText } from "@neore/ai/utils";
 import { api } from "@neore/backend/api";
 import { OWNER_REQUEST_OPEN_CODE } from "@neore/backend/chat/owner-guard-codes";
+import { PAUSED_CODE } from "@neore/backend/chat/paused-code";
 import type { Id } from "@neore/backend/dataModel";
 import { currentUnlockProof, withUnlockProofBody } from "@neore/client-runtime";
 import type { QueryClient } from "@tanstack/react-query";
@@ -103,6 +104,8 @@ export interface SendMessageTexts {
     mediaRunNotSent: () => string;
     /** The owner has a request open that only they can answer (`OWNER_REQUEST_OPEN`): the message stays in the composer. */
     ownerRequestOpen: () => string;
+    /** Everything, or the chat's bot, is paused (`PAUSED`): the message stays in the composer. */
+    paused: () => string;
     sessionNotReady: () => string;
 }
 
@@ -737,6 +740,14 @@ const runSendMessageBody = async (
             if (composerSend && errorData.error === OWNER_REQUEST_OPEN_CODE) {
                 handBackDraft();
                 showWarning(texts.ownerRequestOpen());
+                report.refused();
+
+                return;
+            }
+
+            if (errorData.error === PAUSED_CODE) {
+                handBackDraft();
+                showWarning(texts.paused());
                 report.refused();
 
                 return;

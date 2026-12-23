@@ -62,6 +62,7 @@ import { collectStream, INTERRUPTED, pollStream, toNdjsonStream } from "./stream
 import { shardContext } from "../lib/http-shard";
 import { httpLogger } from "../lib/logger";
 import { threadShardFor } from "../lib/thread-shard";
+import { PAUSED_CODE } from "../chat/lib/paused-code";
 import { OWNER_REQUEST_OPEN_CODE, OWNER_RUN_CODE } from "../chat/lib/owner-guard-codes";
 import { isOwnerRunError, OWNER_RUN_MESSAGE } from "../chat/lib/owner-run-guard";
 import { isThreadLocked, THREAD_LOCKED_CODE } from "../lib/thread-lock";
@@ -190,6 +191,11 @@ const chatStartError = (status: number, body: { code?: string; error?: string; m
         return new PublicApiError("conflict", body.message ?? "The owner has a request open in this chat that only they can answer.", {
             code: OWNER_REQUEST_OPEN_CODE,
         });
+    }
+
+    // A paused bot, or everything paused (`chat/lib/pause-scope.ts`).
+    if (status === 409 && body.code === PAUSED_CODE) {
+        return new PublicApiError("conflict", body.message ?? "This is paused. Resume it in the app to start anything new.", { code: PAUSED_CODE });
     }
 
     if (status === 409 && body.error === "HOST_RUN_THREAD") {

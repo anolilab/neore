@@ -125,6 +125,7 @@ const TRIGGER_BASE = {
 /** The triggers tab: one schedule, one webhook and one that failed last time. */
 export const triggerFixtures = (): LunoraFixture[] => [
     ...userFixtures(),
+    lunora(api.chat.pause_scope.getPauseState, {}),
     lunora(api.bots.functions.listBots, []),
     lunora(api.triggers.functions.getTriggers, [
         {

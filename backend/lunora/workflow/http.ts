@@ -15,6 +15,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
+import { pausedResponse } from "../chat/lib/pause-gate-http";
 import { rateLimitTierOf } from "../chat/lib/daily-limit";
 import { checkRateLimit, getRateLimitKey } from "../lib/rate-limiter";
 import {
@@ -90,6 +91,11 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
     }
 
     const userId = user._id;
+    const pause = await context.runQuery(internal.chat.pause_scope.pauseScopeForSend, { userId });
+
+    if (pause?.scope !== undefined) {
+        return pausedResponse(pause.scope);
+    }
 
     // The same budget as `executeWorkflow`, resolved the way its `rateLimit()`
     // middleware resolves it: admins and the paid plan (the active

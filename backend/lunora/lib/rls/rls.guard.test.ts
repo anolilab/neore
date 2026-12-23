@@ -87,6 +87,8 @@ const SYSTEM_DB_IMPORTERS = [
     "usage/organization.ts",
     "gdpr/functions.ts",
     "skills/create-skill.ts",
+    // Whether a pause of the chat owner's holds a run: the owner's chat and bot are read for that answer alone, never returned.
+    "chat/lib/pause-scope.ts",
     // Whether the lead is shared at all, before a worker is allowed to reach the owner's computer: a refusal, never rows.
     "sub-agents/functions.ts",
     "skills/marketplace.ts",

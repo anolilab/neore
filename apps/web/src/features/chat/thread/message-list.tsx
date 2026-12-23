@@ -116,7 +116,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
     const maxWidth = maxWidthProp ?? "65ch";
     const { t } = useLingui();
     const { loadMore, messages: threadMessages, messagesReady, messagesStatus } = useChatMessages();
-    const { threadId } = useChatThread();
+    const { thread, threadId } = useChatThread();
     // A goal's own instructions are not the user's messages: each shows as a "Review: …" note after the reply it
     // followed, and the verdicts that note already says sit under the replies they judged.
     const goal = useThreadGoal(threadId);
@@ -440,6 +440,7 @@ const MessageList: FC<MessageListProps> = memo(({ className, editComposerCompone
                         )}
                         {activeStreamId && !pause?.byPerson && isPausable !== false && threadId && (
                             <RunPauseControl
+                                botId={thread?.botId}
                                 className="mx-auto w-full max-w-(--thread-max-width) pb-3"
                                 requested={pauseRequested === true}
                                 streamId={activeStreamId}

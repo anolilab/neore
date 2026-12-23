@@ -11,6 +11,10 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./cron";
+import { pauseScopeOf } from "../chat/lib/pause-scope";
+
+/** What a routine shows for a slot a pause skipped; the next run that happens clears it. */
+const PAUSED_SKIP_REASON = "Skipped: paused";
 
 // Max triggers to process per cron run to avoid mutation limits
 const TRIGGER_BATCH_SIZE = 25;
@@ -62,6 +66,17 @@ export const checkDueTriggers = internalMutation
 
             if (step.kind === "switchOff") {
                 await ctx.db.patch("triggers", triggerId, { enabled: false, lastError: step.reason, updatedAt: now });
+
+                continue;
+            }
+
+            // A slot that falls in a pause is skipped, never run later.
+            if ((await pauseScopeOf(ctx, { botId: trigger.botId, userId: trigger.userId })) !== undefined) {
+                await ctx.db.patch("triggers", triggerId, {
+                    lastError: PAUSED_SKIP_REASON,
+                    ...(step.nextTime !== undefined && { nextTriggerAt: step.nextTime }),
+                    updatedAt: now,
+                });
 
                 continue;
             }

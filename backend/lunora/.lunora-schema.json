@@ -4538,8 +4538,26 @@
           "optional": true,
           "unique": false
         },
+        "pauseEndedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "pausedAllAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "providerApiKeys": {
           "kind": "any",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "releasePendingAt": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -5020,6 +5038,12 @@
           "kind": "string",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "pausedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "permissionMode": {
@@ -12259,6 +12283,66 @@
           "fields": [
             "userId",
             "skillId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
+    "heldTriggerRuns": {
+      "commitOrdered": false,
+      "fields": {
+        "args": {
+          "kind": "any",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "createdAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "key": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "triggerId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "triggers"
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_createdAt": {
+          "fields": [
+            "createdAt"
+          ],
+          "unique": false
+        },
+        "by_triggerId_key": {
+          "fields": [
+            "triggerId",
+            "key"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
           ],
           "unique": false
         }
@@ -24780,6 +24864,13 @@
           "unique": false,
           "literal": "true"
         },
+        "pauseScoped": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "pauseSnooze": {
           "kind": "object",
           "nullable": false,
@@ -32918,6 +33009,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"paused\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"still_running\""
             }
           ]
@@ -34267,6 +34365,12 @@
           "kind": "string",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "reviewHeld": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "round": {

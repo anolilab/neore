@@ -13,6 +13,7 @@ import { ATTACH_WINDOW_EXPIRED_MESSAGE, attachCountWithinCap, attachWindowOpen, 
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
+import { pausedSendRefusal } from "./lib/pause-gate-http";
 import { assertPaidModel } from "./lib/enabled-model";
 import { MEDIA_RUN_STAMP_MAX_IMAGES } from "./lib/media-run-stamp";
 import { isMessageReferenceKind, mergeReferences, splitReferences } from "./reference-message";
@@ -1269,6 +1270,10 @@ const runChatStartOnShard = async (
         threadSwitched = ownThread?.activeAgent !== undefined;
     }
 
+    // Nothing new starts for a paused bot or person. Answered after the claim, like the owner's open request below: a resend of a
+    // finished send stays a duplicate, while one that would still start its run is refused.
+    const pausedRefusal = await pausedSendRefusal(context, { botId: threadBotId, threadId: validThreadId, userId });
+
     // A chat whose bot was deleted is a plain chat again, so the bot rules apply only to a bot that still exists.
     const bot = threadBotId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId: threadBotId, userId }) : null;
 
@@ -1455,6 +1460,16 @@ const runChatStartOnShard = async (
             },
             { status: 409 },
         );
+    }
+
+    if (pausedRefusal && startOutcome?.outcome !== "duplicate") {
+        if (startOutcome?.outcome === "claimed") {
+            await context
+                .runMutation(internal.chat.start_claim.releaseChatStart, { claim: startOutcome.claim })
+                .catch((error: unknown) => chatLogger.error("[chat] Could not release a refused send's claim; it lapses on its own", error));
+        }
+
+        return pausedRefusal;
     }
 
     // A resend whose saved record is gone (its claim lapsed between the read and this claim) is a new send to the claim, with
@@ -2246,6 +2261,12 @@ const editMessageAttached = async (
             return hostRunThreadResponse();
         }
 
+        const pausedRefusal = await pausedSendRefusal(context, { threadId, userId });
+
+        if (pausedRefusal) {
+            return pausedRefusal;
+        }
+
         // The edit's files are checked on the caller's own shard too: this route runs on the thread owner's (`onThreadShard`).
         // The claim is held from here until the outer handler answers.
         const fileAttach = await beginFileAttach(context, { fileIds, threadId, unlockProof, userId });
@@ -2801,6 +2822,13 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
             return response;
         }
     };
+
+    // After the access gate, so a stranger learns nothing about what the owner paused. Before the prompt check, itself a model call.
+    const pausedRefusal = await pausedSendRefusal(context, { threadId, userId: authenticatedUserId });
+
+    if (pausedRefusal) {
+        return await refuse(pausedRefusal);
+    }
 
     // The prompt the job will give the provider is the saved message's, and the negative prompt is this request's. Checked before the
     // references are resolved (their claims) and before the charge: a refused prompt costs nothing and queues nothing. A guest never

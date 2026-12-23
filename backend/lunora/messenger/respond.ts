@@ -98,6 +98,7 @@ const completeMediaMessage = async (
         caption?: string;
         keys: Record<string, string>;
         messageId: Id<"messages">;
+        paused?: boolean;
         platform: string;
         threadId: Id<"threads">;
         userId: string;
@@ -265,6 +266,9 @@ const sendToolReplyMedia = async (
     return await sendReplyMedia(ctx, { ...options, sendText: async (text) => await sendPlatformMessage(delivery, text, keys) });
 };
 
+/** What a sender is told, once, while the assistant is paused. */
+const PAUSED_NOTICE = "This assistant is paused and will not reply to this message.";
+
 /**
  * Answer one inbound message: complete its media, then run the agent (with the
  * connection's tools when the owner enabled them) and send the text and any
@@ -282,11 +286,36 @@ export const respondToInbound = async (ctx: ActionCtx, args: RespondArgs): Promi
 
         // A notice (unsupported content) answers this one message, no model run.
         let responseText = notice;
+        // Asked before the media is stored: a recording is not transcribed, and so not charged, while paused.
+        const paused = await ctx.runQuery(internal.chat.pause_scope.pauseScopeForSend, { threadId, userId });
+
         const unreadableMedia =
             messageId !== undefined &&
             attachments !== undefined &&
             attachments.length > 0 &&
-            !(await completeMediaMessage(ctx, { attachments, caption, keys: messengerKeys, messageId, platform, threadId, userId }));
+            !(await completeMediaMessage(ctx, {
+                attachments,
+                caption,
+                keys: messengerKeys,
+                messageId,
+                paused: paused?.scope !== undefined,
+                platform,
+                threadId,
+                userId,
+            }));
+
+        // Paused (the bot, or everything of the owner's): the message and its media are saved, the sender is told once, and
+        // nothing is answered later.
+        if (paused?.scope !== undefined) {
+            if (
+                isReplyWindowOpen(delivery) &&
+                (await ctx.runMutation(internal.messenger.functions.claimPausedNotice, { since: paused.since ?? 0, threadId, userId }))
+            ) {
+                await sendPlatformMessage(delivery, PAUSED_NOTICE, messengerKeys);
+            }
+
+            return;
+        }
 
         // Outside a customer-service window the platform will refuse the reply,
         // so do not spend the owner's model budget producing one.
