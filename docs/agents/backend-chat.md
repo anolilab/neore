@@ -259,9 +259,11 @@ The rule is in `backend/lunora/chat/AGENTS.md`; this is the reasoning.
   content-safety pass" on purpose, because it voices a reply a model already wrote; a media speech send is typed text.
 - So the media sends ask first. `lib/media-prompt-safety.ts` posts the prompt and the negative prompt as user messages to the gateway's
   `POST /internal/content-safety` (the middleware plus an empty 204). An HTTP action has no `ctx.services`, so the call is the internal
-  action `chat/media_prompt_safety.ts#screenMediaPrompt`, which answers a verdict and never throws. It runs in `runChatStart` right after
-  the sign-in, before `isSavedResend`, the file attach, the thread attach, the `clientMessageId` claim, the reference resolver and every
-  save or charge, and in `/chat/media` before `resolveMediaReferences` and `chargeDailyLimit`. Both entry points check: `/chat/media`
+  action `chat/media_prompt_safety.ts#screenMediaPrompt`, which answers a verdict and never throws. In `runChatStart` it runs after the
+  access gate and the pause read (a paused send saves nothing, so it calls no model and answers 409 `PAUSED`; a stranger gets the
+  access refusal and learns nothing of the pause), before the `clientMessageId` claim, the reference resolver and every save or charge;
+  the file attach's short-lived claims are already held and a refusal releases them. In `/chat/media` it runs after the pause check and
+  before `resolveMediaReferences` and `chargeDailyLimit`. Both entry points check: `/chat/media`
   also serves a regenerate and "Run again", whose saved prompt `/chat/start` did not see, and is a route of its own.
 - Fail closed. A media send is a paid provider call; if the check were skipped when the gateway cannot answer, the check would be
   optional. Anything but the gateway's 204 or its own `BANNED_CONTENT` 400 (a 404 from a gateway that has not shipped the route yet, a 5xx,
