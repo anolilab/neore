@@ -82,6 +82,22 @@ const files = async (projectId: string): Promise<any[]> => {
     return list.files;
 };
 
+const contents = async (projectId: string): Promise<string[][]> => {
+    const list = await files(projectId);
+
+    return list.map((file) => [file.id, file.content]);
+};
+const fileIds = async (projectId: string): Promise<string[]> => {
+    const list = await files(projectId);
+
+    return list.map((file) => file.id);
+};
+const fileAt = async (projectId: string, index: number): Promise<any> => {
+    const list = await files(projectId);
+
+    return list[index];
+};
+
 const save = async (projectId: string, ruleFiles: object[]): Promise<void> => {
     const { revision } = await read(OWNER, listProjectRuleFiles, { projectId });
 
@@ -214,7 +230,7 @@ describe("offering a suggestion", () => {
 
         await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
         expect(await stored("projects", projectId)).toMatchObject({ context: "Old instructions." });
-        expect((await files(projectId)).map((file) => file.id)).toStrictEqual(["context", "tests"]);
+        await expect(fileIds(projectId)).resolves.toStrictEqual(["context", "tests"]);
     });
 });
 
@@ -250,7 +266,7 @@ describe("deciding", () => {
         const id = await replace(projectId, "Use spaces.");
 
         await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
-        expect((await files(projectId)).map((file) => [file.id, file.content])).toStrictEqual([
+        await expect(contents(projectId)).resolves.toStrictEqual([
             ["style", "Use spaces."],
             ["tests", TESTS.content],
         ]);
@@ -264,7 +280,7 @@ describe("deciding", () => {
 
         await expect(decide(OWNER, added, "accept")).resolves.toBe("accepted");
         await expect(decide(OWNER, removed, "accept")).resolves.toBe("accepted");
-        expect((await files(projectId)).map((file) => file.id)).toStrictEqual(["style", "new"]);
+        await expect(fileIds(projectId)).resolves.toStrictEqual(["style", "new"]);
     });
 
     it("is not stale for a change to another file, and is for a change to the same one", async () => {
@@ -275,14 +291,14 @@ describe("deciding", () => {
 
         await expect(read(OWNER, getRuleFileProposal, { proposalId: id })).resolves.toMatchObject({ stale: false });
         await expect(decide(OWNER, id, "accept")).resolves.toBe("accepted");
-        expect((await files(projectId))[1]).toMatchObject({ content: "More tests." });
+        await expect(fileAt(projectId, 1)).resolves.toMatchObject({ content: "More tests." });
 
         const second = await replace(projectId, "Use two spaces.");
 
         await save(projectId, [{ ...STYLE, content: "The owner's." }, TESTS]);
 
         await expect(decide(OWNER, second, "accept")).resolves.toBe("stale");
-        expect((await files(projectId))[0]).toMatchObject({ content: "The owner's." });
+        await expect(fileAt(projectId, 0)).resolves.toMatchObject({ content: "The owner's." });
     });
 
     it("answers stale for an added file whose id has since been taken", async () => {
