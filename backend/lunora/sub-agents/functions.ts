@@ -72,6 +72,7 @@ import { findPendingRequestOnLatestTurn, latestTurnRows, openRequestsOfLatestTur
 import { denyToolApprovalRun, isToolApprovalRunExpired, PENDING_APPROVAL_TTL_MS, pendingApprovalCutoff } from "../chat/lib/tool-approval-cleanup";
 import { MAX_LENGTH } from "../lib/validators";
 import { RUN_STALE_MS, RUN_WATCH_RETRY } from "../chat/lib/interrupted-run";
+import { isAlwaysAllowRefused } from "../chat/lib/tool-permissions";
 import { HOST_SESSION_BUSY_RETRY_MS, HOST_START_MAX_ATTEMPTS, hostRunActivity, hostStartRetryDelayMs, sendHostRunTurn } from "./host-runs";
 
 import { admittedThreadMessages } from "../agent/admitted-thread-db";
@@ -2618,6 +2619,8 @@ const cutAt = (text: string, max: number): string => {
 };
 
 const vSubAgentApproval = v.object({
+    // The tool is never allowed for good (`isAlwaysAllowRefused`): the card offers no "Always allow".
+    alwaysRefused: v.boolean(),
     approvalId: v.string(),
     childThreadId: v.id("threads"),
     input: v.string(),
@@ -2643,6 +2646,7 @@ const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: Pendin
     const shown = cutAt(input, SUB_AGENT_APPROVAL_INPUT_MAX);
 
     return {
+        alwaysRefused: isAlwaysAllowRefused((request.toolName && row.config.toolPermissionKeys?.[request.toolName]) || ""),
         approvalId: row.approvalId,
         childThreadId: row.threadId as Id<"threads">,
         input: shown,
