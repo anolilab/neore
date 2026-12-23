@@ -419,12 +419,17 @@ export const stepAfter = (script: ScriptedStep[], index: number, warnedAt: numbe
     const start = script.findIndex((step) => step.loop === true);
     const end = start + script.filter((step) => step.loop === true).length;
 
-    return start !== -1 && warnedAt >= start && warnedAt < end && index > warnedAt ? script[end + (index - warnedAt - 1)] : script[index];
+    return script[start !== -1 && warnedAt >= start && warnedAt < end && index > warnedAt ? end + (index - warnedAt - 1) : index];
 };
 
 /** The reply a conversation with `done` tool results is at: a script with a loop is read by `stepAfter`, any other by `replyAt` (a reply of several calls adds several results). */
-const replyAfter = (script: ReadonlyArray<ScriptedStep>, done: number, warnedAt: number): ScriptedStep | undefined =>
-    script.some((step) => step.loop === true) ? stepAfter([...script], done, warnedAt) : replyAt(script, done);
+const replyAfter = (script: ReadonlyArray<ScriptedStep>, done: number, warnedAt: number): ScriptedStep | undefined => {
+    if (script.some((step) => step.loop === true)) {
+        return stepAfter([...script], done, warnedAt);
+    }
+
+    return replyAt(script, done);
+};
 
 /** The usual script of a task: the look, the command, the reads and writes of the reference answer; for an agent that offers `apply_patch`, one patch; for one that offers `process`, the plain script around a background process. */
 const usualResponder =

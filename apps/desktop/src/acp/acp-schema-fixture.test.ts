@@ -15,6 +15,8 @@ const requireFromHere = createRequire(import.meta.url);
 const published = requireFromHere("@agentclientprotocol/sdk/schema/v1/schema.json") as { $defs: Record<string, Json> };
 const fixture = JSON.parse(readFileSync(new URL("../../../../packages/device-core/tests/fixtures/acp_agent_frames.json", import.meta.url), "utf8")) as Fixture;
 
+const OPTIONAL_MARK = /\?$/;
+
 /** The properties and required names of a published definition, following `$ref` and `allOf`. */
 const shapeOf = (node: Json): { props: Set<string>; required: Set<string> } => {
     const found = { props: new Set<string>(), required: new Set<string>() };
@@ -25,15 +27,19 @@ const shapeOf = (node: Json): { props: Set<string>; required: Set<string> } => {
             walk(published.$defs[ref.replace("#/$defs/", "")] as Json);
         }
 
-        for (const name of Object.keys((current.properties as Json | undefined) ?? {})) {
+        const properties = Object.keys((current.properties as Json | undefined) ?? {});
+        const required = (current.required as string[] | undefined) ?? [];
+        const parts = (current.allOf as Json[] | undefined) ?? [];
+
+        for (const name of properties) {
             found.props.add(name);
         }
 
-        for (const name of (current.required as string[] | undefined) ?? []) {
+        for (const name of required) {
             found.required.add(name);
         }
 
-        for (const part of (current.allOf as Json[] | undefined) ?? []) {
+        for (const part of parts) {
             walk(part);
         }
     };
@@ -58,7 +64,7 @@ const fieldsOf = (spec: unknown): Record<string, unknown> => {
 const pinned = (label: string, spec: unknown, node: Json | string, tag?: string) => {
     const sdk = shapeOf(typeof node === "string" ? (published.$defs[node] as Json) : node);
     const fields = Object.keys(fieldsOf(spec));
-    const names = new Set(fields.map((field) => field.replace(/\?$/, "")));
+    const names = new Set(fields.map((field) => field.replace(OPTIONAL_MARK, "")));
     const required = new Set(fields.filter((field) => !field.endsWith("?")));
 
     expect([label, ...[...names].filter((name) => name !== tag && !sdk.props.has(name))]).toEqual([label]);

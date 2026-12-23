@@ -1169,12 +1169,14 @@ jobs:
               run: "node apps/desktop/scripts/host-bundle.mjs build x86_64-pc-windows-msvc"
 
             - name: "Run the Windows host binary and write its manifest entry"
-              shell: "cmd"
+              shell: "bash"
               run: |
-                  apps\desktop\host-bundle\neore-host-x86_64-pc-windows-msvc.exe agent < NUL
-                  if errorlevel 1 exit /b 1
+                  # A start with a policy, as the desktop starts it (a bare `agent` refuses): one existing folder, in the
+                  # drive form with forward slashes, which is JSON as it stands and which Windows reads as a path.
+                  folder="$(cygpath -m "$(mktemp -d)")"
+                  apps/desktop/host-bundle/neore-host-x86_64-pc-windows-msvc.exe agent --policy "{\"dataDir\":null,\"roots\":[\"$folder\"]}" < /dev/null
                   node apps/desktop/scripts/host-bundle.mjs manifest --allow-partial
-                  findstr /C:"x86_64-pc-windows-msvc" apps\desktop\host-bundle\manifest.json
+                  grep -F "x86_64-pc-windows-msvc" apps/desktop/host-bundle/manifest.json
 
             # The shell on a real ConPTY: the host process, the session and the shell selection. The rest of the
             # desktop unit tests are not part of this job yet.

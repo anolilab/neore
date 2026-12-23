@@ -119,12 +119,12 @@ export interface Comparison {
     /** `gateable` is false when the set cannot detect its bar: the numbers are shown for the owner to decide, and `kept` is not a gate. */
     decisions: (Decision & { gateable: boolean })[];
     feature: string;
-    /** S3a's turns and tokens: REPORTED on the long-session tasks (the bar is on success), never gated. */
-    reported?: (RatioSummary & { metric: Metric })[];
     /** Set where the feature's bar is not the verdict (an arm's `judgedAs`, `arms.ts`): how the comparison is judged instead; `kept` on it means nothing. */
     judgedAs?: string;
     /** Runs of this set in which the agent's loop guard ended a turn (arm `s6`), for each agent: whether it stopped a run that succeeds without it can be read here. */
     loopStopped: { baseline: number; feature: number };
+    /** S3a's turns and tokens: REPORTED on the long-session tasks (the bar is on success), never gated. */
+    reported?: (RatioSummary & { metric: Metric })[];
     set: SetName;
     /** S3a's own statistic on the long-session tasks (`decideSuccessGain`), with whether this file lets it be judged at all. Absent when no long-session task has runs in both arms (`successGainUnavailable`). */
     successGain?: SuccessGainResult;

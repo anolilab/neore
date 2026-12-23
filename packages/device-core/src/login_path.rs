@@ -382,8 +382,11 @@ mod tests {
     fn the_account_database_names_a_shell_and_a_home() {
         let (shell, home) = account_shell().expect("this account is in the database");
 
-        assert!(shell.is_absolute(), "{shell:?}");
-        assert!(home.is_dir(), "{home:?}");
+        assert!(
+            shell.is_absolute(),
+            "the account database names no absolute shell"
+        );
+        assert!(home.is_dir(), "the account database names no existing home");
     }
 
     #[test]

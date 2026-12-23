@@ -75,8 +75,9 @@ const SIGNAL: &str = "try { if ($env:NEORE_SHELL_STARTED) { [void][System.Thread
 /// A shell the system already started in the folder (its location is the folder) is left where it is: nothing to enter, and its
 /// relative paths resolve there. Otherwise two steps, so a failure says which: the process's own folder (`SetCurrentDirectory`, which a program the command starts inherits),
 /// then PowerShell's location (`Set-Location`, which its cmdlets resolve a relative path against). A failure writes the step, the
-/// folder, whether the folder and its parent are visible to this shell at all, and the error, and exits with [`NOT_ENTERED_EXIT`].
-const LOCATION: &str = "try { if ($env:NEORE_SHELL_CWD -and ((Get-Location).Path -ne $env:NEORE_SHELL_CWD)) { $neoreStep = 'SetCurrentDirectory'; [System.IO.Directory]::SetCurrentDirectory($env:NEORE_SHELL_CWD); $neoreStep = 'Set-Location'; Set-Location -LiteralPath $env:NEORE_SHELL_CWD -ErrorAction Stop } } catch { try { $neoreSeen = 'folder visible: ' + [System.IO.Directory]::Exists($env:NEORE_SHELL_CWD) + ', parent visible: ' + [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($env:NEORE_SHELL_CWD)) } catch { $neoreSeen = 'not checked' }; [Console]::Error.WriteLine('neore: could not enter the working folder (' + $neoreStep + ', ' + $env:NEORE_SHELL_CWD + ', ' + $neoreSeen + '): ' + $_.Exception.Message); exit 20052 }\n";
+/// folder, whether the folder, its parent and each folder above are visible to this shell at all, and the error, and exits with
+/// [`NOT_ENTERED_EXIT`].
+const LOCATION: &str = "try { if ($env:NEORE_SHELL_CWD -and ((Get-Location).Path -ne $env:NEORE_SHELL_CWD)) { $neoreStep = 'SetCurrentDirectory'; [System.IO.Directory]::SetCurrentDirectory($env:NEORE_SHELL_CWD); $neoreStep = 'Set-Location'; Set-Location -LiteralPath $env:NEORE_SHELL_CWD -ErrorAction Stop } } catch { try { $neoreSeen = 'folder visible: ' + [System.IO.Directory]::Exists($env:NEORE_SHELL_CWD) + ', parent visible: ' + [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($env:NEORE_SHELL_CWD)); $neoreUp = ''; $neoreAt = [System.IO.Path]::GetDirectoryName($env:NEORE_SHELL_CWD); for ($neoreN = 0; $neoreAt -and $neoreN -lt 16; $neoreN++) { $neoreUp += ' ' + $neoreAt + '=' + [System.IO.Directory]::Exists($neoreAt); $neoreAt = [System.IO.Path]::GetDirectoryName($neoreAt) }; $neoreSeen += ', folders above:' + $neoreUp } catch { $neoreSeen = 'not checked' }; [Console]::Error.WriteLine('neore: could not enter the working folder (' + $neoreStep + ', ' + $env:NEORE_SHELL_CWD + ', ' + $neoreSeen + '): ' + $_.Exception.Message); exit 20052 }\n";
 
 /// The script PowerShell runs for `line`: the preamble, the command on lines of its own (so a trailing comment cannot
 /// swallow what follows), and the exit code.
@@ -459,6 +460,9 @@ mod tests {
         assert!(LOCATION.contains(CWD_VARIABLE));
         assert!(LOCATION.contains(&format!("exit {NOT_ENTERED_EXIT}")));
         assert!(LOCATION.contains(NOT_ENTERED_MARK));
+        // A failure names every folder above the run's folder this shell can see, so the next report says which one it could not pass.
+        assert!(LOCATION.contains("folders above:"));
+        assert!(LOCATION.contains("GetDirectoryName($neoreAt)"));
         // The two codes say different things and are never the same number.
         assert_ne!(NOT_ENTERED_EXIT, NOT_STARTED_EXIT);
         assert!(text.find("Import-Module").unwrap() < text.find("Set-Location").unwrap());

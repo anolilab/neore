@@ -42,6 +42,13 @@ afterEach(() => {
     folders.length = 0;
 });
 
+/**
+ * Each run of the dry run is a copy of the task, a fake-agent process and the task's own check (a process too), and these tests need four
+ * of them: two runs of each of two arms is the least that shows the plan order and a variance. The work is the thing under test, so the
+ * test gets the time (5 s is not enough on a loaded shard) the way the other eval tests that start processes do.
+ */
+const FOUR_RUNS_MS = 60_000;
+
 describe("the dry run, end to end through the fake agent", () => {
     it("runs each task N times per arm, in plan order, and records what the runner owns", async () => {
         const arms = dryArms([
@@ -66,7 +73,7 @@ describe("the dry run, end to end through the fake agent", () => {
         // Success is the task's own check on what the agent left: the arm that writes the answer passes, the one that does not fails.
         expect(records.filter((record) => record.arm === "always").every((record) => record.success)).toBe(true);
         expect(records.filter((record) => record.arm === "never").every((record) => !record.success)).toBe(true);
-    });
+    }, FOUR_RUNS_MS);
 
     it("goes on to the next prompt after a turn the agent's loop guard ended, judges the run, and never counts it as one that could not run", async () => {
         const task = { ...byId("ts-01-tag-case"), prompts: ["first", "second", "third"] };
@@ -94,7 +101,7 @@ describe("the dry run, end to end through the fake agent", () => {
         }
 
         expect(toSamples(of("stopped")).every((sample) => sample.loopStopped === true)).toBe(true);
-    });
+    }, FOUR_RUNS_MS);
 
     it("writes a baseline file with a row per task and agent, and the variance of each set", async () => {
         const out = scratchFolder("neore-eval-out-");
@@ -126,7 +133,7 @@ describe("the dry run, end to end through the fake agent", () => {
             expect(Number.isFinite(set.tokens.taskSpread)).toBe(true);
             expect(set.tokens.smallestDetectableReduction === null || set.tokens.smallestDetectableReduction > 0).toBe(true);
         }
-    });
+    }, FOUR_RUNS_MS);
 
     it("keeps the prompts of a long task in one session", async () => {
         const records = await runEval({ arms: dryArms().slice(0, 1), budget: { maxRuns: 10 }, requireCost: true, runs: 1, tasks: [byId("s3a-ts-priority")] });

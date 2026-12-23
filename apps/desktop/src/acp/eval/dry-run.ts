@@ -27,10 +27,10 @@ export interface DryArmSettings {
     /** Scales the number of tool calls (0.8 is 20% fewer). */
     callScale: number;
     id: string;
-    /** The prompts (from 0) whose turn ends as a loop guard ends one: the fake agent answers them with its typed reason. */
-    loopStops?: ReadonlyArray<number>;
     /** Chance the reference answer is written on a long-session task. */
     longSuccess: number;
+    /** The prompts (from 0) whose turn ends as a loop guard ends one: the fake agent answers them with its typed reason. */
+    loopStops?: ReadonlyArray<number>;
     /** Chance the reference answer is written on any other task. */
     success: number;
 }
@@ -94,11 +94,11 @@ export type DryFirstPartySettings = FirstPartySettings & {
     arms?: ReadonlyArray<ArmName>;
     /** The arm's id in the file; `first-party` by default. */
     id?: string;
+    /** A scripted model that does not change approach when told to (`scripted-model.ts`): a loop is taken to the end of the script, or to the guard's stop. */
+    ignoreWarnings?: boolean;
     /** The fake key handed to the agent through its keys line; the scripted model sees it as a bearer token. */
     key?: string;
     label?: string;
-    /** A scripted model that does not change approach when told to (`scripted-model.ts`): a loop is taken to the end of the script, or to the guard's stop. */
-    ignoreWarnings?: boolean;
     /** How a loop fixture's loop goes on (`scripted-model.ts`). */
     loop?: ScriptedModelOptions["loop"];
     /** What the scripted model's list answers (`scripted-model.ts`). The route's price always prices the route's model: the agent starts it as a typed id, which replaces its list entry. */

@@ -134,10 +134,10 @@ export interface TurnState {
     id: string;
     /** For `usage_limit`: when the agent said its account can run again, epoch ms. */
     resetAt?: number;
-    /** Set once the turn ended; unset while it runs. */
-    stopReason?: StopReason;
     /** Set when the agent itself ended the turn (its loop guard, an arm of the eval): the typed reason, apart from the words. */
     stoppedBy?: "loop";
+    /** Set once the turn ended; unset while it runs. */
+    stopReason?: StopReason;
     /** The agent's reply. Cut at `MAX_TURN_TEXT` characters; `truncated` says so. */
     text: string;
     thought: string;

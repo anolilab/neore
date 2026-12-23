@@ -305,7 +305,7 @@ fn a_file_whose_name_looks_like_a_secret_is_never_searched_or_listed() {
     // Not by name either: a listing of names shows none of them.
     let names = toolkit::ok(run(&kit, &dir, "find_files", json!({ "pattern": "*" })));
 
-    for secret in [
+    for hidden in [
         ".env.local",
         "server.pem",
         "private.key",
@@ -317,7 +317,7 @@ fn a_file_whose_name_looks_like_a_secret_is_never_searched_or_listed() {
         "tfvars",
         "service-account",
     ] {
-        assert!(!names.contains(secret), "{secret} listed: {names}");
+        assert!(!names.contains(hidden), "{hidden} listed: {names}");
     }
 
     // A path that is one of them, or inside one, is refused, not searched.

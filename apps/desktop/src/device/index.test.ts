@@ -1150,7 +1150,18 @@ describe("coding agents on a server", () => {
 
                 core.acpPrepare.mockReturnValue(prepared({ deviceId: "desk-1", server: null }));
                 core.acpSpawnPlanAsync.mockImplementation(async () => plan);
-                core.acpSessionOpened.mockReturnValue(true);
+                // The session is open once the real child process has started and answered the handshake: the test waits for that event itself,
+                // not for a polling window, which a loaded runner outlasts (a start spawns a Node process).
+                const opened = new Promise<void>((resolve) => {
+                    core.acpSessionOpened.mockImplementation((...args: unknown[]) => {
+                        if (args[0] === "s9") {
+                            resolve();
+                        }
+
+                        return true;
+                    });
+                });
+
                 core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [] }));
                 core.settingsUpdate.mockImplementation(() => {
                     postsWhenPairingChanged = backendPosts.length;
@@ -1164,7 +1175,7 @@ describe("coding agents on a server", () => {
                 });
                 spawnAgent.mockImplementationOnce((plan_, key) => actual.spawnAgent(plan_, key));
                 await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
-                await vi.waitFor(() => expect(core.acpSessionOpened).toHaveBeenCalledWith("s9"));
+                await opened;
                 expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint"]);
             });
 

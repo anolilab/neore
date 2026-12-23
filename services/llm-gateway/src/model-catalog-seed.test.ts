@@ -5,6 +5,7 @@
  * windows from models.dev, and this check no longer applies to it.
  */
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -18,7 +19,9 @@ interface SeedModel {
     provider: string;
 }
 
-const file = JSON.parse(readFileSync(fileURLToPath(new URL("../../../packages/device-core/model-catalog.json", import.meta.url)), "utf8")) as {
+// `import.meta.url` is a string, so `fileURLToPath` takes it as it is: this project types `URL` from the Workers lib, not Node's.
+const catalogPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../packages/device-core/model-catalog.json");
+const file = JSON.parse(readFileSync(catalogPath, "utf8")) as {
     models: SeedModel[];
     seed?: true;
 };

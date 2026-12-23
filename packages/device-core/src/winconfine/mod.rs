@@ -292,6 +292,13 @@ fn notice_for(decision: &Decision, recovery: &Recovery) -> String {
     summary
 }
 
+/// What the session's latest opening-up of the folders above an approved folder did (Tier B), for a report of a shell that could not
+/// enter its folder. `None` where there is no such session.
+#[cfg(windows)]
+pub fn above_report() -> Option<String> {
+    session::above_report()
+}
+
 /// Whether tools may be sandboxed now, as the sandbox module's `Support` reads it.
 pub fn support() -> crate::sandbox::Support {
     match tier() {

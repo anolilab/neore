@@ -468,6 +468,7 @@ describe("the s6 arm against the real agent", () => {
 
             for (const entry of runnable) {
                 const record = required(records.find((candidate) => candidate.taskId === entry.id), entry.id);
+
                 // Judged by its own check, which fails: the loop was left unsolved. Never `error`, which is a run that could not run.
                 expect(record.error, entry.id).toBeUndefined();
                 expect(record.checkError, entry.id).toBeUndefined();

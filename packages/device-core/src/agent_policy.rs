@@ -871,7 +871,7 @@ mod tests {
             prepared.secrets.get(GATEWAY_TOKEN_NAME).map(String::as_str),
             Some("gk_test_planted")
         );
-        assert_eq!(prepared.secrets.len(), 2, "{:?}", prepared.secrets.keys());
+        assert_eq!(prepared.secrets.len(), 2);
         // Not one of the person's own values reached the line or stayed in the environment.
         assert!(!prepared.line.contains("gk_test_person"));
         // (The folder of saved sessions is the starter's own, set by `prepare` itself.)

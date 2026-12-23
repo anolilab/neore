@@ -32,14 +32,16 @@ const findBinary = (): string | undefined => {
     const candidates = named === undefined || named === "" ? [path.join(crate, "target", "debug", exe), path.join(crate, "target", "release", exe)] : [named];
 
     for (const candidate of candidates) {
-        if (existsSync(candidate)) {
-            // A host built without the feature has no `agent` subcommand: it prints its usage and exits with 2. With it,
-            // `--help` answers and exits 0 (a bare `agent` start is refused: it names no folder).
-            const probe = spawnSync(candidate, ["agent", "--help"], { input: "", timeout: 10_000 });
+        if (!existsSync(candidate)) {
+            continue;
+        }
 
-            if (probe.status === 0) {
-                return candidate;
-            }
+        // A host built without the feature has no `agent` subcommand: it prints its usage and exits with 2. With it,
+        // `--help` answers and exits 0 (a bare `agent` start is refused: it names no folder).
+        const probe = spawnSync(candidate, ["agent", "--help"], { input: "", timeout: 10_000 });
+
+        if (probe.status === 0) {
+            return candidate;
         }
     }
 
@@ -186,18 +188,20 @@ const allowEverything: PermissionGate = {
 /** What the desktop passes: the whole policy, with the folder the session works in as its one approved root. */
 const agentArgs = (cwd: string): string[] => ["agent", "--policy", JSON.stringify({ dataDir: null, roots: [cwd] })];
 
-const plan = (cwd: string): SpawnPlan => ({
-    args: agentArgs(cwd),
-    command: binary ?? "",
-    cwd,
-    // `SystemRoot` is what Windows' networking and loader need; a plan from the core carries it (`agent_env`).
-    env: { ANTHROPIC_API_KEY: "sk-test-key", ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "", ...systemRoot },
-    // The core flags Neore's own agent on the saved `["agent"]`; Windows runs only an agent that is flagged.
-    firstParty: true,
-    gatewayRoute: false,
-    scratch: false,
-    secretNames: ["ANTHROPIC_API_KEY"],
-});
+const plan = (cwd: string): SpawnPlan => {
+    return {
+        args: agentArgs(cwd),
+        command: binary ?? "",
+        cwd,
+        // `SystemRoot` is what Windows' networking and loader need; a plan from the core carries it (`agent_env`).
+        env: { ANTHROPIC_API_KEY: "sk-test-key", ANTHROPIC_BASE_URL: modelUrl, PATH: process.env.PATH ?? "", ...systemRoot },
+        // The core flags Neore's own agent on the saved `["agent"]`; Windows runs only an agent that is flagged.
+        firstParty: true,
+        gatewayRoute: false,
+        scratch: false,
+        secretNames: ["ANTHROPIC_API_KEY"],
+    };
+};
 
 describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
     it("is built with the agent feature", () => {
@@ -418,19 +422,28 @@ describe.skipIf(binary === undefined && !required)("neore-host agent", () => {
 
         try {
             send({ id: 1, method: "initialize", params: { clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, protocolVersion: 1 } });
-            expect(acpSchema("InitializeResponse").safeParse((await answer(1)).result).success).toBe(true);
+            const initialized = await answer(1);
+
+            expect(acpSchema("InitializeResponse").safeParse(initialized.result).success).toBe(true);
 
             send({ id: 2, method: "session/new", params: { cwd: scratch.work, mcpServers: [] } });
 
-            const created = (await answer(2)).result as { sessionId: string };
+            const createdFrame = await answer(2);
+            const created = createdFrame.result as { sessionId: string };
 
             expect(acpSchema("NewSessionResponse").safeParse(created).success).toBe(true);
 
             send({ id: 3, method: "session/set_config_option", params: { configId: "effort", sessionId: created.sessionId, value: "low" } });
-            expect(acpSchema("SetSessionConfigOptionResponse").safeParse((await answer(3)).result).success).toBe(true);
+
+            const configured = await answer(3);
+
+            expect(acpSchema("SetSessionConfigOptionResponse").safeParse(configured.result).success).toBe(true);
 
             send({ id: 4, method: "session/prompt", params: { prompt: [{ text: "hi", type: "text" }], sessionId: created.sessionId } });
-            expect(acpSchema("PromptResponse").safeParse((await answer(4)).result).success).toBe(true);
+
+            const prompted = await answer(4);
+
+            expect(acpSchema("PromptResponse").safeParse(prompted.result).success).toBe(true);
 
             const notifications = frames.filter((frame) => frame.method === "session/update");
 

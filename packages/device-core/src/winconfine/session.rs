@@ -40,6 +40,18 @@ struct Session {
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
+/// What the latest opening-up of the folders above an approved folder did, in words: said when a shell cannot enter its folder, so
+/// the report names which folder was not opened and why, not only that the shell was refused.
+static ABOVE_REPORT: Mutex<Option<String>> = Mutex::new(None);
+
+/// [`ABOVE_REPORT`], when a session has made one.
+pub(super) fn above_report() -> Option<String> {
+    ABOVE_REPORT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
 fn folder() -> Result<PathBuf, String> {
     let folder = config()?.data_dir.join("confine");
 
@@ -231,6 +243,22 @@ pub(super) fn ensure(policy: &Policy) -> Result<String, String> {
         }
 
         let opened = journal.grant_each(&Disk, root, &fresh, &sid, ancestors::RIGHTS, |_| {})?;
+
+        *ABOVE_REPORT.lock().unwrap_or_else(PoisonError::into_inner) = Some(format!(
+            "folders above the approved folder opened up for the shell: {} of {}{}",
+            opened.changed,
+            fresh.len(),
+            opened
+                .failed
+                .first()
+                .cloned()
+                .or_else(|| opened
+                    .skipped
+                    .first()
+                    .map(|(path, why)| format!("{}: {why}", path.display())))
+                .map(|first| format!(" (first not opened: {first})"))
+                .unwrap_or_default()
+        ));
 
         if !opened.failed.is_empty() || !opened.skipped.is_empty() {
             eprintln!(

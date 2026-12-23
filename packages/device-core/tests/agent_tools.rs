@@ -521,7 +521,8 @@ fn env_run_through_bash_prints_no_secret_with_a_sandbox_and_without() {
         for (name, value) in secrets {
             assert!(
                 !printed.contains(name) && !printed.contains(value),
-                "{name} reached a tool (unsandboxed: {unsandboxed}): {printed}"
+                "{name} reached a tool (unsandboxed: {unsandboxed}); its output is {} bytes",
+                printed.len()
             );
         }
     }

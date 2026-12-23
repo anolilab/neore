@@ -554,11 +554,29 @@ fn not_run_note(
         return Some(not_up_note(spawned.start_signal_removable()));
     }
 
-    spawned.post.as_ref()?.not_run(
-        !spawned.awaiting_start(),
-        status.and_then(|status| status.code()),
-        written,
-    )
+    spawned
+        .post
+        .as_ref()?
+        .not_run(
+            !spawned.awaiting_start(),
+            status.and_then(|status| status.code()),
+            written,
+        )
+        .map(with_confinement_report)
+}
+
+/// A refusal to enter the working folder, with what the confinement did for the folders above it (Windows, Tier B).
+#[cfg(windows)]
+fn with_confinement_report(note: String) -> String {
+    match crate::winconfine::above_report() {
+        Some(report) if note.contains("working folder") => format!("{note} [{report}]"),
+        _ => note,
+    }
+}
+
+#[cfg(not(windows))]
+fn with_confinement_report(note: String) -> String {
+    note
 }
 
 /// Starts a command, falling back to a run without the sandbox only where the plan allows it (`SpawnSpec::fallback_unsandboxed`):

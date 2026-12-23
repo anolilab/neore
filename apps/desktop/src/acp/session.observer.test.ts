@@ -214,7 +214,7 @@ describe("a session's observer", () => {
         await player.play(steps.slice(4, 7));
         await expect.poll(() => session.snapshot().status).toBe("idle");
 
-        expect(session.snapshot().turns[0]).toMatchObject({ stopReason: "failed", stoppedBy: "loop" });
+        expect(session.snapshot().turns[0]).toMatchObject({ stoppedBy: "loop", stopReason: "failed" });
     });
 
     it("sees a tool call, a permission request without a path or an always option, and the cancel", async () => {

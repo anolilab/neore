@@ -889,7 +889,7 @@ describe("the loop guard arm is declared once, off by default, and judged as the
             if (entry.tags.includes("alternating")) {
                 // The same failing edit each time; between two of them the file it names is changed and changed back.
                 expect(new Set(failing.map((step) => JSON.stringify(step.arguments))).size, entry.id).toBe(1);
-                expect(loop.filter((step) => step.fails !== true).map((step) => step.tool), entry.id).toEqual(["write_file", ...Array.from({ length: LOOP_REPEATS }, () => "edit_file")]);
+                expect(loop.filter((step) => step.fails !== true).map((step) => step.tool), entry.id).toEqual(["write_file", ...failing.map(() => "edit_file")]);
             } else {
                 expect(loop, entry.id).toEqual(failing);
             }

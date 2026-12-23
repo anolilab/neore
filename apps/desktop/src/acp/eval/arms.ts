@@ -20,15 +20,15 @@ export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6"] as const;
 export type ArmName = (typeof ARM_NAMES)[number];
 
 export interface ArmDeclaration {
-    /** What is measured on the arm's set: the plan names turns (tool calls plus one answer per prompt) and tokens. A reduction of them is the arm's bar, or (S3a) they are only reported. */
-    metrics: ReadonlyArray<Metric>;
-    /** The tagged set the reduction is judged on (`tasks.ts`); success is judged on `all`. The bar is that set's (`policy.ts`). */
-    set: SetName;
     /**
      * Set when the arm's bar cannot be its verdict: how the arm is judged instead. The baseline file carries it on the comparison of this set
      * (when the feature agent has the arm on) and `describeArm` prints it. Written once, here.
      */
     judgedAs?: string;
+    /** What is measured on the arm's set: the plan names turns (tool calls plus one answer per prompt) and tokens. A reduction of them is the arm's bar, or (S3a) they are only reported. */
+    metrics: ReadonlyArray<Metric>;
+    /** The tagged set the reduction is judged on (`tasks.ts`); success is judged on `all`. The bar is that set's (`policy.ts`). */
+    set: SetName;
 }
 
 export const ARMS: Record<ArmName, ArmDeclaration> = {
@@ -50,11 +50,12 @@ export const ARMS: Record<ArmName, ArmDeclaration> = {
 /** What a run of the arm is judged on, as one line for the log: its set, its metrics and the bar of that set. */
 export const describeArm = (arm: ArmName): string => {
     const { judgedAs, metrics, set } = ARMS[arm];
-    const bar = BARS[set];
 
     if (judgedAs !== undefined) {
         return `arm ${arm}, on the ${set} tasks (${metrics.join(" and ")}): ${judgedAs}`;
     }
+
+    const bar = BARS[set];
 
     return bar.kind === "reduction"
         ? `arm ${arm}: the reduction in ${metrics.join(" and ")} is judged on the ${set} tasks against a bar of ${String(Math.round(bar.value * 100))}%, success on all of them`

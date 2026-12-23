@@ -240,6 +240,7 @@ export const initialize = async (
         authMethods: offers.elicitationUrl === true ? signInMethods(response?.authMethods) : [],
         canLogout: isRecord(capabilities.auth) && isRecord(capabilities.auth.logout),
         capabilities,
+        // eslint-disable-next-line no-underscore-dangle -- `_meta` is the protocol's own extension field
         confinement: confinementOf(response?._meta),
         protocolVersion: version,
     };

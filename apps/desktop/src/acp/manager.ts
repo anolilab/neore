@@ -353,7 +353,7 @@ export class AcpManager {
             return {
                 agentName: handshake.agentName,
                 agentVersion: handshake.agentVersion,
-                ...(handshake.confinement === "" ? {} : { confinement: handshake.confinement }),
+                ...(handshake.confinement !== "" && { confinement: handshake.confinement }),
                 protocolVersion: handshake.protocolVersion,
             };
         });
@@ -477,15 +477,7 @@ export class AcpManager {
         // The backend ends a thread's session when it starts the next one in that thread (an agent switch, `/clear`): the
         // one this computer still runs for it is closed, or every switch or clear would leave an agent process behind.
         if (remote !== undefined) {
-            const superseded: AgentSession[] = [];
-
-            for (const session of this.sessions.values()) {
-                if (session.threadId === remote.threadId && session.summary().status !== "ended") {
-                    superseded.push(session);
-                }
-            }
-
-            await Promise.all(superseded.map(async (session) => await session.close()));
+            await this.closeSuperseded(remote.threadId);
         }
 
         this.refuseStart(agentKey);
@@ -1104,6 +1096,19 @@ export class AcpManager {
     public retire(): void {
         this.refuse();
         this.killAll();
+    }
+
+    /** Closes every session this computer still runs for the thread. */
+    private async closeSuperseded(threadId: string): Promise<void> {
+        const closing: Promise<void>[] = [];
+
+        for (const session of this.sessions.values()) {
+            if (session.threadId === threadId && session.summary().status !== "ended") {
+                closing.push(session.close());
+            }
+        }
+
+        await Promise.all(closing);
     }
 
     /**

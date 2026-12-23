@@ -915,7 +915,11 @@ fn no_secret_is_in_a_record_not_the_key_not_the_token_and_not_the_environment_of
     let text = std::fs::read_to_string(saved.path().join(format!("{session}.jsonl"))).unwrap();
 
     for secret in [PLANTED_KEY, PLANTED_TOKEN] {
-        assert!(!text.contains(secret), "{secret} is in the record:\n{text}");
+        assert!(
+            !text.contains(secret),
+            "a planted value is in the record ({} bytes long)",
+            text.len()
+        );
     }
 
     // Nothing from the request that opened the session, and the record is still the conversation.
