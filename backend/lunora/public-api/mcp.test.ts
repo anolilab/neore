@@ -154,8 +154,19 @@ const setup = (fixture: Fixture = {}) => {
                         : [],
                 };
             }
-            case "memory_retrieve:retrieveRelevantMemories": {
-                return [{ memoryId: "m1" }, { memoryId: "m2" }];
+            case "memory_key_reads:listMemoriesForKey":
+            case "memory_key_reads:searchMemoriesForKey": {
+                const enabled = fixture.memory?.enabled ?? true;
+
+                return {
+                    enabled,
+                    memories: enabled
+                        ? [
+                              { ...storedMemory, id: "m1" },
+                              { ...storedMemory, id: "m2" },
+                          ]
+                        : [],
+                };
             }
             default: {
                 return null;
@@ -928,28 +939,40 @@ describe("memory tools", () => {
         expect(calls.map((call) => call.name)).not.toContain("memory_retrieve:retrieveRelevantMemories");
     });
 
-    it("searches the key owner's own memories, with no bot's, cut to the limit", async () => {
-        const { calls, result } = await callTool({ scopes: MEMORY_SCOPES }, "search_memories", { limit: 1, q: "tea" });
+    it("searches with the asked limit, 10 when none is given, and refuses a higher one", async () => {
+        const { calls, result } = await callTool({ scopes: MEMORY_SCOPES }, "search_memories", { q: "tea" });
 
-        expect(result?.structuredContent?.["data"]).toEqual([{ ...storedMemory, confidence: null, id: "m1", importance: null, updatedAt: null }]);
-        expect(calls.find((call) => call.name === "memory_retrieve:retrieveRelevantMemories")?.args).toEqual({
-            limit: 10,
-            search: true,
-            searchText: "tea",
-            userId: "user1",
-        });
+        expect(result?.structuredContent?.["data"]?.[0]).toEqual({ ...storedMemory, confidence: null, id: "m1", importance: null, updatedAt: null });
+        expect(calls.find((call) => call.name === "memory_key_reads:searchMemoriesForKey")?.args).toEqual({ limit: 10, query: "tea" });
+
+        const over = await callTool({ scopes: MEMORY_SCOPES }, "search_memories", { limit: 11, q: "tea" });
+
+        expect(over.result?.structuredContent?.["error"]).toMatchObject({ code: "invalid_request" });
+        expect(over.calls.map((call) => call.name)).not.toContain("memory_key_reads:searchMemoriesForKey");
     });
 
-    it("makes no search while memory is off, and says why", async () => {
-        const { calls, result } = await callTool({ memory: { enabled: false }, scopes: MEMORY_SCOPES }, "search_memories", { q: "tea" });
+    it("says why when memory is off, on search and on the REST list", async () => {
+        const fixture = { memory: { enabled: false }, scopes: MEMORY_SCOPES };
+        const { result } = await callTool(fixture, "search_memories", { q: "tea" });
 
         expect(result?.structuredContent?.["error"]).toMatchObject({ code: "forbidden" });
-        expect(calls.map((call) => call.name)).not.toContain("memory_retrieve:retrieveRelevantMemories");
+        expect(await statusOf(setup(fixture).request("/memories"))).toBe(403);
     });
 
-    it("answers not_found for a memory the key may not read", async () => {
-        const { result } = await callTool({ scopes: MEMORY_SCOPES }, "get_memory", { memoryId: "gone" });
+    it("pages the REST list over the rows the key may read", async () => {
+        const { calls, request } = setup({ scopes: MEMORY_SCOPES });
+        const body = (await jsonOf(request("/memories?limit=1"))) as { data: { id: string }[]; nextCursor: string | null };
 
-        expect(result?.structuredContent?.["error"]).toMatchObject({ code: "not_found" });
+        expect(body.data.map((memory) => memory.id)).toEqual(["m1"]);
+        expect(body.nextCursor).not.toBeNull();
+        expect(calls.map((call) => call.name)).not.toContain("memory_functions:listUserMemories");
+    });
+
+    it("answers not_found for a memory the key may not read, a malformed id included", async () => {
+        for (const memoryId of ["gone", "not an id!"]) {
+            const { result } = await callTool({ scopes: MEMORY_SCOPES }, "get_memory", { memoryId });
+
+            expect(result?.structuredContent?.["error"]).toMatchObject({ code: "not_found" });
+        }
     });
 });
