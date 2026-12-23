@@ -70,7 +70,7 @@ project; its two list queries are `NEVER_LIVE`.
 - **What fits** (`select.ts`): standing decisions, then decisions and then notes that share a salient term with a prompt of 3
   words or more; an entry too long for the room is skipped, never cut. Beside personal memory at most 3 entries and 1,500
   characters, and memory gives up that many of its 8 places; alone 6 and 3,000. A decision of the largest size does not fit
-  1,500 characters.
+  1,500 characters. Decisions get no score weighting over notes: the tiers are strict, so one would change no order.
 - **Cache** (`cache.ts`): the rows as one reader sees them, no author id, keyed by the state row's revision and the reader in the
   `.global()` `actionCache` under the project's name, 60 s; a project's erase drops its entries. A project without the switch
   costs 1 statement.
