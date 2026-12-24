@@ -3,7 +3,9 @@
 The mechanism behind one rule of `packages/device-core/src/agent/AGENTS.md`: on Windows the first-party agent's PowerShell, and its file
 tools that change files, run confined, or refuse. The code is `packages/device-core/src/winconfine/`; the numbers below were
 measured on `windows-latest` (Windows Server 2025, x64) and `windows-11-arm` (Windows 11 25H2) by a probe run that is no longer in
-the repository. Every Windows claim is only as good as those two runners: both are **elevated administrators**.
+the repository. Both runners are **elevated administrators**. The numbers, the machines they were measured on (an x64 Windows 11 Pro
+and an x64 Windows 10 Pro, each as an administrator **and as a standard user**) and the study of the standard user's case are in
+[windows-confinement-measurements.md](windows-confinement-measurements.md), history; what follows is what holds.
 
 ## What it promises, and who asks
 
@@ -104,8 +106,11 @@ and an AppContainer has no access to `C:\Users` (measured: `Set-Location` failed
 while every file inside could be read). So each ancestor up to the drive root is given exactly `SYNCHRONIZE | FILE_READ_ATTRIBUTES |
 FILE_TRAVERSE` (`0x1000A0`), **not inherited**, through the same journal (`Journal::grant_each`; `ancestors.rs`). Never a listing
 right, a data right, extended attributes or `READ_CONTROL`: the container learns that an ancestor exists and its attributes, and the
-names of nothing in it. Network and device paths are refused. An ancestor that cannot be changed is not fatal. **Not measured:** a
-user who cannot change `C:\Users`.
+names of nothing in it. Network and device paths are refused. An ancestor that cannot be changed does not stop the grant, **but for
+a user who is not an administrator it stops the command**: measured, such a user cannot change `C:\Users`, so `Set-Location` into
+any approved folder below it fails with "Access is denied" and the command does not run. The numbers are in the measurements file.
+That case is judged before the shell starts and refused in words, or run without the sandbox where "Require sandbox" is off, and an
+administrator may add one machine-wide entry that makes it work: "Standard user in a home folder".
 
 **One session at a time.** The session holds `session.lock` (no sharing; the system drops it when the process dies). A second agent
 is refused Tier B in plain words instead of being given access the first one's end would undo; Tier A has no such limit. Two data
@@ -136,7 +141,8 @@ module knows neither number.
 ## When the confinement cannot be set up
 
 `support()` says Available from the tier alone, so a run can still fail to be confined when it starts (a project over a bound, a
-second agent holding Tier B, a stuck journal, an approved folder that holds the data folder). That is a `SpawnError::Confinement`:
+second agent holding Tier B, a stuck journal, an approved folder that holds the data folder, **an approved folder the container
+cannot reach** (Tier B, `reach.rs`)). That is a `SpawnError::Confinement`:
 
 - "Require sandbox" **on**: the command is refused, with the reason and the setting named.
 - "Require sandbox" **off** (`SpawnSpec::fallback_unsandboxed`): the command runs without the sandbox, with a cleared environment,
@@ -149,14 +155,115 @@ The pure parts (decision, specification round trip, descriptor text, ancestor li
 against a fake store with a crash injected at every step and the person's edits, swaps and links during a session, command-line
 quoting) run on every platform. `tests/winconfine_windows/` (feature `windows-confinement-tests`, one test thread) runs the probe
 table against both tiers with an unconfined control of every row, the late link, the 5.1 wrapper, a cancel, the refusals, the
-launcher's errors and a killed session that is recovered. CI: the job `device-core-windows-confinement` on `windows-latest`
+launcher's errors, a killed session that is recovered, the machine entry against the real `C:\\Users` and (skipped on the hosted
+administrators) the standard user's cases; 23 tests in all. CI: the job `device-core-windows-confinement` on `windows-latest`
 (`NEORE_EXPECT_TIER=appcontainer`) and `windows-11-arm` (`NEORE_EXPECT_TIER=container`, which also makes the container's tests a
 failure instead of a skip).
 
-## Not measured
+## Standard user in a home folder: the cause is named, and an opt-in entry
 
-The container on an x64 Windows 11 client and on Windows 10; a user who is not an administrator (neither runner); the network
-`On` tier in both tiers (the specification's `allow` and the `internetClient` capability are written from the schema, not
-exercised; in Tier B it is internet only); a long-lived container reused across commands; antivirus and policy on a managed machine;
-the leftover entry a junction made inside a folder may keep after recovery (the strip changes a link itself and ignores a refusal
-there).
+Tier B opens every folder above an approved folder for the container, which needs the right to change that folder's permissions. A
+standard user has it only on folders they own, so a project in their home folder (`C:\Users` is the system's) cannot be entered: the
+shell fails with "Access is denied" and the command does not run (numbers: the measurements file). The owner chose to **name that cause**
+and let "Require sandbox" off work (D), and to offer **one opt-in machine entry** for managed computers (C). A drive letter for the folder
+(A) is not built; a junction (B) was not recommended. Nothing changes for an administrator or for anyone who does not run the grant.
+
+### D: the cause is named, and "Require sandbox" off works
+
+**The rule** (`reach::judge`, over a `Store`, so it is tested on every platform with a fake). For one approved folder, from the
+**current** descriptors of the folders above it, read when a command starts (a handful of reads, never kept from an earlier command: an
+administrator's entry, or its removal, is seen at the next command without restarting the agent):
+
+- A folder **reaches** when an allow entry that applies to the folder itself (not an inherit-only one) for the session's profile or for
+  `ALL APPLICATION PACKAGES` has every right of `ancestors::RIGHTS`. A folder inside another approved folder has that folder's grant.
+- It does not when the descriptor was read whole and holds no such entry (**cannot**), or **could not be judged** (unreadable, or a rights
+  field this code does not read): what cannot be shown to work is not tried. Where this account may change a folder's permissions it counts
+  before the session has (the start notice and the add-folder note, which run before any session).
+- The drive's root is not judged (measured: a folder at the top of a drive works with `C:\` unopened). Any other folder that does not
+  reach **blocks** the approved folder. A hand-made entry counts, with the policy switch off too.
+
+**What happens.**
+
+- A blocked folder is refused **before the shell is started**, in the Tier B arm of `launch::wrap`, right after the session's grant
+  (`session::entry_problem`): a `SpawnError::Confinement`, which is the existing path. `spawn_or_fall_back` refuses with the reason and the
+  setting named ("Require sandbox" on), or runs the command without the sandbox with the note `[This command ran WITHOUT a sandbox: ...]`
+  first ("Require sandbox" off). A foreground command, a background command and the `process` tool all start through it; a command in
+  another approved folder that works is not affected.
+- **The shell's exit `20052` is never that path, on purpose.** It is reported from inside the sandbox, and the file that proves the
+  shell started is in a folder the command may delete, so a command can delete it and `exit 20052` itself. If that made the host run the
+  command again without the sandbox, a confined command could choose to leave its sandbox, and it would run twice. The host runs a
+  command unsandboxed only on **its own evidence** (the verdict above, made before the start). A shell that was started and exits `20052`
+  is refused with the cause worded when the verdict explains it (`winconfine::entering_note`), whatever the setting says; the test
+  `a_confined_command_that_forges_the_shells_failure_is_never_run_again_without_the_sandbox` pins it (the command runs once).
+- **The words** (`reach::words`, one sentence with no full stop, so the refusal and the note add their own): "the approved folder
+  `<the folder the person approved>` is in a place that your Windows account cannot make reachable for the sandbox (a folder above it,
+  such as the one that holds every user's home folder, can only be changed by an administrator). Choose a folder you own at the top of a
+  drive, such as C:\work, or ask an administrator to allow it". **No path but the approved one**, and no user's name. The shell's own
+  report is kept where the cause is not known, as before.
+- **When a folder is approved:** the agent's start notice (shown after "Check version") appends a shorter form (`reach::notice`) for the
+  first approved folder that is blocked. The desktop keeps 600 characters of it, so `winconfine::notice` composes the whole and a test
+  holds the longest summary, a 100-character folder and each cause under 600; the note is left out while a recovery is incomplete (every
+  command is refused then). The settings window's add-folder step shows the same note under the folder (`rootNotes` in the settings view,
+  Windows only, `engine::root_notes`); the folder is added all the same.
+- Linux and macOS: the one edit outside Windows-only code is that `not_run_note` is given the folder, for `entering_note`, whose other
+  arm returns the note as it was; the settings view has no `rootNotes` there.
+
+### C: the machine-wide entry (opt-in, for managed machines)
+
+Two subcommands of `neore-host`, **Windows only, each refuses unless the process is elevated** (exit 3, nothing changed), takes no
+argument, says what it changed and does nothing a second time:
+
+```text
+neore-host windows-allow-home-folders   # adds the entry to the folder that holds the home folders (C:\Users)
+neore-host windows-deny-home-folders    # takes it out, and puts the descriptor back exactly
+```
+
+- **The entry:** `ALL APPLICATION PACKAGES` gets `0x1000A0` (`SYNCHRONIZE | FILE_READ_ATTRIBUTES | FILE_TRAVERSE`, `ancestors::RIGHTS`,
+  the same set a session gives an ancestor) on `C:\Users` only, **not inherited**: what `icacls C:\Users /grant "*S-1-15-2-1:(S,RA,X)"`
+  made in the study. `icacls` shows it as `(S,X,RA)`, the descriptor as `(A;;0x1000a0;;;AC)`. It fixes `Set-Location`, a listing and a
+  write; rename, delete and `cmd /c dir` still fail without access to `C:\`, and `C:\Users\Public` or an administrator's folder at the
+  top of a drive need their own entries (not built).
+- **Its folders come from the machine's settings, never from the environment.** A process of the same user can set `ProgramData`,
+  `PUBLIC` and `SystemDrive` for itself, and these commands run with an administrator's rights. The folder that holds the home folders
+  is `ProfilesDirectory` and the record's parent is `ProgramData`, both read **unexpanded** from `HKLM\...\ProfileList` and expanded
+  with the real system drive only (`win::profiles_folder`, `win::program_data_folder`, `winpath::expand_system_drive`; relocated profiles
+  work). The system's own known-folder call was tried first and is **not** used: it expands `%SystemDrive%` from the process's
+  environment (measured: with the variable changed, it failed). Measured with `ProgramData`, `PUBLIC`, `SystemDrive` and
+  `ALLUSERSPROFILE` all overridden in an elevated prompt: the record and the entry went where the system says.
+- **The record:** `ProgramData\Neore\home-folders-grant.json`, the descriptor found before the change, written **before** it, in a folder
+  made for it with a descriptor only the system and administrators have (`dacl::only_trusted_access`, `dacl::trusted_owner`). A folder
+  of that name that was made by anyone else is refused (a standard user may create folders in `ProgramData`), and so is a `ProgramData`
+  that lets users replace what is in it (`dacl::others_can_replace`).
+- **The removal does not trust the record.** It puts the original back, flags and all, only when the folder holds that original plus our
+  entry, or the original without the list's auto-inherited flag (what an interrupted restore leaves: the restore is two writes, and a
+  retry finishes it); it checks the folder reads back as found before it deletes the record. A folder changed since loses only our entry.
+  An entry someone took out by hand leaves no entry and no record. With **no record** it changes nothing, says so, and prints the
+  `icacls /remove` command if an entry for `ALL APPLICATION PACKAGES` is there anyway.
+- **Neither command runs while a Tier B session holds the folder.** A live session's own entry is on `C:\Users` (a profile's SID with
+  exactly these rights); a grant or removal then would record or restore a descriptor that includes it, and could not give back the
+  baseline. The commands say so and change nothing: end the agent, start it once so it recovers, and run them again. (The other way out,
+  recording the descriptor without the session's entry, was larger and was not taken.)
+- **Not in any session journal:** it is machine-wide and standing; a crashed session's recovery never touches it.
+- **The policy switch** (default **off**; `device-core` had no managed-policy convention, so this reads one machine value the way `win.rs`
+  reads the build number): `HKLM\SOFTWARE\Policies\Neore\Agent`, DWORD `HomeFolderGrantExpected` = `1`. On: the app skips the failing
+  grant for the folder that holds the home folders **when the entry is there**, and where it is **missing** the refusal says the
+  computer's policy expects it and to ask an administrator to run the subcommand. Off or absent: as before, with an entry counted when it
+  is there.
+- **Uninstall:** the Windows installer is per-user NSIS (`apps/desktop/electron-builder.yml`: `perMachine: false`, no `include` script,
+  and the uninstaller runs without elevation), so there is **no hook** for removing a machine-wide change, and none was invented (a
+  per-machine installer is a separate plan). Before uninstalling on a computer where the entry was made, an administrator runs, from an
+  elevated prompt, `"<install folder>\resources\neore-host\neore-host-x86_64-pc-windows-msvc.exe" windows-deny-home-folders`; without
+  the binary, `icacls C:\Users /remove "*S-1-15-2-1"` takes out every entry for that trustee.
+
+### What is not shown
+
+- The hosted runners are administrators, so the standard-user tests (`standard_user.rs`) skip there and say so; the machine tests
+  (`machine.rs`) run for real on both runners. Windows 10 and Windows 11 on ARM with a standard user were not run for D and C, the release
+  `neore-host.exe` (not the debug one) was not started on a guest, and neither were a real UAC prompt (a non-elevated administrator
+  probably fails like a standard user) or a group-policy-managed machine.
+
+## What was measured, and where
+
+The dated measurements (the two x64 clients, the standard user's table, the limits a repeat has to know), the study of the options and
+the run of D and C on the guests are in [windows-confinement-measurements.md](windows-confinement-measurements.md), history. What was
+**not** measured is listed there too.

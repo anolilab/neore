@@ -29,6 +29,17 @@ fn main() -> ExitCode {
         std::process::exit(device_core::winconfine::launcher::main(&rest));
     }
 
+    // The machine-wide entry that lets a standard user's project in a home folder be entered by the sandbox (an opt-in for managed
+    // computers, `device_core::winconfine::machine`): add it, take it out again. Each needs an administrator and takes no argument.
+    #[cfg(windows)]
+    if let Some(command @ ("windows-allow-home-folders" | "windows-deny-home-folders")) =
+        std::env::args().nth(1).as_deref()
+    {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+
+        std::process::exit(device_core::winconfine::machine_cli::main(command, &rest));
+    }
+
     // A local MCP server that relays to one MCP server over HTTP (`device_core::mcp_bridge`): its address and headers
     // come from the environment, never from here, and nothing else may follow the subcommand.
     if std::env::args().nth(1).as_deref() == Some("mcp-bridge") {

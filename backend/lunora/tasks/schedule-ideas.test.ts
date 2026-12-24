@@ -244,7 +244,7 @@ describe("what the model is sent", () => {
         expect(promptSent()).not.toContain("from another origin");
     });
 
-    it("leaves out temporary, locked, deleted, being-deleted and host-run chats, and messages older than a week", async () => {
+    it("leaves out temporary, locked, deleted, being-deleted, host-run and organization chats, and messages older than a week", async () => {
         await settings();
 
         for (const [index, fields] of [
@@ -255,6 +255,9 @@ describe("what the model is sent", () => {
             { deletingAt: Date.now() },
             { runner: "host" },
             { statelessMode: true },
+            // An organization's chat (or one a temporary chat started in) may be held to its list of models.
+            { organizationId: "org-1" },
+            { capOrganizationId: "org-1" },
         ].entries()) {
             await row(await thread(fields), "user", `excluded chat ${index}`);
         }

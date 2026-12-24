@@ -21,6 +21,8 @@ type NoteProject = StoredRow<Doc<"projects">>;
 export type NoteState = StoredRow<Doc<"projectNoteState">>;
 
 export interface NoteAccess {
+    /** An admin is writing as the caller: what they write is not wholly the caller's (`notes.ts#isWhollyBy`). */
+    byImpersonator?: boolean;
     /** What the caller may do with the notes. `hidden` answers like a project with no notes. */
     level: NoteLevel;
     /** The project's owner, who alone changes the switch, the defaults and the levels. */

@@ -117,7 +117,16 @@ vi.mock("@/features/notifications/components/notification-settings", () => {
     return { default: () => null };
 });
 
+vi.mock("./teammate-steer-window-row", () => {
+    return { default: () => null };
+});
+
 vi.mock("@/features/settings/components/chat/chat-lifecycle-settings", () => {
+    return { default: () => null };
+});
+
+// Reads the session; it has its own test.
+vi.mock("@/features/settings/components/account/image-resize-setting", () => {
     return { default: () => null };
 });
 

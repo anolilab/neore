@@ -314,7 +314,7 @@ const judgePrompt = (routine: string, looks: ReadonlyArray<ChangedLook>): string
  * Throws when the call cannot be made or fails; the caller runs the agent then.
  */
 export const makeModelJudge =
-    (ctx: ActionCtx, userId: string) =>
+    (ctx: ActionCtx, userId: string, organizationId: string | null) =>
     async (input: { prompt: string; system: string }): Promise<unknown> => {
         const [{ generateText, Output }, { loadModelFilterRules }, { gatewayFetch }, { getUtilityModel }, { withUserSensitiveTerms }] = await Promise.all([
             import("ai"),
@@ -326,7 +326,7 @@ export const makeModelJudge =
         const model = await withUserSensitiveTerms(
             ctx,
             userId,
-            await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+            await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId, { organizationId }), userId }),
         );
         const result = await generateText({
             abortSignal: AbortSignal.timeout(JUDGE_TIMEOUT_MS),
@@ -946,7 +946,12 @@ export const samePrecheck = (left: PrecheckConfig | undefined, right: PrecheckCo
 // ============================================================================
 
 /** The ports `precheckRun` uses for one run of `trigger`: the outside world, the cursors' procedures and the model gate. */
-export const precheckPortsFor = (ctx: ActionCtx, trigger: Pick<Doc<"triggers">, "_id" | "precheck">, userId: string, now: number): PrecheckPorts => {
+export const precheckPortsFor = (
+    ctx: ActionCtx,
+    trigger: Pick<Doc<"triggers">, "_id" | "organizationId" | "precheck">,
+    userId: string,
+    now: number,
+): PrecheckPorts => {
     const triggerId = trigger._id;
     const keys = (trigger.precheck?.sources ?? []).map((source) => sourceKey(source));
 
@@ -962,7 +967,7 @@ export const precheckPortsFor = (ctx: ActionCtx, trigger: Pick<Doc<"triggers">, 
         check: eventCheckContextFor(ctx, userId, now),
         claim: async ({ expectedRev, startedAt, token }) =>
             await ctx.runMutation(internal.triggers.precheck.claimPrecheck, { expectedRev, startedAt, token, triggerId }),
-        judge: makeModelJudge(ctx, userId),
+        judge: makeModelJudge(ctx, userId, trigger.organizationId ?? null),
         reportReadability: async ({ at, readable, unreadable }) => {
             await ctx.runMutation(internal.triggers.precheck.recordPrecheckReadability, { at, readable, triggerId, unreadable });
         },

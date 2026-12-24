@@ -16,23 +16,23 @@ const withRules = (modelFilterRules: Record<string, unknown>) =>
 
 describe(directModelRefusal, () => {
     it("refuses a model the rules exclude", async () => {
-        await expect(directModelRefusal(withRules({ blockedModels: ["openai/gpt-5"] }), "user-1", "openai/gpt-5")).resolves.toContain(
+        await expect(directModelRefusal(withRules({ blockedModels: ["openai/gpt-5"] }), "user-1", undefined, "openai/gpt-5")).resolves.toContain(
             "Your model settings exclude this node's model.",
         );
-        await expect(directModelRefusal(withRules({ blockedRegions: ["US"] }), "user-1", "openai/gpt-5")).resolves.toBeDefined();
+        await expect(directModelRefusal(withRules({ blockedRegions: ["US"] }), "user-1", undefined, "openai/gpt-5")).resolves.toBeDefined();
     });
 
     it("refuses a retired model id when the rules block the model that now runs it, and when they block the id itself", async () => {
-        await expect(directModelRefusal(withRules({ blockedModels: ["cf-qwen3.8-27b"] }), "user-1", "cf-kimi-k2.5")).resolves.toContain(
+        await expect(directModelRefusal(withRules({ blockedModels: ["cf-qwen3.8-27b"] }), "user-1", undefined, "cf-kimi-k2.5")).resolves.toContain(
             "Your model settings exclude this node's model.",
         );
-        await expect(directModelRefusal(withRules({ blockedModels: ["cf-gemma-4-26b"] }), "user-1", "cf-gemma-3-12b")).resolves.toBeDefined();
-        await expect(directModelRefusal(withRules({ blockedModels: ["cf-gpt-oss-120b"] }), "user-1", "cf-kimi-k2.5")).resolves.toBeUndefined();
+        await expect(directModelRefusal(withRules({ blockedModels: ["cf-gemma-4-26b"] }), "user-1", undefined, "cf-gemma-3-12b")).resolves.toBeDefined();
+        await expect(directModelRefusal(withRules({ blockedModels: ["cf-gpt-oss-120b"] }), "user-1", undefined, "cf-kimi-k2.5")).resolves.toBeUndefined();
     });
 
     it("allows a model the rules allow, and a user with no rules", async () => {
-        await expect(directModelRefusal(withRules({ blockedModels: ["openai/o3"] }), "user-1", "openai/gpt-5")).resolves.toBeUndefined();
-        await expect(directModelRefusal(withRules({}), "user-1", "openai/gpt-5")).resolves.toBeUndefined();
+        await expect(directModelRefusal(withRules({ blockedModels: ["openai/o3"] }), "user-1", undefined, "openai/gpt-5")).resolves.toBeUndefined();
+        await expect(directModelRefusal(withRules({}), "user-1", undefined, "openai/gpt-5")).resolves.toBeUndefined();
     });
 
     it("fails closed when the rules cannot be read", async () => {
@@ -42,7 +42,7 @@ describe(directModelRefusal, () => {
             }),
         } as never;
 
-        await expect(directModelRefusal(unreadable, "user-1", "openai/gpt-5")).rejects.toThrow();
+        await expect(directModelRefusal(unreadable, "user-1", undefined, "openai/gpt-5")).rejects.toThrow();
     });
 });
 
@@ -51,7 +51,7 @@ describe(workflowModelRefusals, () => {
     const imageNode = { data: { model: "fal-ai/flux-2-pro" }, id: "image", type: "image" } as never;
 
     it("refuses a run before any node when an AI node's model is excluded, once per model", async () => {
-        const refusals = await workflowModelRefusals(withRules({ blockedRegions: ["US"] }), "user-1", [
+        const refusals = await workflowModelRefusals(withRules({ blockedRegions: ["US"] }), "user-1", undefined, [
             imageNode,
             aiNode("cf-kimi-k2.5"),
             aiNode("cf-kimi-k2.5"),
@@ -62,23 +62,25 @@ describe(workflowModelRefusals, () => {
     });
 
     it("refuses a model the registry does not know while any rule is active, since it cannot be checked", async () => {
-        const [refusal] = await workflowModelRefusals(withRules({ blockedRegions: ["CN"] }), "user-1", [aiNode("retired/model")]);
+        const [refusal] = await workflowModelRefusals(withRules({ blockedRegions: ["CN"] }), "user-1", undefined, [aiNode("retired/model")]);
 
         expect(refusal).toContain("retired/model");
-        await expect(workflowModelRefusals(withRules({}), "user-1", [aiNode("retired/model")])).resolves.toStrictEqual([]);
+        await expect(workflowModelRefusals(withRules({}), "user-1", undefined, [aiNode("retired/model")])).resolves.toStrictEqual([]);
     });
 
     it("runs a node that names no model on a registry default, moved to a fallback the rules allow", async () => {
         expect(MODEL_LOOKUP.has(AI_NODE_DEFAULT_MODEL)).toBe(true);
-        await expect(workflowModelRefusals(withRules({}), "user-1", [aiNode()])).resolves.toStrictEqual([]);
-        await expect(workflowModelRefusals(withRules({ blockedRegions: ["CN"] }), "user-1", [aiNode()])).resolves.toStrictEqual([]);
+        await expect(workflowModelRefusals(withRules({}), "user-1", undefined, [aiNode()])).resolves.toStrictEqual([]);
+        await expect(workflowModelRefusals(withRules({ blockedRegions: ["CN"] }), "user-1", undefined, [aiNode()])).resolves.toStrictEqual([]);
     });
 
     it("passes a graph whose models the rules allow, and one with no AI node without reading the rules", async () => {
         const noRead = { runQuery: vi.fn() } as never;
 
-        await expect(workflowModelRefusals(withRules({ blockedModels: ["openai/o3"] }), "user-1", [aiNode("openai/gpt-5")])).resolves.toStrictEqual([]);
-        await expect(workflowModelRefusals(noRead, "user-1", [imageNode])).resolves.toStrictEqual([]);
+        await expect(workflowModelRefusals(withRules({ blockedModels: ["openai/o3"] }), "user-1", undefined, [aiNode("openai/gpt-5")])).resolves.toStrictEqual(
+            [],
+        );
+        await expect(workflowModelRefusals(noRead, "user-1", undefined, [imageNode])).resolves.toStrictEqual([]);
     });
 
     it("refuses the run when the rules cannot be read", async () => {
@@ -88,7 +90,7 @@ describe(workflowModelRefusals, () => {
             }),
         } as never;
 
-        await expect(workflowModelRefusals(unreadable, "user-1", [aiNode("openai/gpt-5")])).resolves.toStrictEqual([
+        await expect(workflowModelRefusals(unreadable, "user-1", undefined, [aiNode("openai/gpt-5")])).resolves.toStrictEqual([
             "Your model settings could not be read; try again.",
         ]);
     });

@@ -53,6 +53,8 @@ const state = vi.hoisted(() => {
         onPlan: undefined as undefined | (() => Promise<void>),
         onProvider: undefined as undefined | (() => Promise<void>),
         onStore: undefined as undefined | (() => Promise<void>),
+        /** When set, the organization's model list refuses the model (what `assertOrganizationAllowsModel` throws then). */
+        orgRefusal: undefined as undefined | Error,
         provider: undefined as undefined | (() => Promise<unknown>),
         /** How many times the daily-limit refund mutation ran. */
         refunds: 0,
@@ -111,6 +113,16 @@ vi.mock("./lib/thread-helpers", async (importOriginal) => {
             }) as typeof agent.saveMessage;
 
             return agent;
+        },
+    };
+});
+vi.mock("./lib/organization-model-list", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("./lib/organization-model-list")>()),
+        assertOrganizationAllowsModel: async () => {
+            if (state.orgRefusal) {
+                throw state.orgRefusal;
+            }
         },
     };
 });
@@ -385,6 +397,7 @@ beforeEach(async () => {
     state.failRefunds = 0;
     state.scheduled = [];
     state.failStopSaves = 0;
+    state.orgRefusal = undefined;
     state.objects = new Map([[KEY, { bytes: STORED_BYTES, contentType: "image/png" }]]);
     state.onDownload = undefined;
     state.onMask = undefined;
@@ -474,6 +487,22 @@ describe("generateImage with a fal image model", () => {
         // A tool's or a workflow's run carries no request time: no author, so Stop never matches its row.
         expect(stamps[1]).toMatchObject({ neoreJob: { jobId: "job-2" }, neoreMedia: { numImages: 2 } });
         expect((stamps[1] as { neoreMedia: Record<string, unknown> }).neoreMedia).not.toHaveProperty("runBy");
+    });
+});
+
+describe("an organization whose model list refuses the model", () => {
+    it("makes no provider call, ends the reply failed and gives the units back", async () => {
+        const { OrganizationModelPolicyError } = await import("./lib/policy-space");
+        const receipt = await charge(IMAGE_LIMIT, 2);
+
+        state.orgRefusal = new OrganizationModelPolicyError();
+
+        // The error reaches the queue as the organization's policy refusal, not as a generic failure.
+        await expect(generate({ charge: receipt, policyOrganizationId: "org-1" })).rejects.toBeInstanceOf(OrganizationModelPolicyError);
+
+        expect(state.calls).toHaveLength(0);
+        expect(await unitsLeft(IMAGE_LIMIT)).toBe(5);
+        expect(state.refunds).toBe(1);
     });
 });
 

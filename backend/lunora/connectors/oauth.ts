@@ -27,6 +27,7 @@ import { readEnvOAuthClient } from "./lib/client-config";
 import { resolveOAuthClient } from "./lib/grant-runtime";
 import { checkAuthorizationResponseIssuer, exchangeAuthorizationCode, OAUTH_ISSUER_MISSING } from "./lib/mcp-oauth";
 import { hashOAuthState } from "./lib/pkce";
+import { isSafeReturnTo } from "./lib/return-to";
 import { decryptConnectorSecret, encryptConnectorTokens } from "./lib/token-crypto";
 import type { StoredOAuthClient } from "./lib/validators";
 
@@ -43,9 +44,17 @@ const issuerRefusal = (code: string): LunoraError =>
 
 export const startConnectorOAuth = authAction
     .use(rateLimit("connectors/oauth"))
-    .input({ connectorSlug: vSlug })
+    .input({
+        connectorSlug: vSlug,
+        /** The chat path to come back to after sign-in (`/chat/<id>`); anything else is refused, not trimmed. */
+        returnTo: v.optional(v.string()),
+    })
     .output(v.object({ url: v.string() }))
-    .action(async ({ args: { connectorSlug }, ctx }) => {
+    .action(async ({ args: { connectorSlug, returnTo }, ctx }) => {
+        if (returnTo !== undefined && !isSafeReturnTo(returnTo)) {
+            throw new LunoraError("BAD_REQUEST", "Invalid return address");
+        }
+
         const definition = await ctx.runQuery(internal.connectors.store.getDefinitionForOAuth, { slug: connectorSlug });
 
         if (!definition || definition.status === "deprecated") {
@@ -66,6 +75,7 @@ export const startConnectorOAuth = authAction
             authorizeParams: definition.authorizeParams,
             envClient: envClient && definition.oauthClientEnvPrefix ? { ...envClient, prefix: definition.oauthClientEnvPrefix } : null,
             mcpUrl: definition.mcpUrl,
+            ...(returnTo !== undefined && { returnTo }),
             scopes: definition.scopes,
             target: { kind: "connector", slug: connectorSlug },
         });
@@ -94,6 +104,8 @@ export const completeConnectorOAuth = authAction
             /** `mcp` for one of the user's own servers, so the callback page returns to the right settings screen. */
             kind: v.union(v.literal("connector"), v.literal("mcp")),
             name: v.string(),
+            /** The chat the flow was started from, as stored when it began; absent for a sign-in started from settings. */
+            returnTo: v.optional(v.string()),
         }),
     )
     .action(async ({ args: { code, iss, state }, ctx }) => {
@@ -194,5 +206,11 @@ export const completeConnectorOAuth = authAction
 
         ctx.log.event("connectors.complete_connector_oauth", { hasRefreshToken: grant.hasRefreshToken, kind: "connector" });
 
-        return { ...(accountLabel && { accountLabel }), kind: "connector" as const, name: definition?.name ?? target.slug };
+        return {
+            ...(accountLabel && { accountLabel }),
+            kind: "connector" as const,
+            name: definition?.name ?? target.slug,
+            // Judged again: only a stored value that is still a chat path goes back to the page.
+            ...(isSafeReturnTo(consumed.returnTo) && { returnTo: consumed.returnTo }),
+        };
     });

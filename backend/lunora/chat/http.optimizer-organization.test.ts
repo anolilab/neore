@@ -95,11 +95,11 @@ describe.each(Object.keys(handlers) as (keyof typeof handlers)[])("%s", (name) =
         expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ sessionOrganizationUnknown: expect.anything() }));
     });
 
-    it("reads no sign-in without a thread: there are no idle notes to read", async () => {
+    it("reads the sign-in without a thread too: its organization's model list applies to the call", async () => {
         const { context, runAction } = signedInIn("org-session");
 
         await handlers[name](context, true);
 
-        expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ organizationId: expect.anything() }));
+        expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ organizationId: "org-session" }));
     });
 });

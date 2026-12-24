@@ -18,6 +18,8 @@ export type SystemContextPieces = {
     projectByOthers?: boolean;
     /** The request's own instructions, or the thread's stored ones (which win). */
     systemPrompt: "request" | "thread" | undefined;
+    /** The project's team notes: text its members wrote. */
+    teamNotes?: boolean;
     /** The thread's own response language, free text anyone with write access to the thread may set. */
     threadLanguage: boolean;
 };
@@ -50,6 +52,11 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
         kinds.push(pieces.projectByOthers === true ? "project-shared" : "project");
     }
 
+    // Never on the saved-login allowlist: any member with write access may have written them.
+    if (pieces.teamNotes) {
+        kinds.push("team-notes");
+    }
+
     if (pieces.bot) {
         kinds.push(pieces.bot.instructionsByImpersonator ? "teammate-impersonated" : "teammate");
     }
@@ -65,6 +72,10 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
     return kinds;
 };
 
+/** Added to a run's prompt when a saved server was left out for its address (`execute.ts`). Fixed text: it names no server, so nothing stored reaches the prompt. */
+export const REFUSED_SERVERS_NOTE =
+    "CONTEXT: One or more of the user's saved MCP servers is not connected, so its tools are not available: its address carries a login (a username or password before the host), which is refused. If the user asks for those tools, tell them to move the login into a header in the MCP server settings.";
+
 /** What `getAgent` (`get-agent.ts`) and the run around it add to the system prompt, beyond the context above. */
 export type AgentPromptPieces = {
     /** Enabled skills: their names and descriptions, which their authors wrote (Level 1). */
@@ -75,6 +86,8 @@ export type AgentPromptPieces = {
     hasAgentMode: boolean;
     /** The search mode's citation rules: our own text, chosen from a fixed list. */
     hasSearchMode: boolean;
+    /** A note that a saved MCP server was not connected because its address carries a login: our own text, no server name. */
+    refusedServers: boolean;
     /** An invoked skill's full instructions (Level 2). */
     skillInstructions: boolean;
     /** The complex-task prompt, which quotes the run's own prompt (`getComplexTaskPrompt`). */
@@ -89,6 +102,7 @@ export type AgentPromptPieces = {
 export const agentPromptKinds = (pieces: AgentPromptPieces): string[] => [
     ...(pieces.hasAgentMode ? ["agent-mode"] : []),
     ...(pieces.hasSearchMode ? ["search-mode"] : []),
+    ...(pieces.refusedServers ? ["refused-servers"] : []),
     ...(pieces.taskPlan ? ["task-plan"] : []),
     ...(pieces.enabledSkills ? ["skills"] : []),
     ...(pieces.skillInstructions ? ["skill-instructions"] : []),

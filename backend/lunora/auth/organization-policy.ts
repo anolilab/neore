@@ -17,6 +17,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "./lib/better-auth-queries";
 import { parseOrganizationPolicy, serializeOrganizationPolicy } from "./lib/organization-policy";
 import { readOrganizationPermissionCap } from "./lib/permission-cap-read";
+import { modelListOf, readRunPolicy } from "./lib/run-settings";
 
 const policyLogger = logger.scope("organization-policy");
 
@@ -162,6 +163,27 @@ export const getPermissionCapQuery = internalQuery
     .input({ organizationId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(v.literal("off"), v.literal("ask"), v.literal("auto")))
     .query(async ({ args, ctx: context }) => await readOrganizationPermissionCap(context, args.organizationId));
+
+/**
+ * What the organization's policy says about the models a run may use (`modelListOf`): nothing, the allowed list, or that every
+ * model call is refused (a policy that cannot be read). `policyUserId` is whose membership decides whether it applies: the
+ * thread's owner for a run on a thread, never a collaborator outside the organization. Internal: every model call of an
+ * organization's space reads it through `loadModelFilterRules`.
+ */
+export const getOrganizationModelListQuery = internalQuery
+    .input({ organizationId: v.string().max(MAX_LENGTH.id), policyUserId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.union(
+            v.object({ kind: v.literal("none") }),
+            v.object({ kind: v.literal("refused") }),
+            v.object({ allowed: v.array(v.string()), kind: v.literal("list") }),
+        ),
+    )
+    .query(async ({ args, ctx: context }) => {
+        const state = modelListOf(await readRunPolicy(context, args.policyUserId, args.organizationId));
+
+        return state.kind === "list" ? { allowed: [...state.allowed], kind: "list" as const } : state;
+    });
 
 /**
  * Whether a user is still a member of an organization. Internal: a headless run (a trigger, task, eval or sub-agent that

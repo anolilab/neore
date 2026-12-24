@@ -61,6 +61,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
 import AgentSwitchDivider from "./agent-switch-divider";
+import ConnectorStateCard from "./connector-state-card";
 import ContextResetDivider from "./context-reset-divider";
 import CopyPromptLinkAction from "./copy-prompt-link-action";
 import ForkBranchDialog from "./fork-branch-dialog";
@@ -553,6 +554,7 @@ const MessageItem: FC<MessageItemProps> = memo(
                 {message.role === "assistant" && message.usageLimit && <UsageLimitNote resetAt={message.usageLimit.resetAt} />}
                 {message.role === "assistant" && message.usageLimit && isLast && <UsageLimitOffer />}
                 {message.role === "assistant" && message.hostChanges && <HostChangesOfThread changes={message.hostChanges} messageId={message.id} />}
+                {message.role === "assistant" && message.connectorStates && <ConnectorStateCard parts={message.connectorStates} replyUserId={message.userId} />}
                 {/* A failed last local reply can be asked again: the same prompt, saved as a sibling reply. A gateway failure keeps its own Retry. */}
                 {message.role === "assistant" && message.status === "failed" && isLast && message.localReply === true && (
                     <Button className="mb-2 min-h-11 gap-1.5" onClick={handleReload} size="default" variant="outline">

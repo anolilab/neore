@@ -290,7 +290,7 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.chat.snapshots.sweepOrphanSnapshotSlots,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 55 },
     },
-    // Sharing-history rows past their 24 months (`sharing-history/retention.ts`); a daily pass in pages.
+    // Sharing-history rows past their 12 months (`sharing-history/retention.ts`); a daily pass in pages.
     {
         name: "sweepExpiredSharingEvents",
         ref: internal.sharing_history.retention.sweepExpiredSharingEvents,
@@ -325,6 +325,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         name: "sweepOrphanedOrganizationShares",
         ref: internal.agent.org_share_jobs.sweepOrphanedOrganizationShares,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 20 },
+    },
+    // Team notes of a project that is gone, of a member who left, and replacements half written (`project-notes/sweep.ts`).
+    {
+        name: "sweepProjectNotes",
+        ref: internal.project_notes.sweep.sweepProjectNotes,
+        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 35 },
     },
     // Repository rows of a deleted organization's ownerless projects, for a removal the queue never delivered (`projects/gdpr.ts`).
     {

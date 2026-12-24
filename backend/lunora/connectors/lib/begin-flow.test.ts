@@ -77,6 +77,37 @@ const start = async (ctx: never, options: { kind: "connector" | "mcp"; trusted?:
         ...(options.trusted && { trustedAuthorizationServerHosts: options.trusted }),
     });
 
+describe("beginOAuthFlow's return address", () => {
+    const startWith = async (returnTo: string | undefined) => {
+        mocks.authorizationServer = NOTION;
+
+        const { ctx, runMutation } = context();
+
+        await beginOAuthFlow(ctx, {
+            authorizeParams: [],
+            envClient: null,
+            mcpUrl: "https://mcp.notion.com/mcp",
+            ...(returnTo !== undefined && { returnTo }),
+            scopes: [],
+            target: { kind: "connector", slug: "notion" },
+        });
+
+        return (runMutation.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1];
+    };
+
+    it("stores the chat to come back to with the flow, never in the address the provider sends the browser to", async () => {
+        const stored = await startWith("/chat/abc123");
+
+        expect(stored["returnTo"]).toBe("/chat/abc123");
+    });
+
+    it("stores none when the sign-in did not start from a chat", async () => {
+        const stored = await startWith(undefined);
+
+        expect(stored).not.toHaveProperty("returnTo");
+    });
+});
+
 describe("beginOAuthFlow for a user's own server", () => {
     it("asks for confirmation — registering and storing nothing — when the authorization server is on another site", async () => {
         mocks.authorizationServer = NOTION;

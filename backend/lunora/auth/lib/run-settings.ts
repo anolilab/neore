@@ -35,7 +35,13 @@ export type RunPolicy =
      * `locked`: the keys the stored text still marks locked; none when it says nothing usable. `failed`: the read itself failed, so
      * nothing is known of the policy (not even that it exists): a gate that must not open on a guess refuses.
      */
-    | { failed?: true; kind: "unreadable"; locked: ReadonlySet<string> };
+    | {
+          failed?: true;
+          kind: "unreadable";
+          locked: ReadonlySet<string>;
+          /** The allow-list of models the stored text still states unambiguously; absent when it cannot be read from it (`modelListOf`). */
+          models?: ReadonlyArray<string>;
+      };
 
 export const NO_RUN_POLICY: RunPolicy = { kind: "none" };
 
@@ -75,6 +81,36 @@ const salvageLockedKeys = (document: string): ReadonlySet<string> => {
     return new Set(
         Object.entries(settings).flatMap(([key, entry]) => (isManagedSetting(key) && (entry as { locked?: unknown } | null)?.locked === true ? [key] : [])),
     );
+};
+
+/**
+ * The list of models (`models.allowed`) a stored document that no longer parses still states, or `undefined` when it cannot be
+ * read from the text with certainty: not JSON, no `models` object, a list that is empty or holds anything but model ids, a repeated
+ * `models` / `allowed` key (JSON.parse keeps the last, so the earlier one is unknown) or any escape sequence (a name could be spelled
+ * where the text search cannot see it).
+ */
+const salvageModelList = (document: string): ReadonlyArray<string> | undefined => {
+    let parsed: unknown;
+
+    try {
+        parsed = JSON.parse(document);
+    } catch {
+        return undefined;
+    }
+
+    const repeated =
+        document.includes(String.raw`\u`) || ["models", "allowed"].some((key) => (document.match(new RegExp(String.raw`"${key}"\s*:`, "g"))?.length ?? 0) > 1);
+
+    if (repeated || typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        return undefined;
+    }
+
+    const { models } = parsed as { models?: unknown };
+    const allowed = typeof models === "object" && models !== null && !Array.isArray(models) ? (models as { allowed?: unknown }).allowed : undefined;
+
+    return Array.isArray(allowed) && allowed.length > 0 && allowed.every((entry) => typeof entry === "string" && entry !== "")
+        ? (allowed as string[])
+        : undefined;
 };
 
 /**
@@ -139,7 +175,9 @@ export const readRunPolicy = async (context: Pick<QueryCtx, "db">, userId: strin
 
         policyLogger.error("A stored organization policy no longer parses; only the locks that can still be read apply", { organizationId });
 
-        return { kind: "unreadable", locked: salvageLockedKeys(row.document) };
+        const models = salvageModelList(row.document);
+
+        return { kind: "unreadable", locked: salvageLockedKeys(row.document), ...(models && { models }) };
     } catch (error: unknown) {
         policyLogger.warn("The organization policy could not be read; managed settings read as their safe values", { error, organizationId });
 
@@ -201,6 +239,28 @@ export const runSetting = (key: ManagedSettingKey, stored: boolean | undefined, 
 
     // A lookup that failed outright cannot say there is no lock: nothing is taken from the person's own value on a guess.
     return policy.failed === true || policy.locked.has(key) ? SAFE_VALUE[key] : stored;
+};
+
+/** What an organization's policy says about the models a run may use: nothing, a list of model ids, or that no model call may be made. */
+export type ModelListState = { allowed: ReadonlyArray<string>; kind: "list" } | { kind: "none" } | { kind: "refused" };
+
+/**
+ * The model lock of a run's policy. Fails closed, never open: a policy read that failed, and a stored document that no longer
+ * parses and whose list cannot be read from its text, refuse every model call of the organization's space; a document that still
+ * states its list keeps that list in force.
+ */
+export const modelListOf = (policy: RunPolicy): ModelListState => {
+    if (policy.kind === "none") {
+        return { kind: "none" };
+    }
+
+    if (policy.kind === "policy") {
+        const allowed = policy.policy.models?.allowed;
+
+        return allowed && allowed.length > 0 ? { allowed, kind: "list" } : { kind: "none" };
+    }
+
+    return policy.failed !== true && policy.models ? { allowed: policy.models, kind: "list" } : { kind: "refused" };
 };
 
 /** `readRunSetting` in the space of a thread (`policyOrganizationOf`): the thread's organization, else the one the run started in. */

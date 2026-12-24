@@ -2,8 +2,8 @@
  * A draft that looks like a secret is held once before it is sent: the notice under the input offers to save it, remove it or send
  * it anyway. The check runs in the browser, behind the `composer-secret-guard` flag, and the notice never shows the value.
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode, Ref } from "react";
 import { useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +15,15 @@ import type { ComposerInputAreaRef } from "./composer-input-area";
 
 const harness = vi.hoisted(() => {
     return {
+        /** The `composer-secret-attach` flag; the guard's own flag is `flag`. */
+        attachFlag: false as boolean | undefined,
         flag: true as boolean | undefined,
+        /** While set, a save fails with it. */
+        fail: null as Error | null,
+        /** While set, a save does not answer until it resolves. */
+        hold: null as Promise<void> | null,
+        /** What the attach dialog sent to `saveComposerSecret`. */
+        saves: [] as unknown[],
         followUpSteer: false,
         isStreaming: false,
         openSettings: vi.fn(),
@@ -46,7 +54,10 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 vi.mock("@/lib/analytics/posthog-client", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("@/lib/analytics/posthog-client")>()), useFeatureFlagEnabled: () => harness.flag };
+    return {
+        ...(await importOriginal<typeof import("@/lib/analytics/posthog-client")>()),
+        useFeatureFlagEnabled: (name: string) => (name === "composer-secret-attach" ? harness.attachFlag : harness.flag),
+    };
 });
 
 vi.mock("@/components/settings/settings-link", async (importOriginal) => {
@@ -137,14 +148,26 @@ vi.mock("@/lib/env", () => {
 
 vi.mock("@/lib/lunora/crpc", () => {
     const proxy: unknown = new Proxy(() => undefined, {
-        apply: () => {
-            return { mutationFn: async () => undefined };
+        apply: (_target: unknown, _this: unknown, [args]: unknown[]) => {
+            return {
+                mutationFn: async (variables: unknown) => {
+                    harness.saves.push(variables);
+                    await harness.hold;
+
+                    if (harness.fail) {
+                        throw harness.fail;
+                    }
+                },
+                queryFn: args === skipToken ? skipToken : async () => null,
+                queryKey: ["secret-guard-test"],
+            };
         },
         get: () => proxy,
     });
 
     return {
         useCRPC: () => proxy,
+        useAction: () => async () => undefined,
         useLunoraActionOptions: () => {
             return { mutationFn: async () => undefined };
         },
@@ -157,6 +180,7 @@ vi.mock("./composer-tiptap/use-composer-autocomplete", () => {
 
 // The input row stands in with its contract: a send control, a paste control that hands the composer a clipboard, and the notice slot.
 const InputArea = ({
+    onAttachSecret,
     onPaste,
     onQueue,
     onSteer,
@@ -164,6 +188,7 @@ const InputArea = ({
     ref,
     secretNotice,
 }: {
+    onAttachSecret?: () => void;
     onPaste?: (event: unknown) => void;
     onQueue?: () => void;
     onSteer?: () => void;
@@ -198,6 +223,11 @@ const InputArea = ({
                     Steer
                 </button>
             )}
+            {onAttachSecret && (
+                <button onClick={onAttachSecret} type="button">
+                    Attach a secret
+                </button>
+            )}
             <button onClick={() => paste(useChatUIStore.getState().composerText)} type="button">
                 Paste the draft
             </button>
@@ -216,7 +246,9 @@ for (const path of [
     "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button",
     "@/features/chat/components/reference-picker/reference-strip",
     "./completion-sound",
+    "@/features/chat/fork/fork-command-source",
     "./composer-prompt-queue",
+    "./teammate-steer-panel",
     "./reply-complete-announcement",
     "./turn-step-announcement",
 ]) {
@@ -226,6 +258,12 @@ for (const path of [
 }
 
 const { default: ComposerInput } = await import("./composer-input");
+
+/** The dialog is a lazy chunk: its first load can be slow on a busy machine. */
+const SLOW = 5000;
+const SAVED_IN_DRAFT = /^use I saved my .* API key\. for staging$/u;
+const SAVED_AFTER_TEXT = /^run test 42 I saved my .* API key\.$/u;
+const SAVED_ALONE = /^I saved my .* API key\.$/u;
 
 const LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -245,12 +283,31 @@ const randomLike = (length: number): string => {
 const SECRET = ["sk", "-", randomLike(40)].join("");
 const SECRET_DRAFT = `use ${SECRET} for staging`;
 
-const renderComposer = () =>
-    render(
-        <QueryClientProvider client={new QueryClient()}>
+/** The client of the composer last rendered, to look at what its mutation cache keeps. */
+const rendered = { client: new QueryClient() };
+
+const renderComposer = () => {
+    rendered.client = new QueryClient();
+
+    return render(
+        <QueryClientProvider client={rendered.client}>
             <ComposerInput />
         </QueryClientProvider>,
     );
+};
+
+/** Text, every attribute and every field's value on the page: more than a person reads. */
+const everythingOnPage = (): unknown[] => {
+    /* eslint-disable testing-library/no-node-access -- the scan has to reach every element, which no query does */
+    const elements = [...document.body.querySelectorAll("*")];
+
+    return [
+        document.body.textContent,
+        ...elements.flatMap((element) => element.getAttributeNames().map((name) => element.getAttribute(name))),
+        ...elements.map((element) => (element as HTMLInputElement).value),
+    ];
+    /* eslint-enable testing-library/no-node-access */
+};
 
 const pressSend = () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -376,6 +433,187 @@ describe("ComposerInput with a secret in the draft", () => {
         pressSend();
 
         expect(harness.sendMessage).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("ComposerInput with the attach flag on", () => {
+    beforeEach(() => {
+        harness.flag = true;
+        harness.attachFlag = true;
+        harness.saves.length = 0;
+    });
+
+    afterEach(() => {
+        harness.attachFlag = false;
+        harness.hold = null;
+        harness.fail = null;
+        useChatUIStore.getState().clearComposer();
+        useChatUIStore.getState().setIsSubmitting(false);
+        vi.clearAllMocks();
+    });
+
+    const openFromNotice = async () => {
+        useChatUIStore.getState().setComposerText(SECRET_DRAFT);
+        renderComposer();
+        pressSend();
+        fireEvent.click(screen.getByRole("button", { name: "Save it" }));
+
+        return await screen.findByLabelText("Secret", undefined, { timeout: SLOW });
+    };
+
+    it("opens the dialog from Save it with the flagged value in a masked field and the provider chosen", async () => {
+        const field = (await openFromNotice()) as HTMLInputElement;
+
+        expect(field.type).toBe("password");
+        expect(field.value).toBe(SECRET);
+        expect(screen.getByLabelText("Where it goes")).toHaveProperty("value", "openai");
+        expect(harness.openSettings).not.toHaveBeenCalled();
+        // The value sits in the field's value only, never in the text a person or a screen reader reads.
+        expect(document.body.textContent).not.toContain(SECRET);
+    });
+
+    it("saves the value, puts a plain line where it was, and never sends the value", async () => {
+        await openFromNotice();
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_IN_DRAFT), { timeout: SLOW });
+        expect(harness.saves).toStrictEqual([{ use: { kind: "provider_key", provider: "openai" }, value: SECRET }]);
+        await waitFor(() => expect(screen.queryByLabelText("Secret")).toBeNull(), { timeout: SLOW });
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull(), { timeout: SLOW });
+
+        pressSend();
+
+        expect(harness.sendMessage).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(harness.sendMessage.mock.calls)).not.toContain(SECRET);
+        expect(useChatUIStore.getState().composerText).not.toContain(SECRET);
+    });
+
+    it("offers Attach a secret in the menu, opens an empty dialog each time, and adds the line to the draft", async () => {
+        useChatUIStore.getState().setComposerText("here you go");
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+
+        const typed = (await screen.findByLabelText("Secret", undefined, { timeout: SLOW })) as HTMLInputElement;
+
+        expect(typed.type).toBe("password");
+        expect(typed.value).toBe("");
+        expect(screen.getByRole("button", { name: "Save secret" }).hasAttribute("disabled")).toBe(true);
+
+        fireEvent.change(typed, { target: { value: SECRET } });
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(screen.queryByLabelText("Secret")).toBeNull(), { timeout: SLOW });
+        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+
+        expect(((await screen.findByLabelText("Secret", undefined, { timeout: SLOW })) as HTMLInputElement).value).toBe("");
+        expect(harness.saves).toHaveLength(0);
+        expect(useChatUIStore.getState().composerText).toBe("here you go");
+    });
+
+    it("clears the field when the value is sent", async () => {
+        useChatUIStore.getState().setComposerText("");
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: SECRET } });
+        fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "anthropic" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        await waitFor(() => expect(harness.saves).toHaveLength(1), { timeout: SLOW });
+        expect(useChatUIStore.getState().composerText).toMatch(SAVED_ALONE);
+        expect(useChatUIStore.getState().composerText).not.toContain(SECRET);
+    });
+
+    it("takes the secret out of a draft that already holds it, even when it is typed again in the dialog from the menu", async () => {
+        useChatUIStore.getState().setComposerText(SECRET_DRAFT);
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: SECRET } });
+        fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "openai" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_IN_DRAFT), { timeout: SLOW });
+        expect(useChatUIStore.getState().composerText).not.toContain(SECRET);
+    });
+
+    it("leaves ordinary text alone when the value typed in the dialog is not a secret by itself", async () => {
+        useChatUIStore.getState().setComposerText("run test 42");
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: "test" } });
+        fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "openai" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_AFTER_TEXT), { timeout: SLOW });
+    });
+
+    it("leaves the value nowhere after a failed save: not in the field, the draft, the page, the call's cache, a toast or the console", async () => {
+        const spies = [vi.spyOn(console, "error"), vi.spyOn(console, "warn"), vi.spyOn(console, "log"), vi.spyOn(console, "info")];
+
+        harness.fail = new Error("The secret could not be stored");
+        useChatUIStore.getState().setComposerText("");
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Attach a secret" }));
+        fireEvent.change(await screen.findByLabelText("Secret", undefined, { timeout: SLOW }), { target: { value: SECRET } });
+        fireEvent.change(screen.getByLabelText("Where it goes"), { target: { value: "openai" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        const alert = await screen.findByRole("alert", undefined, { timeout: SLOW });
+
+        expect(alert.textContent).not.toContain(SECRET);
+        expect(harness.saves).toHaveLength(1);
+        // The field was emptied when the value went, and the draft was never given it.
+        expect((screen.getByLabelText("Secret") as HTMLInputElement).value).toBe("");
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(JSON.stringify(everythingOnPage())).not.toContain(SECRET);
+        expect(
+            JSON.stringify(
+                rendered.client
+                    .getMutationCache()
+                    .getAll()
+                    .map((mutation) => mutation.state.variables),
+            ),
+        ).not.toContain(SECRET);
+        expect(JSON.stringify([harness.showError.mock.calls, harness.showInfo.mock.calls])).not.toContain(SECRET);
+
+        for (const spy of spies) {
+            expect(JSON.stringify(spy.mock.calls)).not.toContain(SECRET);
+        }
+
+        harness.fail = null;
+    });
+
+    it("keeps the dialog open while a save is in flight, so its success can still clean the draft", async () => {
+        let release: () => void = () => undefined;
+
+        // The web `lib` target predates `Promise.withResolvers`.
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        harness.hold = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        await openFromNotice();
+        fireEvent.click(screen.getByRole("button", { name: "Save secret" }));
+
+        await waitFor(() => expect(harness.saves).toHaveLength(1), { timeout: SLOW });
+        expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(true);
+        fireEvent.keyDown(screen.getByLabelText("Secret"), { key: "Escape" });
+        expect(screen.getByLabelText("Secret")).not.toBeNull();
+
+        release();
+        await waitFor(() => expect(useChatUIStore.getState().composerText).toMatch(SAVED_IN_DRAFT), { timeout: SLOW });
+        expect(useChatUIStore.getState().composerText).not.toContain(SECRET);
+        harness.hold = null;
+    });
+
+    it("offers nothing with the attach flag off, and Save it still opens the key settings", () => {
+        harness.attachFlag = false;
+        useChatUIStore.getState().setComposerText(SECRET_DRAFT);
+        renderComposer();
+
+        expect(screen.queryByRole("button", { name: "Attach a secret" })).toBeNull();
+
+        pressSend();
+        fireEvent.click(screen.getByRole("button", { name: "Save it" }));
+
+        expect(harness.openSettings).toHaveBeenCalledWith("chat-api-keys");
     });
 });
 

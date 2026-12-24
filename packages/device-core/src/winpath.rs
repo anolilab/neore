@@ -166,6 +166,60 @@ pub fn plain(path: &std::path::Path) -> std::path::PathBuf {
     }
 }
 
+/// A folder setting the system keeps unexpanded (`%SystemDrive%\Users`, a registry value of the kind `REG_EXPAND_SZ`), with
+/// `%SystemDrive%` replaced by `drive` (`C:`, from the system's own record of where Windows is) and **nothing else expanded**: the
+/// system expands any variable from the process's own environment, which a process of the same user can set, and a command that runs
+/// with an administrator's rights must not take its folders from there. Another variable, or a result that is not a drive path, is an
+/// error. Plain text work, so it is the same on every platform.
+pub fn expand_system_drive(raw: &str, drive: &str) -> Result<String, String> {
+    const VARIABLE: &str = "%systemdrive%";
+
+    let mut text = String::with_capacity(raw.len() + drive.len());
+    let mut rest = raw;
+
+    while let Some(at) = rest.to_ascii_lowercase().find(VARIABLE) {
+        text.push_str(&rest[..at]);
+        text.push_str(drive);
+
+        rest = &rest[at + VARIABLE.len()..];
+    }
+
+    text.push_str(rest);
+
+    if text.contains('%') || drive_prefix(&text).is_none() || !text.contains('\\') {
+        return Err(format!(
+            "the setting {raw} is not a plain folder on a drive"
+        ));
+    }
+
+    Ok(text)
+}
+
+/// The names of a folder's text, lower case, in the plain form, whatever its separators: how two spellings of one folder compare (the
+/// system's file names do not differ by case, and `canonicalize` gives the verbatim form where the person's own text has the plain
+/// one). Plain text work, so it is the same on every platform.
+fn names(path: &std::path::Path) -> Vec<String> {
+    strip_verbatim(&path.to_string_lossy())
+        .replace('/', "\\")
+        .to_lowercase()
+        .split('\\')
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether two paths name the same folder as text (case, separators, a trailing separator and a verbatim prefix aside).
+pub fn same(a: &std::path::Path, b: &std::path::Path) -> bool {
+    names(a) == names(b)
+}
+
+/// Whether `path` is `root` or lies inside it, compared as [`same`] does, by whole names.
+pub fn inside(root: &std::path::Path, path: &std::path::Path) -> bool {
+    let (root, path) = (names(root), names(path));
+
+    path.starts_with(&root)
+}
+
 /// `path` with every existing part spelled in full: an 8.3 short name (`PROGRA~1`) becomes its long one, through
 /// `GetLongPathNameW`, so a name-based rule (protected paths, secret-looking files) sees the real name. The part that
 /// does not exist yet (the file about to be created) is kept as written. A path the system cannot expand is returned as it
@@ -343,6 +397,56 @@ mod tests {
 
             assert!(reason.starts_with(input), "{reason}");
             assert!(reason.len() < 260, "{reason}");
+        }
+    }
+
+    #[test]
+    fn two_spellings_of_a_folder_are_the_same_and_a_name_that_only_starts_alike_is_not_inside() {
+        use std::path::Path;
+
+        assert!(same(Path::new(r"C:\Users"), Path::new(r"c:\users\")));
+        assert!(same(Path::new(r"\\?\C:\Users"), Path::new("C:/Users")));
+        assert!(!same(Path::new(r"C:\Users"), Path::new(r"C:\Users\x")));
+
+        assert!(inside(
+            Path::new(r"C:\Users"),
+            Path::new(r"\\?\c:\users\x\y")
+        ));
+        assert!(inside(Path::new(r"C:\Users"), Path::new(r"C:\Users")));
+        assert!(!inside(Path::new(r"C:\Users\x"), Path::new(r"C:\Users")));
+        assert!(!inside(
+            Path::new(r"C:\Users"),
+            Path::new(r"C:\UsersExtra\x")
+        ));
+        assert!(!inside(Path::new(r"C:\Users"), Path::new(r"D:\Users\x")));
+    }
+
+    #[test]
+    fn only_the_system_drive_is_expanded_in_a_folder_setting() {
+        assert_eq!(
+            expand_system_drive(r"%SystemDrive%\Users", "C:").unwrap(),
+            r"C:\Users"
+        );
+        assert_eq!(
+            expand_system_drive(r"%systemdrive%\ProgramData", "D:").unwrap(),
+            r"D:\ProgramData"
+        );
+        // A relocated folder with no variable in it stays as it is.
+        assert_eq!(
+            expand_system_drive(r"E:\Profiles", "C:").unwrap(),
+            r"E:\Profiles"
+        );
+
+        // Any other variable would be expanded from the process's own environment: refused.
+        for refused in [
+            r"%USERPROFILE%\..",
+            r"%SystemDrive%\%OTHER%",
+            r"%SystemRoot%\Users",
+            r"Users",
+            r"%SystemDrive%",
+            "",
+        ] {
+            assert!(expand_system_drive(refused, "C:").is_err(), "{refused}");
         }
     }
 }

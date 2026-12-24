@@ -69,12 +69,13 @@ export const createOAuthState = internalMutation
         authorizationResponseIssParameterSupported: v.optional(v.boolean()),
         expiresAt: v.number(),
         flow: vOAuthFlow,
+        returnTo: v.optional(v.string()),
         stateHash: v.string(),
         target: vOAuthTarget,
         userId: v.string(),
     })
     .output(v.null())
-    .mutation(async ({ args: { authorizationResponseIssParameterSupported, expiresAt, flow, stateHash, target, userId }, ctx }) => {
+    .mutation(async ({ args: { authorizationResponseIssParameterSupported, expiresAt, flow, returnTo, stateHash, target, userId }, ctx }) => {
         const { now } = ctx;
         const open = await ctx.db
             .query("oauthStates")
@@ -91,6 +92,7 @@ export const createOAuthState = internalMutation
             ...(authorizationResponseIssParameterSupported !== undefined && { authorizationResponseIssParameterSupported }),
             expiresAt,
             flow,
+            ...(returnTo !== undefined && { returnTo }),
             state: stateHash,
             target,
             userId,
@@ -126,6 +128,7 @@ export const consumeOAuthState = internalMutation
                 authorizationResponseIssParameterSupported: v.optional(v.boolean()),
                 flow: vOAuthFlow,
                 ok: v.literal(true),
+                returnTo: v.optional(v.string()),
                 target: vOAuthTarget,
             }),
             v.object({ ok: v.literal(false), reason: v.union(v.literal("expired"), v.literal("not_found"), v.literal("wrong_user")) }),
@@ -163,6 +166,7 @@ export const consumeOAuthState = internalMutation
             }),
             flow: stored.flow,
             ok: true as const,
+            ...(stored.returnTo !== undefined && { returnTo: stored.returnTo }),
             target,
         };
     });

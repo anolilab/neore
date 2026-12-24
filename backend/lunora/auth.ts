@@ -39,6 +39,7 @@ import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing
 import { memberOfChange, queueMemberHostTokenCheck, queueOrganizationHostTokenCheck } from "./acp/gateway-token-eligibility";
 import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueOrganizationSharingEventsErase } from "./sharing-history/gdpr";
+import { queueNotePrune } from "./project-notes/sweep";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
 import { queueOrganizationRepoErase } from "./projects/gdpr";
 import { organizationOfMemberChange, queueSeatSync } from "./billing/seats";
@@ -811,9 +812,11 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                     await queueOrganizationShareErase(deletedOrganizationId);
                     await queueOrganizationSharingEventsErase(deletedOrganizationId);
                     await queueOrganizationHostTokenCheck(deletedOrganizationId);
+                    await queueNotePrune(deletedOrganizationId);
                 } else if (organizationId) {
                     await queueSeatSync(organizationId);
                     await queueOrganizationSharePrune(organizationId);
+                    await queueNotePrune(organizationId);
 
                     // Whoever left or was removed keeps no gateway token for the organization's account.
                     const memberId = memberOfChange(returned);

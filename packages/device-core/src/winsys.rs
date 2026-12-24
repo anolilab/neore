@@ -19,9 +19,9 @@ use windows_sys::Win32::Security::Cryptography::{
     BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
 };
 use windows_sys::Win32::Security::{
-    CopySid, GetLengthSid, GetTokenInformation, SetKernelObjectSecurity, TokenUser,
-    DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY,
-    TOKEN_USER,
+    CopySid, GetLengthSid, GetTokenInformation, SetKernelObjectSecurity, TokenElevation, TokenUser,
+    DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_ELEVATION,
+    TOKEN_QUERY, TOKEN_USER,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
@@ -141,81 +141,92 @@ impl Sid {
     }
 }
 
-/// The text form (`S-1-5-21-…`) of the user this process runs as.
-pub fn own_sid_text() -> Result<String, String> {
+/// This process's own token, opened for reading.
+fn own_token() -> io::Result<Owned> {
     let mut token: HANDLE = ptr::null_mut();
 
     // SAFETY: the pseudo handle of this process, and an out-parameter for the token.
     if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+
+    Ok(Owned(token))
+}
+
+/// Whether this process runs with an elevated token (an administrator who answered the prompt, or an account that is never asked).
+pub fn is_elevated() -> bool {
+    let Ok(token) = own_token() else {
+        return false;
+    };
+    // SAFETY: a zeroed `TOKEN_ELEVATION` the call fills, with its size.
+    let mut elevation: TOKEN_ELEVATION = unsafe { std::mem::zeroed() };
+    let mut length = 0u32;
+
+    // SAFETY: an open token, and a buffer of the size it is told.
+    let read = unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenElevation,
+            ptr::addr_of_mut!(elevation).cast(),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut length,
+        )
+    };
+
+    read != 0 && elevation.TokenIsElevated != 0
+}
+
+/// The text form (`S-1-5-21-…`) of the user this process runs as.
+pub fn own_sid_text() -> Result<String, String> {
+    let token =
+        own_token().map_err(|error| format!("could not open the process token: {error}"))?;
+    let mut length = 0u32;
+
+    // SAFETY: the first call only asks how much room `TOKEN_USER` needs.
+    unsafe { GetTokenInformation(token.0, TokenUser, ptr::null_mut(), 0, &mut length) };
+
+    if length == 0 {
+        return Err("the token holds no user".to_owned());
+    }
+
+    // 8-byte aligned, as `TOKEN_USER` is.
+    let mut buffer = vec![0u64; (length as usize).div_ceil(8)];
+
+    // SAFETY: the buffer is `length` bytes long at least and aligned for `TOKEN_USER`.
+    if unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenUser,
+            buffer.as_mut_ptr().cast(),
+            length,
+            &mut length,
+        )
+    } == 0
+    {
         return Err(format!(
-            "could not open the process token: {}",
+            "could not read the token's user: {}",
             io::Error::last_os_error()
         ));
     }
 
-    let result = (|| {
-        let mut length = 0u32;
+    // SAFETY: `GetTokenInformation` filled a `TOKEN_USER` at the start of the buffer.
+    let sid = unsafe { (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid };
+    let mut text: *mut u16 = ptr::null_mut();
 
-        // SAFETY: the first call only asks how much room `TOKEN_USER` needs.
-        unsafe { GetTokenInformation(token, TokenUser, ptr::null_mut(), 0, &mut length) };
+    // SAFETY: `sid` is a valid SID inside `buffer`; the string is allocated by the system and freed below.
+    if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 {
+        return Err(format!(
+            "could not write the user's SID: {}",
+            io::Error::last_os_error()
+        ));
+    }
 
-        if length == 0 {
-            return Err("the token holds no user".to_owned());
-        }
+    let converted = wide_ptr_to_string(text);
 
-        // 8-byte aligned, as `TOKEN_USER` is.
-        let mut buffer = vec![0u64; (length as usize).div_ceil(8)];
+    // SAFETY: allocated by `ConvertSidToStringSidW`, freed once.
+    unsafe { LocalFree(text.cast()) };
 
-        // SAFETY: the buffer is `length` bytes long at least and aligned for `TOKEN_USER`.
-        if unsafe {
-            GetTokenInformation(
-                token,
-                TokenUser,
-                buffer.as_mut_ptr().cast(),
-                length,
-                &mut length,
-            )
-        } == 0
-        {
-            return Err(format!(
-                "could not read the token's user: {}",
-                io::Error::last_os_error()
-            ));
-        }
-
-        // SAFETY: `GetTokenInformation` filled a `TOKEN_USER` at the start of the buffer.
-        let sid = unsafe { (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid };
-        let mut text: *mut u16 = ptr::null_mut();
-
-        // SAFETY: `sid` is a valid SID inside `buffer`; the string is allocated by the system and freed below.
-        if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 {
-            return Err(format!(
-                "could not write the user's SID: {}",
-                io::Error::last_os_error()
-            ));
-        }
-
-        // SAFETY: a NUL-terminated UTF-16 string the call above returned.
-        let converted = unsafe {
-            let mut end = 0;
-
-            while *text.add(end) != 0 {
-                end += 1;
-            }
-
-            String::from_utf16_lossy(std::slice::from_raw_parts(text, end))
-        };
-
-        // SAFETY: allocated by `ConvertSidToStringSidW`, freed once.
-        unsafe { LocalFree(text.cast()) };
-
-        Ok(converted)
-    })();
-
-    // SAFETY: the token handle opened above, closed once.
-    unsafe { CloseHandle(token) };
-
-    result
+    Ok(converted)
 }
 
 /// A security descriptor made from SDDL text, freed when dropped.

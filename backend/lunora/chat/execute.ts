@@ -25,6 +25,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
 import { autoCompactBeforeReply } from "../agent/thread-compaction";
+import { connectorSystemLine } from "../agent/connector-state-shape";
 import { compactionContextWindow } from "../agent/thread-compaction-logic";
 import { streamLogger } from "../lib/logger";
 import { notTypedMarksOfMessage, statelessPrompt } from "../lib/not-typed-text";
@@ -39,6 +40,7 @@ import {
     buildRunStreamArgs,
     continuationFailureMessage,
     createRunSteering,
+    declareRunTeammateState,
     discardRunSecrets,
     endStoppedRun,
     failRun,
@@ -76,7 +78,7 @@ import { createToolRunMarker } from "./lib/mark-tool-runs";
 import { isRunReplaced } from "./lib/run-epoch";
 import { gatewayFetch } from "../lib/services";
 import getAgent from "./lib/get-agent";
-import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "./lib/model-filter-rules";
+import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, readOrganizationModelList, withOrganizationModelList } from "./lib/model-filter-rules";
 import { defaultModelUnderRules, readsImagesAndCallsTools } from "../lib/utility-model";
 import { injectsSkillText } from "./lib/low-risk-approval";
 import { closeMCPClientsThenSettle } from "./lib/mcp-tools";
@@ -92,14 +94,19 @@ import { getToolsForModelAndMode, modelSupportsTools, type SearchMode } from "./
 import { getAgentForUser } from "./lib/thread-helpers";
 import { vToolRunConfig } from "./lib/tool-run-config";
 import { policyOrganizationOf } from "../auth/lib/run-settings";
-import { agentPromptKinds, resumedSystemContext } from "./lib/system-context-kinds";
+import { agentPromptKinds, REFUSED_SERVERS_NOTE, resumedSystemContext } from "./lib/system-context-kinds";
 import { vAskUserAnswers } from "./tools/ask-user-validators";
 import { INSTRUCTION_READ_TOOL, renderInstructionList } from "../projects/rule-files";
 import { PROCEDURE_READ_TOOL } from "./lib/person-tools";
 import { pauseOnRateLimit } from "./lib/pause-run";
 import { scheduleRepliesUsage } from "./lib/pause-usage";
 import { runStreamingAgentFields } from "./lib/streaming-run-args";
+import { type RunLatch, toolsUnderLatch } from "./lib/run-latch";
 import { toUserFacingError } from "./lib/user-facing-error";
+import { isTeammateSteerPrompt } from "../lib/guest-text";
+import { TEAMMATE_STEERING } from "../env";
+
+const LATCHED_GROUP_MESSAGE = "This message was added by another person and cannot be answered by a group. Send your own message instead.";
 
 export const runStreamingAgent = internalAction
     .input(runStreamingAgentFields)
@@ -272,6 +279,9 @@ export const runStreamingAgent = internalAction
                     return;
                 }
 
+                // A reply to a row that holds a teammate's message starts latched (`lib/run-latch.ts`); a take sets it later.
+                const latch: RunLatch = { teammate: isTeammateSteerPrompt(sseMessages?.[0]?.message) };
+
                 // A goal's later round was queued with the verdict; one that ended since (a new message, Stop) closes its stream and never runs.
                 if (
                     sseMessages?.[0]?.agentName === GOAL_CONTINUATION_AGENT &&
@@ -280,6 +290,21 @@ export const runStreamingAgent = internalAction
                     streamLogger.warn(`[BgAgent] Stream ${streamId} belongs to a goal that ended — not run`);
 
                     return;
+                }
+
+                // A goal's next round would run unlatched right after the teammate's text, and a group turn has no latch.
+                if (latch.teammate) {
+                    await ctx.runMutation(internal.chat.goals.internal.endGoalsForThread, {
+                        reason: "unsupported",
+                        streamId: streamId as Id<"persistentStreams">,
+                        threadId: threadId as Id<"threads">,
+                    });
+
+                    if (groupConfig) {
+                        await failRun(ctx, { runEpoch, safeMessage: LATCHED_GROUP_MESSAGE, streamId, threadId, threadStatus: "active" });
+
+                        return;
+                    }
                 }
 
                 if (groupConfig) {
@@ -317,6 +342,12 @@ export const runStreamingAgent = internalAction
 
                 // The space the run is in, whose policy applies to the person's settings it reads (`policyOrganizationOf`).
                 const policyOrganization = policyOrganizationOf(thread, organizationId);
+                // The user's filters with the organization's model list merged in (read for the thread owner's membership): every
+                // model this run picks, routes to or falls back on is judged by these. A policy that cannot be read ends the run.
+                const runRules = withOrganizationModelList(
+                    agentModulePrefs.modelFilterRules ?? {},
+                    await readOrganizationModelList(ctx, { organizationId: policyOrganization }, thread.userId ?? userId),
+                );
 
                 // Skills: Level 1 metadata for the system prompt, and — for a message
                 // starting `/<slug>` — the invoked skill's instructions, model and tool
@@ -364,7 +395,9 @@ export const runStreamingAgent = internalAction
 
                 // The one answer the quick check reads: at the first call from the tools below, and from the snapshot a pause leaves.
 
-                const untrustedContext = runContextPromise.then((context) => context.untrustedContext || injectsSkillText(skillRun));
+                // A resumed run goes on from what it wrote under its first prompt: team notes it was given then still count, gone or not.
+                const hadTeamNotes = savedSystemContext?.includes("team-notes") === true;
+                const untrustedContext = runContextPromise.then((context) => hadTeamNotes || context.untrustedContext || injectsSkillText(skillRun));
 
                 untrustedContext.catch(() => undefined);
 
@@ -439,7 +472,7 @@ export const runStreamingAgent = internalAction
                         },
                         // The thread's own model is the fallback: a send that names another model must not run on it.
                         fallbackModel: thread?.model ?? preRouteModel,
-                        filterRules: agentModulePrefs.modelFilterRules ?? undefined,
+                        filterRules: runRules,
                         plan: async () => {
                             autoPlan = await readRunPlan(ctx, userId, organizationId);
 
@@ -539,8 +572,12 @@ export const runStreamingAgent = internalAction
                 // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow, with
                 // the plan grant (`loadModelFilterRules`) so a paid user may land on a paid model. Recorded like an Auto route,
                 // so a resume continues on the same model even if the rules changed meanwhile.
-                if (resume === undefined && isDefaultChatModel(model) && hasActiveFilters(agentModulePrefs.modelFilterRules ?? undefined)) {
-                    const standIn = defaultModelUnderRules(model, await loadModelFilterRules(ctx, userId), readsImagesAndCallsTools);
+                if (resume === undefined && isDefaultChatModel(model) && hasActiveFilters(runRules)) {
+                    const standIn = defaultModelUnderRules(
+                        model,
+                        await loadModelFilterRules(ctx, userId, { organizationId: policyOrganization, policyUserId: thread.userId ?? userId }),
+                        readsImagesAndCallsTools,
+                    );
 
                     if (standIn !== model) {
                         model = standIn;
@@ -550,7 +587,7 @@ export const runStreamingAgent = internalAction
 
                 // A custom endpoint gets no tools (built-in or MCP) unless the user
                 // said its models support them.
-                const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, autoPlan);
+                const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, runRules, autoPlan);
 
                 // Built-ins + MCP tools, with the user's per-tool permissions applied
                 // (`off` removed, `ask` gated behind a tool-approval request) — and
@@ -581,6 +618,8 @@ export const runStreamingAgent = internalAction
                               mcpProgress: toolProgressSink(ctx, streamId, runEpoch),
                               mcpServerNames: streamingConfig.mcpServerNames,
                               model,
+                              // The reply tells the person which connector needs signing in again (`agent/connector-state-shape.ts`).
+                              reportSignedOutConnectors: true,
                               // Offered as a candidate like `instruction_read`, to a model that calls tools only.
                               ...(modelSupportsTools(model) && { procedures: procedureOffer }),
                               // A thread's stored organization wins; the run's own caps a thread that has none.
@@ -604,7 +643,9 @@ export const runStreamingAgent = internalAction
                               mcpToolFingerprints: {},
                               mcpToolOrigins: {},
                               permissionKeys: {},
+                              refusedServers: undefined,
                               repeatable: [],
+                              signedOutConnectors: [],
                               tools: {},
                           },
                     runContextPromise,
@@ -615,7 +656,7 @@ export const runStreamingAgent = internalAction
                 // The project's `auto` rule files are listed only while the run still offers `instruction_read` to read them: the
                 // cap, a bot's selection, a skill or the user's permissions may have removed it like any other tool.
                 const instructions = Object.hasOwn(toolResult.tools, INSTRUCTION_READ_TOOL) ? runContext.projectInstructions : [];
-                const tools = toolRuns.wrap(toolResult.tools, new Set(toolResult.repeatable));
+                const tools = toolRuns.wrap(toolsUnderLatch(toolResult.tools, latch), new Set(toolResult.repeatable));
                 const { prefs, researchDepth: effectiveResearchDepth, threadSettings: appThread } = runContext;
                 const contextParts = instructions.length > 0 ? runContext.contextParts : runContext.contextPartsWithoutInstructions;
                 // Likewise only while the run still offers `procedure_read`, so the block never lists what the model cannot read.
@@ -633,7 +674,7 @@ export const runStreamingAgent = internalAction
                 // The step cap is for the whole reply: a run resumed after a pause gets what the earlier steps left.
                 const maxSteps = Math.max(1, getMaxSteps(isAutoContinue) - before.stepsUsed);
 
-                const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, agentModulePrefs.modelFilterRules ?? {});
+                const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, runRules);
                 const agent = await getAgent(model, {
                     agentMode,
                     backupModelIds,
@@ -643,7 +684,7 @@ export const runStreamingAgent = internalAction
                     language: prefs.language,
                     location: prefs.location,
                     maxSteps,
-                    modelFilterRules: agentModulePrefs.modelFilterRules ?? undefined,
+                    modelFilterRules: runRules,
                     personalization: prefs.personalization,
                     skillContext: invokedSkill ? { config: invokedSkill.config, instructions: invokedSkill.instructions } : undefined,
                     taskContext:
@@ -673,7 +714,8 @@ export const runStreamingAgent = internalAction
                 });
                 // A resumed run continues stored rows, so it keeps the stateful mode it registered with: a thread switched to
                 // stateless meanwhile would otherwise send the original prompt alone and restart the reply.
-                const threadStatelessMode = resumedFrom === undefined ? (appThread?.statelessMode ?? statelessMode) : false;
+                // Nor is a latched run: stateless saves its prompt anew as the run user's own, without the guest mark that keeps it latched.
+                const threadStatelessMode = resumedFrom === undefined && !latch.teammate ? (appThread?.statelessMode ?? statelessMode) : false;
 
                 // Reasoning provider options and, for auto-continue, step compression.
                 const streamTextArgs: any = buildRunStreamArgs({
@@ -701,6 +743,19 @@ export const runStreamingAgent = internalAction
                     additionalParts.push(runContext.roleCatalog);
                 }
 
+                // Our own text, no server name: the person's saved address was refused, and the model can say why when asked for its tools.
+                if (toolResult.refusedServers) {
+                    additionalParts.push(REFUSED_SERVERS_NOTE);
+                }
+
+                // A connector the person signed in to that this run could not use: one fixed line each, so the model says why its tools
+                // are missing. Our own text with a cleaned catalogue name, nothing a person or a provider wrote, so it records no kind.
+                const signedOutConnectors = toolResult.signedOutConnectors ?? [];
+
+                for (const part of signedOutConnectors) {
+                    additionalParts.push(connectorSystemLine(part));
+                }
+
                 if (fileIds && fileIds.length > 0) {
                     additionalParts.push(
                         `CONTEXT: The user has attached document(s) to this message. Their content has been extracted and included inline. If appropriate, you can offer to create a slide presentation from the document content using the createPresentation tool.`,
@@ -718,6 +773,7 @@ export const runStreamingAgent = internalAction
                             hasAgentMode: agentMode.enableDatasource || agentMode.enableKnowledge || agentMode.enablePlanner,
                             // The search mode picks the tools here; `getAgent` is not given it, so no citation rules are added.
                             hasSearchMode: false,
+                            refusedServers: toolResult.refusedServers !== undefined,
                             skillInstructions: Boolean(invokedSkill?.instructions),
                             taskPlan: taskAnalysis !== undefined && taskAnalysis.taskType !== "general",
                         }),
@@ -737,7 +793,11 @@ export const runStreamingAgent = internalAction
                 }
 
                 // Messages the user sends into the reply while it streams (`chat/steering.ts`).
-                const steering = createRunSteering(ctx, { streamId, threadId, userId });
+                // Only the owner's own turn takes a teammate's message: started by them (not an outside agent's key, not an admin
+                // acting as them; a job that does not say is not known to be theirs), with rows to deliver into.
+                const opensToTeammates =
+                    TEAMMATE_STEERING && !threadStatelessMode && userId === thread.userId && origin !== "outside_agent" && impersonated === false;
+                const steering = createRunSteering(ctx, { latch, runEpoch, streamId, takesTeammates: opensToTeammates, threadId, userId });
 
                 // The job's own arguments: what a pause or an interrupted run's resume re-enters the job with.
                 const runArgs = {
@@ -793,6 +853,8 @@ export const runStreamingAgent = internalAction
                     }
                 }
 
+                await declareRunTeammateState(ctx, { latched: latch.teammate, open: opensToTeammates, runEpoch, streamId });
+
                 // Stream text
                 // Admitted by `streamRunThread` above: the run reads its context without a proof.
                 // Aborted only after a sidebar stop's reply is saved (see the catch below).
@@ -813,7 +875,7 @@ export const runStreamingAgent = internalAction
                     ...stopWhenStopped(ctx, streamId, maxSteps),
                     async () => {
                         // A delivered steer cannot be resumed from, and a stateless run keeps no rows: both run on to their end.
-                        if (!threadStatelessMode && steering.steered().length === 0) {
+                        if (!threadStatelessMode && !steering.delivered()) {
                             pauseAsked = await ctx
                                 .runQuery(internal.chat.streaming.persistent.library.isPauseRequested, { streamId: streamId as Id<"persistentStreams"> })
                                 .catch(() => false);
@@ -897,6 +959,7 @@ export const runStreamingAgent = internalAction
                     }
 
                     await afterRun(ctx, {
+                        ...(toolResult.signedOutConnectors && { connectorStates: toolResult.signedOutConnectors }),
                         knowledgeSources: runContext.knowledgeSources,
                         organizationId: policyOrganization,
                         policyUserId: thread.userId,
@@ -1141,7 +1204,8 @@ export const runStreamingAgent = internalAction
                 // Record the approval snapshot (if the run paused) and flush. The
                 // snapshot is what the continuation rebuilds this exact run from.
                 // A locked chat, a goal round and a guest's note the owner sent on are never mined (`mayExtractMemory`).
-                const extractMemory = mayExtractMemory(runContext.memoryEnabled, thread, message);
+                // Nothing of a latched reply is mined: it was shaped by another person's text, whoever's words are quoted.
+                const extractMemory = !latch.teammate && mayExtractMemory(runContext.memoryEnabled, thread, message);
 
                 let finished: Awaited<ReturnType<typeof finishRun>>;
 
@@ -1165,8 +1229,9 @@ export const runStreamingAgent = internalAction
                             memory: memoryToCarry({ botId: runContext.botId, extractMemory, prompt }),
                             model,
                             promptMessageId: messageId,
-                            // The project the listed `auto` files came from: the continuation reads that one's, not the thread's then.
-                            ...(instructions.length > 0 && appThread?.projectId && { projectId: appThread.projectId }),
+                            // The project the listed `auto` files and the team notes came from: the continuation reads that one's, not
+                            // the thread's then.
+                            ...((instructions.length > 0 || runContext.hasTeamNotes) && appThread?.projectId && { projectId: appThread.projectId }),
                             // The scopes the listed procedures came from: the continuation lists them anew there.
                             ...(proceduresBlock && { procedureScopes: runContext.procedureScopes }),
                             reasoningEffort: threadReasoningEffort,
@@ -1176,6 +1241,7 @@ export const runStreamingAgent = internalAction
                             searchMode: effectiveSearchMode,
                             shouldAutoContinue: isAutoContinue,
                             startedBy: userId,
+                            ...(latch.teammate && { teammateSteered: true }),
                             systemContext,
                             toolNames: Object.keys(tools),
                             toolPermissionKeys: toolResult.permissionKeys,
@@ -1219,7 +1285,12 @@ export const runStreamingAgent = internalAction
                     // A reply paused on an approval is captured by none of its legs: its continuation carries no prompt. A resumed
                     // invocation (a rate limit or an interrupted run) holds only its own steers, not the earlier invocation's, so a
                     // privacy marker in one of those would go unread. A run the repeated-call guard ended was a loop, no procedure.
-                    learnedSkills: runContext.prefs.learnedSkillsEnabled && !finished.paused && resumedFrom === undefined && loopGuard.finding === undefined,
+                    learnedSkills:
+                        runContext.prefs.learnedSkillsEnabled &&
+                        !latch.teammate &&
+                        !finished.paused &&
+                        resumedFrom === undefined &&
+                        loopGuard.finding === undefined,
                     ...(appThread?.projectId && { projectId: appThread.projectId }),
                     prompt,
                     // Only the user's own words are quoted: not a prompt an outside agent wrote (its origin, or the mark it was saved with, since a
@@ -1276,7 +1347,10 @@ export const runStreamingAgent = internalAction
                 // persisted message uses too. The raw error is in the log line above.
                 const customEndpoint = parseCustomModelId(model) !== null;
                 let safeMessage =
-                    isAgentRunError(error, "skill") || isAgentRunError(error, "local-endpoint") || isAgentRunError(error, "plan-required")
+                    isAgentRunError(error, "skill") ||
+                    isAgentRunError(error, "local-endpoint") ||
+                    isAgentRunError(error, "organization-policy") ||
+                    isAgentRunError(error, "plan-required")
                         ? error.message
                         : toUserFacingError(error, { customEndpoint });
 

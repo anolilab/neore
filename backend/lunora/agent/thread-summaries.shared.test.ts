@@ -14,6 +14,18 @@ const { generateText, sharedMask } = vi.hoisted(() => {
 vi.mock("ai", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("ai")>()), generateText };
 });
+// The thread's space is not what these tests are about: a personal one, so no organization's model list is read.
+vi.mock("../chat/lib/policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../chat/lib/model-filter-rules", () => {
     return {
         loadModelFilterRules: async () => {

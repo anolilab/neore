@@ -14,6 +14,7 @@ import { isLockedWithoutProof } from "../agent/thread-passcode";
 import { throwThreadLocked } from "../lib/thread-lock";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import getAgent from "../chat/lib/get-agent";
+import { spaceOfSession } from "../chat/lib/policy-space";
 import { loadOptimizerModel } from "../chat/lib/optimizer-model-rules";
 import { gatewayFetch } from "../lib/services";
 import { ActionCache, cacheKeyFor } from "../lib/action-cache";
@@ -1709,6 +1710,10 @@ export const optimizePrompt = internalAction
     .input({
         content: v.string(),
         improvementInstructions: v.optional(v.string()),
+        /** The organization the caller's sign-in is in (`readSessionOrganization`), whose model list applies. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** The sign-in's space could not be confirmed: no organization's model list can be ruled out. */
+        sessionOrganizationUnknown: v.optional(v.boolean()),
         /**
          * The caller, resolved by the HTTP route (`prompts/http.ts`). It used to be
          * read here from `identity.subject` — which `resolveIdentity` never sets,
@@ -1716,7 +1721,7 @@ export const optimizePrompt = internalAction
          */
         userId: v.string(),
     })
-    .action(async ({ args: { content, improvementInstructions, userId }, ctx: context }) => {
+    .action(async ({ args: { content, improvementInstructions, organizationId, sessionOrganizationUnknown, userId }, ctx: context }) => {
         if (!userId) {
             throwUnauthorized("User must be logged in");
         }
@@ -1769,7 +1774,12 @@ export const optimizePrompt = internalAction
             });
         }
 
-        const { model, modelFilterRules } = await loadOptimizerModel(context, userId, DEFAULT_PROMPT_IMPROVEMENT_MODEL);
+        const { model, modelFilterRules } = await loadOptimizerModel(
+            context,
+            userId,
+            DEFAULT_PROMPT_IMPROVEMENT_MODEL,
+            spaceOfSession({ organizationId, sessionOrganizationUnknown }),
+        );
         const agent = await getAgent(model, { gateway: gatewayFetch(context), modelFilterRules });
 
         // Create a temporary thread for optimization

@@ -7,7 +7,9 @@ import { compressContextMessages, getModelContextWindow, isContextExceededError 
 import { guardMemoryReplay } from "../../chat/lib/memory-replay-guard";
 import { createModelInputFilter, createUnmaskTransform } from "../../chat/lib/sensitive-terms-model";
 import { readSensitiveTermMask } from "../../chat/lib/sensitive-terms-read";
-import { userTextContent } from "../../lib/not-typed-text";
+import { guestTextPart } from "../../chat/lib/attached-text";
+import { TEAMMATE_STEER_GUEST_ID } from "../../lib/guest-text";
+import { userTextContent, withNotTypedMarks } from "../../lib/not-typed-text";
 import { getModelName, getProviderName } from "../shared";
 import type { Agent } from "./index";
 import startGeneration from "./start";
@@ -204,7 +206,12 @@ const _doStreamText = async <TOOLS extends ToolSet, OUTPUT extends Output<any, a
                       messages: [
                           ...(stepResult?.messages ?? callOptions.messages),
                           // `userTextContent` marks a part with `providerOptions` typed looser than the SDK's: the value is plain JSON either way.
-                          { content: userTextContent(steer.text, steer.notTyped ?? {}) as UserContent, role: "user" as const },
+                          {
+                              content: (steer.teammate
+                                  ? [withNotTypedMarks(guestTextPart(steer.text, TEAMMATE_STEER_GUEST_ID), steer.notTyped ?? {})]
+                                  : userTextContent(steer.text, steer.notTyped ?? {})) as UserContent,
+                              role: "user" as const,
+                          },
                       ],
                   }
                 : stepResult;

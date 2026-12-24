@@ -189,7 +189,9 @@ describe("erasing an account", () => {
 });
 
 describe("the retention sweep", () => {
-    it("deletes rows older than 24 months, a page at a time, and keeps the rest", async () => {
+    it("deletes rows older than 12 months, a page at a time, and keeps the rest", async () => {
+        expect(SHARING_EVENT_RETENTION_MS).toBe(365 * 24 * 60 * 60 * 1000);
+
         const old = NOW - SHARING_EVENT_RETENTION_MS - 1;
         const kept = await insert({ at: NOW - SHARING_EVENT_RETENTION_MS + 60_000 });
 

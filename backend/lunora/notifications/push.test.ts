@@ -108,13 +108,13 @@ describe("push subscriptions", () => {
     });
 });
 
-describe("the push for a notification linked to a chat", () => {
-    const loadPush = async (notificationId: unknown): Promise<Record<string, unknown> | null> =>
-        await harness.run(
-            async (ctx: object) =>
-                await (loadPushNotification as unknown as Handler<Record<string, unknown> | null>).handler(ctx, { notificationId, userId: USER }),
-        );
+const loadPush = async (notificationId: unknown): Promise<Record<string, unknown> | null> =>
+    await harness.run(
+        async (ctx: object) =>
+            await (loadPushNotification as unknown as Handler<Record<string, unknown> | null>).handler(ctx, { notificationId, userId: USER }),
+    );
 
+describe("the push for a notification linked to a chat", () => {
     const seed = async (lockedAt: number | undefined) =>
         await harness.run(async (ctx: any) => {
             const threadId = await ctx.db.insert("threads", { ...(lockedAt !== undefined && { lockedAt }), status: "regular", title: "Salary", userId: USER });
@@ -177,5 +177,69 @@ describe("the push for a notification linked to a chat", () => {
             expect(await loadPush(withoutKey)).toMatchObject({ type: "tool_approval" });
             expect(await loadPush(otherKey)).toMatchObject({ type: "tool_approval" });
         });
+    });
+});
+
+describe("the push for a notification, by the person's switches", () => {
+    const insert = async (fields: Record<string, unknown>, userId = USER) =>
+        await harness.run(async (ctx: any) => await ctx.db.insert("notifications", { createdAt: 1, title: "Release", userId, ...fields }));
+
+    const setSwitches = async (switches: Record<string, boolean>) =>
+        await harness.run(async (ctx: any) => await ctx.db.insert("userSettings", { userId: USER, ...switches }));
+
+    it("pushes everything for an account that never chose", async () => {
+        expect(await loadPush(await insert({ outcome: "success", type: "task" }))).not.toBeNull();
+        expect(await loadPush(await insert({ outcome: "failure", type: "task" }))).not.toBeNull();
+        expect(await loadPush(await insert({ type: "tool_approval" }))).not.toBeNull();
+    });
+
+    it("sends nothing for a finished run once finished is off, and still pushes an approval, a question, a failure and the brief", async () => {
+        await setSwitches({ pushFinishedEnabled: false });
+
+        expect(await loadPush(await insert({ outcome: "success", type: "task" }))).toBeNull();
+        expect(await loadPush(await insert({ outcome: "success", type: "sub_agent" }))).toBeNull();
+        expect(await loadPush(await insert({ type: "tool_approval" }))).not.toBeNull();
+        expect(await loadPush(await insert({ type: "ask_user" }))).not.toBeNull();
+        expect(await loadPush(await insert({ type: "secret_request" }))).not.toBeNull();
+        expect(await loadPush(await insert({ dedupeKey: "host_permission:stream-1:4", type: "tool_approval" }))).not.toBeNull();
+        expect(await loadPush(await insert({ outcome: "failure", type: "task" }))).not.toBeNull();
+        expect(await loadPush(await insert({ type: "daily_brief" }))).not.toBeNull();
+    });
+
+    it("sends nothing for a failure once failed is off, and nothing for a wait once input is off", async () => {
+        await setSwitches({ pushFailedEnabled: false, pushInputEnabled: false });
+
+        expect(await loadPush(await insert({ outcome: "failure", type: "trigger" }))).toBeNull();
+        expect(await loadPush(await insert({ type: "tool_approval" }))).toBeNull();
+        expect(await loadPush(await insert({ outcome: "success", type: "trigger" }))).not.toBeNull();
+    });
+
+    it("governs a task round that needs review by the needs-you switch, not the failed one", async () => {
+        await setSwitches({ pushFailedEnabled: false });
+
+        expect(await loadPush(await insert({ outcome: "failure", type: "task", waitsForPerson: true }))).not.toBeNull();
+        expect(await loadPush(await insert({ outcome: "failure", type: "task" }))).toBeNull();
+
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.userSettings.findFirst({ where: { userId: USER } });
+
+            await ctx.db.patch("userSettings", row._id, { pushInputEnabled: false });
+        });
+
+        expect(await loadPush(await insert({ outcome: "failure", type: "task", waitsForPerson: true }))).toBeNull();
+    });
+
+    it("keeps the notification without an event whatever the switches say", async () => {
+        await setSwitches({ pushFailedEnabled: false, pushFinishedEnabled: false, pushInputEnabled: false });
+
+        for (const type of ["daily_brief", "usage_alert", "device_paired", "review_request", "connector_sign_in", "task_stuck", "data_export", "chat_import"]) {
+            expect(await loadPush(await insert({ type }))).not.toBeNull();
+        }
+    });
+
+    it("reads the recipient's own switches, never another account's", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.insert("userSettings", { pushFinishedEnabled: false, userId: OTHER }));
+
+        expect(await loadPush(await insert({ outcome: "success", type: "task" }))).not.toBeNull();
     });
 });

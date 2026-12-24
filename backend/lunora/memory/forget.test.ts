@@ -29,6 +29,18 @@ const { createGatewayEmbeddingModel, embedMany, generateText, registry, searchVe
     };
 });
 
+// The thread's space is not what this file tests: a personal one, so no organization's model list is read.
+vi.mock("../chat/lib/policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("ai", async (importOriginal) => {

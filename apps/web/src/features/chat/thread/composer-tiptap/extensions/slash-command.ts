@@ -13,7 +13,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 
 export interface SlashCommandMatch {
-    command: "clear" | "compact" | "model" | "prompt" | "skill" | undefined;
+    command: "clear" | "compact" | "fork" | "model" | "prompt" | "skill" | undefined;
     /** Range in ProseMirror doc positions for the full slash text */
     from: number;
     query: string;
@@ -24,7 +24,7 @@ export interface SlashCommandMatch {
     to: number;
 
     /**
-     * Whether the whole draft is this slash text (a partial `/c` included): `/compact` and `/clear` only count as commands,
+     * Whether the whole draft is this slash text (a partial `/c` included): `/compact`, `/clear` and `/fork` only count as commands,
      * and the menu only runs them, when they are the entire message.
      */
     wholeDraft: boolean;
@@ -36,11 +36,19 @@ export interface SlashCommandOptions {
 }
 
 /**
- * Whether `match` is a bare `command` (`/compact`, `/clear`), the only form the menu runs. These take no argument: with
+ * Whether `match` is a bare `command` (`/compact`, `/clear`, `/fork`), the only form the menu runs. These take no argument: with
  * text after them, the composer sends that text as a message, as submitting it directly does.
  */
-export const isBareCommand = (match: Pick<SlashCommandMatch, "command" | "query" | "wholeDraft">, command: "clear" | "compact"): boolean =>
+export const isBareCommand = (match: Pick<SlashCommandMatch, "command" | "query" | "wholeDraft">, command: BareCommand): boolean =>
     match.command === command && match.query === "" && match.wholeDraft;
+
+/** The commands that take no argument, which the menu runs from a draft that is nothing else. */
+export type BareCommand = "clear" | "compact" | "fork";
+
+const BARE_COMMANDS: ReadonlyArray<string> = ["clear", "compact", "fork"] satisfies BareCommand[];
+
+/** Whether `id` names a command that takes no argument. */
+export const isBareCommandId = (id: string | undefined): id is BareCommand => id !== undefined && BARE_COMMANDS.includes(id);
 
 /** Whether the slash text from `slashStartOffset` to `slashEndOffset` is the whole of `fullText`, around blank space. */
 export const isWholeDraft = (fullText: string, slashStartOffset: number, slashEndOffset: number): boolean =>
@@ -53,7 +61,7 @@ export interface ComposerSlashState {
 }
 
 /**
- * Where a finished `/clear` is removed from the draft: the range the menu ran it from, while the same thread's composer
+ * Where a finished `/clear` or `/fork` is removed from the draft: the range the menu ran it from, while the same thread's composer
  * still holds that same standalone text. `draft` is the editor's whole text read when the clear finished, so a keystroke
  * the menu has not been told of yet counts too. `null` once the draft changed or another thread is shown, so nothing
  * typed meanwhile, and no other chat's draft, is cut.
@@ -69,7 +77,7 @@ export const clearedCommandRange = (selected: ComposerSlashState, now: ComposerS
 };
 
 /** Whether the slash text typed so far (`/c`, `/cle`) can be the start of `/command`: Clear is not run from `/m`. */
-export const isPrefixOfCommand = (typed: string, command: "clear" | "compact"): boolean => `/${command}`.startsWith(typed.trim().toLowerCase());
+export const isPrefixOfCommand = (typed: string, command: BareCommand): boolean => `/${command}`.startsWith(typed.trim().toLowerCase());
 
 /** Whether `match` is a bare `/compact`. */
 export const isBareCompact = (match: Pick<SlashCommandMatch, "command" | "query" | "wholeDraft">): boolean => isBareCommand(match, "compact");
@@ -83,7 +91,7 @@ export const nonTextLength = (node: ProseMirrorNode, pos: number): number =>
 
 const slashCommandPluginKey = new PluginKey("slashCommand");
 
-const KNOWN_COMMANDS = ["clear", "compact", "model", "prompt", "skill"] as const;
+const KNOWN_COMMANDS = ["clear", "compact", "fork", "model", "prompt", "skill"] as const;
 
 // Hoisted RegExp to avoid re-creation on every keystroke (js-hoist-regexp)
 const WHITESPACE_RE = /\s/;

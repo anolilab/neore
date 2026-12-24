@@ -32,12 +32,12 @@ import { openLoginPrompt } from "@/features/auth/stores/login-prompt-store";
 import { liftQueuePauseOnRefusal, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import useLocalModelTurn from "@/features/local-models/hooks/use-local-model-turn";
 import useChatRunToasts, { LOCAL_BROWSER_REPLY_RUN, THREAD_REPLY_RUN } from "@/features/notifications/hooks/use-chat-run-toasts";
+import useReplyReadyNotice from "@/features/notifications/hooks/use-reply-ready-notice";
 import type { UIMessage } from "@/lib/agent";
 import { trackEvent } from "@/lib/analytics";
 import type { AppError } from "@/lib/errors";
 import { providerLogger } from "@/lib/logger";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
-import { notifyNative, shouldNotifyReplyFinished } from "@/lib/native/bridge";
 
 import useHydratedMessages from "../hooks/use-hydrated-messages";
 import type { PendingAttachment } from "../stores/chat-ui-store";
@@ -601,6 +601,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const activeStreamId = activeStream?.streamId ?? null;
     const pause = activeStream?.pause ?? null;
     const startedBy = activeStream?.startedBy;
+    const takesTeammates = activeStream?.takesTeammates === true;
     const pauseRequested = activeStream?.pauseRequested === true;
     const isPausable = activeStream?.pausable !== false;
 
@@ -656,8 +657,21 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const toastStopError = useStopErrorToast();
     const previousStreamIdRef = useRef<string | null>(null);
     const streamStartedAtRef = useRef<number | null>(null);
+    // The chat the stream being tracked belongs to. `activeStreamId` follows the open chat, so leaving a streaming chat for an idle
+    // one also reads as "no stream": that is a switch, not the stream's end, and must not announce a reply for the chat just opened.
+    const streamThreadRef = useRef<string | undefined>(undefined);
+    const announceReplyReady = useReplyReadyNotice({
+        copy: { body: t`Your answer in Neore has finished.`, title: t`Reply ready` },
+        messages,
+        settings: userSettings,
+        threadId,
+    });
 
     useEffect(() => {
+        if (activeStreamId && activeStreamId !== previousStreamIdRef.current) {
+            streamThreadRef.current = threadId;
+        }
+
         if (!previousStreamIdRef.current && activeStreamId) {
             streamStartedAtRef.current = Date.now();
         }
@@ -670,15 +684,18 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             // Desktop/mobile shell only (no-op in a browser): tell the user a long reply landed.
             const durationMs = streamStartedAtRef.current === null ? 0 : Date.now() - streamStartedAtRef.current;
 
-            if (shouldNotifyReplyFinished(durationMs, document.hidden)) {
-                void notifyNative({ body: t`Your answer in Neore has finished.`, path: threadId ? `/chat/${threadId}` : undefined, title: t`Reply ready` });
+            // The reply may not be written yet; the notice waits for it (`use-reply-ready-notice.ts`). Not for a chat switch.
+            if (streamThreadRef.current === threadId) {
+                announceReplyReady(durationMs);
             }
+
+            streamThreadRef.current = undefined;
 
             streamStartedAtRef.current = null;
         }
 
         previousStreamIdRef.current = activeStreamId;
-    }, [activeStreamId, model, t, threadId]);
+    }, [activeStreamId, announceReplyReady, model, threadId]);
 
     // Consider streaming active if:
     // 1. Any message has status "streaming" (legacy/fallback), OR
@@ -1233,6 +1250,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             pendingStreamId: gatewayInfo.streamId,
             startedBy,
             streamingMessageId,
+            takesTeammates,
             streamToken: gatewayInfo.streamToken,
         };
     }, [
@@ -1249,6 +1267,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         pauseRequested,
         isPausable,
         startedBy,
+        takesTeammates,
     ]);
 
     const actionsContextValue = useMemo((): ChatActionsContextValue => {

@@ -26,12 +26,16 @@ export const MAX_STANDING_DECISIONS = 3;
 /** Suggested rows one project holds, as many as a list reads. */
 export const MAX_SUGGESTED_NOTES = 60;
 
+/** Suggested rows one person may have waiting in one project. */
+export const MAX_SUGGESTIONS_PER_AUTHOR = 5;
+
 /** Rows of one project a list returns: its cap, plus one that says there are more. */
 export const NOTES_LIST_LIMIT = MAX_ACTIVE_NOTES + 1;
 
 /** What a refused write says, in `data.code`, so a form words it as its own check. */
 export const PROJECT_NOTE_REFUSALS = {
     ACTIVE_CAP: "PROJECT_NOTE_ACTIVE_CAP",
+    AUTHOR_SUGGESTION_CAP: "PROJECT_NOTE_AUTHOR_SUGGESTION_CAP",
     BAD_DATE: "PROJECT_NOTE_BAD_DATE",
     BAD_SUPERSEDES: "PROJECT_NOTE_BAD_SUPERSEDES",
     BODY_MISSING: "PROJECT_NOTE_BODY_MISSING",
@@ -43,6 +47,7 @@ export const PROJECT_NOTE_REFUSALS = {
     SECRET: "PROJECT_NOTE_SECRET",
     STANDING_CAP: "PROJECT_NOTE_STANDING_CAP",
     STATE_STALE: "PROJECT_NOTE_STATE_STALE",
+    SUGGESTION_CAP: "PROJECT_NOTE_SUGGESTION_CAP",
     TITLE_MISSING: "PROJECT_NOTE_TITLE_MISSING",
     TITLE_TOO_LONG: "PROJECT_NOTE_TITLE_TOO_LONG",
     WHY_MISSING: "PROJECT_NOTE_WHY_MISSING",

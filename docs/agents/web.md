@@ -195,3 +195,21 @@ and there is no separate `*_SITE_URL`: one Lunora Worker serves both
   any of them loads all of it (that is how `vendor-diagrams` put Mermaid back on
   the chat page). Measured win: chat route −1.9 MB raw / −534 KB gzip, extension
   panel −870 KB / −226 KB.
+
+### Composer slash commands
+
+- The cloud composer's commands that take no argument (`/compact`, `/clear`, `/fork`) run only from a draft that is nothing but the
+  command; one typed into a thread goes through `composerSubmitIntent` before the streaming branch, so it is never queued behind a reply
+  or sent to the model. A refused or failed command leaves the draft as it is and says why in a toast; the draft loses the command only
+  once the command has been carried out.
+- `/fork` (`features/chat/fork/`) forks at the last reply with status `success` (`lastCompletedReply`) through `createBranch`, with the
+  chat's unlock proof. It is listed in the menu only while the person owns the chat, a finished reply exists and nothing streams
+  (`ForkCommandSource` reads the reply list and the thread's owner, so the composer itself does not re-render per streamed chunk).
+  `branchThread` takes no client id and does not refuse a running reply, so the busy refusal and the one-fork-at-a-time guard are the
+  client's. Text after `/fork` runs nothing and stays in the draft: the command takes none, and sending it as a message would hand
+  the model a command the person meant for the app.
+- In a coding agent's composer (`host/host-fork-command.ts`) `/fork` opens the same confirmation as "Fork here" (it tells the person
+  the fork shares the folder). An agent that lists a command named `fork` keeps it: nothing is intercepted and its text is sent to it as
+  before. Any other agent, one that has not listed commands included, gets the app's command. The menu entry needs a turn the session
+  has ended, but a typed `/fork` does not: a fork made from a chat has no turn of its own yet and holds copied history, so the server
+  answers for it when the confirmation is accepted.

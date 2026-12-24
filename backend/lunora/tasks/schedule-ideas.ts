@@ -32,6 +32,7 @@ import { internal } from "../_generated/internal";
 import { internalAction, internalMutation } from "../_generated/server";
 import { loadActivePathTail } from "../agent/branch-rows";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { claimOnce, claimRow, hasClaim, recordClaimResult, releaseClaim } from "../lib/claim-once";
 import { enqueueJob } from "../lib/job-queue";
 import { JOB_SCOPE } from "../lib/job-once";
@@ -82,7 +83,7 @@ const isUserRole = (message: unknown): boolean => typeof message === "object" &&
  * `sub-agent`, `worker`), a host or local-model chat, a pull request thread and a messenger chat carry another tag,
  * and a messenger or bridged chat also names its connection, external id or source; their user-role rows hold a
  * prompt a job wrote or words another person sent, not the owner's own. Temporary, locked, deleted (or being deleted),
- * stateless and host-run chats are left out too.
+ * stateless and host-run chats are left out too, and so are an organization's chats.
  */
 const readable = (thread: Doc<"threads">): boolean => {
     const tags = thread.tags ?? [];
@@ -94,6 +95,9 @@ const readable = (thread: Doc<"threads">): boolean => {
         thread.externalThreadId === undefined &&
         thread.source === undefined &&
         thread.botId === undefined &&
+        // A chat of an organization (or one a temporary chat started in) is no input of a per-user job: its organization may list the models.
+        !thread.organizationId &&
+        !thread.capOrganizationId &&
         thread.deleted !== true &&
         thread.deletingAt === undefined &&
         thread.isTemporary !== true &&
@@ -336,7 +340,7 @@ export const generateScheduleIdeas = internalAction
             const model = await withUserSensitiveTerms(
                 ctx,
                 userId,
-                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId, PERSONAL_SPACE), userId }),
             );
 
             // Model selection takes time: a switch turned off, or a source chat locked or deleted, meanwhile must stop that

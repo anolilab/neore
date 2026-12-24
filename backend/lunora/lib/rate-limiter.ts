@@ -237,6 +237,9 @@ export const RATE_LIMIT_CONFIGS = {
     // message. A run holds at most a few queued at once, so a burst is small.
     "chat/steer:free": Ratelimit.tokenBucket(20, MINUTE, 30),
     "chat/steer:premium": Ratelimit.tokenBucket(60, MINUTE, 90),
+    // The owner's client confirms a teammate's held message every few seconds while it shows one (`chat/teammate-steering.ts`).
+    "chat/steerAck:free": Ratelimit.tokenBucket(60, MINUTE, 90),
+    "chat/steerAck:premium": Ratelimit.tokenBucket(120, MINUTE, 180),
     "chat/stream:free": Ratelimit.tokenBucket(30, MINUTE, 50),
     "chat/stream:premium": Ratelimit.tokenBucket(100, MINUTE, 200),
     // The opt-in quick check that approves low-risk tool calls (`chat/lib/low-risk-check.ts`): one utility-model call per

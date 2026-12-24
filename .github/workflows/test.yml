@@ -903,7 +903,7 @@ jobs:
     # Windows Server 2025: no process container, so the runner decides on Tier B (an AppContainer with the approved folders granted by
     # a journalled walk) and the test asserts it. `windows-11-arm` is the only hosted Windows 11 client, so the only place the
     # operating system's process container (Tier A) exists: `NEORE_EXPECT_TIER` makes a runner image that loses it fail here instead
-    # of passing on the fallback (and makes the container's tests a failure, not a skip). An x64 Windows 11 client has no hosted runner and is not measured.
+    # of passing on the fallback (and makes the container's tests a failure, not a skip). An x64 Windows 11 client has no hosted runner: it, and a standard user, were measured by hand (docs/agents/windows-confinement.md).
     # Its own job, so its minutes do not count against `device-core`'s; one test thread, since the tests share the process-wide session.
     device-core-windows-confinement:
         name: "Windows confinement (${{ matrix.name }})"
@@ -961,12 +961,33 @@ jobs:
                   echo "$listed confinement tests are built, $written are written"
                   if [ "$written" -eq 0 ] || [ "$listed" -ne "$written" ]; then exit 1; fi
 
+            # The binary these tests launch is built by the steps above. A clean Windows 10 or 11 has no Visual C++ runtime,
+            # so it must import none (`.cargo/config.toml`).
+            # This is the only arm64 Windows build of the host. Runs on the runner's own Node.
+            - name: "Check the Windows host binary imports no C runtime DLL"
+              timeout-minutes: 5
+              shell: "bash"
+              run: "node apps/desktop/scripts/host-bundle.mjs imports packages/device-core/target/debug/neore-host.exe"
+
             - name: "Run the confinement tests"
               timeout-minutes: 40
               shell: "bash"
               env:
                   NEORE_EXPECT_TIER: "${{ matrix.expect }}"
               run: "cargo test --manifest-path packages/device-core/Cargo.toml --no-default-features --features windows-confinement-tests --test winconfine_windows --no-fail-fast -- --test-threads=1 --nocapture"
+
+            # The host as the bundle script builds it (`--release --locked`, `--no-default-features --features agent`: it links aws-lc,
+            # a C library that must also follow the static runtime), built here because this is the only arm64 Windows build of it.
+            # Built for the runner's own architecture, so no `--target`; `host-bundle.mjs build aarch64-pc-windows-msvc` would refuse the
+            # triple, which is not a bundle target (the release decision in docs/agents/device-core.md). Runs last, so a build
+            # problem never hides the confinement results above.
+            - name: "Check the arm64 release host binary imports no C runtime DLL"
+              if: "matrix.os == 'windows-11-arm'"
+              timeout-minutes: 30
+              shell: "bash"
+              run: |
+                  cargo build --manifest-path packages/device-core/Cargo.toml --release --locked --no-default-features --features agent --bin neore-host
+                  node apps/desktop/scripts/host-bundle.mjs imports packages/device-core/target/release/neore-host.exe
 
     # Packages the desktop shell without signing, so a packager break (the xmldom override,
     # a missing addon in the asar) shows on the PR instead of at the next `desktop-v*` tag.
@@ -1152,6 +1173,12 @@ jobs:
             # missing binary fails.
             - name: "Build neore-host with the agent feature (Windows)"
               run: "cargo build --manifest-path packages/device-core/Cargo.toml --no-default-features --features agent --bin neore-host"
+
+            # A clean Windows has no Visual C++ runtime: the binary and the addon must carry their own (`.cargo/config.toml`), or
+            # they do not start. The addon is the file `napi build` wrote beside `index.js` (`device-core-node.<platform>-<abi>.node`).
+            - name: "Check the Windows debug host binary and the addon import no C runtime DLL"
+              shell: "bash"
+              run: "node apps/desktop/scripts/host-bundle.mjs imports packages/device-core/target/debug/neore-host.exe packages/device-core-node/device-core-node.win32-x64-msvc.node"
 
             - name: "Run the first-party agent's desktop test (Windows)"
               env:

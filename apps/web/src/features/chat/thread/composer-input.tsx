@@ -17,6 +17,8 @@ import { useLingui } from "@lingui/react/macro";
 import { followUpControl } from "@neore/ai/capabilities";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import { stripHiddenText } from "@neore/ai/utils";
+import { api } from "@neore/backend/api";
+import { normalizeTeammateSteer } from "@neore/backend/chat/held-steer";
 import type { Id } from "@neore/backend/dataModel";
 import { isThreadLockedError } from "@neore/client-runtime";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
@@ -49,7 +51,6 @@ import useCompactThread from "@/features/chat/compaction/use-compact-thread";
 import ReferenceStrip from "@/features/chat/components/reference-picker/reference-strip";
 import { clearsDraftAfterReset, isClearCommand } from "@/features/chat/context-reset/context-reset-logic";
 import useClearContext from "@/features/chat/context-reset/use-clear-context";
-import type { AttachmentAdapter } from "@/features/chat/core/adapters/lunora-attachment-adapter";
 import {
     ATTACHMENT_ACCEPT,
     attachmentSizeLimit,
@@ -76,6 +77,9 @@ import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
 import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import type { ForkCommandState } from "@/features/chat/fork/fork-command-source";
+import ForkCommandSource from "@/features/chat/fork/fork-command-source";
+import { clearsDraftAfterFork, isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import ComposerPromptImprovementButton from "@/features/chat/prompt-improvement/components/composer-prompt-improvement-button";
 import type { UserOptimizerStyle } from "@/features/chat/prompt-improvement/lib/optimizer-client";
 import { draftOwnership } from "@/features/chat/split/composer-drafts";
@@ -92,8 +96,9 @@ import { holdComposerAutofocusOff } from "@/features/keyboard/lib/send-and-next-
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { trackEvent } from "@/lib/analytics";
-import { useCRPC } from "@/lib/lunora/crpc";
+import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
+import { originalImageMegabytes } from "@/lib/upload/original-image-limits";
 
 import type { ChatReference } from "./chat-reference";
 import { buildChatTranscript, chatReferenceFileName } from "./chat-reference";
@@ -115,13 +120,16 @@ import { composerSubmitIntent } from "./composer-submit-intent";
 import { isEditable, TextAttachmentEditorDialog } from "./composer-text-attachment-editor";
 import { quoteRestoreDraft } from "./composer-tiptap/extensions/quote-chip";
 import useComposerAutocomplete from "./composer-tiptap/use-composer-autocomplete";
+import ConnectorSignInNotice from "./connector-sign-in-notice";
 import interruptAndSend from "./interrupt-and-send";
 import { readChatMessages } from "./read-chat-messages";
 import ReplyCompleteAnnouncement from "./reply-complete-announcement";
+import TeammateSteerPanel from "./teammate-steer-panel";
 import TurnStepAnnouncement from "./turn-step-announcement";
 import type { UploadWait } from "./upload-send-wait";
 import { settleUploadWait, startUploadWait } from "./upload-send-wait";
 import { useAttachmentExtraction } from "./use-attachment-extraction";
+import { useComposerSecretAttach } from "./use-composer-secret-attach";
 import { useComposerSecretGuard } from "./use-composer-secret-guard";
 import useNextPromptSuggestion from "./use-next-prompt-suggestion";
 import { usePasteGuard } from "./use-paste-guard";
@@ -245,6 +253,9 @@ const captureScreenOrReport = async (failedText: string): Promise<File | null> =
         return null;
     }
 };
+
+// The dialog is rarely opened: it stays out of the composer's own chunk.
+const AttachSecretDialog = lazy(async () => await import("./attach-secret-dialog"));
 
 const noopSubscribe = () => () => {};
 const getServerScreenCaptureSupport = () => false;
@@ -837,13 +848,21 @@ const ComposerInput = ({
 
     // Context
     const { cancelStream, jwtToken, sendMessage } = useChatActions();
-    const { isMediaRunStoppable, isStreaming, sseStreamState } = useChatIsStreaming();
+    const { isMediaRunStoppable, isStreaming, sseStreamState, takesTeammates } = useChatIsStreaming();
     const lunora = useChatLunora();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const { isNewThread, threadId, threadLoad } = useChatThread();
     const { compact: compactThread } = useCompactThread(threadId);
     const { clear: clearThreadContext } = useClearContext(threadId);
+    // `/fork`: `ForkCommandSource` reads the replies and the person's access and hands back what runs the command. Only whether the
+    // command can run is state (the menu shows it); the function is read when the command runs.
+    const forkRef = useRef<ForkCommandState | null>(null);
+    const [forkReady, setForkReady] = useState(false);
+    const onForkChange = useCallback((state: ForkCommandState) => {
+        forkRef.current = state;
+        setForkReady(state.hasTarget);
+    }, []);
     // The chat this composer shows now, and whether it is still mounted: a `/clear` that finishes after the person moved to
     // another chat must leave that chat's draft alone.
     // `visits` counts the chats this composer has shown, so a send-and-next that began in one chat can tell the person left and came back.
@@ -888,13 +907,58 @@ const ComposerInput = ({
 
     // Composer state from store
     const { addAttachment, attachments, clear, removeAttachment, setText, text, updateAttachment } = useComposerState();
+
+    // `/fork`, from every way the draft is sent: the typed command and the menu's run this one. It forks or says why not and never sends
+    // anything, so no path may queue it or hand it to the model. The command leaves the draft only when the fork is made, and only the
+    // draft of the chat it was run from: another chat's `/fork`, typed meanwhile, is not this one's to clear.
+    const runForkCommand = useCallback(
+        async (forkText: string): Promise<boolean> => {
+            // Only a chat's own composer (and a new chat's) has the source that can fork. Any other, a model comparison's included,
+            // would fan the text out as a message, so it refuses and keeps the draft.
+            if (forkRef.current === null) {
+                showInfo(t`/fork cannot be used here. Open the chat itself to fork it.`, { id: "composer-fork-unavailable" });
+
+                return false;
+            }
+
+            const startedThreadId = threadId;
+            const { attachedReferences, composerAttachments } = useChatUIStore.getState();
+            const forked =
+                (await forkRef.current?.fork({
+                    hasFiles: composerAttachments.length > 0 || attachedReferences.length > 0,
+                    isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId),
+                    text: forkText,
+                })) ?? false;
+
+            if (forked) {
+                const { mounted, threadId: currentThreadId } = composerStateRef.current;
+
+                if (clearsDraftAfterFork({ currentThreadId, draft: useChatUIStore.getState().composerText, mounted, startedThreadId })) {
+                    setText("");
+                }
+            }
+
+            return forked;
+        },
+        [isMediaRunStoppable, isStreaming, setText, t, threadId],
+    );
+    const forkFromMenu = useCallback(async (): Promise<boolean> => await runForkCommand("/fork"), [runForkCommand]);
     const {
         allow: allowSecretDraft,
         hasSecret,
         holdsSend: holdsSecretSend,
+        flaggedText: flaggedSecretText,
         notePaste: noteSecretPaste,
         remove: removeSecret,
     } = useComposerSecretGuard({ setText, text });
+    const {
+        close: closeAttachSecret,
+        isEnabled: canAttachSecret,
+        open: attachSecret,
+        openEmpty: openAttachSecret,
+        openFromDraft: saveFlaggedSecret,
+        saved: secretAttached,
+    } = useComposerSecretAttach({ flaggedText: flaggedSecretText, setText });
     // Ctrl+R opens the search over the person's sent prompts (`composer-prompt-search.tsx`). Only a thread composer has one.
     // The chat the search was opened in; `null` while it is closed. It belongs to that chat: the composer stays mounted when
     // another chat opens, and a pick must not land in that chat's draft.
@@ -930,7 +994,7 @@ const ComposerInput = ({
 
         const draft = useChatUIStore.getState().composerText;
 
-        if (isCompactCommand(draft) || isClearCommand(draft)) {
+        if (isCompactCommand(draft) || isClearCommand(draft) || isForkCommand(draft)) {
             clear();
         }
     }, [threadId, clear]);
@@ -1041,14 +1105,10 @@ const ComposerInput = ({
         return matches;
     }, [bannedContent, text]);
 
-    // Attachment adapter — built once, lazily, so it is not rebuilt on every render.
-    const attachmentAdapterRef = useRef<AttachmentAdapter | null>(null);
-
-    if (attachmentAdapterRef.current === null) {
-        attachmentAdapterRef.current = createLunoraAttachmentAdapter(lunora);
-    }
-
-    const attachmentAdapter = attachmentAdapterRef.current;
+    // Attachment adapter — rebuilt only when the account changes: it holds no state, and it reads that account's own image-resizing choice.
+    const { data: sessionData, isPending: sessionPending } = useAuthSession();
+    const sessionUserId = sessionData?.user?.id;
+    const attachmentAdapter = useMemo(() => createLunoraAttachmentAdapter(lunora, () => sessionUserId), [lunora, sessionUserId]);
 
     const describeUploadError = useCallback(
         (error: AttachmentTooLargeError | AttachmentUploadError): string =>
@@ -1056,10 +1116,30 @@ const ComposerInput = ({
                 contentMismatch: (fileName) => t`"${fileName}" could not be attached: its contents do not match its file type.`,
                 expired: (fileName) => t`The upload of "${fileName}" expired. Please attach it again.`,
                 failed: (fileName) => t`"${fileName}" could not be uploaded. Check your connection and try again.`,
-                tooLarge: ({ fileName, isDocument, maxMegabytes }) =>
-                    isDocument
+                tooLarge: (tooLargeError) => {
+                    const { fileName, isDocument, maxMegabytes, refusal } = tooLargeError;
+
+                    // Image resizing is off and the original is over what a model provider takes: the limit is named, and what helps.
+                    if (refusal?.limit === "edge") {
+                        const { maxEdge } = refusal;
+
+                        return refusal.resizable
+                            ? t`"${fileName}" is too large to send as it is. With image resizing off, an image can be at most ${maxEdge} pixels on its longest side. Turn image resizing back on in Settings to shrink it automatically.`
+                            : t`"${fileName}" is too large to send. An image can be at most ${maxEdge} pixels on its longest side, and image resizing cannot shrink this one. Attach a smaller version of it.`;
+                    }
+
+                    if (refusal?.limit === "bytes") {
+                        const originalMegabytes = originalImageMegabytes(refusal.maxBytes);
+
+                        return refusal.resizable
+                            ? t`"${fileName}" is too large to send as it is. With image resizing off, an image can be at most ${originalMegabytes} MB. Turn image resizing back on in Settings to shrink it automatically.`
+                            : t`"${fileName}" is too large to send. An image can be at most ${originalMegabytes} MB, and image resizing cannot shrink this one. Attach a smaller version of it.`;
+                    }
+
+                    return isDocument
                         ? t`"${fileName}" is too large. Documents can be at most ${maxMegabytes} MB.`
-                        : t`"${fileName}" is too large. Files of this type can be at most ${maxMegabytes} MB.`,
+                        : t`"${fileName}" is too large. Files of this type can be at most ${maxMegabytes} MB.`;
+                },
                 unsupported: (fileName) => t`"${fileName}" cannot be attached: this file type is not supported.`,
             }),
         [t],
@@ -1517,6 +1597,8 @@ const ComposerInput = ({
     // reply has no step boundary) is sent after it, like a queued message. A
     // refused steer (a group chat, a reply that just ended) is simply queued.
     const { mutateAsync: steerRun } = useMutation(crpc.chat.steering.steerRun.mutationOptions());
+    // Into someone else's reply the text is proposed to its owner instead (`chat/teammate-steering.ts`).
+    const proposeSteer = useAction(api.chat.teammate_steering.proposeSteer);
     const followUp = followUpControl(useRunnerCapabilities());
     const canSteer = isThreadComposer && !isComparisonValid && Boolean(sseStreamState) && attachments.length === 0 && attachedReferences.length === 0;
     // The person's default for a send during a reply: on, a text-only send joins the reply as a steer. Absent means queue.
@@ -1536,6 +1618,13 @@ const ComposerInput = ({
             steerText.length > MAX_PROMPT_CHARS ||
             disabled
         ) {
+            return;
+        }
+
+        // `/fork` is a command: it never joins the reply as a steer or restarts it, and the draft stays unless the fork is made.
+        if (isForkAttempt(steerText)) {
+            void runForkCommand(steerText);
+
             return;
         }
 
@@ -1564,6 +1653,15 @@ const ComposerInput = ({
         }
 
         const { enqueue, settleSteer } = usePromptQueueStore.getState();
+        const proposed = takesTeammates === true;
+
+        // The owner is shown all of a proposed message, so a longer one waits for the reply instead.
+        if (proposed && normalizeTeammateSteer(steerText).text === undefined) {
+            enqueue(threadId, { attachments: [], ...(draftFrom !== undefined && { draftFrom }), text: steerText });
+            showInfo(t`Your message is too long to add to someone else's reply. It will be sent after it.`);
+
+            return;
+        }
 
         // The id is ours, so a call whose answer never came back can still be told
         // apart from a refusal: the chip stays as a steer and the queue's withdrawal
@@ -1573,21 +1671,38 @@ const ComposerInput = ({
         // The chip exists before the call is made: the text is in the (persisted)
         // queue the moment it leaves the draft, and a prompt queued while the call
         // is out lands behind it. `pending` keeps the queue from acting on it.
-        enqueue(threadId, { attachments: [], ...(draftFrom !== undefined && { draftFrom }), steer: { id: steerId, pending: true, streamId }, text: steerText });
+        enqueue(threadId, {
+            attachments: [],
+            ...(draftFrom !== undefined && { draftFrom }),
+            steer: { id: steerId, pending: true, streamId, ...(proposed && { teammate: true }) },
+            text: steerText,
+        });
 
         const unanswered = setTimeout(settleSteer, STEER_ANSWER_MS, threadId, steerId, "accepted");
 
-        void steerRun({
-            ...draftFromField(draftFrom),
-            steerId,
-            streamId: streamId as Id<"persistentStreams">,
-            text: steerText,
-            threadId: threadId as Id<"threads">,
-        })
+        const target = { steerId, streamId: streamId as Id<"persistentStreams">, text: steerText, threadId: threadId as Id<"threads"> };
+
+        void (proposed ? proposeSteer(target) : steerRun({ ...draftFromField(draftFrom), ...target }))
             .then(() => settleSteer(threadId, steerId, "accepted"))
             .catch((error: unknown) => settleSteer(threadId, steerId, wasRefused(error) ? "refused" : "accepted"))
             .finally(() => clearTimeout(unanswered));
-    }, [canSteer, cancelStream, clear, isOffline, disabled, followUp, holdsSecretSend, promptHistory, sseStreamState, steerRun, t, threadId]);
+    }, [
+        canSteer,
+        cancelStream,
+        clear,
+        isOffline,
+        disabled,
+        followUp,
+        holdsSecretSend,
+        promptHistory,
+        proposeSteer,
+        runForkCommand,
+        sseStreamState,
+        steerRun,
+        t,
+        takesTeammates,
+        threadId,
+    ]);
 
     const notifyFailedUpload = useCallback(
         (fileName: string) => {
@@ -1600,7 +1715,6 @@ const ComposerInput = ({
     // Optimistic state (user message + Thinking...) is shown immediately inside
     // sendMessage before the first await. The network request runs in the background.
     // Content safety (banned words) is validated server-side in the /chat/stream endpoint.
-    const { data: sessionData, isPending: sessionPending } = useAuthSession();
     // The account a send belongs to: the user's id, `signed-out` for a guest whose session has loaded, or undefined while
     // it still loads. Only that last case is bound to the account that resolves; a guest who signs in cancels the wait.
     const accountId = sessionData?.user?.id ?? (sessionPending ? undefined : SIGNED_OUT);
@@ -1643,6 +1757,25 @@ const ComposerInput = ({
                 return false;
             }
 
+            const intent = composerSubmitIntent({
+                hasAttachments: draftAttachments.length > 0,
+                isComparisonValid,
+                // Another send in this thread has begun (a guest note's) and its reply does not stream yet: this one waits too.
+                // An own media run still generating counts (its placeholder row survives a reload, which `isStreaming` does not): a follow-up queues.
+                isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId),
+                isThreadComposer,
+                text: draftText,
+                threadId,
+            });
+
+            // `/fork` is decided before any path that keeps the draft to send later: the upload wait and the queue would hand it to the model.
+            // With files attached it refuses and keeps both the text and the files.
+            if (intent === "fork") {
+                void runForkCommand(draftText);
+
+                return true;
+            }
+
             const pendingAttachments = draftAttachments.filter((a) => a.status !== "complete");
 
             // Text being converted to a file leaves the draft once its upload succeeds, so the wait is for the file alone.
@@ -1672,17 +1805,6 @@ const ComposerInput = ({
 
             // Every upload is done, so this send goes out now: a wait still pending would read the cleared draft as an edit.
             setUploadWait(null);
-
-            const intent = composerSubmitIntent({
-                hasAttachments: draftAttachments.length > 0,
-                isComparisonValid,
-                // Another send in this thread has begun (a guest note's) and its reply does not stream yet: this one waits too.
-                // An own media run still generating counts (its placeholder row survives a reload, which `isStreaming` does not): a follow-up queues.
-                isStreaming: isStreaming || isMediaRunStoppable || isSendStarting(threadId),
-                isThreadComposer,
-                text: draftText,
-                threadId,
-            });
 
             // A follow-up while a reply streams only joins the local queue, which waits for the network before it sends.
             if (
@@ -1894,6 +2016,7 @@ const ComposerInput = ({
             sendTarget,
             converting,
             holdsSecretSend,
+            runForkCommand,
         ],
     );
 
@@ -2550,7 +2673,9 @@ const ComposerInput = ({
                 {failureAnnouncement}
             </span>
             {isThreadComposer && <PromptHistorySource onEntries={promptHistory.setEntries} />}
+            {(isThreadComposer || !threadId) && <ForkCommandSource onChange={onForkChange} threadId={threadId} />}
             {isThreadComposer && promptSearchOpen && <ComposerPromptSearch onClose={closePromptSearch} onPick={pickSentPrompt} />}
+            {isThreadComposer && <TeammateSteerPanel />}
             {isThreadComposer && <ComposerPromptQueue />}
             {isThreadComposer && <AutoReadReplies />}
             {isThreadComposer && <CompletionSound />}
@@ -2570,57 +2695,59 @@ const ComposerInput = ({
                 bannedWordError={bannedContent?.message ?? null}
                 bannedWordMatches={bannedWordMatches}
                 beforeInput={
-                    !compact &&
-                    (contextWarning || hasAttachments || hasAttachedReferences) && (
-                        <div className="space-y-2">
-                            {/* Context Warning Banner */}
-                            {contextWarning && (
-                                <div
-                                    className={cn(
-                                        "mx-2 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2",
-                                        contextWarning.level === "error"
-                                            ? "border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/30"
-                                            : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30",
-                                    )}
-                                >
-                                    {contextWarning.level === "error" ? (
-                                        <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
-                                    ) : (
-                                        <InfoIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                                    )}
-                                    <p
+                    <>
+                        {isThreadComposer && <ConnectorSignInNotice />}
+                        {!compact && (contextWarning || hasAttachments || hasAttachedReferences) && (
+                            <div className="space-y-2">
+                                {/* Context Warning Banner */}
+                                {contextWarning && (
+                                    <div
                                         className={cn(
-                                            "text-xs leading-relaxed",
-                                            contextWarning.level === "error" ? "text-red-800 dark:text-red-200" : "text-amber-800 dark:text-amber-200",
+                                            "mx-2 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2",
+                                            contextWarning.level === "error"
+                                                ? "border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/30"
+                                                : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30",
                                         )}
                                     >
-                                        {contextWarning.message}
-                                    </p>
-                                </div>
-                            )}
+                                        {contextWarning.level === "error" ? (
+                                            <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                                        ) : (
+                                            <InfoIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                                        )}
+                                        <p
+                                            className={cn(
+                                                "text-xs leading-relaxed",
+                                                contextWarning.level === "error" ? "text-red-800 dark:text-red-200" : "text-amber-800 dark:text-amber-200",
+                                            )}
+                                        >
+                                            {contextWarning.message}
+                                        </p>
+                                    </div>
+                                )}
 
-                            {/* Reference images strip — numbered "1, 2, 3..." badges so the order
+                                {/* Reference images strip — numbered "1, 2, 3..." badges so the order
                                 is visible to the user and matches what downstream tools forward. */}
-                            {hasAttachedReferences && (
-                                <ReferenceStrip className="mx-2 mt-2" onRemove={removeAttachedReference} references={attachedReferences} />
-                            )}
+                                {hasAttachedReferences && (
+                                    <ReferenceStrip className="mx-2 mt-2" onRemove={removeAttachedReference} references={attachedReferences} />
+                                )}
 
-                            {/* Attachments */}
-                            {hasAttachments && (
-                                <div className="mb-2 flex flex-wrap gap-2 px-2 pt-2">
-                                    {attachments.map((attachment) => (
-                                        <AttachmentItem
-                                            attachment={attachment}
-                                            key={attachment.id}
-                                            removeAttachment={removeAttachment}
-                                            retryAttachment={retryAttachment}
-                                            setEditingAttachmentId={setEditingAttachmentId}
-                                        />
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    )
+                                {/* Attachments */}
+                                {hasAttachments && (
+                                    <div className="mb-2 flex flex-wrap gap-2 px-2 pt-2">
+                                        {attachments.map((attachment) => (
+                                            <AttachmentItem
+                                                attachment={attachment}
+                                                key={attachment.id}
+                                                removeAttachment={removeAttachment}
+                                                retryAttachment={retryAttachment}
+                                                setEditingAttachmentId={setEditingAttachmentId}
+                                            />
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </>
                 }
                 canQueueWhileStreaming={isThreadComposer && !isComparisonValid}
                 currentThreadId={threadId}
@@ -2639,10 +2766,12 @@ const ComposerInput = ({
                 nextPromptSuggestion={compact || !suggestPrompt ? null : nextPromptSuggestion}
                 onAddAttachment={compact ? undefined : handleAddAttachment}
                 onAttachDraftAsFile={draftFitsFile ? handleAttachDraftAsFile : undefined}
+                onAttachSecret={compact || !canAttachSecret ? undefined : openAttachSecret}
                 onCancel={handleCancel}
                 onCaptureScreen={compact || !canCaptureScreen ? undefined : handleCaptureScreen}
                 onChange={handleTextChange}
                 onDraw={compact ? undefined : onOpenDraw}
+                onFork={isThreadComposer && !isComparisonValid && forkReady && !isStreaming ? forkFromMenu : undefined}
                 onHistoryNavigate={isThreadComposer ? promptHistory.navigate : undefined}
                 onPaste={compact ? undefined : handlePaste}
                 onPromptSearch={isThreadComposer && !promptSearchLocked ? openPromptSearch : undefined}
@@ -2656,10 +2785,32 @@ const ComposerInput = ({
                 placeholder={placeholder ?? t`Type your message...`}
                 ref={inputAreaRef}
                 requestCompletion={compact ? undefined : requestCompletion}
-                secretNotice={hasSecret ? <ComposerSecretNotice onRemove={removeSecret} onSendAnyway={handleSendSecretAnyway} /> : undefined}
+                secretNotice={
+                    hasSecret ? (
+                        <ComposerSecretNotice
+                            onRemove={removeSecret}
+                            onSave={canAttachSecret ? saveFlaggedSecret : undefined}
+                            onSendAnyway={handleSendSecretAnyway}
+                        />
+                    ) : undefined
+                }
                 tooLongForFile={!draftFitsFile}
                 value={text}
             />
+
+            {attachSecret && (
+                <Suspense fallback={null}>
+                    <AttachSecretDialog
+                        initialValue={attachSecret.secret}
+                        onOpenChange={(isOpen) => {
+                            if (!isOpen) {
+                                closeAttachSecret();
+                            }
+                        }}
+                        onSaved={secretAttached}
+                    />
+                </Suspense>
+            )}
 
             {/* Drag overlay */}
             {isDragging && (

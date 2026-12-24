@@ -206,7 +206,7 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
 
         // The owner left the run's organization: our own wording, safe to show, and it says what to do.
         const message =
-            error instanceof SubAgentRunError || isAgentRunError(error, "left-organization")
+            error instanceof SubAgentRunError || isAgentRunError(error, "left-organization") || isAgentRunError(error, "organization-policy")
                 ? error.message
                 : toUserFacingError(error, { customEndpoint: false });
 

@@ -296,6 +296,18 @@ describe("recordGoalVerdict", () => {
         expect(await count("persistentStreams")).toBe(0);
     });
 
+    it("hands the goal's organization to the review, so its model is held to that organization's model list", async () => {
+        const goalId = await start({ organizationId: "org-1" });
+
+        expect(await run(claimGoalRound, { goalId, round: 1 })).toMatchObject({ organizationId: "org-1", userId: OWNER });
+    });
+
+    it("hands none for a personal goal", async () => {
+        const goalId = await start();
+
+        expect(await run(claimGoalRound, { goalId, round: 1 })).not.toHaveProperty("organizationId");
+    });
+
     it("runs nothing twice when the review is redelivered", async () => {
         const goalId = await start();
         const args = { costMicrodollars: 5, goalId, met: false, reason: "Add the charts.", round: 1 };

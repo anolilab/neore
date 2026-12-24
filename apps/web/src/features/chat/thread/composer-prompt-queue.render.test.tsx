@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-store";
@@ -43,7 +43,10 @@ const chat = vi.hoisted(() => {
         // A mode save as the query cache sees it now; `saving` is the flag the last render read.
         liveSaving: false,
         model: "chat/model",
+        ownerName: undefined as string | undefined,
+        readAt: 0,
         saving: false,
+        stream: undefined as Record<string, unknown> | undefined,
         sendMessage: vi.fn(),
         threadId: "thread-1",
         view: "online" as "offline" | "online" | "reconnecting",
@@ -71,7 +74,7 @@ vi.mock("@tanstack/react-query", () => {
             return { mutateAsync: withdrawSteer };
         },
         useQuery: () => {
-            return { data: undefined };
+            return { data: chat.stream, dataUpdatedAt: chat.readAt };
         },
         useQueryClient: () => queryClient,
     };
@@ -93,7 +96,13 @@ vi.mock("@/lib/lunora/crpc", () => {
             return { isAuthenticated: chat.authenticated };
         },
         useCRPC: () => {
-            return { chat: { steering: { withdrawSteer: options() }, streaming: { getActiveStreamForThread: options() } } };
+            return {
+                chat: {
+                    steering: { withdrawSteer: options() },
+                    streaming: { getActiveStreamForThread: options() },
+                    teammate_steering: { withdrawHeldSteer: options() },
+                },
+            };
         },
     };
 });
@@ -127,6 +136,9 @@ vi.mock("./use-queued-model-choice", () => {
     };
 });
 // The real pickers need the model list and the session; the chip only hands them the draft's picks and takes their changes.
+vi.mock("./message-author", () => {
+    return { useChatOwnerName: () => chat.ownerName };
+});
 vi.mock("./queue-chip-options", () => {
     return {
         default: ({
@@ -213,6 +225,8 @@ describe("composer prompt queue", () => {
         chat.saving = false;
         chat.sendMessage.mockReset();
         chat.view = "online";
+        chat.stream = undefined;
+        chat.ownerName = undefined;
         withdrawSteer.mockReset();
         toast.showInfo.mockReset();
         toast.showError.mockReset();
@@ -949,6 +963,38 @@ describe("composer prompt queue", () => {
         expect(texts()).toEqual(["one", "two, edited", "three"]);
     });
 
+    it("refuses to save a queued message edited into /fork: it says why and the editor stays open with the typed text", () => {
+        const { enqueue, setPaused } = usePromptQueueStore.getState();
+
+        enqueue(chat.threadId, { attachments: [], text: "one" });
+        setPaused(chat.threadId, true);
+        render(<ComposerPromptQueue />);
+
+        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "/fork" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+        expect(toast.showInfo).toHaveBeenCalledWith("/fork cannot be queued. Remove it from the message to save your edit.", expect.anything());
+        expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text)).toEqual(["one"]);
+        expect((screen.getByLabelText("Edit queued message 1") as HTMLTextAreaElement).value).toBe("/fork");
+    });
+
+    it("refuses a queued message edited into /fork behind invisible characters, which are cleaned when it is saved", () => {
+        const { enqueue, setPaused } = usePromptQueueStore.getState();
+
+        enqueue(chat.threadId, { attachments: [], text: "one" });
+        setPaused(chat.threadId, true);
+        render(<ComposerPromptQueue />);
+
+        fireEvent.click(screen.getByLabelText("Edit queued message 1"));
+        fireEvent.change(screen.getByLabelText("Edit queued message 1"), { target: { value: "\u{200B}/fork" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+        expect(toast.showInfo).toHaveBeenCalledWith("/fork cannot be queued. Remove it from the message to save your edit.", expect.anything());
+        expect(usePromptQueueStore.getState().queues[chat.threadId]?.items.map((item) => item.text)).toEqual(["one"]);
+        expect((screen.getByLabelText("Edit queued message 1") as HTMLTextAreaElement).value).toBe("\u{200B}/fork");
+    });
+
     it("saves a model and search mode picked in the editor, sends them with that message, and drops them on Cancel", async () => {
         const { enqueue, setPaused } = usePromptQueueStore.getState();
 
@@ -1639,5 +1685,84 @@ describe("composer prompt queue", () => {
         render(<ComposerPromptQueue />);
 
         expect(screen.getAllByRole("status")[0]?.textContent).toBe("1 queued");
+    });
+
+    describe("a message proposed for someone else's reply", () => {
+        const propose = () => {
+            usePromptQueueStore
+                .getState()
+                .enqueue(chat.threadId, { attachments: [], steer: { id: "steer-1", streamId: "stream-1", teammate: true }, text: "proposed" });
+        };
+        const replySays = (state: Record<string, unknown>) => {
+            chat.stream = { ownSteers: [{ steerId: "steer-1", ...state }], streamId: "stream-1" };
+            chat.readAt = Date.now();
+        };
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("shows the veto window, counts it down while the owner looks and stops at zero", () => {
+            vi.useFakeTimers();
+            chat.isStreaming = true;
+            propose();
+            replySays({ status: "held", windowMs: 8000 });
+
+            const view = render(<ComposerPromptQueue />);
+
+            expect(screen.getByRole("listitem").textContent).toContain("Waiting for the owner (8 s):");
+
+            replySays({ remainingMs: 3000, status: "held", windowMs: 8000 });
+            view.rerender(<ComposerPromptQueue />);
+
+            expect(screen.getByRole("listitem").textContent).toContain("Waiting for the owner (3 s):");
+
+            act(() => {
+                vi.advanceTimersByTime(10_000);
+            });
+
+            expect(screen.getByRole("listitem").textContent).toContain("Waiting for the owner (0 s):");
+        });
+
+        it("goes back to the whole window once the owner's viewing lapses", () => {
+            vi.useFakeTimers();
+            chat.isStreaming = true;
+            propose();
+            replySays({ freshForMs: 4000, remainingMs: 6000, status: "held", windowMs: 8000 });
+
+            render(<ComposerPromptQueue />);
+
+            expect(screen.getByRole("listitem").textContent).toContain("Waiting for the owner (6 s):");
+
+            act(() => {
+                vi.advanceTimersByTime(5000);
+            });
+
+            expect(screen.getByRole("listitem").textContent).toContain("Waiting for the owner (8 s):");
+        });
+
+        it("shows no seconds for a message only the owner's accept adds", () => {
+            chat.isStreaming = true;
+            propose();
+            replySays({ status: "held", windowMs: 0 });
+
+            render(<ComposerPromptQueue />);
+
+            expect(screen.getByRole("listitem").textContent).toContain("Waiting for the owner:");
+        });
+
+        it.each([
+            ["Ada", "Ada did not add your message to their reply, so it was not sent."],
+            [undefined, "The chat's owner did not add your message to their reply, so it was not sent."],
+        ])("says who kept it out (%s)", async (name, notice) => {
+            chat.isStreaming = true;
+            chat.ownerName = name;
+            propose();
+            replySays({ status: "vetoed" });
+
+            render(<ComposerPromptQueue />);
+
+            await vi.waitFor(() => expect(toast.showInfo).toHaveBeenCalledWith(notice));
+        });
     });
 });

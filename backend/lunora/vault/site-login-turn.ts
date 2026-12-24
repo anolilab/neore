@@ -67,12 +67,20 @@ export const SAFE_RESULT_TOOLS: ReadonlySet<string> = new Set(["dateTime", "list
 /**
  * The kinds of system-prompt text a login turn may run with: the app's own instructions (required, so an empty list is
  * no answer), the owner's personalization, the instructions of the teammate the thread runs as (a login reaches a
- * teammate's thread only when the owner named that teammate on it), our own agent and search mode text, and the task
- * plan, which quotes only the prompt checked below (`chat/lib/system-context-kinds.ts#agentPromptKinds`). Knowledge,
+ * teammate's thread only when the owner named that teammate on it), our own agent and search mode text, the fixed note that a
+ * saved server was left out, and the task plan, which quotes only the prompt checked below (`chat/lib/system-context-kinds.ts#agentPromptKinds`). Knowledge,
  * memories, project context, the thread's stored or the request's instructions, skills, thread notes and anything else
  * refuse.
  */
-export const SAFE_SYSTEM_CONTEXT: ReadonlySet<string> = new Set(["agent-mode", "instructions", "personalization", "search-mode", "task-plan", "teammate"]);
+export const SAFE_SYSTEM_CONTEXT: ReadonlySet<string> = new Set([
+    "agent-mode",
+    "instructions",
+    "personalization",
+    "refused-servers",
+    "search-mode",
+    "task-plan",
+    "teammate",
+]);
 
 /** Tools whose description and schema are ours: an MCP server, a connector or a device writes its own. */
 const SAFE_TOOL_SOURCES: ReadonlySet<string> = new Set(["builtin"]);

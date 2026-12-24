@@ -348,7 +348,7 @@ type PreparedJob = Infer<typeof preparedValidator>;
  */
 const foldJob = async (
     ctx: ActionCtx,
-    args: { beforeFirstCall?: () => Promise<void>; signal?: AbortSignal; threadId: Id<"threads"> },
+    args: { beforeFirstCall?: () => Promise<void>; organizationId?: string | null; signal?: AbortSignal; threadId: Id<"threads"> },
     job: PreparedJob,
 ): Promise<boolean> => {
     const stored = {
@@ -393,6 +393,7 @@ const foldJob = async (
     try {
         summary = await summariseTranscript(ctx, {
             beforeCall,
+            organizationId: args.organizationId,
             previous: job.previousSummary,
             signal: args.signal,
             threadId: args.threadId,

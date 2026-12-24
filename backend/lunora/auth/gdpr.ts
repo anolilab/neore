@@ -12,6 +12,7 @@ import type { MutationCtx } from "../_generated/server";
 import { schedulePrune } from "../agent/org-share-jobs";
 import { BATCH, deleteOneByOne, full, type BatchResult } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
+import { scheduleNotePrune } from "../project-notes/sweep";
 
 /** Every session of the user (`session.userId` is indexed). */
 export const deleteSessionsOf = async (ctx: MutationCtx, userId: string): Promise<void> => {
@@ -114,6 +115,7 @@ export const deleteIdentityRows = async (ctx: MutationCtx, rows: IdentityRows): 
 
     for (const organizationId of organizationIds) {
         await schedulePrune(ctx, organizationId);
+        await scheduleNotePrune(ctx, organizationId);
     }
 
     for (const row of rows.memberCredits) {

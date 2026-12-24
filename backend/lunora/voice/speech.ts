@@ -22,6 +22,8 @@ import { LunoraError, v } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { isPlatformAdmin } from "../chat/lib/daily-limit";
+import { assertOrganizationAllowsModel } from "../chat/lib/organization-model-list";
+import { sessionPolicySpace } from "../chat/lib/session-space";
 import { mediaMaskFor } from "../chat/lib/sensitive-terms-read";
 import { authAction, rateLimit } from "../lib/crpc";
 import { bytesToBase64 } from "../lib/crypto";
@@ -50,7 +52,7 @@ export const synthesizeSpeech = authAction
     .input({
         /** Plain text to speak — the client strips Markdown first. Trimmed, then checked against `MAX_SPEECH_CHARS`. */
         text: v.string().check((value) => value.length <= MAX_SPEECH_CHARS * 2, { message: "Text is too long to speak" }),
-        /** The chat the reply is read in, so its organization's media policy applies. Honoured only for a chat the caller owns. */
+        /** The chat the reply is read in, so its organization's media policy applies. The text-masking policy honours only a chat the caller owns. */
         threadId: v.optional(v.string()),
         /** A preset voice id of the speech model (a skill's `voice`, or the user's default). */
         voice: v.optional(v.string().check((value) => value.length <= MAX_SPEECH_VOICE_LENGTH, { message: "Invalid voice" })),
@@ -80,6 +82,23 @@ export const synthesizeSpeech = authAction
         const thread =
             args.threadId === undefined ? null : await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: args.threadId as Id<"threads"> });
         const mediaMask = await mediaMaskFor(ctx, { threadId: thread?.userId === userId ? args.threadId : undefined, userId });
+
+        // The speech model reaches its provider without the gateway's chat filter: an organization's model list names it or refuses it.
+        // The chat the reply is read in, whoever owns it: its organization's model list holds, judged by the owner's membership. A chat the
+        // caller may not read is ignored, so naming one cannot pick another space.
+        let readable = thread !== null && thread.userId === userId;
+
+        if (thread !== null && !readable) {
+            const gate = await ctx.runQuery(internal.chat.functions.gateThreadAction, { level: "read", threadId: args.threadId as Id<"threads">, userId });
+
+            readable = gate.outcome === "ok";
+        }
+
+        await assertOrganizationAllowsModel(ctx, {
+            modelId: DEFAULT_SPEECH_MODEL,
+            space: await sessionPolicySpace(ctx, userId, readable ? args.threadId : undefined, true),
+            userId,
+        });
         const spoken = mediaMask?.mask(text) ?? text;
 
         // Hiding a term can lengthen the text (each placeholder is longer than a short term), so the gateway's cap applies to the
