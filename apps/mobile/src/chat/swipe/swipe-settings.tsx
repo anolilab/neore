@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { threadText } from "@/chat/thread-text";
+import { COLORS } from "@/lib/colors";
 import { withCatch } from "@/lib/guarded";
 
 import type { SwipeActions, SwipeChoice, SwipeSide } from "./swipe-setting";
@@ -63,7 +64,7 @@ export const SwipeSettings = ({ actions, onChange }: SwipeSettingsProps) => {
             {failure === undefined
                 ? null
                 : (
-                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: "#b00020", fontSize: 13 }}>
+                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error, fontSize: 13 }}>
                     {failure}
                 </Text>
                 )}

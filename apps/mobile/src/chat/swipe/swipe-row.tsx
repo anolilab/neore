@@ -4,13 +4,15 @@ import { Text, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import Swipeable, { SwipeDirection } from "react-native-gesture-handler/ReanimatedSwipeable";
 
+import { COLORS } from "@/lib/colors";
+
 import type { ThreadText } from "../thread-text";
 import type { SwipeActions, SwipeChoice, SwipeSide } from "./swipe-setting";
 
 /** How far a row must be dragged before letting go acts, in points: past an accidental drag while scrolling. */
 const SWIPE_THRESHOLD = 96;
 
-const COLOURS: Record<Exclude<SwipeChoice, "none">, string> = { archive: "#1d4ed8", delete: "#b00020", snooze: "#6d28d9" };
+const COLOURS: Record<Exclude<SwipeChoice, "none">, string> = { archive: COLORS.ink, delete: COLORS.error, snooze: COLORS.quiet };
 
 /** What the row uncovers while it is dragged. A screen reader has the row's own actions instead (`ThreadListRow`). */
 const Uncovered = ({ choice, label, side }: { choice: Exclude<SwipeChoice, "none">; label: string; side: SwipeSide }) => (
@@ -19,7 +21,7 @@ const Uncovered = ({ choice, label, side }: { choice: Exclude<SwipeChoice, "none
         importantForAccessibility="no-hide-descendants"
         style={{ alignItems: side === "left" ? "flex-end" : "flex-start", backgroundColor: COLOURS[choice], flex: 1, justifyContent: "center", paddingHorizontal: 20 }}
     >
-        <Text style={{ color: "#ffffff", fontWeight: "600" }}>{label}</Text>
+        <Text style={{ color: COLORS.paper, fontWeight: "600" }}>{label}</Text>
     </View>
 );
 
