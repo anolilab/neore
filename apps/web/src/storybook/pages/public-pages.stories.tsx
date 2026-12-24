@@ -9,6 +9,8 @@ import ModelDetailPage from "@/features/marketing/components/model-detail-page";
 import ModelsPage from "@/features/marketing/components/models-page";
 import TutorialsPage from "@/features/marketing/components/tutorials-page";
 import { TEXT_MODELS } from "@/features/marketing/data/models-data";
+import DatenschutzPage from "@/features/marketing/pages/datenschutz-page";
+import ImpressumPage from "@/features/marketing/pages/impressum-page";
 import { USE_CASES } from "@/features/marketing/use-cases/use-case-data";
 import { UseCasePage } from "@/features/marketing/use-cases/use-case-page";
 import { UseCasesIndexPage } from "@/features/marketing/use-cases/use-cases-index-page";
@@ -111,5 +113,30 @@ export const CodingAgents: Story = {
 
         await expect(start.getAttribute("href")).toMatch(/^\/auth\/sign-(?:in|up)\?.*redirectTo=/u);
         await expect(canvas.getByRole("img", { name: /^The app with a list of chats/u })).toBeVisible();
+    },
+};
+
+/** The legal pages stand on plain ground, in German whatever language the app is in. */
+export const Privacy: Story = {
+    args: at(DatenschutzPage, "/datenschutz"),
+    play: async ({ canvas, canvasElement }) => {
+        const contents = within(await canvas.findByRole("navigation", { name: "Inhaltsübersicht" }, PAGE_WAIT));
+        const links = contents.getAllByRole("link");
+
+        await expect(links).toHaveLength(16);
+
+        // The list is written apart from the text: every entry has to lead to a section, and every section has to have one.
+        const sections = [...canvasElement.querySelectorAll(":scope main section")].map(({ id }) => `#${id}`);
+
+        await expect(links.map((link) => link.getAttribute("href"))).toEqual(sections);
+        await expect(canvas.getByRole("main")).toHaveAttribute("lang", "de");
+    },
+};
+
+export const Imprint: Story = {
+    args: at(ImpressumPage, "/impressum"),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("heading", { level: 1, name: "Impressum" }, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByRole("link", { name: "Datenschutzerklärung ansehen" })).toHaveAttribute("href", "/datenschutz");
     },
 };

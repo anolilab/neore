@@ -2100,8 +2100,8 @@ msgid "~{approxTokenCount} tokens"
 msgstr "~{approxTokenCount} Tokens"
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
-msgid "⚠️ You're currently offline. Some features may not work properly."
-msgstr "⚠️ Du bist gerade offline. Einige Funktionen funktionieren möglicherweise nicht richtig."
+#~ msgid "⚠️ You're currently offline. Some features may not work properly."
+#~ msgstr "⚠️ Du bist gerade offline. Einige Funktionen funktionieren möglicherweise nicht richtig."
 
 #: src/features/evals/components/run-dialog.tsx
 msgid "$0.01 to $25."
@@ -3059,6 +3059,7 @@ msgid "Accept \"{title}\""
 msgstr "„{title}“ annehmen"
 
 #: src/features/auth/components/organization/accept-invitation-card.tsx
+#: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Accept invitation"
 msgstr "Einladung annehmen"
 
@@ -3067,12 +3068,16 @@ msgstr "Einladung annehmen"
 #~ msgstr "Einladung annehmen"
 
 #: src/routes/(public)/invite/$inviteToken.tsx
-msgid "Accept Invite"
-msgstr "Einladung annehmen"
+#~ msgid "Accept Invite"
+#~ msgstr "Einladung annehmen"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "Accept or reject invitations to join organizations"
 msgstr "Einladungen zum Beitritt zu Organisationen annehmen oder ablehnen"
+
+#: src/routes/(public)/invite/$inviteToken.tsx
+msgid "Accept the invitation, and the chat opens."
+msgstr "Nimm die Einladung an, dann öffnet sich der Chat."
 
 #: src/features/settings/components/account/tab-accept-suggestion-setting.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -4621,6 +4626,10 @@ msgstr "Amsterdam"
 msgid "An access key id starts with AKIA and is 20 characters"
 msgstr "Eine Zugriffsschlüssel-ID beginnt mit AKIA und hat 20 Zeichen"
 
+#: src/routes/(public)/invite/$inviteToken.tsx
+msgid "An account is moving right now. Sign in to your own account, or try again in a minute."
+msgstr "Gerade wird ein Konto umgezogen. Melde dich mit deinem eigenen Konto an oder versuche es in einer Minute erneut."
+
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "An admin acting as you cannot change this default."
 msgstr "Ein Administrator, der in deinem Namen handelt, kann diesen Standard nicht ändern."
@@ -5075,8 +5084,8 @@ msgid "AppID from Basic configuration of your Official Account"
 msgstr "AppID aus der Grundkonfiguration deines Official Account"
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
-msgid "Application Error"
-msgstr "Anwendungsfehler"
+#~ msgid "Application Error"
+#~ msgstr "Anwendungsfehler"
 
 #: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/rule-file-proposal-review-dialog.tsx
@@ -15035,8 +15044,8 @@ msgid "Error"
 msgstr "Fehler"
 
 #: src/components/error-component.tsx
-msgid "Error details:"
-msgstr "Fehlerdetails:"
+#~ msgid "Error details:"
+#~ msgstr "Fehlerdetails:"
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
 msgid "Error ID: <0>{displayErrorId}</0>"
@@ -15063,8 +15072,8 @@ msgid "Error Rate"
 msgstr "Fehlerquote"
 
 #: src/components/error-component.tsx
-msgid "Error trace:"
-msgstr "Fehler-Trace:"
+#~ msgid "Error trace:"
+#~ msgstr "Fehler-Trace:"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Error:"
@@ -18543,11 +18552,11 @@ msgstr "Zurück"
 #~ msgstr "Von der Idee zum fertigen Ergebnis ohne Toolwechsel. Text, Bilder, Video und Dokumente — ein Thread."
 
 #: src/features/marketing/landing-chat/header-parts.tsx
+#: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to chat"
 msgstr "Zum Chat"
 
 #: src/components/command-palette.tsx
-#: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Go to Chat"
 msgstr "Zum Chat"
 
@@ -18564,8 +18573,8 @@ msgid "Go to first item"
 msgstr "Zum ersten Eintrag"
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
-msgid "Go to Home"
-msgstr "Zur Startseite"
+#~ msgid "Go to Home"
+#~ msgstr "Zur Startseite"
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Go to last item"
@@ -20276,8 +20285,8 @@ msgstr "Der Import ist auf diesem Computer ausgeschaltet. Schalte im Computer-Fe
 msgid "Importing memories…"
 msgstr "Erinnerungen werden importiert…"
 
+#: src/features/auth/components/auth/gate-page.tsx
 #: src/features/marketing/components/landing-footer.tsx
-#: src/routes/auth/route.tsx
 msgid "Imprint"
 msgstr "Impressum"
 
@@ -20840,6 +20849,7 @@ msgstr "Invertieren"
 
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/user-invitations-card.tsx
+#: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Invitation accepted"
 msgstr "Einladung angenommen"
 
@@ -20877,8 +20887,8 @@ msgid "Invite accepted"
 msgstr "Einladung angenommen"
 
 #: src/routes/(public)/invite/$inviteToken.tsx
-msgid "Invite Accepted!"
-msgstr "Einladung angenommen!"
+#~ msgid "Invite Accepted!"
+#~ msgstr "Einladung angenommen!"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Invite by link"
@@ -20889,8 +20899,8 @@ msgid "Invite created"
 msgstr "Einladung erstellt"
 
 #: src/routes/(public)/invite/$inviteToken.tsx
-msgid "Invite Error"
-msgstr "Einladungsfehler"
+#~ msgid "Invite Error"
+#~ msgstr "Einladungsfehler"
 
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Invite for the summer party"
@@ -21088,6 +21098,7 @@ msgid "It may have been moved or removed. Reload the folder."
 msgstr "Sie wurde möglicherweise verschoben oder entfernt. Lade den Ordner neu."
 
 #: src/features/pages/components/page-invite-accept.tsx
+#: src/routes/(public)/invite/$inviteToken.tsx
 msgid "It may have expired, been revoked, or already been used. Ask for a new link."
 msgstr "Er ist möglicherweise abgelaufen, wurde widerrufen oder bereits verwendet. Bitte um einen neuen Link."
 
@@ -22026,7 +22037,7 @@ msgstr "Links: diese Version. Rechts: die aktuelle Seite."
 msgid "legal"
 msgstr "rechtlich"
 
-#: src/routes/auth/route.tsx
+#: src/features/auth/components/auth/gate-page.tsx
 msgid "Legal"
 msgstr "Rechtliches"
 
@@ -23227,6 +23238,8 @@ msgstr "Magic-Link-E-Mail gesendet"
 msgid "Main"
 msgstr "Hauptnavigation"
 
+#: src/components/error-boundaries/global-error-boundary-provider.tsx
+#: src/components/error-component.tsx
 #: src/components/not-found.tsx
 #: src/features/auth/components/auth/signed-out.tsx
 msgid "Main page"
@@ -27697,8 +27710,8 @@ msgid "Onyx (Deep)"
 msgstr "Onyx (tief)"
 
 #: src/components/error-component.tsx
-msgid "Oops! Something went wrong"
-msgstr "Hoppla! Etwas ist schiefgelaufen"
+#~ msgid "Oops! Something went wrong"
+#~ msgstr "Hoppla! Etwas ist schiefgelaufen"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Opacity"
@@ -28360,6 +28373,10 @@ msgstr "Pull Request wird geöffnet…"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Opening the assistant without a conversation takes you to your most recent one instead of a blank chat."
 msgstr "Wenn du den Assistenten ohne Unterhaltung öffnest, gelangst du zu deiner letzten Unterhaltung statt zu einem leeren Chat."
+
+#: src/routes/(public)/invite/$inviteToken.tsx
+msgid "Opening the chat…"
+msgstr "Chat wird geöffnet…"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Opening the live view…"
@@ -30331,13 +30348,13 @@ msgstr "Priorisierter Support"
 msgid "privacy"
 msgstr "Datenschutz"
 
+#: src/features/auth/components/auth/gate-page.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/settings/components/account/account-settings.tsx
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
-#: src/routes/auth/route.tsx
 msgid "Privacy"
 msgstr "Datenschutz"
 
@@ -31703,8 +31720,8 @@ msgid "Redirect URI to register"
 msgstr "Weiterleitungs-URI zum Registrieren"
 
 #: src/routes/(public)/invite/$inviteToken.tsx
-msgid "Redirecting to the thread..."
-msgstr "Weiterleitung zum Thread..."
+#~ msgid "Redirecting to the thread..."
+#~ msgstr "Weiterleitung zum Thread..."
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
@@ -31996,8 +32013,8 @@ msgid "Reload"
 msgstr "Neu laden"
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx
-msgid "Reload Application"
-msgstr "Anwendung neu laden"
+#~ msgid "Reload Application"
+#~ msgstr "Anwendung neu laden"
 
 #: src/features/chat/files/files-notice.tsx
 msgid "Reload in a moment."
@@ -32020,6 +32037,7 @@ msgstr "Vorschau neu laden"
 msgid "Reload the files"
 msgstr "Dateien neu laden"
 
+#: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/settings/settings-tab-error.tsx
 msgid "Reload the page"
 msgstr "Seite neu laden"
@@ -33068,8 +33086,8 @@ msgstr "Neuer Versuch... (Versuch {0})"
 #~ msgstr "Zur Startseite"
 
 #: src/components/error-component.tsx
-msgid "Return to home"
-msgstr "Zurück zur Startseite"
+#~ msgid "Return to home"
+#~ msgstr "Zurück zur Startseite"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "Return to the machine: it finishes pairing on its next check and says so in its terminal. Then choose projects for it in Settings, or the assistant won't use it in any chat. You can close this tab."
@@ -36503,6 +36521,7 @@ msgstr "Jemand möchte deiner Antwort etwas hinzufügen"
 msgid "Someone who can edit this skill decides whether your change is applied."
 msgstr "Wer diesen Skill bearbeiten darf, entscheidet, ob deine Änderung übernommen wird."
 
+#: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -36513,6 +36532,7 @@ msgstr "Etwas ist schiefgelaufen"
 msgid "Something went wrong on our end. Please try again later."
 msgstr "Bei uns ist etwas schiefgelaufen. Bitte versuche es später erneut."
 
+#: src/components/error-component.tsx
 #: src/features/chat/host/host-fork.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
 #: src/features/pages/components/public-page-view.tsx
@@ -36527,6 +36547,7 @@ msgstr "Etwas ist schiefgelaufen. Es wurde nichts geändert. Versuche es erneut.
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/skills/components/skill-list.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
+#: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Something went wrong. Try again."
 msgstr "Etwas ist schiefgelaufen. Versuche es erneut."
 
@@ -41792,6 +41813,7 @@ msgid "This invitation has expired"
 msgstr "Diese Einladung ist abgelaufen"
 
 #: src/features/pages/components/page-invite-accept.tsx
+#: src/routes/(public)/invite/$inviteToken.tsx
 msgid "This invite is not valid"
 msgstr "Diese Einladung ist ungültig"
 
@@ -41967,6 +41989,7 @@ msgstr "Diese Nachricht wartet in ihrem eigenen Chat. Öffne diesen Chat, um sie
 msgid "This page changed while you were editing."
 msgstr "Diese Seite wurde geändert, während du sie bearbeitet hast."
 
+#: src/components/error-component.tsx
 #: src/features/pages/components/public-page-view.tsx
 msgid "This page could not be loaded"
 msgstr "Diese Seite konnte nicht geladen werden"
@@ -42427,8 +42450,8 @@ msgid "Thread details"
 msgstr "Thread-Details"
 
 #: src/routes/(public)/invite/$inviteToken.tsx
-msgid "Thread Invite"
-msgstr "Thread-Einladung"
+#~ msgid "Thread Invite"
+#~ msgstr "Thread-Einladung"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx
 msgid "Thread is now permanent"
@@ -43326,7 +43349,6 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 msgid "Try again"
 msgstr "Erneut versuchen"
 
-#: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/components/error-boundaries/route-error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
@@ -45568,8 +45590,8 @@ msgstr "Wir trainieren nie mit deinen Unterhaltungen oder mit dem, was du erstel
 #~ msgstr "Wir trainieren nie mit deinen Daten. DSGVO-konform. Vollständiger Export jederzeit möglich. Deine Unterhaltungen und Kreationen gehören dir."
 
 #: src/components/error-component.tsx
-msgid "We're sorry, but the website has encountered an unexpected issue"
-msgstr "Es tut uns leid, aber auf der Website ist ein unerwartetes Problem aufgetreten"
+#~ msgid "We're sorry, but the website has encountered an unexpected issue"
+#~ msgstr "Es tut uns leid, aber auf der Website ist ein unerwartetes Problem aufgetreten"
 
 #: src/features/canvas/components/design-preset-selector.tsx
 #: src/features/chat/thread/composer-search-mode.tsx
@@ -46638,6 +46660,10 @@ msgstr "Du bist als Gast unterwegs. Melde dich mit deinem Konto an, um die Erwei
 msgid "You are currently impersonating a user"
 msgstr "Du nimmst gerade die Identität eines Benutzers an"
 
+#: src/routes/(public)/invite/$inviteToken.tsx
+msgid "You are invited to a chat"
+msgstr "Du bist zu einem Chat eingeladen"
+
 #: src/features/chat/context-reset/use-clear-context.ts
 #: src/features/chat/host/host-send-errors.ts
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
@@ -46888,6 +46914,7 @@ msgstr "Du bist auf dem neuesten Stand."
 msgid "You're all set!"
 msgstr "Alles bereit!"
 
+#: src/components/error-boundaries/global-error-boundary-provider.tsx
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx
 msgid "You're offline. Please check your connection."
 msgstr "Du bist offline. Bitte überprüfe deine Verbindung."
@@ -46897,8 +46924,8 @@ msgid "You're using a guest account."
 msgstr "Du verwendest ein Gastkonto."
 
 #: src/routes/(public)/invite/$inviteToken.tsx
-msgid "You've been invited to join a thread. Click the button below to accept."
-msgstr "Du wurdest eingeladen, einem Thread beizutreten. Klicke unten auf die Schaltfläche, um die Einladung anzunehmen."
+#~ msgid "You've been invited to join a thread. Click the button below to accept."
+#~ msgstr "Du wurdest eingeladen, einem Thread beizutreten. Klicke unten auf die Schaltfläche, um die Einladung anzunehmen."
 
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 msgid "You've been invited to join an organization"
@@ -46922,8 +46949,8 @@ msgid "You've reached the rate limit. Please try again in {minutes, plural, one 
 msgstr "Du hast das Ratenlimit erreicht. Bitte versuche es in {minutes, plural, one {# Minute} other {# Minuten}} erneut."
 
 #: src/routes/(public)/invite/$inviteToken.tsx
-msgid "You've successfully joined the thread. Redirecting..."
-msgstr "Du bist dem Thread erfolgreich beigetreten. Weiterleitung..."
+#~ msgid "You've successfully joined the thread. Redirecting..."
+#~ msgstr "Du bist dem Thread erfolgreich beigetreten. Weiterleitung..."
 
 #: src/features/develop/components/issues-page.tsx
 msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
