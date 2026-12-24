@@ -742,32 +742,6 @@ checks left an unstated case untested in most of the failing runs, but the cases
 may not touch. **How the eval judges it.** On success, not on turns: the exercises where agents differ, with repeats and an interval, and whole-set
 success no lower (`arms.ts#ARMS.s7.judgedAs`). Turns and tokens are only reported. It is kept only by the owner's decision.
 
-## The assumption check arm
-
-`s8` is **an experiment, not a product feature** (`NEORE_AGENT_ARMS`, as for `apply_patch`; `Config::assumption_check`, set in `equip`, off unless
-named): before a turn that changed files ends by itself, the agent sends the model one more message (`acp/turn.rs#ASSUMPTION_CHECK`: list in one sentence
-each assumption about wording or edge cases the task did not state, check each once against the task statement, fix what does not hold, finish), and
-the model answers it. It is there to show whether prompting the model to name what it assumed changes the result, in the cases where the
-deciding detail is wording or an edge case the task never gave.
-
-**When it fires.** In `run_turn`, when a reply has no tool call: the arm is on, the turn has a call that may have changed files and was
-answered without an error (`Turn::wrote`), the message was not sent yet in this prompt (`Turn::nudged`) and the reply was not cut off at the output limit
-(`max_tokens`). Once per prompt, so it cannot loop and a model that changes more after it and answers again is not sent it twice; a turn that
-changed nothing, whose change was refused, that only read, or that was cut off is sent nothing. **A command counts as a change**: it cannot be told apart
-from one that writes, and in the measured runs most files were written by a command (a heredoc), not by `write_file` or `edit_file`, so an edit-tool-only
-trigger would almost never fire. The check is made after `run_tools` returns, so the calls of one reply run together are covered the same way.
-
-**In the record.** The message is a user-side message in the history the model is sent and in the record, as its own line (`Record::Nudge`,
-`"t": "nudge"`), and not in the transcript the person is shown. It opens no turn: `turn_start` does not move, so a blocked turn still leaves with
-all of its messages, and a load derives the same history that was sent (`tests/agent_saved.rs` pins it). A build that does not know the line skips it.
-With the arm off nothing is written and nothing is sent: a test pins that a model sees no message and the turn takes the same requests.
-
-**Not combined with `s3a`.** A compaction lists the person's messages by their shape (a user message of text), so a message of this arm could appear in a
-summary as if the person had said it. The arms are measured one at a time, and this one is not meant to be combined.
-
-**How the eval judges it.** On success, not on turns, with turns and tokens reported (one more request on every turn that changed files); `arms.ts`
-holds the text once. It is kept only by the owner's decision, and it is not for the product.
-
 ## A standalone start of the first-party agent
 
 - **A standalone start of the first-party agent** (`device-core/src/agent/launch_policy.rs`, `trusted_config.rs`, `config_dir.rs`; the rules are in `packages/device-core/src/agent/AGENTS.md`). Why it is shaped this way: the policy is what bounds the agent, so every input that can widen it must be one the person alone controls. The order of trust is the launch's flags, then the user-level config file; a file in the project folder is never an input (a project could otherwise grant itself folders or "allow unsandboxed"), and a relative `XDG_*`/`APPDATA` is ignored because it would resolve against the launch directory, which may be the project (the paired host's vault used to accept a relative `APPDATA` or `HOME`; it now shares this one rule and ignores them too, so a relative value can no longer put its record in the launch directory). The file is opened once and judged on that handle (a regular file first, so a pipe cannot block the open; then the owner, then group/other write, and on macOS an extended entry that lets anyone else write, since the mode can say 0600 beside one; on Windows the access list), then read from the same handle up to the size limit, so nothing can swap it between a check and the read. A link to a good file is followed, since dotfile managers link configs, and it is the target that is judged. **A model that can write inside a root can replace the file that sets its own roots**, so a root may not hold the config file by any path it is reached by: the file with its folder resolved, each link on the way, and the place the last link leads to even when nothing is there yet (a dangling link). A root is also refused when it holds the home folder (or a parent), is a whole drive, or holds or lies inside `~/.neore`, the agent's own folder (`agent_sessions::agent_data_dir`, `%LOCALAPPDATA%\Neore\agent` on Windows: the policy's `dataDir`, made 0700 with its existing mode tightened, and where `bash` keeps cut output, which sandboxed commands must not reach). Folders are compared by identity (device and inode; on Windows volume serial and file index) as well as by path, because a second name for one folder survives canonicalisation: `/System/Volumes/Data/...` on macOS, a share name on Windows. `AgentPolicy::resolve` still compares by path: it is also the desktop's path, which this slice does not change. With no root the start fails: the launch directory is never a fallback (that is the CLI's own choice, which passes `--root`). `session/new` is checked against the roots by real path because a launcher that is not the desktop may name any folder; a start with `--policy` is unchanged and its tools still refuse a folder outside the policy when they run. The permission timeout is 300 s: long enough for a person reading a call at a terminal, short enough that a client that never learned `session/request_permission` cannot hold a turn forever; a late answer finds no waiting call and runs nothing. The start's line about shell commands comes from `sandbox::policy_for_call`, the decision the tools themselves make: where a sandbox exists `--allow-unsandboxed` changes nothing and the commands run in it; where none exists the flag is the only way to a shell, and then nothing is confined and the network is not blocked. Hardening diagnostics wait until the start is known to be real, so `--help` and a refusal print nothing else (on Windows hardening always has something to say).

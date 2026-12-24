@@ -22,7 +22,7 @@ use crate::agent_sessions::{self as store, Appended};
 
 mod record;
 
-pub(super) use self::record::{add_prompt, nudge_message, Record};
+pub(super) use self::record::{add_prompt, Record};
 use self::record::{restore, UNKNOWN_OUTCOME};
 
 /// The longest string kept whole in a line, in bytes (the rest is cut and says so).

@@ -115,7 +115,6 @@ fn every_kind_of_line_goes_through_json_and_back() {
         Record::Resume,
         Record::Abandon { note: "n".into() },
         Record::Stopped { why: "w".into() },
-        Record::Nudge { text: "n".into() },
     ] {
         assert_eq!(Record::from_json(&record.to_json()), Some(record));
     }
@@ -574,68 +573,4 @@ fn the_start_of_the_open_turn_moves_with_the_messages_a_summary_replaces() {
     // Inside what the summary replaced: at the summary.
     assert_eq!(fold::turn_start_after(3, 4), 0);
     assert_eq!(fold::turn_start_after(0, 1), 0);
-}
-
-fn nudge() -> Record {
-    Record::Nudge {
-        text: "check your assumptions".into(),
-    }
-}
-
-#[test]
-fn a_nudge_is_in_the_history_the_model_is_sent_and_not_in_the_transcript_and_opens_no_turn() {
-    let restored = restore(&lines(&[
-        header(),
-        prompt("do it"),
-        said("done"),
-        nudge(),
-        said("checked"),
-        end(),
-    ]))
-    .unwrap();
-
-    assert_eq!(
-        texts(&restored.history),
-        ["do it", "done", "check your assumptions", "checked"]
-    );
-    assert_eq!(texts(&restored.transcript), ["do it", "done", "checked"]);
-    // The turn is over, so the next prompt opens a new one after all of it.
-    assert_eq!(restored.turn_start, restored.history.len());
-    assert!(fold::pairs(&restored.history).is_ok());
-}
-
-#[test]
-fn a_nudge_does_not_move_the_start_of_the_open_turn_and_a_blocked_turn_takes_it_out_with_the_rest()
-{
-    let open = restore(&lines(&[
-        header(),
-        prompt("earlier"),
-        said("ok"),
-        end(),
-        prompt("do it"),
-        said("done"),
-        nudge(),
-    ]))
-    .unwrap();
-
-    // Cut off right after the nudge: the turn began at its prompt, not at the nudge, and the next words join the nudge.
-    assert_eq!(open.turn_start, 2);
-    assert_eq!(open.history.len(), 5);
-    assert!(open.join_next_prompt);
-
-    let blocked = restore(&lines(&[
-        header(),
-        prompt("earlier"),
-        said("ok"),
-        end(),
-        prompt("do it"),
-        said("done"),
-        nudge(),
-        Record::End {
-            why: "blocked".into(),
-        },
-    ]))
-    .unwrap();
-
-    assert_eq!(texts(&blocked.history), ["earlier", "ok"]);
 }

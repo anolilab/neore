@@ -27,11 +27,6 @@ pub struct Arms {
     /// project's own build or test command. Adds no tool; `equip` turns it into `Config::closing_check`. Judged on success, not on
     /// turns (`apps/desktop/src/acp/eval/arms.ts`).
     pub s7: bool,
-    /// **Experiment only, not for the product.** The assumption check: before a turn that changed files ends, the agent adds one
-    /// message of its own asking the model to list in one sentence each assumption it made about wording or edge cases that
-    /// the task did not state and to check them once against the task, then finish. Once per turn, never after a turn that
-    /// changed nothing. Adds no tool; `equip` turns it into `Config::assumption_check`.
-    pub s8: bool,
 }
 
 impl Arms {
@@ -62,7 +57,6 @@ impl Arms {
                 "s3a" => arms.s3a = true,
                 "s6" => arms.s6 = true,
                 "s7" => arms.s7 = true,
-                "s8" => arms.s8 = true,
                 other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
             }
         }
@@ -95,15 +89,14 @@ mod tests {
             })
         );
         assert_eq!(
-            Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7,s8")),
+            Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7")),
             Ok(Arms {
                 s2: true,
                 s3a: true,
                 s4a: true,
                 s4b: true,
                 s6: true,
-                s7: true,
-                s8: true
+                s7: true
             })
         );
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));
