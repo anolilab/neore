@@ -12,6 +12,7 @@ import { useCanvasState } from "@/features/chat/core/stores/chat-ui-store";
 
 import { incompleteLineOf } from "./file-quote";
 import FileQuoteBar from "./file-quote-bar";
+import FileSaveButton from "./file-save-button";
 import { attempt, useFilesClient } from "./files-client";
 import { useFilesEpoch } from "./files-epoch";
 import type { FilesBlock, FileView } from "./files-model";
@@ -234,7 +235,8 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
 
 /**
  * A file of a coding thread's folder in the side panel, read-only. The bytes live in this panel's state and nowhere else: not a store, a
- * query, a URL, storage or analytics; closing the panel drops them and revokes the image's address.
+ * query, a URL, storage or analytics; closing the panel drops them and revokes the image's address. A copy the person saves is read
+ * for that one download (`file-save-button.tsx`).
  */
 const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ className, file }) => {
     const { t } = useLingui();
@@ -279,6 +281,7 @@ const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ clas
                     </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
+                    <FileSaveButton className={ICON_BUTTON} key={file.rel} rel={file.rel} threadId={file.threadId} />
                     <button aria-label={t`Close`} className={ICON_BUTTON} onClick={closeCanvas} type="button">
                         <X aria-hidden="true" className="size-4" />
                     </button>

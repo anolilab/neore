@@ -107,6 +107,8 @@ impl FilesLimiter {
 pub enum FilesOp {
     List,
     Read,
+    /// The whole file, for a copy the person saves.
+    Save,
     Search,
 }
 
@@ -218,7 +220,7 @@ impl DeviceState {
         })
     }
 
-    /// One list, read or search of the open session's folder. Runs on the caller's thread: the napi layer puts it on the
+    /// One list, read, save or search of the open session's folder. Runs on the caller's thread: the napi layer puts it on the
     /// blocking pool. A refusal of the path itself (a secret name, a link, too large) is an answer, `kind: "refused"` with its
     /// reason; an error is only a refusal to serve the caller at all.
     pub fn folder_files(
@@ -243,6 +245,12 @@ impl DeviceState {
                     matches!(read.kind, ViewKind::Text | ViewKind::Image | ViewKind::Pdf);
 
                 Ok((json(&read), has_bytes.then_some(read.bytes)))
+            }
+            FilesOp::Save => {
+                let whole = folder_view::read_whole(root, &request.rel);
+                let has_bytes = whole.kind == ViewKind::Whole;
+
+                Ok((json(&whole), has_bytes.then_some(whole.bytes)))
             }
             FilesOp::Search => folder_view::search_names(
                 root,

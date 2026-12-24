@@ -1392,7 +1392,7 @@ impl DeviceCore {
         to_json(&check)
     }
 
-    /// One list, read or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
+    /// One list, read, save or search of the open session's folder for the window (`request` is JSON `{ op, rel?, after?, limit?, query? }`),
     /// judged against a signed files ticket. Runs on the blocking pool: a file can be large. The answer goes back to the caller only.
     #[napi]
     pub fn folder_files<'env>(

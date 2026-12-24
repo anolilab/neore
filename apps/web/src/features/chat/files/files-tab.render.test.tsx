@@ -21,6 +21,9 @@ const answers = vi.hoisted(() => {
     };
 });
 // A client that records what is captured, so a path sent as an event is seen, not only a call that sent nothing.
+const toasts = vi.hoisted(() => {
+    return { showError: vi.fn() };
+});
 const analytics = vi.hoisted(() => {
     const capture = vi.fn();
 
@@ -72,7 +75,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 vi.mock("@/lib/toast", () => {
-    return { dismissToast: vi.fn(), showWarning: vi.fn() };
+    return { dismissToast: vi.fn(), showError: toasts.showError, showWarning: vi.fn() };
 });
 
 vi.mock("@/lib/analytics/posthog-client", () => analytics);
@@ -119,16 +122,22 @@ const hostFiles = vi.fn(async (request: { op: string; query?: string; rel?: stri
         };
     }
 
+    if (request.op === "save") {
+        return request.rel === "huge.iso"
+            ? { meta: { kind: "refused", reason: "too_large", size: 1 } }
+            : { bytes: text(`${CONTENT} and the rest`), meta: { kind: "whole", size: CONTENT.length + 13, truncated: false } };
+    }
+
     return request.rel?.endsWith(".png") === true
         ? { bytes: PNG, meta: { kind: "image", mime: "image/png", size: PNG.length, truncated: false } }
         : { bytes: text(CONTENT), meta: { kind: "text", size: CONTENT.length, truncated: false } };
 });
 
-const installShell = () => {
+const installShell = (capabilities = ["host-files"]) => {
     Object.defineProperty(globalThis, "neoreNative", {
         configurable: true,
         value: {
-            capabilities: ["host-files"],
+            capabilities,
             hostLocal: { hostFiles },
             notify: async () => undefined,
             onCompose: () => () => undefined,
@@ -376,6 +385,35 @@ describe("the Files tab", () => {
 
         await waitFor(() => expect(reads()).toBe(before.reads + 1));
         expect(lists()).toBe(before.lists + 1);
+    });
+
+    it("saves the whole file under its own name, read again for the copy, and says so when it is too large", async () => {
+        const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+        const saved = () => click.mock.contexts.map((link) => (link as HTMLAnchorElement).download);
+
+        installShell(["host-files", "host-files-save"]);
+
+        const file = (rel: string) => <HostFilePanel file={{ rel, threadId: "t1" } as never} />;
+        const { unmount } = mount(file("src/a.ts"));
+
+        fireEvent.click(await screen.findByRole("button", { name: "Save a copy" }));
+
+        await waitFor(() => expect(saved()).toEqual(["a.ts"]));
+        expect(hostFiles).toHaveBeenCalledWith(expect.objectContaining({ op: "save", rel: "src/a.ts" }));
+
+        unmount();
+        mount(file("huge.iso"));
+        fireEvent.click(await screen.findByRole("button", { name: "Save a copy" }));
+
+        await waitFor(() => expect(toasts.showError).toHaveBeenCalledWith(expect.stringContaining("too large to save")));
+        expect(click).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers no copy in an app that cannot hand over a whole file", async () => {
+        mount(<HostFilePanel file={{ rel: "src/a.ts", threadId: "t1" } as never} />);
+
+        expect(await screen.findByTestId("editor")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
     });
 
     it("lets go of an image's address when the panel closes", async () => {

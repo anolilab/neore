@@ -32828,6 +32828,10 @@ msgstr "Salvar e fechar"
 msgid "Save 25%"
 msgstr "Economize 25%"
 
+#: src/features/chat/files/file-save-button.tsx
+msgid "Save a copy"
+msgstr "Salvar uma cópia"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
 msgstr "Salvar alerta"
@@ -33004,6 +33008,10 @@ msgstr "Salvo em \"{0}\""
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Saved."
 msgstr "Salvo."
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "Saving a copy…"
+msgstr "Salvando uma cópia…"
 
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
@@ -40408,6 +40416,10 @@ msgstr "Não foi possível ler este arquivo como um pacote."
 msgid "This file could not be read."
 msgstr "Não foi possível ler este arquivo."
 
+#: src/features/chat/files/file-save-button.tsx
+msgid "This file could not be saved."
+msgstr "Não foi possível salvar este arquivo."
+
 #: src/features/workflow/components/nodes/file-node.tsx
 msgid "This file could not be uploaded. Check its type and size, then try again."
 msgstr "Não foi possível enviar este arquivo. Verifique o tipo e o tamanho e tente novamente."
@@ -40455,6 +40467,10 @@ msgstr "Este arquivo é grande demais (~{0} tokens) e excede a janela de context
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
 msgstr "Este arquivo é grande demais para ser copiado."
+
+#: src/features/chat/files/file-save-button.tsx
+msgid "This file is too large to save from here. Copy it from the folder on your computer."
+msgstr "Este arquivo é grande demais para ser salvo aqui. Copie-o da pasta no seu computador."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."
