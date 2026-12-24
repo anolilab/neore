@@ -12,7 +12,7 @@ import { assertOk, FETCH_TIMEOUT_MS, fetchWithDeadline, HttpError } from "../lib
 
 /** A host request that did not succeed. `status` is the host's; `0` means the request itself was refused. */
 export class HostApiError extends Error {
-    /** The host's own words for a refused write, untrusted text; set only for a write the host answered. */
+    /** The host's own words for a refusal, untrusted text; set for a write the host answered, and for a read it answered 401 or 403. */
     public readonly detail: string | undefined;
 
     /**
@@ -39,13 +39,17 @@ export class HostApiError extends Error {
     }
 }
 
-/** The host's words in a JSON error body: `message`, else the first of GraphQL's `errors`; `undefined` when there are none. */
+/** The host's words in a JSON error body: `message`, OAuth's `error_description`, else the first of GraphQL's `errors`. */
 const messageOf = (body: string | undefined): string | undefined => {
     try {
-        const parsed = JSON.parse(body ?? "") as { errors?: unknown; message?: unknown };
+        const parsed = JSON.parse(body ?? "") as { error_description?: unknown; errors?: unknown; message?: unknown };
 
         if (typeof parsed.message === "string") {
             return parsed.message;
+        }
+
+        if (typeof parsed.error_description === "string") {
+            return parsed.error_description;
         }
 
         const [first] = Array.isArray(parsed.errors) ? (parsed.errors as unknown[]) : [];
@@ -182,8 +186,8 @@ export const createBoundRequester = ({
 
             if (!REDIRECT_STATUSES.has(response.status)) {
                 try {
-                    // A 403 is the one status that is a refusal or a rate limit: its message tells which, so it is read on a GET too.
-                    return await assertOk(response, "Host API error", { includeBody: method !== "GET" || response.status === 403 });
+                    // Read on a GET too: a 403 is a refusal or a rate limit, a 401 an expired token or a wrong one, and only the message tells.
+                    return await assertOk(response, "Host API error", { includeBody: method !== "GET" || response.status === 401 || response.status === 403 });
                 } catch (error) {
                     throw error instanceof HttpError
                         ? new HostApiError(error.message, error.status, isRateLimited(response, error.body), {

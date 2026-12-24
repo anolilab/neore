@@ -68,6 +68,7 @@ import { notificationInputFields } from "./notifications/validators";
 import { vPluginInstallStatus, vPluginItemKind, vPluginItemState } from "./plugins/validators";
 import {
     vCachedRequest,
+    vConnectedHostKind,
     vDraftComment,
     vGuideFailure,
     vGuideProposal,
@@ -4273,6 +4274,26 @@ export const schema = defineSchema({
                 skill: r.one("skills", { field: "skillId" }),
             };
         }),
+
+    // Develop mode: a Git server the user connected with an access token (`source-control/host-connections.ts`). The token is
+    // bound to `origin` and `basePath`: it is never sent anywhere else, and no write changes the address of a stored token.
+    // Encrypted (purpose `source-control-tokens`) and never returned.
+    sourceControlConnections: defineTable({
+        /** The folder the server is mounted under, `/gitlab`; empty at the root. */
+        basePath: v.string(),
+        createdAt: v.number(),
+        encryptedToken: v.string(),
+        /** When the host ends the token; null when it does not say. */
+        expiresAt: v.union(v.number(), v.null()),
+        kind: vConnectedHostKind,
+        /** Whose token it is on the host. */
+        login: v.string(),
+        origin: v.string(),
+        updatedAt: v.number(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_user_and_host", ["userId", "origin", "basePath"]),
 
     /**
      * Where a collaborator's saved send claims live: the chat owner's shard. A collaborator's send is claimed on the owner's shard

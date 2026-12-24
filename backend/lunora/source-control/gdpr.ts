@@ -11,6 +11,8 @@
  * and the repository webhook secret (encrypted) does not. Deletion wipes both; the webhook's shard route goes with
  * the owner's other routes (`deleteShardRoutesOf`), and its replay claims are tagged with the user.
  *
+ * Connected Git servers travel with the export without their token (at most `MAX_HOST_CONNECTIONS` rows) and are erased.
+ *
  * The pull-request/thread links (`collectPullRequestThreadsForExport`, `deleteUserPullRequestThreads`) are paged in the export and
  * erased in batches. The issue links (`storeIssueLinksExport`, `deleteUserIssueLinks`) are stored for the export as one object and
  * erased the same way; watched repositories at most `MAX_WATCHED_REPOSITORIES` rows, so one export step.
@@ -23,7 +25,18 @@ import { browserExportUserPrefix } from "../browser/export-pages";
 import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_WATCHED_REPOSITORIES } from "./freshness-logic";
-import { vCachedRequest, vDraftComment, vGuideProposal, vGuideSource, vGuideStatus, vGuideStop, vPollStatus, vReviewVerdict } from "./validators";
+import { MAX_HOST_CONNECTIONS } from "./host-connections-internal";
+import {
+    vCachedRequest,
+    vConnectedHostKind,
+    vDraftComment,
+    vGuideProposal,
+    vGuideSource,
+    vGuideStatus,
+    vGuideStop,
+    vPollStatus,
+    vReviewVerdict,
+} from "./validators";
 
 const BATCH = 100;
 
@@ -134,6 +147,59 @@ export const deleteUserWatchedRepositories = internalMutation
             .take(BATCH);
 
         await Promise.all(rows.map((row) => ctx.db.delete("watchedRepositories", row._id)));
+
+        return { hasMore: rows.length >= BATCH };
+    });
+
+/** The Git servers the user connected. The encrypted token stays out: it is a credential, not a record about the person. */
+export const collectHostConnectionsForExport = internalQuery
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            connections: v.array(
+                v.object({
+                    basePath: v.string(),
+                    createdAt: v.number(),
+                    expiresAt: v.union(v.number(), v.null()),
+                    kind: vConnectedHostKind,
+                    login: v.string(),
+                    origin: v.string(),
+                    updatedAt: v.number(),
+                }),
+            ),
+        }),
+    )
+    .query(async ({ args: { userId }, ctx }) => {
+        const rows = await ctx.db
+            .query("sourceControlConnections")
+            .withIndex("by_user_and_host", (q) => q.eq("userId", userId))
+            .take(MAX_HOST_CONNECTIONS);
+
+        return {
+            connections: rows.map((row) => {
+                return {
+                    basePath: row.basePath,
+                    createdAt: row.createdAt,
+                    expiresAt: row.expiresAt,
+                    kind: row.kind,
+                    login: row.login,
+                    origin: row.origin,
+                    updatedAt: row.updatedAt,
+                };
+            }),
+        };
+    });
+
+export const deleteUserHostConnections = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hasMore: v.boolean() }))
+    .mutation(async ({ args: { userId }, ctx }) => {
+        const rows = await ctx.db
+            .query("sourceControlConnections")
+            .withIndex("by_user_and_host", (q) => q.eq("userId", userId))
+            .take(BATCH);
+
+        await Promise.all(rows.map((row) => ctx.db.delete("sourceControlConnections", row._id)));
 
         return { hasMore: rows.length >= BATCH };
     });

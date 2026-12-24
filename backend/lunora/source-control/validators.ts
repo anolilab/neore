@@ -1,6 +1,6 @@
 /**
  * The column validators of Develop's tables, declared once: `schema.ts` builds the
- * `reviewDrafts` and `watchedRepositories` tables from them and the procedures reuse them for outputs.
+ * `reviewDrafts`, `sourceControlConnections` and `watchedRepositories` tables from them and the procedures reuse them for outputs.
  *
  * Inline `v.union(...)` / `v.object({...})` literals only: codegen resolves an
  * inline validator expression, not one built by a call or a spread const.
@@ -30,6 +30,9 @@ export const vCachedRequest = v.object({
     updatedAt: v.number(),
     url: v.string(),
 });
+
+/** The hosts a person connects with an access token of their own (`host-connections.ts`). */
+export const vConnectedHostKind = v.literal("gitlab");
 
 /** How the last poll of a watched repository ended: `ok` (including a 304), or what a person can act on. */
 export const vPollStatus = v.union(
