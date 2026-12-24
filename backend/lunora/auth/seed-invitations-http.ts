@@ -4,9 +4,8 @@
  * The app is invite-only, and the first invitation cannot come from
  * `createInvitation` because that needs an admin, who needs an account, which
  * needs an invitation. `seedAdminInvitationLinks` breaks the loop, and this
- * route is its only entry point — `lunora run` cannot dispatch an internal
- * function (not even with `--as`, which only changes WHO a public call runs
- * as), so an internal twin would be unreachable:
+ * route is its only entry point, so an operator needs `curl` and the token, not
+ * a checkout with the Lunora CLI:
  *
  *     curl -X POST "$PUBLIC_ORIGIN/admin/seed-invitations" \
  *          -H "Authorization: Bearer $LUNORA_ADMIN_TOKEN"

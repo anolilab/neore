@@ -18,6 +18,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { internalMutation } from "../../_generated/server";
 import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
 import { requireOwnerShard } from "../../plugins/owner-shard";
+import { withoutUndefined } from "../../lib/patch";
 import { currentUserShard } from "../../lib/shard-context";
 import { mutationStore, reconcileThreadIndex } from "./skill-index";
 
@@ -54,7 +55,7 @@ const walk = async (ctx: MutationCtx, userId: string, cursor: string | null): Pr
     const next = isDone ? { completedAt: ctx.now, cursor: "" } : { cursor: continueCursor };
 
     if (state) {
-        await ctx.db.patch("groupChatSkillIndex", state._id, next);
+        await ctx.db.patch("groupChatSkillIndex", state._id, withoutUndefined(next));
     } else {
         await ctx.db.insert("groupChatSkillIndex", { userId, ...next });
     }

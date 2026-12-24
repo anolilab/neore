@@ -1960,11 +1960,7 @@ export const updateExecution = internalMutation
                 status,
                 ...(threadId && { threadId }),
                 ...(error && { error }),
-                ...(prompt !== undefined && {
-                    prompt,
-                    promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS,
-                    ...(quotesThread !== undefined && { quotesThread }),
-                }),
+                ...(prompt !== undefined && withoutUndefined({ prompt, promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS, quotesThread })),
                 completedAt: ctx.now,
             });
 

@@ -1245,11 +1245,7 @@ describe("archiveMergedThread", () => {
 
         // The run ends and the person unpins the chat: the merge's attempt was already declined, so no later read archives it.
         await harness.run(async (ctx: any) => {
-            // A pin is cleared by replacing the row without it: a patch cannot set an optional field back to nothing.
-            const row = await ctx.db.get("threads", threadId);
-
-            delete row.pinnedAt;
-            await ctx.db.replace("threads", threadId, { ...row, status: "active" });
+            await ctx.db.patch("threads", threadId, { pinnedAt: null, status: "active" });
         });
 
         await seeMerge();

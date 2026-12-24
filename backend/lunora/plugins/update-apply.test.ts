@@ -245,12 +245,15 @@ describe("applying an update", () => {
 
         // An edit from another shard that lands after the re-read: only `updatedAt` moves, so the hash checks still pass.
         interleaved.write = async (context) => {
-            const { replace } = context.db;
+            const { patch } = context.db;
 
-            context.db.replace = async (...arguments_: unknown[]) => {
-                await context.db.patch("skills", skillId, { updatedAt: Date.now() + 1000 });
+            context.db.patch = async (...arguments_: unknown[]) => {
+                if (arguments_[0] === "skills") {
+                    context.db.patch = patch;
+                    await context.db.patch("skills", skillId, { updatedAt: Date.now() + 1000 });
+                }
 
-                return await replace.apply(context.db, arguments_);
+                return await patch.apply(context.db, arguments_);
             };
         };
 

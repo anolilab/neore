@@ -15,8 +15,8 @@ export type ThreadFollowState = "on" | "off" | "muted";
 export const useThreadFollow = (threadId: string, { enabled }: { enabled: boolean }) => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
-    // TODO(anolilab/lunora#1628): not live, because a patch to a `.global()` row does not re-run live queries yet; a live
-    // query would answer the refetch below from its stale subscription.
+    // Not live: a `.global()` row another shard writes reaches no subscription (`NEVER_LIVE` in `lib/lunora/crpc.tsx`), and a
+    // live query would answer the refetch below from its stale subscription.
     const { data, error: loadError } = useQuery(
         crpc.chat.follows.functions.getThreadFollow.queryOptions(enabled ? { threadId: threadId as Id<"threads"> } : skipToken, { live: false }),
     );

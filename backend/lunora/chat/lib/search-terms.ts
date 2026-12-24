@@ -5,11 +5,12 @@
  * refuses a query with more than {@link MAX_SEARCH_TERMS} terms, and its last term matches as a prefix (`dep` finds
  * `deploy`).
  *
- * Mirrored here because Lunora does not export it; a change upstream that splits a query into more terms only makes
- * {@link capSearchTerms} keep fewer words than it could.
+ * A query's terms come from Lunora itself (`searchTerms`). A document's, which repeat and carry offsets, are read by the
+ * copies here and in `lib/search-tokens.ts`: Lunora exports no such reader. The tests hold them to `searchTerms`.
  */
+import { MAX_SEARCH_TERMS, searchTerms } from "lunorash/server";
 
-export const MAX_SEARCH_TERMS = 16;
+import { searchTokensOf } from "../../lib/search-tokens";
 
 const MAX_TERM_LENGTH = 256;
 const WORD = /[\p{L}\p{N}]+/gu;
@@ -90,23 +91,23 @@ const foldedOrigins = (run: string, folded: string): ((index: number) => number)
 /**
  * Every term of `text` as the index reads it, in order, repeats included. Each run of letters, marks and digits is
  * normalised whole (no term crosses one), so the terms are the index's; a term past {@link MAX_TERM_LENGTH} is dropped, as
- * the index drops it. With `offsets`, each term also carries the offset in `text` where it starts: its word's first
- * character, or its own pair inside a run of Chinese, Japanese or Korean. Without, `at` is 0 and no character is
- * normalised alone, which a search over many prompts cannot afford.
+ * the index drops it. Each term carries the offset in `text` where it starts: its word's first character, or its own pair
+ * inside a run of Chinese, Japanese or Korean. For placing an excerpt, not for a search over many prompts, which cannot
+ * afford normalising each character alone ({@link documentTerms}).
  */
-const readTerms = (text: string, offsets: boolean): { at: number; term: string }[] => {
+export const documentTermsAt = (text: string): { at: number; term: string }[] => {
     const out: { at: number; term: string }[] = [];
 
     for (const run of text.matchAll(WORD_RUN)) {
         const folded = normalize(run[0]);
-        const origin = offsets ? foldedOrigins(run[0], folded) : undefined;
+        const origin = foldedOrigins(run[0], folded);
 
         for (const word of folded.matchAll(WORD)) {
             const terms = splitCjk(word[0]);
 
             for (const { at, term } of terms) {
                 if (term.length <= MAX_TERM_LENGTH) {
-                    out.push({ at: origin ? run.index + origin(word.index + at) : 0, term });
+                    out.push({ at: run.index + origin(word.index + at), term });
                 }
             }
         }
@@ -115,29 +116,11 @@ const readTerms = (text: string, offsets: boolean): { at: number; term: string }
     return out;
 };
 
-/** Every term of `text` with the offset in `text` where it starts ({@link readTerms}): for placing an excerpt, not for a search. */
-export const documentTermsAt = (text: string): { at: number; term: string }[] => readTerms(text, true);
-
 /** Every term of `text`, in order, repeats included: what the index stores for a document. */
-export const documentTerms = (text: string): string[] => readTerms(text, false).map(({ term }) => term);
+export const documentTerms = (text: string): string[] => searchTokensOf(text);
 
-/** The terms a search for `text` looks for: each once, at its last place. */
-export const queryTerms = (text: string): string[] => {
-    const terms = documentTerms(text);
-    const seen = new Set<string>();
-    const kept: string[] = [];
-
-    for (let index = terms.length - 1; index >= 0; index -= 1) {
-        const term = terms[index] as string;
-
-        if (!seen.has(term)) {
-            seen.add(term);
-            kept.push(term);
-        }
-    }
-
-    return kept.toReversed();
-};
+/** The terms a search for `text` looks for: each once, at its last place. Lunora's own analyzer, so a query is cut where it is refused. */
+export const queryTerms = (text: string): string[] => searchTerms(text);
 
 /**
  * Whether `text` searches for two Chinese, Japanese or Korean characters in a row. The analyzer indexes such a pair as one

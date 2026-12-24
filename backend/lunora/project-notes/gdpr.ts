@@ -126,8 +126,7 @@ export const eraseProjectNotes = internalMutation
  * One batch of the user's rows, drained by the deletion workflow once their projects are gone. In order: everything of the
  * projects they owned (by `ownerId`), their own grants, then the notes they wrote in other people's projects, each page of which
  * is a few reads and at most {@link ERASE_PAGE} writes. A suggestion and a retired row are deleted; an accepted note keeps its text with the author
- * link set to "" (`patch` refuses `undefined`, and a `null` on an optional `.global()` column reads back as `null`): never a
- * whole-row `replace`, whose stale-write caveat would overwrite a concurrent edit. `updatedById` and `retiredById` are cleared on
+ * link set to "", the value `authorGone` rows already hold. `updatedById` and `retiredById` are cleared on
  * the same row when they name the user: in a project the user does not own, only an author changes or retires their own note,
  * and the owner's rows are deleted above.
  */

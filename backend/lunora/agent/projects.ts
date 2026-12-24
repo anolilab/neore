@@ -287,22 +287,13 @@ export const updateProject = internalMutation
 
         // A project that changes organization leaves its personal runner behind: on the row it would show to the organization's
         // members, and it would come back if the project moved back. An organization's default lives on each starter's settings.
-        // Emptied, not removed: removing a column replaces the whole row from the one read above, which could carry back a value
-        // another write set since; a patch writes only these keys onto the row as it stands. Always, not only when the row read had
-        // a runner: one recorded since that read is emptied by this patch, and one recorded after it is refused
-        // (`setProjectRunnerDefault` writes only while the organization is the one it read). `projectRunnerOf` reads an empty id as none.
-        // The settings entries of the space it leaves stay on each person's own shard; `organizationChangedAt` retires them.
+        // Always, not only when the row read had a runner: one recorded since that read is emptied by this patch, and one recorded
+        // after it is refused (`setProjectRunnerDefault` writes only while the organization is the one it read). `projectRunnerOf`
+        // reads an empty id as none. The settings entries of the space it leaves stay on each person's own shard;
+        // `organizationChangedAt` retires them.
         if (changesOrganization) {
-            // A colour or icon removed with the move goes first, on its own: removing replaces the row from the read above, so the
-            // move's stamp and the emptied runner are then patched onto the row as it stands, never rebuilt from that read.
-            const removed = Object.fromEntries(Object.entries(changes).filter(([, value]) => value === undefined));
-
-            if (Object.keys(removed).length > 0) {
-                await patchRow(ctx.db, "projects", project, removed);
-            }
-
-            await ctx.db.patch("projects", project._id, {
-                ...withoutUndefined(changes),
+            await patchRow(ctx.db, "projects", project, {
+                ...changes,
                 // The owner's worktree option is theirs alone, as the runner is: it neither shows to the members nor comes back with the project.
                 hostWorktrees: false,
                 organizationChangedAt: ctx.now,
