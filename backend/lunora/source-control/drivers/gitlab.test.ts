@@ -1,4 +1,4 @@
-/** The answers are the examples of GitLab's API documentation, cut to the fields read. None was recorded from a live server. */
+/** The answers are the examples of GitLab's API documentation, cut to the fields read. The cases named as seen come from public gitlab.com projects. */
 import { describe, expect, it } from "vitest";
 
 import { createBoundRequester, HostApiError } from "../origin-fetch";
@@ -44,7 +44,8 @@ const mergeRequest = (overrides: Record<string, unknown> = {}) => {
         detailed_merge_status: "mergeable",
         diff_refs: { base_sha: "b".repeat(40), head_sha: HEAD, start_sha: START },
         draft: false,
-        head_pipeline: { id: 6, project_id: 1 },
+        head_pipeline: { id: 6, project_id: 1, status: "success" },
+        id: 155,
         iid: 11,
         merged_at: null,
         sha: HEAD,
@@ -60,7 +61,20 @@ const mergeRequest = (overrides: Record<string, unknown> = {}) => {
     };
 };
 
-const STATS = { data: { project: { mergeRequest: { commitCount: 2, diffStatsSummary: { additions: 10, deletions: 4, fileCount: 3 } } } } };
+const graphql = (overrides: Record<string, unknown> = {}) => {
+    return {
+        data: {
+            mergeRequest: {
+                commitCount: 2,
+                diffStats: [],
+                diffStatsSummary: { additions: 10, deletions: 4, fileCount: 3 },
+                headPipeline: { id: "gid://gitlab/Ci::Pipeline/6" },
+                ...overrides,
+            },
+        },
+    };
+};
+const STATS = graphql();
 
 const driver = createGitlabReads({ origin: ORIGIN });
 
@@ -132,31 +146,113 @@ describe("checks", () => {
     const job = (id: number, name: string, status: string, extra = {}) => {
         return { allow_failure: false, id, name, status, web_url: `${ORIGIN}/group/sub/project/-/jobs/${String(id)}`, ...extra };
     };
-    const pipeline = (id: number, project = 1) => `/api/v4/projects/${String(project)}/pipelines/${String(id)}`;
+    const starts = (id: number, name: string, status: string, child: Record<string, unknown>, extra = {}) =>
+        job(id, name, status, { downstream_pipeline: { project_id: 1, status, ...child }, ...extra });
+    const pipelinePath = (id: number, project = 1) => `/api/v4/projects/${String(project)}/pipelines/${String(id)}`;
+    const pipeline = (id: number, jobs: unknown[], bridges: unknown[] = [], project = 1): Record<string, Answer> => {
+        return { [`${pipelinePath(id, project)}/bridges`]: page(bridges, bridges.length), [`${pipelinePath(id, project)}/jobs`]: page(jobs, jobs.length) };
+    };
+    const checksFrom = async (status: string, routes: Record<string, Answer>) => {
+        const head = { id: 6, project_id: 1, status, web_url: `${ORIGIN}/group/sub/project/-/pipelines/6` };
+        const { request } = fakeHost({ "/api/graphql": STATS, [MR]: mergeRequest({ head_pipeline: head }), ...routes });
+        const { checks, total } = await driver.listChecks(request, REF, HEAD);
 
-    it("lists each job as its own check, a child pipeline's jobs included", async () => {
-        const { request } = fakeHost({
-            [`${pipeline(6)}/bridges`]: page([{ ...job(9, "deploy", "failed"), downstream_pipeline: { id: 7, project_id: 1 } }], 1),
-            [`${pipeline(6)}/jobs`]: page([job(1, "build", "success"), job(2, "lint", "failed", { allow_failure: true }), job(3, "e2e", "running")], 3),
-            [`${pipeline(7)}/jobs`]: page([job(4, "smoke", "failed")], 1),
-            [MR]: mergeRequest(),
+        return { checks: checks.map(({ id, name, required, state }) => [id, name, state, required]), total };
+    };
+
+    it("lists each job as its own check, those of a child pipeline and of its child included", async () => {
+        await expect(
+            checksFrom("failed", {
+                ...pipeline(
+                    6,
+                    [job(1, "build", "success"), job(2, "lint", "failed", { allow_failure: true }), job(3, "e2e", "running")],
+                    [starts(9, "deploy", "failed", { id: 7 })],
+                ),
+                ...pipeline(7, [job(4, "smoke", "success")], [starts(10, "eu", "failed", { id: 8 })]),
+                ...pipeline(8, [job(5, "ping", "failed")]),
+            }),
+        ).resolves.toEqual({
+            checks: [
+                ["1/1", "build", "success", true],
+                ["1/2", "lint", "failure", false],
+                ["1/3", "e2e", "pending", true],
+                ["1/4", "deploy / smoke", "success", true],
+                ["1/5", "deploy / eu / ping", "failure", true],
+            ],
+            total: 5,
         });
-        const summary = await driver.listChecks(request, REF, HEAD);
+    });
 
-        expect(summary.total).toBe(4);
-        expect(summary.checks.map(({ id, name, required, state }) => [id, name, state, required])).toEqual([
-            ["1/1", "build", "success", true],
-            ["1/2", "lint", "failure", false],
-            ["1/3", "e2e", "pending", true],
-            ["1/4", "deploy / smoke", "failure", true],
-        ]);
+    it("does not require the jobs of a child the pipeline does not wait for", async () => {
+        const child = { downstream_pipeline: { id: 7, project_id: 1, status: "failed" } };
+
+        await expect(
+            checksFrom("success", {
+                ...pipeline(6, [job(1, "build", "success")], [job(9, "docs", "success", child)]),
+                ...pipeline(7, [job(4, "spell", "failed")]),
+            }),
+        ).resolves.toEqual({
+            checks: [
+                ["1/1", "build", "success", true],
+                ["1/4", "docs / spell", "failure", false],
+            ],
+            total: 2,
+        });
+    });
+
+    it("keeps the starting job of a child that never got a job", async () => {
+        await expect(
+            checksFrom("failed", { ...pipeline(6, [job(1, "build", "success")], [starts(9, "deploy", "failed", { id: 7 })]), ...pipeline(7, []) }),
+        ).resolves.toMatchObject({ checks: [["1/1"], [null, "deploy", "failure", true]].map((check) => expect.arrayContaining(check)), total: 2 });
+    });
+
+    // Seen: a pipeline whose file was refused, and one an outside CI reports, have a result and no jobs.
+    it.each([
+        ["failed", "failure"],
+        ["running", "pending"],
+        ["success", "success"],
+    ])("shows a pipeline without jobs that is %s as one check", async (status, state) => {
+        await expect(checksFrom(status, pipeline(6, []))).resolves.toEqual({ checks: [[null, "Pipeline", state, true]], total: 1 });
+    });
+
+    it("waits for a manual job only when it holds the pipeline", async () => {
+        const jobs = [job(1, "approve", "manual"), job(2, "optional", "manual", { allow_failure: true })];
+
+        await expect(checksFrom("manual", pipeline(6, jobs))).resolves.toEqual({
+            checks: [
+                ["1/1", "approve", "pending", true],
+                ["1/2", "optional", "neutral", false],
+            ],
+            total: 2,
+        });
+    });
+
+    // Seen: right after a push the merge request still names the last commit's pipeline.
+    it("does not report an earlier commit's pipeline for the new head", async () => {
+        await expect(checksFrom("success", { ...pipeline(6, [job(1, "build", "success")]), "/api/graphql": graphql({ headPipeline: null }) })).resolves.toEqual(
+            {
+                checks: [[null, "Pipeline", "pending", true]],
+                total: 1,
+            },
+        );
+    });
+
+    it("tells pipelines the user may not see from none", async () => {
+        const totalFor = async (headPipeline: null | undefined) => {
+            const { total } = await driver.listChecks(fakeHost({ [MR]: mergeRequest({ head_pipeline: headPipeline }) }).request, REF, HEAD);
+
+            return total;
+        };
+
+        await expect(totalFor(undefined)).resolves.toBe(1);
+        await expect(totalFor(null)).resolves.toBe(0);
     });
 
     it("reads a fork's pipeline from the fork, and shows a pipeline of another project as one check", async () => {
         const { calls, request } = fakeHost({
-            [`${pipeline(6, 42)}/bridges`]: page([{ ...job(9, "docs", "success"), downstream_pipeline: { id: 7, project_id: 99 } }], 1),
-            [`${pipeline(6, 42)}/jobs`]: page([job(1, "build", "success")], 1),
-            [MR]: mergeRequest({ head_pipeline: { id: 6, project_id: 42 } }),
+            "/api/graphql": STATS,
+            ...pipeline(6, [job(1, "build", "success")], [job(9, "docs", "success", { downstream_pipeline: { id: 7, project_id: 99 } })], 42),
+            [MR]: mergeRequest({ head_pipeline: { id: 6, project_id: 42, status: "success" } }),
         });
         const summary = await driver.listChecks(request, REF, HEAD);
 
@@ -167,14 +263,21 @@ describe("checks", () => {
         expect(calls.some(({ path }) => path.includes("/projects/99/"))).toBe(false);
     });
 
-    it("says how many jobs were not listed", async () => {
-        const { request } = fakeHost({
-            [`${pipeline(6)}/bridges`]: page([], 0),
-            [`${pipeline(6)}/jobs`]: page([job(1, "build", "success")], 250, "2"),
+    it("says how many jobs were not listed, and reads as many pages as it was given", async () => {
+        const { calls, request } = fakeHost({
+            "/api/graphql": STATS,
+            ...pipeline(6, []),
+            [`${pipelinePath(6)}/jobs`]: page([job(1, "build", "success")], 250, "2"),
             [MR]: mergeRequest(),
         });
+        const pagesRead = () => calls.filter(({ path }) => path.endsWith("/jobs")).length;
 
         await expect(driver.listChecks(request, REF, HEAD)).resolves.toMatchObject({ total: 250 });
+        expect(pagesRead()).toBe(1);
+
+        await driver.listChecks(request, REF, HEAD, 3);
+
+        expect(pagesRead()).toBe(4);
     });
 
     it("refuses to answer for a commit the merge request has left", async () => {
@@ -201,7 +304,18 @@ describe("files", () => {
 
     it("counts the lines, names a rename, and says when the host left a diff out", async () => {
         const { request } = fakeHost({
-            [`${MR}/diffs`]: page([diff({}), diff({ new_path: "b.ts", old_path: "a.ts", renamed_file: true }), diff({ diff: "", too_large: true })], 3),
+            "/api/graphql": graphql({ diffStats: [{ additions: 900, deletions: 20, path: "big.ts" }] }),
+            [`${MR}/diffs`]: page(
+                [
+                    diff({}),
+                    diff({ new_path: "b.ts", old_path: "a.ts", renamed_file: true }),
+                    diff({ diff: "", new_path: "big.ts", too_large: true }),
+                    // Seen: the host's words for a binary file.
+                    diff({ diff: "Binary files /dev/null and b/logo.png differ\n", new_file: true, new_path: "logo.png" }),
+                ],
+                4,
+            ),
+            [MR]: mergeRequest(),
         });
         const { files, hasMore } = await driver.listFiles(request, REF, 1);
 
@@ -209,7 +323,8 @@ describe("files", () => {
         expect(files.map(({ additions, deletions, patchState, previousPath, status }) => [additions, deletions, patchState, previousPath, status])).toEqual([
             [2, 1, "full", null, "modified"],
             [2, 1, "full", "a.ts", "renamed"],
-            [0, 0, "host_omitted", null, "modified"],
+            [900, 20, "host_omitted", null, "modified"],
+            [0, 0, "host_omitted", null, "added"],
         ]);
     });
 });
@@ -245,13 +360,27 @@ describe("threads", () => {
         ]);
     });
 
-    it("marks a thread left on an earlier commit as outdated, and a removed line as the old side", async () => {
+    it("gives a thread left on an earlier commit no line, since the line is not of this diff", async () => {
         const { items } = await threadsOf([{ id: "abc", notes: [note({ position: { ...note().position, head_sha: START, new_line: null, old_line: 27 } })] }]);
 
-        expect(items).toMatchObject([{ isOutdated: true, line: 27, side: "old" }]);
+        expect(items).toMatchObject([{ isOutdated: true, line: null, side: "old" }]);
     });
 
-    it("leaves out a discussion with no line", async () => {
+    it("reads a thread on a removed line, and one on a whole file", async () => {
+        const removed = { ...note().position, new_line: null, old_line: 27 };
+        const whole = { head_sha: HEAD, new_path: "logo.png", old_path: "logo.png", position_type: "file" };
+        const { items } = await threadsOf([
+            { id: "abc", notes: [note({ position: removed })] },
+            { id: "def", notes: [note({ position: whole })] },
+        ]);
+
+        expect(items).toMatchObject([
+            { isOutdated: false, line: 27, side: "old" },
+            { canResolve: true, line: null, path: "logo.png", side: "new" },
+        ]);
+    });
+
+    it("leaves out a discussion on the overview", async () => {
         await expect(threadsOf([{ id: "abc", notes: [note({ position: null })] }])).resolves.toMatchObject({ items: [] });
     });
 });
@@ -289,6 +418,24 @@ it("lists the merge requests that name the user as a reviewer", async () => {
         total: 2,
     });
     expect(calls.at(-1)?.query).toMatchObject({ reviewer_username: "user2", scope: "all", state: "opened" });
+});
+
+it("lists commits from the oldest on, though the host starts with the newest", async () => {
+    const commit = (id: number) => {
+        return { author_name: "Ada", authored_date: "2026-10-01T10:00:00Z", id: String(id), message: "m" };
+    };
+    const newestFirst = Array.from({ length: 130 }, (_value, index) => commit(130 - index));
+    const request: HostRequest = async (_path, options) => {
+        const at = Number(options?.query?.["page"]);
+
+        return Response.json(newestFirst.slice((at - 1) * 100, at * 100), { headers: { "x-total": "130" } });
+    };
+    const first = await driver.listCommits(request, REF, 1);
+    const second = await driver.listCommits(request, REF, 2);
+
+    expect(first.hasMore).toBe(true);
+    expect(second.hasMore).toBe(false);
+    expect([...first.commits, ...second.commits].map(({ sha }) => Number(sha))).toEqual(Array.from({ length: 130 }, (_value, index) => index + 1));
 });
 
 it("compares with the target branch only at the commit it was asked about", async () => {

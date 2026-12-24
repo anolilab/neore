@@ -12,7 +12,7 @@ import type { HostDriver } from "../driver";
 import { graphqlRequest } from "../graphql";
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
-import { parse, readJson } from "../response";
+import { discard, parse, readJson } from "../response";
 import type {
     CheckRun,
     CheckState,
@@ -43,8 +43,10 @@ const MAX_FILE_PAGE = GITLAB_FILE_LIMIT / GITLAB_PAGE_SIZE;
 const MAX_COMMIT_PAGE = GITLAB_COMMIT_LIMIT / GITLAB_PAGE_SIZE;
 const THREAD_PAGE_SIZE = 50;
 const MAX_THREAD_PAGE = 100;
-/** Child pipelines whose jobs one read lists; past them, a child shows as one check. */
+/** Child pipelines (and theirs) whose jobs one read lists; past them, a child shows as one check. */
 const MAX_CHILD_PIPELINES = 10;
+/** The host lets one merge request have 200 reviewers. */
+const MAX_REVIEWER_PAGES = 2;
 const COMMENT_MAX_CHARS = 20_000;
 
 /** The members of the interface this driver has so far. */
@@ -106,7 +108,9 @@ const mergeRequestSchema = z.object({
     diff_refs: z.object({ head_sha: z.string().nullable(), start_sha: z.string().nullable() }).nullable().optional(),
     diverged_commits_count: z.number().optional(),
     draft: z.boolean().optional(),
-    head_pipeline: z.object({ id: z.int(), project_id: z.int() }).nullable().optional(),
+    // Null when there is none, left out when the user may not see the project's pipelines.
+    head_pipeline: z.object({ id: z.int(), project_id: z.int(), status: z.string(), web_url: z.string().nullable().optional() }).nullable().optional(),
+    id: z.int(),
     iid: z.int(),
     merged_at: z.string().nullable().optional(),
     sha: z.string().nullable(),
@@ -137,21 +141,26 @@ const listedSchema = z.object({
 });
 
 const statsSchema = z.object({
-    project: z
+    mergeRequest: z
         .object({
-            mergeRequest: z
-                .object({
-                    commitCount: z.number().nullable(),
-                    diffStatsSummary: z.object({ additions: z.number(), deletions: z.number(), fileCount: z.number() }).nullable(),
-                })
-                .nullable(),
+            commitCount: z.number().nullable(),
+            diffStatsSummary: z.object({ additions: z.number(), deletions: z.number(), fileCount: z.number() }).nullable(),
         })
         .nullable(),
 });
 
-const STATS_QUERY = `query ($path: ID!, $iid: String!) {
-  project(fullPath: $path) { mergeRequest(iid: $iid) { commitCount diffStatsSummary { additions deletions fileCount } } }
+const fileStatsSchema = z.object({
+    mergeRequest: z.object({ diffStats: z.array(z.object({ additions: z.number(), deletions: z.number(), path: z.string() })).nullable() }).nullable(),
+});
+
+const headPipelineSchema = z.object({ mergeRequest: z.object({ headPipeline: z.object({ id: z.string() }).nullable() }).nullable() });
+
+// By the merge request's own id: a lookup by the project's path finds nothing once the project is renamed or moved.
+const STATS_QUERY = `query ($id: MergeRequestID!) {
+  mergeRequest(id: $id) { commitCount diffStatsSummary { additions deletions fileCount } }
 }`;
+const FILE_STATS_QUERY = `query ($id: MergeRequestID!) { mergeRequest(id: $id) { diffStats { path additions deletions } } }`;
+const HEAD_PIPELINE_QUERY = `query ($id: MergeRequestID!) { mergeRequest(id: $id) { headPipeline { id } } }`;
 
 /** `detailed_merge_status`, as ours. Every other status is a rule that is not met yet, so it reads as blocked. */
 const MERGE_STATES: Record<string, MergeState> = {
@@ -175,13 +184,17 @@ const CHECK_STATES: Record<string, CheckState> = {
     canceled: "cancelled",
     canceling: "cancelled",
     failed: "failure",
-    // Waits for a person to start it.
+    // Waits for a person to start it, and holds nothing up; one that does is told apart in `jobStateOf`.
     manual: "neutral",
     skipped: "skipped",
     success: "success",
 };
 
 const checkStateOf = (status: string): CheckState => CHECK_STATES[status] ?? "pending";
+
+/** A manual job that may not be left out holds its pipeline until a person starts it. */
+const jobStateOf = (job: { allow_failure?: boolean; status: string }): CheckState =>
+    job.status === "manual" && job.allow_failure !== true ? "pending" : checkStateOf(job.status);
 
 const jobSchema = z.object({
     allow_failure: z.boolean().optional(),
@@ -191,7 +204,25 @@ const jobSchema = z.object({
     web_url: z.string().nullable().optional(),
 });
 
-const bridgeSchema = jobSchema.extend({ downstream_pipeline: z.object({ id: z.int(), project_id: z.int().optional() }).nullable().optional() });
+const bridgeSchema = jobSchema.extend({
+    downstream_pipeline: z.object({ id: z.int(), project_id: z.int().optional(), status: z.string().optional() }).nullable().optional(),
+});
+
+interface Pipeline {
+    id: number;
+    project: number;
+}
+
+/** What one read of the checks may still ask for, over all its pipelines: child pipelines, and job pages past each first one. */
+interface ChecksBudget {
+    children: number;
+    pages: number;
+}
+
+interface Checks {
+    checks: CheckRun[];
+    total: number;
+}
 
 const commitSchema = z.object({ author_name: z.string(), authored_date: z.string().nullable().optional(), id: z.string(), message: z.string() });
 
@@ -213,7 +244,6 @@ const positionSchema = lineSchema.extend({
     line_range: z.object({ start: lineSchema }).nullable().optional(),
     new_path: z.string().nullable().optional(),
     old_path: z.string().nullable().optional(),
-    position_type: z.string().optional(),
 });
 
 const discussionSchema = z.object({
@@ -268,9 +298,20 @@ const statusOf = (file: z.infer<typeof diffSchema>): FileStatus => {
     return file.renamed_file ? "renamed" : "modified";
 };
 
+/** The hunks of a file's diff; `null` when there are none (left out by the host, a binary file, a rename alone). */
+const hunksOf = (file: z.infer<typeof diffSchema>): string | null => {
+    if (file.collapsed === true || file.too_large === true) {
+        return null;
+    }
+
+    const start = file.diff.startsWith("@@") ? 0 : file.diff.indexOf("\n@@") + 1;
+
+    return start === 0 && !file.diff.startsWith("@@") ? null : file.diff.slice(start);
+};
+
 const toFile = (file: z.infer<typeof diffSchema>): PullRequestFile => {
-    const patch = file.collapsed === true || file.too_large === true || file.diff === "" ? null : file.diff;
-    // The host sends the hunks alone, so every line that starts with a sign is a change. It gives no count of its own.
+    const patch = hunksOf(file);
+    // Hunks alone, so every line that starts with a sign is a change. The host gives no count of its own here.
     const lines = patch?.split("\n") ?? [];
 
     return {
@@ -295,7 +336,8 @@ const SECTION_QUERY: Partial<Record<InboxSection, (login: string) => Record<stri
     mine: () => {
         return { scope: "created_by_me" };
     },
-    // By name, not the newer `reviews_for_me` scope, which older servers refuse.
+    // By name, not the newer `reviews_for_me` scope, which older servers refuse. One the user already approved stays listed:
+    // the host has no filter that drops it here.
     needsMyReview: (login) => {
         return { reviewer_username: login, scope: "all", wip: "no" };
     },
@@ -327,6 +369,9 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
 
     const readMergeRequest = async (request: HostRequest, ref: PullRequestRef, query?: Record<string, string>): Promise<MergeRequest> =>
         parse(mergeRequestSchema, await readJson(await request(mergeRequestPath(ref), { query })));
+
+    const askGraphql = async <T>(request: HostRequest, query: string, mergeRequest: MergeRequest, schema: z.ZodType<T>): Promise<T> =>
+        await graphqlRequest(request, query, { id: `gid://gitlab/MergeRequest/${String(mergeRequest.id)}` }, schema, `${root}/api/graphql`);
 
     const headOf = (mergeRequest: MergeRequest): string => mergeRequest.sha ?? mergeRequest.diff_refs?.head_sha ?? "";
 
@@ -398,14 +443,9 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
     };
 
     const getPullRequest = async (request: HostRequest, ref: PullRequestRef): Promise<PullRequestDetail> => {
-        // Checked before either read starts: a throw between the two would leave the first one's failure unhandled.
-        const project = requireProject(ref.repository);
+        const mergeRequest = await readMergeRequest(request, ref);
         // The REST answer has no line, file or commit count that is a number; GraphQL has them.
-        const [mergeRequest, stats] = await Promise.all([
-            readMergeRequest(request, ref),
-            graphqlRequest(request, STATS_QUERY, { iid: String(ref.number), path: project }, statsSchema, `${root}/api/graphql`),
-        ]);
-        const counted = stats.project?.mergeRequest;
+        const { mergeRequest: counted } = await askGraphql(request, STATS_QUERY, mergeRequest, statsSchema);
 
         if (counted == null) {
             throw new HostApiError("The merge request was not found", 404);
@@ -440,12 +480,11 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
         };
     };
 
-    /** The jobs of one pipeline, up to `maxPages` pages, and how many it has. */
-    const listJobs = async (request: HostRequest, pipeline: { id: number; project: number }, prefix: string, maxPages: number) => {
+    /** The jobs of one pipeline, a page and what the budget has left, and how many it has. */
+    const listJobs = async (request: HostRequest, pipeline: Pipeline, prefix: string, budget: ChecksBudget): Promise<Checks> => {
         const checks: CheckRun[] = [];
-        let total = 0;
 
-        for (let page = 1; page <= maxPages; page += 1) {
+        for (let page = 1; ; page += 1) {
             const response = await request(`${api}/projects/${String(pipeline.project)}/pipelines/${String(pipeline.id)}/jobs`, {
                 query: { page, per_page: GITLAB_PAGE_SIZE },
             });
@@ -458,51 +497,50 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
                         id: `${String(pipeline.project)}/${String(job.id)}`,
                         name: `${prefix}${job.name}`,
                         required: job.allow_failure !== true,
-                        state: checkStateOf(job.status),
+                        state: jobStateOf(job),
                         url: webUrl(job.web_url),
                     };
                 }),
             );
 
-            total = totalOf(response, (page - 1) * GITLAB_PAGE_SIZE + rows.length);
-
-            if (!hasNextPage(response)) {
-                break;
+            if (!hasNextPage(response) || budget.pages <= 0) {
+                return { checks, total: totalOf(response, (page - 1) * GITLAB_PAGE_SIZE + rows.length) };
             }
-        }
 
-        return { checks, total };
+            budget.pages -= 1;
+        }
     };
 
-    /** The jobs that start other pipelines. A child's own jobs stand in for it; one in another project is a check of its own. */
-    const listDownstream = async (request: HostRequest, pipeline: { id: number; project: number }, maxPages: number) => {
+    /**
+     * A pipeline's jobs, and those of the pipelines it starts: a child's own jobs, and its children's, stand in for the job that
+     * started it. A child in another project, past the budget, or with no jobs of its own (its file was refused) is that one job.
+     */
+    const listPipeline = async (request: HostRequest, pipeline: Pipeline, prefix: string, budget: ChecksBudget): Promise<Checks> => {
+        const { checks, total: jobs } = await listJobs(request, pipeline, prefix, budget);
         const response = await request(`${api}/projects/${String(pipeline.project)}/pipelines/${String(pipeline.id)}/bridges`, {
             query: { per_page: GITLAB_PAGE_SIZE },
         });
         const rows = await readList(response);
-        const checks: CheckRun[] = [];
-        let total = totalOf(response, rows.length);
-        let children = 0;
+        let total = jobs + totalOf(response, rows.length);
 
         for (const bridge of readable(bridgeSchema, rows)) {
+            const name = `${prefix}${bridge.name}`;
             const child = bridge.downstream_pipeline;
+            let inner: Checks = { checks: [], total: 0 };
 
-            if (child?.project_id === pipeline.project && children < MAX_CHILD_PIPELINES) {
-                children += 1;
+            if (child?.project_id === pipeline.project && budget.children > 0) {
+                budget.children -= 1;
+                inner = await listPipeline(request, { id: child.id, project: pipeline.project }, `${name} / `, budget);
+            }
 
-                const jobs = await listJobs(request, { id: child.id, project: pipeline.project }, `${bridge.name} / `, maxPages);
-
-                // A child that may fail does not hold the merge request, whatever its jobs say of themselves.
-                checks.push(...jobs.checks.map((check) => (bridge.allow_failure === true ? { ...check, required: false } : check)));
-                total += jobs.total - 1;
+            if (inner.checks.length === 0) {
+                checks.push({ id: null, name, required: bridge.allow_failure !== true, state: jobStateOf(bridge), url: webUrl(bridge.web_url) });
             } else {
-                checks.push({
-                    id: null,
-                    name: bridge.name,
-                    required: bridge.allow_failure !== true,
-                    state: checkStateOf(bridge.status),
-                    url: webUrl(bridge.web_url),
-                });
+                // The starting job is done while its child is not: the pipeline does not wait for the child, so nothing in it is required.
+                const holds = bridge.allow_failure !== true && (bridge.status !== "success" || child?.status === "success");
+
+                checks.push(...inner.checks.map((check) => (holds ? check : { ...check, required: false })));
+                total += inner.total - 1;
             }
         }
 
@@ -518,15 +556,39 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
         }
 
         const required = { complete: true, patterns: [] };
+        const newest = mergeRequest.head_pipeline;
 
-        if (mergeRequest.head_pipeline == null) {
+        // Counted but not listed: checks the user may not see are not "no checks".
+        if (newest === undefined) {
+            return { checks: [], required, total: 1 };
+        }
+
+        if (newest === null) {
             return { checks: [], required, total: 0 };
         }
 
-        const pipeline = { id: mergeRequest.head_pipeline.id, project: mergeRequest.head_pipeline.project_id };
-        const [own, downstream] = await Promise.all([listJobs(request, pipeline, "", maxPages), listDownstream(request, pipeline, maxPages)]);
+        const whole = (state: CheckState, url: string | null): CheckRun => {
+            return { id: null, name: "Pipeline", required: true, state, url };
+        };
+        // Until a push has a pipeline of its own the REST answer still names the last commit's. GraphQL names the head's or none.
+        const { mergeRequest: current } = await askGraphql(request, HEAD_PIPELINE_QUERY, mergeRequest, headPipelineSchema);
 
-        return { checks: [...own.checks, ...downstream.checks], required, total: own.total + downstream.total };
+        if (current?.headPipeline?.id.split("/").at(-1) !== String(newest.id)) {
+            return { checks: [whole("pending", null)], required, total: 1 };
+        }
+
+        const { checks, total } = await listPipeline(request, { id: newest.id, project: newest.project_id }, "", {
+            children: MAX_CHILD_PIPELINES,
+            pages: maxPages - 1,
+        });
+        const state = jobStateOf(newest);
+        const counted = new Set(checks.filter((check) => check.required !== false).map((check) => check.state));
+        const failed = state === "failure" || state === "cancelled";
+        const accounted = failed ? counted.has("failure") || counted.has("cancelled") : state !== "pending" || counted.has("pending");
+        const explained = checks.length > 0 && accounted;
+
+        // The pipeline's own result, where the listed jobs do not account for it: a refused file, or jobs an outside CI reported.
+        return explained ? { checks, required, total } : { checks: [...checks, whole(state, webUrl(newest.web_url))], required, total: total + 1 };
     };
 
     const listThreads = async (request: HostRequest, ref: PullRequestRef, after: string | null): Promise<CursorPage<ReviewThread>> => {
@@ -541,14 +603,17 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
             const position = notes[0]?.position;
             const file = position?.new_path ?? position?.old_path;
 
-            // Only a thread on a line of the diff: one on the overview, an image or a whole file has no line to show it at.
-            if (position?.position_type !== "text" || file == null) {
+            // A thread on the overview belongs to no file.
+            if (position == null || file == null) {
                 return [];
             }
 
-            const side = position.new_line == null ? "old" : "new";
-            const line = lineOf(position, side);
-            const start = position.line_range == null ? null : lineOf(position.line_range.start, side);
+            // The host moves a thread's position along with a push until its lines change; then the lines are of an earlier commit.
+            const isOutdated = position.head_sha !== headOf(mergeRequest);
+            const side = position.new_line == null && position.old_line != null ? "old" : "new";
+            // Null for a thread on a whole file or an image, too: it has no line to show it at.
+            const line = isOutdated ? null : lineOf(position, side);
+            const start = line === null || position.line_range == null ? null : lineOf(position.line_range.start, side);
             const resolvable = notes.some((note) => note.resolvable === true);
             const isResolved = resolvable && notes.every((note) => note.resolvable !== true || note.resolved === true);
 
@@ -568,8 +633,7 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
                         };
                     }),
                     id: discussion.id,
-                    // The host moves a comment's position along with a push until its lines change.
-                    isOutdated: position.head_sha !== headOf(mergeRequest),
+                    isOutdated,
                     isResolved,
                     line,
                     path: file,
@@ -583,11 +647,27 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
         return { endCursor: hasMore ? String(page + 1) : null, hasMore, items };
     };
 
+    const listReviewers = async (request: HostRequest, ref: PullRequestRef): Promise<z.infer<typeof reviewersSchema>> => {
+        const reviewers: z.infer<typeof reviewersSchema> = [];
+
+        for (let page = 1; page <= MAX_REVIEWER_PAGES; page += 1) {
+            const response = await request(`${mergeRequestPath(ref)}/reviewers`, { query: { page, per_page: GITLAB_PAGE_SIZE } });
+
+            reviewers.push(...parse(reviewersSchema, await readJson(response)));
+
+            if (!hasNextPage(response)) {
+                break;
+            }
+        }
+
+        return reviewers;
+    };
+
     /** The verdicts that stand now: GitLab keeps no history of reviews here, only who approves and who asks for changes. */
     const readReviews = async (request: HostRequest, ref: PullRequestRef): Promise<PullRequestReview[]> => {
         const [approvals, reviewers] = await Promise.all([
             request(`${mergeRequestPath(ref)}/approvals`).then(async (response) => parse(approvalsSchema, await readJson(response))),
-            request(`${mergeRequestPath(ref)}/reviewers`).then(async (response) => parse(reviewersSchema, await readJson(response))),
+            listReviewers(request, ref),
         ]);
         const approved = approvals.approved_by.map(({ approved_at: approvedAt, user }): PullRequestReview => {
             const submittedAt = toMs(approvedAt);
@@ -649,17 +729,45 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
         listChecks,
         listCommits: async (request, ref, page) => {
             const current = clampPage(page, MAX_COMMIT_PAGE);
-            const response = await request(`${mergeRequestPath(ref)}/commits`, { query: { page: current, per_page: GITLAB_PAGE_SIZE } });
-            const commits = readable(commitSchema, await readList(response)).map((commit) => {
-                return { authorName: commit.author_name, committedAt: toMs(commit.authored_date), message: commit.message, sha: commit.id };
-            });
+            const readPage = async (at: number): Promise<Response> =>
+                await request(`${mergeRequestPath(ref)}/commits`, { query: { page: at, per_page: GITLAB_PAGE_SIZE } });
+            // The host lists the newest first and this lists the oldest first, so its last page is our first one.
+            const newest = await readPage(1);
+            const pages = Math.max(1, Math.ceil(totalOf(newest, 0) / GITLAB_PAGE_SIZE));
 
-            return { commits, hasMore: hasNextPage(response) && current < MAX_COMMIT_PAGE, page: current };
+            if (current > pages) {
+                await discard(newest);
+
+                return { commits: [], hasMore: false, page: current };
+            }
+
+            const at = pages - current + 1;
+
+            if (at !== 1) {
+                await discard(newest);
+            }
+
+            const response = at === 1 ? newest : await readPage(at);
+            const commits = readable(commitSchema, await readList(response))
+                .map((commit) => {
+                    return { authorName: commit.author_name, committedAt: toMs(commit.authored_date), message: commit.message, sha: commit.id };
+                })
+                .toReversed();
+
+            return { commits, hasMore: current < pages && current < MAX_COMMIT_PAGE, page: current };
         },
         listFiles: async (request, ref, page) => {
             const current = clampPage(page, MAX_FILE_PAGE);
             const response = await request(`${mergeRequestPath(ref)}/diffs`, { query: { page: current, per_page: GITLAB_PAGE_SIZE } });
-            const files = readable(diffSchema, await readList(response)).map((file) => toFile(file));
+            let files = readable(diffSchema, await readList(response)).map((file) => toFile(file));
+
+            // A left-out diff has no lines to count, and a file read as unchanged would be passed over in a review.
+            if (files.some((file) => file.patch === null)) {
+                const stats = await askGraphql(request, FILE_STATS_QUERY, await readMergeRequest(request, ref), fileStatsSchema);
+                const counts = new Map(stats.mergeRequest?.diffStats?.map(({ additions, deletions, path }) => [path, { additions, deletions }]));
+
+                files = files.map((file) => (file.patch === null ? { ...file, ...counts.get(file.path) } : file));
+            }
 
             return { files: fitPatches(files), hasMore: hasNextPage(response) && current < MAX_FILE_PAGE, page: current };
         },
