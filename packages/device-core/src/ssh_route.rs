@@ -71,7 +71,17 @@ pub fn choose_once(target: &Target, paths: &SshPaths) -> Target {
         };
     }
 
-    choose(target, paths)
+    let chosen = choose(target, paths);
+
+    // Neither answers: the paired address it is, and no other half-way.
+    if chosen.route.is_none() {
+        return Target {
+            alternates: Vec::new(),
+            ..chosen
+        };
+    }
+
+    chosen
 }
 
 fn choose_with(

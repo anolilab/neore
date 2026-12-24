@@ -454,6 +454,126 @@ pub fn control_args(target: &Target, paths: &SshPaths, operation: &str) -> Vec<S
     args
 }
 
+/// Runs one control operation on a master and answers whether it succeeded, within a limit: a wedged master never answers,
+/// and the thread supervising every kept server waits here.
+fn control_within(args: &[String]) -> bool {
+    if !MULTIPLEXING {
+        return false;
+    }
+
+    let Ok(mut control) = Command::new("ssh")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    let deadline = Instant::now() + EXIT_MASTER_PATIENCE;
+
+    loop {
+        match control.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = control.kill();
+                let _ = control.wait();
+
+                return false;
+            }
+        }
+    }
+}
+
+/// How long a route may take to let a session through, not counting the time the person is asked for a passphrase. ssh's own
+/// limits end with the first byte of the other side's handshake, which something hostile can send one at a time.
+const ROUTE_PATIENCE: Duration = Duration::from_secs(45);
+
+/// A limit on waiting for the other side, which stands still while the person is asked something.
+struct Patience {
+    last: Instant,
+    limit: Duration,
+    waited: Duration,
+}
+
+impl Patience {
+    fn new(limit: Duration) -> Self {
+        Patience {
+            last: Instant::now(),
+            limit,
+            waited: Duration::ZERO,
+        }
+    }
+
+    /// Counts the time since the last call, unless the person was being asked, and says whether the limit is over.
+    fn is_over(&mut self, asking: bool) -> bool {
+        let now = Instant::now();
+
+        if !asking {
+            self.waited += now - self.last;
+        }
+
+        self.last = now;
+        self.waited > self.limit
+    }
+}
+
+/// Opens the way to a route before something long runs over it, within [`ROUTE_PATIENCE`]: a login and nothing else. Where
+/// connections are shared, what follows joins the one this opened.
+pub fn reach(
+    target: &Target,
+    paths: &SshPaths,
+    interact: &Arc<dyn Interact>,
+) -> Result<(), SshError> {
+    target.validate().map_err(SshError::Other)?;
+    paths.prepare().map_err(SshError::Other)?;
+
+    let mut command = Command::new("ssh");
+
+    command
+        .args(ssh_args(target, paths))
+        .arg("exit 0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    #[cfg(unix)]
+    let askpass = Askpass::start(paths, target.clone(), Arc::clone(interact))
+        .map_err(|error| SshError::Other(format!("the passphrase channel failed: {error}")))?;
+
+    #[cfg(unix)]
+    command.envs(askpass.environment(paths));
+    #[cfg(not(unix))]
+    let _ = interact;
+
+    let mut child = command
+        .spawn()
+        .map_err(|error| SshError::Other(format!("ssh could not run: {error}")))?;
+    let mut patience = Patience::new(ROUTE_PATIENCE);
+
+    loop {
+        #[cfg(unix)]
+        let asking = askpass.asking.load(Ordering::SeqCst);
+        #[cfg(not(unix))]
+        let asking = false;
+
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(None) if !patience.is_over(asking) => thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+
+                return Err(SshError::Unreachable(format!(
+                    "could not connect to {} at another of its addresses",
+                    target.label()
+                )));
+            }
+        }
+    }
+}
+
 /// The command the server's shell runs: a clean environment (no `SSH_AUTH_SOCK` unless forwarding is on, no
 /// inherited variable of any kind) and the host binary, named `launch` (see `launch.rs`). `binary` is trusted text;
 /// production passes [`default_binary`]. `launch` is a [`crate::launch::is_launch_id`]. With forwarding on, `desktop`
@@ -851,6 +971,8 @@ printf '%s\n' "$answer"
 /// One connection's passphrase channel. Dropping it stops the thread and removes the pipes.
 #[cfg(unix)]
 struct Askpass {
+    /// A prompt is on screen now.
+    asking: Arc<AtomicBool>,
     /// The person answered a prompt with no.
     declined: Arc<AtomicBool>,
     dir: PathBuf,
@@ -900,6 +1022,8 @@ impl Askpass {
         let stopped = Arc::clone(&stop);
         let declined = Arc::new(AtomicBool::new(false));
         let said_no = Arc::clone(&declined);
+        let asking = Arc::new(AtomicBool::new(false));
+        let on_screen = Arc::clone(&asking);
         let thread = thread::spawn(move || {
             let mut requests = requests;
             let mut pending: Vec<u8> = Vec::new();
@@ -921,7 +1045,13 @@ impl Askpass {
                     // Anything left from an earlier run that never read its answer.
                     while matches!(replies.read(&mut chunk), Ok(read) if read > 0) {}
 
-                    let reply = match interact.passphrase(&target, &prompt) {
+                    on_screen.store(true, Ordering::SeqCst);
+
+                    let answer = interact.passphrase(&target, &prompt);
+
+                    on_screen.store(false, Ordering::SeqCst);
+
+                    let reply = match answer {
                         Some(secret) if !secret.contains(['\n', '\r']) => {
                             format!("ok\n{secret}\n")
                         }
@@ -941,6 +1071,7 @@ impl Askpass {
         });
 
         Ok(Askpass {
+            asking,
             declined,
             dir,
             stop,
@@ -1234,17 +1365,18 @@ impl HostConnection {
             let routed = crate::ssh_route::choose(target, paths);
 
             if routed.route.is_some() {
-                match Self::open(&routed, paths, binary, interact, patience) {
+                let shared = control_within(&control_args(&routed, paths, "check"));
+                let opened = Self::open(&routed, paths, binary, interact, patience);
+
+                // A login that got through before the attempt failed: nobody else would end its master. One that was up
+                // before belongs to another session.
+                if opened.is_err() && !shared {
+                    control_within(&control_args(&routed, paths, "exit"));
+                }
+
+                match opened {
                     // The way there was the trouble: the server may refuse this network, or something else answers here.
-                    Err(SshError::LoginRefused(_) | SshError::Unreachable(_)) => {
-                        // A login that got through before the attempt was given up: nobody would end its master.
-                        let _ = Command::new("ssh")
-                            .args(control_args(&routed, paths, "exit"))
-                            .stdin(Stdio::null())
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null())
-                            .status();
-                    }
+                    Err(SshError::LoginRefused(_) | SshError::Unreachable(_)) => {}
                     settled => return settled,
                 }
             }
@@ -1357,11 +1489,18 @@ impl HostConnection {
         });
 
         let started = Instant::now();
+        let mut route_patience = Patience::new(ROUTE_PATIENCE);
         let hello = loop {
+            #[cfg(unix)]
+            let asking = askpass.asking.load(Ordering::SeqCst);
+            #[cfg(not(unix))]
+            let asking = false;
+            let stalled = route_patience.is_over(asking) && target.route.is_some();
+
             match hello_receiver.recv_timeout(Duration::from_millis(100)) {
                 Ok(Ok(hello)) => break Ok(hello),
                 Ok(Err(reason)) => break Err(reason),
-                Err(_) if started.elapsed() > patience => {
+                Err(_) if stalled || started.elapsed() > patience => {
                     break Err("the server did not answer in time".to_owned());
                 }
                 Err(_) => {
@@ -1714,33 +1853,7 @@ impl HostLink for HostConnection {
     }
 
     fn exit_master(&self) {
-        if !MULTIPLEXING {
-            return;
-        }
-
-        let Ok(mut exit) = Command::new("ssh")
-            .args(&self.exit_master)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        else {
-            return;
-        };
-
-        // A wedged master never answers `-O exit`, and the thread supervising every kept server waits here.
-        let deadline = Instant::now() + EXIT_MASTER_PATIENCE;
-
-        while matches!(exit.try_wait(), Ok(None)) {
-            if Instant::now() >= deadline {
-                let _ = exit.kill();
-                let _ = exit.wait();
-
-                return;
-            }
-
-            thread::sleep(Duration::from_millis(25));
-        }
+        control_within(&self.exit_master);
     }
 }
 
@@ -2029,7 +2142,18 @@ mod tests {
         SshPaths::under(Path::new("/data"), None)
     }
 
-    #[cfg(unix)]
+    #[test]
+    fn patience_stands_still_while_the_person_is_asked() {
+        let mut patience = Patience::new(Duration::from_secs(45));
+
+        patience.last = Instant::now() - Duration::from_secs(40);
+        assert!(!patience.is_over(false));
+        patience.last = Instant::now() - Duration::from_secs(300);
+        assert!(!patience.is_over(true));
+        patience.last = Instant::now() - Duration::from_secs(6);
+        assert!(patience.is_over(false));
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_route_has_a_master_of_its_own_for_each_server_it_leads_to() {
@@ -2086,6 +2210,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn servers_with_one_destination_and_two_keys_do_not_share_a_master() {
         let control_path = |identity: Option<&str>| {

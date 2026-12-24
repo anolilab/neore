@@ -669,9 +669,13 @@ impl DeviceState {
     pub(super) fn retire_lost(&self, link: &Arc<dyn HostLink>) {
         link.close();
 
-        let may_move = link
-            .target()
-            .is_some_and(|target| !target.alternates.is_empty());
+        // The addresses as they are now: they may have been added while the link was open.
+        let may_move = link.target().is_some_and(|target| {
+            self.settings()
+                .hosts
+                .iter()
+                .any(|host| !host.alternates.is_empty() && same_server(&target_of(host), target))
+        });
 
         if may_move || link.master_suspect() {
             self.release_master(link);
@@ -1452,6 +1456,11 @@ impl DeviceState {
         let interact = self.ask_user();
         // One address for all of it.
         let dialled = crate::ssh_route::choose_once(&target, &self.ssh.paths);
+
+        if dialled.route.is_some() {
+            crate::ssh::reach(&dialled, &self.ssh.paths, &interact)?;
+        }
+
         let remote = Remote {
             interact: &interact,
             paths: &self.ssh.paths,
