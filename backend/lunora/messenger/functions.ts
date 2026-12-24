@@ -28,6 +28,7 @@ import {
     MESSENGER_RUN_TTL_MS,
     MESSENGER_STOP_SCOPE,
 } from "../lib/claim-once";
+import { readUserRunPlan } from "../auth/lib/plan";
 import { timingSafeEqual } from "../lib/crypto";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { getUserTier } from "../lib/rate-limiter";
@@ -366,18 +367,18 @@ export const deleteConnection = authMutation
 /**
  * The rate-limit tier of a connection's OWNER, for the inbound webhook path.
  *
- * Webhooks carry no session, so the tier has to come from the user row. Same
- * rule as the chat HTTP path (`getUserTier`): admins get premium, everyone else
- * free, and a missing owner falls back to free rather than failing the message.
+ * Webhooks carry no session, so the plan is that of a run with none
+ * (`auth/lib/plan.ts`): admins, Pro users and members of a paid organization get
+ * premium, everyone else free, and a missing owner falls back to free rather than
+ * failing the message.
  */
 export const getOwnerRateLimitTier = internalQuery
     .input({ userId: v.string() })
     .output(v.union(v.literal("free"), v.literal("premium")))
     .query(async ({ args: { userId }, ctx }) => {
-        const owner = await ctx.db.user.findFirst({ where: { _id: userId as Id<"user"> } });
-        const ownerTierInput = owner ? { isAdmin: owner.role === "admin", plan: (owner as { plan?: "premium" | null }).plan } : null;
+        const owner = await readUserRunPlan(ctx, userId);
 
-        return getUserTier(ownerTierInput) === "premium" ? "premium" : "free";
+        return getUserTier(owner) === "premium" ? "premium" : "free";
     });
 
 export const getConnectionById = internalQuery

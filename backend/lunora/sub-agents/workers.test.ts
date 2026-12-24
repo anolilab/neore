@@ -367,7 +367,7 @@ describe("dispatching to a worker", () => {
 
     it("counts a message to an existing worker against the concurrent cap, not the lifetime cap", async () => {
         // Premium, so the hourly start limit does not end the loop below first.
-        await harness.run(async (ctx: any) => await ctx.db.patch("user", userId, { plan: "premium" }));
+        await harness.run(async (ctx: any) => await ctx.db.patch("user", userId, { baseTier: "pro" }));
 
         const workers = [];
 
@@ -406,7 +406,7 @@ describe("dispatching to a worker", () => {
     });
 
     it("counts a worker once toward the lifetime cap however many runs it had, for a one-shot sub-agent too", async () => {
-        await harness.run(async (ctx: any) => await ctx.db.patch("user", userId, { plan: "premium" }));
+        await harness.run(async (ctx: any) => await ctx.db.patch("user", userId, { baseTier: "pro" }));
 
         const lead = await create();
         const nested = lead.run.childThreadId as string;
