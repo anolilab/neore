@@ -14,6 +14,7 @@ export * from "./live-socket";
 export * from "./live-query-entry";
 export * from "./lunora-helpers";
 export * from "./query-client";
+export * from "./recent-searches";
 export * from "./restore-own-text";
 export * from "./session-read";
 export * from "./shard-routing";

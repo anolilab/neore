@@ -73,6 +73,19 @@ vi.mock("@/features/chat/tags/use-thread-tags", () => {
     return { useThreadTags: () => [] };
 });
 
+vi.mock("@/lib/lunora/crpc", () => {
+    return { useCRPCClient: () => {} };
+});
+
+// Whose past searches the field offers: nobody's here (`search-bar.render.test.tsx` covers them).
+vi.mock("@/features/chat/thread-list/hooks/use-thread-list-cache", () => {
+    return { useCacheUserId: () => undefined };
+});
+
+vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
+    return { useImpersonating: () => false };
+});
+
 // The thread list's header (the phone sheet's search) reads the organizations; here there are none.
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
@@ -161,8 +174,8 @@ describe("ShellTopBar", () => {
 
             // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access -- the shortcut finds the field by this attribute
             expect(container.querySelectorAll("[data-search-input]")).toHaveLength(1);
-            expect(screen.getAllByRole("textbox")).toHaveLength(1);
-            expect(screen.getByRole("banner").contains(screen.getByRole("textbox"))).toBe(true);
+            expect(screen.getAllByRole("combobox")).toHaveLength(1);
+            expect(screen.getByRole("banner").contains(screen.getByRole("combobox"))).toBe(true);
         },
     );
 
@@ -178,14 +191,14 @@ describe("ShellTopBar", () => {
     it("writes the thread list's own query and search type", () => {
         renderShell(true);
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "budget" } });
+        fireEvent.change(screen.getByRole("combobox"), { target: { value: "budget" } });
 
         expect(useThreadListUIStore.getState().searchQuery).toBe("budget");
 
         fireEvent.click(screen.getByRole("button", { name: "Messages" }));
 
         expect(useThreadListUIStore.getState().searchType).toBe("messages");
-        expect(screen.getByRole("textbox", { name: "Search message content" })).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: "Search message content" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Messages" }).getAttribute("aria-pressed")).toBe("true");
         expect(screen.getByRole("button", { name: "Threads" }).getAttribute("aria-pressed")).toBe("false");
     });
@@ -195,11 +208,11 @@ describe("ShellTopBar", () => {
 
         expect(screen.getByTestId("list-state").textContent).toBe("folded");
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "" } });
+        fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } });
 
         expect(screen.getByTestId("list-state").textContent).toBe("folded");
 
-        fireEvent.change(screen.getByRole("textbox"), { target: { value: "b" } });
+        fireEvent.change(screen.getByRole("combobox"), { target: { value: "b" } });
 
         expect(screen.getByTestId("list-state").textContent).toBe("open");
     });
@@ -215,7 +228,7 @@ describe("ShellTopBar", () => {
 
         expect((messages as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByRole("button", { name: "Threads" }).getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByRole("textbox", { name: "Search shared chats by title or owner" })).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: "Search shared chats by title or owner" })).toBeTruthy();
         // Mine's choice is kept for when the person comes back.
         expect(useThreadListUIStore.getState().searchType).toBe("messages");
     });

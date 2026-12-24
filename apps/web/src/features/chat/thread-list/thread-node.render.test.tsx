@@ -3,6 +3,7 @@
 /** The row's quick actions are icon-only buttons and the rest are menu items; each needs an accessible name of its own. */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { MouseEventHandler } from "react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -84,8 +85,18 @@ vi.mock("@tanstack/react-query", () => {
 vi.mock("@tanstack/react-router", () => {
     return {
         // The thread title is a router link (#548); it renders as a plain anchor here.
-        Link: ({ "aria-describedby": describedBy, children, to }: { "aria-describedby"?: string; children: unknown; to: string }) => (
-            <a aria-describedby={describedBy} href={to}>
+        Link: ({
+            "aria-describedby": describedBy,
+            children,
+            onAuxClick,
+            to,
+        }: {
+            "aria-describedby"?: string;
+            children: unknown;
+            onAuxClick?: MouseEventHandler;
+            to: string;
+        }) => (
+            <a aria-describedby={describedBy} href={to} onAuxClick={onAuxClick}>
                 {children as never}
             </a>
         ),
@@ -225,18 +236,26 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
 
 /** The thread whose options menu the list has open, as the context-menu key sets it. */
 const uiState = vi.hoisted(() => {
-    return { optionsMenuThreadId: null as string | null };
+    return { optionsMenuThreadId: null as string | null, searchQuery: "" };
 });
 
 vi.mock("./stores/thread-list-ui-store", () => {
     return {
         selectSetShowManageTagsDialog: () => {},
-        useThreadListUIStore: (selector: (state: Record<string, unknown>) => unknown) =>
-            selector({ optionsMenuThreadId: uiState.optionsMenuThreadId, setOptionsMenuThreadId: () => {}, setRenameThreadId: () => {} }),
+        useThreadListUIStore: Object.assign(
+            (selector: (state: Record<string, unknown>) => unknown) =>
+                selector({ optionsMenuThreadId: uiState.optionsMenuThreadId, setOptionsMenuThreadId: () => {}, setRenameThreadId: () => {} }),
+            {
+                getState: () => {
+                    return { searchQuery: uiState.searchQuery, searchType: "threads" };
+                },
+            },
+        ),
     };
 });
 
 const { default: ThreadNode } = await import("./thread-node");
+const { readRecentSearches, startRecentSearches } = await import("./lib/recent-searches");
 const { isOwnAvatarSource } = await import("./thread-participants");
 const { KeyboardSelectionProvider } = await import("./contexts/keyboard-selection-context");
 
@@ -318,6 +337,52 @@ const RowHost = () => {
 
 // jsdom has no layout, so nothing has a client rect; the focus-handoff helpers ask whether a control is drawn (`thread-search-target.ts`).
 Object.defineProperty(Element.prototype, "getClientRects", { configurable: true, value: () => [{}] });
+
+describe("ThreadNode opened from a search", () => {
+    afterEach(() => {
+        cleanup();
+        uiState.optionsMenuThreadId = null;
+        vi.unstubAllGlobals();
+        uiState.searchQuery = "";
+        localStorage.clear();
+    });
+
+    it("keeps the search as its title link opens the chat, and nothing when no search runs", () => {
+        const stop = startRecentSearches("alice");
+
+        render(<ThreadNode {...baseProps} />);
+        fireEvent.click(screen.getByRole("link", { name: "Quarterly plan" }));
+
+        expect(readRecentSearches("alice")).toStrictEqual([]);
+
+        uiState.searchQuery = "quarter";
+        fireEvent.click(screen.getByRole("link", { name: "Quarterly plan" }));
+
+        expect(readRecentSearches("alice")).toStrictEqual([{ query: "quarter", type: "threads" }]);
+
+        // The middle button opens a new tab, which is no click.
+        uiState.searchQuery = "plan";
+        fireEvent(screen.getByRole("link", { name: "Quarterly plan" }), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+
+        expect(readRecentSearches("alice")[0]).toStrictEqual({ query: "plan", type: "threads" });
+
+        stop();
+    });
+
+    it("keeps nothing as a row action is used, which opens no chat", () => {
+        const stop = startRecentSearches("alice");
+
+        uiState.searchQuery = "quarter";
+        renderWithMenu(<ThreadNode {...baseProps} />);
+        // Clicks in the menu bubble to the row through React, past the portal.
+        fireEvent.click(screen.getByRole("menuitem", { name: "Create branch: Quarterly plan" }));
+        fireEvent.click(screen.getByRole("button", { name: EXPAND_BRANCHES_NAME }));
+
+        expect(readRecentSearches("alice")).toStrictEqual([]);
+
+        stop();
+    });
+});
 
 describe("ThreadNode delete confirmation", () => {
     beforeEach(() => {

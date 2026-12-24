@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 
+import useRecentSearches from "./hooks/use-recent-searches";
 import NewThreadButton from "./new-thread-button";
 import SearchBar from "./search-bar";
 import SearchTypeSwitch from "./search-type-switch";
@@ -15,6 +16,7 @@ import { useThreadListUIStore } from "./stores/thread-list-ui-store";
  */
 const SheetSearch: FC = () => {
     const { isShared } = useSharedView();
+    const recent = useRecentSearches(isShared);
     const { searchQuery, searchType, setSearchQuery } = useThreadListUIStore(
         useShallow((state) => {
             return { searchQuery: state.searchQuery, searchType: state.searchType, setSearchQuery: state.setSearchQuery };
@@ -26,6 +28,7 @@ const SheetSearch: FC = () => {
             <SearchBar
                 isShared={isShared}
                 onSearchQueryChange={setSearchQuery}
+                recent={recent}
                 searchQuery={searchQuery}
                 searchType={isShared ? "threads" : searchType}
                 size="sheet"

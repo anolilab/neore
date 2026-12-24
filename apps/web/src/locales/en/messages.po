@@ -7931,6 +7931,7 @@ msgstr "Clear {0}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 msgid "Clear all"
 msgstr "Clear all"
 
@@ -23352,6 +23353,7 @@ msgstr "Message..."
 
 #: src/components/command-palette.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Messages"
 msgstr "Messages"
@@ -29175,6 +29177,10 @@ msgstr "Press ? for keyboard shortcuts"
 msgid "Press Ctrl/Cmd+Enter to send"
 msgstr "Press Ctrl/Cmd+Enter to send"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Press Delete to remove a search"
+msgstr "Press Delete to remove a search"
+
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "Press enter or space to select a node. Press delete to remove it and escape to cancel."
 msgstr "Press enter or space to select a node. Press delete to remove it and escape to cancel."
@@ -30621,6 +30627,14 @@ msgstr "Recent messages"
 msgid "Recent Registrations"
 msgstr "Recent Registrations"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Recent searches"
+msgstr "Recent searches"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Recent searches cleared"
+msgstr "Recent searches cleared"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Recently Created"
 msgstr "Recently Created"
@@ -31080,6 +31094,14 @@ msgstr "Remove \"{0}\"?"
 msgid "Remove “{0}”?"
 msgstr "Remove “{0}”?"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" from recent searches"
+msgstr "Remove \"{query}\" from recent searches"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" in messages from recent searches"
+msgstr "Remove \"{query}\" in messages from recent searches"
+
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
 #. placeholder {0}: provider.name
@@ -31341,6 +31363,10 @@ msgstr "removed"
 #: src/features/develop/components/files-tab.tsx
 msgid "Removed"
 msgstr "Removed"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Removed \"{query}\""
+msgstr "Removed \"{query}\""
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Removed from favorites"
