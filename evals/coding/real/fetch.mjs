@@ -46,11 +46,12 @@ const download = async (repository, sha) => {
     return bytes;
 };
 
-const treeOf = (compressed) => readTar(gunzipSync(compressed, { maxOutputLength: LIMITS.totalBytes + 64 * 1024 * 1024 })).files;
+// A repository may hold links (an assistant's skills folder, a docs shortcut): they are left out, never followed, and not part of the hash.
+const treeOf = (compressed) => readTar(gunzipSync(compressed, { maxOutputLength: LIMITS.totalBytes + 64 * 1024 * 1024 }), undefined, { skipLinks: true }).files;
 
 /** The files of the merge commit a task takes: its hidden test files and its source files (those that exist there), keyed by path. */
 export const mergeFilesOf = (manifest, mergeTree) => {
-    const wanted = new Set([...manifest.hidden, ...manifest.files.source].map((name) => plainRelative(name)));
+    const wanted = new Set((manifest.track === "a" ? [...manifest.hidden, ...manifest.files.source] : []).map((name) => plainRelative(name)));
     const taken = new Map();
 
     for (const name of wanted) {

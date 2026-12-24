@@ -28,9 +28,16 @@ out="$(cd "$out" && pwd -P)"
 # so that this file does not match it.
 leak_scan() {
     pattern="sk-""ant"
-    if grep -rIl -e "$pattern" "$out" "$here" > /dev/null 2>&1; then
-        echo "run.sh: something that looks like an API key is in $out or $here ($1)" >&2
-        grep -rIl -e "$pattern" "$out" "$here" >&2 || true
+    # The matches and grep's own status are judged apart: a match fails, and so does a grep that could not read something (status above 1). Binary files are read too.
+    status=0
+    found="$(grep -rla -e "$pattern" "$out" "$here" 2> /dev/null)" || status=$?
+    if [ "$status" -gt 1 ]; then
+        echo "run.sh: the scan for key-shaped text could not read everything ($1)" >&2
+        exit 5
+    fi
+    if [ -n "$found" ]; then
+        echo "run.sh: something that looks like an API key is in $out or $here ($1):" >&2
+        echo "$found" >&2
         exit 5
     fi
 }
@@ -41,6 +48,13 @@ if [ -n "$tracks" ]; then
         1) ;;
         *) echo "run.sh: the harder tracks run only with the task network closed: set H2H_CLOSED_NET=1 (net.sh builds it and probes it first)" >&2; exit 4 ;;
     esac
+    # Every container agent of this invocation must be started on the network that is probed below, and no other.
+    node -e '
+const doc = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+const net = process.argv[2];
+const bad = doc.agents.filter((agent) => agent.command !== undefined && !(Array.isArray(agent.args) && agent.args.some((arg, at) => arg === "--net" && agent.args[at + 1] === net)));
+if (bad.length > 0) { console.error("run.sh: these agents are not started on the closed network " + net + ": " + bad.map((agent) => agent.id).join(", ")); process.exit(1); }
+' "$out/agents.json" "${H2H_NET:-h2h-task}" || exit 4
     export EVAL_ACP_TAG_RUNS=1
     export EVAL_CHECK_IMAGE="${EVAL_CHECK_IMAGE:-neore-h2h-check}"
     export EVAL_ACP_PROXY_LOG="$out/proxy.jsonl"

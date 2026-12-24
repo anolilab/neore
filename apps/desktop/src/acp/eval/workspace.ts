@@ -184,7 +184,13 @@ const runsHere: ToolProbe = (name) => {
 export const toolProblem = (task: EvalTask, probe: ToolProbe = runsHere): string | undefined => {
     const tool = toolOf(task);
 
-    return tool === undefined || probe(tool) ? undefined : `${tool === "check-image" ? `the check image ${PROBES[tool]?.at(-1) ?? ""} (docker)` : (PROBES[tool]?.[0] ?? tool)} is not installed or does not run`;
+    if (tool === undefined || probe(tool)) {
+        return undefined;
+    }
+
+    const name = tool === "check-image" ? `the check image ${PROBES[tool]?.at(-1) ?? ""} (docker)` : (PROBES[tool]?.[0] ?? tool);
+
+    return `${name} is not installed or does not run`;
 };
 
 /** What the selected tasks need that this machine lacks, one line per tool; empty when every check can run. */

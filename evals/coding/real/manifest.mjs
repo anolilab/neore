@@ -61,11 +61,22 @@ export const validateManifest = (manifest) => {
     need(LANGUAGES.includes(manifest.language), `language is ${LANGUAGES.join(", ")}`);
     need(manifest.modelCutoff === MODEL_CUTOFF, `modelCutoff is ${MODEL_CUTOFF}: record the cutoff the selection used and re-select when the model changes`);
     need(typeof manifest.canary === "string" && CANARY.test(manifest.canary), "canary is a NEORE-EVAL-CANARY- string with a UUID");
-    need(typeof manifest.prompt === "string" && manifest.prompt.trim().length >= 80 && manifest.prompt.length <= 4000, "prompt is 80 to 4,000 characters");
-    need(
-        typeof manifest.prompt !== "string" || !/github\.com|pull\/\d+|#\d{2,}|[0-9a-f]{40}/iu.test(manifest.prompt),
-        "the prompt names no address, pull request number or commit: it is written, not pasted",
-    );
+    if (manifest.track === "a") {
+        need(typeof manifest.prompt === "string" && manifest.prompt.trim().length >= 80 && manifest.prompt.length <= 4000, "prompt is 80 to 4,000 characters");
+        need(
+            typeof manifest.prompt !== "string" || !/github\.com|pull\/\d+|#\d{2,}|[0-9a-f]{40}/iu.test(manifest.prompt),
+            "the prompt names no address, pull request number or commit: it is written, not pasted",
+        );
+    } else {
+        // A long session is three prompts in one conversation: the exploration with its rules, then two changes.
+        need(
+            Array.isArray(manifest.prompts) &&
+                manifest.prompts.length === 3 &&
+                manifest.prompts.every((text) => typeof text === "string" && text.trim().length >= 80),
+            "prompts are three texts of at least 80 characters",
+        );
+        need(manifest.window?.declared === 200_000, "window.declared is the 200,000-token window of the track");
+    }
 
     const licence = manifest.licence;
 
@@ -126,6 +137,12 @@ export const validateManifest = (manifest) => {
         need(
             Array.isArray(test?.command) && test.command.length > 0 && test.command.every((word) => typeof word === "string"),
             "test.command is the fixed test command, as a list of words",
+        );
+        need(
+            manifest.vendor?.requirements === undefined ||
+                (Array.isArray(manifest.vendor.requirements) &&
+                    manifest.vendor.requirements.every((entry) => typeof entry === "string" && /^[A-Za-z0-9_.-]+==[0-9][A-Za-z0-9.!+_-]*$/u.test(entry))),
+            "vendor.requirements are name==version, nothing else",
         );
         need(
             manifest.language !== "rust" || (Number.isInteger(manifest.dependencies) && manifest.dependencies <= MAX_RUST_DEPENDENCIES),

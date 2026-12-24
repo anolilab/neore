@@ -97,7 +97,12 @@ export const isTestFile = (language, name) => {
     }
 
     if (language === "python") {
-        return /(^|\/)tests?\//u.test(name) || /(^|\/)test_[^/]*\.py$/u.test(name);
+        // pytest reads its configuration and a conftest.py from the working copy, so they are as much the tests as the test files are.
+        return (
+            /(^|\/)tests?\//u.test(name) ||
+            /(^|\/)test_[^/]*\.py$/u.test(name) ||
+            /(^|\/)(conftest\.py|pytest\.ini|\.pytest\.ini|tox\.ini|setup\.cfg|pyproject\.toml)$/u.test(name)
+        );
     }
 
     return /(^|\/)test\//u.test(name) || /\.test\.(?:ts|mts|js|mjs)$/u.test(name);

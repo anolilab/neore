@@ -3,8 +3,8 @@
 //   node pilot.mjs remaining <pilot folder> <agent id>     the agent's share of the ceiling less what its earlier invocations spent, in dollars (stdout)
 //   node pilot.mjs gate <pilot folder>                     the first-stage gate: per-agent and total projection of the whole pilot from stage one; exit 1 when it is not under the ceiling
 //
-// A pilot folder holds one run folder (`run.sh`'s H2H_OUT) per invocation: `<stage>/<agent id>/`. What an invocation spent is the proxy's own total (`logs/proxy-stats.json`, written by
-// run.sh when it ends), never an agent's report: a run that timed out reports none.
+// A pilot folder holds one run folder (`run.sh`'s H2H_OUT) per invocation: `<stage>/<agent id>/`. What an invocation spent is the proxy's own total (`proxy.jsonl`, written by
+// the proxy), never an agent's report: a run that timed out reports none.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,14 +13,33 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const loadPlan = (file = path.join(here, "pilot.json")) => JSON.parse(readFileSync(file, "utf8"));
 
-const readJson = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined);
-
-/** What one invocation spent and how many runs it made, from its run folder: the proxy's total, and the number of run tags the proxy saw. */
+/**
+ * What one invocation spent and how many runs it made, from its run folder: the sum of the dollars of the proxy's own append-only log (`proxy.jsonl`, which a crash or a rerun cannot
+ * overwrite) and the number of run tags in it. A folder with no readable log is an error, never zero: a spend nobody can read is not a spend of nothing.
+ */
 export const invocation = (folder) => {
-    const stats = readJson(path.join(folder, "logs", "proxy-stats.json"));
-    const runs = readJson(path.join(folder, "logs", "proxy-runs.json"));
+    const log = path.join(folder, "proxy.jsonl");
 
-    return { runs: runs === undefined ? 0 : Object.keys(runs).length, spentUsd: stats?.totalUsd ?? 0 };
+    if (!existsSync(log)) {
+        throw new Error(`${folder} has no proxy.jsonl: what that invocation spent cannot be read, and the pilot's budget is not known`);
+    }
+
+    const tags = new Set();
+    let spentUsd = 0;
+
+    for (const line of readFileSync(log, "utf8").split("\n")) {
+        if (line !== "") {
+            const entry = JSON.parse(line);
+
+            spentUsd += typeof entry.costUsd === "number" ? entry.costUsd : 0;
+
+            if (typeof entry.tag === "string" && typeof entry.costUsd === "number") {
+                tags.add(entry.tag);
+            }
+        }
+    }
+
+    return { runs: tags.size, spentUsd };
 };
 
 /** The invocations of one agent in a pilot folder, by stage: `{ stage, spentUsd, runs }`. */

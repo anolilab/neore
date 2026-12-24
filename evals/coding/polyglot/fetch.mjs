@@ -103,9 +103,9 @@ export const safeRelative = (name) => {
 
 /**
  * Reads a tar (as bytes, already un-gzipped) into `{ path, data }` files and a list of folders. Only regular files and folders are accepted: a link, a device, a
- * FIFO, or a name that is not a plain relative path stops the whole read. The single top folder GitHub adds is removed (and must be the same for every entry).
+ * FIFO, or a name that is not a plain relative path stops the whole read (a link too, unless `skipLinks` leaves links out). The single top folder GitHub adds is removed (and must be the same for every entry).
  */
-export const readTar = (bytes, expectedTop) => {
+export const readTar = (bytes, expectedTop, { skipLinks = false } = {}) => {
     const files = new Map();
     const folders = new Set();
     let top;
@@ -156,6 +156,12 @@ export const readTar = (bytes, expectedTop) => {
         const name = nextName ?? (prefix === "" ? own : `${prefix}/${own}`);
 
         nextName = undefined;
+
+        // A link is never written. The polyglot dataset has none, so it stops the read; a repository of the harder tracks may have some, and with `skipLinks` they are left out
+        // (and so out of its hash), never followed.
+        if (skipLinks && (type === "1" || type === "2")) {
+            continue;
+        }
 
         if (type !== "0" && type !== "5") {
             fail(`an entry is neither a file nor a folder (type ${JSON.stringify(type)}): ${JSON.stringify(name)}`);

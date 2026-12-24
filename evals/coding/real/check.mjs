@@ -242,6 +242,42 @@ const fail = (message, code = 1) => {
     process.exitCode = code;
 };
 
+/**
+ * The scripts of a long-session task (`spec.scripts`: file names in the task folder's `scripts/`), run with the program of the language in the check image or here, from the
+ * working copy. `rules.py` must print `REAL-RULES-OK` (and any other line it prints is the reason it did not); `notes.py` prints `REAL-NOTES ...` and never gates. Returns
+ * the reason the task fails, or undefined.
+ */
+const sessionScripts = async (scratch, env) => {
+    if ((spec.scripts ?? []).length === 0) {
+        return undefined;
+    }
+
+    const folder = path.join(root, ".neore-check");
+
+    mkdirSync(folder, { recursive: true });
+
+    try {
+        for (const name of [...spec.scripts, ...(spec.scriptFiles ?? [])]) {
+            copyFileSync(path.join(taskDir, "scripts", plainRelative(name)), path.join(folder, name));
+        }
+
+        for (const name of spec.scripts) {
+            // eslint-disable-next-line no-await-in-loop -- the scripts run one after the other, as the check's own commands do
+            const result = await run(["python3", "-I", "-B", path.join(".neore-check", name)], env, scratch, 120_000);
+
+            say(result.output);
+
+            if (name.startsWith("rules") && !/^REAL-RULES-OK$/mu.test(result.output)) {
+                return `the rule checker ${name} did not pass`;
+            }
+        }
+    } finally {
+        remove(folder);
+    }
+
+    return undefined;
+};
+
 /** A tool that is not installed is this machine's failure, not the agent's: the runner reads exit 127 that way. */
 const missingTool = (result, argv) => {
     if (result.missing || result.code === 127) {
@@ -293,7 +329,7 @@ const main = async () => {
 
         if (spec.runner === "pytest") {
             // pytest is in the image (/opt/pytest); the task's own source folders and its vendored wheels are on the import path, as absolute folders of the working copy.
-            env.PYTHONPATH = [...(spec.pythonPaths ?? []).map((name) => path.join(root, plainRelative(name))), ...(image === "" ? [] : ["/opt/pytest"])].join(
+            env.PYTHONPATH = [...(image === "" ? [] : ["/opt/pytest"]), ...(spec.pythonPaths ?? []).map((name) => path.join(root, plainRelative(name)))].join(
                 path.delimiter,
             );
         }
@@ -333,7 +369,15 @@ const main = async () => {
         const problem = problemOf(spec, result);
 
         if (problem === undefined) {
-            pass();
+            // A long-session task (Track B) has two more judges, scripts of its own that read the finished working copy: the rule checker, which gates, and the notes comparison, which
+            // is only reported. They are put into the working copy now, after the agent is done, and taken out again.
+            const verdict = await sessionScripts(scratch, env);
+
+            if (verdict === undefined) {
+                pass();
+            } else {
+                fail(verdict);
+            }
         } else {
             // For the build step that verifies a task: of the tests the pull request's fix makes pass, how many failed in this run and how many never ran (a build or collection error).
             if ((spec.failing ?? []).length > 0) {

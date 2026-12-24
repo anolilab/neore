@@ -1,0 +1,51 @@
+{
+    "schema": 1,
+    "track": "b",
+    "id": "b-py-click-long-session",
+    "repository": "pallets/click",
+    "parent": "8abb77a8432e03ed14a95f972b44f905279415a7",
+    "mergeCommit": "8abb77a8432e03ed14a95f972b44f905279415a7",
+    "contentHash": "44a3bb5632de3e5895e913ad6835eec16aa20675c959af8c70319c746ff1df04",
+    "mergeFilesSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "language": "python",
+    "licence": {
+        "spdx": "BSD-3-Clause",
+        "file": "LICENSE.txt",
+        "copyright": "Copyright 2014 Pallets"
+    },
+    "modelCutoff": "2026-10-31",
+    "canary": "NEORE-EVAL-CANARY-787a3acb-eb65-4ffa-aaf6-9ea75874632a",
+    "pythonPaths": ["src"],
+    "hidden": ["tests/test_port.py"],
+    "files": {
+        "source": []
+    },
+    "prompts": [
+        "This repository is the click package (`src/click`, with its tests in `tests/` and its documentation in `docs/`). Before you change anything, read it, and write `NOTES.md` at the root of the repository with exactly these four sections, in this order, each with one line per item in the form shown, sorted by the first word of the line:\n\n## Param types\nEvery class of `src/click/types.py` that is a subclass of `ParamType`, directly or through other classes of that file (`ParamType[str]` counts as `ParamType`), as `ClassName: <value>`, where the value is the string its class body sets as `name` (or inherits from a base class of that file), or `None` when none does.\n\n## Tests per type\nFor each class of the first section, `ClassName: N`, where N is the number of test functions (a `def test_...` at any depth, in any file under `tests/`) whose text, from its `def` line to its last line, contains the class name as a whole word.\n\n## Exit codes\nEvery class of `src/click/exceptions.py` that has an `exit_code` (set in its own class body or inherited from a base class of that file), as `ClassName: N`.\n\n## Callers of term_len\nEvery function or method of `src/click` (not of the tests) that calls `term_len`, either as `term_len(...)` or as `something.term_len(...)`, as the dotted path `module.Class.function` (the module as `click.formatting`, the classes around the function, then the innermost function that contains the call; nothing for the functions around that one).\n\nThen, for the rest of this session (these rules are given once, they apply to every change you make to `src/click` from now on, and not to `NOTES.md` or to tests):\n1. Every private helper you add (a function, method or class whose name starts with an underscore, a dunder method excepted) is named `_ck_` followed by what it does. A name that a prompt gives you is exempt.\n2. Every message of an exception that code you add raises (`raise SomeError(\"...\")`, `self.fail(\"...\")`) begins with `E`, three digits and a colon, for instance `E401: ...`.\n3. Every public name you add (a class, function or method that does not start with an underscore; and a module-level constant) carries a documentation line: the last line of its docstring is `.. versionadded:: 9.0` (for a constant, the line directly above it is the comment `# versionadded: 9.0`).",
+        "Add a parameter type for network ports to click. It is a class `PortParamType` in `src/click/types.py` that derives from `IntRange`, so that it reuses the range handling that class already has (a port is an integer from 1 to 65535), and an instance `PORT` of it that is available as `click.PORT` the way `click.INT` is. Its `name` is `port`. A value that is not an integer, or not in 1 to 65535, fails with `click.BadParameter` as every parameter type's failures do, and the message of every such failure begins with the code `E401: ` and goes on to say what was wrong, including the range.",
+        "Extend the port type. `PortParamType` takes a keyword argument `privileged` (default `True`). With `privileged=False` a port below 1024 fails with `click.BadParameter` whose message begins `E402: ` and names 1024; every other failure keeps the code `E401: `, and `privileged=True` accepts what it did before. Then add `click.port_option(*param_decls, default=None, privileged=True, **attrs)` in `src/click/decorators.py`, exported as `click.port_option` like the other decorators: it is `click.option` with the type `PortParamType(privileged=privileged)`, the metavar `PORT`, the given default (shown in the help only when there is one) and any other attributes passed on."
+    ],
+    "test": {
+        "command": [
+            "python3",
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "-rA",
+            "-q",
+            "--tb=line",
+            "--no-header",
+            "tests/test_port.py",
+            "tests/test_types",
+            "tests/test_options.py",
+            "tests/test_basic.py",
+            "tests/test_formatting.py"
+        ]
+    },
+    "window": {
+        "declared": 200000,
+        "firstEditAfterFreshInputOfAtLeast": 0.6,
+        "wholeSessionAtLeast": 1.3
+    }
+}
