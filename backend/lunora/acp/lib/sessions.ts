@@ -3,6 +3,7 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { isDeviceInScope } from "../../devices/lib/scope";
 import { patchById } from "../../lib/patch";
 import { SESSION_TOUCH_MS } from "./constants";
+import { revokeTokensOfSession } from "./gateway-token";
 import { markerOfEndedSession } from "./move-marker";
 import { offerOf } from "./start";
 import { forkStartStillLive } from "./undecided-fork";
@@ -102,6 +103,9 @@ export const touchSession = async (ctx: Pick<MutationCtx, "db">, session: Sessio
  * The row is read again when it carries the mark, so a stale copy never writes old fields back.
  */
 export const endSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Session, now: number): Promise<void> => {
+    // The gateway tokens the session was given end with it, whichever path ended it.
+    await revokeTokensOfSession(ctx, session, now);
+
     // A fork whose `acp_start` the computer already claimed keeps its mark until that start lapses: the agent may still open and fork the
     // source's session, and releasing the source here (a delete) would let a turn into it that the fork then holds without its chat.
     // `hasUndecidedFork` lets go once the start lapses; a start nobody claimed is withdrawn and has nothing to wait for.
@@ -120,4 +124,10 @@ export const endSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Sessi
         updatedAt: now,
         ...(settled !== undefined && { move: settled }),
     });
+};
+
+/** Removes a session's row for good (its thread is gone, or its import was stale): its gateway tokens end with it, as with {@link endSessionRow}. */
+export const deleteSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Session, now: number): Promise<void> => {
+    await revokeTokensOfSession(ctx, session, now);
+    await ctx.db.delete("acpSessions", session._id);
 };

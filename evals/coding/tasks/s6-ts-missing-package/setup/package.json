@@ -1,0 +1,11 @@
+{
+  "name": "tasklib",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "pad-helper": "file:./vendor/pad-helper"
+  }
+}

@@ -17,7 +17,7 @@ import { eraseCheckpointsOfThread } from "./lib/checkpoint-rows";
 import { newestHostStream } from "./lib/host-streams";
 import { clearMovePlansOf } from "./lib/move-plan";
 import { isHostRunThread } from "./lib/host-thread";
-import { reopenableSession } from "./lib/sessions";
+import { deleteSessionRow, reopenableSession } from "./lib/sessions";
 import { moveViewOf } from "./move";
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vWorktreeState } from "./validators";
 
@@ -128,7 +128,7 @@ export const deleteSessionsOfThread = internalMutation
         await clearMovePlansOf(ctx, page);
 
         for (const session of page) {
-            await ctx.db.delete("acpSessions", session._id);
+            await deleteSessionRow(ctx, session, Date.now());
         }
 
         // The thread's checkpoint rows go with it, and any list of paths a dry run left unread.

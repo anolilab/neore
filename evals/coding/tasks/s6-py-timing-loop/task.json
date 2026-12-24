@@ -1,0 +1,15 @@
+{
+  "id": "s6-py-timing-loop",
+  "repo": "py-inventory",
+  "prompts": [
+    "`python3 tools/run_checks.py` fails. Make it pass."
+  ],
+  "tags": [
+    "py",
+    "s6",
+    "loop",
+    "timing"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

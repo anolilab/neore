@@ -53,7 +53,7 @@
   The size caps and the type list are PROVISIONAL (not measured) — one pair of
   constants, `acp/lib/constants.ts` and `device-core/src/media.rs`, pinned
   equal by `media-limits.test.ts`.
-  Host turns write no usage row and charge no credit.
+  Host turns write no usage row and charge no credit; a session that routes through the gateway is metered there against a token with a budget (`acp/gateway-token.ts`; what each token holds is `holdOf`, which needs the gateway's `/internal/keys/spend` numbers and the usage report's `tokenRef`; `docs/agents/backend-acp.md`), never by anything the computer reports.
   **File-event hooks** (`apps/desktop/src/acp/hooks/`, acp-agent-host.md §4.10)
   read `.neore/hooks.json` from the approved folder — repository content, so inert until the
   local device window approves that file's SHA-256 (re-read and re-hashed when a hook fires),

@@ -21,6 +21,7 @@ import {
     vAcpWorkCheckpoint,
     vAgentUsage,
     vCheckpointStateRecord,
+    vGatewayTokenState,
     vHostEvent,
     vLastRestore,
     vMoveReason,
@@ -333,6 +334,66 @@ export const collectAcpSessionsForExport = internalQuery
         return { events, sessions: [], ...(next !== undefined && { next }) };
     });
 
+/** A gateway token of a host session as the export carries it: when, how much and where it ended. Never its hash. */
+const vExportGatewayToken = v.object({
+    budget: v.number(),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+    hostSessionId: v.string(),
+    organizationId: v.string(),
+    revokedAt: v.optional(v.number()),
+    state: vGatewayTokenState,
+    threadId: v.string(),
+});
+
+/** Ledger rows one export reads, in pages: the ledger prunes what expired a day ago, so a member holds far fewer. */
+const EXPORT_GATEWAY_TOKEN_PAGE = 200;
+const EXPORT_GATEWAY_TOKEN_PAGES = 5;
+
+/**
+ * The member's gateway token ledger (`acp/lib/gateway-token.ts`), oldest first, up to the export's bound; `truncated` when there are more. Read once
+ * by the export step beside the session pages, and counted against its read budget there.
+ */
+export const collectGatewayTokensForExport = internalQuery
+    .input({ userId: v.string() })
+    .output(v.object({ rows: v.array(vExportGatewayToken), truncated: v.boolean() }))
+    .query(async ({ args: { userId }, ctx }) => {
+        const rows: Infer<typeof vExportGatewayToken>[] = [];
+        let cursor: string | undefined;
+
+        for (let pages = 0; pages < EXPORT_GATEWAY_TOKEN_PAGES; pages += 1) {
+            const result = await ctx.db.acpGatewayTokens.findMany({
+                cursor,
+                limit: EXPORT_GATEWAY_TOKEN_PAGE,
+                orderBy: [{ createdAt: "asc" }],
+                where: { userId },
+            });
+
+            rows.push(
+                ...result.page.map(({ budget, createdAt, expiresAt, hostSessionId, organizationId, revokedAt, state, threadId }) => {
+                    return {
+                        budget,
+                        createdAt,
+                        expiresAt,
+                        hostSessionId,
+                        organizationId,
+                        state,
+                        threadId: threadId as string,
+                        ...(revokedAt !== undefined && { revokedAt }),
+                    };
+                }),
+            );
+
+            if (result.isDone) {
+                return { rows, truncated: false };
+            }
+
+            cursor = result.continueCursor ?? undefined;
+        }
+
+        return { rows, truncated: true };
+    });
+
 type EventRecord = { event: Infer<typeof vHostEvent>; seq: number; threadId: string; turnId: string };
 
 /**
@@ -456,10 +517,13 @@ export const deleteUserAcpSessions = internalMutation
     .mutation(async ({ args: { userId }, ctx }) => {
         const { page } = await ctx.db.acpSessions.findMany({ limit: BATCH, where: { userId } });
         const { page: checkpoints } = await ctx.db.acpCheckpoints.findMany({ limit: BATCH, where: { userId } });
+        const { page: tokens } = await ctx.db.acpGatewayTokens.findMany({ limit: BATCH, where: { userId } });
 
         await Promise.all(page.map(async (row) => await ctx.db.delete("acpSessions", row._id)));
+        // The ledger holds hashes, never a token; the gateway's rows for them were erased by the step before this one.
+        await Promise.all(tokens.map(async (row) => await ctx.db.delete("acpGatewayTokens", row._id)));
         // The rows hold no path (`schema.ts`); any list of paths a dry run left is on its call, which the devices module erases with the account.
         await Promise.all(checkpoints.map(async (row) => await ctx.db.delete("acpCheckpoints", row._id)));
 
-        return { hasMore: page.length >= BATCH || checkpoints.length >= BATCH };
+        return { hasMore: page.length >= BATCH || checkpoints.length >= BATCH || tokens.length >= BATCH };
     });

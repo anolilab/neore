@@ -17,8 +17,10 @@
 //!   that says its network is not blocked.
 //! - **macOS:** `sandbox-exec` with a generated SBPL profile. Every path reaches
 //!   the profile as a `-D` parameter, never spliced into its text.
-//! - **Windows:** no sandbox. Commands run in a kill-on-close Job Object
-//!   (`shell.rs`) and are reported as unsandboxed.
+//! - **Windows:** a sandbox for the first-party agent's tools only (`winconfine/`: the operating system's process
+//!   container where the machine has it, else an AppContainer with the approved folders granted by a journalled
+//!   walk). Everything else (the chat-side tools, local MCP servers) has none: commands run in a kill-on-close
+//!   Job Object (`shell.rs`) and are reported as unsandboxed.
 //!
 //! Network access has three tiers ([`NetworkTier`]). `Off` (the default for shell
 //! commands) blocks it on macOS and Linux; on Linux that means no sockets except
@@ -31,26 +33,39 @@
 //! by port, not by address, so a rule for the proxy's port would also admit that
 //! port on every other host, and seccomp cannot read the address. The tier is
 //! therefore refused there ([`dependencies_support`]), never downgraded to `On`.
-//! Windows has no sandbox. The user's "Require sandbox for shell commands and
-//! local MCP servers" setting (default on) refuses `shell_run` and local MCP
-//! servers where [`support`] says unavailable.
+//! The user's "Require sandbox for shell commands and local MCP servers" setting (default on) refuses `shell_run` and local MCP
+//! servers where [`support`] says unavailable (on Windows, for every caller but the first-party agent's tools, which ask
+//! `winconfine::support`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+use crate::protect::{Protect, PROTECTED_GIT_ENTRIES, PROTECTED_RC_FILES};
+
 /// How far a sandboxed program may reach into the network.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 pub enum NetworkTier {
-    /// No network (macOS and Linux; Windows has no sandbox to enforce it).
+    /// No network (macOS, Linux and the first-party agent's Windows confinement).
     #[default]
     Off,
     /// Only the package registries and source hosts of [`crate::egress::DEPENDENCY_HOSTS`].
     Dependencies,
     /// Everything.
     On,
+}
+
+impl NetworkTier {
+    /// The tier of a yes/no network switch (a server has no tiers): everything, or nothing.
+    pub fn from_allowed(allowed: bool) -> Self {
+        if allowed {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
 }
 
 /// Whether this computer can confine a shell command, probed per call.
@@ -75,7 +90,8 @@ pub struct Policy {
     pub home: Option<PathBuf>,
     /// How far the command may reach into the network. `Off` is denied on macOS
     /// and, on Linux, by refusing every socket family but Unix and netlink
-    /// (seccomp); `Dependencies` only on macOS. Windows does not enforce it.
+    /// (seccomp); `Dependencies` only on macOS. Windows enforces `Off` and `On` for the first-party agent's tools, and
+    /// refuses `Dependencies`.
     pub network: NetworkTier,
     /// The loopback port of the filtering proxy a `Dependencies` program may
     /// connect to. Not part of the planned policy: the caller starts the proxy
@@ -86,6 +102,40 @@ pub struct Policy {
     /// filter does not cover). The command keeps its Landlock confinement and
     /// the prompt says the network is open.
     pub network_gap: Option<String>,
+    /// Caller's choice, off by default (the chat-side tools never set it). macOS only: the profile denies
+    /// libproc's view of processes outside this sandbox (`proc_pidpath`, `proc_pidinfo`, `lsof -p <other>`).
+    /// **It does not hide another process's arguments or environment** (`sysctl kern.procargs2` is not governed
+    /// by `process-info*`) **and not the process list** (`pgrep`, `kill -0`, `sysctl kern.proc` still work), so it
+    /// is no cover for a secret in a parent's environment. Linux: no effect (Landlock already scopes other
+    /// processes).
+    pub hide_processes: bool,
+    /// Caller's choice, off by default: paths inside the shared folders a command may not write ([`Protect`], which
+    /// names the folders it covers). macOS only, by the profile. Landlock cannot carve an exception out of a
+    /// writable folder, so on Linux the file tools refuse these paths (`fs.rs`) and a command can still write them
+    /// ([`protect_gap`]).
+    pub protect: Option<Protect>,
+    /// Caller's choice, off by default (the chat-side tools never set it): the run's `git` reads an empty global
+    /// configuration file in the run's temp folder, and no system one ([`crate::shell::git_config_env`]). The profile
+    /// hides the home folder's contents, so without it `git` meets `~/.gitconfig` as a refusal instead of an absence
+    /// and stops with "unable to access". Nothing of the person's own configuration (credentials, signing, an
+    /// identity) is made readable.
+    pub own_git_config: bool,
+}
+
+/// `name` as an SBPL/regex pattern that matches it in any letter case.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+fn case_blind(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_alphabetic() {
+                format!("[{}{}]", c.to_ascii_lowercase(), c.to_ascii_uppercase())
+            } else if c == '.' {
+                "[.]".to_owned()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
 }
 
 /// Read-only system folders on Linux. `/run` is NOT listed whole: the user's
@@ -153,13 +203,9 @@ const HOME_TOOLCHAINS: &[&str] = &[
 ];
 
 pub fn home() -> Option<PathBuf> {
-    #[cfg(windows)]
-    let home = std::env::var_os("USERPROFILE");
-    #[cfg(not(windows))]
-    let home = std::env::var_os("HOME");
-
-    home.map(PathBuf::from)
-        .filter(|path| path.is_absolute() && path.parent().is_some())
+    crate::config_dir::home(crate::config_dir::Platform::current(), |name| {
+        std::env::var_os(name)
+    })
 }
 
 impl Policy {
@@ -182,6 +228,9 @@ impl Policy {
             network: NetworkTier::Off,
             proxy_port: None,
             network_gap: None,
+            hide_processes: false,
+            protect: None,
+            own_git_config: false,
         }
     }
 }
@@ -263,6 +312,16 @@ pub fn seatbelt_profile(policy: &Policy) -> (String, Vec<(String, String)>) {
         }
     }
 
+    // Opt-in (the agent's tool path); measured on macOS: the libproc calls about processes outside the sandbox fail,
+    // `lsof -p <own pid>` and `git`, `node`, `python` keep working. `process-info-listpids` stays allowed because
+    // `lsof` of the sandbox's own processes needs it. The process list and other processes' arguments and
+    // environment stay readable: see [`Policy::hide_processes`].
+    if policy.hide_processes {
+        profile.push_str(
+            "(deny process-info*)\n(allow process-info* (target same-sandbox))\n(allow process-info-listpids)\n",
+        );
+    }
+
     profile.push_str(
         "(allow file-write*\n    \
          (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/dtracehelper\")\n    \
@@ -275,6 +334,64 @@ pub fn seatbelt_profile(policy: &Policy) -> (String, Vec<(String, String)>) {
     }
 
     profile.push_str(")\n");
+
+    // After the write allowance: a later rule wins. Every write, create, rename and removal of a protected path is
+    // denied, so a protected file cannot be replaced by a rename either, and `git init`, `git clone` and
+    // `git worktree add` (which make a `.git`, its `hooks` and `config`) fail. Hard links and symlinks to a
+    // protected path are refused by the same rules (measured). The folders a file could be swapped through, by moving
+    // its folder away, are refused as well: those above a `Protect::files` entry, and a `.git`'s `modules/<name>` and
+    // `worktrees/<name>` (which hold a submodule's and a worktree's own `config` and `hooks`).
+    if let Some(protect) = &policy.protect {
+        let git = case_blind(".git");
+        let alternatives = |names: &[&str]| {
+            names
+                .iter()
+                .map(|name| case_blind(name))
+                .collect::<Vec<_>>()
+                .join("|")
+        };
+        let entries = alternatives(PROTECTED_GIT_ENTRIES);
+        let rc = alternatives(PROTECTED_RC_FILES);
+        let (modules, worktrees) = (case_blind("modules"), case_blind("worktrees"));
+        let mut denied = Vec::new();
+
+        for (index, root) in protect.roots.iter().enumerate() {
+            let name = format!("PROTECT_{index}");
+            let start = format!("(regex (string-append \"^\" (regex-quote (param \"{name}\")) \"");
+
+            params.push((name, root.to_string_lossy().into_owned()));
+            denied.push(format!("{start}/(.*/)?{git}/({entries})(/|$)\"))"));
+            denied.push(format!(
+                "{start}/(.*/)?{git}/{modules}/(.*/)?({entries})(/|$)\"))"
+            ));
+            denied.push(format!(
+                "{start}/(.*/)?{git}/{worktrees}/[^/]+/({entries})(/|$)\"))"
+            ));
+            denied.push(format!(
+                "{start}/(.*/)?{git}/({modules}/(.*/)?{modules}|{modules}|{worktrees})/[^/]+$\"))"
+            ));
+            denied.push(format!("{start}/(.*/)?{git}$\"))"));
+            denied.push(format!("{start}/({rc})$\"))"));
+        }
+
+        for (index, file) in protect.files.iter().enumerate() {
+            let name = format!("PROTECT_FILE_{index}");
+
+            params.push((name.clone(), file.to_string_lossy().into_owned()));
+            denied.push(format!("(literal (param \"{name}\"))"));
+        }
+
+        for (index, folder) in protect.guarded_folders().iter().enumerate() {
+            let name = format!("PROTECT_DIR_{index}");
+
+            params.push((name.clone(), folder.to_string_lossy().into_owned()));
+            denied.push(format!("(literal (param \"{name}\"))"));
+        }
+
+        if !denied.is_empty() {
+            profile.push_str(&format!("(deny file-write* {})\n", denied.join(" ")));
+        }
+    }
 
     if let Some(home) = &policy.home {
         params.push(("HOME".to_owned(), home.to_string_lossy().into_owned()));
@@ -696,6 +813,15 @@ fn linux_support(abi: i64, procfs: bool) -> Support {
     }
 }
 
+/// Why there is no sandbox where there is none. Windows says so in its own words: only the first-party agent's tools have
+/// one (`winconfine/`), and not on every machine. The phrase before the bracket is the one the desktop's diagnostics
+/// recognise.
+pub const NO_SANDBOX: &str = if cfg!(windows) {
+    "there is no shell sandbox on this operating system (on Windows only Neore's own agent has one, and it is not available here)"
+} else {
+    "there is no shell sandbox on this operating system"
+};
+
 /// Whether `shell_run` can be sandboxed on this computer right now.
 pub fn support() -> Support {
     #[cfg(target_os = "linux")]
@@ -714,7 +840,7 @@ pub fn support() -> Support {
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
-        Support::Unavailable("there is no shell sandbox on this operating system".into())
+        Support::Unavailable(NO_SANDBOX.into())
     }
 }
 
@@ -756,7 +882,12 @@ pub fn dependencies_support() -> Result<(), String> {
         Err(DEPENDENCIES_UNSUPPORTED_LINUX.to_owned())
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        Err("the Windows confinement has no filter for single hosts, so the network is either off or on".to_owned())
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         Err("there is no sandbox on this operating system".to_owned())
     }
@@ -783,6 +914,22 @@ impl Subject {
             Subject::Shell => "\"Network for shell commands\" in this computer's device settings",
             Subject::Mcp => "the server's network setting in this computer's device settings",
         }
+    }
+}
+
+/// The name of the setting that makes a sandbox a requirement, as the person reads it.
+const REQUIRE_SANDBOX_SETTING: &str = "Require sandbox for shell commands and local MCP servers";
+
+/// Whether changing files may go ahead where `support` says whether there is a sandbox: it may where there is one, and where
+/// the person turned the requirement off. (The first-party agent's file tools ask this on a platform with no sandbox, as its
+/// command tool does through [`policy_for_call`]; the confinement of a file tool itself is the path check.)
+pub fn require_for_files(support: &Support, allow_unsandboxed: bool) -> Result<(), String> {
+    match support {
+        Support::Available(_) => Ok(()),
+        Support::Unavailable(_) if allow_unsandboxed => Ok(()),
+        Support::Unavailable(reason) => Err(format!(
+            "changing files is refused: {reason}, and \"{REQUIRE_SANDBOX_SETTING}\" is on. To let this agent change files and run commands without a sandbox, turn that setting off in this computer's device settings."
+        )),
     }
 }
 
@@ -837,7 +984,7 @@ fn plan_call(
     home: Option<&Path>,
 ) -> Result<Option<Policy>, String> {
     let what = subject.plural();
-    let setting = "Require sandbox for shell commands and local MCP servers";
+    let setting = REQUIRE_SANDBOX_SETTING;
 
     match support {
         Support::Available(_) => match (network_gap, dependencies) {
@@ -869,6 +1016,21 @@ fn plan_call(
     }
 }
 
+/// The refusal of a command that was planned for a sandbox and whose sandbox cannot be set up when it starts (Windows: the
+/// confinement), where the person has not allowed commands without one.
+pub(crate) fn confinement_refusal(reason: &str) -> String {
+    format!(
+        "this command must run sandboxed, and the sandbox could not be set up: {reason}. To run commands without a sandbox, turn off \"{REQUIRE_SANDBOX_SETTING}\" in this computer's device settings."
+    )
+}
+
+/// What a command says first when it ran without the sandbox it was planned for, because the person turned the requirement off.
+pub(crate) fn confinement_fallback_note(reason: &str) -> String {
+    format!(
+        "[This command ran WITHOUT a sandbox: the sandbox could not be set up ({reason}), and \"{REQUIRE_SANDBOX_SETTING}\" is off.]"
+    )
+}
+
 /// What a sandboxed command can and cannot do, as the prompt says it. Each
 /// platform states only what its mechanism enforces (see the module docs).
 #[cfg(target_os = "macos")]
@@ -884,7 +1046,15 @@ const SANDBOX_LIMITS: &str =
      and toolchain folders besides them. Local IPC (D-Bus, SSH and GPG agents, other sockets) is \
      NOT isolated.";
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+const SANDBOX_LIMITS: &str =
+    "it can change files only in the shared folders and its own private temp folder, cannot read your home \
+     folder or anything else of yours outside the shared folders, and cannot open your other programs. The \
+     system's own files stay readable. Files in the shared folders that have several names (hard links) or are \
+     links to another place cannot be used by it. Local services that every sandboxed program may use (named \
+     pipes and COM servers that allow app containers) are NOT isolated.";
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 const SANDBOX_LIMITS: &str =
     "it can change files only in the shared folders and reads only system \
      and toolchain folders besides them. Local IPC (D-Bus, SSH and GPG agents, other sockets) and \
@@ -917,14 +1087,29 @@ fn network_sentence(policy: &Policy, subject: Subject) -> String {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+fn network_sentence(policy: &Policy, subject: Subject) -> String {
+    match policy.network {
+        NetworkTier::On => {
+            " Network access is allowed by this computer's device settings.".to_owned()
+        }
+        // Unreachable from a planned policy (`dependencies_support` refuses it); worded in case one is described anyway.
+        NetworkTier::Dependencies => DEPENDENCIES_SENTENCE.to_owned(),
+        NetworkTier::Off => format!(
+            " Network access is blocked. Allow everything in {} to change that.",
+            subject.network_setting()
+        ),
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 fn network_sentence(_policy: &Policy, _subject: Subject) -> String {
     String::new()
 }
 
 /// The prompt's words for the "common dependencies only" tier.
 #[cfg_attr(
-    not(any(target_os = "macos", target_os = "linux", test)),
+    not(any(target_os = "macos", target_os = "linux", windows, test)),
     allow(dead_code)
 )]
 const DEPENDENCIES_SENTENCE: &str = " Network access is limited to common package registries and source hosts \
@@ -933,6 +1118,25 @@ const DEPENDENCIES_SENTENCE: &str = " Network access is limited to common packag
     encrypted traffic: those hosts can still receive any data the program sends them, for example a push to a \
     repository or a package publish, and a host that also serves other sites could be asked for them. A program \
     that does not use HTTPS through the filter, or that hides the server name, has no network.";
+
+/// What a caller's protected paths do not cover for a shell command, to put in its prompt: `None` when the macOS
+/// profile enforces them, or when none were asked for. Elsewhere only the file tools refuse them (Landlock cannot
+/// carve an exception out of a writable folder, and an unsandboxed command has no confinement at all).
+pub fn protect_gap(policy: Option<&Policy>, requested: bool) -> Option<&'static str> {
+    match policy {
+        _ if !requested => None,
+        None => Some(
+            "Protected paths (git hooks and configuration, shell start-up files) are not enforced for this command: \
+             it runs without a sandbox. Only edits through the file tools refuse them.",
+        ),
+        Some(_) if cfg!(target_os = "macos") => None,
+        Some(_) => Some(
+            "Protected paths (git hooks and configuration, shell start-up files) are not enforced for shell commands \
+             on this operating system, whose sandbox cannot carve exceptions out of a writable folder. Only edits \
+             through the file tools refuse them.",
+        ),
+    }
+}
 
 /// The line the approval prompt shows about a sandboxed shell command.
 pub fn describe(support: &Support, policy: Option<&Policy>) -> String {
@@ -1006,12 +1210,39 @@ pub fn sandboxed_command(
     {
         let _ = (policy, program, args);
 
-        Err("there is no shell sandbox on this operating system".to_owned())
+        Err(NO_SANDBOX.to_owned())
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn changing_files_without_a_sandbox_is_refused_until_the_requirement_is_off() {
+        let none = Support::Unavailable(NO_SANDBOX.into());
+        let some = Support::Available("a sandbox".into());
+
+        let refusal = require_for_files(&none, false).unwrap_err();
+
+        assert!(
+            refusal.contains(NO_SANDBOX) && refusal.contains(REQUIRE_SANDBOX_SETTING),
+            "{refusal}"
+        );
+        assert!(require_for_files(&none, true).is_ok());
+        assert!(require_for_files(&some, false).is_ok());
+        assert!(require_for_files(&some, true).is_ok());
+    }
+
+    #[test]
+    fn the_refusal_where_there_is_no_sandbox_names_windows_on_windows_and_keeps_the_phrase_the_desktop_reads(
+    ) {
+        // The desktop's diagnostics recognise this phrase; it must stay in the text.
+        assert!(super::NO_SANDBOX.starts_with("there is no shell sandbox on this operating system"));
+        assert_eq!(
+            super::NO_SANDBOX.contains("on Windows only Neore's own agent has one"),
+            cfg!(windows)
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -1036,6 +1267,9 @@ mod tests {
             network: NetworkTier::Off,
             proxy_port: None,
             network_gap: None,
+            hide_processes: false,
+            protect: None,
+            own_git_config: false,
         }
     }
 
@@ -1283,6 +1517,182 @@ mod tests {
             policy_for_call(&missing, false, NetworkTier::Off, &roots, None)
                 .unwrap_err()
                 .starts_with("shell commands must run sandboxed")
+        );
+    }
+
+    /// The profile of a default policy, pinned: the opt-in confinement options (`hide_processes`, `protect`) must
+    /// leave it byte for byte as the chat-side tools have always had it. Built from explicit fields, not
+    /// `for_roots`, which lists more read folders on Linux.
+    #[test]
+    fn the_seatbelt_profile_of_a_default_policy_is_pinned() {
+        let (profile, params) = seatbelt_profile(&Policy {
+            writable: vec![PathBuf::from("/r")],
+            readable: vec![PathBuf::from("/usr"), PathBuf::from("/h/.cargo/bin")],
+            home: Some(PathBuf::from("/h")),
+            network: NetworkTier::Off,
+            proxy_port: None,
+            network_gap: None,
+            hide_processes: false,
+            protect: None,
+            own_git_config: false,
+        });
+
+        assert_eq!(
+            profile,
+            "(version 1)\n(allow default)\n(deny file-write*)\n\
+             (deny process-exec (literal \"/usr/bin/open\") (literal \"/usr/bin/osascript\") (literal \"/bin/launchctl\"))\n\
+             (deny appleevent-send)\n\
+             (deny mach-lookup (global-name \"com.apple.coreservices.launchservicesd\"))\n\
+             (deny network*)\n\
+             (allow file-write*\n    \
+             (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/dtracehelper\")\n    \
+             (regex #\"^/dev/fd/\")\n    \
+             (subpath (param \"WRITE_0\")))\n\
+             (deny file-read* (subpath (param \"HOME\")))\n\
+             (allow file-read-metadata (subpath (param \"HOME\")))\n\
+             (allow file-read*\n    \
+             (subpath (param \"WRITE_0\"))\n    \
+             (subpath (param \"READ_1\"))\n    \
+             (subpath (param \"READ_2\")))\n"
+        );
+        assert_eq!(
+            params,
+            vec![
+                ("WRITE_0".to_owned(), "/r".to_owned()),
+                ("READ_1".to_owned(), "/usr".to_owned()),
+                ("READ_2".to_owned(), "/h/.cargo/bin".to_owned()),
+                ("HOME".to_owned(), "/h".to_owned()),
+            ]
+        );
+    }
+
+    /// Both options are opt-in: a policy built the way every existing caller builds it has neither.
+    #[test]
+    fn a_default_policy_hides_no_process_and_protects_no_path() {
+        let policy = Policy::for_roots(&[PathBuf::from("/r")], None);
+
+        assert!(!policy.hide_processes);
+        assert_eq!(policy.protect, None);
+
+        let (profile, _) = seatbelt_profile(&policy);
+
+        assert!(!profile.contains("process-info"));
+        assert!(!profile.contains("PROTECT"));
+    }
+
+    #[test]
+    fn hiding_processes_adds_only_the_process_info_rules() {
+        let plain = Policy::for_roots(&[PathBuf::from("/r")], None);
+        let (before, _) = seatbelt_profile(&plain);
+        let (after, _) = seatbelt_profile(&Policy {
+            hide_processes: true,
+            ..plain
+        });
+
+        assert!(after.contains(
+            "(deny process-info*)\n(allow process-info* (target same-sandbox))\n(allow process-info-listpids)\n"
+        ));
+        assert_eq!(
+            after.replace(
+                "(deny process-info*)\n(allow process-info* (target same-sandbox))\n(allow process-info-listpids)\n",
+                ""
+            ),
+            before
+        );
+    }
+
+    fn protecting(roots: &[&str], files: &[&str]) -> Policy {
+        Policy {
+            protect: Some(Protect {
+                files: files.iter().map(PathBuf::from).collect(),
+                roots: roots.iter().map(PathBuf::from).collect(),
+            }),
+            ..Policy::for_roots(&roots.iter().map(PathBuf::from).collect::<Vec<_>>(), None)
+        }
+    }
+
+    #[test]
+    fn protect_makes_the_profile_deny_the_same_names_after_the_write_allowance() {
+        let (profile, params) =
+            seatbelt_profile(&protecting(&["/r"], &["/r/.agent/deep/settings.json"]));
+        let allowance = profile.find("(allow file-write*").unwrap();
+        let denial = profile.find("(deny file-write* (regex").unwrap();
+
+        assert!(denial > allowance, "a later rule wins in SBPL");
+        assert!(profile.contains("(literal (param \"PROTECT_FILE_0\"))"));
+        // The folders a file could be swapped through, and a submodule's and a worktree's own folders.
+        assert!(profile.contains("(literal (param \"PROTECT_DIR_0\"))"));
+        assert!(profile.contains("(literal (param \"PROTECT_DIR_1\"))"));
+        assert!(profile.contains("/[^/]+$\")"));
+        assert!(params.contains(&("PROTECT_0".to_owned(), "/r".to_owned())));
+        assert!(params.contains(&(
+            "PROTECT_FILE_0".to_owned(),
+            "/r/.agent/deep/settings.json".to_owned()
+        )));
+        assert!(params.contains(&("PROTECT_DIR_0".to_owned(), "/r/.agent/deep".to_owned())));
+        assert!(params.contains(&("PROTECT_DIR_1".to_owned(), "/r/.agent".to_owned())));
+        assert_eq!(profile.matches('(').count(), profile.matches(')').count());
+        // A path is never spliced into the text.
+        assert!(!profile.contains("/r/.agent"));
+
+        // The profile is built from the very lists the predicate reads, so neither can name more than the other.
+        for name in PROTECTED_GIT_ENTRIES.iter().chain(PROTECTED_RC_FILES) {
+            assert!(profile.contains(&case_blind(name)), "{name}");
+        }
+
+        for shape in [
+            "/(.*/)?[.][gG][iI][tT]/(",
+            "/(.*/)?[.][gG][iI][tT]/[mM][oO][dD][uU][lL][eE][sS]/(.*/)?(",
+            "/(.*/)?[.][gG][iI][tT]/[wW][oO][rR][kK][tT][rR][eE][eE][sS]/[^/]+/(",
+            "/(.*/)?[.][gG][iI][tT]$",
+        ] {
+            assert!(profile.contains(shape), "{shape}");
+        }
+    }
+
+    /// The profile protects the roots the policy names, not the private temp folder `shell.rs` adds to `writable`,
+    /// and every root it names, nested ones included.
+    #[test]
+    fn protect_covers_exactly_the_roots_it_names() {
+        let (profile, params) = seatbelt_profile(&Policy {
+            writable: vec![PathBuf::from("/r"), PathBuf::from("/tmp/run")],
+            protect: Some(Protect {
+                roots: vec![PathBuf::from("/r"), PathBuf::from("/r/sub")],
+                ..Protect::default()
+            }),
+            ..Policy::for_roots(&[], None)
+        });
+
+        assert!(params.contains(&("PROTECT_0".to_owned(), "/r".to_owned())));
+        assert!(params.contains(&("PROTECT_1".to_owned(), "/r/sub".to_owned())));
+        assert!(!params.iter().any(|(name, _)| name == "PROTECT_2"));
+        assert!(profile.contains("WRITE_1"));
+    }
+
+    #[test]
+    fn a_policy_that_names_no_root_protects_nothing_by_name() {
+        let (profile, _) = seatbelt_profile(&Policy {
+            protect: Some(Protect::default()),
+            ..Policy::for_roots(&[PathBuf::from("/r")], None)
+        });
+
+        assert!(!profile.contains("PROTECT"));
+    }
+
+    #[test]
+    fn a_gap_is_named_where_the_profile_does_not_enforce_protected_paths() {
+        let policy = Policy::for_roots(&[PathBuf::from("/r")], None);
+
+        assert_eq!(protect_gap(Some(&policy), false), None);
+        assert_eq!(protect_gap(None, false), None);
+        // No sandbox: nothing enforces them for a shell command.
+        assert!(protect_gap(None, true)
+            .unwrap()
+            .contains("without a sandbox"));
+        // With one, the macOS profile does and Landlock cannot.
+        assert_eq!(
+            protect_gap(Some(&policy), true).is_none(),
+            cfg!(target_os = "macos")
         );
     }
 

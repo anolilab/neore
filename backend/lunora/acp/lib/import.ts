@@ -24,7 +24,7 @@ import type { vHostEvent } from "../validators";
 import { MAX_IMPORT_TURNS, MAX_IMPORT_TURNS_PER_POST } from "./constants";
 import { isHostRunThread } from "./host-thread";
 import { buildHostReply } from "./reply";
-import { sessionOfThread } from "./sessions";
+import { deleteSessionRow, sessionOfThread } from "./sessions";
 
 type Event = Infer<typeof vHostEvent>;
 type ImportOpen = Extract<Event, { kind: "import_open" }>;
@@ -66,7 +66,7 @@ export const openImport = async (ctx: MutationCtx, device: Doc<"devices">, hostS
     const thread = found ? await ctx.db.threads.findFirst({ where: { _id: found.threadId } }) : null;
 
     if (found && !thread) {
-        await ctx.db.delete("acpSessions", found._id);
+        await deleteSessionRow(ctx, found, now);
     } else if (found) {
         if (thread?.deleted === true) {
             return { ended: true, existing: true, next: found.importedTurns ?? 0, outcome: "applied", threadId: found.threadId as string };

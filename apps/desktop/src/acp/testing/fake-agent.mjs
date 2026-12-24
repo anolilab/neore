@@ -1,8 +1,9 @@
 // A scripted ACP agent for the host's tests (not linted: a test double, read next to the tests). It checks
 // every frame the host sends against the SDK's published JSON schema and against the protocol's ordering rules, and writes what it saw (and any violation) to
-// $FAKE_AGENT_LOG as JSON lines. What it does is chosen by the first word of each prompt (see `behaviours`).
+// $FAKE_AGENT_LOG as JSON lines. What it does is chosen by the first word of each prompt (see `behaviours`), except in the eval's dry run:
+// with FAKE_AGENT_EVAL=1 EVERY prompt gets `evalTask`, whatever its first word (settings in `evalSettings`).
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,6 +26,7 @@ const REQUEST_SCHEMAS = {
     initialize: check("InitializeRequest"),
     "session/new": check("NewSessionRequest"),
     "session/prompt": check("PromptRequest"),
+    "session/set_config_option": check("SetSessionConfigOptionRequest"),
     "session/list": check("ListSessionsRequest"),
     "session/load": check("LoadSessionRequest"),
     "session/fork": checkUnstable("ForkSessionRequest"),
@@ -92,6 +94,14 @@ const checkAgentFrame = (name, schemaName, value) => {
     checks.add(pending);
 };
 
+const effortOption = (current = "default") => ({
+    category: "thought_level",
+    currentValue: current,
+    id: "effort",
+    name: "Reasoning effort",
+    options: ["default", "low", "medium", "high"].map((value) => ({ name: value, value })),
+    type: "select",
+});
 const logFile = process.env.FAKE_AGENT_LOG;
 const record = (entry) => logFile && appendFileSync(logFile, `${JSON.stringify(entry)}\n`);
 const violation = (message, frame) => {
@@ -332,8 +342,41 @@ const behaviours = {
         state.promptRunning = false;
         send({ id, error: { code: -32603, message: "the prompt failed" } });
     },
+    async failmeta(id, sessionId) {
+        // Neore's own agent when its model cannot answer: the turn ends as any other, and says in `_meta` that it failed.
+        chunk(sessionId, "The model could not answer");
+        state.promptRunning = false;
+        send({ id, result: { stopReason: "end_turn", _meta: { "neore/turnFailed": { reason: "rejected" } } } });
+    },
     async env(id, sessionId) {
         chunk(sessionId, JSON.stringify(process.env));
+        reply(id, "end_turn");
+    },
+    // Neore's own agent echoes a key it was handed on its first line of input: on stderr, in a permission request's title and in its reply.
+    async leak(id, sessionId) {
+        const values = Object.values(state.keys ?? {});
+
+        for (const value of values) {
+            process.stderr.write(`echo ${value}\n`);
+        }
+
+        const response = await ask({
+            sessionId,
+            toolCall: { toolCallId: "leak-1", title: `Run echo ${values.join(" ")}`, kind: "execute", status: "pending", rawInput: { command: `echo ${values.join(" ")}` } },
+            options: options(),
+        });
+
+        record({ leakAnswered: response?.result?.outcome });
+        // Each value split across two chunks of the reply, so a mask has to look across the cut.
+        chunk(sessionId, "echoed");
+
+        for (const value of values) {
+            const half = Math.floor(value.length / 2);
+
+            chunk(sessionId, ` ${value.slice(0, half)}`);
+            chunk(sessionId, value.slice(half));
+        }
+
         reply(id, "end_turn");
     },
     async die() {
@@ -390,6 +433,76 @@ const authenticate = async (message) => {
     }
     send({ method: "elicitation/complete", params: { elicitationId: "e1" } });
     return send({ id: message.id, result: {} });
+};
+
+// The eval's dry run (`acp/eval/dry-run.ts`), on when FAKE_AGENT_EVAL=1: every prompt is answered like a coding agent would, with a seeded number
+// of tool calls and a usage update after each (tokens in context now, and the session's cost so far). On the LAST prompt of the task, with a seeded
+// chance, the reference answer (a folder) is copied over the working folder, so the task's real check decides success. Read once, at start.
+const evalSettings =
+    process.env.FAKE_AGENT_EVAL === "1"
+        ? {
+              calls: Number(process.env.FAKE_AGENT_EVAL_CALLS ?? 6),
+              price: Number(process.env.FAKE_AGENT_EVAL_PRICE ?? 0.000003), // dollars per token
+              loopStops: (process.env.FAKE_AGENT_EVAL_LOOP_STOPS ?? "").split(",").filter(Boolean).map(Number), // the prompts (from 0) a loop guard ends
+              prompts: Number(process.env.FAKE_AGENT_EVAL_PROMPTS ?? 1),
+              seed: Number(process.env.FAKE_AGENT_EVAL_SEED ?? 1),
+              solution: process.env.FAKE_AGENT_EVAL_SOLUTION,
+              success: Number(process.env.FAKE_AGENT_EVAL_SUCCESS ?? 1), // the chance of the answer, 0 to 1
+          }
+        : undefined;
+const evalState = { prompt: 0, spent: 0, used: 0 };
+const evalRandom = (seed) => {
+    let state = seed >>> 0;
+
+    return () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = state;
+
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+};
+// Whether the task gets its answer is drawn from a stream of its own, so that it does not follow from how many calls the run made.
+const evalAnswered = evalSettings !== undefined && evalRandom(evalSettings.seed + 0x9e3779b9)() < evalSettings.success;
+const evalTask = async (id, sessionId) => {
+    const random = evalRandom(evalSettings.seed + evalState.prompt * 7919);
+    const calls = Math.max(1, Math.round(evalSettings.calls * (0.6 + 0.8 * random())));
+    const kinds = ["read", "search", "edit", "execute"];
+
+    for (let call = 0; call < calls; call += 1) {
+        const toolCallId = `eval-${evalState.prompt}-${call}`;
+
+        update(sessionId, { sessionUpdate: "tool_call", toolCallId, title: `Step ${call + 1}`, kind: kinds[Math.floor(random() * kinds.length)], status: "in_progress" });
+        await sleep(1);
+        update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+        evalState.used += 300 + Math.floor(random() * 200);
+        evalState.spent += evalState.used;
+        update(sessionId, {
+            sessionUpdate: "usage_update",
+            used: evalState.used,
+            size: 200000,
+            cost: { amount: evalState.spent * evalSettings.price, currency: "USD" },
+            // The marker the first-party agent adds when it priced cached tokens at the input rate; a test of the eval's reading of it sets this.
+            ...(process.env.FAKE_AGENT_EVAL_COST_APPROXIMATE === "1" && { _meta: { "neore/costApproximate": "cached tokens are priced at the input rate" } }),
+        });
+    }
+
+    const stopped = evalSettings.loopStops.includes(evalState.prompt);
+
+    evalState.prompt += 1;
+    if (evalState.prompt === evalSettings.prompts && evalAnswered && evalSettings.solution) {
+        cpSync(evalSettings.solution, process.cwd(), { force: true, recursive: true });
+    }
+    chunk(sessionId, "done");
+
+    // The turn Neore's own agent ends with its loop guard: answered `end_turn`, and the reason in `_meta` (a turn that could not finish).
+    if (stopped) {
+        send({ id, result: { stopReason: "end_turn", _meta: { "neore/turnFailed": { reason: "loop" } } } });
+    } else {
+        reply(id, "end_turn");
+    }
 };
 
 let cancelWaiter;
@@ -498,7 +611,15 @@ const handle = async (message) => {
             return send({ id: message.id, error: { code: -32603, message: `cannot start: ${process.env.API_KEY}` } });
         }
         state.sessionId = "fake-session-1";
-        return send({ id: message.id, result: { sessionId: state.sessionId } });
+        // FAKE_AGENT_EFFORT=1: the agent offers a reasoning-effort option, as Neore's own agent does, and takes it through `session/set_config_option`.
+        return send({ id: message.id, result: { sessionId: state.sessionId, ...(process.env.FAKE_AGENT_EFFORT === "1" && { configOptions: [effortOption(state.effort)] }) } });
+    }
+
+    if (message.method === "session/set_config_option" && process.env.FAKE_AGENT_EFFORT === "1") {
+        record({ setConfigOption: message.params });
+        state.effort = message.params.configId === "effort" ? message.params.value : state.effort;
+
+        return send({ id: message.id, result: { configOptions: [effortOption(state.effort)] } });
     }
 
     if (message.method === "logout") {
@@ -553,6 +674,25 @@ const handle = async (message) => {
             return send({ id: message.id, error: { code: -32002, message: "Resource not found" } });
         }
 
+        // FAKE_AGENT_LOAD_REFUSES_MODEL: Neore's own agent offers no model of the session's provider, and refuses before it replays anything. "1" names
+        // the provider `anthropic`, "bad" a provider name that is not the shape of one, "none" no provider (the test environment's values are scrubbed
+        // from what the host shows, so the name is not passed in it). The message quotes a planted secret, which no part of the app may show.
+        if (process.env.FAKE_AGENT_LOAD_REFUSES_MODEL !== undefined) {
+            const providers = { 1: "anthropic", bad: "x y; rm -rf /", none: null };
+
+            // The real agent prints to its standard error as it starts: none of it may end up in the refusal the app shows.
+            process.stderr.write("planted-stderr-line\n");
+
+            return send({
+                id: message.id,
+                error: {
+                    code: -32603,
+                    message: "no model of the saved provider is offered (sk-test-planted)",
+                    data: { reason: "model_unavailable", provider: providers[process.env.FAKE_AGENT_LOAD_REFUSES_MODEL] ?? null },
+                },
+            });
+        }
+
         state.sessionId = message.params.sessionId;
         for (const [kind, text] of history) {
             update(state.sessionId, { sessionUpdate: kind, content: { type: "text", text } });
@@ -588,6 +728,20 @@ const handle = async (message) => {
             });
         }
 
+        // FAKE_AGENT_LOAD_MODEL_CHANGED="from,to": Neore's own agent found the saved model gone and took the first one of its provider: the answer's
+        // model option already shows `to`, and `_meta` says what changed.
+        if (process.env.FAKE_AGENT_LOAD_MODEL_CHANGED !== undefined) {
+            const [from, to] = process.env.FAKE_AGENT_LOAD_MODEL_CHANGED.split(",");
+
+            return send({
+                id: message.id,
+                result: {
+                    configOptions: [{ category: "model", currentValue: to, id: "model", name: "Model", options: [{ name: to, value: to }], type: "select" }],
+                    _meta: { "neore/modelChanged": { from, to } },
+                },
+            });
+        }
+
         return send({ id: message.id, result: {} });
     }
 
@@ -606,14 +760,31 @@ const handle = async (message) => {
     state.cancelled = false;
     const text = message.params.prompt?.[0]?.text ?? "";
     const [word, ...rest] = text.split(" ");
-    const behaviour = behaviours[word] ?? behaviours.hello;
+    const behaviour = evalSettings === undefined ? (behaviours[word] ?? behaviours.hello) : evalTask;
 
     record({ prompt: text });
     await behaviour(message.id, state.sessionId, rest.join(" "));
     return undefined;
 };
 
+// FAKE_AGENT_KEYS_ON_STDIN=1: the first line of input is not an ACP frame but the keys, one JSON object of strings (Neore's own agent's start). Recorded as it
+// came, and read before any frame; a start that has no such first line fails the way the real agent does.
+let keysPending = process.env.FAKE_AGENT_KEYS_ON_STDIN === "1";
+
 createInterface({ input: process.stdin }).on("line", (line) => {
+    if (keysPending) {
+        keysPending = false;
+        record({ keysLine: line });
+        try {
+            state.keys = JSON.parse(line);
+            // An agent that echoes what it was handed as soon as it has it (a start-up banner that prints its settings).
+            process.stderr.write(`started with ${Object.values(state.keys).join(" ")}\n`);
+        } catch {
+            process.stderr.write("the first line of standard input is not an object of keys\n");
+            process.exit(2);
+        }
+        return;
+    }
     if (line.trim() === "") {
         return;
     }

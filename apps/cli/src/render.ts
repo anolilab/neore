@@ -38,6 +38,22 @@ export const paint = (isEnabled: boolean) => {
     return { bold: wrap(1, 22), cyan: wrap(36, 39), dim: wrap(2, 22), green: wrap(32, 39), red: wrap(31, 39), yellow: wrap(33, 39) };
 };
 
+/** Control characters (escape sequences too) and bidirectional marks: none of them may reach a terminal from outside text. */
+const UNSAFE_CHARACTERS = /[\p{Cc}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
+
+/** `text` that is safe to print: unsafe characters removed, line breaks (`\n`) and tabs kept. */
+export const terminalText = (text: string): string =>
+    text.replaceAll("\r\n", "\n").replaceAll(UNSAFE_CHARACTERS, (character) => (character === "\n" || character === "\t" ? character : ""));
+
+const UNSAFE_OR_SPACE = /[\p{Cc}\s\u{202A}-\u{202E}\u{2066}-\u{2069}]+/gu;
+
+/** `text` on one line, every run of unsafe characters and spaces made a single space; cut after `limit` characters. */
+export const oneLine = (text: string, limit = Infinity): string => {
+    const flat = text.replaceAll(UNSAFE_OR_SPACE, " ").trim();
+
+    return flat.length > limit ? `${flat.slice(0, limit)}...` : flat;
+};
+
 export interface RenderedStream {
     reasoning: string;
     status: string;

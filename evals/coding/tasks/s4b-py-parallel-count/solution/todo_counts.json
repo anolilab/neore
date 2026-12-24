@@ -1,0 +1,13 @@
+{
+  "inventory/__init__.py": 0,
+  "inventory/item.py": 0,
+  "inventory/parse.py": 0,
+  "inventory/plugins/alpha.py": 2,
+  "inventory/plugins/beta.py": 0,
+  "inventory/plugins/delta.py": 1,
+  "inventory/plugins/epsilon.py": 4,
+  "inventory/plugins/gamma.py": 3,
+  "inventory/pricing.py": 0,
+  "inventory/report.py": 0,
+  "inventory/stock.py": 0
+}
