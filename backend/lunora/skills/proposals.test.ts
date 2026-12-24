@@ -574,6 +574,27 @@ describe("a skill that stops taking suggestions", () => {
         expect(await stored("contentProposals", id)).toMatchObject({ status: "void" });
     });
 
+    it("voids one that was being applied although the owner offers suggestions again before the retry", async () => {
+        const skillId = await skill();
+        const held = await suggest(skillId);
+
+        await run(async (ctx) => await ctx.db.patch("contentProposals", held, { claimedAt: Date.now() }));
+        await call(OWNER, setSkillOrgAccess, { access: "view", skillId });
+        const lowered = harness.scheduler.list().findLast((job) => job.functionPath?.includes("voidItemProposals"));
+
+        await internal(voidItemProposals, lowered?.args as Record<string, unknown>);
+        const retry = harness.scheduler.list().findLast((job) => job.functionPath?.includes("voidItemProposals"));
+
+        await call(OWNER, setSkillOrgAccess, { access: "suggest", skillId });
+        const fresh = await suggest(skillId, OTHER, { instructions: "other" });
+
+        vi.setSystemTime(Date.now() + CLAIM_TTL_MS + 1000);
+        await internal(voidItemProposals, retry?.args as Record<string, unknown>);
+
+        expect(await stored("contentProposals", held)).toMatchObject({ status: "void" });
+        expect(await stored("contentProposals", fresh)).toMatchObject({ status: "pending" });
+    });
+
     it("carries no suggestion over to a new period at suggest", async () => {
         const skillId = await skill();
         const old = await suggest(skillId);
