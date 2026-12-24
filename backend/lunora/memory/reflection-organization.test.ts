@@ -9,6 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { loadReflectionInputs, runMemoryReflection } from "./reflection";
+import { REFLECTION_LIMITS } from "./reflection-logic";
 
 const { generateText, policyReads, registry } = vi.hoisted(() => {
     return { generateText: vi.fn(), policyReads: [] as string[], registry: new Map<string, unknown>() };
@@ -230,6 +231,30 @@ describe("what the reflection sends to its model", () => {
 
         expect(row.confidence).toBe(65);
         expect(generateText).not.toHaveBeenCalled();
+    });
+
+    it("decays held memories within the same selection cap as every other row", async () => {
+        const filed = await insertThread({ organizationId: ORG, title: "Acme merger" });
+        const total = REFLECTION_LIMITS.maxMemories + 5;
+
+        for (let index = 0; index < total; index += 1) {
+            await insertMemory(`User reviewed Acme deck ${String(index)}`, filed, {
+                confidence: 80,
+                lastConfirmedAt: NIGHT - 40 * 24 * 60 * 60 * 1000,
+                type: "activity",
+                updatedAt: NIGHT - 10 * 24 * 60 * 60 * 1000,
+            });
+        }
+
+        await joinOrganization(LIST);
+        await reflect();
+
+        const found = await harness.run(async (ctx: any) => await ctx.db.memories.findMany({ where: { userId: USER } }));
+        const rows = found.page;
+        const decayed = rows.filter((row: any) => row.confidence === 65).length;
+
+        expect(decayed).toBe(REFLECTION_LIMITS.maxMemories);
+        expect(rows).toHaveLength(total);
     });
 
     it("still retires an expired memory of such a chat, which needs no model", async () => {

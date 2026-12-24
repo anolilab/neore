@@ -226,7 +226,8 @@ export const getRoleCatalogForRun = internalQuery
     .output(v.union(v.string(), v.null()))
     .query(async ({ args: { threadId, userId }, ctx }) => {
         const { roles } = await effectiveRoleSettings(ctx, userId, await delegationProjectId(ctx, threadId));
-        // The chat's organization, as admission judges it (`resolveRunRole`): the catalog never offers a role admission would refuse.
+        // The chat's own organization, as admission judges it (`resolveRunRole`). A chat with none, in a run that started in an organization,
+        // is judged by that organization at admission only, so the catalog may still offer a role admission then refuses.
         const thread = await ctx.db.get("threads", threadId as Id<"threads">);
         const reads = roleCheckReads(ctx, userId, policyOrganizationOf(thread, null));
         const refused = new Set<string | undefined>(

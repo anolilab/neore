@@ -749,16 +749,13 @@ const reflectScope = async (
 
     const everyRow = [...new Map([...inputs.memories, ...expiredRows].map((m) => [m.id, m])).values()];
     const { expire, live } = splitExpired(everyRow, today);
-    // A memory learned in a chat of an organization that limits models still expires and decays (neither needs a model), but it is not merged,
-    // promoted, revised or shown to the model.
+    // One selection for every row, so the writes stay within the cap whatever the mix. A memory learned in a chat of an organization that
+    // limits models still expires and decays (neither needs a model), but it is not merged, promoted, revised or shown to the model.
+    const selected = selectReflectionInputs(live, now, REFLECTION_LIMITS);
+    const memories: ReflectionMemory[] = selected.filter((m) => m.held !== true);
     const heldDecay = planDecay(
-        live.filter((m) => m.held === true),
+        selected.filter((m) => m.held === true),
         now,
-    );
-    const memories: ReflectionMemory[] = selectReflectionInputs(
-        live.filter((m) => m.held !== true),
-        now,
-        REFLECTION_LIMITS,
     );
     const byId = new Map(memories.map((m) => [m.id, m]));
     const plan = planReflection(memories, now);
