@@ -18,8 +18,12 @@ export interface HostWrites {
     busyId: string | undefined;
     /** Why the last write did not go through, and what it was for. */
     notice: { id: string; words: string } | undefined;
-    /** Sends one write, or nothing (`undefined`) while another is out or once the screen is gone. */
-    send: <Answer extends HostWriteAnswer>(id: string, write: (signal: AbortSignal) => Promise<Answer>) => Promise<WriteOutcome<Answer> | undefined>;
+
+    /**
+     * Sends one write, or nothing (`undefined`) while another is out. The outcome comes back even when the screen is gone by then, so a
+     * kept text is settled either way; `done` and a failure are said only while the screen is there.
+     */
+    send: <Answer extends HostWriteAnswer>(id: string, done: string, write: (signal: AbortSignal) => Promise<Answer>) => Promise<WriteOutcome<Answer> | undefined>;
 }
 
 /** Small writes on the Git host (a reply, a resolved conversation, a viewed mark): one call per press, one at a time, never repeated. */
@@ -38,7 +42,7 @@ export const useHostWrites = (host: string): HostWrites => {
         };
     }, []);
 
-    const send: HostWrites["send"] = async <Answer extends HostWriteAnswer>(id: string, write: (signal: AbortSignal) => Promise<Answer>) => {
+    const send: HostWrites["send"] = async <Answer extends HostWriteAnswer>(id: string, done: string, write: (signal: AbortSignal) => Promise<Answer>) => {
         if (isOut.current) {
             return undefined;
         }
@@ -49,25 +53,17 @@ export const useHostWrites = (host: string): HostWrites => {
 
         const answer = await sendToHost(write);
 
+        const words = answer.status === "ok" ? undefined : writeWords(answer, host, conversationText(), pullRequestText());
+
         isOut.current = false;
 
-        // The screen is gone, or another account's: what came of it is not said there.
-        if (!isMounted.current) {
-            return undefined;
+        if (isMounted.current) {
+            setBusyId(undefined);
+            setNotice(words === undefined ? undefined : { id, words });
+            AccessibilityInfo.announceForAccessibility(words ?? done);
         }
 
-        setBusyId(undefined);
-
-        if (answer.status === "ok") {
-            return { answer: answer as Extract<Answer, { status: "ok" }> };
-        }
-
-        const words = writeWords(answer, host, conversationText(), pullRequestText());
-
-        setNotice({ id, words });
-        AccessibilityInfo.announceForAccessibility(words);
-
-        return { words };
+        return words === undefined ? { answer: answer as Extract<Answer, { status: "ok" }> } : { words };
     };
 
     return { busyId, notice, send };

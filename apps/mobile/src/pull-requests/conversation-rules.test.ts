@@ -1,7 +1,7 @@
 import type { ReviewThread } from "@neore/backend/source-control/types";
 import { describe, expect, it } from "vitest";
 
-import { withChanges } from "./conversation-rules";
+import { notYetRead, withChanges } from "./conversation-rules";
 
 const comment = (id: string) => {
     return { authorLogin: "bo", body: id, createdAt: 0, id };
@@ -23,13 +23,25 @@ const thread: ReviewThread = {
 
 describe("the conversations with what was done to them here", () => {
     it("adds a reply once, though the read it is shown over has it already, and still knows the thread was cut", () => {
-        const [changed] = withChanges([thread], { replies: { t1: [comment("c1"), comment("c2")] }, resolved: {} });
+        const replies = [
+            { at: 1, reply: comment("c1"), threadId: "t1" },
+            { at: 1, reply: comment("c2"), threadId: "t1" },
+        ];
+        const [changed] = withChanges([thread], replies);
 
         expect(changed?.comments.map(({ id }) => id)).toStrictEqual(["c1", "c2"]);
         expect(changed?.commentCount).toBe(6);
     });
 
     it("lets a conversation resolved here be opened again", () => {
-        expect(withChanges([thread], { replies: {}, resolved: { t1: true } })).toMatchObject([{ canUnresolve: true, isResolved: true }]);
+        expect(withChanges([thread], [{ at: 1, isResolved: true, threadId: "t1" }])).toMatchObject([{ canUnresolve: true, isResolved: true }]);
+    });
+
+    it("drops a change only for a read that started after the host had taken it", () => {
+        const change = { at: 100 };
+
+        expect(notYetRead([change], undefined)).toStrictEqual([change]);
+        expect(notYetRead([change], 99)).toStrictEqual([change]);
+        expect(notYetRead([change], 101)).toStrictEqual([]);
     });
 });

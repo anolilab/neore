@@ -107,11 +107,8 @@ export const useHostRead = <T>(key: string, read: (context: ReadContext & { show
     };
 };
 
-/**
- * Reads again what failed when the screen's Refresh is pressed (`pressed` counts the presses). What was read stays: a list keeps the
- * pages and the place the person is at.
- */
-export const useRetryOnRefresh = (pressed: number, { failure, refresh }: Pick<HostRead<unknown>, "failure" | "refresh">): void => {
+/** Runs `act` for each press of the screen's Refresh (`pressed` counts them), and not for the count the screen part opened on. */
+export const useOnRefresh = (pressed: number, act: () => void): void => {
     const seen = useRef(pressed);
 
     useEffect(() => {
@@ -120,12 +117,17 @@ export const useRetryOnRefresh = (pressed: number, { failure, refresh }: Pick<Ho
         }
 
         seen.current = pressed;
+        act();
+    }, [act, pressed]);
+};
 
+/** Reads again on Refresh what had failed. What was read stays: a list keeps the pages and the place the person is at. */
+export const useRetryOnRefresh = (pressed: number, { failure, refresh }: Pick<HostRead<unknown>, "failure" | "refresh">): void =>
+    useOnRefresh(pressed, () => {
         if (failure !== undefined) {
             refresh();
         }
-    }, [failure, pressed, refresh]);
-};
+    });
 
 export interface HostPage<Item, Cursor> {
     items: Item[];
