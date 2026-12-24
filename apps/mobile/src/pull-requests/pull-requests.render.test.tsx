@@ -524,7 +524,17 @@ describe("the pull request screens", () => {
             await press("Save to your review");
             expect(field("Your comment")).toBeNull();
             expect(harness.writes.at(-1)).toStrictEqual({
-                args: { body: "Rename this", commitId: "h1", line: 2, number: 7, path: "a.ts", repository: "octo/hello", side: "new", startLine: null },
+                args: {
+                    body: "Rename this",
+                    commitId: "h1",
+                    line: 2,
+                    number: 7,
+                    path: "a.ts",
+                    place: { new: 2, old: 3 },
+                    repository: "octo/hello",
+                    side: "new",
+                    startLine: null,
+                },
                 name: "saveDraftComment",
                 options: { onlineOnly: true },
             });

@@ -48,6 +48,16 @@ const HOST = {
     requestNoun: "pull request",
 } as const;
 
+/** The answer of an account with the connector's host and one server of its own. */
+export const SEVERAL_HOSTS = {
+    connected: true,
+    host: HOST,
+    hosts: [
+        { address: null, connected: true, host: HOST },
+        { address: "git.example.com", connected: true, host: { ...HOST, connectorSlug: "", label: "GitLab", requestNoun: "merge request" } },
+    ],
+};
+
 export const HEAD_SHA = "9f2c1d7e4b6a8c0d1e2f3a4b5c6d7e8f9a0b1c2d";
 
 type Files = Extract<ReturnOf<typeof api.source_control.functions.getPullRequestFiles>, { status: "ok" }>["files"];

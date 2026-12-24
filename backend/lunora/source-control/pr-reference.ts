@@ -3,7 +3,7 @@
  * tab suffix included). Search lists the threads linked to it first. Only a query that is wholly one reference counts, so
  * "fix 4127 tests" still searches titles. Pure, so the shapes are tested directly (`pr-reference.test.ts`).
  */
-import { splitGithubRepo } from "./drivers/github-address";
+import { splitGithubRepo } from "./drivers/github-repo";
 import { parsePullRequestUrl } from "./pull-request-url";
 import { isServerRepo, serverHostOf } from "./repo-address";
 

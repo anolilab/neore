@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { diffFileLink, pathAnchor } from "./deep-links";
+import { diffFileLink, pathAnchor, pullPage } from "./deep-links";
 
 /** What a patch was compared at: the head commit and the base branch. */
 export interface DiffRevision {
@@ -15,16 +15,17 @@ export interface DiffRevision {
  * The host's anchor for a file's block (a hash, so it is worked out once per path, not on a click: a clipboard write must
  * follow the click without waiting). `undefined` until it is known, and for good where the browser cannot hash.
  */
-export const usePathAnchor = (path: string): string | undefined => {
-    const [known, setKnown] = useState<{ anchor: string; path: string } | undefined>();
+export const usePathAnchor = (path: string, pullUrl: string): string | undefined => {
+    const form = pullPage(pullUrl)?.form;
+    const [known, setKnown] = useState<{ anchor: string | undefined; form: string | undefined; path: string } | undefined>();
 
     useEffect(() => {
         let current = true;
 
-        pathAnchor(path)
+        pathAnchor(path, form)
             .then((anchor) => {
                 if (current) {
-                    setKnown({ anchor, path });
+                    setKnown({ anchor, form, path });
                 }
 
                 return anchor;
@@ -34,9 +35,9 @@ export const usePathAnchor = (path: string): string | undefined => {
         return () => {
             current = false;
         };
-    }, [path]);
+    }, [form, path]);
 
-    return known?.path === path ? known.anchor : undefined;
+    return known?.path === path && known.form === form ? known.anchor : undefined;
 };
 
 /**
@@ -46,7 +47,7 @@ export const usePathAnchor = (path: string): string | undefined => {
  * current comparison, so a line number of the older patch can name another line there, or none.
  */
 export const useDiffFileLink = (path: string, pullUrl: string, patch: DiffRevision, current: DiffRevision, stale = false): string | undefined => {
-    const anchor = usePathAnchor(path);
+    const anchor = usePathAnchor(path, pullUrl);
     const same =
         !stale &&
         patch.sha === current.sha &&
