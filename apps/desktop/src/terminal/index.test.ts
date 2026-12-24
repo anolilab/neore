@@ -35,7 +35,7 @@ vi.mock("./hang-up", () => {
 
 const fake = vi.hoisted(() => {
     return {
-        appListeners: new Map<string, (event?: unknown) => void>(),
+        appListeners: new Map<string, (event?: unknown, payload?: unknown) => void>(),
         clipboardText: "from-clipboard",
         copied: [] as string[],
         handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -82,7 +82,7 @@ vi.mock("electron", async () => {
     BrowserWindow.getFocusedWindow = () => null;
 
     return {
-        app: { on: (event: string, listener: (event?: unknown) => void) => fake.appListeners.set(event, listener) },
+        app: { accessibilitySupportEnabled: false, on: (event: string, listener: (event?: unknown, payload?: unknown) => void) => fake.appListeners.set(event, listener) },
         BrowserWindow,
         clipboard: {
             readText: () => fake.clipboardText,
@@ -551,6 +551,21 @@ describe("a session", () => {
 
         await startShell();
         expect(hosts).toHaveLength(2);
+    });
+
+    it("tells every open window when a screen reader starts or stops, and no window that closed", async () => {
+        await terminals.open(folder);
+        await terminals.open(path.dirname(folder));
+
+        const [first, second] = fake.windows as FakeWindow[];
+
+        expect(invoke(TERMINAL_CHANNEL.screenReader, pageEvent(first))).toBe(false);
+
+        first?.close();
+        fake.appListeners.get("accessibility-support-changed")?.({}, true);
+
+        expect(second?.webContents.send).toHaveBeenCalledWith(TERMINAL_EVENT.screenReader, true);
+        expect(first?.webContents.send).not.toHaveBeenCalledWith(TERMINAL_EVENT.screenReader, true);
     });
 
     it("copies to and pastes from the clipboard for the window only", async () => {

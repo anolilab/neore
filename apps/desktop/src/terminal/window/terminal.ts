@@ -345,6 +345,25 @@ $("allow-copy").addEventListener("click", () => {
     quietly(copyPrompt.allow(() => api.allowProgramCopy()));
 });
 
+/** xterm reads its rows out only in this mode, which costs a copy of the screen as elements, so it follows the system's screen reader. */
+const followScreenReader = async (): Promise<void> => {
+    let changed = false;
+
+    api.onScreenReader((active) => {
+        changed = true;
+        term.options.screenReaderMode = active;
+    });
+
+    const active = await api.screenReader();
+
+    // A change that arrived while the question was on its way is the newer answer.
+    if (!changed) {
+        term.options.screenReaderMode = active;
+    }
+};
+
+quietly(followScreenReader());
+
 window.addEventListener("resize", () => fit.fit());
 // A row under the terminal (a notice, the clipboard question, "the shell ended") makes its box smaller, but xterm keeps its
 // old pixel size until it is fitted again, so its screen would cover the row and swallow a click on its button.

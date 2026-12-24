@@ -15,10 +15,14 @@ export interface TerminalWindowApi {
     input: (data: string) => Promise<void>;
     onData: (handler: (data: string) => void) => () => void;
     onExit: (handler: (exit: TerminalExit) => void) => () => void;
+    /** The system's screen reader was switched on or off while this window is open. */
+    onScreenReader: (handler: (active: boolean) => void) => () => void;
     paste: () => Promise<string>;
     /** A copy a program asked for (OSC 52). Resolves `false`, and copies nothing, when the shell has no grant. */
     programCopy: (text: string) => Promise<boolean>;
     resize: (cols: number, rows: number) => Promise<void>;
+    /** Whether the system reports a screen reader (or another assistive client) now. */
+    screenReader: () => Promise<boolean>;
     start: (cols: number, rows: number) => Promise<{ cwd: string; shell: string }>;
 }
 
