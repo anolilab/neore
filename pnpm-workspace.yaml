@@ -733,3 +733,7 @@ patchedDependencies:
   # that key itself). Android's composing span is NOT checked: word suggestions keep it set while typing normally.
   # Drop it once the library checks both itself; `apps/mobile/src/chat/hardware-enter.ts` relies on it.
   react-native-external-keyboard@2.0.2: patches/react-native-external-keyboard@2.0.2.patch
+  # Android: several files shared at once keep the text shared with them, and one address that cannot be read no longer fails the
+  # whole share. The package ships compiled, so `apps/mobile/package.json` has Android build it from source. Drop both once
+  # expo-sharing reads EXTRA_TEXT for ACTION_SEND_MULTIPLE and catches a failed query itself.
+  expo-sharing@58.0.25: patches/expo-sharing@58.0.25.patch

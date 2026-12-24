@@ -16,6 +16,11 @@ import { useAuth } from "@/auth/auth-state";
 import { fetchAccessToken } from "@/auth/grant";
 import { secureGrantStore } from "@/auth/secure-store";
 import { BrowserLink } from "@/browser/browser-link";
+import { AttachmentChips } from "@/chat/attachments/attachment-chips";
+import type { SentFile } from "@/chat/attachments/attachment-list";
+import type { ComposedMessage } from "@/chat/attachments/send-with-attachments";
+import { clearSent, controlWhile, sendWithAttachments } from "@/chat/attachments/send-with-attachments";
+import { useAttachmentList } from "@/chat/attachments/use-attachment-list";
 import type { StartedChat } from "@/chat/chat-api";
 import { ChatError, isThreadRefusal, startChat } from "@/chat/chat-api";
 import { ChatComposer } from "@/chat/chat-composer";
@@ -36,7 +41,6 @@ import {
 } from "@/chat/chat-history";
 import type { ShownRow } from "@/chat/chunk-batcher";
 import { appendTexts, createChunkBatcher } from "@/chat/chunk-batcher";
-import type { DraftStore } from "@/chat/draft-store";
 import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
@@ -51,7 +55,7 @@ import { HISTORY_PAGE_SIZE, readNewestRows } from "@/chat/message-pages";
 import { displayTextOf, shareTextOf } from "@/chat/message-parts";
 import { MessageRowView } from "@/chat/message-row";
 import type { ReturnedPrompt } from "@/chat/returned-prompts";
-import { returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
+import { messageTextOf, returnedPrompts, UNSAVED_CHAT_PREFIX, useIsChatRefused, useResendingPrompts, useReturnedPrompts } from "@/chat/returned-prompts";
 import { ReturnedPromptList } from "@/chat/returned-prompts-list";
 import { findSavedStart } from "@/chat/saved-start";
 import { isScrolledToEnd, scrollToLatestLabel, scrollToLatestText, shouldShowScrollToLatest } from "@/chat/scroll-to-latest";
@@ -88,7 +92,7 @@ import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 import { requireOnline } from "@/offline/write-gate";
-import { useSharedDraft } from "@/share-in/use-shared-draft";
+import { useSharedContent } from "@/share-in/use-shared-content";
 
 import { COLORS } from "../../src/lib/colors";
 
@@ -250,6 +254,7 @@ const mintBearer = async (): Promise<string> => {
 const startSend = async ({
     clientMessageId,
     draftFrom,
+    fileIds,
     isHostSend,
     jwt,
     prompt,
@@ -257,6 +262,8 @@ const startSend = async ({
 }: {
     clientMessageId: string;
     draftFrom: DraftFrom | undefined;
+    /** Only ever a new chat's, which runs in the cloud: a chat on a computer takes text only. */
+    fileIds: string[] | undefined;
     isHostSend: boolean;
     jwt: string;
     prompt: string;
@@ -268,16 +275,18 @@ const startSend = async ({
         return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target });
     }
 
-    return await startChat({ body: { clientMessageId, draftFrom, model: DEFAULT_CHAT_MODEL, prompt, threadId: target }, fetch, gatewayUrl, jwt });
+    return await startChat({ body: { clientMessageId, draftFrom, fileIds, model: DEFAULT_CHAT_MODEL, prompt, threadId: target }, fetch, gatewayUrl, jwt });
 };
 
-/** Where the prompt came from when the person did not type it: a resend keeps its first send's mark, and the app's own words have none. */
-const markOf = (resent: ReturnedPrompt | undefined, fixed: string | undefined, draft: DraftStore): DraftFrom | undefined => {
-    if (resent !== undefined) {
-        return resent.draftFrom;
+/** What a send takes from its message. `composed` is set for the message box's own, which the send empties. */
+const partsOf = (message: ComposedMessage | ReturnedPrompt) => {
+    if ("prompt" in message) {
+        return { composed: undefined, files: message.files ?? [], from: message, isFixed: false, prompt: message.prompt };
     }
 
-    return fixed === undefined ? draft.draftFrom() : undefined;
+    const isFixed = message.isFixed === true;
+
+    return { composed: isFixed ? undefined : message, files: message.files, from: undefined, isFixed, prompt: message.text.trim() };
 };
 
 const Chat = () => {
@@ -338,7 +347,8 @@ const Chat = () => {
     // Each fill and "Load older messages" press takes "Loading older messages" over; only the latest may end it.
     const [loadingOwner] = useState(() => createLoadingOwner(setIsLoadingOlder));
     // The composer's text. Only `ChatComposer` subscribes, so typing never re-renders this screen or its message list.
-    const draft = useSharedDraft(share, routeThreadId === NEW_THREAD);
+    const { attachments, draft } = useSharedContent(share, routeThreadId === NEW_THREAD);
+    const { isUploading } = useAttachmentList(attachments);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
@@ -780,6 +790,7 @@ const Chat = () => {
         clientMessageId,
         draftFrom,
         error: failure,
+        files,
         held,
         ids,
         isAborted,
@@ -792,6 +803,8 @@ const Chat = () => {
         clientMessageId: string;
         draftFrom: DraftFrom | undefined;
         error: unknown;
+        /** The files the send carried, uploaded already. */
+        files: ReadonlyArray<SentFile>;
         /** The returned prompt this send resent, which it now updates in place. */
         held: ReturnedPrompt | undefined;
         ids: { assistant: string; user: string };
@@ -832,7 +845,7 @@ const Chat = () => {
         if (held) {
             returnedPrompts.update(held.id, kept);
         } else {
-            returnedPrompts.add(chat, { ...kept, ...draftFrom !== undefined && { draftFrom }, prompt, ...target !== undefined && { threadId: target } });
+            returnedPrompts.add(chat, { ...kept, ...draftFrom !== undefined && { draftFrom }, ...files.length > 0 && { files }, prompt, ...target !== undefined && { threadId: target } });
         }
     };
 
@@ -945,19 +958,17 @@ const Chat = () => {
         return new ChatError("This chat is locked or no longer available.", { code: "thread_locked", isRefusal: true, status: 403 });
     };
 
-    // Sends the composer's prompt, or resends a returned prompt (`from`), which leaves the composer as it is.
-    // `fixed` is a prompt the app words itself (Continue): the composer's text stays.
-    const send = async (from: ReturnedPrompt | undefined, fixed?: string) => {
-        // The composer as the last write left it (`draft`), not as this render saw it: an edit made just before the press
-        // is what is sent.
-        const prompt = fixed ?? (from ? from.prompt : draft.get().trim());
+    // Sends the composer's message, its files uploaded, or words of the app's own (Continue), or resends a returned prompt. The last
+    // two leave the composer as it is.
+    const send = async (message: ComposedMessage | ReturnedPrompt) => {
+        const { composed, files, from, isFixed, prompt } = partsOf(message);
 
         // An item discarded since its button was rendered is not sent: the press acted on a row that was already gone.
         if (from && !returnedPrompts.has(from.id)) {
             return;
         }
 
-        if (!prompt || sending || sendControl.disabled) {
+        if (sending || sendControl.disabled || (!prompt && files.length === 0)) {
             return;
         }
 
@@ -971,8 +982,8 @@ const Chat = () => {
 
         // Sending the text of a returned prompt is a resend of it, under its id, so the server saves it once.
         // Typed text is a resend of an item of this very chat (a new chat has its own key) that named the same target: two new chats never share a send.
-        // The app's own words (Continue) are never one: the same words later ask for another turn.
-        const typed = fixed === undefined ? returnedPrompts.withPrompt(chatKey, prompt) : undefined;
+        // The app's own words are never one: the same words later ask for another turn.
+        const typed = isFixed || files.length > 0 ? undefined : returnedPrompts.withPrompt(chatKey, prompt);
         // A unique match in this chat's own queue is a resend whatever chat the item first named: it keeps that target (below), so the
         // server binds the id to the request it first saw.
         const resent = from ?? typed;
@@ -990,8 +1001,8 @@ const Chat = () => {
         // The account that sends: the offer below is its, even if another account is signed in by the time it lands.
         const sender = accountId;
         const clientMessageId = clientMessageIdFor(resent, randomUUID);
-        // Read before the composer is emptied, which ends its mark. The app's own words are not the composer's.
-        const draftFrom = markOf(resent, fixed, draft);
+        const draftFrom = resent === undefined ? message.draftFrom : resent.draftFrom;
+        const fileIds = files.length === 0 ? undefined : files.map(({ id }) => id);
 
         sendAbort.current = controller;
 
@@ -1012,8 +1023,9 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility("Assistant is replying");
         }
 
-        if (from === undefined && fixed === undefined) {
-            draft.set("");
+        if (composed) {
+            clearSent(draft, composed.text);
+            attachments.clear();
         }
 
         const stamp = Date.now();
@@ -1023,7 +1035,7 @@ const Chat = () => {
         readGate.current.invalidate();
         writeRows((current) => [
             ...current,
-            localRow(userId, "user", threadId ?? NEW_THREAD, prompt),
+            localRow(userId, "user", threadId ?? NEW_THREAD, messageTextOf(prompt, files)),
             localRow(assistantId, "assistant", threadId ?? NEW_THREAD, ""),
         ]);
 
@@ -1053,7 +1065,7 @@ const Chat = () => {
                     progress.stage = "requested";
 
                     try {
-                        return await startSend({ clientMessageId, draftFrom, isHostSend, jwt, prompt, target });
+                        return await startSend({ clientMessageId, draftFrom, fileIds, isHostSend, jwt, prompt, target });
                     } catch (attemptError) {
                         // A try with no answer may have been saved; a later try's refusal says nothing of it.
                         if (hasPromptPossiblySaved(attemptError)) {
@@ -1244,6 +1256,7 @@ const Chat = () => {
                 clientMessageId,
                 draftFrom,
                 error: error_,
+                files,
                 held: resent,
                 ids: { assistant: assistantId, user: userId },
                 isAborted: controller.signal.aborted,
@@ -1331,10 +1344,11 @@ const Chat = () => {
     const syncedAt = useMemo(() => newestSyncedAt(rows), [rows]);
 
     // The control and its hint say why sending waits, so it is not announced as available while a reply is held.
-    const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : undefined);
-    const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined;
+    const composerControl = controlWhile(isUploading, composer);
+    const sendReason = sendControl.reason ?? host.block ?? (isAwaitingReply ? AWAIT_REPLY_MESSAGE : composerControl.reason);
+    const isSendBlocked = sending || sendControl.disabled || isAwaitingReply || host.block !== undefined || isUploading;
     // The composer's press passes an event, so it gets its own wrapper: only a returned prompt's Resend sends one.
-    const sendComposed = () => send(undefined);
+    const sendComposed = () => sendWithAttachments({ announce: announceWhenShown, attachments, draft, isBlocked: isSendBlocked, send });
 
     return (
         <View onLayout={measureTopOffset} ref={rootRef} style={{ flex: 1 }}>
@@ -1441,12 +1455,13 @@ const Chat = () => {
                 <HostBar
                     isContinueDisabled={isSendBlocked}
                     isStale={sendControl.disabled}
-                    onContinue={() => settleQuietly(send(undefined, hostText.continuePrompt))}
+                    onContinue={() => settleQuietly(send({ files: [], isFixed: true, text: hostText.continuePrompt }))}
                     session={host.shown}
                     text={hostText}
                 />
+                <AttachmentChips attachments={attachments} />
                 <ChatComposer
-                    control={composer}
+                    control={composerControl}
                     draft={draft}
                     isSendBlocked={isSendBlocked}
                     onSend={sendComposed}
