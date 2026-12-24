@@ -22336,6 +22336,10 @@ msgstr "正在加载…"
 msgid "local"
 msgstr "本地"
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local"
+msgstr "本地"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Local models are text only. Remove the attachments to send."
 msgstr "本地模型仅支持文本。请移除附件后再发送。"

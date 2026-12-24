@@ -14,6 +14,7 @@ import { toLocalServerRoot } from "@neore/ai/models";
 import { LocalHttpError } from "./local-errors";
 import type { PullProgress } from "./ollama-pull";
 import { createLineSplitter, parsePullProgress } from "./ollama-pull";
+import type { LocalTokenCounts } from "./openai-sse";
 import { createSseParser, parseChatCompletionChunk } from "./openai-sse";
 
 /** Listing and probing should be instant on loopback; anything slower is not a running server. */
@@ -28,6 +29,8 @@ export interface LocalChatResult {
     content: string;
     finishReason?: string;
     reasoning: string;
+    /** Absent when the server reports none. */
+    usage?: LocalTokenCounts;
 }
 
 export interface OllamaModelInfo {
@@ -236,6 +239,10 @@ export interface StreamLocalChatOptions {
     signal?: AbortSignal;
 }
 
+/** A server that refuses the request because it does not know `stream_options`, the one optional field we send. */
+const refusesStreamOptions = (error: unknown): boolean =>
+    error instanceof LocalHttpError && (error.status === 400 || error.status === 422) && error.message.includes("stream_options");
+
 /**
  * `POST {baseUrl}/chat/completions` with `stream: true`, feeding text to
  * `onDelta` as it arrives. No `tools` are sent — nothing on this path could
@@ -253,14 +260,28 @@ export const streamLocalChat = async ({
     onOpen,
     signal,
 }: StreamLocalChatOptions): Promise<LocalChatResult> => {
-    const response = await assertLocalOk(
-        await fetchImpl(`${baseUrl}/chat/completions`, {
-            body: JSON.stringify({ messages, model, stream: true }),
-            headers: { accept: "text/event-stream", "content-type": "application/json" },
-            method: "POST",
-            signal,
-        }),
-    );
+    const request = async (body: Record<string, unknown>): Promise<Response> =>
+        await assertLocalOk(
+            await fetchImpl(`${baseUrl}/chat/completions`, {
+                body: JSON.stringify(body),
+                headers: { accept: "text/event-stream", "content-type": "application/json" },
+                method: "POST",
+                signal,
+            }),
+        );
+    const required = { messages, model, stream: true };
+    let response: Response;
+
+    try {
+        response = await request({ ...required, stream_options: { include_usage: true } });
+    } catch (error) {
+        if (!refusesStreamOptions(error)) {
+            throw error;
+        }
+
+        // The request was refused before the model ran: ask again without the token counts.
+        response = await request(required);
+    }
 
     onOpen?.();
 
@@ -291,6 +312,11 @@ export const streamLocalChat = async ({
 
             if (delta.finishReason) {
                 result.finishReason = delta.finishReason;
+            }
+
+            // Sent once, after the last token (some servers repeat it as it grows): the latest is the total.
+            if (delta.usage) {
+                result.usage = delta.usage;
             }
         }
     };

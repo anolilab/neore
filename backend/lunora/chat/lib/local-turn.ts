@@ -2,8 +2,10 @@
  * Pure helpers for persisting a turn the user's BROWSER ran against a
  * `local-browser` endpoint (Ollama / LM Studio on loopback). The server never
  * saw the generation, so everything here treats the reply as the client's
- * claim: text only, bounded, no usage (so nothing is billed), and marked
- * `provider: "local-browser"` so a reader can tell it apart from a run we made.
+ * claim: text only, bounded, and marked `provider: "local-browser"` so a reader
+ * can tell it apart from a run we made. The token counts and times it reports are
+ * kept for display under `providerMetadata.neore`, never in the row's `usage`:
+ * that column feeds the usage rollups and compaction, which read our own runs.
  *
  * The procedure is `chat/local-models.ts:saveLocalTurn`.
  */
@@ -90,6 +92,16 @@ export const loadCustomProviders = async (
     return raw && typeof raw === "object" ? (raw as Record<string, StoredCustomProvider>) : {};
 };
 
+/** What the browser measured and the local server counted for one reply. Shown, never booked. */
+export interface LocalTurnUsage {
+    cachedInputTokens?: number;
+    completionTokens?: number;
+    durationMs?: number;
+    promptTokens?: number;
+    reasoningTokens?: number;
+    ttftMs?: number;
+}
+
 export interface LocalTurnInput {
     error?: string;
     modelId: string;
@@ -97,6 +109,7 @@ export interface LocalTurnInput {
     prompt: string;
     reasoning?: string;
     reply: string;
+    usage?: LocalTurnUsage;
 }
 
 /** The user row of a local turn. */
@@ -134,7 +147,7 @@ export const buildLocalReplyMessage = (input: LocalTurnInput) => {
         // proxies a call, and the per-message cost the UI shows is read
         // from gateway-written metadata (`neoreGateway`) this row never
         // gets. Set server-side, never from client input.
-        providerMetadata: { neore: { billed: false, runtime: LOCAL_BROWSER_PROVIDER } },
+        providerMetadata: { neore: { billed: false, runtime: LOCAL_BROWSER_PROVIDER, ...(input.usage && { usage: input.usage }) } },
         ...(reasoning && { reasoning }),
         status: failed ? ("failed" as const) : ("success" as const),
     };

@@ -22336,6 +22336,10 @@ msgstr "Caricamento…"
 msgid "local"
 msgstr "locale"
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local"
+msgstr "Locale"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Local models are text only. Remove the attachments to send."
 msgstr "I modelli locali supportano solo testo. Rimuovi gli allegati per inviare."

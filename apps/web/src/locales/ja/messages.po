@@ -22336,6 +22336,10 @@ msgstr "読み込んでいます…"
 msgid "local"
 msgstr "ローカル"
 
+#: src/features/chat/thread/message-item.tsx
+msgid "Local"
+msgstr "ローカル"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Local models are text only. Remove the attachments to send."
 msgstr "ローカルモデルはテキストのみに対応しています。送信するには添付ファイルを削除してください。"

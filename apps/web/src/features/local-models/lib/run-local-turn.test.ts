@@ -65,6 +65,7 @@ const setup = (fetchImpl: (url: string, init?: RequestInit) => Promise<Response>
         fetchImpl: fetchImpl as never,
         history: [],
         modelId: "llama3.2:3b",
+        now: () => 0,
         onUpdate: (text) => {
             updates.push(text);
         },
@@ -85,7 +86,30 @@ describe(runLocalTurn, () => {
 
         await expect(runLocalTurn(options)).resolves.toStrictEqual({ outcome: "complete", saved: true, threadId: "thread-1" });
         expect(updates).toStrictEqual(["Hel", "Hello"]);
-        expect(save).toHaveBeenCalledWith({ outcome: "complete", prompt: "hi", reasoning: "", reply: "Hello" });
+        expect(save).toHaveBeenCalledWith({ outcome: "complete", prompt: "hi", reasoning: "", reply: "Hello", usage: expect.any(Object) });
+    });
+
+    it("saves the server's token counts with the time to the first token and to the end", async () => {
+        expect.assertions(1);
+
+        const counts = {
+            completion_tokens: 20,
+            completion_tokens_details: { reasoning_tokens: 5 },
+            prompt_tokens: 12,
+            prompt_tokens_details: { cached_tokens: 8 },
+        };
+        const body = `${frame({ content: "Hi" })}data: ${JSON.stringify({ choices: [], usage: counts })}\n\ndata: [DONE]\n\n`;
+        // Request, first token, end.
+        const now = vi.fn().mockReturnValueOnce(1000).mockReturnValueOnce(1250).mockReturnValue(3000);
+        const { options, save } = setup(async () => new Response(body), { now });
+
+        await runLocalTurn(options);
+
+        expect(save).toHaveBeenCalledWith(
+            expect.objectContaining({
+                usage: { cachedInputTokens: 8, completionTokens: 20, durationMs: 2000, promptTokens: 12, reasoningTokens: 5, ttftMs: 250 },
+            }),
+        );
     });
 
     it("saves nothing when the server was never reached, so the prompt can go back to the composer", async () => {
@@ -106,7 +130,14 @@ describe(runLocalTurn, () => {
         const result = await runLocalTurn(options);
 
         expect(result).toMatchObject({ error: { kind: "stream" }, outcome: "failed", saved: true });
-        expect(save).toHaveBeenCalledWith({ error: "out of memory", outcome: "failed", prompt: "hi", reasoning: "", reply: "partial" });
+        expect(save).toHaveBeenCalledWith({
+            error: "out of memory",
+            outcome: "failed",
+            prompt: "hi",
+            reasoning: "",
+            reply: "partial",
+            usage: expect.any(Object),
+        });
     });
 
     it("saves a localized sentence, not a bare code, when a failed reply has no server detail", async () => {
@@ -132,7 +163,14 @@ describe(runLocalTurn, () => {
 
         await runLocalTurn(options);
 
-        expect(save).toHaveBeenCalledWith({ error: "described unreachable", outcome: "failed", prompt: "hi", reasoning: "", reply: "partial" });
+        expect(save).toHaveBeenCalledWith({
+            error: "described unreachable",
+            outcome: "failed",
+            prompt: "hi",
+            reasoning: "",
+            reply: "partial",
+            usage: expect.any(Object),
+        });
     });
 
     it("saves what arrived before a stop, and nothing for a stop before the first token", async () => {
@@ -153,7 +191,7 @@ describe(runLocalTurn, () => {
         const stopped = setup(hanging, { onUpdate: () => controller.abort(), signal: controller.signal });
 
         await expect(runLocalTurn(stopped.options)).resolves.toMatchObject({ outcome: "aborted", saved: true });
-        expect(stopped.save).toHaveBeenCalledWith({ outcome: "aborted", prompt: "hi", reasoning: "", reply: "half" });
+        expect(stopped.save).toHaveBeenCalledWith({ outcome: "aborted", prompt: "hi", reasoning: "", reply: "half", usage: expect.any(Object) });
 
         const early = setup(async () => {
             throw new DOMException("aborted", "AbortError");
@@ -201,6 +239,7 @@ describe("reply guard stops", () => {
             prompt: "hi",
             reasoning: "",
             reply: line.repeat(LOCAL_LINE_REPEAT_LIMIT),
+            usage: expect.any(Object),
         });
     });
 
@@ -218,6 +257,7 @@ describe("reply guard stops", () => {
             prompt: "hi",
             reasoning: "",
             reply: line.repeat(LOCAL_LINE_REPEAT_LIMIT),
+            usage: expect.any(Object),
         });
     });
 
@@ -263,7 +303,7 @@ describe("reply guard stops", () => {
             await vi.advanceTimersByTimeAsync(LOCAL_IDLE_TIMEOUT_MS);
 
             await expect(pending).resolves.toStrictEqual({ error: { kind: "idle" }, outcome: "failed", saved: true, threadId: "thread-1" });
-            expect(save).toHaveBeenCalledWith({ error: "idle", outcome: "failed", prompt: "hi", reasoning: "", reply: "" });
+            expect(save).toHaveBeenCalledWith({ error: "idle", outcome: "failed", prompt: "hi", reasoning: "", reply: "", usage: expect.any(Object) });
         } finally {
             vi.useRealTimers();
         }
@@ -278,7 +318,14 @@ describe("reply guard stops", () => {
 
         await runLocalTurn(options);
 
-        expect(save).toHaveBeenCalledWith({ error: "reasoning-limit", outcome: "failed", prompt: "hi", reasoning: before, reply: "" });
+        expect(save).toHaveBeenCalledWith({
+            error: "reasoning-limit",
+            outcome: "failed",
+            prompt: "hi",
+            reasoning: before,
+            reply: "",
+            usage: expect.any(Object),
+        });
     });
 
     it("stops a reply whose reasoning passes its limit", async () => {
@@ -290,7 +337,14 @@ describe("reply guard stops", () => {
 
         await expect(runLocalTurn(options)).resolves.toMatchObject({ error: { kind: "reasoning-limit" }, outcome: "failed", saved: true });
         // The "rr" past the limit is not kept: the saved reasoning stays at the limit.
-        expect(save).toHaveBeenCalledWith({ error: "reasoning-limit", outcome: "failed", prompt: "hi", reasoning: atLimit, reply: "" });
+        expect(save).toHaveBeenCalledWith({
+            error: "reasoning-limit",
+            outcome: "failed",
+            prompt: "hi",
+            reasoning: atLimit,
+            reply: "",
+            usage: expect.any(Object),
+        });
     });
 
     it("stops a reply whose last repeat has no newline when the stream ends", async () => {
@@ -301,7 +355,7 @@ describe("reply guard stops", () => {
         const { options, save } = setup(async () => sseResponse([`${line}\n`.repeat(LOCAL_LINE_REPEAT_LIMIT - 1), line]));
 
         await expect(runLocalTurn(options)).resolves.toMatchObject({ error: { kind: "repeat-loop" }, outcome: "failed", saved: true });
-        expect(save).toHaveBeenCalledWith({ error: "repeat-loop", outcome: "failed", prompt: "hi", reasoning: "", reply });
+        expect(save).toHaveBeenCalledWith({ error: "repeat-loop", outcome: "failed", prompt: "hi", reasoning: "", reply, usage: expect.any(Object) });
     });
 });
 

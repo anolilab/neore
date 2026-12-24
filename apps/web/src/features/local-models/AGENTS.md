@@ -4,8 +4,11 @@
 
 - **Local models (Ollama / LM Studio)** — custom endpoint `type: "local-browser"`:
   the BROWSER calls the loopback server directly (`apps/web/src/features/local-models`),
-  then persists text only via `chat.local_models.saveLocalTurn` (no tools, no
-  usage, `provider: "local-browser"`, not billed). The server never fetches it and
+  then persists text only via `chat.local_models.saveLocalTurn` (no tools,
+  `provider: "local-browser"`, not billed). The server's token counts and the
+  times measured here are the browser's claim: they live in
+  `providerMetadata.neore.usage` for the stats line, never in the row's `usage`,
+  which the usage rollups and compaction read. The server never fetches it and
   `resolveRunModel` refuses it (`local-endpoint`). Regenerate and edit branch to
   the browser in `chat-context.tsx` when the current model is local, and
   `saveLocalTurn({ branch })` saves them as siblings — a regenerate needs

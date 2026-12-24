@@ -13,7 +13,16 @@ export interface ChatCompletionDelta {
     finishReason?: string;
     /** Thinking text: Ollama sends `delta.reasoning`, LM Studio `delta.reasoning_content`. */
     reasoning: string;
-    usage?: { completionTokens?: number; promptTokens?: number };
+    usage?: LocalTokenCounts;
+}
+
+/** The token counts a server reported for one reply. Every count is optional: servers differ in what they send. */
+export interface LocalTokenCounts {
+    /** Prompt tokens the server answered from its cache. */
+    cachedInputTokens?: number;
+    completionTokens?: number;
+    promptTokens?: number;
+    reasoningTokens?: number;
 }
 
 export type SseEvent = { data: string; type: "data" } | { type: "done" };
@@ -96,6 +105,32 @@ export class LocalStreamError extends Error {
     }
 }
 
+const tokenCount = (value: unknown): number | undefined => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined);
+
+/** Read an OpenAI-style `usage` object. `undefined` when it holds no count we know. */
+export const parseTokenCounts = (usage: unknown): LocalTokenCounts | undefined => {
+    if (!usage || typeof usage !== "object") {
+        return undefined;
+    }
+
+    const record = usage as {
+        completion_tokens?: unknown;
+        completion_tokens_details?: { reasoning_tokens?: unknown } | null;
+        prompt_tokens?: unknown;
+        prompt_tokens_details?: { cached_tokens?: unknown } | null;
+        reasoning_tokens?: unknown;
+    };
+    const counts: LocalTokenCounts = {
+        cachedInputTokens: tokenCount(record.prompt_tokens_details?.cached_tokens),
+        completionTokens: tokenCount(record.completion_tokens),
+        promptTokens: tokenCount(record.prompt_tokens),
+        reasoningTokens: tokenCount(record.completion_tokens_details?.reasoning_tokens) ?? tokenCount(record.reasoning_tokens),
+    };
+    const known = Object.entries(counts).filter(([, value]) => value !== undefined);
+
+    return known.length > 0 ? (Object.fromEntries(known) as LocalTokenCounts) : undefined;
+};
+
 /**
  * Read one `chat.completion.chunk`. Unknown shapes yield an empty delta
  * rather than throwing — a server adding fields must not break the stream —
@@ -117,7 +152,7 @@ export const parseChatCompletionChunk = (data: string): ChatCompletionDelta => {
     const record = json as {
         choices?: { delta?: Record<string, unknown>; finish_reason?: unknown }[];
         error?: unknown;
-        usage?: { completion_tokens?: unknown; prompt_tokens?: unknown };
+        usage?: unknown;
     };
 
     if (record.error) {
@@ -138,11 +173,10 @@ export const parseChatCompletionChunk = (data: string): ChatCompletionDelta => {
         result.finishReason = choice.finish_reason;
     }
 
-    if (record.usage) {
-        result.usage = {
-            ...(typeof record.usage.completion_tokens === "number" && { completionTokens: record.usage.completion_tokens }),
-            ...(typeof record.usage.prompt_tokens === "number" && { promptTokens: record.usage.prompt_tokens }),
-        };
+    const usage = parseTokenCounts(record.usage);
+
+    if (usage) {
+        result.usage = usage;
     }
 
     return result;

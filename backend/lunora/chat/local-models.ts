@@ -4,7 +4,8 @@
  * The browser streams the reply straight from the user's own Ollama / LM
  * Studio (`apps/web/src/features/local-models`) — the backend cannot reach
  * localhost and the SSRF guard keeps it that way — then hands the finished
- * turn here: the prompt and the reply text, nothing else. No tools ran, no
+ * turn here: the prompt, the reply text and what the reply measured (token
+ * counts and times, for display only). No tools ran, no
  * title model is called (the prompt stays off hosted models), no memory
  * extraction is scheduled, and no credits move.
  *
@@ -43,6 +44,7 @@ import {
     deriveLocalThreadTitle,
     loadCustomProviders,
     type LocalTurnOutcome,
+    type LocalTurnUsage,
     MAX_LOCAL_ERROR_CHARS,
     MAX_LOCAL_PROMPT_CHARS,
     MAX_LOCAL_REPLY_CHARS,
@@ -84,6 +86,8 @@ export interface SaveLocalTurnArgs {
     threadId?: Id<"threads">;
     /** The owner's passcode proof, when the chat they save into is locked. */
     unlockProof?: string;
+    /** Token counts and times of the reply, shown beside it and booked nowhere. */
+    usage?: LocalTurnUsage;
 }
 
 export interface SaveLocalTurnResult {
@@ -219,6 +223,7 @@ export const saveLocalTurnHandler = async (
         prompt,
         reasoning: args.reasoning,
         reply: args.reply,
+        usage: args.usage,
     });
 
     if (args.branch) {
@@ -298,6 +303,9 @@ export const saveLocalTurnHandler = async (
     return { assistantMessageId: assistantRow._id, threadId, userMessageId: userRow._id };
 };
 
+/** A count or a time a browser reports: a whole number, and small enough that no sum of a chat's replies leaves the safe range. */
+const isReportedNumber = (value: number): boolean => Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000_000;
+
 export const saveLocalTurn = authMutation
     // Same family as a hosted message: this writes two rows per call.
     .use(rateLimit("chat/message"))
@@ -320,6 +328,16 @@ export const saveLocalTurn = authMutation
         /** Omit to start a new thread. */
         threadId: v.optional(v.id("threads")),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+        usage: v.optional(
+            v.object({
+                cachedInputTokens: v.optional(v.number().check(isReportedNumber, { message: "Invalid usage" })),
+                completionTokens: v.optional(v.number().check(isReportedNumber, { message: "Invalid usage" })),
+                durationMs: v.optional(v.number().check(isReportedNumber, { message: "Invalid usage" })),
+                promptTokens: v.optional(v.number().check(isReportedNumber, { message: "Invalid usage" })),
+                reasoningTokens: v.optional(v.number().check(isReportedNumber, { message: "Invalid usage" })),
+                ttftMs: v.optional(v.number().check(isReportedNumber, { message: "Invalid usage" })),
+            }),
+        ),
     })
     .output(v.object({ assistantMessageId: v.string(), threadId: v.string(), userMessageId: v.string() }))
     .mutation(async ({ args, ctx }) => {

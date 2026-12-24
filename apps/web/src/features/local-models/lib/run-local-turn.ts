@@ -11,6 +11,7 @@ import type { LocalChatMessage } from "./local-client";
 import { streamLocalChat } from "./local-client";
 import type { LocalErrorInfo } from "./local-errors";
 import { diagnoseLocalError } from "./local-errors";
+import type { LocalTokenCounts } from "./openai-sse";
 import type { ReplyStopKind } from "./reply-guard";
 import { createReplyGuard, dropTrailingHighSurrogate, LOCAL_IDLE_TIMEOUT_MS } from "./reply-guard";
 
@@ -22,12 +23,21 @@ export interface HistoryMessage {
     text: string;
 }
 
+/** What a finished local reply reports: the server's own token counts, and times measured here. */
+export interface LocalTurnUsage extends LocalTokenCounts {
+    /** From the request to the end of the reply. */
+    durationMs: number;
+    /** From the request to the first token, reasoning included. */
+    ttftMs?: number;
+}
+
 export interface SaveLocalTurnInput {
     error?: string;
     outcome: "aborted" | "complete" | "failed";
     prompt: string;
     reasoning?: string;
     reply: string;
+    usage: LocalTurnUsage;
 }
 
 export interface RunLocalTurnOptions {
@@ -39,6 +49,8 @@ export interface RunLocalTurnOptions {
     fetchImpl?: typeof fetch;
     history: ReadonlyArray<HistoryMessage>;
     modelId: string;
+    /** A monotonic clock in milliseconds; injectable for tests. */
+    now?: () => number;
     onUpdate: (text: string, reasoning: string) => void;
     prompt: string;
     save: (input: SaveLocalTurnInput) => Promise<{ threadId: string }>;
@@ -79,6 +91,7 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         fetchImpl,
         history,
         modelId,
+        now = () => performance.now(),
         onUpdate,
         prompt,
         save,
@@ -94,7 +107,14 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
     };
     const guard = createReplyGuard();
     // An object, not a `let`: the stop is set inside callbacks, which TypeScript does not follow.
-    const state: { failure?: { error: unknown }; idleTimer?: ReturnType<typeof setTimeout>; stop?: ReplyStopKind } = {};
+    const state: {
+        counts?: LocalTokenCounts;
+        failure?: { error: unknown };
+        firstTokenAt?: number;
+        idleTimer?: ReturnType<typeof setTimeout>;
+        stop?: ReplyStopKind;
+    } = {};
+    const startedAt = now();
 
     const stopWith = (kind: ReplyStopKind) => {
         if (state.stop) {
@@ -118,7 +138,7 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
     }
 
     try {
-        await streamLocalChat({
+        const result = await streamLocalChat({
             baseUrl,
             fetchImpl,
             messages: [...buildLocalHistory(history, systemPrompt), { content: prompt, role: "user" }],
@@ -129,6 +149,8 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
                 if (state.stop) {
                     return;
                 }
+
+                state.firstTokenAt ??= now();
 
                 // A chunk can carry the repeat that ends the reply, or the reasoning that passes its limit, and text past either:
                 // keep only what comes up to the stop, so the saved reply stays within its limits.
@@ -155,12 +177,21 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
             onOpen: armIdle,
             signal: stream.signal,
         });
+
+        state.counts = result.usage;
     } catch (error) {
         state.failure = { error };
     } finally {
         clearTimeout(state.idleTimer);
         signal.removeEventListener("abort", onUserAbort);
     }
+
+    // Taken before the save and any diagnosis: neither is part of the reply.
+    const usage: LocalTurnUsage = {
+        ...state.counts,
+        durationMs: Math.round(now() - startedAt),
+        ...(state.firstTokenAt !== undefined && { ttftMs: Math.round(state.firstTokenAt - startedAt) }),
+    };
 
     // A stream that ends on a repeat with no newline after it is still a loop: the guard checks its last line now.
     if (!state.stop && !state.failure && guard.finish()) {
@@ -170,7 +201,7 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
     // The guard's stop wins over whatever the stream did next: a stream that ended on its own right after the stop is still a stop.
     if (state.stop) {
         const info: LocalErrorInfo = { kind: state.stop };
-        const { threadId } = await save({ error: describeError(info), outcome: "failed", prompt, reasoning, reply: text });
+        const { threadId } = await save({ error: describeError(info), outcome: "failed", prompt, reasoning, reply: text, usage });
 
         return { error: info, outcome: "failed", saved: true, threadId };
     }
@@ -184,7 +215,7 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
                 return { error: info, saved: false };
             }
 
-            const { threadId } = await save({ outcome: "aborted", prompt, reasoning, reply: text });
+            const { threadId } = await save({ outcome: "aborted", prompt, reasoning, reply: text, usage });
 
             return { outcome: "aborted", saved: true, threadId };
         }
@@ -195,12 +226,12 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         }
 
         // The server's own words when it sent any; otherwise the same sentence the thread shows for this kind, never a bare code.
-        const { threadId } = await save({ error: info.detail ?? describeError(info), outcome: "failed", prompt, reasoning, reply: text });
+        const { threadId } = await save({ error: info.detail ?? describeError(info), outcome: "failed", prompt, reasoning, reply: text, usage });
 
         return { error: info, outcome: "failed", saved: true, threadId };
     }
 
-    const { threadId } = await save({ outcome: "complete", prompt, reasoning, reply: text });
+    const { threadId } = await save({ outcome: "complete", prompt, reasoning, reply: text, usage });
 
     return { outcome: "complete", saved: true, threadId };
 };
