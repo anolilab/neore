@@ -33,6 +33,8 @@ import { createRunLowRiskCheck } from "./low-risk-check";
 import { sharedServerKeys } from "../../projects/tool-choice-rules";
 import { readRunProjectToolChoice } from "./project-tool-choice";
 import type { McpToolLabels } from "./mcp-tool-labels";
+import type { ConnectorSignInCalls } from "./connector-sign-in-pause";
+import { withConnectorSignInPause } from "./connector-sign-in-pause";
 import type { MCPServerConfig } from "./mcp-tools";
 import { mcpToolOrigin } from "./mcp-tool-fingerprint";
 import { closeMCPClients, getMCPTools } from "./mcp-tools";
@@ -126,6 +128,11 @@ export interface BuildAgentToolsOptions {
     /** Who started the run, when not the person at the app: an API key's run gets no device tools and no `auto` tool. */
     origin?: RunOrigin;
     /**
+     * The run is one assistant answering a person in their own chat: a connector tool that goes signed out waits for their sign-in
+     * (`connector-sign-in-pause.ts`). Set by the interactive run and its approval continuation, never by a group turn or a run nobody watches.
+     */
+    pauseForConnectorSignIn?: boolean;
+    /**
      * The thread whose permission mode applies to these tools, when it is not `threadId`: a group turn's speakers build their tools
      * without a thread of their own, but the mode is the group thread's. Omitted, the mode is read for `threadId`.
      */
@@ -184,6 +191,8 @@ export interface BuildAgentToolsOptions {
 export interface BuildAgentToolsResult {
     /** Calls the quick check let run unasked, by tool call id. Fills as the run goes; `finishRun` stamps them onto the saved calls. */
     autoApprovals: AutoApprovals;
+    /** Calls this run paused as a sign-in request, by tool call id, with the connector's slug. Fills as the run goes (`connector-sign-in-pause.ts`). */
+    connectorSignInCalls?: ConnectorSignInCalls;
     /** The server tools not offered until `findTools` finds them (`tool-discovery.ts`); pass to `offerLoadedToolsEachStep`. */
     deferred?: DeferredTool[];
     /** MUST be closed by the caller (`closeMCPClients`) once the run finishes. */
@@ -315,6 +324,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         model,
         organizationId,
         origin,
+        pauseForConnectorSignIn,
         permissionModeThreadId,
         permissionModeUserId,
         procedures,
@@ -703,7 +713,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const {
         removed,
         requiresApproval,
-        tools: permitted,
+        tools: permissionedTools,
         unattendedSendOrPay,
     } = applyToolPermissions(candidates, describe, overrides as ToolPermissionOverrides, {
         ...(origin === "outside_agent" && { apiKeyOrigin: true }),
@@ -719,6 +729,25 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         ...(effectiveUnattendedMode && { unattendedMode: effectiveUnattendedMode }),
         timedGrants,
     });
+
+    // A connector whose grant goes bad mid-run waits for the person's sign-in (`connector-sign-in-pause.ts`): only a run that opted in,
+    // never one nobody watches or an outside agent's.
+    const connectorSignInCalls: ConnectorSignInCalls = {};
+    const serversByConnector = new Map(selectedServers.flatMap((server) => (server.connectorSlug ? [[server.connectorSlug, server] as const] : [])));
+    const permitted =
+        !pauseForConnectorSignIn || headless || origin === "outside_agent"
+            ? permissionedTools
+            : withConnectorSignInPause(permissionedTools, {
+                  calls: connectorSignInCalls,
+                  connectorOf: (name) => {
+                      const slug = mcpResult.descriptors.get(name)?.connectorSlug;
+                      const oauth = slug === undefined ? undefined : serversByConnector.get(slug)?.oauth;
+
+                      return slug !== undefined && oauth?.needsSignIn ? { needsSignIn: oauth.needsSignIn, slug } : undefined;
+                  },
+                  enabled: async () => await isFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG, userId),
+                  requiresApproval: new Set(requiresApproval),
+              });
 
     // Over the permitted tools only, so one the run may not use is never found.
     const { deferred, tools } = await deferServerTools(
@@ -773,6 +802,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
 
     return {
         autoApprovals: quickCheck?.approvals ?? {},
+        connectorSignInCalls,
         deferred,
         mcpClients: mcpResult.clients,
         mcpLabels,

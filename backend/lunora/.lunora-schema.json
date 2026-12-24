@@ -3965,6 +3965,12 @@
           "optional": true,
           "unique": false
         },
+        "openFailed": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "optionResult": {
           "kind": "object",
           "nullable": false,
@@ -4028,6 +4034,12 @@
               "refined": true
             }
           }
+        },
+        "reopenInFolder": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "restoreNoticePending": {
           "kind": "boolean",
@@ -38919,6 +38931,27 @@
               "nullable": false,
               "optional": true,
               "unique": false
+            }
+          }
+        },
+        "connectorSignIn": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "slug": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "source": {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"connector\""
             }
           }
         },

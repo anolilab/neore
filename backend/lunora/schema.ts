@@ -345,8 +345,15 @@ export const schema = defineSchema({
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
         lastEventAt: v.optional(v.number()),
         nativeSessionId: v.optional(v.string()),
+        // The session ended while it was still `starting`: its start was refused, failed or lapsed, or the computer closed it, before its agent ever opened
+        // (`acp/lib/calls.ts#endStartingSession`). The chat can go on: the next message opens a fresh session for the same agent, computer and folder
+        // (`acp/lib/session-reopen.ts`). Unset on a session that opened, so one that ended later stays ended.
+        openFailed: v.optional(v.boolean()),
         // How the agent answered the last change of one of its options made from the app (`acp_set_config`). Unset until one was made.
         optionResult: v.optional(vAcpOptionResult),
+        // Marks a session that never opened for a reopen that runs in the folder itself, not in this row's worktree: the reopened session asks for none, and
+        // every later session of the thread follows it. Written only by a later change that moves a thread; unset: the reopen goes where any later session would.
+        reopenInFolder: v.optional(v.boolean()),
         // The session was opened from an agent session saved earlier or forked from one (`acp_start` with a saved or forked id): the
         // computer cannot know what that context holds, so it allows the session's requests only in its own window. Unset: a fresh one.
         restored: v.optional(v.boolean()),
@@ -5366,6 +5373,9 @@ export const schema = defineSchema({
     toolApprovalRuns: defineTable({
         approvalId: v.string(),
         config: vToolRunConfig,
+        // Set when the call waits for a connector the person must sign in to again (`chat/lib/connector-sign-in-pause.ts`): the catalogue
+        // connector's slug, nothing else. Answered only once that connector is signed in; an abandoned pause closes it like a secret card.
+        connectorSignIn: v.optional(v.object({ slug: v.string(), source: v.literal("connector") })),
         createdAt: v.number(),
         // The pause the request was asked in: the first request's id, shared by every row of that pause. Absent on rows written before
         // it existed, which the reminder groups by creation time instead.

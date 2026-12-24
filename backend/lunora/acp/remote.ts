@@ -362,7 +362,7 @@ export const beginHostFork = internalMutation
                 }
 
                 // A fork whose start lapsed before its agent opened (the session ended still waiting on its fork report) is a fork all the same:
-                // the next message sent to its chat opens a fresh session in it (`reopenFailedFork`), so a retry of the click finds it as any other.
+                // the next message sent to its chat opens a fresh session in it (`reopenUnopenedSession`), so a retry of the click finds it as any other.
                 return { started: false, threadId: first.threadId as string };
             }
         }

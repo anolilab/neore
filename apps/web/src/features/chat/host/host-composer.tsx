@@ -456,23 +456,26 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // A read that answered with no session is a chat that is not this person's (a participant's: `getHostSession` answers only its owner), never a
     // session that is still being made, since the row is written with the thread.
     const unavailable = sessionFresh && session === null;
-    // A fork that ended before its agent opened still takes a message: the backend opens a fresh session in the chat for it
-    // (`canResumeFork`, the condition `acp/send.ts` reopens on). Any other ended session takes none.
-    const blocked = unavailable || (status === "ended" && session?.canResumeFork !== true);
+    // A chat whose newest session ended before its agent opened (a fork, a switch or a start that failed) still takes a message: the backend opens a
+    // fresh session in the chat for it (`canReopen`, the condition `acp/send.ts` reopens on; a backend from before it says `canResumeFork`).
+    // Any other ended session takes none.
+    const reopens = status === "ended" && (session?.canReopen ?? session?.canResumeFork) === true;
+    const blocked = unavailable || (status === "ended" && !reopens);
     // Why the box is shut, in words: the agent is signed out on that computer (told to the owner only; a locked chat gets no flow, only a pointer to
     // the device settings), the chat is not this person's, or the session simply ended.
     const agentName = session?.agentLabel ?? "";
     const computerName = deviceName ?? "";
-    let blockedText = t`This session has ended. Start a new one from the desktop app.`;
+    let signedOutText: string | undefined;
 
-    if (unavailable) {
-        blockedText = t`The agent is not available.`;
-    } else if (session?.signedOut === "sign_in" && computerName !== "") {
-        blockedText = t`${agentName} is signed out on ${computerName}. Open Neore on that computer and sign in under Devices.`;
+    if (session?.signedOut === "sign_in" && computerName !== "") {
+        signedOutText = t`${agentName} is signed out on ${computerName}. Open Neore on that computer and sign in under Devices.`;
     } else if (session?.signedOut !== undefined) {
         // A locked chat, or a computer whose name is not known (removed, or the list has not answered): no name to put in a sentence.
-        blockedText = t`The agent is signed out. Open the device settings to sign it in.`;
+        signedOutText = t`The agent is signed out. Open the device settings to sign it in.`;
     }
+
+    // A start that failed because the agent is signed out also reopens: the box stays open, and the sign-in text says why it did not start.
+    const blockedText = unavailable ? t`The agent is not available.` : (signedOutText ?? t`This session has ended. Start a new one from the desktop app.`);
 
     const starting = status === "starting";
     const overLimit = composed.length > MAX_HOST_PROMPT_CHARS;
@@ -1213,6 +1216,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 // Focusable by script: where focus lands when a handoff opens this chat, whose input is disabled.
                 <p className="text-muted-foreground text-sm" data-focus-fallback="" role="status" tabIndex={-1}>
                     {blockedText}
+                </p>
+            )}
+            {reopens && (
+                <p className="text-muted-foreground text-sm" role="status">
+                    {signedOutText ?? t`The agent did not start. Your next message starts it again.`}
                 </p>
             )}
             {computerOutdated && (

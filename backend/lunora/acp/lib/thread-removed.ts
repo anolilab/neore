@@ -89,6 +89,12 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
 
     const session = await sessionOfThread(ctx, thread._id);
 
+    // A session whose start failed (`openFailed`) was ended by that failure, not by the delete: it stays ended and marked, so the restored chat
+    // goes on with the next send (`canReopenSession`). Brought back `offline` it would wait for an agent that never opened, and every send would fail.
+    if (session?.openFailed === true) {
+        return;
+    }
+
     // A fork the agent never opened stays ended when the delete came before the computer took its `acp_start`: that start is withdrawn or
     // lapses, and a session brought back as `offline` would wait on a start that can no longer open it. A start the computer already took
     // (`claimed`, or done) can still be answered by the agent's `session_open`, so that session comes back like any other, unless the restore

@@ -239,7 +239,8 @@ interface NativePlan {
  * has none of that conversation in its saved session, and reattaching it would leave it blind. A turn alone does not
  * show it was sent: a prompt typed in the computer's own window is a turn that carried none, so the session records
  * when a prompt of the app carried it (`handoffSentAt`). The stay's session is the newest of the agent's own that opened
- * with its divider (a session is started just before the divider that asked for it).
+ * with its divider (a session is started just before the divider that asked for it), as the stay went on: a stay whose first start failed and was
+ * reopened has the reopened session as its own, which is why the lookup is bounded by the last row the agent saw (`lastSeen`) and not by the divider.
  */
 const receivedItsHandoff = async (
     ctx: MutationCtx,
@@ -266,7 +267,7 @@ const receivedItsHandoff = async (
             session.deviceId === agent.hostId &&
             session.agentKey === agent.agentKey &&
             session.folderId === agent.folderId &&
-            session._creationTime <= arrival.row._creationTime,
+            session._creationTime <= lastSeen._creationTime,
     );
 
     return stay?.handoffSentAt !== undefined;
@@ -574,7 +575,7 @@ export const commitHostSwitchHandler = async (ctx: MutationCtx, args: HostSwitch
     const native = await nativePlanFor(ctx, { current, leaf, target, thread, to });
     const handoff = await handoffFor(ctx, thread, leaf, target, { lenient: native !== undefined, session: current.session });
     const taintedBy = target.kind === "host" ? await takeoverTaint(ctx, { current, fromHost, leaf, thread }) : [];
-    const result = await write(ctx, {
+    const result = await writeSwitch(ctx, {
         clientId: args.clientId,
         current,
         handoff,
@@ -610,7 +611,7 @@ const takeoverTaint = async (
 ): Promise<DeviceTaintSource[]> =>
     args.fromHost ? mergeTaint(args.current.session?.taintedBy, HOST_HANDOFF_TAINT) : await threadPathTaint(ctx, args.thread._id, args.leaf);
 
-interface WriteArgs {
+export interface WriteArgs {
     clientId: string;
     current: { agent: SwitchAgentRef; session?: Session };
     handoff: string;
@@ -622,6 +623,8 @@ interface WriteArgs {
     thread: Doc<"threads">;
     to: SwitchAgentRef;
     userId: string;
+    /** Host to host only: the new session asks for a worktree, with the id and branch the caller names or as any ask (`lib/worktree.ts#WorktreeAsk`). No procedure passes it yet. */
+    worktree?: WorktreeAsk;
 }
 
 /** Throws the refusal an `acp_start` the computer cannot take is, so the transaction's writes are rolled back. */
@@ -670,7 +673,8 @@ const startOn = async (
     }
 };
 
-const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> => {
+/** Writes a switch whose checks were all made: the session row and its signed start, the divider, and the thread's agent. Exported for the callers that make their own checks. */
+export const writeSwitch = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> => {
     const { current, handoff, leaf, native, now, taintedBy, target, thread, to, userId } = args;
 
     // Host to host: the thread and its runner stay; the session it ran in ends and the next one opens in it.
@@ -695,6 +699,7 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
             taintedBy,
             threadId: thread._id,
             userId,
+            ...(args.worktree !== undefined && { worktree: args.worktree }),
         });
 
         await moveWorkCheckpoint(ctx, { from: current.session, leaf, thread });
@@ -713,6 +718,8 @@ const write = async (ctx: MutationCtx, args: WriteArgs): Promise<SwitchResult> =
         });
 
         await patchThread(ctx.db, thread._id, {
+            // What the new agent is owed rides its first prompt, and a prompt typed on the computer asks first (`fork-hold.ts` answers only for a marked chat).
+            ...((handoff || native?.catchUp) && { hasHandoff: true }),
             model: target.offer.agentKey,
             updatedAt: now,
             ...(thread.activeLeafMessageId && { activeLeafMessageId: messageId }),

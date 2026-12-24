@@ -47,6 +47,7 @@ import { clampThreadMode, maxThreadModeOf } from "../auth/lib/thread-mode-ceilin
 import { patchThread } from "../agent/table-writes";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { getConnectorMcpServers, withMcpServerGrants } from "../connectors/lib/grant-runtime";
+import { isConnectorSignedIn } from "../connectors/signed-out";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { notifyQuietly } from "../notifications/notify";
@@ -64,6 +65,7 @@ import { defaultToolPermission, isAlwaysAllowRefused, toolPermissionKey } from "
 import { resumeClaimedRun } from "./lib/tool-approval-resume";
 import { connectorTrustId, liveTrustedServers, MAX_TRUSTED_SERVERS, mcpTrustId } from "./lib/low-risk-trust";
 import { channelRefusal } from "./lib/approved-in-the-chat";
+import { CONNECTOR_SIGN_IN_DECLINED, CONNECTOR_STILL_SIGNED_OUT } from "./lib/connector-sign-in-pause";
 import { vToolRunConfig } from "./lib/tool-run-config";
 import { ASK_USER_TOOL_NAME } from "./tools/ask-user-constants";
 import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
@@ -824,6 +826,8 @@ export const recordPendingToolApprovals = internalMutation
         // A headless pause (`runHeadlessAgent`) marks its thread here, with the rows and the notification, never apart from them.
         awaitingInput: v.optional(v.union(v.literal("approval"), v.literal("question"))),
         config: vToolRunConfig,
+        // The requests that wait for a connector's sign-in rather than a decision (`chat/lib/connector-sign-in-pause.ts`): the connector's slug only.
+        connectorSignIns: v.optional(v.array(v.object({ approvalId: v.string().max(MAX_LENGTH.id), slug: v.string().max(MAX_LENGTH.short) }))),
         // The run that records: refused here, in this mutation and before any row or notification, once a newer run holds its stream.
         run: v.optional(vRunHold),
         // The subset that are `requestSecret` cards: answered with a value, not approved, so they notify as their own thing.
@@ -838,7 +842,19 @@ export const recordPendingToolApprovals = internalMutation
     .output(v.boolean())
     .mutation(
         async ({
-            args: { approvalIds, askUserApprovalIds, awaitingInput, config, run, secretApprovalIds, streamId, subAgentResumedWith, threadId, userId },
+            args: {
+                approvalIds,
+                askUserApprovalIds,
+                awaitingInput,
+                config,
+                connectorSignIns,
+                run,
+                secretApprovalIds,
+                streamId,
+                subAgentResumedWith,
+                threadId,
+                userId,
+            },
             ctx,
         }) => {
             await assertRunHeld(ctx, run);
@@ -859,14 +875,17 @@ export const recordPendingToolApprovals = internalMutation
 
             const uniqueIds = new Set(approvalIds);
             const secretIds = new Set(secretApprovalIds);
+            const signInSlugs = new Map((connectorSignIns ?? []).map((entry) => [entry.approvalId, entry.slug]));
             // Every row of this pause carries the same id, so the reminder can tell this pause from another in the same millisecond.
             const [pauseId] = uniqueIds;
             const recordedIds: Id<"toolApprovalRuns">[] = [];
 
             for (const approvalId of uniqueIds) {
+                const signInSlug = signInSlugs.get(approvalId);
                 const recordedId = await ctx.db.insert("toolApprovalRuns", {
                     approvalId,
                     config: snapshot,
+                    ...(signInSlug !== undefined && { connectorSignIn: { slug: signInSlug, source: "connector" as const } }),
                     createdAt,
                     ...(pauseId !== undefined && { pauseId }),
                     // The same key `replyKeyOfStream` resolves: a first run's snapshot is stamped with it.
@@ -1078,7 +1097,20 @@ export const respondToToolApproval = authMutation
             return { alreadyResolved: true, streamId: claim.streamId };
         }
 
-        const { config, ownerId, runId, toolName } = claim;
+        const { config, connectorSignIn, ownerId, runId, toolName } = claim;
+
+        // A request that waits for a connector's sign-in is answered with the sign-in, never as a standing allow, and an approval is
+        // taken only once the connector is signed in: the call it resumes would otherwise fail on the same refusal. The throws roll
+        // the claim back, so the request stays open. Denying is always accepted.
+        if (connectorSignIn !== undefined && decision !== "deny") {
+            if (decision !== "approve") {
+                throw new LunoraError("BAD_REQUEST", "This request is answered once: sign in, then continue, or continue without it");
+            }
+
+            if (!(await isConnectorSignedIn(ctx, ownerId, connectorSignIn.slug))) {
+                throw new LunoraError("CONFLICT", "Sign in to this connector first, then continue", { data: { code: CONNECTOR_STILL_SIGNED_OUT } });
+            }
+        }
 
         // A question is answered with text, not a decision (`chat/ask-user.ts`);
         // approving it here would resume the run with no answer. The throw rolls
@@ -1106,7 +1138,15 @@ export const respondToToolApproval = authMutation
 
         await recordApprovalPreference(ctx, decision, key);
 
-        const streamId = await resumeClaimedRun(ctx, { approvalId, approved: decision !== "deny", config, ownerId, runId, threadId });
+        const streamId = await resumeClaimedRun(ctx, {
+            approvalId,
+            approved: decision !== "deny",
+            config,
+            ...(connectorSignIn !== undefined && decision === "deny" && { denyReason: CONNECTOR_SIGN_IN_DECLINED }),
+            ownerId,
+            runId,
+            threadId,
+        });
 
         ctx.log.event("chat.respond_to_tool_approval", { alreadyResolved: false, decision });
 
