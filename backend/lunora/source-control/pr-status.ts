@@ -8,11 +8,10 @@ import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { threadShardFor } from "../lib/thread-shard";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { recordMergedPullRequest } from "./pr-merged";
 import { readFromHost } from "./read-host";
 import { requireAddress } from "./pr-threads";
@@ -176,12 +175,13 @@ export const getPullRequestStatus = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
         const ref = { number: args.number, repository: args.repository };
         // Taken before the host is asked: a link made after this moment was not part of what the host answered.
         const readStartedAt = Date.now();
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const detail = await DEVELOP_DRIVER.getPullRequest(request, ref);
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const detail = await driver.getPullRequest(request, ref);
 
             if (detail.state !== "open") {
                 return { mergedAt: detail.mergedAt, state: detail.state };
@@ -189,9 +189,9 @@ export const getPullRequestStatus = authAction
 
             // The merge state comes with the pull request when the host answers it there; only otherwise is it asked for.
             const [checks, mergeState, reviews] = await Promise.all([
-                DEVELOP_DRIVER.listChecks(request, ref, detail.headSha, STATUS_MAX_CHECK_PAGES),
-                detail.mergeState ?? DEVELOP_DRIVER.getMergeStatus(request, ref).then((merge) => merge.state),
-                DEVELOP_DRIVER.listReviews(request, ref),
+                driver.listChecks(request, ref, detail.headSha, STATUS_MAX_CHECK_PAGES),
+                detail.mergeState ?? driver.getMergeStatus(request, ref).then((merge) => merge.state),
+                driver.listReviews(request, ref),
             ]);
             const failing = failingCheckNamesOf(checks.checks);
             const changeRequests = changeRequestsOf(reviews.items);

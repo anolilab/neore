@@ -17,12 +17,13 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { isHostCapabilityAvailable } from "./capabilities";
 import { requireCapability } from "./capability-gate";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import type { HostDriver } from "./driver";
+import type { HostTokenOutcome } from "./host-token";
+import { openHost } from "./open-host";
 import { requireComparison } from "./files-read";
 import type { HostRequest } from "./origin-fetch";
 import { HostApiError } from "./origin-fetch";
@@ -77,13 +78,15 @@ export const getMergeStatus = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+
         // The panel is useful with either: a host may offer auto-merge alone.
-        if (!isHostCapabilityAvailable(DEVELOP_DRIVER.view.capabilities, "merge.now")) {
-            requireCapability("merge.auto");
+        if (!isHostCapabilityAvailable(driver.view.capabilities, "merge.now")) {
+            requireCapability(driver, "merge.auto");
         }
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, (request) => DEVELOP_DRIVER.getMergeStatus(request, args));
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, (request) => driver.getMergeStatus(request, args));
 
         ctx.log.event("source_control.get_merge_status", { status: outcome.status });
 
@@ -96,11 +99,13 @@ export const rerunCheck = authAction
     .input({ ...vRef, checkId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        requireCapability("checks.rerun");
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
-            await DEVELOP_DRIVER.rerunCheck(request, args, args.checkId);
+        requireCapability(driver, "checks.rerun");
+
+        const token = await readToken();
+        const outcome = await writeToHost(driver, token, async (request) => {
+            await driver.rerunCheck(request, args, args.checkId);
 
             return {};
         });
@@ -122,10 +127,10 @@ const mergedArchiveOnOrUnknown = async (ctx: Pick<ActionCtx, "runQuery">, userId
 };
 
 /** The host's merge time of a pull request that has merged, read once after the merge. Absent when the read fails. */
-const hostMergedAt = async (token: Parameters<typeof readFromHost>[1], ref: { number: number; repository: string }): Promise<number | undefined> => {
+const hostMergedAt = async (driver: HostDriver, token: HostTokenOutcome, ref: { number: number; repository: string }): Promise<number | undefined> => {
     try {
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const detail = await DEVELOP_DRIVER.getPullRequest(request, ref);
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const detail = await driver.getPullRequest(request, ref);
 
             return { mergedAt: detail.mergedAt, state: detail.state };
         });
@@ -145,12 +150,13 @@ const hostMergedAt = async (token: Parameters<typeof readFromHost>[1], ref: { nu
  * for the whole answer): the caller keeps its refusal.
  */
 const mergedAtHead = async (
-    token: Parameters<typeof readFromHost>[1],
+    driver: HostDriver,
+    token: HostTokenOutcome,
     ref: { expected: { baseBranch: string }; headSha: string; number: number; repository: string },
 ): Promise<{ mergedAt: number | undefined } | undefined> => {
     try {
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const detail = await DEVELOP_DRIVER.getPullRequest(request, ref);
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const detail = await driver.getPullRequest(request, ref);
 
             return { baseBranch: detail.baseBranch, headSha: detail.headSha, mergedAt: detail.mergedAt, state: detail.state };
         });
@@ -172,25 +178,27 @@ export const mergePullRequest = authAction
     .input({ ...vRef, expected: vExpected, headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
     .output(v.union(v.object({ sha: v.union(v.string(), v.null()), status: v.literal("ok") }), vWriteFailed))
     .action(async ({ args, ctx }) => {
-        requireCapability("merge.now");
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
+        requireCapability(driver, "merge.now");
+
+        const token = await readToken();
         // Taken before the merge is asked for, so it is never later than the host's merge time.
         const requestedAt = Date.now();
         // Whether the driver got as far as the merge call: only a failure from then on may have been taken by the host.
         let mergeSent = false;
         // Whether the comparison check refused the merge: a base that moved on may be this very head merged meanwhile.
         let comparisonRefused = false;
-        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+        const written = await writeToHost(driver, token, async (request) => {
             mergeSent = false;
             comparisonRefused = false;
 
             // The host's merge names only the head, so a retarget with the same head is caught by the comparison. The driver validates the
             // head and then runs this check immediately before the merge call, with no lookup in between, so one read is enough.
             // Still a read followed by a write.
-            return await DEVELOP_DRIVER.mergePullRequest(request, args, { headSha: args.headSha, method: args.method }, async () => {
+            return await driver.mergePullRequest(request, args, { headSha: args.headSha, method: args.method }, async () => {
                 try {
-                    await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+                    await requireComparison(driver, request, args, args.expected);
                 } catch (error) {
                     comparisonRefused = error instanceof HostApiError && error.status === 409;
 
@@ -203,7 +211,7 @@ export const mergePullRequest = authAction
         // A second tab that merged this head moved the base on, so the comparison refuses what the host has already done: when the host says
         // the pull request is merged at this head, that is the merge done (recorded below as any merge is), not a refusal. A read that fails
         // says nothing, so the refusal stands.
-        const recovered = written.status === "rejected" && comparisonRefused ? await mergedAtHead(token, args) : undefined;
+        const recovered = written.status === "rejected" && comparisonRefused ? await mergedAtHead(driver, token, args) : undefined;
         const reconciled = recovered !== undefined;
         // A server error from the comparison read comes before anything was sent: a plain host error, not a merge to go and check.
         let outcome: WriteOutcome<{ sha: string | null }> = written;
@@ -225,7 +233,7 @@ export const mergePullRequest = authAction
         const archiveOn = outcome.status === "ok" ? await mergedArchiveOnOrUnknown(ctx, ctx.user.userId) : false;
         // A merge another tab made is recorded with the host's own time from the read that confirmed it, never the time of this request.
         const readsHostTime = !reconciled && (outcome.status === "unconfirmed" || (outcome.status === "ok" && archiveOn));
-        const hostAt = readsHostTime ? await hostMergedAt(token, ref) : recovered?.mergedAt;
+        const hostAt = readsHostTime ? await hostMergedAt(driver, token, ref) : recovered?.mergedAt;
 
         // A merge another tab made, whose time the host did not give, is not recorded: the next status read records it with the host's time.
         if ((outcome.status === "ok" && (!reconciled || hostAt !== undefined)) || (outcome.status === "unconfirmed" && hostAt !== undefined)) {
@@ -257,9 +265,11 @@ export const setAutoMerge = authAction
     .input({ ...vRef, enabled: v.boolean(), expected: v.optional(vExpected), headSha: v.string().max(MAX_LENGTH.short), method: vMergeMethod })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        requireCapability("merge.auto");
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
+        requireCapability(driver, "merge.auto");
+
+        const token = await readToken();
         const { expected } = args;
         let sent = false;
         const holdToComparison = async (request: HostRequest): Promise<void> => {
@@ -270,9 +280,9 @@ export const setAutoMerge = authAction
                 });
             }
 
-            await requireComparison(DEVELOP_DRIVER, request, args, expected);
+            await requireComparison(driver, request, args, expected);
         };
-        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+        const written = await writeToHost(driver, token, async (request) => {
             sent = false;
 
             // Turning it off only stops a merge, whatever the base is now: only turning it on is held to the comparison. The early check
@@ -281,13 +291,13 @@ export const setAutoMerge = authAction
                 await holdToComparison(request);
 
                 // A stacked pull request lands every open one below it: that is a merge the person confirms as a list, never by itself.
-                if ((await DEVELOP_DRIVER.readStack?.(request, args)) != null) {
+                if ((await driver.readStack?.(request, args)) != null) {
                     throw new HostApiError("A stacked pull request", 409, false, { detail: STACK_AUTO_MERGE_REASON });
                 }
             }
 
             // The driver calls this after its node lookup, right before the mutation: a failure before it sent nothing, turning it off included.
-            await DEVELOP_DRIVER.setAutoMerge(request, args, args.enabled, args.method, args.headSha, async () => {
+            await driver.setAutoMerge(request, args, args.enabled, args.method, args.headSha, async () => {
                 if (args.enabled) {
                     await holdToComparison(request);
                 }
