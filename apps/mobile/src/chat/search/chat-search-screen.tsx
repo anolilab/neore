@@ -124,7 +124,7 @@ export const ChatSearchScreen = () => {
                 </Pressable>
                 )
                 : null}
-            {search.kind === "idle" && recent !== undefined && recent.length > 0
+            {recent !== undefined && search.kind === "idle" && recent.length > 0
                 ? (
                 <FlatList
                     {...LIST_KEYBOARD}
