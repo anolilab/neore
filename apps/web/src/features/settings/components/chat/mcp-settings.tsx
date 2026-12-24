@@ -87,6 +87,14 @@ const MCPSettings: FC = () => {
                     return;
                 }
 
+                if (started.kind === "needs_client") {
+                    const host = started.authorizationServerHost;
+
+                    toast.error(t`${host} does not register apps automatically, so this server cannot be signed in to yet`);
+
+                    return;
+                }
+
                 // The server's consent screen, which returns to /dashboard/settings/connectors/callback.
                 globalThis.location.assign(started.url);
             } catch (error) {

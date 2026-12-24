@@ -1260,6 +1260,10 @@ msgstr "{hiddenColumns, plural, one {+# weitere Spalte wird nicht angezeigt.} ot
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, one {# unsichtbares Zeichen wurde aus deiner Nachricht entfernt.} other {# unsichtbare Zeichen wurden aus deiner Nachricht entfernt.}}"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
+msgstr "{host} registriert Apps nicht automatisch, daher kann man sich bei diesem Server noch nicht anmelden"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel} hat diese in seine Merge-Warteschlange gestellt. Sie sind noch nicht gemergt: Die Warteschlange mergt sie, sobald ihre Checks bestanden sind."

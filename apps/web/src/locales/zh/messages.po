@@ -1260,6 +1260,10 @@ msgstr "{hiddenColumns, plural, other {另有 # 列未显示。}}"
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {已从你的消息中移除 # 个不可见字符。}}"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
+msgstr "{host} 不会自动注册应用，因此暂时无法登录此服务器"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel}已将这些加入其合并队列。它们尚未合并：检查通过后由队列合并。"

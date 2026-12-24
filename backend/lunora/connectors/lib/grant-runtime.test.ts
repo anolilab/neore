@@ -159,6 +159,57 @@ describe("obtainAccessToken", () => {
         expect(new Headers(init.headers).has("Authorization")).toBe(false);
     });
 
+    it("refreshes a person's own client with the stored secret, decrypted, under the auth method chosen at sign-in", async () => {
+        const grant = await grantFor({ accessToken: "old", refreshToken: "rt1" }, Date.now() - 1);
+        const ownGrant: ConnectorGrant = {
+            ...grant,
+            oauthClient: {
+                ...grant.oauthClient,
+                clientId: "my-client",
+                clientSource: "own",
+                encryptedClientSecret: await encryptConnectorSecret("my-own-secret"),
+                tokenEndpointAuthMethod: "client_secret_post",
+            },
+        };
+        const stored = { current: grant.encryptedTokens };
+        const fetch = vi.fn<OAuthFetch>(async () => Response.json({ access_token: "new", expires_in: 3600 }));
+
+        await expect(obtainAccessToken(fakeCtx(stored).ctx, ownGrant, fetch)).resolves.toMatchObject({ accessToken: "new" });
+
+        const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+        const body = new URLSearchParams(String(init.body));
+
+        expect(body.get("client_id")).toBe("my-client");
+        expect(body.get("client_secret")).toBe("my-own-secret");
+        expect(new Headers(init.headers).has("Authorization")).toBe(false);
+    });
+
+    it("refreshes a person's own client by Basic authentication when that is the method stored with the grant", async () => {
+        const grant = await grantFor({ accessToken: "old", refreshToken: "rt1" }, Date.now() - 1);
+        const encryptedClientSecret = await encryptConnectorSecret("my-own-secret");
+        const ownGrant: ConnectorGrant = {
+            ...grant,
+            oauthClient: {
+                ...grant.oauthClient,
+                clientId: "my-client",
+                clientSource: "own",
+                encryptedClientSecret,
+                tokenEndpointAuthMethod: "client_secret_basic",
+            },
+        };
+        const stored = { current: grant.encryptedTokens };
+        const fetch = vi.fn<OAuthFetch>(async () => Response.json({ access_token: "new", expires_in: 3600 }));
+
+        await obtainAccessToken(fakeCtx(stored).ctx, ownGrant, fetch);
+
+        const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+
+        expect(new Headers(init.headers).get("Authorization")).toBe(`Basic ${btoa("my-client:my-own-secret")}`);
+        expect(new URLSearchParams(String(init.body)).has("client_secret")).toBe(false);
+        // The row keeps only the ciphertext it was given.
+        expect(JSON.stringify(ownGrant.oauthClient)).not.toContain("my-own-secret");
+    });
+
     it("defers to a concurrent refresher that won the compare-and-set", async () => {
         const grant = await grantFor({ accessToken: "old", refreshToken: "rt1" }, Date.now() - 1);
         const winner = await encryptConnectorTokens({ accessToken: "winner", refreshToken: "rt-winner" });
