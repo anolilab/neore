@@ -410,6 +410,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               // Only for a model that calls tools: the list without the tool would name files nothing can read.
               ...(modelSupportsTools(model) && options.projectInstructions && { instructions: options.projectInstructions.instructions }),
               ...(options.toolProjectId !== undefined && { projectId: options.toolProjectId }),
+              // A task's sub-agent has no project of its own: the task's narrows it (`chat/lib/project-tool-choice.ts`).
+              ...(options.chainSource !== undefined && { chainSource: options.chainSource }),
               ...(options.approvedTools && { headlessApproved: options.approvedTools }),
               ...(options.pauseForApproval && { headlessCanAsk: true }),
               // A question only in a chain the owner's own chat turn started (`chainMayAskQuestions`), at any depth.

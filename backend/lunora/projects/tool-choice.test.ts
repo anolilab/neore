@@ -309,6 +309,63 @@ describe("what a run reads", () => {
         expect(await internalQuery(choice.getProjectToolKeys, { projectId, userId: await insertUser() })).toBeNull();
     });
 
+    describe("for a project the server named (a task's own)", () => {
+        const keysOf = async (projectId: string, userId = ownerId) => await internalQuery(choice.getProjectToolKeys, { mustExist: true, projectId, userId });
+
+        it("keeps the saved choice while the project lives, and none made while it lives", async () => {
+            const projectId = await insertProject();
+
+            expect(await keysOf(projectId)).toBeNull();
+
+            await set(ownerId, projectId, [DOCS]);
+
+            expect(await keysOf(projectId)).toStrictEqual([DOCS]);
+        });
+
+        it("answers no external server once the project is deleted, its choice erased with it", async () => {
+            const projectId = await insertProject();
+
+            await set(ownerId, projectId, [DOCS]);
+            await run(async (ctx) => await ctx.runMutation(deleteProject, { projectId }));
+
+            expect(await stored(ownerId)).toStrictEqual({});
+            expect(await keysOf(projectId)).toStrictEqual([]);
+            // Without the flag (a chat's own project) an absent choice still reads as none made.
+            expect(await internalQuery(choice.getProjectToolKeys, { projectId, userId: ownerId })).toBeNull();
+        });
+
+        it("answers no external server for an id that is no project", async () => {
+            expect(await keysOf("not-a-project")).toStrictEqual([]);
+        });
+
+        it("keeps the saved choice of a live project the person cannot read, which is not a deleted one", async () => {
+            const stranger = await insertUser();
+            const projectId = await insertProject({ userId: stranger });
+
+            await set(ownerId, await insertProject(), [GMAIL]);
+            await run(async (ctx) => {
+                const settings = await ctx.db.userSettings.findFirst({ where: { userId: ownerId } });
+
+                await ctx.db.patch("userSettings", settings!._id, { projectToolChoices: { ...settings!.projectToolChoices, [projectId]: [DOCS] } });
+            });
+
+            expect(await keysOf(projectId)).toStrictEqual([DOCS]);
+        });
+
+        it("keeps a live organization project's choice when its owner is another member, whatever space the person is in", async () => {
+            const colleague = await insertUser();
+
+            await joinOrganization(ownerId);
+            await joinOrganization(colleague);
+
+            const projectId = await insertProject({ organizationId: "org-a", userId: colleague });
+
+            await set(ownerId, projectId, [DOCS]);
+
+            expect(await keysOf(projectId)).toStrictEqual([DOCS]);
+        });
+    });
+
     it("lists a person's saved servers by name and address only, and fails rather than answering none", async () => {
         await run(
             async (ctx) =>

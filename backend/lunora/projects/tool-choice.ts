@@ -119,11 +119,25 @@ export const getRunProjectId = internalQuery
 /**
  * A person's own choice for a project: the server keys, `null` = none made. Internal: `chat/lib/project-tool-choice.ts`, for the
  * person whose servers the run loads. A failed read throws, never reads as "no choice".
+ *
+ * `mustExist`: the project is one the SERVER named for the run (a task's own), not one a chat is filed in. Deleting a project erases
+ * the owner's choice, so for such a run an absent choice cannot tell "never made" from "erased with the project": a project that is
+ * gone, or whose id cannot be resolved, answers `[]` (no external server). Existence is read on the primary and past row-level
+ * security, and is NOT readability: a live project the person cannot read keeps its saved choice applied.
  */
 export const getProjectToolKeys = internalQuery
-    .input({ projectId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .input({ mustExist: v.optional(v.boolean()), projectId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(v.array(v.string()), v.null()))
-    .query(async ({ args: { projectId, userId }, ctx }) => {
+    .query(async ({ args: { mustExist, projectId, userId }, ctx }) => {
+        if (mustExist === true) {
+            const id = ctx.db.normalizeId("projects", projectId);
+            const row = id ? await systemDb(ctx).projects.findFirst({ consistency: "primary", where: { _id: id } }) : null;
+
+            if (!row) {
+                return [];
+            }
+        }
+
         const settings = await ctx.db.userSettings.findFirst({ where: { userId } });
 
         return settings?.projectToolChoices?.[projectId] ?? null;

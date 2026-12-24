@@ -561,6 +561,24 @@ describe("runHeadlessAgent project instructions", () => {
         expect(seen.system.at(-1)).not.toContain("Run the script.");
     });
 
+    it("hands the tool assembly the task's project and chain, so its project's choice of servers narrows the run and its sub-agents", async () => {
+        await runHeadlessAgent(fakeCtx(), {
+            chainSource: "task:task-1",
+            memory: false,
+            model: "test-model",
+            organizationId: null,
+            origin: "trigger",
+            personalization: "none",
+            prompt: "Do the task",
+            thread: { title: "t" },
+            toolProjectId: "project-gone",
+            tools: "headless",
+            userId: "owner",
+        });
+
+        expect(seen.buildOptions.at(-1)).toMatchObject({ chainSource: "task:task-1", projectId: "project-gone" });
+    });
+
     it("neither lists nor offers them to a run without tools", async () => {
         await run("none");
 

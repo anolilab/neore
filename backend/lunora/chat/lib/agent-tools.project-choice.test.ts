@@ -110,6 +110,11 @@ const { buildAgentTools } = await import("./agent-tools");
 let chatProject: Record<string, "fail" | string | null>;
 /** The caller's choice per project (`getProjectToolKeys`); `"fail"` throws, absent = no choice. */
 let choices: Record<string, "fail" | string[]>;
+/** Projects that no longer exist: a read that asks for existence (`mustExist`) answers no external server for them, as the query does. */
+let deletedProjects: Set<string>;
+/** The project each task names (`getTaskToolProject`); `"fail"` throws (a task that is gone), `null` is no project. */
+let taskProject: Record<string, "fail" | string | null>;
+let taskReads: unknown[];
 /** The entries turned off for each chat (`getRunOffServers`); `"fail"` throws, absent = nothing off. */
 let threadOff: Record<string, "fail" | string[]>;
 let offReads: unknown[];
@@ -120,7 +125,7 @@ let includeDuplicate: boolean;
 
 const ctx = () =>
     ({
-        runQuery: vi.fn(async (reference: string, args: { projectId?: string; threadId?: string }) => {
+        runQuery: vi.fn(async (reference: string, args: { mustExist?: boolean; projectId?: string; taskId?: string; threadId?: string }) => {
             switch (reference) {
                 case "auth_functions:getMCPServersQuery": {
                     return [
@@ -160,6 +165,10 @@ const ctx = () =>
                 case "projects_tool_choice:getProjectToolKeys": {
                     settingsReads.push(args);
 
+                    if (args.mustExist === true && deletedProjects.has(args.projectId ?? "")) {
+                        return [];
+                    }
+
                     const found = choices[args.projectId ?? ""];
 
                     if (found === "fail") {
@@ -181,6 +190,17 @@ const ctx = () =>
                 }
                 case "source_control_pr_agent:linkedPullRequestsOfThread": {
                     return { complete: true, links: [] };
+                }
+                case "tasks_internal:getTaskToolProject": {
+                    taskReads.push(args);
+
+                    const found = taskProject[args.taskId ?? ""] ?? null;
+
+                    if (found === "fail") {
+                        throw new Error("task gone");
+                    }
+
+                    return found;
                 }
                 default: {
                     return {};
@@ -215,6 +235,9 @@ beforeEach(() => {
     bigToolSets.on = false;
     chatProject = { "thread-1": "project-1" };
     choices = {};
+    deletedProjects = new Set();
+    taskProject = {};
+    taskReads = [];
 });
 
 describe("buildAgentTools with a person's choice of servers for the project", () => {
@@ -327,6 +350,87 @@ describe("buildAgentTools with a person's choice of servers for the project", ()
 
         expect(names(tools)).toStrictEqual(["dateTime", "mcp_docs__read", "webSearch"]);
         expect(projectReads).toStrictEqual([]);
+    });
+
+    it("offers no external server to a task whose project no longer exists, even though its choice went with the project", async () => {
+        deletedProjects = new Set(["project-1"]);
+
+        const { tools } = await buildAgentTools(ctx(), {
+            headless: true,
+            model: "m",
+            organizationId: null,
+            projectId: "project-1",
+            searchMode: "web",
+            userId: "person",
+        });
+
+        expect(names(tools)).toStrictEqual(["dateTime", "webSearch"]);
+        expect(connected).toStrictEqual([[]]);
+        expect(connectorsSetUp).toStrictEqual([[]]);
+        expect(signInsUsed).toStrictEqual([[]]);
+    });
+
+    it("asks for the existence of a task's own project, never of the chat's", async () => {
+        await chat({ projectId: "project-2" });
+
+        expect(settingsReads).toStrictEqual([
+            { mustExist: true, projectId: "project-2", userId: "person" },
+            { projectId: "project-1", userId: "person" },
+        ]);
+    });
+
+    it("applies a chat's own project's choice without asking whether it exists", async () => {
+        deletedProjects = new Set(["project-1"]);
+        choices = { "project-1": [DOCS] };
+
+        expect(await toolNames()).toStrictEqual(["dateTime", "mcp_docs__read", "webSearch"]);
+    });
+
+    describe("a sub-agent of a task", () => {
+        const subAgent = async (chainSource = "task:task-1") =>
+            await toolNames({ chainSource, headless: true, headlessCanAsk: true, threadId: "child-thread" });
+
+        beforeEach(() => {
+            chatProject = { "child-thread": null };
+            taskProject = { "task-1": "project-1" };
+        });
+
+        it("gets no external server when the task's project no longer exists", async () => {
+            deletedProjects = new Set(["project-1"]);
+
+            expect(await subAgent()).toStrictEqual(["dateTime", "webSearch"]);
+            expect(connected).toStrictEqual([[]]);
+            expect(signInsUsed).toStrictEqual([[]]);
+        });
+
+        it("is narrowed by the task's project's choice while the project lives", async () => {
+            choices = { "project-1": [DOCS] };
+
+            expect(await subAgent()).toStrictEqual(["dateTime", "mcp_docs__read", "webSearch"]);
+            expect(taskReads).toStrictEqual([{ taskId: "task-1", userId: "person" }]);
+        });
+
+        it("keeps every server when the task's project is live and no choice was made", async () => {
+            expect(await subAgent()).toStrictEqual(EVERYTHING);
+        });
+
+        it("keeps every server for a task that names no project", async () => {
+            taskProject = { "task-1": null };
+
+            expect(await subAgent()).toStrictEqual(EVERYTHING);
+        });
+
+        it("gets no external server when the task cannot be read", async () => {
+            taskProject = { "task-1": "fail" };
+
+            expect(await subAgent()).toStrictEqual(["dateTime", "webSearch"]);
+        });
+
+        it("reads no task for a chain a trigger or an eval started", async () => {
+            expect(await subAgent("trigger:trigger-1")).toStrictEqual(EVERYTHING);
+            expect(await subAgent("eval:run-1")).toStrictEqual(EVERYTHING);
+            expect(taskReads).toStrictEqual([]);
+        });
     });
 
     it("narrows a headless run that continues a chat by that chat's project", async () => {
