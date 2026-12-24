@@ -18,6 +18,8 @@ export * from "./live-socket";
 export * from "./live-query-entry";
 export * from "./lunora-helpers";
 export * from "./next-prompt";
+export * from "./pull-request-diff";
+export * from "./pull-request-review";
 export * from "./pull-request-writes";
 export * from "./query-client";
 export * from "./recent-searches";
