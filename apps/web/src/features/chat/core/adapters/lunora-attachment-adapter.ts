@@ -6,7 +6,7 @@ import { decodeTextBytes } from "@neore/ui/utils/decode-text";
 
 import { resizesImageAttachments, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { LunoraReactClient as LunoraClient } from "@/lib/lunora/crpc";
-import { convertHeicToJpeg, willConvertHeic } from "@/lib/upload/heic-convert";
+import { convertHeicToJpeg, hasNativeHeic, willConvertHeic } from "@/lib/upload/heic-convert";
 import { downscaleOversizedImage } from "@/lib/upload/image-downscale";
 import type { OriginalImageRefusal } from "@/lib/upload/original-image-limits";
 import { ORIGINAL_IMAGE_MAX_BYTES, originalImageRefusal } from "@/lib/upload/original-image-limits";
@@ -295,6 +295,13 @@ const getFileLabel = (isVideo: boolean | undefined, isAudio: boolean | undefined
 // The types the chat upload accepts (the server's allowlist), so the picker offers nothing it would refuse. HEIC is not named:
 // with `image/*` alone the iOS photo picker hands over JPEG itself, and macOS lists HEIC photos under `image/*` already.
 export const ATTACHMENT_ACCEPT = `image/*,text/plain,text/markdown,text/html,text/css,text/javascript,text/xml,text/yaml,application/pdf,application/json,application/javascript,application/typescript,application/xml,${DOCX_TYPE},.md,${TEXT_PREVIEW_SUFFIXES.join(",")},.txt,.docx`;
+
+/**
+ * What the file picker takes in this browser: {@link ATTACHMENT_ACCEPT}, and HEIC by its extension where the browser has no HEIC of its
+ * own. Windows and Linux do not count such a photo as `image/*`, so the picker would grey it out. Asked when the picker opens: it reads
+ * the user agent, which the server's render does not have.
+ */
+export const attachmentAcceptHere = (): string => (hasNativeHeic() ? ATTACHMENT_ACCEPT : `${ATTACHMENT_ACCEPT},.heic,.heif`);
 
 /**
  * The largest HEIC file that is opened for conversion. A photo's JPEG is judged by the image size limit once converted,

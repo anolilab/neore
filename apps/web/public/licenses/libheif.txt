@@ -1,0 +1,14 @@
+libheif and libde265 (HEIC photo decoding)
+
+Neore converts HEIC photos to JPEG in browsers that cannot read HEIC themselves. For that it
+loads libheif 1.23.7, which contains libde265, compiled to WebAssembly by the npm package
+libheif-js 1.23.7. The library is unmodified and loaded as a separate file.
+
+Copyright (c) Dirk Farin and the libheif and libde265 contributors.
+Licensed under the GNU Lesser General Public License, version 3 or later:
+https://www.gnu.org/licenses/lgpl-3.0.html
+
+Source code:
+https://github.com/strukturag/libheif
+https://github.com/strukturag/libde265
+https://github.com/catdad-experiments/libheif-js

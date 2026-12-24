@@ -53,6 +53,7 @@ import { clearsDraftAfterReset, isClearCommand } from "@/features/chat/context-r
 import useClearContext from "@/features/chat/context-reset/use-clear-context";
 import {
     ATTACHMENT_ACCEPT,
+    attachmentAcceptHere,
     attachmentSizeLimit,
     attachmentTextChars,
     AttachmentTooLargeError,
@@ -2312,7 +2313,12 @@ const ComposerInput = ({
 
     // Handle add attachment button
     const handleAddAttachment = useCallback(() => {
-        fileInputRef.current?.click();
+        if (!fileInputRef.current) {
+            return;
+        }
+
+        fileInputRef.current.accept = attachmentAcceptHere();
+        fileInputRef.current.click();
     }, []);
 
     // Screen capture: offered only where `getDisplayMedia` exists. The server

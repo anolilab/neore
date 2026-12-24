@@ -201,7 +201,7 @@ describe(createLunoraAttachmentAdapter, () => {
         expect(downscaleOversizedImage).toHaveBeenCalledWith(expect.objectContaining({ name: "IMG_11.jpg" }));
     });
 
-    it("sends a HEIC photo unchanged in a browser that cannot decode it, and the server's refusal rejects the upload", async () => {
+    it("sends a HEIC photo unchanged in a browser that can neither decode it nor run our decoder, and the server's refusal rejects the upload", async () => {
         isSafariUserAgent.mockReturnValue(false);
         heicToJpegBlob.mockClear();
         const { lunora } = client({
