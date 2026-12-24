@@ -26114,6 +26114,10 @@ msgstr "未読です。"
 msgid "Not sent"
 msgstr "送信しない"
 
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "Not sent to {names}."
+msgstr "{names} には送信されませんでした。"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
@@ -33936,6 +33940,10 @@ msgstr "返信の作成中に送信"
 msgid "Send: {snippet}"
 msgstr "送信: {snippet}"
 
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "Sending again also repeats it for the models that already got it."
+msgstr "もう一度送信すると、すでに受け取ったモデルにも重複して送られます。"
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Sending once uploads finish…"
 msgstr "アップロード完了後に送信中…"
@@ -39184,6 +39192,7 @@ msgid "The operating system keychain"
 msgstr "OS のキーチェーン"
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "このチャットにはオーナーだけが答えられる未対応のリクエストがあります。メッセージは入力欄に残っています。"
 
@@ -40426,6 +40435,7 @@ msgid "This is not a valid branch name."
 msgstr "有効なブランチ名ではありません。"
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "This is paused, so nothing new starts. Your message is still in the composer."
 msgstr "一時停止中のため、新しい処理は始まりません。メッセージは入力欄に残っています。"
 

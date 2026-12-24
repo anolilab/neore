@@ -21,9 +21,12 @@ import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { supportsReasoningEffort } from "@/features/chat/model-settings/reasoning-effort-steps";
 import { useGatewayModels } from "@/hooks/use-gateway-models";
 import env from "@/lib/env";
+import { NetworkError } from "@/lib/errors";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
 
 import type { ComparisonBranch } from "../../thread/comparison-view";
+import type { GatewayErrorBody } from "../context/chat-gateway";
+import { gatewayError } from "../context/chat-gateway";
 import type { PendingAttachment } from "../stores/chat-ui-store";
 import { useChatUIStore } from "../stores/chat-ui-store";
 import type { ModelId } from "../stores/model-store";
@@ -36,6 +39,44 @@ const CHAT_STREAM_URL = `${env.VITE_LLM_GATEWAY_URL}/v1/chat`;
 
 // The bearer is read at send time (the client's, which is renewed), not the route-load prop.
 const bearerHeader = (bearer: string | null | undefined): Record<string, string> => (bearer ? { Authorization: `Bearer ${bearer}` } : {});
+
+/** What became of one child's copy of a follow-up: `error` is why the child does not have it, absent when it does. */
+export interface ComparisonSendOutcome {
+    error?: Error;
+    model: string;
+    threadId: string;
+}
+
+/** Posts one child's follow-up and answers with the refusal, if any. A request that got no answer counts as refused. */
+const postFollowUp = async (body: Record<string, unknown> & { threadId: string }, authHeader: Record<string, string>): Promise<Error | undefined> => {
+    try {
+        const response = await fetch(CHAT_STREAM_URL, {
+            // Each child is its own thread: a locked one takes its own proof (`packages/client-runtime/src/unlock-proofs.ts`).
+            body: JSON.stringify(withUnlockProofBody(body, body.threadId)),
+            headers: {
+                "Content-Type": "application/json",
+                ...authHeader,
+            },
+            method: "POST",
+        });
+
+        if (response.ok) {
+            return undefined;
+        }
+
+        const errorBody = (await response.json().catch(() => {
+            return {};
+        })) as GatewayErrorBody;
+
+        console.error(`[useComparisonChat] Failed to send to existing thread ${body.threadId}:`, errorBody);
+
+        return gatewayError(response.status, errorBody);
+    } catch (error) {
+        console.error(`[useComparisonChat] Failed to send to existing thread ${body.threadId}:`, error);
+
+        return new NetworkError();
+    }
+};
 
 export interface ComparisonState {
     /** Child threads for each model */
@@ -63,13 +104,13 @@ interface UseComparisonChatReturn {
     selectedModels: ModelId[];
     /** Send a message to all selected models (creates new child threads) */
     sendComparisonMessage: (text: string, models: ModelId[], attachments?: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<void>;
-    /** Send a follow-up message to existing child threads (no thread creation) */
+    /** Send a follow-up message to existing child threads (no thread creation). Never rejects for a child's refusal. */
     sendToExistingChildren: (
         text: string,
         children: { model: string; threadId: string }[],
         attachments?: PendingAttachment[],
         draftFrom?: DraftOrigin,
-    ) => Promise<void>;
+    ) => Promise<ComparisonSendOutcome[]>;
     /** Current comparison state */
     state: ComparisonState;
 }
@@ -259,56 +300,41 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
     const sendToExistingChildren = useCallback(
         async (text: string, children: { model: string; threadId: string }[], attachments?: PendingAttachment[], draftFrom?: DraftOrigin) => {
             if (children.length === 0) {
-                return;
+                return [];
             }
 
             setIsLoading(true);
 
-            try {
-                const pendingSettings = getPendingSettings();
-                const authHeader = bearerHeader(lunora.getAuthToken() ?? jwtToken);
+            const pendingSettings = getPendingSettings();
+            const authHeader = bearerHeader(lunora.getAuthToken() ?? jwtToken);
 
-                const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
+            const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
 
-                await Promise.all(
-                    children.map(async ({ model, threadId: childThreadId }) => {
-                        const reasoningEffort = effortFor(model, pendingSettings?.reasoningEffort);
-                        const response = await fetch(CHAT_STREAM_URL, {
-                            // Each child is its own thread: a locked one takes its own proof (`packages/client-runtime/src/unlock-proofs.ts`).
-                            body: JSON.stringify(
-                                withUnlockProofBody(
-                                    {
-                                        customSystemPrompt: pendingSettings?.customSystemPrompt,
-                                        enabledFeatures: pendingSettings?.enabledFeatures,
-                                        fileIds,
-                                        language: pendingSettings?.language,
-                                        model,
-                                        prompt: text,
-                                        ...(draftFrom !== undefined && { draftFrom }),
-                                        reasoningEffort,
-                                        statelessMode: pendingSettings?.statelessMode,
-                                        threadId: childThreadId,
-                                    },
-                                    childThreadId,
-                                ),
-                            ),
-                            headers: {
-                                "Content-Type": "application/json",
-                                ...authHeader,
-                            },
-                            method: "POST",
-                        });
+            const outcomes = await Promise.all(
+                children.map(async ({ model, threadId: childThreadId }): Promise<ComparisonSendOutcome> => {
+                    const error = await postFollowUp(
+                        {
+                            customSystemPrompt: pendingSettings?.customSystemPrompt,
+                            enabledFeatures: pendingSettings?.enabledFeatures,
+                            fileIds,
+                            language: pendingSettings?.language,
+                            model,
+                            prompt: text,
+                            ...(draftFrom !== undefined && { draftFrom }),
+                            reasoningEffort: effortFor(model, pendingSettings?.reasoningEffort),
+                            statelessMode: pendingSettings?.statelessMode,
+                            threadId: childThreadId,
+                        },
+                        authHeader,
+                    );
 
-                        if (!response.ok) {
-                            console.error(`[useComparisonChat] Failed to send to existing thread ${childThreadId}`);
-                        }
-                    }),
-                );
-            } catch (error) {
-                console.error("[useComparisonChat] Error sending to existing children:", error);
-            } finally {
-                setIsLoading(false);
-            }
+                    return { error, model, threadId: childThreadId };
+                }),
+            );
+
+            setIsLoading(false);
+
+            return outcomes;
         },
         [jwtToken, lunora, getPendingSettings, effortFor],
     );

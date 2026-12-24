@@ -26114,6 +26114,10 @@ msgstr "Pas encore lu."
 msgid "Not sent"
 msgstr "Ne pas envoyer"
 
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "Not sent to {names}."
+msgstr "Non envoyé à {names}."
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
@@ -33936,6 +33940,10 @@ msgstr "Envoyer pendant qu'une réponse s'écrit"
 msgid "Send: {snippet}"
 msgstr "Envoyer : {snippet}"
 
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "Sending again also repeats it for the models that already got it."
+msgstr "Un nouvel envoi le répète aussi pour les modèles qui l'ont déjà reçu."
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Sending once uploads finish…"
 msgstr "Envoi une fois les envois terminés…"
@@ -39184,6 +39192,7 @@ msgid "The operating system keychain"
 msgstr "Le trousseau du système d’exploitation"
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "Une demande est ouverte dans cette discussion et seul le propriétaire peut y répondre. Votre message reste dans la zone de saisie."
 
@@ -40426,6 +40435,7 @@ msgid "This is not a valid branch name."
 msgstr "Ce nom de branche n'est pas valide."
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "This is paused, so nothing new starts. Your message is still in the composer."
 msgstr "C’est en pause, donc rien de nouveau ne démarre. Votre message est toujours dans la zone de saisie."
 

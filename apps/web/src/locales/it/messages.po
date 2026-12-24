@@ -26114,6 +26114,10 @@ msgstr "Non ancora letto."
 msgid "Not sent"
 msgstr "Non inviare"
 
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "Not sent to {names}."
+msgstr "Non inviato a {names}."
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
@@ -33936,6 +33940,10 @@ msgstr "Invia mentre una risposta viene scritta"
 msgid "Send: {snippet}"
 msgstr "Invia: {snippet}"
 
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "Sending again also repeats it for the models that already got it."
+msgstr "Inviandolo di nuovo, verrà ripetuto anche per i modelli che lo hanno già ricevuto."
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Sending once uploads finish…"
 msgstr "Invio al termine dei caricamenti…"
@@ -39184,6 +39192,7 @@ msgid "The operating system keychain"
 msgstr "Il portachiavi del sistema operativo"
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "In questa chat c'è una richiesta aperta a cui può rispondere solo il proprietario. Il tuo messaggio è ancora nel campo di inserimento."
 
@@ -40426,6 +40435,7 @@ msgid "This is not a valid branch name."
 msgstr "Questo non è un nome di branch valido."
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "This is paused, so nothing new starts. Your message is still in the composer."
 msgstr "È in pausa, quindi non si avvia nulla di nuovo. Il tuo messaggio è ancora nel campo di scrittura."
 
