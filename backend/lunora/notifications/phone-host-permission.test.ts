@@ -165,7 +165,9 @@ describe("the phone alert for a host-run thread's pause", () => {
         const alert = async () =>
             await run(async (ctx) => await ctx.runMutation(raiseHostPermissionAlert, { pauseSeq: 0, requestId: "r1", streamId: stream._id }));
 
+        await run(async (ctx) => await ctx.runMutation(archiveThread, { threadId }));
         await alert();
+        await expect(run(async (ctx) => await ctx.db.get("threads", threadId as never))).resolves.toMatchObject({ status: "running" });
         await run(async (ctx) => await ctx.runMutation(archiveThread, { threadId }));
         await alert();
 

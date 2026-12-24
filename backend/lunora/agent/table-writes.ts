@@ -176,7 +176,8 @@ export const takeThreadRunSeq = async (db: Database, threadId: Id<"threads">): P
  * failed in place, whatever status the thread goes back to) removes `snoozedUntil`. Each removal is in the same write as its cause.
  * A wake also stamps `snoozeChosenAt`, snoozed or not, so a snooze chosen before it and delivered after it changes nothing. The stamp
  * is the server's now, or just past the stored one when a client clock put that ahead, so a redelivered choice cannot re-hide the thread.
- * `keepArchived` is for a run's end: a chat archived meanwhile keeps its status, and the rest of the write applies.
+ * `keepArchived` is for a run's status writes, its end and its pause alike: a chat archived meanwhile keeps its status, and the rest
+ * of the write applies.
  */
 export const patchThread = async (
     db: Database,

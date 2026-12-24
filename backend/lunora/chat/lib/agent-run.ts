@@ -2567,7 +2567,8 @@ export const setThreadStatus = async (
         ...(outcome.failed === true && { failed: true }),
         ...(outcome.keepQuestion === true && { keepQuestion: true }),
         // The run started by setting the chat `running`: an `archived` one was archived since, and this write must not reopen it. A
-        // pause is no exception: `recordPendingToolApprovals` already brought the chat back with the request.
+        // pause is no exception: a chat archived before the request was recorded came back with it (`recordPendingToolApprovals`),
+        // and one archived after it was archived by someone who could see the request.
         keepArchived: true,
         patch: {
             status,

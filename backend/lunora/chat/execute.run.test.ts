@@ -953,7 +953,7 @@ describe("runStreamingAgent: a chat the owner archives while it replies", () => 
     });
 
     // The request is recorded, and has brought the chat back, before the run writes its status.
-    it("stays archived when the owner archives it again after the request appeared", async () => {
+    it("stays archived when the owner archives it after the request appeared", async () => {
         offerToolNeedingApproval();
         modelState.model = scriptedModel([toolCallStep("dangerous", "call-1")]);
 
