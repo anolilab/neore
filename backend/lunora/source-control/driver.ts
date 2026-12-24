@@ -17,6 +17,7 @@ import type {
     CommitPage,
     RevertPullRequestResult,
     CursorPage,
+    Discussion,
     FilePage,
     PullComparison,
     HostView,
@@ -33,6 +34,7 @@ import type {
     PullRequestReview,
     PullRequestStack,
     RepoPoll,
+    RunAwaitingApproval,
     ReviewSubmission,
     ReviewThread,
     SubmittedReview,
@@ -65,9 +67,17 @@ export interface ListReviewsOptions {
     seenId?: string;
 }
 
+/**
+ * Every `repository` a driver takes or returns is the address of `repo-address.ts`: `owner/name` on the connector's host,
+ * the server's own address and the project's path (`gitlab.com/group/project`) on a server the person connected.
+ */
 export interface HostDriver {
     /** The host's API origin: the only place a token for this driver is sent. */
     readonly apiOrigin: string;
+    /** Lets one run the host holds back start. Only a run {@link HostDriver.listRunsAwaitingApproval} names for the head the person saw. */
+    approveRun?: (request: HostRequest, ref: PullRequestRef, runId: string) => Promise<void>;
+    /** The `Authorization` header the host's API takes for a token; `Bearer <token>` when left out. */
+    readonly authorization?: (token: string) => string;
     /**
      * Compares the head commit `headSha` with the base branch `baseBranch` of the pull request's repository. By the commit,
      * not the head's branch name: a fork's branch is not in this repository, its commit is in the host's network.
@@ -79,6 +89,11 @@ export interface HostDriver {
      * `pullRequest.create` reads as unsupported.
      */
     createPullRequest?: (request: HostRequest, input: CreatePullRequestInput) => Promise<CreatedPullRequest>;
+    /**
+     * Rewrites one of the signed-in user's own comments (`ThreadComment.canEdit`), by the id its list gave. `bodyAtRead` is the text the
+     * person started from: the driver reads the comment again and refuses (409, `COMMENT_CHANGED_REASON`) when it is no longer that.
+     */
+    editComment?: (request: HostRequest, ref: PullRequestRef, commentId: string, edit: { body: string; bodyAtRead: string }) => Promise<void>;
     /** Changes the title and/or description; a field left out stays as it is. */
     /** `beforeWrite` runs after the node lookup, right before the mutation: the caller's last check, and the point from which the write may have happened. */
     editPullRequest: (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>) => Promise<void>;
@@ -101,6 +116,8 @@ export interface HostDriver {
     /** One bounded page of the head's checks, or up to `maxPages` of them (`CheckSummary.total` says how many there are). */
     listChecks: (request: HostRequest, ref: PullRequestRef, headSha: string, maxPages?: number) => Promise<CheckSummary>;
     listCommits: (request: HostRequest, ref: PullRequestRef, page: number) => Promise<CommitPage>;
+    /** The comments on the pull request as a whole, oldest first: those on no file. Optional, with `pullRequest.conversation`. */
+    listDiscussions?: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<Discussion>>;
     listFiles: (request: HostRequest, ref: PullRequestRef, page: number) => Promise<FilePage>;
     listInbox: (request: HostRequest, section: InboxSection, page: number) => Promise<InboxPage>;
     /**
@@ -108,6 +125,8 @@ export interface HostDriver {
      * the read goes back until that review is listed, within a bound.
      */
     listReviews: (request: HostRequest, ref: PullRequestRef, options?: ListReviewsOptions) => Promise<{ items: PullRequestReview[]; total: number }>;
+    /** The runs of the head commit the host holds until someone lets them start (a first change from a fork). Optional, with `checks.approveRuns`. */
+    listRunsAwaitingApproval?: (request: HostRequest, ref: PullRequestRef, headSha: string) => Promise<RunAwaitingApproval[]>;
     /** The review conversation: threads of line comments, with their replies. */
     listThreads: (request: HostRequest, ref: PullRequestRef, after: string | null) => Promise<CursorPage<ReviewThread>>;
     /** Which files the reviewer has marked viewed on the host. */
@@ -124,7 +143,7 @@ export interface HostDriver {
      */
     mergeStack?: (request: HostRequest, ref: PullRequestRef, merge: MergeRequest, beforeWrite?: () => Promise<void>) => Promise<BackgroundMerge>;
     /**
-     * The repository address in the form the host's API takes (`owner/name`), or `null` when it is not one. Nothing
+     * The repository's address as rows and links hold it, or `null` when it is not one of this host. Nothing
      * is checked against the host: whether the user can see the repository is the first poll's answer.
      */
     normalizeRepository: (input: string) => string | null;
@@ -134,6 +153,10 @@ export interface HostDriver {
      * spares the call that finds out who is signed in.
      */
     pollReviewRequests: (request: HostRequest, repo: string, known: { etag: string | null; login: string | null }) => Promise<RepoPoll>;
+    /** Adds a comment to the pull request as a whole. Optional, with `pullRequest.conversation`. */
+    postComment?: (request: HostRequest, ref: PullRequestRef, body: string) => Promise<{ id: string }>;
+    /** The pull request's page on the host, built from its address. */
+    pullRequestUrl: (ref: PullRequestRef) => string;
     /** Where a background merge `mergeStack` started stands now, by the id the host gave it. Optional, with `merge.stack`. */
     readBackgroundMerge?: (request: HostRequest, ref: PullRequestRef, id: string) => Promise<BackgroundMerge>;
     /** The part of one check's log that says why it failed, cut to `maxChars`. The caller picks the check from `listChecks` of the head it read. */
@@ -185,7 +208,7 @@ export interface HostDriver {
         headSha: string,
         beforeWrite?: () => Promise<void>,
     ) => Promise<void>;
-    setThreadResolved: (request: HostRequest, threadId: string, resolved: boolean) => Promise<void>;
+    setThreadResolved: (request: HostRequest, ref: PullRequestRef, threadId: string, resolved: boolean) => Promise<void>;
     /**
      * Marks a file viewed or not. The host's mutation names no revision, so it cannot be held to one host-side: `beforeWrite` runs after
      * every lookup the mutation needs and immediately before it, so a check made there leaves one request's time for the pull request to move.
@@ -196,7 +219,10 @@ export interface HostDriver {
     /** What a UI needs to word and gate this host, without naming it. */
     readonly view: HostView;
     /** How this host signs a webhook delivery (the names the trigger webhooks use), or `null` when it has none we can verify. */
-    readonly webhookScheme: "native" | null;
-    /** The web origin: a link a host returns is kept only when it starts here. */
+    readonly webhookScheme: "basic" | "gitlab-token" | "native" | null;
+    /**
+     * Where the host's pages start, without a slash at the end: a link a host returns is kept only when it lies under it. The origin,
+     * and the folder of a server that is mounted under one.
+     */
     readonly webOrigin: string;
 }

@@ -472,6 +472,11 @@ msgstr "{0, plural, other {# 件の結果}}、{1}"
 msgid "{0, plural, one {# rule file imported.} other {# rule files imported.}} Review, then save."
 msgstr "{0, plural, other {# 件のルールファイルをインポートしました。}} 確認してから保存してください。"
 
+#. placeholder {0}: held.length
+#: src/features/develop/components/held-runs.tsx
+msgid "{0, plural, one {# run is waiting for approval} other {# runs are waiting for approval}}"
+msgstr "{0, plural, other {# 件の実行が承認待ちです}}"
+
 #. placeholder {0}: executions.length
 #: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "{0, plural, one {# run} other {# runs}}"
@@ -1702,6 +1707,10 @@ msgstr "{name} を再開しました"
 msgid "{name} wants to run \"{tool}\""
 msgstr "{name} が「{tool}」の実行を求めています"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "{name} was allowed to run."
+msgstr "{name} の実行を許可しました。"
+
 #: ../../packages/ui/src/components/file-renderers/pdf-thumbnail.tsx
 msgid "{name}, {pages, plural, one {# page} other {# pages}}"
 msgstr "{name}、{pages, plural, other {# ページ}}"
@@ -2821,6 +2830,10 @@ msgstr "ルールファイルの名前は「id:」で始めることはできま
 msgid "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 msgstr "実行がロックされたチャットやリンクで共有されたチャットに書き込むことはありません。代わりに新しいチャットを開始し、タスクにその理由が表示されます。"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "A run uses the code of this change at commit {commit}. Read the changed files, workflow files above all, before you let it start."
+msgstr "実行ではコミット {commit} 時点のこの変更のコードが使われます。開始を許可する前に、変更されたファイル、特にワークフローファイルを確認してください。"
+
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "実行のスレッドはこのプロジェクトに保存されます。タスクを別のプロジェクトに移動すると、新しいスレッドが始まります。"
@@ -3277,6 +3290,7 @@ msgstr "{shapeLabel}を追加"
 msgid "Add a backup model"
 msgstr "バックアップモデルを追加"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Add a comment"
 msgstr "コメントを追加"
@@ -8967,6 +8981,7 @@ msgstr "コマンド"
 msgid "Commands from {agentLabel}"
 msgstr "{agentLabel} からのコマンド"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-panel.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/pages/components/page-view.tsx
@@ -10113,6 +10128,10 @@ msgstr "ControlNet"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "ControlNet Model"
 msgstr "ControlNet モデル"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Conversation"
+msgstr "会話"
 
 #: src/features/prompts/lib/prompt-variables.ts
 msgid "Conversation data"
@@ -13963,6 +13982,7 @@ msgstr "エッジ検出"
 #: src/features/chat/thread-list/group-header.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/chat/thread/message-item.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/pages/components/page-version-panel.tsx
 #: src/features/projects/components/project-team-notes.tsx
@@ -14171,6 +14191,15 @@ msgstr "トリガーを編集"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "edit video"
 msgstr "動画を編集"
+
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment"
+msgstr "コメントを編集"
+
+#. placeholder {0}: new Date(comment.createdAt).toLocaleString()
+#: src/features/develop/components/comment-item.tsx
+msgid "Edit your comment of {0}"
+msgstr "{0} のコメントを編集"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit your message..."
@@ -22054,6 +22083,11 @@ msgstr "レンズの種類"
 msgid "Less"
 msgstr "少ない"
 
+#. placeholder {0}: target?.name ?? ""
+#: src/features/develop/components/held-runs.tsx
+msgid "Let {0} run?"
+msgstr "{0} の実行を許可しますか？"
+
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Let a model decide too"
 msgstr ""
@@ -22069,6 +22103,15 @@ msgstr "Claude Code に GitHub のリポジトリを変更させてください�
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Let Codex find out why the login test fails once in a while."
 msgstr "ログインのテストがときどき失敗する理由を Codex に調べさせて。"
+
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run"
+msgstr "実行を許可"
+
+#. placeholder {0}: run.name
+#: src/features/develop/components/held-runs.tsx
+msgid "Let it run: {0}"
+msgstr "実行を許可: {0}"
 
 #: src/features/settings/connectors/messenger/messenger-reply-tools.tsx
 msgid "Let replies use tools"
@@ -22417,6 +22460,7 @@ msgid "Load earlier messages"
 msgstr "以前のメッセージを読み込む"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -22465,6 +22509,7 @@ msgid "Loaded {0} of {1, plural, one {# file} other {# files}}…"
 msgstr "{1, plural, other {# 個のファイル}}のうち {0} 個を読み込みました…"
 
 #: ../../packages/ui/src/components/spinner.tsx
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/develop-page.tsx
 #: src/features/develop/components/inbox-list.tsx
 #: src/features/develop/components/issue-list.tsx
@@ -25971,6 +26016,7 @@ msgstr "コーディングエージェントの実行はまだありません。
 msgid "No columns found."
 msgstr "列が見つかりません。"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No comments yet."
 msgstr "コメントはまだありません。"
@@ -29934,6 +29980,10 @@ msgstr "ポーズ検出"
 msgid "Position"
 msgstr "位置"
 
+#: src/features/develop/components/conversation.tsx
+msgid "Post comment"
+msgstr "コメントを投稿"
+
 #: src/features/canvas/components/design-preset-selector.tsx
 msgid "Postcard"
 msgstr "ポストカード"
@@ -32423,6 +32473,7 @@ msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as
 msgstr "名前の変更、ロックファイル、スナップショット、生成されたファイル。最後に、必要な範囲でのみ読んでください。"
 
 #: src/features/chat/split/split-layout-store.ts
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reopen"
@@ -32552,6 +32603,7 @@ msgstr "選択した期間のプロジェクトごとの返信、トークン、
 msgid "Replies, tokens and spend per skill or agent for the selected period"
 msgstr "選択した期間のスキルまたはエージェントごとの返信数、トークン、支出"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Reply"
@@ -32805,6 +32857,7 @@ msgstr "ペインのサイズを変更"
 msgid "Resolution"
 msgstr "解像度"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Resolve"
@@ -32818,6 +32871,7 @@ msgstr "コンフリクトを解消"
 msgid "Resolve the merge conflicts between pull request {address} and its base branch. Bring the base branch into the pull request's branch, resolve each conflict so both sides' changes keep working, and push. Run the tests locally after resolving and show that they pass; then confirm the pull request no longer reports a conflict and its checks are green."
 msgstr "プルリクエスト {address} とそのベースブランチとのマージコンフリクトを解消してください。ベースブランチをプルリクエストのブランチに取り込み、双方の変更が引き続き動作するように各コンフリクトを解消して、プッシュしてください。解消後にテストをローカルで実行し、成功することを示してください。その後、プルリクエストでコンフリクトが報告されなくなり、チェックがグリーンになったことを確認してください。"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Resolved"
 msgstr "解決済み"
@@ -33746,6 +33800,7 @@ msgstr "サウジアラビア"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
@@ -34933,6 +34988,7 @@ msgstr "今すぐ送信"
 msgid "Send queued message {0} now"
 msgstr "キュー内のメッセージ {0} を今すぐ送信"
 
+#: src/features/develop/components/conversation.tsx
 #: src/features/develop/components/review-thread.tsx
 msgid "Send reply now"
 msgstr "今すぐ返信を送信"
@@ -39735,6 +39791,10 @@ msgstr "現在コードを確認できません。しばらくしてからもう
 msgid "The code must contain the letters and digits shown in your terminal."
 msgstr "コードには、ターミナルに表示された英字と数字を含める必要があります。"
 
+#: src/features/develop/components/held-runs.tsx
+msgid "The code of commit {targetCommit} runs on the repository's runners."
+msgstr "コミット {targetCommit} のコードがリポジトリのランナー上で実行されます。"
+
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "The coding agent could not start."
 msgstr "コーディングエージェントを起動できませんでした。"
@@ -41510,6 +41570,11 @@ msgstr "このコレクションは組織のメンバーから共有されてい
 msgid "This command name is reserved"
 msgstr "このコマンド名は予約されています"
 
+#: src/features/develop/components/comment-item.tsx
+msgid "This comment changed on {hostLabel} since you opened it. Copy your text, cancel, and edit the new version."
+msgstr "このコメントは、開いた後に {hostLabel} 上で変更されました。入力した文章をコピーしてキャンセルし、新しい版を編集してください。"
+
+#: src/features/develop/components/comment-item.tsx
 #: src/features/develop/components/issue-view.tsx
 msgid "This comment is cut short."
 msgstr "このコメントは途中で切れています。"
@@ -47095,6 +47160,14 @@ msgstr "Claude または ChatGPT のプラン"
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "ビュー内でのクリック、入力、スクロールはブラウザーに送られます。操作を返すまでエージェントは待機します。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted."
+msgstr "コメントを投稿しました。"
+
+#: src/features/develop/components/conversation.tsx
+msgid "Your comment was posted. It is at the end: load more to see it."
+msgstr "コメントを投稿しました。最後にあります。さらに読み込むと表示されます。"
 
 #: src/features/develop/components/review-diff.tsx
 msgid "Your comments from an earlier revision ({earlierCommit}); their line numbers refer to that revision, not to this diff"

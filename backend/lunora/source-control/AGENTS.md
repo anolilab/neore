@@ -13,6 +13,13 @@
   `connectHost` parses the address (`host-address.ts`: https, no private address), then tries the token on the host (`drivers/<host>-token.ts`,
   answers in `token-check.ts`) and stores it only on `ok`. A new host adds its literal to `vConnectedHostKind` and its check to `TOKEN_CHECKS`.
 
+- **A repository's name** (`repo-address.ts`) — `owner/name` on the connector's host, the server's own address and the project's path on any
+  other (`gitlab.com/group/project`). Every `repository` argument, row and link holds that one string, and a driver takes and returns it whole:
+  never cut the server off or add a second field for the host.
+- **Conversation** (`conversation-functions.ts`) — comments on the pull request as a whole, changing one's OWN comment (the driver checks the
+  author and that the text is still the one read: a maintainer's token could rewrite anyone's), and letting a held run start, which runs the
+  change's code: only one the host still holds for the head the person saw.
+
 - **Develop review** (`backend/lunora/source-control/`, develop-mode.md) — the draft is the
   `reviewDrafts` row, server-side so a reload or second device sees it. `submitReview` claims it
   first (`submittingAt`, a 60 s lease; edits are refused meanwhile), posts ONE host call, and
@@ -59,30 +66,14 @@
   `BUILTIN_TOOLS_NEEDING_A_PERSON` with `needsApproval: true` hard-coded, so no override, grant or headless run skips
   the person, and it merges only the head the approved call names.
 
-- **Stack merge** (`stack-merge*.ts`, `drivers/github-stack.ts`) — merging a pull request of a stack lands every open one below it,
-  so the person confirms that list (each with its head) and the base branch and commit; the host's call (`merge-async`) pins only the
-  top head, so `stackChange` (pure, shared by web and the agent) re-reads the stack in `beforeWrite`, immediately before the PUT, and
-  refuses (`stack_changed`, nothing sent) on any difference in members, order, heads or base. The driver trusts no order: members must
-  form the chain of branches and match the host's `size`, else the read throws. `bypass_rules` is the literal `false` in the driver
-  and is no argument anywhere; `merge_action` is left to the host. A push below the top, or to the base, after the PUT and before
-  the host runs the merge is not caught. A 409 is followed only when the waiting merge has our head, method and no bypass. The answer is where the background merge stands (`pending` with
-  the host's id, `enqueued` is final and not a merge, `failed` with untrusted reason); `merged` only when the host says so, then each
-  confirmed pull request shown merged at its head is recorded (`recordMergedPullRequest`). Status reads are person-driven, bounded
-  (`getStackMergeResult`). Auto-merge is refused for a stacked pull request. The agent merges a stack only with `stack` naming the
-  exact list readPullRequest's `stack.merge` gave; the card shows it, once only.
+- **Stack merge** (`stack-merge*.ts`, `drivers/github-stack.ts`) — merging a pull request of a stack lands every open one below it: the person
+  confirms the exact list, `stackChange` re-reads it in `beforeWrite` and refuses any difference, and `bypass_rules` is the literal `false`, no
+  argument anywhere. Read [the whole rule](../../../docs/agents/backend-source-control.md#stack-merge) before changing it.
 
-- **PR watch wake** (`pr-watch-poll.ts` records, `pr-watch-wake.ts` delivers) — the poller only records owed reasons in
-  `watchPending`. A new trigger needs its key in the `watch` object (schema, `gdpr.ts`), its reason in `watchPending`, a marker in `markersOf`, and a silent baseline for watches already running (`extended`). The base tip is one extra request per poll (`pull.base.sha` does not follow the branch); a merge keeps the watch until its wake is delivered. `startWatchWake` is an ACTION: it calls `claimWatchWake` (the lease `watchWakeLeaseUntil`, longer than a queue job
-  may run), and only after that commits enqueues `runWatchWake` on the jobs queue under a claim-once id; a failed enqueue releases the
-  lease. In the job, `beginWatchWake` re-checks the lease (its own, still in the future), the watch, the thread (owner, lock, deletion,
-  no reply streaming, still the owner's alone) and charges the round to the daily limits in the same transaction that records the
-  occurrence (`watchWakeCompleted`, state `running`) and the charged limits (`watchWakeRefund`); a spent limit makes the job wait. A turn
-  that fails before the model is refunded once (`watchWakeRefund`, only while the charged window is current). A delivered turn is
-  recorded in `watchWakeCompleted` before settlement; `finishWatchWake` then counts the wake once (against the run it started under)
-  and clears only the reasons whose occurrence marker is unchanged. A claim that finds an unsettled occurrence never generates again
-  for it. A failed turn is recorded in `watchWakeFailure` with the cooldown as retry spacing; the watch stops at the third failure in
-  a row or at once on a terminal error. The claim refuses a chat model that is no longer available (noted once on `watchWakeFailure`, no job). The turn is fenced to its lease: before every tool call and after every step `wakeFenceHolds` must still say the lease is its own, in the future, the watch running and the chat takable, else the turn stops (`fencedWatchWake`: nothing counted, lease released, reasons pending, occurrence kept model-reached). Locking, deleting or REPLYING in the chat waits while a lease is held (`pr-watch-wake-lease.ts`, `chat/http.ts`). The agent
-  tools `watchPullRequest` and `unwatchPullRequest` (both ask by default, never always-allow) use the same linked-pull-request gate.
+- **PR watch wake** (`pr-watch-poll.ts` records, `pr-watch-wake.ts` delivers) — the poller only records owed reasons in `watchPending`; a wake
+  is leased (`watchWakeLeaseUntil`), charged and recorded in ONE transaction, and fenced to its lease before every tool call and after every step.
+  A new trigger needs its key in the `watch` object (schema, `gdpr.ts`), its reason in `watchPending`, a marker in `markersOf`, and a silent
+  baseline for watches already running (`extended`). Read [the whole rule](../../../docs/agents/backend-source-control.md#pr-watch-wake) before changing it.
 
 - **Issue links** (`threadIssueLinks`, `issue-links.ts`, `issue-reference.ts`) — `addMessagesHandler` links the issues in a user row's `typedText` when
   a person sent it (`linkIssues`, default `fromUser`): the owner's, in their own lasting thread, never a row `promptCannotBeQuoted` refuses. It reads
