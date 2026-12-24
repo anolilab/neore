@@ -87,7 +87,7 @@
   write controls wait for `canWrite`, which a live subscription clears only by answering rows; a reconnect that only
   resumes it never does. So a project screen reads its own project once per refresh tick and once per minted token while it
   waits (a tick can come before the renewal lands). Answered → `reportRead("succeeded")`; refused → the screen stays blocked and shows the error; a project the answer says is missing still counts as answered, but its new-chat control stays off until a newer live answer (the read is `primary: true`: a lagging replica must not say a project is gone);
-  a network failure, a timeout or an unauthorized read reports nothing. Upstream: `docs/agents/lunora-upstream.md`.
+  a network failure, a timeout or an unauthorized read reports nothing. Upstream: `docs/agents/lunora-upstream.md`. Sub-agent questions in a chat and a project's "Servers and apps" screen (both online-only writes): `docs/agents/mobile-sub-agent-questions-and-tools.md`.
 - **Hardware Enter** (`src/chat/hardware-enter.ts`, `chat-composer.tsx`) — the message box is `K.Input` from `react-native-external-keyboard`
   with `submitBehavior="newline"` (so the on-screen Return key and focus stay as they were). On a hardware Enter without Shift the
   wrapper reports a submit (with the field's text at the key press) AND the field still inserts a newline. Android reports the

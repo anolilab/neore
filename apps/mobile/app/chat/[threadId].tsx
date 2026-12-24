@@ -49,6 +49,7 @@ import { sendSessions } from "@/chat/send-sessions";
 import { abortableSleep, afterStart, clientMessageIdFor, replyStreamOf, startWithRetries } from "@/chat/start-send";
 import type { StreamDelta } from "@/chat/stream";
 import { relayReply } from "@/chat/stream";
+import { SubAgentQuestions } from "@/chat/sub-agent-questions/sub-agent-questions";
 import type { SendStage } from "@/chat/unsent-send";
 import {
     failedSendAnnouncement,
@@ -1297,6 +1298,7 @@ const Chat = () => {
                     </Text>
                     )
                     : null}
+                <SubAgentQuestions key={threadId ?? "new"} threadId={threadId} />
                 <ReturnedPromptList
                     isResendBlocked={isSendBlocked}
                     items={returned}
