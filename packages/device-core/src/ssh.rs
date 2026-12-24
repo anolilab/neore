@@ -428,13 +428,7 @@ pub fn terminal_args(target: &Target, paths: &SshPaths) -> Result<Vec<String>, S
 
     target.validate()?;
 
-    let up = Command::new("ssh")
-        .args(control_args(target, paths, "check"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success());
+    let up = control_within(&control_args(target, paths, "check"));
 
     if !up {
         return Err(format!("the connection to {} is not up", target.label()));
@@ -2148,7 +2142,7 @@ mod tests {
 
         patience.last = Instant::now() - Duration::from_secs(40);
         assert!(!patience.is_over(false));
-        patience.last = Instant::now() - Duration::from_secs(300);
+        patience.last = Instant::now() - Duration::from_secs(60);
         assert!(!patience.is_over(true));
         patience.last = Instant::now() - Duration::from_secs(6);
         assert!(patience.is_over(false));

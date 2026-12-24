@@ -669,12 +669,12 @@ impl DeviceState {
     pub(super) fn retire_lost(&self, link: &Arc<dyn HostLink>) {
         link.close();
 
-        // The addresses as they are now: they may have been added while the link was open.
+        // The addresses as they are now, which may have been added while the link was open, and the one it uses, which may have been removed.
         let may_move = link.target().is_some_and(|target| {
-            self.settings()
-                .hosts
-                .iter()
-                .any(|host| !host.alternates.is_empty() && same_server(&target_of(host), target))
+            target.route.is_some()
+                || self.settings().hosts.iter().any(|host| {
+                    !host.alternates.is_empty() && same_server(&target_of(host), target)
+                })
         });
 
         if may_move || link.master_suspect() {
