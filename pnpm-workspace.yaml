@@ -717,11 +717,14 @@ trustPolicyExclude:
 
 trustPolicyIgnoreAfter: 1440
 patchedDependencies:
-  # @expo/plist 0.10.2 (like 0.10.1) calls parseFromString with no MIME type, and Expo's entitlements template starts with a
+  # @expo/plist 0.10.3 (like 0.10.1 and 0.10.2) calls parseFromString with no MIME type, and Expo's entitlements template starts with a
   # newline before <?xml. xmldom 0.9 (the security pin above) rejects both, so the patch passes 'text/xml' and
   # trims leading whitespace. Drop it once @expo/plist passes a MIME type and Expo's template no longer leads
   # with whitespace; `expo prebuild --platform ios` shows whether it is still needed.
-  "@expo/plist@0.10.2": patches/@expo__plist@0.10.2.patch
+  "@expo/plist@0.10.3": patches/@expo__plist@0.10.3.patch
+  # The same for the copy @bacons/xcode loads: @bacons/apple-targets reads every extension target's Info.plist with it,
+  # expo-sharing's share extension included. `expo prebuild --platform ios` shows whether it is still needed.
+  "@expo/plist@0.0.18": patches/@expo__plist@0.0.18.patch
   # GHSA-mrhx-c7xc-m3w5: the plugin runs on zod 4 (see the override) once its one `z.function().args()` schema, a zod 3
   # API, is a `z.custom`. Its option errors still go through `zod-validation-error`.
   "eslint-plugin-react-compiler@19.1.0-rc.2": patches/eslint-plugin-react-compiler@19.1.0-rc.2.patch

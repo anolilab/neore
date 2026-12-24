@@ -1,3 +1,4 @@
+import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -6,16 +7,20 @@ import { useSyncExternalStore } from "react";
  * send: `get` is always the composer as the last write left it, not as some render saw it.
  */
 export interface DraftStore {
+    /** Where the draft came from when the person did not type it (a share); a send names it. It ends with the draft: sent or emptied. */
+    draftFrom: () => DraftFrom | undefined;
     get: () => string;
     set: (update: string | ((current: string) => string)) => void;
     subscribe: (listener: () => void) => () => void;
 }
 
-export const createDraftStore = (initial = ""): DraftStore => {
+export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => {
     let value = initial;
+    let origin = from;
     const listeners = new Set<() => void>();
 
     return {
+        draftFrom: () => origin,
         get: () => value,
         set: (update) => {
             const next = typeof update === "function" ? update(value) : update;
@@ -25,6 +30,10 @@ export const createDraftStore = (initial = ""): DraftStore => {
             }
 
             value = next;
+
+            if (next === "") {
+                origin = undefined;
+            }
 
             for (const listener of listeners) {
                 listener();

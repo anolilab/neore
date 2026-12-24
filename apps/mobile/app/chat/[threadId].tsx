@@ -3,6 +3,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
+import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { installBearer, useRestoredOwnText } from "@neore/client-runtime";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -35,7 +36,7 @@ import {
 } from "@/chat/chat-history";
 import type { ShownRow } from "@/chat/chunk-batcher";
 import { appendTexts, createChunkBatcher } from "@/chat/chunk-batcher";
-import { createDraftStore } from "@/chat/draft-store";
+import type { DraftStore } from "@/chat/draft-store";
 import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
 import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
@@ -87,6 +88,7 @@ import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 import { requireOnline } from "@/offline/write-gate";
+import { useSharedDraft } from "@/share-in/use-shared-draft";
 
 import { COLORS } from "../../src/lib/colors";
 
@@ -247,12 +249,14 @@ const mintBearer = async (): Promise<string> => {
 /** One try of a send: to the chat's computer, or to the cloud. */
 const startSend = async ({
     clientMessageId,
+    draftFrom,
     isHostSend,
     jwt,
     prompt,
     target,
 }: {
     clientMessageId: string;
+    draftFrom: DraftFrom | undefined;
     isHostSend: boolean;
     jwt: string;
     prompt: string;
@@ -261,14 +265,23 @@ const startSend = async ({
     const { gatewayUrl, lunoraUrl } = loadConfig();
 
     if (isHostSend && target !== undefined) {
-        return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, fetch, jwt, prompt, text: hostRunText(), threadId: target });
+        return await startHostTurn({ backendUrl: lunoraUrl, clientMessageId, draftFrom, fetch, jwt, prompt, text: hostRunText(), threadId: target });
     }
 
-    return await startChat({ body: { clientMessageId, model: DEFAULT_CHAT_MODEL, prompt, threadId: target }, fetch, gatewayUrl, jwt });
+    return await startChat({ body: { clientMessageId, draftFrom, model: DEFAULT_CHAT_MODEL, prompt, threadId: target }, fetch, gatewayUrl, jwt });
+};
+
+/** Where the prompt came from when the person did not type it: a resend keeps its first send's mark, and the app's own words have none. */
+const markOf = (resent: ReturnedPrompt | undefined, fixed: string | undefined, draft: DraftStore): DraftFrom | undefined => {
+    if (resent !== undefined) {
+        return resent.draftFrom;
+    }
+
+    return fixed === undefined ? draft.draftFrom() : undefined;
 };
 
 const Chat = () => {
-    const { threadId: routeThreadId, unsaved: unsavedParameter } = useLocalSearchParams<{ threadId: string; unsaved?: string }>();
+    const { share, threadId: routeThreadId, unsaved: unsavedParameter } = useLocalSearchParams<{ share?: string; threadId: string; unsaved?: string }>();
     const router = useRouter();
     const { hasToken, status, user } = useAuth();
     const accountId = user?.id;
@@ -325,7 +338,7 @@ const Chat = () => {
     // Each fill and "Load older messages" press takes "Loading older messages" over; only the latest may end it.
     const [loadingOwner] = useState(() => createLoadingOwner(setIsLoadingOlder));
     // The composer's text. Only `ChatComposer` subscribes, so typing never re-renders this screen or its message list.
-    const [draft] = useState(createDraftStore);
+    const draft = useSharedDraft(share, routeThreadId === NEW_THREAD);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     // The chat's prompts that did not go through, kept on the device until resent or discarded (`returned-prompts.ts`).
@@ -765,6 +778,7 @@ const Chat = () => {
     const settleFailedSend = ({
         chat,
         clientMessageId,
+        draftFrom,
         error: failure,
         held,
         ids,
@@ -776,6 +790,7 @@ const Chat = () => {
     }: {
         chat: string;
         clientMessageId: string;
+        draftFrom: DraftFrom | undefined;
         error: unknown;
         /** The returned prompt this send resent, which it now updates in place. */
         held: ReturnedPrompt | undefined;
@@ -817,7 +832,7 @@ const Chat = () => {
         if (held) {
             returnedPrompts.update(held.id, kept);
         } else {
-            returnedPrompts.add(chat, { ...kept, prompt, ...target !== undefined && { threadId: target } });
+            returnedPrompts.add(chat, { ...kept, ...draftFrom !== undefined && { draftFrom }, prompt, ...target !== undefined && { threadId: target } });
         }
     };
 
@@ -975,6 +990,8 @@ const Chat = () => {
         // The account that sends: the offer below is its, even if another account is signed in by the time it lands.
         const sender = accountId;
         const clientMessageId = clientMessageIdFor(resent, randomUUID);
+        // Read before the composer is emptied, which ends its mark. The app's own words are not the composer's.
+        const draftFrom = markOf(resent, fixed, draft);
 
         sendAbort.current = controller;
 
@@ -1036,7 +1053,7 @@ const Chat = () => {
                     progress.stage = "requested";
 
                     try {
-                        return await startSend({ clientMessageId, isHostSend, jwt, prompt, target });
+                        return await startSend({ clientMessageId, draftFrom, isHostSend, jwt, prompt, target });
                     } catch (attemptError) {
                         // A try with no answer may have been saved; a later try's refusal says nothing of it.
                         if (hasPromptPossiblySaved(attemptError)) {
@@ -1225,6 +1242,7 @@ const Chat = () => {
             settleFailedSend({
                 chat: chatKey,
                 clientMessageId,
+                draftFrom,
                 error: error_,
                 held: resent,
                 ids: { assistant: assistantId, user: userId },
