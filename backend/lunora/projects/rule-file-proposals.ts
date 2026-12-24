@@ -209,6 +209,9 @@ export const createRuleFileProposal = authMutation
                 await markAccepted(ctx, proposal, SYSTEM_ACTOR, false);
             } else if (await settleProposal(ctx, proposal, { decidedBy: userId, status: "withdrawn" })) {
                 await recordProposalEvent(ctx, proposal, { actorId: userId, id: proposal._id, kind: "proposal.withdrawn" });
+            } else {
+                // Claimed or decided since it was read: a new one beside one being applied would already be out of date.
+                throw new LunoraError("CONFLICT", "Your earlier suggestion is being applied. Try again in a moment.");
             }
         }
 
@@ -475,15 +478,19 @@ export const decideRuleFileProposal = authMutation
 
         // The project moved to another organization (or to none) or stopped taking suggestions since.
         if (project.organizationId !== proposal.organizationId || project.ruleFileOrgAccess !== "suggest") {
-            await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "void" });
+            if (!(await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "void" }))) {
+                throw alreadyDecided;
+            }
 
             return { status: "void" as const };
         }
 
         if (ctx.now - proposal.createdAt > PENDING_TTL_MS) {
-            if (await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "expired" })) {
-                await recordProposalEvent(ctx, proposal, { actorId: SYSTEM_ACTOR, id: proposal._id, kind: "proposal.expired" });
+            if (!(await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "expired" }))) {
+                throw alreadyDecided;
             }
+
+            await recordProposalEvent(ctx, proposal, { actorId: SYSTEM_ACTOR, id: proposal._id, kind: "proposal.expired" });
 
             return { status: "expired" as const };
         }
@@ -499,9 +506,11 @@ export const decideRuleFileProposal = authMutation
         }
 
         if ((await ruleFileState(files, proposal.itemRef ?? "")) !== proposal.baseRevision) {
-            if (await settleProposal(ctx, proposal, { decidedBy: userId, keepBodyFor: BODY_KEEP_MS, status: "stale" })) {
-                await recordProposalEvent(ctx, proposal, { actorId: userId, id: proposal._id, kind: "proposal.stale", viaAdmin });
+            if (!(await settleProposal(ctx, proposal, { decidedBy: userId, keepBodyFor: BODY_KEEP_MS, status: "stale" }))) {
+                throw alreadyDecided;
             }
+
+            await recordProposalEvent(ctx, proposal, { actorId: userId, id: proposal._id, kind: "proposal.stale", viaAdmin });
 
             return { status: "stale" as const };
         }

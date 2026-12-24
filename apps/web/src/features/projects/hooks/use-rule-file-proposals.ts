@@ -22,10 +22,12 @@ export const useRefreshRuleFileProposals = () => {
     const queryClient = useQueryClient();
 
     return async (): Promise<void> => {
-        await Promise.all([
-            queryClient.invalidateQueries({ queryKey: crpc.projects.rule_file_proposals.listRuleFileProposals.queryKey() }),
-            queryClient.invalidateQueries({ queryKey: crpc.projects.rule_file_proposals.getRuleFileProposal.queryKey() }),
-        ]);
+        // The key without its arguments: with them it would match only the read made with none.
+        await Promise.all(
+            [crpc.projects.rule_file_proposals.listRuleFileProposals, crpc.projects.rule_file_proposals.getRuleFileProposal].map(
+                async (procedure) => await queryClient.invalidateQueries({ queryKey: procedure.queryKey().slice(0, 2) }),
+            ),
+        );
     };
 };
 

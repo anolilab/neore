@@ -5,7 +5,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { eraseProposalsOfProject, sweepContentProposals } from "../content-proposals/jobs";
+import { eraseProposalsOfProject, sweepContentProposals, voidUntakenProposals } from "../content-proposals/jobs";
 import { CLAIM_TTL_MS, PENDING_TTL_MS } from "../content-proposals/limits";
 import { compareStrings } from "../lib/collections";
 import { updateProject } from "../agent/projects";
@@ -15,12 +15,16 @@ import { listProjectRuleFiles, setProjectRuleFiles, setRuleFileOrgAccess } from 
 import { DELETION_MARKER_URL } from "./repositories";
 import { createRuleFileProposal, decideRuleFileProposal, getRuleFileProposal, listRuleFileProposals } from "./rule-file-proposals";
 
-const { impersonation, organizations, sessionFrom } = vi.hoisted(() => {
+const { impersonation, meanwhile, organizations, sessionFrom } = vi.hoisted(() => {
     const memberOf = new Map<string, { id: string; role: string }>();
     const acting: { by: string | undefined } = { by: undefined };
 
+    // What someone else does between a decision's read and its settlement, once.
+    const between: { settle?: (ctx: any) => Promise<unknown> } = {};
+
     return {
         impersonation: acting,
+        meanwhile: between,
         organizations: memberOf,
         sessionFrom: async (context: { auth: { userId?: string | null } }) => {
             const { userId } = context.auth;
@@ -38,6 +42,22 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
         getSessionUser: sessionFrom,
         getSessionUserForQuery: sessionFrom,
         getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+vi.mock("../content-proposals/rows", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../content-proposals/rows")>();
+
+    return {
+        ...original,
+        settleProposal: async (...args: Parameters<typeof original.settleProposal>) => {
+            const write = meanwhile.settle;
+
+            meanwhile.settle = undefined;
+            await write?.(args[0]);
+
+            return await original.settleProposal(...args);
+        },
     };
 });
 
@@ -130,6 +150,7 @@ beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     impersonation.by = undefined;
+    meanwhile.settle = undefined;
     organizations.clear();
     harness = lunoraTest(schema as never);
 
@@ -419,6 +440,62 @@ describe("deciding", () => {
         await run(async (ctx) => await ctx.db.patch("projects", projectId, { organizationId: "org-2" }));
 
         await expect(decide(OWNER, id, "accept")).resolves.toBe("void");
+    });
+
+    it("voids in the daily walk what a project no longer takes, and leaves the rest", async () => {
+        const left = await project();
+        const taken = await project();
+        const stranded = await replace(left, "Use spaces.");
+        const kept = await replace(taken, "Use spaces.", OTHER);
+
+        // Written straight to the row: no job was queued.
+        await run(async (ctx) => await ctx.db.patch("projects", left, { ruleFileOrgAccess: "view" }));
+        await internal(voidUntakenProposals);
+
+        expect(await stored("contentProposals", stranded)).toMatchObject({ status: "void" });
+        expect(await stored("contentProposals", kept)).toMatchObject({ status: "pending" });
+    });
+
+    it("adds no replacement when an accept claims the earlier one first", async () => {
+        const projectId = await project();
+        const id = await replace(projectId, "Use spaces.");
+
+        meanwhile.settle = async (ctx) => await ctx.db.patch("contentProposals", id, { claimedAt: Date.now() });
+
+        await expect(replace(projectId, "Use two spaces.")).rejects.toThrow("is being applied");
+        expect(await rows("contentProposals")).toHaveLength(1);
+    });
+
+    it.each([
+        ["void", "reject", async (projectId: string) => await run(async (ctx) => await ctx.db.patch("projects", projectId, { ruleFileOrgAccess: "view" }))],
+        ["expired", "reject", async () => vi.setSystemTime(Date.now() + PENDING_TTL_MS + 1000)],
+        ["stale", "accept", async (projectId: string) => await save(projectId, [{ ...STYLE, content: "Moved." }, TESTS])],
+    ] as const)("reports no %s decision when someone else decided first", async (_outcome, decision, arrange) => {
+        const projectId = await project();
+        const id = await replace(projectId, "Use spaces.");
+
+        await arrange(projectId);
+        meanwhile.settle = async (ctx) => await ctx.db.patch("contentProposals", id, { status: "withdrawn" });
+
+        await expect(decide(OWNER, id, decision)).rejects.toThrow("already decided");
+    });
+
+    it("voids in the daily walk one whose project moved, and keeps the mark of one already written", async () => {
+        const moved = await project();
+        const written = await project();
+        const stranded = await replace(moved, "Use spaces.");
+        const applied = await replace(written, "Use spaces.", OTHER);
+
+        await run(async (ctx) => await ctx.db.patch("projects", moved, { organizationId: "org-2" }));
+        // An accept that claimed it, wrote the file and stopped; the owner lowered the level afterwards.
+        await run(async (ctx) => await ctx.db.patch("contentProposals", applied, { claimedAt: Date.now() }));
+        await save(written, [{ ...STYLE, content: "Use spaces." }, TESTS]);
+        await run(async (ctx) => await ctx.db.patch("projects", written, { ruleFileOrgAccess: "view" }));
+        vi.setSystemTime(Date.now() + CLAIM_TTL_MS + 1000);
+        await internal(voidUntakenProposals);
+
+        expect(await stored("contentProposals", stranded)).toMatchObject({ status: "void" });
+        expect(await stored("contentProposals", applied)).toMatchObject({ status: "accepted" });
     });
 
     it("expires a suggestion nobody decided", async () => {

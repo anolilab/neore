@@ -158,6 +158,19 @@ export const sweepContentProposals = internalMutation
         return null;
     });
 
+/** Whether the item still takes this suggestion: shared with the organization it was made in, at level `suggest`. */
+const stillTakes = async (ctx: MutationCtx, proposal: Proposal): Promise<boolean> => {
+    if (proposal.kind === "skill") {
+        const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as Id<"skills"> } });
+
+        return skill !== null && takesSuggestion(skill, proposal);
+    }
+
+    const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: proposal.itemId as Id<"projects"> } });
+
+    return project !== null && project.ruleFileOrgAccess === "suggest" && project.organizationId === proposal.organizationId;
+};
+
 /**
  * Voids what is pending on an item that no longer takes it. The job queued where that happens is lost when the mutation fails after
  * the item's row is written, and can pass over one being applied: this daily walk, a page a call, settles both.
@@ -172,13 +185,11 @@ export const voidUntakenProposals = internalMutation
             limit: VOID_PAGE,
             // By the index's second column, so a later page starts where this one ended instead of re-reading every pending row.
             orderBy: [{ createdAt: "asc" }],
-            where: { kind: "skill", status: "pending" },
+            where: { status: "pending" },
         });
 
         for (const proposal of page) {
-            const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } });
-
-            if (!skill || !takesSuggestion(skill, proposal)) {
+            if (!(await stillTakes(ctx, proposal))) {
                 await endUndecided(ctx, proposal, "void");
             }
         }
