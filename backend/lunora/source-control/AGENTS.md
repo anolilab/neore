@@ -12,11 +12,11 @@
   `basePath` it was saved for: no write changes the address of a stored row, and connecting the same server again needs a new token.
   `connectHost` parses the address (`host-address.ts`: https, no private address), then tries the token on the host (`drivers/<host>-token.ts`,
   answers in `token-check.ts`) and stores it only on `ok`. A new host adds its literal to `vConnectedHostKind` and its check to `TOKEN_CHECKS`.
-
+- **Azure DevOps** (`drivers/azure*.ts`) — the organization is the server's `basePath`; its old `visualstudio.com` address is read as `dev.azure.com/<organization>`. A token the host does not take gets a sign-in page (302, 203 or 200), or data as "Anonymous" where a project is public: every request goes through `context.ask`, and `readMe` refuses that id. Files and commits are read by commit pair, patches are made here (`azure-diff.ts`), a merge counts only once it has run, and every value in a WIQL query is `quoted`.
 - **Develop review** (`backend/lunora/source-control/`, develop-mode.md) — the draft is the
   `reviewDrafts` row, server-side so a reload or second device sees it. `submitReview` claims it
   first (`submittingAt`, a 60 s lease; edits are refused meanwhile), posts ONE host call, and
-  clears the draft only on a confirmed review (`submit-review.ts` fixes the order). The claim
+  clears the draft only on a confirmed review (`submit-review.ts` fixes the order). A host without a batched review takes it in parts, none started after `startBy`: a driver that stops with some comments posted answers `stopped` instead of throwing, so no 401 retry posts them again, and `releaseDraftSubmit` takes exactly those off the draft. The claim
   returns its `submittingAt` as a lease token: finish and release act only while the row still
   holds it, and a finish that fails after the host accepted is still `ok`. A 401 on a write gets
   one token renewal and one retry (the host did nothing); no other write is repeated. A refusal
