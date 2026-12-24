@@ -59,6 +59,7 @@ const { guestTextPart } = await import("./lib/attached-text");
 /** The claims an attached file takes on both shards. */
 const ATTACH_CLAIM = /(?:File|Thread)Attach$/u;
 const NOTE_AFTER_TEXT = /audio\/wav.*new question.*Book the room/u;
+const DOCUMENT = "p57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o";
 const MESSAGE_ID = "j57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o";
 const THREAD_ID = "k57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o";
 
@@ -84,8 +85,12 @@ const shardContext = () =>
 
             return null;
         },
-        runQuery: async (reference: { __lunoraRef?: string }) => {
+        runQuery: async (reference: { __lunoraRef?: string }, args?: { fileId?: string }) => {
             const name = String(reference.__lunoraRef);
+
+            if (name.includes("getFileForUser") && args?.fileId === DOCUMENT) {
+                return { extractedText: "Rooms cost 90 euros", filename: "prices.pdf", hash: "p", mediaType: "application/pdf", storageId: "agent-files/pdf" };
+            }
 
             if (name.includes("getFileForUser")) {
                 return { filename: "note.wav", hash: "h", mediaType: "audio/wav", storageId: "agent-files/note" };
@@ -352,6 +357,15 @@ describe("/chat/edit of a message with a voice note", () => {
         await edit("new question", { fileIds: [NOTE] });
 
         expect(JSON.stringify(state.enqueued)).toContain('"prompt":"new question"');
+        expect(JSON.stringify(state.enqueued)).toContain('"voiceNoteText":"Book the room"');
+    });
+
+    it("hands a stateless reply the typed words beside a document's text, not the document alone", async () => {
+        state.stateless = true;
+
+        await edit("new question", { fileIds: [DOCUMENT, NOTE] });
+
+        expect(state.enqueued[0]?.prompt).toBe("[Document: prices.pdf]\n\nRooms cost 90 euros new question");
         expect(JSON.stringify(state.enqueued)).toContain('"voiceNoteText":"Book the room"');
     });
 });

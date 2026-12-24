@@ -38,7 +38,7 @@ import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/d
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
-import { isRecording, parseVoiceTranscript, storedTranscriptOf, voiceNoteTextOf, voiceTranscriptPart } from "./lib/voice-note";
+import { isRecording, parseVoiceTranscript, storedTranscriptOf, textBesideNote, voiceNoteTextOf, voiceTranscriptPart } from "./lib/voice-note";
 import { mediaPromptTexts, refuseUnsafeMediaPrompt, savedPromptText } from "./lib/media-prompt-safety";
 import { refundMediaCharge } from "./media-refund";
 import type { StartTitleJob } from "./lib/start-title-jobs";
@@ -2562,7 +2562,8 @@ const editMessageAttached = async (
             threadId,
         });
 
-        const editedTextContent = messageContent.find((c) => c.type === "text" && !isVoiceTranscriptPart(c))?.text || "";
+        // All of it, as a first send's prompt: a document's text comes first, and the typed words after it.
+        const editedTextContent = textBesideNote(messageContent);
         const noteText = voiceNoteTextOf(messageContent);
 
         // Trigger a new generation after editing, on the jobs queue like
