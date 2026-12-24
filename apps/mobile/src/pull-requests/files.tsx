@@ -177,12 +177,11 @@ export const Files = ({
         `files:${address.repository}#${String(address.number)}:${comparisonKey(shown)}`,
         async (page, context) => await readFilesPage(getClient(), address, shown, page ?? 1, context),
     );
-
-    useRetryOnRefresh(pressed, files);
-
     const [path, setPath] = useState<string | undefined>();
     const file = path === undefined ? undefined : files.items.find((item) => item.path === path);
     const { draft } = review;
+
+    useRetryOnRefresh(pressed, files);
 
     if (file !== undefined) {
         return (

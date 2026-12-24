@@ -8,10 +8,10 @@ import { pullRequestText } from "./text";
 import { writeWords } from "./words";
 
 /** What the server answers to a write on the Git host. */
-export type HostWriteAnswer = { reason: string | null; status: "rejected" } | { status: "ok" } | { status: "unconfirmed" } | { status: HostFailure };
+type HostWriteAnswer = { reason: string | null; status: "rejected" } | { status: "ok" } | { status: "unconfirmed" } | { status: HostFailure };
 
 /** What came of a write: `words` say why it did not go through, or that it may have. */
-export type WriteOutcome<Answer> = { answer: Extract<Answer, { status: "ok" }>; words?: undefined } | { answer?: undefined; words: string };
+type WriteOutcome<Answer> = { answer: Extract<Answer, { status: "ok" }>; words?: undefined } | { answer?: undefined; words: string };
 
 export interface HostWrites {
     /** What a write is out for: every other one waits for it. */
