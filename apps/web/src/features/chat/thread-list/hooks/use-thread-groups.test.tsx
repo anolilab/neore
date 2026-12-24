@@ -627,6 +627,20 @@ describe("search hits linked to a pull request", () => {
     });
 });
 
+describe("a search that finds a sub-agent's chat", () => {
+    it("lists it after the person's own, though it is newer and holds more matches", () => {
+        const page = [
+            { _creationTime: NOW, _id: "sub", createdAt: NOW, relevantMessages: [{}, {}], status: "active", tags: ["sub-agent"], title: "Sub-agent: invoice" },
+            { _creationTime: NOW - 1000, _id: "own", createdAt: NOW - 1000, relevantMessages: [{}], status: "active", tags: ["chat"], title: "Invoice" },
+        ];
+        const { result } = renderHook(() =>
+            useThreadGroups(new Set<GroupType>(), new Set<string>(), "invoice", "messages", undefined, [], undefined, { page } as never),
+        );
+
+        expect(result.current.threadGroups[0]?.threads.map((thread) => thread.threadId)).toStrictEqual(["own", "sub"]);
+    });
+});
+
 describe("the order of linked search hits", () => {
     it("keeps the order the search gave them, newest link first, over the threads' own ages", () => {
         const linked = { number: 7, repository: "octo/hello" };

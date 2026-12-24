@@ -3428,6 +3428,11 @@ export const searchThreads = liteAuthQuery
                 ...page.filter((thread) => !linkedIds.has(thread._id)),
             ];
 
+            // Only quotation marks so far: they ask for nothing yet, and an empty needle would be in every title.
+            if (withoutQuotes(searchQuery) === "") {
+                return { continueCursor: null, isDone: true, page: [] };
+            }
+
             // Short queries (<3 chars) can't use search indexes — fall back to list+filter. Two Chinese, Japanese or Korean
             // characters are one whole index term, not a fragment, so they search the index: the fallback reads only the newest 50.
             if (searchQuery.trim().length < 3 && !hasCjkPair(searchQuery)) {

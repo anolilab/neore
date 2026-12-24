@@ -49,6 +49,7 @@
         "./chat/paused-code": "./lunora/chat/lib/paused-code.ts",
         "./chat/pins/pinnable": "./lunora/chat/pins/pinnable.ts",
         "./chat/search-phrases": "./lunora/chat/lib/search-phrases.ts",
+        "./chat/typed-chat-kind": "./lunora/chat/lib/typed-chat-kind.ts",
         "./chat/send-pay-tools": "./lunora/chat/lib/send-pay-tools.ts",
         "./chat/shared-chat-copy-codes": "./lunora/chat/lib/shared-chat-copy-codes.ts",
         "./chat/snapshot-error-codes": "./lunora/chat/lib/snapshot-error-codes.ts",

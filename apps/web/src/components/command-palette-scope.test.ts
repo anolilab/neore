@@ -26,6 +26,13 @@ describe(matchesWithinWords, () => {
         expect(matchesWithinWords("Rollout date for docs", '"rollout da')).toBe(true);
     });
 
+    it("reads a phrase as the server does: whole words, whatever stands between them", () => {
+        expect(matchesWithinWords("Rollout: date", '"rollout date"')).toBe(true);
+        expect(matchesWithinWords("Rollout dates", '"rollout date"')).toBe(false);
+        expect(matchesWithinWords("Date of the rollout, fixed", 'date "the rollout" fixed')).toBe(true);
+        expect(matchesWithinWords("東京都庁へ行く", '"都庁へ"')).toBe(true);
+    });
+
     it("matches everything for an empty query, and nothing for a term the label lacks", () => {
         expect(matchesWithinWords("Anything", " ".repeat(3))).toBe(true);
         expect(matchesWithinWords("PDF totals off by one", "the invoice bug")).toBe(false);

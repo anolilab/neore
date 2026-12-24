@@ -110,6 +110,8 @@ describe("a quoted phrase and sub-agent chats", () => {
             // The second is found by its summary, whose words stand together.
             expect(threads.map((thread) => thread.title)).toEqual(["Rollout date for billing", "Date of the rollout"]);
             expect(await page(harness, searchThreads, "rollout date")).toHaveLength(3);
+            // A quote just opened asks for nothing yet.
+            expect(await page(harness, searchThreads, '"')).toHaveLength(0);
         } finally {
             harness.close();
         }

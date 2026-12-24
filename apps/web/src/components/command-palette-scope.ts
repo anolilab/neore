@@ -6,7 +6,7 @@
  * rows to archived threads and never adds rows of its own.
  */
 
-import { phrasesOf, withoutPhrases, withoutQuotes } from "@neore/backend/chat/search-phrases";
+import { foldText, labelHoldsPhrase, phrasesOf, withoutPhrases, withoutQuotes } from "@neore/backend/chat/search-phrases";
 
 export interface PaletteScope {
     /** Thread rows only the archived ones. */
@@ -35,16 +35,16 @@ export const projectRowsVisible = (scope: PaletteScope): boolean => scope.projec
 /** Navigation, thread actions and message hits are shown only without a filter. */
 export const unscopedRowsVisible = (scope: PaletteScope): boolean => !isPaletteScoped(scope);
 
-const foldText = (text: string): string => text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
-
 /** Whether typed text appears in a label, anywhere in it: "voice" matches "Invoice export". Case and accents are ignored. */
 export const matchesWithinWords = (label: string, query: string): boolean => {
     const phrases = phrasesOf(query);
     const folded = foldText(label);
 
-    // Words in quotes: each phrase must be in the label, and so must what is typed beside them. The marks are never part of either.
+    // Words in quotes: each phrase must be in the label, and so must each word typed beside them. The marks are never part of either.
     if (phrases.length > 0) {
-        return [...phrases.map(({ text }) => text), withoutPhrases(query)].every((part) => folded.includes(foldText(part)));
+        const beside = foldText(withoutPhrases(query)).split(" ");
+
+        return phrases.every((phrase) => labelHoldsPhrase(label, phrase)) && beside.every((word) => folded.includes(word));
     }
 
     const needle = foldText(withoutQuotes(query));

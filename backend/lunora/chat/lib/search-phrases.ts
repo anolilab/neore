@@ -27,3 +27,32 @@ export const withoutPhrases = (query: string): string => query.replaceAll(PHRASE
 
 /** The query without its quotation marks: the words themselves. */
 export const withoutQuotes = (query: string): string => query.replaceAll(QUOTES, " ").replaceAll(/\s+/gu, " ").trim();
+
+/** Han, kana and Hangul: written without spaces between words, so a phrase of them is looked for anywhere in a run of text. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** Text as a label is compared: without case and accents. */
+export const foldText = (text: string): string => text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
+
+const wordsOf = (text: string): string[] => foldText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Whether a label holds a phrase, by the rule the server's search uses (`matchesPhrases`): whole words, one after another, with the
+ * punctuation between them ignored; the last word of a quote still open may go on. For a list the browser filters itself.
+ */
+export const labelHoldsPhrase = (label: string, { isOpen, text }: SearchPhrase): boolean => {
+    const wanted = wordsOf(text);
+    const words = wordsOf(label);
+
+    if (UNSPACED.test(text)) {
+        return words.join(" ").includes(wanted.join(" "));
+    }
+
+    return words.some((_, start) =>
+        wanted.every((term, offset) => {
+            const word = words[start + offset];
+
+            return word === term || (isOpen && offset === wanted.length - 1 && word?.startsWith(term) === true);
+        }),
+    );
+};
