@@ -66,6 +66,12 @@ const parseTask = (folder: string, root: string): EvalTask => {
         throw new Error(`${id}: a task needs at least one non-empty prompt`);
     }
 
+    for (const name of ["promptTimeoutMs", "runMaxCostUsd"]) {
+        if (meta[name] !== undefined && !(typeof meta[name] === "number" && Number.isFinite(meta[name]) && meta[name] > 0)) {
+            throw new Error(`${id}: ${name} must be a positive number`);
+        }
+    }
+
     return {
         check: path.join(folder, meta.check),
         dir: folder,

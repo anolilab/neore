@@ -17,6 +17,16 @@ image="${H2H_NET_IMAGE:-node:24-bookworm-slim}"
 
 command="${1:?up, probe or down}"
 
+tcp_from_net() {
+    # Prints REACHED when a container on the closed network can open a TCP connection to the address and port, else blocked.
+    docker run --rm --network "$net" "$image" node -e "
+        const socket = require('node:net').connect({ host: process.argv[1], port: Number(process.argv[2]), timeout: 3000 });
+        socket.on('connect', () => { console.log('REACHED'); socket.destroy(); });
+        socket.on('error', () => console.log('blocked'));
+        socket.on('timeout', () => { console.log('blocked'); socket.destroy(); });
+    " "$1" "$2" 2> /dev/null
+}
+
 probe_from_net() {
     # Prints the word REACHED or blocked, from a container on the closed network, for one URL.
     docker run --rm --network "$net" --add-host host.docker.internal:host-gateway "$image" node -e "
@@ -27,7 +37,11 @@ probe_from_net() {
 case "$command" in
     up)
         port="${2:?the proxy port}"
-        docker network inspect "$net" > /dev/null 2>&1 || docker network create --internal --label h2h=1 "$net" > /dev/null
+        # `isolated`: the bridge gets no address on the host side where a service of the VM could be reached; where this Docker does not know the option, the plain internal
+        # network is made, and `probe` is what says whether the gateway is closed.
+        docker network inspect "$net" > /dev/null 2>&1 \
+            || docker network create --internal --label h2h=1 -o com.docker.network.bridge.gateway_mode_ipv4=isolated -o com.docker.network.bridge.gateway_mode_ipv6=isolated "$net" > /dev/null 2>&1 \
+            || docker network create --internal --label h2h=1 "$net" > /dev/null
         docker rm -f "$forwarder" > /dev/null 2>&1 || true
         docker run -d --rm --name "$forwarder" --label h2h=1 --network bridge --add-host host.docker.internal:host-gateway \
             --read-only --cap-drop ALL --security-opt no-new-privileges --memory 128m \
@@ -42,8 +56,18 @@ case "$command" in
         public="$(probe_from_net "https://example.com")"
         publicip="$(probe_from_net "http://1.1.1.1")"
         hostgw="$(probe_from_net "http://host.docker.internal:$port/__h2h/stats")"
-        echo "proxy by name: $proxy (wanted REACHED); a public name: $public, a public address: $publicip, the host's address: $hostgw (wanted blocked)"
-        [ "$proxy" = REACHED ] && [ "$public" = blocked ] && [ "$publicip" = blocked ] && [ "$hostgw" = blocked ] || ok=1
+        gateway="$(docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' "$net" 2> /dev/null || true)"
+        gate="none"
+        case "$gateway" in *[!0-9.]* | "") gateway="" ;; esac
+        if [ -n "$gateway" ]; then
+            # The gateway of the network is an address on the VM: nothing that listens there (ssh, the docker daemon, a web server, the proxy's own port) may answer.
+            gate="blocked"
+            for gateport in 22 80 443 2375 2376 "$port"; do
+                [ "$(tcp_from_net "$gateway" "$gateport")" = blocked ] || gate="REACHED:$gateport"
+            done
+        fi
+        echo "proxy by name: $proxy (wanted REACHED); a public name: $public, a public address: $publicip, the host's address: $hostgw, the network's gateway ($gateway): $gate (wanted blocked)"
+        [ "$proxy" = REACHED ] && [ "$public" = blocked ] && [ "$publicip" = blocked ] && [ "$hostgw" = blocked ] && { [ "$gate" = blocked ] || [ "$gate" = none ]; } || ok=1
         exit "$ok"
         ;;
     down)

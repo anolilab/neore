@@ -637,6 +637,7 @@ describe("a run that reaches the prompt limit", () => {
             budget: { maxRuns: 10 },
             // The run's own prompt limit is the task's (700 ms), not this one.
             promptTimeoutMs: 600_000,
+            recoverSettleMs: 10,
             recoverCost: (run) => {
                 recovered.push(run);
 
@@ -655,11 +656,12 @@ describe("a run that reaches the prompt limit", () => {
         expect(fine).not.toHaveProperty("costFromProxy");
         expect(recovered).toHaveLength(1);
         expect(recovered[0]).toMatchObject({ arm: "hangs", taskId: "ts-01-tag-case" });
+        expect((recovered[0] as { workdirName: string }).workdirName).toMatch(/^neore-eval-ts-01-tag-case-/u);
     }, FOUR_RUNS_MS);
 
     it("stops the eval as a cost gap when the proxy has no line for it either", async () => {
         const task = { ...byId("ts-01-tag-case"), promptTimeoutMs: 700 };
-        const stop = await failureOf(runEval({ arms: dryArms([hangs]), budget: { maxRuns: 10 }, recoverCost: () => undefined, requireCost: true, runs: 1, tasks: [task] }));
+        const stop = await failureOf(runEval({ arms: dryArms([hangs]), budget: { maxRuns: 10 }, recoverCost: () => undefined, recoverSettleMs: 10, requireCost: true, runs: 1, tasks: [task] }));
 
         expect(stop).toBeInstanceOf(EvalStopError);
         expect((stop as EvalStopError).reason).toBe("missing-cost");

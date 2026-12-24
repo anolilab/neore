@@ -118,6 +118,8 @@ export interface RunRecord {
     costApproximate?: true;
     /** True when the run was cancelled because its cost passed `EvalConfig.runMaxCostUsd`; it is judged by its check as any other. */
     costCapped?: true;
+    /** When the run's agent was started, in milliseconds since the epoch (set for a run that went through a session). */
+    startedAt?: number;
     /** The cost is not the agent's own report: a run that timed out reported none, and it was read from the metering proxy's log (`EvalConfig.recoverCost`). */
     costFromProxy?: true;
     /** The agent's cost with the arm's cache correction applied (`EvalArm.cacheCorrection`); the budget reads it before `costUsd`. */
@@ -176,7 +178,9 @@ export interface EvalConfig {
      * The cost of a run that timed out and reported none, read from somewhere else (the metering proxy's log): `from` and `to` are the run's start and end in
      * milliseconds since the epoch. Undefined when there is no line for the run: that is a cost gap and stops the eval, as a missing cost does.
      */
-    recoverCost?: (run: { arm: string; from: number; taskId: string; to: number }) => number | undefined;
+    /** How long to wait after a timed-out run's session is closed before reading its cost (`recoverCost`): the proxy counts a request when its answer or its client ends. */
+    recoverSettleMs?: number;
+    recoverCost?: (run: { arm: string; from: number; taskId: string; to: number; workdirName: string }) => number | undefined;
     /** How a run's working copy is removed; a test replaces it with one that fails. The default removes it, with a few retries. */
     removeFolder?: (folder: string) => void;
     /** A run whose agent reports no cost stops the eval. On for a live run: S0 records the cost of every run. */
@@ -585,7 +589,9 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
             await session.setOption("effort", arm.effort);
         }
 
-        const runMaxCostUsd = task.runMaxCostUsd ?? config.runMaxCostUsd;
+        // The stricter of the run's cap and the task's: a task can ask for a lower cap, never a higher one than the person who started the eval allowed.
+        const caps = [task.runMaxCostUsd, config.runMaxCostUsd].filter((cap): cap is number => cap !== undefined);
+        const runMaxCostUsd = caps.length === 0 ? undefined : Math.min(...caps);
         const live = session;
         const guardCost = (): void => {
             const spent = spentOf(seen, arm);
@@ -623,14 +629,7 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
 
         record = { ...record, ...played, ...measured(seen, arm, gate, played.prompts, started) };
 
-        // A run that reached the prompt limit is a failed run; its cost is what the proxy metered, and it is never a stop of its own.
-        if (played.timedOut && record.costUsd === undefined) {
-            const recovered = config.recoverCost?.({ arm: arm.id, from: startedAt, taskId: task.id, to: Date.now() });
-
-            if (recovered !== undefined) {
-                record = { ...record, costFromProxy: true, costUsd: recovered };
-            }
-        }
+        record = { ...record, startedAt };
     } catch (error) {
         record = { ...record, error: error instanceof Error ? error.message : String(error) };
     } finally {
@@ -667,6 +666,18 @@ export const runOnce = async (task: EvalTask, arm: EvalArm, run: number, config:
     try {
         workdir = prepareWorkdir(task);
         record = await play(task, arm, run, config, workdir, record);
+
+        // A run that reached the prompt limit is a failed run; its cost is what the proxy metered, and it is never a stop of its own. Read after the agent's session is
+        // closed and a moment later, so that the request it was in the middle of has been counted, and by the run's own working copy.
+        if (record.timedOut && record.costUsd === undefined && config.recoverCost !== undefined) {
+            await sleepFor(config.recoverSettleMs ?? 1500).done;
+
+            const recovered = config.recoverCost({ arm: arm.id, from: record.startedAt ?? Date.now(), taskId: task.id, to: Date.now(), workdirName: path.basename(workdir) });
+
+            if (recovered !== undefined) {
+                record = { ...record, costFromProxy: true, costUsd: recovered };
+            }
+        }
 
         if (record.error === undefined && !record.timedOut) {
             record = { ...record, ...judged(task, workdir) };

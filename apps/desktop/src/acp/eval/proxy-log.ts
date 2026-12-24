@@ -11,9 +11,9 @@ const AFTER_MS = 15_000;
 /** The folder name a task's working copies carry (`workspace.ts#prepareWorkdir`): the proxy's tags hold it. */
 export const workdirPrefix = (taskId: string): string => `neore-eval-${taskId.slice(0, 24)}-`;
 
-/** The dollars the log holds for one run, or undefined when it holds no line for it (a cost gap, not a free run). */
-export const costOfRun = (logText: string, run: { from: number; taskId: string; to: number }): number | undefined => {
-    const prefix = workdirPrefix(run.taskId);
+/** The dollars the log holds for one run, or undefined when it holds no line for it (a cost gap, not a free run). The run is named by its own working copy's folder name. */
+export const costOfRun = (logText: string, run: { from: number; to: number; workdirName: string }): number | undefined => {
+    const suffix = `__${run.workdirName}`;
     let total: number | undefined;
 
     for (const line of logText.split("\n")) {
@@ -31,7 +31,7 @@ export const costOfRun = (logText: string, run: { from: number; taskId: string; 
 
         const at = typeof entry.t === "string" ? Date.parse(entry.t) : Number.NaN;
 
-        if (typeof entry.tag === "string" && entry.tag.includes(prefix) && typeof entry.costUsd === "number" && at >= run.from - BEFORE_MS && at <= run.to + AFTER_MS) {
+        if (typeof entry.tag === "string" && (entry.tag === run.workdirName || entry.tag.endsWith(suffix)) && typeof entry.costUsd === "number" && at >= run.from - BEFORE_MS && at <= run.to + AFTER_MS) {
             total = (total ?? 0) + entry.costUsd;
         }
     }
@@ -42,7 +42,7 @@ export const costOfRun = (logText: string, run: { from: number; taskId: string; 
 /** The recovery the runner asks for (`EvalConfig.recoverCost`), reading the proxy's log file as it is at that moment. */
 export const recoverFromProxyLog =
     (file: string) =>
-    (run: { arm: string; from: number; taskId: string; to: number }): number | undefined => {
+    (run: { arm: string; from: number; taskId: string; to: number; workdirName: string }): number | undefined => {
         try {
             return costOfRun(readFileSync(file, "utf8"), run);
         } catch {

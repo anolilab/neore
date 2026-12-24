@@ -11,7 +11,8 @@
 //      named test ran and passed and nothing failed.
 // Every command runs on this machine, or, when `EVAL_CHECK_IMAGE` names an image built from `head-to-head/Dockerfile.check`, in a container with no network, a read-only
 // root and the working copy as its one mount.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
     closeSync,
     copyFileSync,
@@ -125,7 +126,8 @@ const integrity = () => {
 };
 
 /** The command, as the host runs it or as a container runs it: no network, a read-only root, the working copy the one mount, every cache in a tmpfs. */
-const wrap = (argv, env) => {
+// A container has a name of its own, so that the run can remove it, and runs under `timeout -s KILL`, so that the limit holds inside it even when this process is killed.
+const wrap = (argv, env, name, limit) => {
     if (image === "") {
         return { args: argv.slice(1), command: argv[0], env };
     }
@@ -134,6 +136,10 @@ const wrap = (argv, env) => {
     const flags = [
         "run",
         "--rm",
+        "--name",
+        name,
+        "--label",
+        "h2h-check=1",
         "--network",
         "none",
         "--read-only",
@@ -151,11 +157,15 @@ const wrap = (argv, env) => {
 
     flags.push("--user", `${String(uid)}:${String(gid)}`, "--tmpfs", "/tmp:rw,exec,nosuid,size=2g,mode=1777", "-v", `${root}:${root}`, "-w", root);
 
-    for (const [name, value] of Object.entries(env)) {
-        flags.push("-e", `${name}=${value}`);
+    for (const [key, value] of Object.entries(env)) {
+        flags.push("-e", `${key}=${value}`);
     }
 
-    return { args: [...flags, image, ...argv], command: "docker", env: { ...process.env, DOCKER_HOST: process.env.DOCKER_HOST ?? colimaSocket() } };
+    return {
+        args: [...flags, image, "timeout", "-s", "KILL", String(Math.ceil(limit / 1000)), ...argv],
+        command: "docker",
+        env: { ...process.env, DOCKER_HOST: process.env.DOCKER_HOST ?? colimaSocket() },
+    };
 };
 
 const colimaSocket = () => {
@@ -164,11 +174,19 @@ const colimaSocket = () => {
     return existsSync(socket) ? `unix://${socket}` : "";
 };
 
+/** Removes the check's container if it is still there: a client killed on a timeout leaves its container running. Nothing to do on the host. */
+const removeContainer = (name) => {
+    if (image !== "") {
+        spawnSync("docker", ["rm", "-f", name], { env: { ...process.env, DOCKER_HOST: process.env.DOCKER_HOST ?? colimaSocket() }, stdio: "ignore" });
+    }
+};
+
 /** Runs one command to its end or to the limit, in its own process group (the whole group is killed), stdout and stderr in ONE file so their order is kept. */
 const run = async (argv, env, scratch, limit) => {
     const logFile = path.join(scratch, `output-${String(Math.random()).slice(2)}.log`);
     const log = openSync(logFile, "w");
-    const { args, command, env: childEnv } = wrap(argv, env);
+    const containerName = `h2h-check-${randomBytes(6).toString("hex")}`;
+    const { args, command, env: childEnv } = wrap(argv, env, containerName, limit);
 
     try {
         const outcome = await new Promise((resolve) => {
@@ -182,7 +200,9 @@ const run = async (argv, env, scratch, limit) => {
                 } catch {
                     child.kill("SIGKILL");
                 }
-            }, limit);
+
+                removeContainer(containerName);
+            }, limit + 5000);
 
             child.on("error", (error) => {
                 clearTimeout(timer);
@@ -198,6 +218,7 @@ const run = async (argv, env, scratch, limit) => {
         return { ...outcome, output: statSync(logFile).size > TAIL_BYTES ? text.slice(-TAIL_BYTES) : text };
     } finally {
         closeSync(log);
+        removeContainer(containerName);
     }
 };
 
