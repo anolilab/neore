@@ -8266,6 +8266,7 @@ msgstr "Zamknięte jako nieplanowane"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "Karta „{title}” została zamknięta, aby zrobić miejsce."
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
 msgstr "Chmura"
@@ -14876,6 +14877,10 @@ msgstr "Wszystko, co musisz wiedzieć o Neore Gateway."
 #: src/features/marketing/components/landing-page.tsx
 msgid "Everything you need to know about Neore."
 msgstr "Wszystko, co musisz wiedzieć o Neore."
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "Everywhere"
+msgstr "Wszędzie"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
@@ -25190,6 +25195,10 @@ msgstr "Nie wybrano kamery"
 msgid "No cases yet. Add one by hand, import a CSV or JSONL file, or save a chat turn with \"Save as eval case\"."
 msgstr "Nie ma jeszcze przypadków. Dodaj jeden ręcznie, zaimportuj plik CSV lub JSONL albo zapisz turę czatu przez „Zapisz jako przypadek ewaluacji”."
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats run here"
+msgstr "Żadne czaty tu nie działają"
+
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "Brak czatów. Rozpocznij jeden powyżej."
@@ -25598,6 +25607,10 @@ msgstr "Żaden sparowany komputer nie jest online. Sparuj jeden w Ustawieniach, 
 #: src/features/code/components/code-shell.tsx
 msgid "No paired computer yet."
 msgstr "Brak sparowanego komputera."
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "No paired computers"
+msgstr "Brak sparowanych komputerów"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "No pending invitations"
@@ -32655,6 +32668,10 @@ msgstr "Działa w chmurowym sandboksie do 20 minut na twoim własnym kluczu API 
 msgid "Runs of {0}"
 msgstr "Przebiegi {0}"
 
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+msgid "Runs on"
+msgstr "Działa na"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Runs on Cloudflare Workers — sub-50ms cold starts, 300+ edge locations worldwide."
 msgstr "Działa na Cloudflare Workers — zimny start poniżej 50 ms, ponad 300 lokalizacji brzegowych na całym świecie."
@@ -34548,6 +34565,10 @@ msgstr "Pokaż wszystko"
 #: ../../packages/ui/src/components/chat-markdown.tsx
 msgid "Show all {lines} lines"
 msgstr "Pokaż wszystkie wiersze: {lines}"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Show all chats"
+msgstr "Pokaż wszystkie czaty"
 
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Show all instructions for \"{title}\""
@@ -40327,6 +40348,10 @@ msgstr "Najpierw trzeba sparować ten komputer."
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "this computer: {viaName}"
 msgstr "ten komputer: {viaName}"
+
+#: src/features/chat/thread-list/hooks/use-runner-filter.ts
+msgid "This computer's chats could not be loaded, so the filter was removed."
+msgstr "Nie udało się wczytać czatów tego komputera, więc filtr został usunięty."
 
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes ahead of the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."

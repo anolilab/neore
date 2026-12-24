@@ -51,6 +51,17 @@ vi.mock("@/features/chat/tags/use-thread-tags", () => {
     return { useThreadTags: () => [] };
 });
 
+// The submenu's choices read the paired computers; here only the choice made matters.
+vi.mock("./runner-filter-items", () => {
+    return {
+        default: ({ onSelect }: { onSelect: (runner: string) => void }) => (
+            <button onClick={() => onSelect("laptop")} type="button">
+                Laptop
+            </button>
+        ),
+    };
+});
+
 const SECTIONS_GROUP = /^Thread sections/u;
 const SEARCH_BUTTON = /^Search (threads|messages|shared chats)/u;
 const KEYBOARD_SHORTCUTS_NAME = /Keyboard shortcuts/u;
@@ -178,7 +189,7 @@ describe("ThreadListDock", () => {
             expect(screen.queryByRole("menuitemradio", { name: "Threads" })).toBeNull();
             expect(screen.queryByRole("menuitemradio", { name: "Messages" })).toBeNull();
 
-            for (const name of ["Category", "Tags", "New group chat", "Select multiple threads", "Keyboard shortcuts"]) {
+            for (const name of ["Category", "Runs on", "Tags", "New group chat", "Select multiple threads", "Keyboard shortcuts"]) {
                 expect(screen.getByRole("menuitem", { name: new RegExp(name, "u") })).toBeTruthy();
             }
         });
@@ -191,11 +202,12 @@ describe("ThreadListDock", () => {
             expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
         });
 
-        it("offers only what acts on the Shared view: no category or tag filters", async () => {
+        it("offers only what acts on the Shared view: no category, computer or tag filters", async () => {
             sharedView.isShared = true;
             await openMenu();
 
             expect(screen.queryByRole("menuitem", { name: "Category" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Runs on" })).toBeNull();
             expect(screen.queryByRole("menuitem", { name: "Tags" })).toBeNull();
             expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
         });
@@ -214,6 +226,16 @@ describe("ThreadListDock", () => {
 
             expect(Object.hasOwn(screen.getByRole("button", { name: "Search filters" }).dataset, "filtered")).toBe(false);
             expect(useThreadListUIStore.getState().selectedCategory).toBe("coding");
+        });
+
+        it("filters by the computer chosen under Runs on, and shows the active-filter dot", async () => {
+            const user = await openMenu();
+
+            await user.click(screen.getByRole("menuitem", { name: "Runs on" }));
+            fireEvent.click(await screen.findByRole("button", { name: "Laptop" }));
+
+            expect(useThreadListUIStore.getState().selectedRunner).toBe("laptop");
+            expect(Object.hasOwn(screen.getByLabelText("Search filters").dataset, "filtered")).toBe(true);
         });
 
         it("enters selection mode, shows the shortcuts and opens the group chat dialog outside the menu", async () => {

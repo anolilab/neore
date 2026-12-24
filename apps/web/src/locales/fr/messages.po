@@ -8266,6 +8266,7 @@ msgstr "Fermée comme non planifiée"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "L’onglet « {title} » a été fermé pour faire de la place."
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
 msgstr "Cloud"
@@ -14876,6 +14877,10 @@ msgstr "Tout ce que vous devez savoir sur Neore Gateway."
 #: src/features/marketing/components/landing-page.tsx
 msgid "Everything you need to know about Neore."
 msgstr "Tout ce que vous devez savoir sur Neore."
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "Everywhere"
+msgstr "Partout"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
@@ -25190,6 +25195,10 @@ msgstr "Aucune caméra sélectionnée"
 msgid "No cases yet. Add one by hand, import a CSV or JSONL file, or save a chat turn with \"Save as eval case\"."
 msgstr "Aucun cas pour l’instant. Ajoutez-en un à la main, importez un fichier CSV ou JSONL, ou enregistrez un échange du chat avec « Enregistrer comme cas d’évaluation »."
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats run here"
+msgstr "Aucun chat ne s’exécute ici"
+
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "Aucune discussion pour l'instant. Commencez-en une ci-dessus."
@@ -25598,6 +25607,10 @@ msgstr "Aucun ordinateur associé n'est en ligne. Associez-en un dans Réglages,
 #: src/features/code/components/code-shell.tsx
 msgid "No paired computer yet."
 msgstr "Aucun ordinateur associé pour l’instant."
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "No paired computers"
+msgstr "Aucun ordinateur associé"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "No pending invitations"
@@ -32655,6 +32668,10 @@ msgstr "S’exécute dans un bac à sable cloud pendant 20 minutes maximum avec 
 msgid "Runs of {0}"
 msgstr "Exécutions de {0}"
 
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+msgid "Runs on"
+msgstr "S’exécute sur"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Runs on Cloudflare Workers — sub-50ms cold starts, 300+ edge locations worldwide."
 msgstr "Fonctionne sur Cloudflare Workers — démarrages à froid sous 50 ms, plus de 300 emplacements en périphérie dans le monde."
@@ -34548,6 +34565,10 @@ msgstr "Tout afficher"
 #: ../../packages/ui/src/components/chat-markdown.tsx
 msgid "Show all {lines} lines"
 msgstr "Afficher les {lines} lignes"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Show all chats"
+msgstr "Afficher tous les chats"
 
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Show all instructions for \"{title}\""
@@ -40327,6 +40348,10 @@ msgstr "Cet ordinateur doit d’abord être appairé."
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "this computer: {viaName}"
 msgstr "cet ordinateur : {viaName}"
+
+#: src/features/chat/thread-list/hooks/use-runner-filter.ts
+msgid "This computer's chats could not be loaded, so the filter was removed."
+msgstr "Les chats de cet ordinateur n’ont pas pu être chargés, le filtre a donc été retiré."
 
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes ahead of the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."

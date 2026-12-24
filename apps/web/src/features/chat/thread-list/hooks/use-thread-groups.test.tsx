@@ -35,6 +35,13 @@ const lingui = vi.hoisted(() => {
     return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
 });
 
+// The "Runs on" filter is off here: its own read is not part of these tests.
+vi.mock("./use-runner-filter", () => {
+    const off = { filter: undefined, threadIds: undefined, threads: [] };
+
+    return { useRunnerFilter: () => off };
+});
+
 vi.mock("@lingui/react/macro", () => {
     return {
         // One `t` for every render, as Lingui's is for a locale.

@@ -538,6 +538,7 @@ const HierarchicalThreadList: FC<
     const sectionFilter = useThreadListUIStore(selectSectionFilter);
     const setSectionCounts = useThreadListUIStore((state) => state.setSectionCounts);
     const typedSearchQuery = useThreadListUIStore((state) => state.searchQuery);
+    const runnerFilter = useThreadListUIStore((state) => state.selectedRunner);
     const isSearching = searchQuery.trim() !== "" || typedSearchQuery.trim() !== "";
     // Groups the filter shows pass through as the same objects, so the rows under them do not re-render. Drag-and-drop works on
     // `allThreadGroups`: an order built from the filtered groups would drop the hidden threads from it.
@@ -1202,6 +1203,21 @@ const HierarchicalThreadList: FC<
             <>
                 <div className="text-muted-foreground px-3 py-8 text-center text-sm">
                     <p>{t`No threads in this section`}</p>
+                </div>
+                {threadHandlers.confirmDialog}
+            </>
+        );
+    }
+
+    // Nor is a computer with no chats, or an account that only works on computers.
+    if (threadGroups.length === 0 && !searchQuery.trim() && runnerFilter !== undefined) {
+        return (
+            <>
+                <div className="text-muted-foreground flex flex-col items-center gap-2 px-3 py-8 text-center text-sm">
+                    <p>{t`No chats run here`}</p>
+                    <Button onClick={() => useThreadListUIStore.getState().setSelectedRunner(undefined)} size="sm" variant="outline">
+                        {t`Show all chats`}
+                    </Button>
                 </div>
                 {threadHandlers.confirmDialog}
             </>

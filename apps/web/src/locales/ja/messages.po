@@ -8266,6 +8266,7 @@ msgstr "対応予定なしとしてクローズ"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "スペースを空けるためタブ「{title}」を閉じました。"
 
+#: src/features/chat/thread-list/runner-filter-items.tsx
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Cloud"
 msgstr "クラウド"
@@ -14876,6 +14877,10 @@ msgstr "Neore Gateway について知っておくべきことのすべて。"
 #: src/features/marketing/components/landing-page.tsx
 msgid "Everything you need to know about Neore."
 msgstr "Neore について知っておくべきことのすべて。"
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "Everywhere"
+msgstr "すべての場所"
 
 #: src/features/evals/components/case-fields.tsx
 msgid "Exact match"
@@ -25190,6 +25195,10 @@ msgstr "カメラが選択されていません"
 msgid "No cases yet. Add one by hand, import a CSV or JSONL file, or save a chat turn with \"Save as eval case\"."
 msgstr "まだケースがありません。手動で追加するか、CSV または JSONL ファイルをインポートするか、チャットのターンを「評価ケースとして保存」で保存してください。"
 
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "No chats run here"
+msgstr "ここで実行されているチャットはありません"
+
 #: src/features/home/components/home-page.tsx
 msgid "No chats yet. Start one above."
 msgstr "まだチャットはありません。上から始めましょう。"
@@ -25598,6 +25607,10 @@ msgstr "オンラインのペアリング済みコンピューターがありま
 #: src/features/code/components/code-shell.tsx
 msgid "No paired computer yet."
 msgstr "ペアリング済みのコンピュータはまだありません。"
+
+#: src/features/chat/thread-list/runner-filter-items.tsx
+msgid "No paired computers"
+msgstr "ペアリングされたコンピューターはありません"
 
 #: src/features/auth/components/organization/user-invitations-card.tsx
 msgid "No pending invitations"
@@ -32655,6 +32668,10 @@ msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使�
 msgid "Runs of {0}"
 msgstr "{0} の実行"
 
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx
+msgid "Runs on"
+msgstr "実行場所"
+
 #: src/features/marketing/components/gateway-landing-page.tsx
 msgid "Runs on Cloudflare Workers — sub-50ms cold starts, 300+ edge locations worldwide."
 msgstr "Cloudflare Workers で動作 — コールドスタート 50ms 未満、世界 300 以上のエッジロケーション。"
@@ -34548,6 +34565,10 @@ msgstr "すべて表示"
 #: ../../packages/ui/src/components/chat-markdown.tsx
 msgid "Show all {lines} lines"
 msgstr "{lines} 行すべてを表示"
+
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
+msgid "Show all chats"
+msgstr "すべてのチャットを表示"
 
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Show all instructions for \"{title}\""
@@ -40327,6 +40348,10 @@ msgstr "先にこのコンピューターをペアリングする必要があり
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "this computer: {viaName}"
 msgstr "このコンピュータ: {viaName}"
+
+#: src/features/chat/thread-list/hooks/use-runner-filter.ts
+msgid "This computer's chats could not be loaded, so the filter was removed."
+msgstr "このコンピューターのチャットを読み込めなかったため、フィルターを解除しました。"
 
 #: src/features/devices/components/device-relay.tsx
 msgid "This computer's clock is about {minutes} minutes ahead of the server's, so its signed messages are refused. Set the date and time to update automatically, then try again."

@@ -241,6 +241,41 @@ export const RowActions: Story = {
     },
 };
 
+const HOST_THREAD = thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000031", runner: "host", title: "Refactor the billing worker" });
+/** On another computer: the filter leaves it out. */
+const SERVER_THREAD = thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000032", runner: "host", title: "Nightly build triage" });
+
+/** "Runs on" narrows the list to the chats of one paired computer. */
+export const FilterByComputer: Story = {
+    beforeEach: () => () => useThreadListUIStore.setState({ selectedRunner: undefined }),
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ threads: [THREADS.main, HOST_THREAD, SERVER_THREAD] }),
+                    lunora(api.devices.functions.listDevices, [
+                        { _id: "device_nova", createdAt: ago(60 * DAY), name: "nova", platform: "linux", toolNames: [], updateRequired: false },
+                    ] as never),
+                    lunora(api.acp.computer_threads.listComputerThreads, { threads: [HOST_THREAD] } as never),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+        const menu = within(document.body);
+
+        await userEvent.click(await root.findByRole("button", { name: "Search filters" }, PAGE_WAIT));
+        await userEvent.click(await menu.findByRole("menuitem", { name: "Runs on" }, PAGE_WAIT));
+        await userEvent.click(await menu.findByRole("menuitemradio", { name: "nova" }, PAGE_WAIT));
+
+        await waitFor(() => expect(root.queryByRole("link", { hidden: true, name: "Nightly build triage" })).not.toBeInTheDocument(), PAGE_WAIT);
+        await expect(root.getByRole("link", { hidden: true, name: "Refactor the billing worker" })).toBeInTheDocument();
+    },
+};
+
 const TAGS = [
     { _id: "tag_team", color: "blue", name: "team", order: 0 },
     { _id: "tag_marketing", color: "green", name: "marketing", order: 1 },
