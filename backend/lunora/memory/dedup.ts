@@ -10,6 +10,9 @@ import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
+import { organizationAllowsEmbeddings } from "../chat/lib/embedding-policy";
+import type { PolicySpace } from "../chat/lib/policy-space";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import type { FactDates } from "./dates";
 import { memoryScopeKey, rowScope, sameScope } from "./retrieve-ranking";
@@ -45,7 +48,8 @@ export const getMemoryEmbeddingModel = async (gateway: ServiceFetch, modelFilter
 
 /**
  * One embedding per text, or nulls when the user's rules refuse the model (the gateway would
- * refuse the call) or the call fails: dedup then falls back to word overlap.
+ * refuse the call), the organization of `space` does not list it (`organizationModelAccess`) or the call
+ * fails: dedup then falls back to word overlap.
  */
 export const embedMemoryFacts = async (
     ctx: ActionCtx,
@@ -54,11 +58,12 @@ export const embedMemoryFacts = async (
     texts: ReadonlyArray<string>,
     logPrefix: string,
     abortSignal?: AbortSignal,
+    space: PolicySpace = PERSONAL_SPACE,
 ): Promise<(number[] | null)[]> => {
     try {
         const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
-        if (texts.length > 0 && embeddingModelAllowed(rules)) {
+        if (texts.length > 0 && embeddingModelAllowed(rules) && (await organizationAllowsEmbeddings(ctx, space, userId))) {
             const { embedMany } = await import("../agent/client/search");
             const { embeddings } = await embedMany(ctx, {
                 abortSignal,

@@ -42,6 +42,7 @@ import {
     truncateUserMessage,
 } from "./gate";
 import { withoutQuotedLines } from "../chat/lib/attached-text";
+import { organizationAllowsEmbeddings } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
 import type { PolicySpace } from "../chat/lib/policy-space";
 import { jobPolicySpace, OrganizationModelPolicyError, PERSONAL_SPACE } from "../chat/lib/policy-space";
@@ -536,9 +537,11 @@ export const extractMemories = internalAction
 
         let model: Awaited<ReturnType<typeof getUtilityModel>>;
         let rules: ModelFilterRules;
+        let space: PolicySpace;
 
         try {
-            rules = await loadModelFilterRules(ctx, args.userId, await extractionSpace(ctx, args));
+            space = await extractionSpace(ctx, args);
+            rules = await loadModelFilterRules(ctx, args.userId, space);
             model = await withUserSensitiveTerms(
                 ctx,
                 args.userId,
@@ -755,6 +758,7 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                               extractedFacts.map((fact) => fact.memory),
                               "[memory/extract]",
                               abortSignal,
+                              space,
                           ),
                   );
 
@@ -1108,6 +1112,8 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                     memory: update.memory,
                     memoryId: update.memoryId,
                     observed: update.observed,
+                    // The re-embed of the new wording is judged by the same organization as this run.
+                    ...(space.organizationId && { organizationId: space.organizationId }),
                     requested,
                     userId: args.userId,
                 });
@@ -1412,6 +1418,8 @@ export const factEvidence = (
 export const regenerateMemoryEmbedding = internalAction
     .input({
         memoryId: v.id("memories"),
+        /** The organization of the run that reworded the row (an extraction's revision): its model list decides whether the row is embedded. Unset: the person's own. */
+        organizationId: v.optional(v.string()),
         userId: v.string(),
     })
     .action(async ({ args, ctx }) => {
@@ -1436,8 +1444,8 @@ export const regenerateMemoryEmbedding = internalAction
             const rules = await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE);
             const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
-            // The gateway would refuse the call: the memory is found by keyword.
-            if (!embeddingModelAllowed(rules)) {
+            // The gateway would refuse the call, or the organization does not list the model: the memory is found by keyword.
+            if (!embeddingModelAllowed(rules) || !(await organizationAllowsEmbeddings(ctx, { organizationId: args.organizationId ?? null }, args.userId))) {
                 return;
             }
 

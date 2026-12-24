@@ -14,7 +14,10 @@ import { type Infer, LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { policyOrganizationOf } from "../auth/lib/run-settings";
+import { organizationAllowsEmbeddings, sessionEmbeddingSpace } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import type { PolicySpace } from "../chat/lib/policy-space";
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { authAction, rateLimit } from "../lib/crpc";
 import { callOnShard } from "../lib/cross-shard";
@@ -63,6 +66,8 @@ const vSearchState = v.union(
         archived: v.boolean(),
         eligible: v.boolean(),
         enoughTurns: v.boolean(),
+        /** The chat's own organization (`policyOrganizationOf`): its model list decides whether its title and summary are embedded. */
+        organizationId: v.union(v.string(), v.null()),
         summary: vSlot,
         title: vSlot,
         userId: v.string(),
@@ -90,6 +95,7 @@ export const readThreadSearchState = internalQuery
             eligible: isSearchEligible(thread),
             // The count the messages triggers keep on the thread (`agent/thread-search-triggers.ts`): no message scan.
             enoughTurns: hasEnoughTurns(thread.userTurnCount ?? 0),
+            organizationId: policyOrganizationOf(thread),
             summary: { text: nullable(thread.summary), vectorId: nullable(thread.summaryVectorId) },
             title: { text: nullable(thread.title), vectorId: nullable(thread.titleVectorId) },
             userId: thread.userId,
@@ -97,16 +103,20 @@ export const readThreadSearchState = internalQuery
     });
 
 /**
- * The space of a search over the person's own chats, which belongs to no organization. An embedding model is judged by the data-handling
- * rules alone (`dataHandlingRules`), never by an organization's list of chat models, so no organization is read.
+ * The space the owner's OWN rules are read in: the embedding model is judged by their data-handling rules alone
+ * (`dataHandlingRules`), never by their chat-model lists. The organization's lists are judged apart: per chat for the
+ * sync (`embeddingAllowedFor`), and by the session's own organization for the meaning search (`sessionEmbeddingSpace`).
  */
 const EMBEDDING_SPACE = PERSONAL_SPACE;
 
-/** Whether the owner's model rules allow the embedding model. */
-const embeddingAllowedFor = async (ctx: ActionCtx, userId: string): Promise<boolean> => {
+/** Whether the owner's model rules and the chat's organization (`null`: none, no policy read) allow the embedding model. */
+const embeddingAllowedFor = async (ctx: ActionCtx, userId: string, organizationId: string | null): Promise<boolean> => {
     const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
-    return embeddingModelAllowed(await loadModelFilterRules(ctx, userId, EMBEDDING_SPACE));
+    return (
+        embeddingModelAllowed(await loadModelFilterRules(ctx, userId, EMBEDDING_SPACE)) &&
+        (await organizationAllowsEmbeddings(ctx, { organizationId, policyUserId: userId }, userId))
+    );
 };
 
 /**
@@ -266,7 +276,7 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
 
     // A model the owner's rules refuse embeds nothing. Checked here, before the gateway and the
     // commit, and recorded on the thread so the replies re-sync it at most daily (`searchKindsChanged`).
-    if (texts.length > 0 && !(await embeddingAllowedFor(ctx, state.userId))) {
+    if (texts.length > 0 && !(await embeddingAllowedFor(ctx, state.userId, state.organizationId))) {
         await ctx.runMutation(internal.agent.thread_search.markThreadSearchRefused, { threadId: args.threadId });
 
         texts = [];
@@ -533,7 +543,10 @@ const startArchivedBackfill = async (ctx: ActionCtx, userId: string): Promise<vo
 };
 
 /** The meaning search itself: {@link searchThreadsByMeaningFor} runs it beside the backfill start. */
-const searchByMeaning = async (ctx: ActionCtx, args: { archivedOnly?: boolean; query: string; userId: string }): Promise<MeaningThread[]> => {
+const searchByMeaning = async (
+    ctx: ActionCtx,
+    args: { archivedOnly?: boolean; query: string; space: PolicySpace; userId: string },
+): Promise<MeaningThread[]> => {
     const query = args.query.trim();
 
     if (query.length < MEANING_MIN_CHARS) {
@@ -545,7 +558,7 @@ const searchByMeaning = async (ctx: ActionCtx, args: { archivedOnly?: boolean; q
     const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
     const modelFilterRules = await loadModelFilterRules(ctx, args.userId, EMBEDDING_SPACE);
 
-    if (!embeddingModelAllowed(modelFilterRules)) {
+    if (!embeddingModelAllowed(modelFilterRules) || !(await organizationAllowsEmbeddings(ctx, args.space, args.userId))) {
         throw new LunoraError("FORBIDDEN", "Search by meaning is not available under your model rules", { data: { code: MEANING_SEARCH_REFUSED } });
     }
 
@@ -620,7 +633,10 @@ const searchByMeaning = async (ctx: ActionCtx, args: { archivedOnly?: boolean; q
  * when the person's model rules refuse the embedding model, so the palette tells that apart from "nothing related";
  * rejects when the embedding fails.
  */
-export const searchThreadsByMeaningFor = async (ctx: ActionCtx, args: { archivedOnly?: boolean; query: string; userId: string }): Promise<MeaningThread[]> => {
+export const searchThreadsByMeaningFor = async (
+    ctx: ActionCtx,
+    args: { archivedOnly?: boolean; query: string; space: PolicySpace; userId: string },
+): Promise<MeaningThread[]> => {
     // Runs beside the search, not ahead of it: the embed and vector reads do not queue behind a shard round-trip. An
     // action ctx has no `waitUntil`, so it is awaited before returning; it never rejects.
     const backfill = startArchivedBackfill(ctx, args.userId);
@@ -641,5 +657,8 @@ export const searchThreadsByMeaning = authAction
             throw new LunoraError("BAD_REQUEST", "Query must be at most 2000 characters");
         }
 
-        return await searchThreadsByMeaningFor(ctx, { archivedOnly: args.archivedOnly, query: args.query, userId: ctx.user.userId });
+        // The query is typed in a session: the request's own sign-in decides which organization's lists apply to it.
+        const space = await sessionEmbeddingSpace(ctx, ctx.user.userId);
+
+        return await searchThreadsByMeaningFor(ctx, { archivedOnly: args.archivedOnly, query: args.query, space, userId: ctx.user.userId });
     });

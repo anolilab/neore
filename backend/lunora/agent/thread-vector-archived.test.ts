@@ -377,7 +377,8 @@ describe("the backfill a meaning search starts", () => {
         });
 
     // A short query returns before the embed: the backfill start is all the search does.
-    const search = async (ctx: ReturnType<typeof actionCtx>, userId: string) => await searchThreadsByMeaningFor(ctx as never, { query: "a", userId });
+    const search = async (ctx: ReturnType<typeof actionCtx>, userId: string) =>
+        await searchThreadsByMeaningFor(ctx as never, { query: "a", space: { organizationId: null }, userId });
 
     it("starts the walk on the searching user's shard when the action runs outside any shard", async () => {
         const ctx = actionCtx();

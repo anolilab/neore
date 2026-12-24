@@ -15,6 +15,7 @@ import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction } from "../_generated/server";
 import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
+import { embeddingSpace, organizationModelAccess } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { assertOk, fetchWithDeadline, HttpError } from "../lib/fetch-timeout";
@@ -246,9 +247,11 @@ export const retrieveRelevantMemories = internalAction
         // Whether the vector query filtered `memory_scope` inside the index, and how many hits it returned (in or out of scope).
         let scopeFiltered = false;
         let vectorFetched = 0;
-        // The user's rules allow Workers AI, which serves the reranker as it does the embedding model: the rerank route
-        // checks no rules of its own, so without this a memory would reach a provider the user excluded.
-        let workersAiAllowed = false;
+        // Whether the query may go to the embedding model and the candidates to the reranker. Both are Workers AI: the user's
+        // rules allow it or neither runs (the rerank route checks none of its own, so without this a memory would reach a
+        // provider the user excluded), and the run's organization lists each model on its own (`organizationModelAccess`).
+        let embeddingsAllowed = false;
+        let rerankAllowed = false;
 
         try {
             const rules = await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE);
@@ -256,9 +259,12 @@ export const retrieveRelevantMemories = internalAction
 
             // Rules that refuse the embedding model leave keyword scoring alone: the gateway would refuse the call. So does a
             // dispatch claim with no time left once the model is set up (`withClaimDeadline`).
-            workersAiAllowed = embeddingModelAllowed(rules);
+            if (embeddingModelAllowed(rules)) {
+                // A personal run reads no policy; a policy that cannot be read allows neither model.
+                ({ embeddings: embeddingsAllowed, rerank: rerankAllowed } = await organizationModelAccess(ctx, await embeddingSpace(ctx, args), args.userId));
+            }
 
-            if (workersAiAllowed) {
+            if (embeddingsAllowed) {
                 const embeddingModel = await getMemoryEmbeddingModel(gatewayFetch(ctx), rules);
                 const { embedMany } = await import("../agent/client/search");
 
@@ -407,7 +413,7 @@ export const retrieveRelevantMemories = internalAction
         // Injection ranks every row that clears the floor and cuts afterwards, so its log counts them all.
         const injection = args.search !== true;
         const reranks =
-            injection && timeWindow === undefined && args.searchText.trim() !== "" && args.searchText.length <= RERANK_MAX_QUERY_CHARS && workersAiAllowed;
+            injection && timeWindow === undefined && args.searchText.trim() !== "" && args.searchText.length <= RERANK_MAX_QUERY_CHARS && rerankAllowed;
         const ranked = rankMemories({
             candidates,
             // The whole search text: only the lookups and the embedding are bounded.

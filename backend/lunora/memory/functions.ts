@@ -784,22 +784,28 @@ const resumeVectorDelete = async (context: MutationCtx, orphan: OrphanedVector, 
  * Schedules a fresh vector for a memory whose wording changed, on the owner's shard: the row and its vector live
  * there, and a job without a shard key would run where neither does.
  */
-export const scheduleMemoryReembed = async (scheduler: unknown, memoryId: Id<"memories">, userId: string): Promise<void> => {
-    await runAfterOnShard(scheduler, 0, internal.memory.extract.regenerateMemoryEmbedding, { memoryId, userId }, userId);
+export const scheduleMemoryReembed = async (scheduler: unknown, memoryId: Id<"memories">, userId: string, organizationId?: string | null): Promise<void> => {
+    await runAfterOnShard(
+        scheduler,
+        0,
+        internal.memory.extract.regenerateMemoryEmbedding,
+        { memoryId, ...(organizationId && { organizationId }), userId },
+        userId,
+    );
 };
 
 /**
  * For a write that changed a row's wording: the row's vector encodes the old wording, so it goes now, before the
  * re-embed's model call, and the row is found by keyword until the new vector is attached. Then the re-embed is scheduled.
  */
-export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memories">, userId: string): Promise<void> => {
+export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memories">, userId: string, organizationId?: string | null): Promise<void> => {
     const row = await ctx.db.get("memories", memoryId);
 
     if (row) {
         await dropMemoryVector(ctx, row, userId);
     }
 
-    await scheduleMemoryReembed(ctx.scheduler, memoryId, userId);
+    await scheduleMemoryReembed(ctx.scheduler, memoryId, userId, organizationId);
 };
 
 /** Clears a row's vector link and deletes the vector it named, through the retrying delete; the row stays. */
@@ -2345,6 +2351,8 @@ export const reviseExtractedMemory = internalMutation
         memoryId: v.id("memories"),
         // The row's dates as the revision was planned: a person's date edit made since then is not overwritten.
         observed: v.optional(v.object({ eventEnd: v.optional(v.string()), eventStart: v.optional(v.string()), validUntil: v.optional(v.string()) })),
+        // The organization of the run that worded the revision: its model list decides whether the re-embed may run (`regenerateMemoryEmbedding`).
+        organizationId: v.optional(v.string()),
         // A request's revision: refused, not applied, unless the request may still be written (`checkRequestedSource`).
         requested: v.optional(vRequestedSource),
         userId: v.string(),
@@ -2402,7 +2410,7 @@ export const reviseExtractedMemory = internalMutation
         });
 
         if (memory !== row.memory) {
-            await reembedRewordedMemory(ctx, args.memoryId, args.userId);
+            await reembedRewordedMemory(ctx, args.memoryId, args.userId, args.organizationId);
         }
 
         return true;

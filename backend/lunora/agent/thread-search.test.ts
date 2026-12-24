@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
         loadModelFilterRules: vi.fn(async () => {
             return {};
         }),
+        organizationList: vi.fn(),
         searchVectors: vi.fn(async (_ctx: unknown, _vector: number[], _args: { table: string }) => [] as { _id: string; _score: number }[]),
     };
 });
@@ -39,6 +40,7 @@ vi.mock("../chat/lib/gateway-embedding-model", () => {
 vi.mock("../chat/lib/model-filter-rules", () => {
     return {
         loadModelFilterRules: mocks.loadModelFilterRules,
+        readOrganizationModelList: mocks.organizationList,
     };
 });
 vi.mock("../lib/cross-shard", () => {
@@ -98,6 +100,7 @@ const readyThread = (overrides: Record<string, unknown> = {}) => {
         archived: false,
         eligible: true,
         enoughTurns: true,
+        organizationId: null,
         summary: { text: null, vectorId: null },
         title: { text: "PDF totals off by one", vectorId: null },
         userId: "user-1",
@@ -165,6 +168,63 @@ describe(runThreadSearchSync, () => {
         expect(mocks.embedMany).not.toHaveBeenCalled();
         expect(runMutation).toHaveBeenCalledTimes(1);
         expect(runMutation).toHaveBeenCalledWith(internal.agent.thread_search.markThreadSearchRefused, { threadId: THREAD });
+    });
+
+    describe("under an organization's model list", () => {
+        const sync = async (organizationId: string | null, overrides: Record<string, unknown> = {}) => {
+            const ctx = makeCtx({ readThreadSearchState: readyThread({ organizationId, ...overrides }) });
+
+            await runThreadSearchSync(ctx as never, { changed: ["title"], threadId: THREAD });
+
+            return ctx as unknown as MockRunContext;
+        };
+
+        it("reads no policy for a personal chat", async () => {
+            await sync(null);
+
+            expect(mocks.organizationList).not.toHaveBeenCalled();
+            expect(mocks.embedMany).toHaveBeenCalledOnce();
+        });
+
+        it("embeds nothing and records the refusal when the providers do not name cloudflare", async () => {
+            mocks.organizationList.mockResolvedValue({ kind: "list", providers: ["openai"] });
+
+            const { runMutation } = await sync("org-a");
+
+            expect(mocks.embedMany).not.toHaveBeenCalled();
+            expect(runMutation).toHaveBeenCalledWith(internal.agent.thread_search.markThreadSearchRefused, { threadId: THREAD });
+        });
+
+        it("embeds only when the model list names bge-m3, and a reranker alone does not open it", async () => {
+            mocks.organizationList.mockResolvedValue({ allowed: ["bge-reranker-base"], kind: "list" });
+            await sync("org-a");
+            expect(mocks.embedMany).not.toHaveBeenCalled();
+
+            mocks.organizationList.mockResolvedValue({ allowed: ["openai/gpt-5", "bge-m3"], kind: "list", providers: ["cloudflare"] });
+            await sync("org-a");
+            expect(mocks.embedMany).toHaveBeenCalledOnce();
+        });
+
+        it("fails closed when the policy cannot be read", async () => {
+            mocks.organizationList.mockRejectedValue(new Error("policy read failed"));
+
+            await sync("org-a");
+
+            expect(mocks.embedMany).not.toHaveBeenCalled();
+        });
+
+        it("still clears the vectors a thread holds when its organization refuses the model", async () => {
+            mocks.organizationList.mockResolvedValue({ kind: "list", providers: ["openai"] });
+
+            const { runMutation } = await sync("org-a", { eligible: false, title: { text: "Secret", vectorId: "stored-title" } });
+
+            expect(mocks.embedMany).not.toHaveBeenCalled();
+            expect(runMutation).toHaveBeenCalledWith(internal.agent.thread_search.commitThreadSearch, {
+                clear: [{ kind: "title", vectorId: "stored-title" }],
+                embedded: [],
+                threadId: THREAD,
+            });
+        });
     });
 
     it("embeds the trimmed title and commits the vector under that same text", async () => {
@@ -304,8 +364,8 @@ describe(searchThreadsByMeaningFor, () => {
         mocks.searchVectors.mockResolvedValue([]);
         const ctx = makeCtx({});
 
-        await searchThreadsByMeaningFor(ctx, { query: "the invoice bug", userId: "user-returning" });
-        await searchThreadsByMeaningFor(ctx, { query: "the invoice bug", userId: "user-returning" });
+        await searchThreadsByMeaningFor(ctx, { query: "the invoice bug", space: { organizationId: null }, userId: "user-returning" });
+        await searchThreadsByMeaningFor(ctx, { query: "the invoice bug", space: { organizationId: null }, userId: "user-returning" });
 
         // Outside any shard the sweep is sent to the user's (`thread-vector-archived.test.ts` runs it there).
         expect(
@@ -325,11 +385,13 @@ describe(searchThreadsByMeaningFor, () => {
         mocks.searchVectors.mockResolvedValue([]);
 
         let settled = false;
-        const search = searchThreadsByMeaningFor(makeCtx({}), { query: "the invoice bug", userId: "user-slow-backfill" }).then((result) => {
-            settled = true;
+        const search = searchThreadsByMeaningFor(makeCtx({}), { query: "the invoice bug", space: { organizationId: null }, userId: "user-slow-backfill" }).then(
+            (result) => {
+                settled = true;
 
-            return result;
-        });
+                return result;
+            },
+        );
 
         await vi.waitFor(() => expect(mocks.searchVectors).toHaveBeenCalledTimes(2));
         expect(mocks.embedMany).toHaveBeenCalledOnce();
@@ -346,7 +408,7 @@ describe(searchThreadsByMeaningFor, () => {
             visibleThreads: [{ archived: false, threadId: "thread-pdf", title: "PDF totals off by one" }],
         });
 
-        const results = await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", userId: "user-1" });
+        const results = await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", space: { organizationId: null }, userId: "user-1" });
 
         expect(results).toEqual([{ archived: false, score: 0.82, threadId: "thread-pdf", title: "PDF totals off by one" }]);
         expect(mocks.searchVectors).toHaveBeenCalledWith(
@@ -363,7 +425,7 @@ describe(searchThreadsByMeaningFor, () => {
             visibleThreads: [],
         });
 
-        expect(await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", userId: "user-1" })).toEqual([]);
+        expect(await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", space: { organizationId: null }, userId: "user-1" })).toEqual([]);
     });
 
     it("finds the visible match past stale hits that would fill the first result slots", async () => {
@@ -384,7 +446,7 @@ describe(searchThreadsByMeaningFor, () => {
             visibleThreads: [{ archived: false, threadId: "thread-pdf", title: "PDF totals off by one" }],
         });
 
-        expect(await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", userId: "user-1" })).toEqual([
+        expect(await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", space: { organizationId: null }, userId: "user-1" })).toEqual([
             { archived: false, score: 0.6, threadId: "thread-pdf", title: "PDF totals off by one" },
         ]);
     });
@@ -411,25 +473,29 @@ describe(searchThreadsByMeaningFor, () => {
             visibleThreads: [...active, { archived: true, threadId: "thread-old", title: "Old invoice run" }],
         });
 
-        expect(await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", userId: "user-1" })).not.toContainEqual(
-            expect.objectContaining({ threadId: "thread-old" }),
-        );
-        expect(await searchThreadsByMeaningFor(ctx as never, { archivedOnly: true, query: "the invoice bug", userId: "user-1" })).toEqual([
-            { archived: true, score: 0.6, threadId: "thread-old", title: "Old invoice run" },
-        ]);
+        expect(
+            await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", space: { organizationId: null }, userId: "user-1" }),
+        ).not.toContainEqual(expect.objectContaining({ threadId: "thread-old" }));
+        expect(
+            await searchThreadsByMeaningFor(ctx as never, { archivedOnly: true, query: "the invoice bug", space: { organizationId: null }, userId: "user-1" }),
+        ).toEqual([{ archived: true, score: 0.6, threadId: "thread-old", title: "Old invoice run" }]);
     });
 
     it("rejects when the query embedding fails, so the palette can say so", async () => {
         mocks.embedMany.mockRejectedValueOnce(new Error("gateway unavailable"));
 
-        await expect(searchThreadsByMeaningFor(makeCtx({}) as never, { query: "the invoice bug", userId: "user-1" })).rejects.toThrow("gateway unavailable");
+        await expect(
+            searchThreadsByMeaningFor(makeCtx({}) as never, { query: "the invoice bug", space: { organizationId: null }, userId: "user-1" }),
+        ).rejects.toThrow("gateway unavailable");
         expect(mocks.searchVectors).not.toHaveBeenCalled();
     });
 
     it("throws FORBIDDEN with its own code when the model rules refuse the embedding model, not an empty list", async () => {
         mocks.embeddingModelAllowed.mockReturnValue(false);
 
-        await expect(searchThreadsByMeaningFor(makeCtx({}) as never, { query: "the invoice bug", userId: "user-1" })).rejects.toMatchObject({
+        await expect(
+            searchThreadsByMeaningFor(makeCtx({}) as never, { query: "the invoice bug", space: { organizationId: null }, userId: "user-1" }),
+        ).rejects.toMatchObject({
             code: "FORBIDDEN",
             data: { code: MEANING_SEARCH_REFUSED },
         });
@@ -437,8 +503,49 @@ describe(searchThreadsByMeaningFor, () => {
         expect(mocks.searchVectors).not.toHaveBeenCalled();
     });
 
+    describe("under the session's organization", () => {
+        const search = async (space: { organizationId: string | null; organizationUnknown?: true }) =>
+            await searchThreadsByMeaningFor(makeCtx({}) as never, { query: "the invoice bug", space, userId: "user-1" });
+        const refused = { code: "FORBIDDEN", data: { code: MEANING_SEARCH_REFUSED } };
+
+        it("reads no policy for a personal session", async () => {
+            await search({ organizationId: null });
+
+            expect(mocks.organizationList).not.toHaveBeenCalled();
+            expect(mocks.embedMany).toHaveBeenCalledOnce();
+        });
+
+        it("is refused, with nothing embedded, when the organization lists no cloudflare provider or not bge-m3", async () => {
+            mocks.organizationList.mockResolvedValue({ kind: "list", providers: ["openai"] });
+            await expect(search({ organizationId: "org-a" })).rejects.toMatchObject(refused);
+
+            mocks.organizationList.mockResolvedValue({ allowed: ["bge-reranker-base"], kind: "list" });
+            await expect(search({ organizationId: "org-a" })).rejects.toMatchObject(refused);
+
+            expect(mocks.embedMany).not.toHaveBeenCalled();
+            expect(mocks.searchVectors).not.toHaveBeenCalled();
+        });
+
+        it("runs when the organization lists bge-m3 and cloudflare", async () => {
+            mocks.searchVectors.mockResolvedValue([]);
+            mocks.organizationList.mockResolvedValue({ allowed: ["bge-m3"], kind: "list", providers: ["cloudflare"] });
+
+            await search({ organizationId: "org-a" });
+
+            expect(mocks.embedMany).toHaveBeenCalledOnce();
+        });
+
+        it("is refused when the policy cannot be read or the session could not be placed", async () => {
+            mocks.organizationList.mockRejectedValue(new Error("policy read failed"));
+            await expect(search({ organizationId: "org-a" })).rejects.toMatchObject(refused);
+            await expect(search({ organizationId: null, organizationUnknown: true })).rejects.toMatchObject(refused);
+
+            expect(mocks.embedMany).not.toHaveBeenCalled();
+        });
+    });
+
     it("reads the person's model rules once per search", async () => {
-        await searchThreadsByMeaningFor(makeCtx({}) as never, { query: "the invoice bug", userId: "user-1" });
+        await searchThreadsByMeaningFor(makeCtx({}) as never, { query: "the invoice bug", space: { organizationId: null }, userId: "user-1" });
 
         expect(mocks.loadModelFilterRules).toHaveBeenCalledTimes(1);
         expect(mocks.embedMany).toHaveBeenCalledTimes(1);
@@ -447,7 +554,9 @@ describe(searchThreadsByMeaningFor, () => {
     it("answers nothing for a query too short to embed", async () => {
         const ctx = makeCtx({});
 
-        expect(await searchThreadsByMeaningFor(ctx as never, { query: "a".repeat(MEANING_MIN_CHARS - 1), userId: "user-1" })).toEqual([]);
+        expect(
+            await searchThreadsByMeaningFor(ctx as never, { query: "a".repeat(MEANING_MIN_CHARS - 1), space: { organizationId: null }, userId: "user-1" }),
+        ).toEqual([]);
         expect(mocks.embedMany).not.toHaveBeenCalled();
     });
 
@@ -455,7 +564,7 @@ describe(searchThreadsByMeaningFor, () => {
         mocks.searchVectors.mockImplementation(async (_ctx, _vector, args) => (args.table === "threadTitle" ? [{ _id: "vec-title", _score: 0.1 }] : []));
         const ctx = makeCtx({ threadIdsForVectors: [{ threadId: "thread-pdf", vectorId: "vec-title" }] });
 
-        expect(await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", userId: "user-1" })).toEqual([]);
+        expect(await searchThreadsByMeaningFor(ctx as never, { query: "the invoice bug", space: { organizationId: null }, userId: "user-1" })).toEqual([]);
     });
 });
 
