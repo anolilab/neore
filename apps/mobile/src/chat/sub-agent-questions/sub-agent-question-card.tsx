@@ -7,6 +7,7 @@ import { fill } from "@/chat/collections/text";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 
+import { COLORS } from "../../lib/colors";
 import type { SubAgentQuestion } from "./api";
 import { answerSubAgentQuestion } from "./api";
 import type { QuestionDraft, QuestionShape, Reply } from "./questions";
@@ -17,8 +18,8 @@ import { subAgentQuestionText } from "./text";
 type Done = "alreadyAnswered" | "dismissed" | "sent";
 
 const BUTTON_STYLE = { alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44, paddingHorizontal: 12 } as const;
-const INPUT_STYLE = { borderColor: "#ccc", borderRadius: 8, borderWidth: 1, minHeight: 44, padding: 8 } as const;
-const HINT_STYLE = { color: "#555", fontSize: 12 } as const;
+const INPUT_STYLE = { borderColor: COLORS.edge, borderRadius: 8, borderWidth: 1, minHeight: 44, padding: 8 } as const;
+const HINT_STYLE = { color: COLORS.quiet, fontSize: 12 } as const;
 
 /** The end of a send: another screen answering first is the same end, a dismissal is told apart from an answer. */
 const doneOf = (isAlreadyResolved: boolean, reply: Reply): Done => {
@@ -38,7 +39,7 @@ const ChoiceButton = ({ choice, disabled, isSelected, onPress, role }: { choice:
         accessibilityState={role === "button" ? { disabled } : { checked: isSelected, disabled }}
         disabled={disabled}
         onPress={onPress}
-        style={{ ...BUTTON_STYLE, alignItems: "flex-start", borderColor: isSelected ? "#1a56db" : "#ccc", borderRadius: 8, borderWidth: 1, opacity: disabled ? 0.5 : 1 }}
+        style={{ ...BUTTON_STYLE, alignItems: "flex-start", borderColor: isSelected ? COLORS.ink : COLORS.line, borderRadius: 8, borderWidth: 1, opacity: disabled ? 0.5 : 1 }}
     >
         <Text style={{ fontWeight: isSelected ? "600" : "400" }}>{choice}</Text>
     </Pressable>
@@ -149,7 +150,7 @@ export const SubAgentQuestionCard = ({ canWrite, request, writeReason }: { canWr
 
     if (done !== undefined) {
         return (
-            <View accessibilityRole="summary" style={{ borderColor: "#ccc", borderRadius: 12, borderWidth: 1, gap: 4, margin: 12, padding: 12 }}>
+            <View accessibilityRole="summary" style={{ borderColor: COLORS.line, borderRadius: 12, borderWidth: 1, gap: 4, margin: 12, padding: 12 }}>
                 <Text style={{ fontWeight: "600" }}>{heading}</Text>
                 <Text accessibilityLiveRegion="polite">{doneText(text, done)}</Text>
             </View>
@@ -205,14 +206,14 @@ export const SubAgentQuestionCard = ({ canWrite, request, writeReason }: { canWr
     const send = () => submit(shape.kind === "several" ? { drafts, kind: "answers", questions: shape.questions } : { answer: typed, kind: "answer" });
 
     return (
-        <View accessibilityLabel={heading} style={{ borderColor: "#1a56db", borderRadius: 12, borderWidth: 1, gap: 8, margin: 12, padding: 12 }}>
-            <Text style={{ color: "#555" }}>{heading}</Text>
+        <View accessibilityLabel={heading} style={{ borderColor: COLORS.ink, borderRadius: 12, borderWidth: 1, gap: 8, margin: 12, padding: 12 }}>
+            <Text style={{ color: COLORS.quiet }}>{heading}</Text>
             <Text style={HINT_STYLE}>{text.waiting}</Text>
             {shape.kind === "single"
                 ? <SingleForm isBlocked={isBlocked} onChangeText={setTyped} onChoose={(choice) => submit({ answer: choice, kind: "answer" })} shape={shape} text={text} typed={typed} />
                 : <SeveralForm drafts={drafts} isBlocked={isBlocked} onChange={updateDraft} shape={shape} text={text} />}
             {request.othersOpen > 0 ? <Text style={HINT_STYLE}>{text.othersWaiting}</Text> : null}
-            {error ? <Text accessibilityRole="alert" style={{ color: "#b00020" }}>{error}</Text> : null}
+            {error ? <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{error}</Text> : null}
             {!canWrite && writeReason ? <Text accessibilityRole="alert" style={HINT_STYLE}>{writeReason}</Text> : null}
             <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
                 <Pressable
@@ -229,9 +230,9 @@ export const SubAgentQuestionCard = ({ canWrite, request, writeReason }: { canWr
                     accessibilityState={{ busy: pending, disabled: isSendOff }}
                     disabled={isSendOff}
                     onPress={send}
-                    style={{ ...BUTTON_STYLE, backgroundColor: "#1a56db", borderRadius: 8, opacity: isSendOff ? 0.5 : 1 }}
+                    style={{ ...BUTTON_STYLE, backgroundColor: COLORS.ink, borderRadius: 8, opacity: isSendOff ? 0.5 : 1 }}
                 >
-                    <Text style={{ color: "#fff", fontWeight: "600" }}>{pending ? text.sending : text.send}</Text>
+                    <Text style={{ color: COLORS.paper, fontWeight: "600" }}>{pending ? text.sending : text.send}</Text>
                 </Pressable>
             </View>
         </View>

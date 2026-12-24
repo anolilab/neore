@@ -9,6 +9,8 @@ import { isWriteBlocked, startProjectThread, writeErrorMessage } from "@/project
 import { toolChoiceText } from "@/projects/tool-choice/text";
 import { useProject, useProjectConfirm, useProjectThreads } from "@/projects/use-projects";
 
+import { COLORS } from "../../src/lib/colors";
+
 const ProjectScreen = () => {
     const { projectId } = useLocalSearchParams<{ projectId: string }>();
     const router = useRouter();
@@ -85,7 +87,7 @@ const ProjectScreen = () => {
                         </Link>
                         {isOffline ? <Text accessibilityRole="alert" style={{ paddingHorizontal: 16 }}>You are offline. Starting a chat needs a connection.</Text> : null}
                         {!isOffline && startControl.reason ? <Text accessibilityRole="alert" style={{ paddingHorizontal: 16 }}>{startControl.reason}</Text> : null}
-                        {shownError ? <Text accessibilityRole="alert" style={{ color: "#b00020", padding: 16 }}>{shownError}</Text> : null}
+                        {shownError ? <Text accessibilityRole="alert" style={{ color: COLORS.error, padding: 16 }}>{shownError}</Text> : null}
                     </>
                 )}
                 renderItem={({ item }) => (

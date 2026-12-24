@@ -2,6 +2,7 @@ import { ScrollView, Text } from "react-native";
 
 import { useWriteControl } from "@/offline/offline-context";
 
+import { COLORS } from "../../lib/colors";
 import { SubAgentQuestionCard } from "./sub-agent-question-card";
 import { subAgentQuestionText } from "./text";
 import { useSubAgentQuestions } from "./use-sub-agent-questions";
@@ -27,7 +28,7 @@ export const SubAgentQuestions = ({ threadId }: { threadId: string | undefined }
             {questions.map((request) => (
                 <SubAgentQuestionCard canWrite={!approve.disabled} key={request.approvalId} request={request} writeReason={approve.reason} />
             ))}
-            {cut ? <Text style={{ color: "#555", fontSize: 12, paddingHorizontal: 12, paddingVertical: 4 }}>{subAgentQuestionText().moreWaiting}</Text> : null}
+            {cut ? <Text style={{ color: COLORS.quiet, fontSize: 12, paddingHorizontal: 12, paddingVertical: 4 }}>{subAgentQuestionText().moreWaiting}</Text> : null}
         </ScrollView>
     );
 };
