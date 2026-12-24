@@ -27497,6 +27497,41 @@
           "optional": true,
           "unique": false
         },
+        "ruleFileOrgAccess": {
+          "kind": "union",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "members": [
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"none\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"suggest\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"view\""
+            }
+          ]
+        },
+        "ruleFileSuggestingSince": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "runnerAgentKey": {
           "kind": "string",
           "nullable": false,

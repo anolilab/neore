@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { revealHidden } from "@/lib/reveal-hidden";
+
 import { getSkillFormDefaults } from "./skill-form";
-import { buildSuggestionDiff, revealHidden, toSuggestionArgs } from "./skill-proposal";
+import { buildSuggestionDiff, toSuggestionArgs } from "./skill-proposal";
 
 const skill = {
     config: { additionalTools: ["webSearch"], searchMode: "web" },

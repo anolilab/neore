@@ -5,6 +5,7 @@
  */
 import { v } from "lunorash/server";
 
+import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
@@ -15,6 +16,8 @@ import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
+import { ruleFileSuggestionApplied, takesRuleFileSuggestion } from "../projects/rule-file-proposal-content";
+import { readProjectRuleFiles } from "../projects/rule-file-rows";
 import { suggestionApplied, takesSuggestion } from "../skills/proposal-content";
 import { BODY_KEEP_MS, CLAIM_TTL_MS, HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
 import { DECIDED_STATUSES, deleteProposalBody, isClaimed, type Proposal, recordProposalEvent, settleProposal } from "./rows";
@@ -27,20 +30,30 @@ export const BODY_PAGE = 6;
 export const RETENTION_PAGE = 8;
 export const ORGANIZATION_ERASE_PAGE = 8;
 
+/** Whether the item holds what a claimed suggestion asked for. */
+const itemHolds = async (ctx: MutationCtx, proposal: Proposal): Promise<boolean> => {
+    if (proposal.kind === "skill") {
+        const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as Id<"skills"> } });
+
+        return skill !== null && (await suggestionApplied(skill, proposal));
+    }
+
+    const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: proposal.itemId as Id<"projects"> } });
+
+    return project !== null && (await ruleFileSuggestionApplied(await readProjectRuleFiles(ctx, project, { primary: true }), proposal));
+};
+
 /**
  * Ends a pending suggestion nobody decided, as `status`; one an accept wrote and never marked is marked accepted instead. `false`
  * while an accept holds it: a later run takes it.
  */
-const endUndecided = async (ctx: Pick<MutationCtx, "db" | "now">, proposal: Proposal, status: "expired" | "void"): Promise<boolean> => {
+const endUndecided = async (ctx: MutationCtx, proposal: Proposal, status: "expired" | "void"): Promise<boolean> => {
     if (isClaimed(proposal, ctx.now)) {
         return false;
     }
 
-    const skill =
-        proposal.claimedAt > 0 && proposal.kind === "skill"
-            ? await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } })
-            : null;
-    const accepted = skill !== null && (await suggestionApplied(skill, proposal));
+    // Only a claimed one can have been written.
+    const accepted = proposal.claimedAt > 0 && (await itemHolds(ctx, proposal));
     const settled = await settleProposal(ctx, proposal, {
         decidedBy: SYSTEM_ACTOR,
         ...(accepted ? { keepBodyFor: BODY_KEEP_MS, status: "accepted" as const } : { status }),
@@ -145,6 +158,19 @@ export const sweepContentProposals = internalMutation
         return null;
     });
 
+/** Whether the item still takes this suggestion: shared with the organization it was made in, at level `suggest`. */
+const stillTakes = async (ctx: MutationCtx, proposal: Proposal): Promise<boolean> => {
+    if (proposal.kind === "skill") {
+        const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as Id<"skills"> } });
+
+        return skill !== null && takesSuggestion(skill, proposal);
+    }
+
+    const project = await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: proposal.itemId as Id<"projects"> } });
+
+    return project !== null && takesRuleFileSuggestion(project, proposal);
+};
+
 /**
  * Voids what is pending on an item that no longer takes it. The job queued where that happens is lost when the mutation fails after
  * the item's row is written, and can pass over one being applied: this daily walk, a page a call, settles both.
@@ -159,19 +185,40 @@ export const voidUntakenProposals = internalMutation
             limit: VOID_PAGE,
             // By the index's second column, so a later page starts where this one ended instead of re-reading every pending row.
             orderBy: [{ createdAt: "asc" }],
-            where: { kind: "skill", status: "pending" },
+            where: { status: "pending" },
         });
 
         for (const proposal of page) {
-            const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } });
-
-            if (!skill || !takesSuggestion(skill, proposal)) {
+            if (!(await stillTakes(ctx, proposal))) {
                 await endUndecided(ctx, proposal, "void");
             }
         }
 
         if (!isDone && continueCursor !== null) {
             await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.voidUntakenProposals, { cursor: continueCursor });
+        }
+
+        return null;
+    });
+
+/** A deleted project's rule-file suggestions, a page a call. Safe to run twice. */
+export const eraseProposalsOfProject = internalMutation
+    .input({ projectId: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args: { projectId }, ctx }) => {
+        const { page } = await ctx.db.contentProposals.findMany({
+            consistency: "primary",
+            limit: ORGANIZATION_ERASE_PAGE,
+            where: { itemId: projectId, kind: "ruleFile" },
+        });
+
+        for (const proposal of page) {
+            await deleteProposalBody(ctx, proposal._id);
+            await ctx.db.delete("contentProposals", proposal._id);
+        }
+
+        if (page.length >= ORGANIZATION_ERASE_PAGE) {
+            await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.eraseProposalsOfProject, { projectId });
         }
 
         return null;

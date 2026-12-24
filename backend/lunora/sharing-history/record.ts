@@ -73,3 +73,16 @@ export const recordSharingEventAfterWrite = async (ctx: Pick<MutationCtx, "db" |
         // Logged as `sharing.event_write_failed`.
     }
 };
+
+/**
+ * Takes back the events of a suggestion whose project turned out to be gone: the project's own erase may have run before the event
+ * was written. No client may delete history, so this goes past the policy like the insert.
+ */
+export const removeProposalEvents = async (ctx: Pick<MutationCtx, "db">, projectId: string, proposalId: string): Promise<void> => {
+    const system = systemDb(ctx);
+    const { page } = await system.sharingEvents.findMany({ consistency: "primary", limit: 10, where: { projectId, proposalId } });
+
+    for (const row of page) {
+        await system.delete("sharingEvents", row._id);
+    }
+};

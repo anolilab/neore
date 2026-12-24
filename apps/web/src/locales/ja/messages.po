@@ -2843,6 +2843,7 @@ msgstr "アクセントカラーを更新しました"
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/user-invitations-card.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Accept"
@@ -2869,6 +2870,7 @@ msgstr "組織への招待を承諾または拒否します"
 msgid "Accept the suggested next prompt with Tab"
 msgstr "Tab で提案された次のプロンプトを受け入れる"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Accepted"
 msgstr "承認済み"
@@ -3475,8 +3477,8 @@ msgstr "自分のレビューに追加しました。レビューを送信する
 msgid "Added, switched off"
 msgstr "オフの状態で追加しました"
 
+#: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
-#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Added:"
 msgstr "追加："
 
@@ -4336,6 +4338,8 @@ msgid "Also viewing"
 msgstr "他の閲覧者"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Always"
 msgstr "常に"
@@ -4791,6 +4795,8 @@ msgid "Application Error"
 msgstr "アプリケーションエラー"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "Applies"
 msgstr "適用"
 
@@ -6569,6 +6575,7 @@ msgstr "共同編集者による編集"
 msgid "By a deleted account"
 msgstr "実行者: 削除されたアカウント"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "By another member"
@@ -6600,6 +6607,7 @@ msgstr "モデル別（プロンプトトークンの多い順）。"
 msgid "by you"
 msgstr "自分による編集"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "By you"
@@ -6754,6 +6762,7 @@ msgstr "管理可"
 msgid "Can manage team settings and members"
 msgstr "チームの設定とメンバーを管理できます"
 
+#: src/features/projects/components/rule-file-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Can suggest changes"
@@ -6842,6 +6851,7 @@ msgstr "カナダ"
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/projects/components/project-team-notes.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
@@ -7113,6 +7123,7 @@ msgid "Chain-of-thought transparency at speed"
 msgstr "高速かつ透明性のある思考の連鎖"
 
 #: src/features/evals/components/run-comparison.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 msgid "Change"
 msgstr "変更"
 
@@ -8044,6 +8055,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-history-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
@@ -14912,6 +14924,7 @@ msgstr "期限切れ"
 
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/devices/components/devices-settings.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/settings/connectors/connector-card.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Expired"
@@ -16433,7 +16446,12 @@ msgstr "ファイル入力"
 msgid "File manager"
 msgstr "ファイルマネージャー"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "File patterns"
+msgstr "ファイルパターン"
+
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "File patterns, one per line"
 msgstr "ファイルパターン（1 行に 1 つ）"
 
@@ -19916,6 +19934,8 @@ msgstr "指示"
 
 #: src/features/chat/thread/create-agent-details.tsx
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
@@ -22851,6 +22871,7 @@ msgstr "メンバーは使用できます。組織のオーナーと管理者は
 msgid "Members of {organizationName} can attach this collection and the AI can cite it for them. Only you can change it."
 msgstr "{organizationName} のメンバーはこのコレクションを添付でき、AI はメンバーのために引用できます。変更できるのはあなただけです。"
 
+#: src/features/projects/components/rule-file-access.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of the organization"
 msgstr "組織のメンバー"
@@ -24051,6 +24072,8 @@ msgstr "名前"
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/prompts/components/prompt-form-dialog.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -24529,6 +24552,10 @@ msgstr "新しいデータセット"
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "New Export"
 msgstr "新しいエクスポート"
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "New file"
+msgstr "新規ファイル"
 
 #: src/components/model-picker/model-picker.tsx
 msgid "New first"
@@ -25161,6 +25188,7 @@ msgstr "組織との共有を終了"
 msgid "No longer shared with your organization"
 msgstr "組織との共有を終了しました"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "No longer wanted"
 msgstr "対象外"
@@ -27320,6 +27348,7 @@ msgstr "任意。ジャッジが回答を採点する基準です。"
 msgid "Optional. Defaults to the skill's preferred model, then the default model."
 msgstr "任意。既定ではスキルの推奨モデル、次に既定のモデルが使われます。"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Optional. Shown to whoever reviews it."
 msgstr "任意。レビューする人に表示されます。"
@@ -27531,6 +27560,7 @@ msgstr "その他の動画モデル"
 msgid "Our privacy policy explains how we collect, use, and protect your personal data in accordance with GDPR and other applicable data protection laws."
 msgstr "プライバシーポリシーでは、GDPR およびその他の適用されるデータ保護法に従って、個人データをどのように収集、使用、保護するかを説明しています。"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Out of date"
 msgstr "古くなっています"
@@ -30584,6 +30614,7 @@ msgstr "一般ユーザー"
 #: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/auth/components/organization/user-invitations-card.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/prompts/components/prompt-optimize-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 #: src/features/tasks/components/task-detail-dialog.tsx
@@ -30594,6 +30625,7 @@ msgstr "拒否"
 msgid "Reject this suggestion?"
 msgstr "この提案を却下しますか？"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Rejected"
 msgstr "却下済み"
@@ -30735,6 +30767,10 @@ msgstr "サインイン状態を保持"
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "Reminder, once, at"
 msgstr ""
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "Removal"
+msgstr "削除"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx
 #: ../../packages/ui/src/components/combobox.tsx
@@ -31023,8 +31059,8 @@ msgstr "お気に入りから削除しました"
 msgid "Removed server"
 msgstr "削除されたサーバー"
 
+#: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx
-#: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Removed:"
 msgstr "削除："
 
@@ -31739,11 +31775,16 @@ msgstr "リバート"
 msgid "Reverting…"
 msgstr "リバート中…"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 #: src/features/tasks/components/task-card.tsx
 msgid "Review"
 msgstr "レビュー"
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "Review {what}"
+msgstr "{what} をレビュー"
 
 #: src/features/skills/components/skill-builder-setup.tsx
 msgid "Review and add"
@@ -33508,6 +33549,7 @@ msgstr "キュー内のメッセージ {0} を今すぐ送信"
 msgid "Send reply now"
 msgstr "今すぐ返信を送信"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Send suggestion"
@@ -35021,6 +35063,7 @@ msgstr "当社側で問題が発生しました。しばらくしてからもう
 msgid "Something went wrong. Nothing was changed. Try again."
 msgstr "問題が発生しました。何も変更されていません。もう一度お試しください。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/skills/components/skill-list.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
@@ -36398,7 +36441,9 @@ msgstr "成功基準は {CRITERIA_MAX} 文字以内で入力してください"
 msgid "Successfully imported {imported} conversations from {0}"
 msgstr "{0} から {imported} 件の会話をインポートしました"
 
+#: src/features/projects/components/project-rule-files.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 #: src/features/skills/components/skill-item.tsx
 msgid "Suggest a change"
@@ -36408,9 +36453,18 @@ msgstr "変更を提案"
 msgid "Suggest a change to {changed}"
 msgstr "{changed} への変更を提案"
 
+#: src/features/projects/components/project-rule-files.tsx
+msgid "Suggest a change to {name}"
+msgstr "{name} の変更を提案"
+
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggest a decision"
 msgstr "決定事項を提案"
+
+#: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
+msgid "Suggest a new rule file"
+msgstr "新しいルールファイルを提案"
 
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggest a note"
@@ -36427,6 +36481,18 @@ msgstr "プラスチックごみを減らす革新的な解決策を提案する
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Suggest note"
 msgstr "メモを提案"
+
+#: src/features/projects/components/project-rule-files.tsx
+msgid "Suggest removing"
+msgstr "削除を提案"
+
+#: src/features/projects/components/project-rule-files.tsx
+msgid "Suggest removing {name}"
+msgstr "{name} の削除を提案"
+
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
+msgid "Suggest removing this file"
+msgstr "このファイルの削除を提案"
 
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx
 msgid "Suggest scheduled tasks"
@@ -36445,10 +36511,12 @@ msgstr "おすすめ"
 msgid "Suggested answers"
 msgstr "回答の候補"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggested change"
 msgstr "提案された変更"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggested changes"
 msgstr "提案された変更内容"
@@ -36460,6 +36528,10 @@ msgstr "次のプロンプトの提案: {nextPromptSuggestion}。Tab キーで�
 #: src/features/settings/lib/settings-keywords.ts
 msgid "suggested prompt"
 msgstr "提案されたプロンプト"
+
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "Suggested removal"
+msgstr "提案された削除"
 
 #: src/features/tasks/components/task-suggestions.tsx
 msgid "Suggested tasks"
@@ -36477,6 +36549,7 @@ msgstr "提案が承認されました"
 msgid "Suggestion accepted."
 msgstr "提案を承認しました。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion applied"
 msgstr "提案を適用しました"
@@ -36497,6 +36570,7 @@ msgstr "提案の期限が切れました"
 msgid "Suggestion out of date"
 msgstr "提案が古くなっています"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion rejected"
@@ -36506,6 +36580,7 @@ msgstr "提案を却下しました"
 msgid "Suggestion rejected."
 msgstr "提案を却下しました。"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
 msgid "Suggestion sent"
 msgstr "提案を送信しました"
@@ -36518,6 +36593,7 @@ msgstr "提案を送信しました。"
 msgid "Suggestion updates"
 msgstr "提案の更新"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Suggestion withdrawn"
@@ -36534,6 +36610,7 @@ msgstr "提案"
 #: src/features/develop/components/guide-tab.tsx
 #: src/features/develop/components/guide-view.tsx
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-item.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Suggestions"
@@ -38293,6 +38370,14 @@ msgstr "拡張機能を接続できませんでした。"
 msgid "The extension will be able to read and send chats as {0}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings."
 msgstr "拡張機能は {0} としてチャットを読み取り・送信できるようになります。拡張機能でサインアウトするか、アカウント設定でセッションを終了すれば、いつでも切断できます。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "The file changed since this was suggested, so it can no longer be applied."
+msgstr "提案の後にファイルが変更されたため、適用できません。"
+
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "The file changed since this was suggested. Ask for a new suggestion."
+msgstr "提案の後にファイルが変更されました。新しい提案を依頼してください。"
+
 #. placeholder {0}: MAX_BUNDLE_BYTES / 1024
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
@@ -38814,6 +38899,14 @@ msgstr "以前のシークレットは {0} まで引き続き受け付けられ�
 msgid "The processor on this computer has been very busy for a while. Agent runs may be slow."
 msgstr "このコンピューターのプロセッサは、しばらく高負荷の状態が続いています。エージェントの実行が遅くなることがあります。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+msgid "The project no longer takes this suggestion."
+msgstr "このプロジェクトはこの提案を受け付けていません。"
+
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
+msgid "The project's owner decides whether your change is applied."
+msgstr "変更を適用するかどうかはプロジェクトの所有者が決めます。"
+
 #: src/features/projects/lib/team-note-messages.ts
 msgid "The project's owner has to turn sharing on again first."
 msgstr "先にプロジェクトのオーナーが共有を再びオンにする必要があります。"
@@ -39068,14 +39161,17 @@ msgstr "サブエージェント"
 msgid "The sub-agent could not start."
 msgstr "サブエージェントを開始できませんでした。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "The suggested text is no longer kept."
 msgstr "提案された本文はもう保存されていません。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "The suggestion could not be loaded."
 msgstr "提案を読み込めませんでした。"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "The suggestions could not be loaded."
 msgstr "提案一覧を読み込めませんでした。"
@@ -40373,10 +40469,12 @@ msgstr "このサブエージェントには他にも待機中のリクエスト
 msgid "This sub-agent run is no longer available."
 msgstr "このサブエージェントの実行は利用できなくなりました。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "This suggestion contains invisible characters, written out below as ⟨U+…⟩. Check them before you accept."
 msgstr "この提案には不可視文字が含まれています。下に ⟨U+…⟩ として表示しています。承認する前に確認してください。"
 
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "This suggestion has expired."
 msgstr "この提案は期限切れです。"
@@ -43155,9 +43253,14 @@ msgid "Vietnamese (Vietnam)"
 msgstr "ベトナム語（ベトナム）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "View"
 msgstr "表示"
+
+#: src/features/projects/components/rule-file-proposals-panel.tsx
+msgid "View {what}"
+msgstr "{what} を表示"
 
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "View a summary of the personal data we process about you (GDPR Article 15 - Right of Access)"
@@ -43222,6 +43325,7 @@ msgstr "最新のアップデートを表示：{0}"
 msgid "View on Google Maps"
 msgstr "Google マップで表示"
 
+#: src/features/projects/components/rule-file-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "View only"
@@ -43455,6 +43559,7 @@ msgstr "返信が終わるまで待ってから、もう一度お試しくださ
 
 #: src/features/chat/guest-links/guest-link-panel.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Waiting"
 msgstr "保留中"
@@ -43995,10 +44100,14 @@ msgid "When a reply pauses because a usage limit was reached, it resumes by itse
 msgstr "利用上限に達して返信が一時停止した場合、上限がリセットされると自動的に再開します。オフの場合は、あなたが再開するまで待機します。"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When files match"
 msgstr "ファイルが一致したとき"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When needed"
 msgstr "必要なとき"
 
@@ -44023,6 +44132,8 @@ msgid "When to delegate"
 msgstr "委任のタイミング"
 
 #: src/features/projects/components/project-rule-files.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 msgid "When to read it"
 msgstr "読むタイミング"
 
@@ -44141,6 +44252,7 @@ msgstr "{0} を選ぶ理由"
 msgid "Why <0>Neore.</0>"
 msgstr "なぜ <0>Neore</0> なのか。"
 
+#: src/features/projects/components/rule-file-suggest-dialog.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Why this change?"
 msgstr "この変更の理由"
@@ -44210,6 +44322,7 @@ msgid "With this, it fires when the text starts to contain the phrase, not on ev
 msgstr "これを使うと、変更のたびにではなく、テキストにそのフレーズが含まれ始めたときに実行されます。"
 
 #: src/features/projects/components/project-team-notes.tsx
+#: src/features/projects/components/rule-file-proposal-review-dialog.tsx
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
 msgid "Withdraw"
 msgstr "取り下げる"
@@ -44218,6 +44331,7 @@ msgstr "取り下げる"
 msgid "Withdraw this suggestion?"
 msgstr "この提案を取り下げますか？"
 
+#: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/skills/components/skill-proposals-panel.tsx
 msgid "Withdrawn"
 msgstr "取り下げ済み"
