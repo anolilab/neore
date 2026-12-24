@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- a stand-in for a module, never refreshed */
 import type { ReactNode } from "react";
-import { createElement, Fragment } from "react";
+import { createElement, Fragment, useEffect } from "react";
 
 /**
  * `react-native`'s primitives as plain DOM elements, for the render tests of these screens: the real ones cannot load in Node. Names,
@@ -26,6 +26,13 @@ const Box = ({ children, ...props }: BaseProps) => <div {...ariaOf(props)}>{chil
 
 const slot = (part: ReactNode): ReactNode => part;
 
+/** On screen once mounted, as the real one says after its animation. */
+const Dialog = ({ children, onShow }: { children?: ReactNode; onShow?: () => void }) => {
+    useEffect(() => onShow?.(), [onShow]);
+
+    return <div role="dialog">{children}</div>;
+};
+
 interface ListProps {
     data: unknown[];
     keyExtractor: (item: unknown, index: number) => string;
@@ -46,6 +53,7 @@ export const nativeStub = (announce: (message: string) => void) => {
             </div>
         ),
         Linking: { openURL: async () => {} },
+        Modal: Dialog,
         Platform: { OS: "ios", select: (options: { default?: string; ios?: string }) => options.ios ?? options.default },
         Pressable: ({ children, disabled, onPress, ...props }: BaseProps & { disabled?: boolean; onPress?: () => void }) => (
             <button {...ariaOf(props)} disabled={disabled} onClick={onPress} type="button">

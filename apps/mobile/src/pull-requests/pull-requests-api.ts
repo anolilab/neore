@@ -15,12 +15,16 @@ export type PullRequestInfo = PullRequestAnswer["detail"];
 
 export type ChecksAnswer = Extract<ReturnOf<typeof api.source_control.functions.getPullRequestChecks>, { status: "ok" }>;
 
+export type MergeStatusAnswer = Extract<ReturnOf<typeof api.source_control.merge_functions.getMergeStatus>, { status: "ok" }>;
+
 /** One read of a pull request: the checks are those of the head commit it names, so the two never come from different moments. */
 export interface PullRequestSnapshot {
     /** `undefined` while they are still being read. */
     checks: HostResult<ChecksAnswer> | undefined;
     info: PullRequestInfo;
     leftOut: PullRequestAnswer["leftOut"];
+    /** Whether and how it may be merged. `undefined` while it is read, and for one that is not open. */
+    merge: HostResult<MergeStatusAnswer> | undefined;
 }
 
 export const readHostInfo = async (client: HostClient, context: ReadContext): Promise<HostResult<HostInfo>> => {
@@ -62,14 +66,26 @@ export const readSnapshot = async (
 
     const { detail: info, leftOut } = answer;
 
-    show({ checks: undefined, info, leftOut });
+    show({ checks: undefined, info, leftOut, merge: undefined });
 
-    const checks = await askHost(
-        async (signal) => await client.action(api.source_control.functions.getPullRequestChecks, { ...address, headSha: info.headSha }, { signal }),
-        context,
-    );
+    const readMerge = async (): Promise<PullRequestSnapshot["merge"]> => {
+        if (info.state !== "open") {
+            return undefined;
+        }
 
-    return { status: "ok", value: { checks: checks.status === "ok" ? { status: "ok", value: checks } : checks, info, leftOut } };
+        const merge = await askHost(async (signal) => await client.action(api.source_control.merge_functions.getMergeStatus, address, { signal }), context);
+
+        return merge.status === "ok" ? { status: "ok", value: merge } : merge;
+    };
+    const [checks, merge] = await Promise.all([
+        askHost(
+            async (signal) => await client.action(api.source_control.functions.getPullRequestChecks, { ...address, headSha: info.headSha }, { signal }),
+            context,
+        ),
+        readMerge(),
+    ]);
+
+    return { status: "ok", value: { checks: checks.status === "ok" ? { status: "ok", value: checks } : checks, info, leftOut, merge } };
 };
 
 /** What the pull request on screen is compared at. A host that names no base commit leaves it empty. */

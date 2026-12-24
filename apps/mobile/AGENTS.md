@@ -82,5 +82,6 @@
   apps" screen: `docs/agents/mobile-sub-agent-questions-and-tools.md`.
 - **Pull requests** (`src/pull-requests/`, `app/pull-requests/`, [reference](../../docs/agents/mobile.md#pull-requests)) — read from the Git host on opening, on
   Refresh and on a reconnect; never polled, never saved. A pull request and its checks are ONE read, so the checks are those of the commit on screen.
+  A merge takes two presses, is bound to the snapshot it was opened over, is sent once, and never overrides a block. A stacked one is merged on the web only.
 - **Hardware Enter** (`src/chat/hardware-enter.ts`, same reference) — a send needs the wrapper's submit AND the field's newline within
   `ENTER_PAIR_WINDOW_MS`; either alone sends nothing. The keyboard dependency is patched and needs a native build.
