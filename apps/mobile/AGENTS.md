@@ -84,5 +84,10 @@
   Refresh and on a reconnect; never polled, never saved. A pull request and its checks are ONE read, so the checks are those of the commit on screen.
   A merge takes two presses, is bound to the snapshot it was opened over, is sent once, and never overrides a block. A stacked one is merged on the web only.
   A review draft is the server's row; writes run one at a time, a failed one keeps the typed text, and one with no answer is `unconfirmed`, never repeated.
+- **Actions on one chat** (`src/chat/swipe/`, `src/chat/thread-menu/`, `thread-text.ts`) — a swipe of a list row runs what Settings names for that side
+  (`swipe-setting.ts`, this phone only; default: left archives, right snoozes); the row's accessibility actions are the same choices, and a delete always
+  asks. A chat's title opens Snooze or Wake and Archive or Restore for its owner, never for a locked chat (the server sends no title for one).
+  Archiving is our "settle"; the list offers Undo for 10 s. An action elsewhere reaches the list through `threadChanges`. Snoozed chats in no
+  collection sit in one fold, closed at first. A snooze with no end holds `SNOOZE_NO_END`: word it with `snoozedWords`, never print it as a date.
 - **Hardware Enter** (`src/chat/hardware-enter.ts`, same reference) — a send needs the wrapper's submit AND the field's newline within
   `ENTER_PAIR_WINDOW_MS`; either alone sends nothing. The keyboard dependency is patched and needs a native build.

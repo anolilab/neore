@@ -1,26 +1,37 @@
 import { api } from "@neore/backend/api";
+import { snoozeUntil } from "@neore/client-runtime";
 import { Link, useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
 import { CollectionHeader } from "@/chat/collections/collection-header";
 import { buildListItems, shownThreadIds } from "@/chat/collections/list-items";
+import { isSnoozedAt } from "@/chat/collections/status";
 import { fill } from "@/chat/collections/text";
 import type { CollectionChange } from "@/chat/collections/use-collection-controls";
 import { useCollectionControls } from "@/chat/collections/use-collection-controls";
+import { useExpiring } from "@/chat/collections/use-expiring";
 import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import { returnedPrompts, useUnsavedChats } from "@/chat/returned-prompts";
 import { searchText } from "@/chat/search/text";
+import { SwipeRow } from "@/chat/swipe/swipe-row";
+import type { SwipeChoice } from "@/chat/swipe/swipe-setting";
+import { useSwipeActions } from "@/chat/swipe/use-swipe-actions";
 import type { ThreadAction } from "@/chat/thread-actions";
-import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "@/chat/thread-actions";
+import { applyThreadAction, describeResult, shouldDropFromList } from "@/chat/thread-actions";
 import { ThreadListRow } from "@/chat/thread-list-row";
+import type { ThreadSheet } from "@/chat/thread-menu/thread-action-sheet";
+import { ThreadActionSheet } from "@/chat/thread-menu/thread-action-sheet";
+import type { ThreadChange } from "@/chat/thread-menu/thread-changes";
+import { threadChanges } from "@/chat/thread-menu/thread-changes";
 import { readPagesUntilListed } from "@/chat/thread-pages";
 import { isListed, markRemoved, splitRemoved } from "@/chat/thread-removals";
 import { keepListed, NO_SELECTION, selectAll, toggleSelected, without } from "@/chat/thread-selection";
 import type { BarAction } from "@/chat/thread-selection-bar";
 import { ThreadSelectionBar } from "@/chat/thread-selection-bar";
+import { snoozedWords, threadText } from "@/chat/thread-text";
 import { UnsavedChatRow } from "@/chat/unsaved-chat-row";
 import { computersText } from "@/computers/text";
 import { withCatch, withFinally } from "@/lib/guarded";
@@ -31,11 +42,15 @@ import { displayStatus } from "@/offline/labels";
 import { isAtLeastAsNew, mergeRows } from "@/offline/merge";
 import { OfflineBanner } from "@/offline/offline-banner";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
+import { settleQuietly } from "@/offline/quietly";
 import type { ThreadPage } from "@/offline/thread-list";
 import { combineFirstPage, listNotice, loadCachedCollections, loadCachedThreads, persistThreadPage, readLiveThreadList } from "@/offline/thread-list";
 import type { CollectionRow, ShownStatus, ThreadRow } from "@/offline/types";
 import { useHostStatuses } from "@/offline/use-host-statuses";
 import { pullRequestText } from "@/pull-requests/text";
+
+/** How long an archive can be undone from the list. */
+const UNDO_MS = 10_000;
 
 /** Threads per request. The list asks for the next page when its end comes into view. */
 const PAGE_SIZE = 100;
@@ -140,6 +155,12 @@ const ThreadList = () => {
     const [collections, setCollections] = useState<CollectionRow[]>([]);
     // The collections the person folded away: a header stays, its chats leave the list.
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+    const [isSnoozedOpen, setIsSnoozedOpen] = useState(false);
+    const swipeActions = useSwipeActions();
+    // The chat a swipe asked the snooze choices for.
+    const [sheet, setSheet] = useState<{ kind: ThreadSheet; thread: ThreadRow }>();
+    // The chats the last archive put away, while it can be undone.
+    const [undoable, setUndoable] = useExpiring<ReadonlyArray<string>>(UNDO_MS);
     // When the list was last read, for the snoozes that have ended by then.
     const [readAt, setReadAt] = useState(() => Date.now());
     // Once live data is in, a late read of the cache must not touch the list.
@@ -371,6 +392,8 @@ const ThreadList = () => {
                         cursor,
                         fetchPage: (from) => fetchThreadPage(from, startedAt),
                         isCurrent: () => readNumber === listRead.current,
+                        // A chat folded away with the snoozed ones adds no row to scroll to either.
+                        isShown: (row) => isListed(row) && (isSnoozedOpen || !isSnoozedAt(row, readAt)),
                         maxPages: MAX_PAGES_PER_LOAD,
                         show: showPage,
                     });
@@ -383,7 +406,7 @@ const ThreadList = () => {
     };
 
     const listed = threads.filter((thread) => isListed(thread));
-    const items = buildListItems({ collapsed, collections, now: readAt, showStatus: isLive, threads });
+    const items = buildListItems({ collapsed, collections, isSnoozedOpen, now: readAt, showStatus: isLive, threads });
     const onScreen = shownThreadIds(items);
     // A refresh that removes a chat, or a fold that hides one, must not leave it picked: only the chats on screen count.
     const selection = keepListed(picked, onScreen);
@@ -427,22 +450,13 @@ const ThreadList = () => {
         threads,
     });
 
-    const runAction = async (action: ThreadAction) => {
-        if (isActing) {
-            return;
-        }
+    // What an action did to the chats shows here at once, whether it ran on this screen or from a chat's title.
+    const settleAction = async ({ action, result }: ThreadChange) => {
+        const done = new Set(result.done);
 
-        setIsActing(true);
-        setActionNotice(undefined);
-
-        const result = await applyThreadAction(getClient(), action, [...selection]);
-
-        if (shouldDropFromList(action) && result.done.length > 0) {
-            const gone = new Set(result.done);
-
-            markRemoved(removedAt.current, gone);
-
-            setThreads((current) => current.filter((thread) => !gone.has(thread.id)));
+        if (shouldDropFromList(action) && done.size > 0) {
+            markRemoved(removedAt.current, done);
+            setThreads((current) => current.filter((thread) => !done.has(thread.id)));
 
             // An archived chat keeps its saved messages (it still opens): the next read saves it as archived. A deleted one is
             // forgotten; a cache that cannot forget is pruned by the next complete list read.
@@ -471,35 +485,82 @@ const ThreadList = () => {
             }
         }
 
-        if (result.deletedCount !== undefined) {
+        if (action.kind === "snooze" || action.kind === "unsnooze") {
+            const snoozedUntil = action.kind === "snooze" ? action.until : undefined;
+
+            setThreads((current) =>
+                current.map((thread) => {
+                    return { ...thread, ...done.has(thread.id) && { snoozedUntil } };
+                }),
+            );
+        }
+
+        // The server's list is read again when it may hold what this one does not: which chats a short delete left, a restored chat's row,
+        // and the saved copy of a snooze.
+        if (result.deletedCount !== undefined || action.kind === "restore" || action.kind === "snooze" || action.kind === "unsnooze") {
             setRereadTick((tick) => tick + 1);
         }
 
+        setUndoable(action.kind === "archive" && result.done.length > 0 ? result.done : undefined);
         setPicked((current) => without(current, result.done));
         tell(describeResult(action, result));
+    };
 
+    const onThreadChange = useEffectEvent((change: ThreadChange) => {
+        settleQuietly(settleAction(change));
+    });
+
+    useEffect(() => threadChanges.subscribe((change) => onThreadChange(change)), []);
+
+    const runAction = async (action: ThreadAction, threadIds: ReadonlyArray<string>) => {
+        if (isActing) {
+            return;
+        }
+
+        setIsActing(true);
+        setActionNotice(undefined);
+        await settleAction({ action, result: await applyThreadAction(getClient(), action, threadIds) });
         setIsActing(false);
+    };
+
+    // Always asked, by the bar and by a swipe.
+    const confirmDelete = (threadIds: ReadonlyArray<string>) => {
+        const label = threadIds.length === 1 ? "this chat" : `these ${String(threadIds.length)} chats`;
+
+        Alert.alert(`Delete ${label}?`, "They are deleted from your account for good, with their messages and files. This cannot be undone.", [
+            { style: "cancel", text: "Cancel" },
+            { onPress: () => runAction({ kind: "delete" }, threadIds), style: "destructive", text: "Delete" },
+        ]);
+    };
+
+    const onSwipe = (choice: Exclude<SwipeChoice, "none">, thread: ThreadRow, isSnoozed: boolean) => {
+        hasPicked.current = true;
+
+        if (choice === "delete") {
+            confirmDelete([thread.id]);
+        } else if (choice === "archive") {
+            runAction({ kind: "archive" }, [thread.id]);
+        } else if (isSnoozed) {
+            runAction({ kind: "unsnooze" }, [thread.id]);
+        } else {
+            setSheet({ kind: "snooze", thread });
+        }
     };
 
     const onBarAction = (action: BarAction) => {
         if (action.kind === "snooze") {
-            runAction({ kind: "snooze", until: snoozeUntil(action.choice, new Date()) });
+            runAction({ kind: "snooze", until: snoozeUntil(action.choice, new Date()) }, [...selection]);
 
             return;
         }
 
         if (action.kind === "delete") {
-            const label = selection.size === 1 ? "this chat" : `these ${String(selection.size)} chats`;
-
-            Alert.alert(`Delete ${label}?`, "They are deleted from your account for good, with their messages and files. This cannot be undone.", [
-                { style: "cancel", text: "Cancel" },
-                { onPress: () => runAction({ kind: "delete" }), style: "destructive", text: "Delete" },
-            ]);
+            confirmDelete([...selection]);
 
             return;
         }
 
-        runAction(action);
+        runAction(action, [...selection]);
     };
 
     // The running batch settles against the picks it started with, so they stay put until it ends.
@@ -515,6 +576,8 @@ const ThreadList = () => {
     };
 
     const isSelecting = selection.size > 0;
+    const canSwipe = !isSelecting && !isActing && !manageChats.disabled;
+    const words = threadText();
     const syncedAt = listed.length === 0 ? undefined : Math.max(...listed.map((thread) => thread.syncedAt));
     const notice = listNotice({ cacheChecked, isOffline, loadError, rowCount: listed.length });
 
@@ -525,6 +588,22 @@ const ThreadList = () => {
                 <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ padding: 16 }}>
                     {actionNotice}
                 </Text>
+                )
+                : null}
+            {undoable && !manageChats.disabled
+                ? (
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: isActing }}
+                    disabled={isActing}
+                    onPress={() => {
+                        setUndoable(undefined);
+                        runAction({ kind: "restore" }, undoable);
+                    }}
+                    style={{ justifyContent: "center", minHeight: 44, paddingHorizontal: 16 }}
+                >
+                    <Text style={{ fontWeight: "600" }}>{words.undo}</Text>
+                </Pressable>
                 )
                 : null}
             {controls.offer
@@ -636,13 +715,36 @@ const ThreadList = () => {
                     );
                 }
 
-                const { thread } = item;
-                const { isMember, isSnoozed } = item;
+                if (item.kind === "snoozed") {
+                    return (
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityState={{ expanded: !item.isCollapsed }}
+                            onPress={() => setIsSnoozedOpen(item.isCollapsed)}
+                            style={{ minHeight: 44, padding: 16 }}
+                        >
+                            <Text style={{ fontWeight: "600" }}>{`${fill(words.snoozedSection, { count: item.count })} ${item.isCollapsed ? "▸" : "▾"}`}</Text>
+                        </Pressable>
+                    );
+                }
+
+                const { isMember, isSnoozed, thread } = item;
+                const swipes = canSwipe ? [swipeActions.right, swipeActions.left].filter((choice) => choice !== "none") : [];
 
                 return (
+                <SwipeRow
+                    actions={swipeActions}
+                    isEnabled={canSwipe}
+                    isSnoozed={isSnoozed}
+                    onSwipe={(choice) => onSwipe(choice, thread, isSnoozed)}
+                    text={words}
+                >
                 <ThreadListRow
+                    actions={[...new Set(swipes)].map((choice) => {
+                        return { label: choice === "snooze" && isSnoozed ? words.wake : words[choice], name: choice, onPress: () => onSwipe(choice, thread, isSnoozed) };
+                    })}
                     href={`/chat/${thread.id}`}
-                    isDimmed={isMember && isSnoozed}
+                    isDimmed={isSnoozed}
                     isIndented={isMember}
                     isSelected={selection.has(thread.id)}
                     isSelecting={isSelecting}
@@ -658,14 +760,26 @@ const ThreadList = () => {
                     title={thread.title}
                 >
                     {statusLine(thread, statuses.get(thread.id), isOffline, isLive)}
-                    {isMember && isSnoozed
-                        ? <Text style={{ fontSize: 12 }}>{fill(controls.text.snoozedUntil, { when: new Date(thread.snoozedUntil ?? 0).toLocaleString() })}</Text>
-                        : null}
+                    {isSnoozed && thread.snoozedUntil !== undefined ? <Text style={{ fontSize: 12 }}>{snoozedWords(thread.snoozedUntil, words)}</Text> : null}
                 </ThreadListRow>
+                </SwipeRow>
                 );
             }}
         />
             {controls.overlays}
+            {sheet
+                ? (
+                <ThreadActionSheet
+                    isArchived={false}
+                    isSnoozed={false}
+                    onAction={(action) => runAction(action, [sheet.thread.id])}
+                    onClose={() => setSheet(undefined)}
+                    onOpen={(kind) => setSheet({ ...sheet, kind })}
+                    sheet={sheet.kind}
+                    title={sheet.thread.title}
+                />
+                )
+                : null}
         </View>
     );
 };

@@ -69,6 +69,7 @@ import type { StreamDelta } from "@/chat/stream";
 import { relayReply } from "@/chat/stream";
 import { SubAgentQuestions } from "@/chat/sub-agent-questions/sub-agent-questions";
 import { answeredReplyId, useSuggestedPrompt } from "@/chat/suggested-prompt/use-suggested-prompt";
+import { ChatHeader } from "@/chat/thread-menu/chat-header";
 import type { SendStage } from "@/chat/unsent-send";
 import {
     failedSendAnnouncement,
@@ -307,6 +308,7 @@ const Chat = () => {
     const sendControl = useWriteControl("send");
     const cancelControl = useWriteControl("cancel");
     const answerControl = useWriteControl("approve");
+    const manageControl = useWriteControl("manage");
     // Once live rows are in, a late read of the cache must not touch the thread.
     const hasLiveRows = useRef(false);
     // Set when the server refused this chat (locked, gone): a late read of the cache must not paint it again.
@@ -1368,8 +1370,26 @@ const Chat = () => {
     // The composer's press passes an event, so it gets its own wrapper: only a returned prompt's Resend sends one.
     const sendComposed = () => sendWithAttachments({ announce: announceWhenShown, attachments, draft, isBlocked: isSendBlocked, send });
 
+    // A chat put away from its title is done with: back to the list, and the next launch does not reopen it.
+    const leavePutAway = () => {
+        settleQuietly(accountId && threadId ? forgetLastThread({ threadId, userId: accountId }) : undefined);
+
+        if (router.canGoBack()) {
+            router.back();
+        } else {
+            router.replace("/");
+        }
+    };
+
     return (
         <View onLayout={measureTopOffset} ref={rootRef} style={{ flex: 1 }}>
+            <ChatHeader
+                accountId={accountId}
+                canWrite={!manageControl.disabled}
+                client={getClient}
+                onPutAway={leavePutAway}
+                threadId={status === "signed-in" && hasToken ? threadId : undefined}
+            />
             <OfflineBanner syncedAt={syncedAt} />
             {/* Keyed by the account too: another account's sign-in starts the link afresh, with none of the last one's answers. */}
             {threadId === undefined ? null : <BrowserLink key={`${accountId ?? "none"}:${threadId}`} threadId={threadId} />}

@@ -246,6 +246,8 @@ vi.mock(import("expo-router"), async () => {
     const { useEffect } = await import("react");
 
     return {
+        // The header's title is drawn by the native stack.
+        Stack: { Screen: () => null },
         useFocusEffect: (effect: () => (() => void) | undefined) => {
             useEffect(effect, [effect]);
         },

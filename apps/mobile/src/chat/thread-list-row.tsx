@@ -2,7 +2,17 @@ import { Link } from "expo-router";
 import type { ReactNode } from "react";
 import { Pressable, Text } from "react-native";
 
+/** An action a screen reader offers on the row, for what others do by swiping it. */
+export interface RowAction {
+    label: string;
+    name: string;
+    onPress: () => void;
+}
+
+const NO_ACTIONS: ReadonlyArray<RowAction> = [];
+
 interface ThreadListRowProps {
+    actions?: ReadonlyArray<RowAction>;
     /** The row's status line, if it has one. */
     children?: ReactNode;
     href: `/chat/${string}`;
@@ -18,7 +28,7 @@ interface ThreadListRowProps {
 }
 
 /** A chat in the list: opens the chat, or in selection mode picks it. A long press, or the "Select" action, starts selecting. */
-export const ThreadListRow = ({ children, href, isDimmed = false, isIndented = false, isSelected, isSelecting, onToggle, title }: ThreadListRowProps) => {
+export const ThreadListRow = ({ actions = NO_ACTIONS, children, href, isDimmed = false, isIndented = false, isSelected, isSelecting, onToggle, title }: ThreadListRowProps) => {
     const spacing = { opacity: isDimmed ? 0.5 : 1, padding: 16, paddingLeft: isIndented ? 32 : 16 };
 
     if (isSelecting) {
@@ -38,9 +48,14 @@ export const ThreadListRow = ({ children, href, isDimmed = false, isIndented = f
     return (
         <Link asChild href={href}>
             <Pressable
-                accessibilityActions={[{ label: "Select", name: "select" }]}
+                accessibilityActions={[
+                    { label: "Select", name: "select" },
+                    ...actions.map(({ label, name }) => {
+                        return { label, name };
+                    }),
+                ]}
                 accessibilityRole="link"
-                onAccessibilityAction={onToggle}
+                onAccessibilityAction={({ nativeEvent: { actionName } }) => (actions.find(({ name }) => name === actionName)?.onPress ?? onToggle)()}
                 onLongPress={onToggle}
                 style={spacing}
             >
