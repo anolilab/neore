@@ -30,6 +30,7 @@ describe("scopes", () => {
         expect(Object.values(DEFAULT_API_SCOPES).flat()).not.toContain("write");
         expect(hasScope(DEFAULT_API_SCOPES, "memories", "read")).toBe(true);
         expect(hasScope(DEFAULT_API_SCOPES, "triggers", "read")).toBe(false);
+        expect(hasScope(DEFAULT_API_SCOPES, "organizations", "read")).toBe(false);
         // A new resource is not granted to default keys by being added: extend this list on purpose.
         expect(DEFAULT_API_SCOPES).toEqual({
             chat: ["read"],

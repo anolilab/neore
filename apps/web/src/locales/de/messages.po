@@ -4343,6 +4343,14 @@ msgstr "Erlaubte KI-Modelle"
 msgid "Allowed for a limited time"
 msgstr "Zeitlich begrenzt erlaubt"
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Allowed models"
+msgstr "Erlaubte Modelle"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Allowed providers"
+msgstr "Erlaubte Anbieter"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Allowed Providers"
@@ -4416,6 +4424,14 @@ msgstr "„Immer erlauben“ setzt dieses eine Tool auf Auto. „Für 1 Stunde e
 #: src/features/vault/components/empty-states.tsx
 msgid "Always find what you need"
 msgstr "Finde immer, was du brauchst"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Always off"
+msgstr "Immer aus"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Always on"
+msgstr "Immer an"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Amazon Bedrock"
@@ -4864,6 +4880,10 @@ msgstr "Gilt"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Applies to"
 msgstr "Gilt für"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Applies to members' chats and runs in this organization."
+msgstr "Gilt für Chats und Läufe der Mitglieder in dieser Organisation."
 
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
@@ -5330,6 +5350,10 @@ msgstr "Frag alle Modelle irgendwas..."
 msgid "Ask anything to start a new chat…"
 msgstr "Frag irgendetwas, um einen neuen Chat zu starten…"
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Ask before every tool"
+msgstr "Vor jedem Werkzeug fragen"
+
 #: src/features/marketing/components/landing-page.tsx
 msgid "Ask GPT-5, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
 msgstr "Stell GPT-5, Claude und Gemini dieselbe Frage. Lass denselben Prompt über FLUX, Imagen und Stable Diffusion laufen. Wähle den Gewinner – nicht den Standard."
@@ -5597,6 +5621,10 @@ msgstr "auto"
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "Auto"
 msgstr "Automatisch"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Auto at most"
+msgstr "Höchstens automatisch"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -7426,6 +7454,10 @@ msgstr "Chat-Benachrichtigung ausgeschaltet"
 msgid "Chat notification turned on"
 msgstr "Chat-Benachrichtigung eingeschaltet"
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Chat permission mode"
+msgstr "Berechtigungsmodus für Chats"
+
 #: src/features/prompts/components/prompt-form-dialog.tsx
 msgid "Chat Settings (Optional)"
 msgstr "Chat-Einstellungen (optional)"
@@ -7749,6 +7781,10 @@ msgstr "Wähle, wie Züge verteilt werden: Supervisor (ein Routing-Schritt wähl
 #: src/features/develop/components/review-panel.tsx
 msgid "Choose how you review this before you submit it."
 msgstr "Wähle, wie du dies prüfst, bevor du es absendest."
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Choose none to allow every provider. Claude models are served through openrouter; search by meaning needs cloudflare."
+msgstr "Wähle keinen aus, um jeden Anbieter zu erlauben. Claude-Modelle werden über openrouter bereitgestellt; die Suche nach Bedeutung braucht cloudflare."
 
 #: src/features/code/components/code-workspace.tsx
 msgid "Choose one on the left to start."
@@ -11449,6 +11485,7 @@ msgstr "Tschechische Republik"
 
 #: src/features/home/components/daily-brief-offer.tsx
 #: src/features/notifications/components/notification-settings.tsx
+#: src/features/organization-policy/components/policy-form.tsx
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx
 msgid "Daily Brief"
 msgstr "Daily Brief"
@@ -12898,6 +12935,7 @@ msgstr "Möchtest du weitere Zeilen hinzufügen?"
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: src/features/chat/pins/document-pin-body.tsx
+#: src/features/organization-policy/components/policy-editor.tsx
 msgid "Document"
 msgstr "Dokument"
 
@@ -18783,6 +18821,10 @@ msgstr "Rohdaten ausblenden"
 msgid "Hide run history"
 msgstr "Ausführungsverlauf ausblenden"
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Hide sensitive terms in image, video and audio prompts"
+msgstr "Sensible Begriffe in Bild-, Video- und Audio-Prompts verbergen"
+
 #: src/features/chat/thread/attach-secret-dialog.tsx
 msgid "Hide the secret"
 msgstr "Geheimnis verbergen"
@@ -21740,6 +21782,10 @@ msgstr "lm studio"
 msgid "LM Studio base URL"
 msgstr "LM-Studio-Basis-URL"
 
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "Load a file"
+msgstr "Datei laden"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Load a model, then use this base URL:"
 msgstr "Lade ein Modell und nutze dann diese Basis-URL:"
@@ -21789,6 +21835,10 @@ msgstr "Vorlage laden"
 #: src/features/chat/thread/message-item.tsx
 msgid "Load the earlier messages, then try again: this reply's prompt is not loaded."
 msgstr "Lade die früheren Nachrichten und versuche es dann erneut: Der Prompt dieser Antwort ist nicht geladen."
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "Load the newer policy"
+msgstr "Neuere Richtlinie laden"
 
 #. placeholder {0}: listed.length
 #. placeholder {1}: Math.min(fileCount, fileLimit)
@@ -23082,6 +23132,10 @@ msgstr "Mitglieder können Änderungen vorschlagen"
 msgid "Members can use it. Organization owners and admins can still edit it."
 msgstr "Mitglieder können ihn verwenden. Eigentümer und Admins der Organisation können ihn weiterhin bearbeiten."
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Members decide"
+msgstr "Mitglieder entscheiden"
+
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Members of {organizationName} can attach this collection and the AI can cite it for them. Only you can change it."
 msgstr "Mitglieder von {organizationName} können diese Sammlung anhängen, und die KI kann sie für sie zitieren. Nur du kannst sie ändern."
@@ -23126,6 +23180,7 @@ msgid "Memories used for this reply ({0})"
 msgstr "Für diese Antwort verwendete Erinnerungen ({0})"
 
 #: src/features/marketing/use-cases/use-case-data.ts
+#: src/features/organization-policy/components/policy-form.tsx
 #: src/features/settings/components/personalization/memory-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Memory"
@@ -25830,6 +25885,10 @@ msgstr "Noch keine Threads"
 msgid "No tier data yet. Tier info is recorded for new requests after the gateway upgrade."
 msgstr "Noch keine Tarifdaten. Tarifinformationen werden nach dem Gateway-Upgrade für neue Anfragen erfasst."
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "No tools"
+msgstr "Keine Werkzeuge"
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "No tools shared yet"
 msgstr "Noch keine Tools freigegeben"
@@ -26171,6 +26230,10 @@ msgstr "Notizen und Entscheidungen für alle, die an diesem Projekt arbeiten. Ch
 msgid "Nothing"
 msgstr "Nichts"
 
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "Nothing changes until you save. Check a file in the terminal with:"
+msgstr "Bis zum Speichern ändert sich nichts. Prüfe eine Datei im Terminal mit:"
+
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx
 msgid "Nothing found"
 msgstr "Nichts gefunden"
@@ -26346,6 +26409,10 @@ msgstr "Standardmäßig aus. Wenn der Kontext eines Chats diesen Anteil des Kont
 msgid "Off by default. While a long chat sits idle, condense its older messages into notes so the assistant keeps them in mind. Uses a small amount of credits. Turning it off deletes the summaries already made."
 msgstr "Standardmäßig aus. Wenn ein langer Chat im Leerlauf ist, werden seine älteren Nachrichten zu Notizen verdichtet, damit der Assistent sie im Blick behält. Verbraucht eine kleine Menge Credits. Beim Ausschalten werden die bereits erstellten Zusammenfassungen gelöscht."
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Off unless a member turns it on"
+msgstr "Aus, sofern ein Mitglied es nicht einschaltet"
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Off until you pick a model."
 msgstr "Aus, bis du ein Modell wählst."
@@ -26475,6 +26542,10 @@ msgstr "Auf dem Datenträger, aber in keinem gespeicherten Stand"
 msgid "On this computer"
 msgstr "Auf diesem Computer"
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "On unless a member turns it off"
+msgstr "An, sofern ein Mitglied es nicht ausschaltet"
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "On WhatsApp a reply is sent only while the 24-hour service window from the contact's last message is open."
 msgstr "Auf WhatsApp wird eine Antwort nur gesendet, solange das 24-Stunden-Servicefenster ab der letzten Nachricht des Kontakts offen ist."
@@ -26487,6 +26558,10 @@ msgstr "Web-Scraping- und Datenextraktionsrezepte auf Abruf"
 #: src/features/marketing/components/landing-page.tsx
 msgid "On-premise option"
 msgstr "On-Premise-Option"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "On: each member's own privacy choice decides. Off: the apps send no usage events, recordings or crash reports about members, whatever they chose."
+msgstr "An: Die eigene Datenschutzwahl jedes Mitglieds entscheidet. Aus: Die Apps senden keine Nutzungsereignisse, Aufzeichnungen oder Absturzberichte über Mitglieder, egal was sie gewählt haben."
 
 #: src/features/settings/components/personalization/personalization-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
@@ -26576,6 +26651,10 @@ msgstr "Eine Modell-ID pro Zeile – oder rufe die Liste mit deinem Schlüssel a
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "One model id per line, exactly as the server names it."
 msgstr "Eine Modell-ID pro Zeile, genau so, wie der Server sie benennt."
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "One model id per line. Leave it empty to allow every model. With a list, members' own endpoints and coding agents are refused; add bge-m3 to keep search by meaning."
+msgstr "Eine Modell-ID pro Zeile. Leer lassen, um jedes Modell zu erlauben. Mit einer Liste werden eigene Endpunkte der Mitglieder und Coding-Agenten abgelehnt; füge bge-m3 hinzu, um die Suche nach Bedeutung zu behalten."
 
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "One model or inference-profile id per line, e.g. us.anthropic.claude-sonnet-4-20250514-v1:0. The model must be enabled in this region."
@@ -27130,10 +27209,6 @@ msgstr "Download öffnen"
 #: src/features/chat/sidebar/thread-issues.tsx
 msgid "Open the issue {0} in a new tab"
 msgstr ""
-
-#: src/features/chat/sidebar/thread-issues.tsx
-#~ msgid "Open the issue {reference} in a new tab"
-#~ msgstr "Issue {reference} in neuem Tab öffnen"
 
 #. placeholder {0}: defaultShortcut("openModelPicker")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
@@ -27698,6 +27773,7 @@ msgstr "Gewöhnliche Klicks werden geprüft und dann echt ausgeführt. Eine Seit
 #: src/features/auth/components/organization/organization-view.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/components/chat/usage-project-breakdown.tsx
+#: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
 #: src/features/sharing-history/components/sharing-history-card.tsx
 #: src/features/skills/components/skill-form-dialog.tsx
@@ -27735,6 +27811,16 @@ msgstr "Organisationsname erfolgreich aktualisiert"
 msgid "Organization only"
 msgstr "Nur Organisation"
 
+#: src/features/organization-policy/components/organization-policy-card.tsx
+#: src/features/organization-policy/components/policy-editor.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Organization policy"
+msgstr "Organisationsrichtlinie"
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "Organization policy saved"
+msgstr "Organisationsrichtlinie gespeichert"
+
 #: src/features/auth/components/organization/create-organization-dialog.tsx
 #: src/features/auth/components/organization/organization-slug-card.tsx
 msgid "Organization Slug"
@@ -27760,6 +27846,7 @@ msgid "Organization slug updated successfully"
 msgstr "Organisations-Slug erfolgreich aktualisiert"
 
 #: src/features/auth/components/organization/organizations-card.tsx
+#: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Organizations"
@@ -28894,6 +28981,18 @@ msgstr "Poimandres (Standard)"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Poland"
 msgstr "Polen"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "policy"
+msgstr "Richtlinie"
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "Policy document (JSON)"
+msgstr "Richtliniendokument (JSON)"
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "Policy file"
+msgstr "Richtliniendatei"
 
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Polish"
@@ -30162,6 +30261,10 @@ msgstr "Nachrichten in der Warteschlange: {queuedTotal}"
 msgid "Quick Add"
 msgstr "Schnell hinzufügen"
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Quick check that approves low-risk tool calls"
+msgstr "Schnellprüfung, die Werkzeugaufrufe mit geringem Risiko freigibt"
+
 #: src/features/chat/prompt-improvement/hooks/use-optimizer-style-labels.ts
 msgid "Quick clarity & structure improvements."
 msgstr "Schnelle Verbesserungen bei Klarheit & Struktur."
@@ -31335,10 +31438,6 @@ msgstr "Kommentar zu {0} entfernen"
 msgid "Remove the issue {0}"
 msgstr ""
 
-#: src/features/chat/sidebar/thread-issues.tsx
-#~ msgid "Remove the issue {reference}"
-#~ msgstr "Issue {reference} entfernen"
-
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "Entferne den Passcode, um diesen Chat mit deiner Organisation zu teilen."
@@ -31943,6 +32042,10 @@ msgstr "Nach einem Nutzungslimit fortsetzen"
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Resume import"
 msgstr "Import fortsetzen"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Resume interrupted replies"
+msgstr "Unterbrochene Antworten fortsetzen"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Resume your latest chat"
@@ -32722,6 +32825,7 @@ msgstr "Saudi-Arabien"
 #: src/features/develop/components/draft-comment-card.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
+#: src/features/organization-policy/components/policy-editor.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
@@ -34173,6 +34277,7 @@ msgstr "Richte Trigger ein, um Aufgaben nach Zeitplan, über Webhooks oder als R
 #: src/components/settings/settings-modal.tsx
 #: src/features/layout/components/mobile-section-nav.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
+#: src/features/organization-policy/components/policy-editor.tsx
 msgid "Settings"
 msgstr "Einstellungen"
 
@@ -35393,6 +35498,10 @@ msgstr "Jemand anderes steuert gerade diesen Browser."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "Someone else has to accept your change."
 msgstr "Jemand anderes muss deine Änderung annehmen."
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "Someone saved a newer policy after you opened this one, so yours was not saved. Copy what you need from Document, then load the newer one."
+msgstr "Nach dem Öffnen hat jemand eine neuere Richtlinie gespeichert, deshalb wurde deine nicht gespeichert. Kopiere aus „Dokument“, was du brauchst, und lade dann die neuere."
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Someone wants to add to your reply"
@@ -36995,6 +37104,10 @@ msgstr "Schlägt als graue Schrift vor, wie deine Nachricht weitergehen könnte;
 msgid "Suited for complex tasks: Role / Background / Attention / Skills / Goals / Constraints / Workflow."
 msgstr "Geeignet für komplexe Aufgaben: Rolle / Hintergrund / Aufmerksamkeit / Skills / Ziele / Einschränkungen / Workflow."
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Summaries of long chats"
+msgstr "Zusammenfassungen langer Chats"
+
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Summarise long chats"
 msgstr "Lange Chats zusammenfassen"
@@ -37070,6 +37183,10 @@ msgstr "Hervorragendes Verständnis komplexer visueller Konzepte"
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "Supervised"
 msgstr "Überwacht"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Supervised only"
+msgstr "Nur beaufsichtigt"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx
 msgid "Supported formats: ChatGPT export (conversations.json), Google Gemini (Takeout ZIP), Claude.ai export, a Neore data export (.json), Claude Code or Codex CLI session files (.jsonl)."
@@ -37615,6 +37732,14 @@ msgstr "Telegram Webhook Secret"
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "Telegram, WhatsApp, Slack and Discord — message your agent"
 msgstr "Telegram, WhatsApp, Slack und Discord – schreibe deinem Agenten"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "telemetry"
+msgstr "Telemetrie"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Telemetry"
+msgstr "Telemetrie"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "Telephoto"
@@ -38393,6 +38518,10 @@ msgstr "Der Branch-Name ist keiner, den diese App melden kann."
 msgid "The branch prefix is not one this app can use."
 msgstr "Das Branch-Präfix kann von dieser App nicht verwendet werden."
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "The broadest permission mode a member's chat may use. Supervised only also stops coding agents that approve their own steps."
+msgstr "Der weiteste Berechtigungsmodus, den der Chat eines Mitglieds nutzen darf. „Nur beaufsichtigt“ stoppt auch Coding-Agenten, die ihre eigenen Schritte freigeben."
+
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "The browser cannot be taken over right now. Ask the agent to look at the page again if it is still needed."
 msgstr "Der Browser kann gerade nicht übernommen werden. Bitte den Agenten, sich die Seite erneut anzusehen, falls sie noch gebraucht wird."
@@ -38679,6 +38808,14 @@ msgstr "Der Diff, wie er war, als der Durchgang endete. Spätere Änderungen an 
 #: src/features/chat/thread/host-changes.tsx
 msgid "The diff is too large to keep. The files and their line counts are shown."
 msgstr "Der Diff ist zu groß, um ihn zu behalten. Die Dateien und ihre Zeilenzahlen werden angezeigt."
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "The document has an error. Fix it under Document first."
+msgstr "Das Dokument enthält einen Fehler. Behebe ihn zuerst unter „Dokument“."
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "The document is valid."
+msgstr "Das Dokument ist gültig."
 
 #: src/features/evals/components/case-fields.tsx
 msgid "The documents the answer should be retrieved from. Used for hit rate, MRR, precision and recall."
@@ -39126,6 +39263,10 @@ msgstr "Die Modellauswahl listet jetzt {0} Modelle von {1}"
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "Die Modellauswahl hat sich während der Uploads geändert, daher wurde die Nachricht nicht gesendet. Drücke auf Senden, um sie zu senden."
 
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "The most a tool may do in this organization's chats, tasks and triggers. Below the first choice, unattended runs get no tools."
+msgstr "Was ein Werkzeug in den Chats, Aufgaben und Auslösern dieser Organisation höchstens darf. Unterhalb der ersten Wahl erhalten unbeaufsichtigte Läufe keine Werkzeuge."
+
 #: src/features/marketing/data/models-data.ts
 msgid "The most complex reasoning tasks requiring Alibaba's most advanced thinking model"
 msgstr "Die komplexesten Reasoning-Aufgaben, die Alibabas fortschrittlichstes Denkmodell erfordern"
@@ -39183,6 +39324,10 @@ msgstr "Die Notiz, die du schreibst, ist nicht gespeichert. Beim Schließen geht
 msgid "The operating system keychain"
 msgstr "Der Schlüsselbund des Betriebssystems"
 
+#: src/features/organization-policy/components/organization-policy-card.tsx
+msgid "The organization's policy could not be read. Try again later."
+msgstr "Die Richtlinie der Organisation konnte nicht gelesen werden. Versuche es später erneut."
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "In diesem Chat wartet eine offene Anfrage, die nur die Eigentümerin oder der Eigentümer beantworten kann. Deine Nachricht bleibt im Eingabefeld."
@@ -39236,6 +39381,10 @@ msgstr "Das PDF konnte nicht heruntergeladen werden."
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "The placeholders stand in for your sensitive terms in image, video and music prompts and in text to speech. The model that draws, films, composes or voices them never sees the words, so the picture, clip, track or voice may not show or say them. Off by default."
 msgstr ""
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "The policy could not be saved."
+msgstr "Die Richtlinie konnte nicht gespeichert werden."
 
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "The preview could not be loaded. Try again."
@@ -41508,6 +41657,10 @@ msgstr "Tool-Details"
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Tool output's share of the stored size"
 msgstr "Anteil der Tool-Ausgaben an der gespeicherten Größe"
+
+#: src/features/organization-policy/components/policy-form.tsx
+msgid "Tool permissions"
+msgstr "Werkzeugberechtigungen"
 
 #: src/features/settings/lib/settings-navigation.ts
 msgid "Tool Permissions"
@@ -44328,6 +44481,10 @@ msgstr "Was {name} blockiert"
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or thread changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
 msgstr ""
 
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "What every member may do in this organization. Switching to another organization or to the personal space leaves it."
+msgstr "Was jedes Mitglied in dieser Organisation tun darf. Wer zu einer anderen Organisation oder in den persönlichen Bereich wechselt, verlässt sie."
+
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "What happened?"
 msgstr "Was ist passiert?"
@@ -44446,6 +44603,10 @@ msgstr "was wir speichern"
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx
 msgid "What would you like to improve? (optional)"
 msgstr "Was möchtest du verbessern? (optional)"
+
+#: src/features/organization-policy/components/organization-policy-card.tsx
+msgid "What your organization's owner decided for its members. Only an owner can change it."
+msgstr "Was der Inhaber deiner Organisation für ihre Mitglieder festgelegt hat. Nur ein Inhaber kann das ändern."
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "What's included in the free plan?"
@@ -45735,6 +45896,10 @@ msgstr "Deine Nachrichten konnten nicht geladen werden. Sie sind noch da; versuc
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your organization does not allow agents on your computer."
 msgstr "Deine Organisation erlaubt keine Agenten auf deinem Computer."
+
+#: src/features/organization-policy/components/organization-policy-card.tsx
+msgid "Your organization has no policy."
+msgstr "Deine Organisation hat keine Richtlinie."
 
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."

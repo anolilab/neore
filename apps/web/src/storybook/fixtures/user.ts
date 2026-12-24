@@ -73,7 +73,7 @@ export const userFixtures = (
         // No organization policy, in the space the persona is in: the settings switches show the stored values. An answer for another
         // space than the page's would keep them read-only.
         lunora(api.auth.organization_policy.getOrganizationPolicy, () => {
-            return { organizationId: getActivePersona() === "org-member" ? ORGANIZATION.id : null, policy: null };
+            return { isOwner: false, organizationId: getActivePersona() === "org-member" ? ORGANIZATION.id : null, policy: null };
         }),
         lunora(api.auth.organization_policy.getTelemetryPolicy, () => {
             return { off: false, organizationId: getActivePersona() === "org-member" ? ORGANIZATION.id : null };

@@ -41,6 +41,7 @@ import {
     zMemorySearchQuerySchema,
     zMessageSchema,
     zModelSchema,
+    zOrganizationPolicyEntrySchema,
     zPage,
     zSearchQuerySchema,
     zSkillSchema,
@@ -606,6 +607,28 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
         response: zMeSchema,
         scopes: [],
         summary: "Describe the calling API key",
+        tag: "Account",
+    },
+    {
+        description:
+            "What the owner of each organization the account belongs to locked or limited for its members. Read only: an owner changes a policy in the app.",
+        handler: async ({ ctx }) => {
+            const entries = await ctx.runQuery(api.auth.organization_policy.listMyOrganizationPolicies, {});
+
+            return {
+                data: {
+                    data: entries.map(({ document, organizationId, ...entry }) => {
+                        return { ...entry, id: organizationId, policy: document === null ? null : (JSON.parse(document) as Record<string, unknown>) };
+                    }),
+                },
+            };
+        },
+        method: "get",
+        operationId: "listOrganizationPolicies",
+        path: "/organizations/policies",
+        response: z.object({ data: z.array(zOrganizationPolicyEntrySchema) }),
+        scopes: [["organizations", "read"]],
+        summary: "List the policies of your organizations",
         tag: "Account",
     },
     {

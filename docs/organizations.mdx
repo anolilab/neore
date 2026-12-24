@@ -229,6 +229,42 @@ The organization settings show who shared a chat, stopped sharing it or changed 
 The organization's owner can also see the events of the whole organization; an invite to one person is not part of that list. A chat's own
 history is under **Sharing history** in its share menu. Events are kept for 12 months.
 
+### Organization Policy
+
+An organization's owner can limit what every member does in it, under Settings → Organization → **Organization policy**. Other members
+see the policy there and cannot change it. The limits hold on the server, for chats, tasks, triggers and sub-agents alike.
+
+| Control | Key in the document | What it does |
+|---|---|---|
+| Telemetry | `telemetry`: `off` | The apps send no usage events, recordings or crash reports about members, whatever they chose. See [Privacy](/docs/privacy#when-your-organization-turns-telemetry-off) |
+| Tool permissions | `permissionCap`: `ask` or `off` | The most a tool may do. Below automatic, runs with nobody there to approve (tasks, triggers) get no tools |
+| Chat permission mode | `maxThreadMode`: `auto` or `supervised` | The broadest mode of a member's chat |
+| Settings such as Memory or Daily Brief | `settings`: `{ "memoryEnabled": { "locked": true, "value": false } }` | A value members cannot change (`locked`), or one that holds until they choose |
+| Allowed models | `models`: `{ "allowed": ["…"] }` | No other model is called |
+| Allowed providers | `providers`: `{ "allowed": ["openrouter"] }` | No other provider serves a model |
+
+A control left at its first choice decides nothing and is not in the document. **Document** shows the policy as JSON, where an owner can
+edit it or load a file:
+
+```json
+{
+  "schemaVersion": 1,
+  "telemetry": "off",
+  "permissionCap": "ask",
+  "settings": { "memoryEnabled": { "locked": true, "value": false } }
+}
+```
+
+Check a file before you load it with `neore policy check policy.json`: it makes the same checks as saving does, without a key or a
+network, and exits with 1 when the file is not valid. `neore policy show` prints the policy of each organization you belong to and
+needs a key with `organizations:read`. Both are part of the [`neore` CLI](/docs/api#the-neore-cli).
+
+**Good to know:**
+- A policy covers its organization only. A member who switches to another organization or to the personal space leaves it
+- If two owners edit at once, the second save is refused and keeps its text, so nobody's change is lost unseen
+- If a stored policy can no longer be read, its limits hold at their strictest until an owner saves it again
+- To lift a policy, set every control back to its first choice and save
+
 ### Organization Settings
 
 **Settings Available:**

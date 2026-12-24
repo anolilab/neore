@@ -25,6 +25,7 @@ import {
     threadStart,
     whoami,
 } from "./commands";
+import { policyCheck, policyShow } from "./policy";
 
 export const VERSION = "0.1.0";
 
@@ -77,6 +78,12 @@ Knowledge base
   kb ls
   kb search <query>
 
+Organization policy
+  policy check <file>                 Check a policy file before an owner saves it. Needs no key
+                                      and no network; exits 1 when the file is not valid
+  policy show                         Show the policy of each organization you belong to. The key
+                                      needs organizations:read
+
 Global options
   --json            Machine-readable output (NDJSON for streams)
   --api-url URL     Override the API URL      (env NEORE_API_URL)
@@ -105,6 +112,8 @@ const HANDLERS: Record<string, Handler> = {
     login,
     logout,
     models,
+    "policy check": policyCheck,
+    "policy show": policyShow,
     "skills ls": skillsList,
     "skills run": skillsRun,
     "tasks create": tasksCreate,

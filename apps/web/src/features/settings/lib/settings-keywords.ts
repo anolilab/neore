@@ -63,7 +63,9 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
     ],
     "auth-billing": [],
     "auth-members": [],
-    "auth-organization": [],
+    "auth-organization": [
+        { keywords: [msg`policy`, msg`telemetry`, msg`permissions`, msg`allowlist`], label: msg`Organization policy`, section: msg`Organization` },
+    ],
     "auth-organizations": [],
     "auth-security": [],
     "auth-teams": [],

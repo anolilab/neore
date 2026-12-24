@@ -66,7 +66,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
     };
 });
 
-const { getOrganizationPolicy, getTelemetryPolicy, setOrganizationPolicy } = await import("./organization-policy");
+const { getOrganizationPolicy, getTelemetryPolicy, listMyOrganizationPolicies, setOrganizationPolicy } = await import("./organization-policy");
 const { deleteOrganizationPolicy, queueOrganizationPolicyErase, sweepOrphanedOrganizationPolicies, sweepOrphanedPolicyPage } =
     await import("./organization-policy-erase");
 
@@ -108,6 +108,56 @@ beforeEach(() => {
 
 afterEach(() => {
     harness.close();
+});
+
+describe("saving over a policy someone else changed", () => {
+    const save = async (document: object, expectedRevision: number) =>
+        await as(OWNER).mutation(setOrganizationPolicy as never, { document: JSON.stringify(document), expectedRevision } as never);
+
+    it("is refused, and the newer policy stays", async () => {
+        await expect(save(POLICY, 0)).resolves.toEqual({ revision: 1 });
+        await expect(save({ ...POLICY, telemetry: "off" }, 1)).resolves.toEqual({ revision: 2 });
+        await expect(save(POLICY, 1)).rejects.toMatchObject({ code: "CONFLICT" });
+
+        expect((await read(OWNER)) as { policy: unknown }).toMatchObject({ isOwner: true, policy: { telemetry: "off" }, revision: 2 });
+    });
+
+    it("leaves the way free when the refused save would have been the first", async () => {
+        await expect(save(POLICY, 3)).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(save(POLICY, 0)).resolves.toEqual({ revision: 1 });
+    });
+});
+
+describe("listMyOrganizationPolicies", () => {
+    it("lists the caller's own organizations only, with a policy, without one, and with one that cannot be read", async () => {
+        const organizations = await seed(async (db) => {
+            const ids: string[] = [];
+
+            for (const name of ["Acme", "Beta", "Gamma", "Not mine"]) {
+                ids.push(await db.insert("organization", { createdAt: 0, name, slug: name.toLowerCase().replace(" ", "-") }));
+            }
+
+            for (const organizationId of ids.slice(0, 3)) {
+                await db.insert("member", { createdAt: 0, organizationId, role: "member", userId: MEMBER });
+            }
+
+            const row = { revision: 4, schemaVersion: 1, updatedAt: 7 };
+
+            await db.insert("organizationPolicies", { ...row, document: JSON.stringify(POLICY), organizationId: ids[0] });
+            await db.insert("organizationPolicies", { ...row, document: "{}", organizationId: ids[2] });
+            await db.insert("organizationPolicies", { ...row, document: JSON.stringify(POLICY), organizationId: ids[3] });
+
+            return ids;
+        });
+        const listed = (await as(MEMBER).query(listMyOrganizationPolicies as never, {} as never)) as { name: string }[];
+        const common = { role: "member" };
+
+        expect(listed.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([
+            { ...common, document: JSON.stringify(POLICY), name: "Acme", organizationId: organizations[0], readable: true, revision: 4, updatedAt: 7 },
+            { ...common, document: null, name: "Beta", organizationId: organizations[1], readable: true, revision: null, updatedAt: null },
+            { ...common, document: null, name: "Gamma", organizationId: organizations[2], readable: false, revision: 4, updatedAt: 7 },
+        ]);
+    });
 });
 
 describe("getTelemetryPolicy", () => {
@@ -351,20 +401,20 @@ describe("getOrganizationPolicy", () => {
     });
 
     it("answers no policy, named for the organization, while the organization has set none", async () => {
-        expect(await read(MEMBER)).toStrictEqual({ organizationId: ORG, policy: null });
+        expect(await read(MEMBER)).toStrictEqual({ isOwner: false, organizationId: ORG, policy: null });
     });
 
     it("never shows another organization's policy, and names the organization its answer is of", async () => {
         await write(OWNER, POLICY);
 
-        expect(await read(OUTSIDER)).toStrictEqual({ organizationId: OTHER_ORG, policy: null });
+        expect(await read(OUTSIDER)).toStrictEqual({ isOwner: false, organizationId: OTHER_ORG, policy: null });
     });
 
     it("answers no policy for the personal space, named by no organization", async () => {
         await write(OWNER, POLICY);
         sessions.set(MEMBER, null);
 
-        expect(await read(MEMBER)).toStrictEqual({ organizationId: null, policy: null });
+        expect(await read(MEMBER)).toStrictEqual({ isOwner: false, organizationId: null, policy: null });
     });
 
     it("follows a rewrite", async () => {

@@ -34,6 +34,10 @@
             "types": "./dist/models/index.d.ts",
             "default": "./dist/models/index.js"
         },
+        "./provider-kinds": {
+            "types": "./dist/provider-kinds.d.ts",
+            "default": "./dist/provider-kinds.js"
+        },
         "./providers": {
             "types": "./dist/providers/index.d.ts",
             "default": "./dist/providers/index.js"

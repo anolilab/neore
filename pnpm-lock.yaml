@@ -1630,6 +1630,12 @@ importers:
       '@anolilab/prettier-config':
         specifier: catalog:lint
         version: 11.0.0(prettier@3.10.3)
+      '@neore/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
+      '@neore/backend':
+        specifier: workspace:*
+        version: link:../../backend
       '@types/node':
         specifier: catalog:types
         version: 26.6.12

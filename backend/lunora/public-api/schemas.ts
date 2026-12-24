@@ -343,6 +343,19 @@ export const zMemorySearchQuerySchema = zSearchQuerySchema.extend({
     limit: z.string().optional().meta({ description: "Most memories to return, 1-10 (default 10)." }),
 });
 
+export const zOrganizationPolicyEntrySchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    policy: z
+        .record(z.string(), z.unknown())
+        .nullable()
+        .meta({ description: "The policy document, as `neore policy check` takes it. `null` when the organization has none, or when it cannot be read." }),
+    readable: z.boolean().meta({ description: "`false`: a policy is stored and cannot be read, so its limits hold at their strictest." }),
+    revision: z.number().nullable().meta({ description: "Moves on every save." }),
+    role: z.string().meta({ description: "The account's role: owner, admin or member." }),
+    updatedAt: z.number().nullable(),
+});
+
 export const zMeSchema = z.object({
     apiKeyId: z.string(),
     scopes: z.array(z.string()),

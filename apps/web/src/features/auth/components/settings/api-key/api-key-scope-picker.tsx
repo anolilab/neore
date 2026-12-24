@@ -30,6 +30,7 @@ const ApiKeyScopePicker = ({ onChange, value }: ApiKeyScopePickerProperties) => 
         knowledge: t`Knowledge base`,
         memories: t`Memories`,
         models: t`Models`,
+        organizations: t`Organizations`,
         skills: t`Skills`,
         tasks: t`Tasks`,
         threads: t`Threads`,

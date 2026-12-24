@@ -31,6 +31,7 @@
         "./auth": "./lunora/auth.ts",
         "./auth/fields": "./lunora/auth/fields.ts",
         "./auth/mcp-import-address": "./lunora/auth/lib/mcp-import-address.ts",
+        "./auth/organization-policy": "./lunora/auth/lib/organization-policy.ts",
         "./auth/shortcut": "./lunora/auth/lib/shortcut.ts",
         "./bots/tool-selectors": "./lunora/bots/tool-selectors.ts",
         "./projects/tool-choice-rules": "./lunora/projects/tool-choice-rules.ts",

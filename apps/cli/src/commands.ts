@@ -64,7 +64,7 @@ interface ChatCompleted {
     threadId: string;
 }
 
-const clientFor = async (context: Context, flags: Flags): Promise<NeoreClient> => {
+export const clientFor = async (context: Context, flags: Flags): Promise<NeoreClient> => {
     const file = await readConfig(context.configFile);
     const credentials = resolveCredentials(file, context.io.env);
     const apiKey = flags["api-key"] ?? credentials.apiKey;
@@ -192,7 +192,7 @@ const withReadLaterHint = async <T>(threadId: string | undefined, request: Promi
 /** Control characters (newlines, escape sequences) in model text become spaces, so it cannot forge a line or restyle the terminal. */
 const CONTROL_CHARACTERS = /\p{Cc}+/gu;
 
-const oneLine = (text: string): string => text.replaceAll(CONTROL_CHARACTERS, " ").trim();
+export const oneLine = (text: string): string => text.replaceAll(CONTROL_CHARACTERS, " ").trim();
 
 /** The flags `thread start|send` use. Every flag is shared, so any other one would be dropped while a billed run starts. */
 const THREAD_FLAGS: ReadonlySet<string> = new Set(["api-key", "api-url", "effort", "fresh", "help", "json", "model", "wait"]);

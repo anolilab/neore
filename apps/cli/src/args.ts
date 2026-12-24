@@ -41,6 +41,7 @@ export type Flags = {
 /** Commands with subcommands, and the subcommands each accepts. */
 export const GROUPS = {
     kb: ["upload", "search", "ls"],
+    policy: ["check", "show"],
     skills: ["ls", "run"],
     tasks: ["ls", "create", "run", "status"],
     thread: ["start", "send"],

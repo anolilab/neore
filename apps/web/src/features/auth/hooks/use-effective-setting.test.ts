@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { effectiveSettingOf, isSettingLocked } from "./use-effective-setting";
 
 const policy = (settings: Record<string, { locked: boolean; value: boolean }>) => {
-    return { organizationId: "org-a", policy: { schemaVersion: 1 as const, settings }, revision: 1, updatedAt: 1 };
+    return { isOwner: false, organizationId: "org-a", policy: { schemaVersion: 1 as const, settings }, revision: 1, updatedAt: 1 };
 };
 
 describe("effectiveSettingOf", () => {

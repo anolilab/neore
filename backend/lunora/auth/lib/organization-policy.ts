@@ -7,11 +7,14 @@
  * here, key by key, and a write is refused unless every key is known. What is
  * stored is the canonical re-serialisation of the parsed result, so code that
  * reads it back can assume a valid document.
+ *
+ * The web app's editor and `neore policy check` bundle this module (`@neore/backend/auth/organization-policy`), so it imports nothing
+ * of the server.
  */
-import { PROVIDER_KINDS } from "@neore/ai/models";
+import { PROVIDER_KINDS } from "@neore/ai/provider-kinds";
 
 import { compareStrings } from "../../lib/collections";
-import { MAX_LENGTH } from "../../lib/validators";
+import { MAX_LENGTH } from "../../lib/max-length";
 
 export const POLICY_SCHEMA_VERSION = 1;
 
@@ -333,8 +336,7 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
 };
 
 /**
- * The provider ids a policy can name: every provider that serves a run (`external` is listed-only and serves none). Read when called,
- * not at import, so a test that replaces `@neore/ai/models` with a few exports still loads this module.
+ * The provider ids a policy can name: every provider that serves a run (`external` is listed-only and serves none).
  */
 export const policyProviderIds = (): ReadonlyArray<string> => PROVIDER_KINDS.filter((id) => id !== "external");
 

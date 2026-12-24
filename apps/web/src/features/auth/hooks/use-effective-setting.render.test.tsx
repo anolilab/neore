@@ -27,10 +27,11 @@ const harness = vi.hoisted(() => {
             const answeredFor = harness.answeredFor === undefined ? organizationId : harness.answeredFor;
 
             if (harness.policyless) {
-                return { organizationId: answeredFor, policy: null };
+                return { isOwner: false, organizationId: answeredFor, policy: null };
             }
 
             return {
+                isOwner: false,
                 organizationId: answeredFor,
                 policy: { schemaVersion: 1 as const, settings: { memoryEnabled: { locked: true, value: organizationId === "org-a" } } },
                 revision: 1,

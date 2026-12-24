@@ -11,7 +11,7 @@ Everything the API exposes (chat, threads, skills, tasks, the knowledge base and
 
 Create keys in **Settings → API keys**. Each key has:
 
-- **Permissions**: a read and a write scope per resource (`chat`, `threads`, `skills`, `tasks`, `knowledge`, `memories`, `models`). Write does not imply read. A key that only posts messages can't list your threads.
+- **Permissions**: a read and a write scope per resource (`chat`, `threads`, `skills`, `tasks`, `knowledge`, `memories`, `models`, `organizations`, `triggers`). Write does not imply read. `organizations` and `triggers` are never part of a key's defaults: choose them when you create the key. A key that only posts messages can't list your threads.
 - **An expiry** (7 to 365 days, or none).
 - **Last used**: the date and time the key last authenticated a request.
 
@@ -79,6 +79,8 @@ neore tasks run <task-id> && neore tasks status <task-id>
 neore kb upload ./handbook.pdf
 neore kb search "vacation policy"
 neore models
+neore policy check policy.json                    # is this organization policy valid? (offline)
+neore policy show                                 # the policies you are under
 ```
 
 Every command takes `--json` for machine-readable output (NDJSON for streams). The key is stored in the OS config directory (`$XDG_CONFIG_HOME/neore/config.json`, `~/Library/Application Support/neore/`, or `%APPDATA%\neore\`) with `0600` permissions; `neore doctor` flags a looser file. `NEORE_API_KEY` and `NEORE_API_URL` override it, for CI. Prefer the prompt or stdin over `--key`, which ends up in shell history.

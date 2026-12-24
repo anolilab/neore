@@ -55,7 +55,12 @@ streams).
 | Threads   | `thread start <prompt> [--effort N] [--wait]`, `thread send <id> <prompt> [--effort N] [--fresh] [--wait]`, `threads ls`, `threads show <id>`, `threads rm <id> [--yes]` |
 | Skills    | `skills ls`, `skills run <slug> [input]`                                                                                                                                 |
 | Tasks     | `tasks ls`, `tasks create`, `tasks run <id>`, `tasks status <id>`                                                                                                        |
+| Policy    | `policy check <file>`, `policy show`                                                                                                                                     |
 | Knowledge | `kb upload <file>`, `kb ls`, `kb search <query>`                                                                                                                         |
+
+`policy check <file>` checks an organization policy file as the server does, with
+no key and no network, and exits 1 when it is not valid, so it fits a pipeline.
+`policy show` needs a key with `organizations:read`.
 
 `thread send --fresh` clears the thread's model context before the prompt, as
 `/clear` does in the app: the earlier messages stay in the thread and are not

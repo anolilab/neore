@@ -13,7 +13,7 @@ import { claimFence, ORGANIZATION_POLICY_CREATE_CLAIM_TTL_MS, ORGANIZATION_POLIC
 import { authMutation, authQuery, internalQuery, rateLimit } from "../lib/crpc";
 import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
-import { getMemberByOrganizationAndUser } from "./lib/better-auth-queries";
+import { getMemberByOrganizationAndUser, getMembersByUserId, getOrganization } from "./lib/better-auth-queries";
 import { parseOrganizationPolicy, parseOrganizationPolicyForSave, serializeOrganizationPolicy } from "./lib/organization-policy";
 import { readOrganizationPermissionCap } from "./lib/permission-cap-read";
 import { modelListOf, readRunPolicy } from "./lib/run-settings";
@@ -25,11 +25,12 @@ const policyLogger = logger.scope("organization-policy");
 /**
  * Replace the active organization's policy. Owner only. The document is raw
  * JSON text: it is parsed by `parseOrganizationPolicy`, which refuses what a
- * validator would silently strip, and nothing invalid is ever stored.
+ * validator would silently strip, and nothing invalid is ever stored. With `expectedRevision` (0: none stored), a save over a policy
+ * that is no longer the one the owner edited is refused.
  */
 export const setOrganizationPolicy = authMutation
     .use(rateLimit("organization/policy"))
-    .input({ document: v.string().max(MAX_LENGTH.document) })
+    .input({ document: v.string().max(MAX_LENGTH.document), expectedRevision: v.optional(v.number()) })
     .output(v.object({ revision: v.number() }))
     .mutation(async ({ args, ctx: context }) => {
         const organizationId = context.user.activeOrganization?.id;
@@ -66,6 +67,14 @@ export const setOrganizationPolicy = authMutation
                     throw new LunoraError("CONFLICT", "The organization's policy is being created; try again.");
                 }
             }
+        }
+
+        if (args.expectedRevision !== undefined && args.expectedRevision !== (existing?.revision ?? 0)) {
+            if (createClaimedAt !== null) {
+                await releaseClaim(context, ORGANIZATION_POLICY_CREATE_SCOPE, organizationId, createClaimedAt);
+            }
+
+            throw new LunoraError("CONFLICT", "The organization's policy was changed since you opened it.");
         }
 
         const revision = (existing?.revision ?? 0) + 1;
@@ -114,6 +123,7 @@ export const setOrganizationPolicy = authMutation
 export const getOrganizationPolicy = authQuery
     .output(
         v.object({
+            isOwner: v.boolean(),
             organizationId: v.union(v.string(), v.null()),
             policy: v.union(
                 v.object({
@@ -135,14 +145,15 @@ export const getOrganizationPolicy = authQuery
         const organizationId = context.user.activeOrganization?.id;
 
         if (!organizationId) {
-            return { organizationId: null, policy: null };
+            return { isOwner: false, organizationId: null, policy: null };
         }
 
+        const isOwner = context.user.activeOrganization?.role === "owner";
         // From the primary, as a run reads it: a lock an owner just set must show on the page as it holds for the next run.
         const row = await context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } });
 
         if (!row) {
-            return { organizationId, policy: null };
+            return { isOwner, organizationId, policy: null };
         }
 
         const parsed = parseOrganizationPolicy(row.document);
@@ -153,7 +164,59 @@ export const getOrganizationPolicy = authQuery
             throw new LunoraError("INTERNAL", "The organization policy could not be read");
         }
 
-        return { organizationId, policy: parsed.policy, revision: row.revision, updatedAt: row.updatedAt };
+        return { isOwner, organizationId, policy: parsed.policy, revision: row.revision, updatedAt: row.updatedAt };
+    });
+
+/** The organizations one answer lists: far more than an account can create or is invited to. */
+const ORGANIZATIONS_LISTED = 50;
+
+/**
+ * The policy of every organization the caller belongs to, for a caller with no active one (an API key). `readable: false` is a stored
+ * policy that no longer parses, whose limits hold at their strictest.
+ */
+export const listMyOrganizationPolicies = authQuery
+    .output(
+        v.array(
+            v.object({
+                document: v.union(v.string(), v.null()),
+                name: v.string(),
+                organizationId: v.string(),
+                readable: v.boolean(),
+                revision: v.union(v.number(), v.null()),
+                role: v.string(),
+                updatedAt: v.union(v.number(), v.null()),
+            }),
+        ),
+    )
+    .query(async ({ ctx: context }) => {
+        const memberships = await getMembersByUserId(context, context.user.userId);
+        const entries = await Promise.all(
+            memberships.slice(0, ORGANIZATIONS_LISTED).map(async ({ organizationId, role }) => {
+                const [organization, row] = await Promise.all([
+                    getOrganization(context, organizationId),
+                    context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } }),
+                ]);
+
+                // A membership can outlive its organization until the erasure reaches it.
+                if (!organization) {
+                    return undefined;
+                }
+
+                const readable = !row || parseOrganizationPolicy(row.document).ok;
+
+                return {
+                    document: readable ? (row?.document ?? null) : null,
+                    name: organization.name,
+                    organizationId,
+                    readable,
+                    revision: row?.revision ?? null,
+                    role,
+                    updatedAt: row?.updatedAt ?? null,
+                };
+            }),
+        );
+
+        return entries.filter((entry) => entry !== undefined);
     });
 
 /**
