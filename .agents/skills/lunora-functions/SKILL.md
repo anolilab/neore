@@ -98,6 +98,16 @@ land in `_generated/api.ts`, `internal*` ones in `_generated/internal.ts`.
 | `mutation` | yes            | yes, transactional  | no                     | —        |
 | `action`   | yes            | yes, autocommitting | yes                    | —        |
 
+Row-level security: chain `.rls("required")` onto `defineSchema(...)` so a function
+that forgets `.use(rls(policies))` is refused (`RLS_REQUIRED`) instead of reading
+every row; mark a genuinely open table `.public()`. Read policies OR (any grant
+reveals a row), write policies AND, and a table with policies but none allowing an
+operation refuses it. On a read, a policy returning `false` only declines to grant;
+on a write it refuses (return `undefined` to opt a write policy out, though an
+update still checks the patched row). To refuse whatever the grants say, use
+`forbid({ table, on, when })`, whose `when` returns `true` or a predicate naming
+the forbidden rows.
+
 Import the builders from `_generated/server`, not from `lunorash/server`: codegen
 binds them to your schema, which is what types `ctx.db`, `v.id("channels")`, and
 index names. `lunorash/server` exports the schema/HTTP/validator surface and
@@ -105,21 +115,31 @@ index names. `lunorash/server` exports the schema/HTTP/validator surface and
 
 ```ts
 // lunora/messages.ts
-import { LunoraError } from "lunorash/server";
+import { definePolicies, definePolicy, LunoraError, rls } from "lunorash/server";
 
 import { api } from "./_generated/api.js";
 import type { Doc, Id } from "./_generated/server.js";
 import { action, mutation, query, v } from "./_generated/server.js";
 
-export const listByChannel = query.input({ channelId: v.id("channels") }).query(async ({ ctx, args: { channelId } }): Promise<Doc<"messages">[]> =>
-    ctx.db
-        .query("messages")
-        .withIndex("by_channel", (q) => q.eq("channelId", channelId))
-        .take(100),
-);
+// Signed-in users read every message and post only as themselves.
+const messagePolicies = definePolicies([
+    definePolicy({ on: "read", table: "messages", when: ({ auth }) => auth.userId !== null }),
+    definePolicy({ on: "insert", table: "messages", when: ({ auth, row }) => auth.userId !== null && row?.authorId === auth.userId }),
+]);
+
+export const listByChannel = query
+    .input({ channelId: v.id("channels") })
+    .use(rls(messagePolicies))
+    .query(async ({ ctx, args: { channelId } }): Promise<Doc<"messages">[]> =>
+        ctx.db
+            .query("messages")
+            .withIndex("by_channel", (q) => q.eq("channelId", channelId))
+            .take(100),
+    );
 
 export const send = mutation
     .input({ channelId: v.id("channels"), body: v.string() })
+    .use(rls(messagePolicies))
     .mutation(async ({ ctx, args: { channelId, body } }): Promise<Id<"messages">> => {
         if (!ctx.auth.userId) {
             throw new LunoraError("UNAUTHORIZED", "not signed in");
@@ -159,7 +179,9 @@ Templates also map `#lunora/*` to `./lunora/*` in `package.json` `imports`, so
   than sequencing several from the action.
 - **`internal*` variants** (`internalQuery`, `internalMutation`,
   `internalAction`) are not exposed to clients — use them for server-only logic
-  called from actions, crons, or other functions.
+  called from actions, crons, or other functions. An operator runs one with
+  `lunora run <module>:<fn> --internal` (root admin token), so a backfill needs
+  no HTTP route.
 - **Throw `LunoraError(code, message?, options?)`** from `lunorash/server` for
   expected failures (`"UNAUTHORIZED"`, `"NOT_FOUND"`, …); it serializes with its
   code to the client, where `isUnauthorizedError` and friends branch on it.
@@ -179,6 +201,11 @@ ctx.db.query("t").withIndex("by_x", (q) => q.eq("x", v)); // indexed query
   .unique();    // the one match, null if none; throws if more than one
   .paginate({ numItems, cursor }); // { page, isDone, continueCursor }
 ```
+
+On a `.global()` table `ctx.db.query("t")` reads only through
+`.withSearchIndex()`. For everything else use `ctx.db.t.findMany({ where })`,
+`findFirst`, or `findUnique` (throws if more than one row matches, like
+`.unique()`); they pick the index.
 
 Writes (mutations, and autocommitting in actions):
 
@@ -282,6 +309,7 @@ first, then run `lunora codegen` to wire the binding and typed context:
 | `ctx.flags`                                                         | `@lunora/flags` (OpenFeature) |
 | `ctx.queues.<name>`                                                 | `@lunora/queue`               |
 | `ctx.topics.<name>` (pub/sub, see below)                            | `@lunora/queue`               |
+| `ctx.events.emit` (mutations + actions; see below)                  | `@lunora/server`              |
 | `ctx.workflows` / `ctx.runStep`                                     | `@lunora/workflow`            |
 | `ctx.containers`                                                    | `@lunora/container`           |
 | `ctx.browser` (action-only)                                         | `@lunora/browser`             |
@@ -294,7 +322,7 @@ One exception to the usage scan, and one extra requirement:
 
 - **`ctx.flags` gates on a declaration file**, not on usage — codegen wires it
   only when `lunora/flags.ts` exists. `ctx.notify` / `ctx.push` work the same
-  way via `lunora/notify.ts`.
+  way via `lunora/notify.ts`, and `ctx.events` via `lunora/events.ts`.
 - **`ctx.sql` also needs the real resource.** Codegen types the field, but the
   connection needs a `HYPERDRIVE` binding (`wrangler hyperdrive create`) and an
   explicit `createHyperdrive(ctx.env.HYPERDRIVE)` + driver adapter in the
@@ -344,6 +372,57 @@ await ctx.topics.signups.publish({ userId });
   `lunora/queues.ts` or a module's `queues.ts` (import it from there).
 - Rate-limit public procedures that publish: one publish is one send per
   subscription (`privileged_fanout_from_public_procedure` flags it).
+
+### Events: decouple side effects from the write
+
+Declare events once in `lunora/events.ts` (default export), emit them from a
+mutation or action, and register listeners anywhere under `lunora/`:
+
+```ts
+// lunora/events.ts
+import { defineEvents, v } from "@lunora/server";
+
+export default defineEvents({ userSignedUp: v.object({ userId: v.id("users") }) });
+
+// lunora/welcome.ts
+import { internal } from "./_generated/internal.js";
+import { defineListener } from "./_generated/server.js";
+import events from "./events.js";
+
+export const sendWelcome = defineListener(events.userSignedUp, {
+    handler: async ({ ctx, payload }) => {
+        await ctx.runAction(internal.email.welcome, { userId: payload.userId });
+    },
+});
+
+// in a mutation or action
+await ctx.events.emit("userSignedUp", { userId });
+```
+
+- An unknown event name or a wrong payload is a type error; the payload is also
+  validated at runtime before anything is scheduled.
+- Each listener is one `ctx.scheduler.runAfter(0, …)` job: inside a mutation it
+  is scheduled only if the mutation commits; each listener retries and
+  dead-letters on its own. Codegen wires the scheduler, so install
+  `@lunora/scheduler` (from the same release as `@lunora/server`, whose
+  `SchedulerDO` masks `v.sensitive` payloads), call
+  `.scheduler({ namespace: (env) => env.SCHEDULER })` and export `SchedulerDO` in
+  a hand-written `defineApp` entry (the Vite-generated entry does both), set `LUNORA_ORIGIN_URL` on the `SchedulerDO`, and set a
+  matching `LUNORA_SCHEDULER_SECRET` (or `LUNORA_ADMIN_TOKEN`) on the
+  `SchedulerDO` and the Worker. A `SchedulerDO` holding the secret signs with it
+  and sends no token, so for the token alone leave the secret unset there,
+  and give the token no leading or trailing whitespace: a `SchedulerDO`
+  holding such a token refuses every enqueue, as if it had none.
+  Missing on the `SchedulerDO`: every enqueue is
+  refused, an action's emit rejects, and a mutation's jobs retry from the outbox
+  and park when the retries run out (Studio Schedule → Outbox → Retry now).
+  Missing or mismatched on the Worker: jobs are accepted but every dispatch
+  fails, so listeners retry and dead-letter.
+- A listener is an internal action on the emitting shard with no caller identity:
+  put what it needs in the payload, and make it idempotent.
+- Pass the event as `events.<name>`; codegen reads the name from that expression.
+- Prefer a topic when consumers are separate queues with batching; prefer events
+  for in-app side effects that must follow a commit.
 
 ## Modules: grouping `lunora/` folders
 
@@ -398,9 +477,17 @@ const text = await ctx.services.llmGateway.complete(prompt); // typed from the G
 - The Worker name and entry come from `<dir>/wrangler.jsonc`; Lunora writes the
   `services[]` binding (`SERVICE_<KEY>`), runs it in the same `lunora dev` /
   `vite dev` session, and deploys it before the app.
-- A bound service needs no URL, no `*_URL` var and no HMAC: set
-  `"workers_dev": false` on it when it has no public route (`lunora doctor` warns
-  otherwise). Keep its HMAC check if it has a custom domain or route.
+- A bound service needs no URL and no `*_URL` var: set `"workers_dev": false` on
+  it when it has no public route (`lunora doctor` warns otherwise). The binding
+  settles who may reach the service, not who is calling it, so keep a check on
+  the caller wherever that matters (a custom domain or route, or a callee that
+  must know which app asked).
+- To tell a Lunora callee which app is calling, set `identity: true` on the
+  service and list the caller in the callee's `incomingCalls: { dashboard: true }`.
+  Calls then carry a signed 30 second token and the callee reads a verified
+  `ctx.caller` (`{ app, depth }`, `null` otherwise) with no user: `ctx.auth` stays
+  anonymous. `lunora services keygen --app <id>` makes the key pair; an RPC
+  entrypoint cannot carry an identity (`rpc: false` to use `fetch`).
 
 ## HTTP endpoints
 

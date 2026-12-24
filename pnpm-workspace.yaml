@@ -274,23 +274,23 @@ catalogs:
     tailwind-csstree: 0.4.4
     typescript-eslint: 8.77.0
   lunora:
-    "@lunora/auth": 1.0.0-alpha.299
-    "@lunora/bindings": 1.0.0-alpha.158
-    "@lunora/client": 1.0.0-alpha.344
-    "@lunora/cli": 1.0.0-alpha.564
-    "@lunora/d1": 1.0.0-alpha.252
-    "@lunora/mail": 1.0.0-alpha.147
-    "@lunora/notify": 1.0.0-alpha.126
-    "@lunora/payment": 1.0.0-alpha.291
+    "@lunora/auth": 1.0.0-alpha.301
+    "@lunora/bindings": 1.0.0-alpha.159
+    "@lunora/client": 1.0.0-alpha.348
+    "@lunora/cli": 1.0.0-alpha.568
+    "@lunora/d1": 1.0.0-alpha.253
+    "@lunora/mail": 1.0.0-alpha.148
+    "@lunora/notify": 1.0.0-alpha.128
+    "@lunora/payment": 1.0.0-alpha.292
     "@lunora/queue": 1.0.0-alpha.155
-    "@lunora/react": 1.0.0-alpha.326
-    "@lunora/scheduler": 1.0.0-alpha.182
-    "@lunora/seed": 1.0.0-alpha.287
-    "@lunora/server": 1.0.0-alpha.324
-    "@lunora/storage": 1.0.0-alpha.179
-    "@lunora/studio": 1.0.0-alpha.413
-    "@lunora/testing": 1.0.0-alpha.351
-    "@lunora/workflow": 1.0.0-alpha.118
+    "@lunora/react": 1.0.0-alpha.327
+    "@lunora/scheduler": 1.0.0-alpha.184
+    "@lunora/seed": 1.0.0-alpha.289
+    "@lunora/server": 1.0.0-alpha.332
+    "@lunora/storage": 1.0.0-alpha.181
+    "@lunora/studio": 1.0.0-alpha.415
+    "@lunora/testing": 1.0.0-alpha.356
+    "@lunora/workflow": 1.0.0-alpha.121
     "@lunora/wire": 1.0.0-alpha.10
     lunorash: 1.0.0-alpha.486
   markdown:
