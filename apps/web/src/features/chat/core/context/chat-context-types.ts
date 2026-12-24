@@ -89,6 +89,10 @@ export interface ChatThreadContextValue {
     threadLoad?: ThreadLoad;
 }
 
+/** The chat whose composer takes what comes out of these messages. */
+export const composerOwnerOf = (context: Pick<ChatThreadContextValue, "composerThreadId" | "threadId">): string | undefined =>
+    context.composerThreadId ?? context.threadId;
+
 export type ChatThreadIdentity = Pick<ChatThreadContextValue, "isNewThread" | "model" | "threadId">;
 
 export interface ChatMessagesContextValue {

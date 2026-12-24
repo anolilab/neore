@@ -1,7 +1,8 @@
 import { stripHiddenText } from "@neore/ai/utils";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 
-import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import type { ComposerAddition } from "@/features/chat/core/stores/chat-ui-store";
+import { draftWithAddition, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ComposerMode, PendingSettings } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -17,6 +18,7 @@ import {
     saveParkedModelState,
     takeComposerDraftState,
     takeParkedModelState,
+    useBoundDraftStore,
     useSplitViewMountedStore,
 } from "./composer-drafts";
 import { focusedThreadIdOf, openThreadIds } from "./split-layout";
@@ -127,6 +129,35 @@ export const restoreLiveComposerFor = (threadId: string): void => {
     // An empty composer is this chat's from here on, whichever composer it was before: what comes back is not carried from there.
     handOverDraftOwnership(threadId);
     ui.restoreComposer(takeComposerDraftState(threadId));
+};
+
+/**
+ * Whether the live composer is surely `threadId`'s to write into. `isOwnerLive` lets a late write through while the model
+ * store describes no chat (on `/chat`), and a composer whose stored draft is not back yet would be filled ahead of it.
+ */
+export const holdsComposerOf = (threadId: string): boolean => {
+    const splitView = useUIStateStore.getState().preferences.splitViewEnabled === true;
+
+    return (
+        isOwnerLive(threadId) &&
+        (splitView || useModelStore.getState().selectedModelThreadId === threadId) &&
+        useBoundDraftStore.getState().owners.has(threadId)
+    );
+};
+
+/** Adds to the chat's draft, keeping what is in it: the live one while the composer is surely its own, else its parked one. */
+export const appendToComposerFor = (ownerId: string, addition: ComposerAddition): void => {
+    if (holdsComposerOf(ownerId)) {
+        // The chat's parked draft first, or writing into the empty composer would hide it.
+        restoreLiveComposerFor(ownerId);
+        useChatUIStore.getState().appendComposer(addition);
+
+        return;
+    }
+
+    const parked = peekComposerDraft(ownerId) ?? { attachedReferences: [], composerAttachments: [], composerText: "" };
+
+    saveComposerDraft(ownerId, { ...parked, ...draftWithAddition(parked, addition) });
 };
 
 /**

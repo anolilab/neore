@@ -6,7 +6,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
-import { peekComposerDraft, takeComposerDraftState } from "@/features/chat/split/composer-drafts";
+import {
+    dropStoredDrafts,
+    peekComposerDraft,
+    saveComposerDraft,
+    setDraftBound,
+    setSplitViewMounted,
+    takeComposerDraftState,
+} from "@/features/chat/split/composer-drafts";
+import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import AskUserPrompt from "./ask-user-prompt";
 import type { AttachedFile } from "./use-ask-user-attachments";
@@ -86,26 +95,55 @@ const partOf = (input: unknown): ToolPart => ({ approval: { id: "approval-1" }, 
 
 const single = partOf({ choices: ["Red", "Blue"], question: "Which colour?" });
 
-const after = async (milliseconds: number) => {
-    await new Promise((resolve) => {
-        setTimeout(resolve, milliseconds);
+/** Lets what the request's answer sets off run. */
+const settle = async () => {
+    await act(async () => {
+        await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+        });
     });
 };
 
 /** Presses Dismiss and lets the dismissal's promise run. */
 const dismiss = async () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    await act(async () => await after(0));
+    await settle();
+};
+
+/** Leaves the request unanswered until the returned call, so what changes meanwhile does not depend on timing. */
+const holdRequest = () => {
+    const server = new EventTarget();
+
+    harness.mutateAsync.mockImplementation(
+        async () =>
+            await new Promise((resolve) => {
+                server.addEventListener("answer", resolve, { once: true });
+            }),
+    );
+
+    return async () => {
+        server.dispatchEvent(new Event("answer"));
+        await settle();
+    };
 };
 
 const type = (label: string, value: string) => {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
 };
 
+const setSplitView = (enabled: boolean) => {
+    useUIStateStore.setState((state) => {
+        return { preferences: { ...state.preferences, splitViewEnabled: enabled } };
+    });
+    setSplitViewMounted(enabled);
+};
+
 describe("AskUserPrompt dismissal", () => {
     beforeEach(() => {
         useChatUIStore.getState().reset();
-        useModelStore.setState({ selectedModelThreadId: undefined });
+        useModelStore.setState({ selectedModelThreadId: "thread-1" });
+        setSplitView(false);
+        setDraftBound("thread-1", true);
         takeComposerDraftState("thread-1");
         takeComposerDraftState("parent-1");
         harness.composerThreadId = undefined;
@@ -122,6 +160,7 @@ describe("AskUserPrompt dismissal", () => {
 
         expect(harness.mutateAsync).toHaveBeenCalledWith({ answer: null, approvalId: "approval-1", threadId: "thread-1" });
         expect(useChatUIStore.getState().composerText).toBe("Green, please");
+        expect(useChatUIStore.getState().composerDraftFrom).toBeUndefined();
         expect(harness.showInfo).toHaveBeenCalledWith("Your answer was moved to the message box.");
     });
 
@@ -163,6 +202,8 @@ describe("AskUserPrompt dismissal", () => {
         await dismiss();
 
         expect(useChatUIStore.getState().composerText).toBe(`Who is it for: My team\nHow should ${"very ".repeat(9)}ver…: Short`);
+        // The labels are the agent's words, so the draft is not read as typed.
+        expect(useChatUIStore.getState().composerDraftFrom).toBe("assistantText");
     });
 
     it("moves the uploaded files into the composer's attachments", async () => {
@@ -192,7 +233,7 @@ describe("AskUserPrompt dismissal", () => {
     });
 
     it("still moves the text when the card is gone before the dismissal answers", async () => {
-        harness.mutateAsync.mockImplementation(async () => await after(20));
+        const answer = holdRequest();
 
         const { unmount } = render(<AskUserPrompt part={single} />);
 
@@ -201,7 +242,7 @@ describe("AskUserPrompt dismissal", () => {
         expect(useChatUIStore.getState().composerText).toBe("");
 
         unmount();
-        await after(30);
+        await answer();
 
         expect(useChatUIStore.getState().composerText).toBe("Green");
     });
@@ -220,10 +261,78 @@ describe("AskUserPrompt dismissal", () => {
     it("moves a comparison column's text to the composer of the comparison", async () => {
         harness.composerThreadId = "parent-1";
         useModelStore.setState({ selectedModelThreadId: "parent-1" });
+        setDraftBound("parent-1", true);
         render(<AskUserPrompt part={single} />);
         type("Your answer", "Green");
         await dismiss();
 
         expect(useChatUIStore.getState().composerText).toBe("Green");
+    });
+
+    it("parks the text when a new chat was opened before the dismissal answered", async () => {
+        const answer = holdRequest();
+
+        render(<AskUserPrompt part={single} />);
+        type("Your answer", "Green");
+        await dismiss();
+
+        // `/chat`: the model store describes no chat, and the composer is the new chat's.
+        useModelStore.setState({ selectedModelThreadId: undefined });
+        setDraftBound("thread-1", false);
+        setDraftBound("new", true);
+        await answer();
+
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(peekComposerDraft("thread-1")?.composerText).toBe("Green");
+    });
+
+    it("moves nothing once the account's drafts were dropped before the dismissal answered", async () => {
+        harness.files = [{ fileId: "file-1", mediaType: "image/png", name: "photo.png", size: 12 }];
+        const answer = holdRequest();
+
+        render(<AskUserPrompt part={single} />);
+        type("Your answer", "Green");
+        await dismiss();
+
+        dropStoredDrafts("user-a");
+        await answer();
+
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(useChatUIStore.getState().composerAttachments).toHaveLength(0);
+        expect(peekComposerDraft("thread-1")).toBeUndefined();
+        expect(harness.showInfo).not.toHaveBeenCalled();
+    });
+
+    it("adds to the parked draft of an unfocused split pane, holding each file once", async () => {
+        setSplitView(true);
+        useSplitLayoutStore.setState({
+            layout: {
+                focus: 0,
+                panes: [
+                    { active: 0, tabs: ["thread-2"] },
+                    { active: 0, tabs: ["thread-1"] },
+                ],
+                sizes: {},
+            },
+        });
+        saveComposerDraft("thread-1", {
+            composerAttachments: [{ file: new File([], "photo.png"), fileId: "file-1", id: "held", name: "photo.png", status: "complete", type: "image" }],
+            composerText: "Parked draft",
+        });
+        harness.files = [
+            { fileId: "file-1", mediaType: "image/png", name: "photo.png", size: 12 },
+            { fileId: "file-2", mediaType: "application/octet-stream", name: "data.bin", size: 34 },
+        ];
+        render(<AskUserPrompt part={single} />);
+        type("Your answer", "Green");
+        await dismiss();
+
+        expect(peekComposerDraft("thread-1")?.composerText).toBe("Parked draft\n\nGreen");
+        expect(peekComposerDraft("thread-1")?.composerAttachments).toMatchObject([
+            { fileId: "file-1", id: "held" },
+            { fileId: "file-2", status: "complete", type: "file" },
+        ]);
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(useChatUIStore.getState().composerAttachments).toHaveLength(0);
     });
 });

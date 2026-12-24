@@ -23,6 +23,7 @@ import type { FC } from "react";
 import { useId } from "react";
 
 import { useChatThread } from "@/features/chat/core/context/chat-context";
+import { composerOwnerOf } from "@/features/chat/core/context/chat-context-types";
 import { useOpenChatLinkProps } from "@/features/chat/split/use-open-chat-link-props";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
@@ -36,7 +37,8 @@ const TASK_PREVIEW_MAX = 200;
 const SubAgentToolView: FC<{ part: ToolPart }> = ({ part }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
-    const { composerThreadId, threadId } = useChatThread();
+    const chat = useChatThread();
+    const { threadId } = chat;
     const headingId = useId();
     const openChatLinkProps = useOpenChatLinkProps();
     const isDenied = part.state === "output-denied";
@@ -120,9 +122,7 @@ const SubAgentToolView: FC<{ part: ToolPart }> = ({ part }) => {
 
             {notice && <p className="text-muted-foreground mt-2 text-xs">{notice}</p>}
 
-            {run?.status === "awaiting" && threadId && (
-                <SubAgentApprovals composerThreadId={composerThreadId ?? threadId} parentThreadId={threadId} runId={run._id} />
-            )}
+            {run?.status === "awaiting" && threadId && <SubAgentApprovals composerThreadId={composerOwnerOf(chat)} parentThreadId={threadId} runId={run._id} />}
 
             {(run?.status === "running" || run?.status === "queued" || run?.status === "awaiting") && (
                 <Button className="mt-2" disabled={stop.isPending} onClick={() => stop.mutate({ runId: run._id })} size="sm" type="button" variant="outline">
