@@ -157,8 +157,8 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
     const field = (
         <div
             className={cn(
-                "border-input bg-card text-muted-foreground focus-within:outline-ring flex min-w-0 items-center gap-2 rounded-[10px] border ps-2.5 pe-1.5 focus-within:outline-2 focus-within:outline-offset-1",
-                size === "bar" ? "h-8 w-full" : "h-10 w-full shrink-0",
+                "border-input bg-card text-muted-foreground focus-within:outline-ring flex w-full min-w-0 items-center gap-2 rounded-[10px] border ps-2.5 pe-1.5 focus-within:outline-2 focus-within:outline-offset-1",
+                size === "bar" ? "h-8" : "h-10",
             )}
             data-search-field=""
         >

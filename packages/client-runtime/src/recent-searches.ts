@@ -47,14 +47,7 @@ export const parseRecentSearches = (stored: string | null | undefined): Readonly
     try {
         const parsed: unknown = JSON.parse(stored);
 
-        return Array.isArray(parsed)
-            ? parsed
-                  .filter((value) => isRecentSearch(value))
-                  .map(({ query, type }) => {
-                      return { query, type };
-                  })
-                  .slice(0, MAX_RECENT_SEARCHES)
-            : [];
+        return Array.isArray(parsed) ? parsed.filter((value) => isRecentSearch(value)).slice(0, MAX_RECENT_SEARCHES) : [];
     } catch {
         return [];
     }
