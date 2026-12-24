@@ -1333,9 +1333,17 @@ msgstr "{hiddenColumns, plural, other {他 # 列は表示されていません�
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {メッセージから # 個の不可視文字を削除しました。}}"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "{host} could not be reached to open the pull request. The branch is pushed."
+msgstr "プルリクエストを開くために {host} に接続できませんでした。ブランチはプッシュ済みです。"
+
 #: src/features/settings/components/chat/mcp-settings.tsx
 #~ msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
 #~ msgstr "{host} はアプリを自動登録しないため、このサーバーにはまだサインインできません"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "{host} needs to be connected again to open the pull request. The branch is pushed."
+msgstr "プルリクエストを開くには、{host} を再接続する必要があります。ブランチはプッシュ済みです。"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
@@ -9632,6 +9640,10 @@ msgstr "接続"
 msgid "Connect {0}"
 msgstr "{0} を接続"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Connect {host} in Settings to open the pull request. The branch is pushed."
+msgstr "プルリクエストを開くには、設定で {host} を接続してください。ブランチはプッシュ済みです。"
+
 #: src/features/develop/components/connect-host-card.tsx
 msgid "Connect {label}"
 msgstr "{label} に接続"
@@ -9706,8 +9718,8 @@ msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "リポジトリからインポートするには、設定 → コネクタで GitHub を接続してください。"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
-msgstr "プルリクエストを開くには、設定で GitHub を接続してください。ブランチはプッシュ済みです。"
+#~ msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
+#~ msgstr "プルリクエストを開くには、設定で GitHub を接続してください。ブランチはプッシュ済みです。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
@@ -18608,8 +18620,8 @@ msgid "GitHub"
 msgstr "GitHub"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "GitHub could not be reached to open the pull request. The branch is pushed."
-msgstr "プルリクエストを開くための GitHub に接続できませんでした。ブランチはプッシュ済みです。"
+#~ msgid "GitHub could not be reached to open the pull request. The branch is pushed."
+#~ msgstr "プルリクエストを開くための GitHub に接続できませんでした。ブランチはプッシュ済みです。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub did not answer. Try again in a moment."
@@ -18620,8 +18632,8 @@ msgid "GitHub is limiting requests. Try again in a few minutes."
 msgstr "GitHub がリクエストを制限しています。数分後にもう一度お試しください。"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
-msgstr "プルリクエストを開くには、GitHub を再接続する必要があります。ブランチはプッシュ済みです。"
+#~ msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
+#~ msgstr "プルリクエストを開くには、GitHub を再接続する必要があります。ブランチはプッシュ済みです。"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitHub-style (X-Hub-Signature-256)"

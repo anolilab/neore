@@ -18,7 +18,7 @@ import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
 import type { CommitDraft } from "./commit-draft";
 import { buildDraftPrompt, changedPathsOf, commitMessageFits, lastDraftOf, PULL_REQUEST_BODY_MAX, PULL_REQUEST_TITLE_MAX } from "./commit-draft";
 import { commitReasonText, pullRequestMessageText } from "./commit-reasons";
-import type { CommitRefusal, HostCommitState, PullRequestState } from "./use-host-commit";
+import type { CommitRefusal, HostCommitState, PullRequestState, SignInProblem } from "./use-host-commit";
 import useHostCommit from "./use-host-commit";
 
 /** The states in which the person can start again. */
@@ -85,9 +85,29 @@ const useStatusOf = (state: HostCommitState): Status | undefined => {
     }
 };
 
-/** What to say when the pull request could not be opened: the limit, the backend's own words, or a general line; nothing otherwise. */
+/** What is wrong with the sign-in on the host the branch was pushed to, and what to do about it. */
+const useSignInText = (): ((signIn: SignInProblem) => string) => {
+    const { t } = useLingui();
+
+    return ({ host, problem }) => {
+        switch (problem) {
+            case "expired": {
+                return t`${host} needs to be connected again to open the pull request. The branch is pushed.`;
+            }
+            case "not_connected": {
+                return t`Connect ${host} in Settings to open the pull request. The branch is pushed.`;
+            }
+            default: {
+                return t`${host} could not be reached to open the pull request. The branch is pushed.`;
+            }
+        }
+    };
+};
+
+/** What to say when the pull request could not be opened: the limit, the sign-in, the backend's own words, or a general line; nothing otherwise. */
 const usePullRequestError = (pullRequest: PullRequestState): string => {
     const { i18n, t } = useLingui();
+    const signInText = useSignInText();
 
     if (pullRequest.kind !== "error") {
         return "";
@@ -95,6 +115,10 @@ const usePullRequestError = (pullRequest: PullRequestState): string => {
 
     if (pullRequest.rateLimited === true) {
         return t`Too many pull requests were opened lately. The branch is pushed; try again in a while.`;
+    }
+
+    if (pullRequest.signIn !== undefined) {
+        return signInText(pullRequest.signIn);
     }
 
     return pullRequest.message === "" ? t`The pull request could not be opened.` : pullRequestMessageText(i18n, pullRequest.message);
@@ -136,6 +160,7 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
     // The commit is made and the title is blank: the pull request cannot be opened until it is filled.
     const titleBlocks = made && state.commit.canOpenPullRequest && draft.title.trim() === "" && pullRequest.kind !== "opened";
 
+    const signInText = useSignInText();
     const status = useStatusOf(state);
 
     return (
@@ -255,7 +280,9 @@ const DirectCommitDialog: FC<DirectCommitDialogProps> = ({ commit, draft, onClos
                     )}
                     {made && !state.commit.canOpenPullRequest && (
                         <p className="text-muted-foreground text-sm">
-                            <Trans>This host&apos;s pull requests cannot be opened from here. The branch is pushed.</Trans>
+                            {state.commit.connectHost === undefined
+                                ? t`This host's pull requests cannot be opened from here. The branch is pushed.`
+                                : signInText({ host: state.commit.connectHost, problem: "not_connected" })}
                         </p>
                     )}
                     {pullRequest.kind === "opened" && (

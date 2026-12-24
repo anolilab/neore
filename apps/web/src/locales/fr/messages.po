@@ -1333,9 +1333,17 @@ msgstr "{hiddenColumns, plural, one {+# colonne de plus n’est pas affichée.} 
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, one {# caractère invisible a été supprimé de votre message.} other {# caractères invisibles ont été supprimés de votre message.}}"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "{host} could not be reached to open the pull request. The branch is pushed."
+msgstr "{host} n'a pas pu être joint pour ouvrir la pull request. La branche est poussée."
+
 #: src/features/settings/components/chat/mcp-settings.tsx
 #~ msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
 #~ msgstr "{host} n'enregistre pas les applications automatiquement, donc il n'est pas encore possible de se connecter à ce serveur"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "{host} needs to be connected again to open the pull request. The branch is pushed."
+msgstr "{host} doit être reconnecté pour ouvrir la pull request. La branche est poussée."
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
@@ -9632,6 +9640,10 @@ msgstr "Connecter"
 msgid "Connect {0}"
 msgstr "Connecter {0}"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Connect {host} in Settings to open the pull request. The branch is pushed."
+msgstr "Connecte {host} dans les réglages pour ouvrir la pull request. La branche est poussée."
+
 #: src/features/develop/components/connect-host-card.tsx
 msgid "Connect {label}"
 msgstr "Connecter {label}"
@@ -9706,8 +9718,8 @@ msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "Connectez GitHub dans Paramètres → Connecteurs pour importer depuis un dépôt."
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
-msgstr "Connecte GitHub dans les réglages pour ouvrir la pull request. La branche est poussée."
+#~ msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
+#~ msgstr "Connecte GitHub dans les réglages pour ouvrir la pull request. La branche est poussée."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
@@ -18608,8 +18620,8 @@ msgid "GitHub"
 msgstr "GitHub"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "GitHub could not be reached to open the pull request. The branch is pushed."
-msgstr "GitHub n'a pas pu être joint pour ouvrir la pull request. La branche est poussée."
+#~ msgid "GitHub could not be reached to open the pull request. The branch is pushed."
+#~ msgstr "GitHub n'a pas pu être joint pour ouvrir la pull request. La branche est poussée."
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub did not answer. Try again in a moment."
@@ -18620,8 +18632,8 @@ msgid "GitHub is limiting requests. Try again in a few minutes."
 msgstr "GitHub limite les requêtes. Réessayez dans quelques minutes."
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
-msgstr "GitHub doit être reconnecté pour ouvrir la pull request. La branche est poussée."
+#~ msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
+#~ msgstr "GitHub doit être reconnecté pour ouvrir la pull request. La branche est poussée."
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitHub-style (X-Hub-Signature-256)"

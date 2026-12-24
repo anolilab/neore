@@ -1333,9 +1333,17 @@ msgstr "{hiddenColumns, plural, other {另有 # 列未显示。}}"
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {已从你的消息中移除 # 个不可见字符。}}"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "{host} could not be reached to open the pull request. The branch is pushed."
+msgstr "无法连接 {host} 以打开拉取请求。分支已推送。"
+
 #: src/features/settings/components/chat/mcp-settings.tsx
 #~ msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
 #~ msgstr "{host} 不会自动注册应用，因此暂时无法登录此服务器"
+
+#: src/features/chat/header/direct-commit.tsx
+msgid "{host} needs to be connected again to open the pull request. The branch is pushed."
+msgstr "需要重新连接 {host} 才能打开拉取请求。分支已推送。"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
@@ -9632,6 +9640,10 @@ msgstr "连接"
 msgid "Connect {0}"
 msgstr "连接 {0}"
 
+#: src/features/chat/header/direct-commit.tsx
+msgid "Connect {host} in Settings to open the pull request. The branch is pushed."
+msgstr "请在设置中连接 {host} 以打开拉取请求。分支已推送。"
+
 #: src/features/develop/components/connect-host-card.tsx
 msgid "Connect {label}"
 msgstr "连接 {label}"
@@ -9706,8 +9718,8 @@ msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "请在“设置 → 连接器”中连接 GitHub，以便从仓库导入。"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
-msgstr "请在设置中连接 GitHub 以打开拉取请求。分支已推送。"
+#~ msgid "Connect GitHub in Settings to open the pull request. The branch is pushed."
+#~ msgstr "请在设置中连接 GitHub 以打开拉取请求。分支已推送。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Connect Gmail in Connectors first"
@@ -18608,8 +18620,8 @@ msgid "GitHub"
 msgstr "GitHub"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "GitHub could not be reached to open the pull request. The branch is pushed."
-msgstr "无法连接 GitHub 以打开拉取请求。分支已推送。"
+#~ msgid "GitHub could not be reached to open the pull request. The branch is pushed."
+#~ msgstr "无法连接 GitHub 以打开拉取请求。分支已推送。"
 
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "GitHub did not answer. Try again in a moment."
@@ -18620,8 +18632,8 @@ msgid "GitHub is limiting requests. Try again in a few minutes."
 msgstr "GitHub 正在限制请求。请几分钟后重试。"
 
 #: src/features/chat/header/commit-reasons.ts
-msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
-msgstr "需要重新连接 GitHub 才能打开拉取请求。分支已推送。"
+#~ msgid "GitHub needs to be connected again to open the pull request. The branch is pushed."
+#~ msgstr "需要重新连接 GitHub 才能打开拉取请求。分支已推送。"
 
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "GitHub-style (X-Hub-Signature-256)"

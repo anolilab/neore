@@ -3,6 +3,8 @@
  * reads of one pull request, and puts the rest together: files and commits (`azure-files.ts`), the conversation
  * (`azure-review.ts`), sending a review (`azure-submit.ts`), merging and editing (`azure-merge.ts`), checks (`azure-checks.ts`) and work items (`azure-work-items.ts`).
  */
+import z from "zod/v4";
+
 import type { HostCapabilityReport } from "../capabilities";
 import type { HostDriver } from "../driver";
 import type { HostRequest } from "../origin-fetch";
@@ -17,7 +19,7 @@ import { createPolicyReads } from "./azure-policies";
 import { createReviewCalls, isReviewerLogin, MAX_REVIEWERS_PER_CALL } from "./azure-review";
 import { createSubmitCalls } from "./azure-submit";
 import { createWorkItemReader } from "./azure-work-items";
-import { BODY_MAX_CHARS, clampPage, toMs } from "./shared";
+import { BODY_MAX_CHARS, clampPage, requireDefaultBranch, toMs } from "./shared";
 
 const INBOX_PAGE_SIZE = 30;
 const MAX_INBOX_PAGE = 100;
@@ -259,6 +261,11 @@ export const createAzureDriver = (server: AzureServer): HostDriver => {
             }
 
             return tip;
+        },
+        getDefaultBranch: async (request, repo) => {
+            const { defaultBranch } = await context.read(request, context.repoPath(repo), z.object({ defaultBranch: z.string().nullish() }));
+
+            return branchOf(requireDefaultBranch(defaultBranch));
         },
         getPullRequest,
         git: { cloneUrl: context.cloneUrl, followRedirects: false, user: "" },

@@ -426,15 +426,55 @@ describe("the direct commit dialog", () => {
         expect(screen.getAllByRole("button", { name: "Close" })).toContain(document.activeElement);
     });
 
-    it("says a host other than GitHub cannot open a pull request from here, and the branch is pushed", () => {
+    it("says a host nobody can connect cannot open a pull request from here, and the branch is pushed", () => {
         setState({
-            commit: { branch: "feature", canOpenPullRequest: false, repository: "https://gitlab.com/g/a.git", sha: "0123456789abcdef0123456789abcdef01234567" },
+            commit: {
+                branch: "feature",
+                canOpenPullRequest: false,
+                repository: "https://codeberg.org/g/a.git",
+                sha: "0123456789abcdef0123456789abcdef01234567",
+            },
             kind: "done",
         });
         openDialog();
 
         expect(screen.getByText("This host's pull requests cannot be opened from here. The branch is pushed.")).toBeTruthy();
         expect((screen.getByRole("button", { name: "Open the pull request" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("says which server to connect for a branch pushed to one, and offers no pull request until then", () => {
+        setState({
+            commit: {
+                branch: "feature",
+                canOpenPullRequest: false,
+                connectHost: "gitlab.com",
+                repository: "https://gitlab.com/group/sub/app.git",
+                sha: "0123456789abcdef0123456789abcdef01234567",
+            },
+            kind: "done",
+        });
+        openDialog();
+
+        expect(screen.getByText("Connect gitlab.com in Settings to open the pull request. The branch is pushed.")).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Open the pull request" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("says what is wrong with the sign-in on the host when the pull request could not be opened for it", () => {
+        setState(
+            {
+                commit: {
+                    branch: "feature",
+                    canOpenPullRequest: true,
+                    repository: "https://gitlab.com/group/app.git",
+                    sha: "0123456789abcdef0123456789abcdef01234567",
+                },
+                kind: "done",
+            },
+            { kind: "error", message: "from the backend", signIn: { host: "gitlab.com", problem: "expired" } },
+        );
+        openDialog();
+
+        expect(screen.getByText("gitlab.com needs to be connected again to open the pull request. The branch is pushed.")).toBeTruthy();
     });
 
     it("links the pull request once it is open, and says when it could not be opened", () => {
