@@ -11,8 +11,7 @@ import { internalQuery, type QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { MAX_LENGTH } from "../lib/validators";
 import { noteAccessOf } from "./access";
-import { MAX_ACTIVE_NOTES } from "./limits";
-import { dayOf } from "./text";
+import { activeNoteRows, noteEntryOf } from "./rows";
 
 /** Whether `userId` may read the notes of the project right now: switched on, readable, and not hidden from them. */
 const mayRead = async (ctx: QueryCtx, projectId: Id<"projects">, userId: string) => {
@@ -76,39 +75,11 @@ export const listTeamNotesForRun = internalQuery
         ),
     )
     .query(async ({ args: { organizationId, ownerId, projectId, readerId }, ctx }) => {
-        const { page } = await ctx.db.projectNotes.findMany({
-            consistency: "primary",
-            limit: MAX_ACTIVE_NOTES + 1,
-            orderBy: [{ updatedAt: "desc" }],
-            where: { projectId, status: "active" },
-        });
+        const { over, rows } = await activeNoteRows(ctx.db, projectId, organizationId);
 
-        if (page.length > MAX_ACTIVE_NOTES) {
-            ctx.log.event("project_notes.read_over_budget", { projectId, rows: page.length });
+        if (over !== undefined) {
+            ctx.log.event("project_notes.read_over_budget", { projectId, rows: over });
         }
 
-        const rows = page.slice(0, MAX_ACTIVE_NOTES).filter((row) => row.organizationId === organizationId);
-        const replaced = new Set(rows.map((row) => row.supersedesId as string | undefined));
-        const authorOf = (authorId: string | undefined): "owner" | "teammate" | "you" => {
-            if (authorId === readerId) {
-                return "you";
-            }
-
-            // An erased author's "" is nobody's id, so it reads as a teammate.
-            return authorId === ownerId ? "owner" : "teammate";
-        };
-
-        return rows
-            .filter((row) => !replaced.has(row._id as string))
-            .map((row) => {
-                return {
-                    body: row.body,
-                    by: authorOf(row.authorId ?? undefined),
-                    day: row.decidedOn ?? dayOf(row.updatedAt),
-                    kind: row.kind,
-                    title: row.title,
-                    ...(row.standing === true && { standing: true }),
-                    ...(row.why && { why: row.why }),
-                };
-            });
+        return rows.map((row) => noteEntryOf(row, readerId, ownerId));
     });

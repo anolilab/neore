@@ -271,7 +271,7 @@ const ProjectTeamNotes: FC<{
             return;
         }
 
-        const { decidedOn, kind, mode, noteId, standing, supersedesId, version } = draft;
+        const { decidedOn, kind, mode, noteId, standing, startedFromId, supersedesId, version } = draft;
         const body = draft.body.trim();
         const title = draft.title.trim();
         const why = draft.why.trim();
@@ -280,6 +280,8 @@ const ProjectTeamNotes: FC<{
             ...(standing && { standing }),
         };
         const replaces = supersedesId === "" || isTargetGone(draft) ? {} : { supersedesId: supersedesId as Id<"projectNotes"> };
+        // `null` says the text was started from no entry; a write that says nothing counts as copied from someone else.
+        const origin = { startedFromId: startedFromId === undefined ? null : (startedFromId as Id<"projectNotes">) };
         const send = async (): Promise<unknown> => {
             if (mode === "edit") {
                 return await update.mutateAsync({
@@ -293,14 +295,14 @@ const ProjectTeamNotes: FC<{
             }
 
             if (mode === "suggest") {
-                return await suggest.mutateAsync({ ...args, ...replaces, body, kind, title, ...(kind === "decision" && { ...decision, why }) });
+                return await suggest.mutateAsync({ ...args, ...origin, ...replaces, body, kind, title, ...(kind === "decision" && { ...decision, why }) });
             }
 
             if (kind === "decision") {
-                return await decide.mutateAsync({ ...args, ...replaces, ...decision, body, title, why });
+                return await decide.mutateAsync({ ...args, ...origin, ...replaces, ...decision, body, title, why });
             }
 
-            return await create.mutateAsync({ ...args, body, title });
+            return await create.mutateAsync({ ...args, ...origin, body, title });
         };
         const result = await write(send, mode === "suggest" ? t`Suggestion sent.` : t`Saved.`);
 

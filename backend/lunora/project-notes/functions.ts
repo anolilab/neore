@@ -43,14 +43,18 @@ const vNoteView = v.object({
 const notFound = () => new LunoraError("NOT_FOUND", "Project not found");
 
 /** The access of the caller to a project whose notes they may open, or the answer of a project with none. */
-const openNotes = async (context: Parameters<typeof noteAccessOf>[0], projectId: Id<"projects">, userId: string): Promise<NoteAccess> => {
+const openNotes = async (
+    context: Parameters<typeof noteAccessOf>[0] & { user: { impersonatedBy?: unknown } },
+    projectId: Id<"projects">,
+    userId: string,
+): Promise<NoteAccess> => {
     const access = await noteAccessOf(context, projectId, userId);
 
     if (!mayOpenNotes(access)) {
         throw notFound();
     }
 
-    return access;
+    return { ...access, byImpersonator: Boolean(context.user.impersonatedBy) };
 };
 
 /** The owner, decided again in the writing mutation as `updateProject` does: anyone else gets the answer of a missing project. */
@@ -281,7 +285,13 @@ export const setMemberNoteLevel = authMutation
 /** Adds a note to a project's team notes. A member at `edit` or the owner. */
 export const createProjectNote = authMutation
     .use(rateLimit("projects/update"))
-    .input({ body: v.string().max(NOTE_BODY_MAX_BYTES), projectId: v.id("projects"), title: v.string().max(NOTE_TITLE_MAX_BYTES) })
+    .input({
+        body: v.string().max(NOTE_BODY_MAX_BYTES),
+        projectId: v.id("projects"),
+        /** The entry the form filled its text from, whether or not this one replaces it, or `null` for a blank form. */
+        startedFromId: v.optional(v.union(v.id("projectNotes"), v.null())),
+        title: v.string().max(NOTE_TITLE_MAX_BYTES),
+    })
     .output(v.object({ id: v.string() }))
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
@@ -290,7 +300,11 @@ export const createProjectNote = authMutation
         requireWriter(access);
 
         const text = checkNoteTextLogged(context.log, args.projectId, args);
-        const row = await createNoteRow(context, access, userId, { ...text, kind: "note" });
+        const row = await createNoteRow(context, access, userId, {
+            ...text,
+            kind: "note",
+            ...(args.startedFromId !== undefined && { startedFromId: args.startedFromId }),
+        });
 
         return { id: row._id as string };
     });
@@ -319,7 +333,9 @@ export const promoteMemoryToProjectNote = authMutation
             throw new LunoraError("NOT_FOUND", "Memory not found");
         }
 
-        const note = { ...checkNoteTextLogged(context.log, args.projectId, { body: memory.memory, title: args.title }), kind: "note" as const };
+        // Filled in from no other entry: the memory is the caller's own, so the note can be wholly theirs.
+        const text = checkNoteTextLogged(context.log, args.projectId, { body: memory.memory, title: args.title });
+        const note = { ...text, kind: "note" as const, startedFromId: null };
 
         if (access.manage || levelAtLeast(access.level, "edit")) {
             const created = await createNoteRow(context, access, userId, note);
@@ -343,6 +359,7 @@ export const createProjectDecision = authMutation
         decidedOn: v.optional(v.string().max(10)),
         projectId: v.id("projects"),
         standing: v.optional(v.boolean()),
+        startedFromId: v.optional(v.union(v.id("projectNotes"), v.null())),
         supersedesId: v.optional(v.id("projectNotes")),
         title: v.string().max(NOTE_TITLE_MAX_BYTES),
         why: v.string().max(NOTE_WHY_MAX_BYTES),
@@ -361,6 +378,7 @@ export const createProjectDecision = authMutation
             ...(args.decidedOn !== undefined && { decidedOn: args.decidedOn }),
             ...(args.standing === true && { standing: true }),
             ...(args.supersedesId !== undefined && { supersedesId: args.supersedesId }),
+            ...(args.startedFromId !== undefined && { startedFromId: args.startedFromId }),
         });
 
         return { id: row._id as string };
@@ -411,6 +429,7 @@ export const suggestProjectNote = authMutation
         kind: v.union(v.literal("decision"), v.literal("note")),
         projectId: v.id("projects"),
         standing: v.optional(v.boolean()),
+        startedFromId: v.optional(v.union(v.id("projectNotes"), v.null())),
         supersedesId: v.optional(v.id("projectNotes")),
         title: v.string().max(NOTE_TITLE_MAX_BYTES),
         why: v.optional(v.string().max(NOTE_WHY_MAX_BYTES)),
@@ -434,6 +453,7 @@ export const suggestProjectNote = authMutation
             ...(decision && args.decidedOn !== undefined && { decidedOn: args.decidedOn }),
             ...(decision && args.standing === true && { standing: true }),
             ...(args.supersedesId !== undefined && { supersedesId: args.supersedesId }),
+            ...(args.startedFromId !== undefined && { startedFromId: args.startedFromId }),
         });
 
         return { id: row._id as string };

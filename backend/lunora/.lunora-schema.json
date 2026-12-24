@@ -26596,6 +26596,12 @@
           "optional": false,
           "unique": false
         },
+        "othersWrote": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "ownerId": {
           "kind": "string",
           "nullable": false,

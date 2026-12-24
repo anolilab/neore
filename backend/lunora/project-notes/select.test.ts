@@ -24,7 +24,7 @@ const PROJECT: TeamNoteEntry[] = [
 ];
 
 const titlesOf = (searchText: string, room: { characters: number; entries: number }): string[] =>
-    selectTeamNotes(PROJECT, searchText, room).map((line) => line.split(": ").slice(1, -1).join(": "));
+    selectTeamNotes(PROJECT, searchText, room).map((line) => line.slice(line.indexOf(": ") + 2, line.indexOf(" — ")));
 
 describe("what a run is given", () => {
     it("holds 40 decisions and 80 notes in the fixture", () => {

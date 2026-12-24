@@ -91,7 +91,17 @@ project; its two list queries are `NEVER_LIVE`.
   write racing another can leave unmoved (the cache tolerates that for its 60 s). A resume after a rate limit, a hold or a dead
   worker reads the notes anew, and stays untrusted if the run had any (`execute.ts`).
 
+## ON A PAIRED COMPUTER
+
+- A coding agent is told ONLY the notes its sender wrote (`host.ts`, `acp/lib/host-context*.ts`; `docs/agents/acp-context.md`),
+  by their level, in a thread filed under the project's organization: an agent there may approve its own tools. A row goes only
+  when it is wholly theirs (`notes.ts#isWhollyBy`): author and last writer, with `othersWrote: false`. It is `true` for a row that
+  replaces another's, was FILLED IN from another's (`startedFromId`: every write sends it, `null` for a blank form, and an absent one counts as copied),
+  or was written by an admin acting as them; unset (before the mark) counts as theirs not. A new writer of note text sets it.
+  A send that carries one is signed `taintedBy: ["files"]`.
+- Not covered: a cloud run's model can restate a note in words of its own, in a task it hands a paired computer's agent or in a
+  chat that moves to one.
+
 ## STILL TO BUILD
 
-The agent's proposals, sending notes to coding agents on a paired computer, and a button for promoting a memory (with the
-memory list that shows a project's own rows).
+The agent's proposals, and a button for promoting a memory (with the memory list that shows a project's own rows).

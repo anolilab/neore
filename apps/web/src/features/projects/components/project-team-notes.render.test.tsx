@@ -359,6 +359,8 @@ describe("what is being written", () => {
         backend.refuse = undefined;
         await user.click(screen.getByRole("button", { name: "Send suggestion" }));
         expect(backend.calls.mock.lastCall?.[1]).not.toHaveProperty("supersedesId");
+        // Still says whose words it was filled from: they stay theirs for who may be sent them.
+        expect(backend.calls.mock.lastCall?.[1]).toHaveProperty("startedFromId");
     });
 
     it("is sent once however often Save is pressed", async () => {
@@ -399,6 +401,7 @@ describe("writing an entry", () => {
         expect(backend.calls).toHaveBeenLastCalledWith("createProjectDecision", {
             body: "SQLite.",
             projectId: "project-1",
+            startedFromId: "d1",
             supersedesId: "d1",
             title: "Database",
             why: "Joins.",

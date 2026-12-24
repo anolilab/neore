@@ -453,6 +453,7 @@ describe("a memory turned into a note", () => {
             authorId: EDITOR,
             body: "We deploy on Tuesdays.",
             kind: "note",
+            othersWrote: false,
             status: "active",
             title: "Deploys",
         });
