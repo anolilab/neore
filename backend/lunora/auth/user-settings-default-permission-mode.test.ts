@@ -191,4 +191,22 @@ describe("the owner's default for new chats is set only from their own live sess
 
         expect(await storedDefault()).toBeUndefined();
     });
+
+    it("stores a settle window it offers, and refuses any other", async () => {
+        const sessionId = await insertSession(OWNER, Date.now() + DAY_MS);
+        const save = async (settleIdleChatsAfterDays: number) =>
+            await harness.withIdentity({ sessionId, userId: OWNER }).mutation(updateUserSettings as never, { settleIdleChatsAfterDays } as never);
+
+        for (const days of [0, 3, 7, 14, 30]) {
+            await save(days);
+
+            const stored = await harness.run(async (ctx: any) => await ctx.db.userSettings.findFirst({ where: { userId: OWNER } }));
+
+            expect(stored.settleIdleChatsAfterDays).toBe(days);
+        }
+
+        for (const days of [1, 5, 365, -3, 7.5]) {
+            await expect(save(days), String(days)).rejects.toThrow("Settling must be off");
+        }
+    });
 });

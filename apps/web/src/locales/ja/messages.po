@@ -17024,6 +17024,10 @@ msgstr "CFG スケール、サンプラー、スケジューラー、シード�
 msgid "Finish setting up \"{0}\""
 msgstr "「{0}」のセットアップを完了"
 
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
+msgstr "この期間アクティビティのない完了したチャットは、チャット一覧の折りたたまれた「休止中」グループに移動します。新しいメッセージ、実行、またはリクエストがあると元に戻ります。アーカイブや削除は行われません。"
+
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Finishing transcription…"
 msgstr "文字起こしを完了しています…"
@@ -19341,6 +19345,14 @@ msgstr "アイデンティティ"
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Idle"
 msgstr "待機中"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats stay where they are"
+msgstr "アイドル状態のチャットは今の場所に残ります"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats will settle after {days} days"
+msgstr "アイドル状態のチャットは{days}日後に休止中になります"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Idle for at least"
@@ -34619,6 +34631,14 @@ msgstr "設定の検索結果"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Settings:"
 msgstr "設定："
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Settle idle chats"
+msgstr "アイドル状態のチャットを休止中にする"
+
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgid "Settled"
+msgstr "休止中"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"

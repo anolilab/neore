@@ -23,7 +23,7 @@ const labelOf = (item: ListItem): string => {
         return `[${item.collection.id}]`;
     }
 
-    return item.thread.id;
+    return item.kind === "thread" ? item.thread.id : item.key;
 };
 
 const shape = (items: ListItem[]) => items.map((item) => labelOf(item));

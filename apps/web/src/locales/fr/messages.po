@@ -17024,6 +17024,10 @@ msgstr "Affinez l’échelle CFG, l’échantillonneur, le planificateur et la g
 msgid "Finish setting up \"{0}\""
 msgstr "Terminer la configuration de « {0} »"
 
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Finished chats with no activity for this long move to a collapsed Settled group in the chat list. A new message, run or request brings a chat back. Nothing is archived or deleted."
+msgstr "Les chats terminés sans activité depuis cette durée passent dans un groupe replié « Au repos » de la liste des chats. Un nouveau message, une exécution ou une demande ramène le chat. Rien n'est archivé ni supprimé."
+
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Finishing transcription…"
 msgstr "Finalisation de la transcription…"
@@ -19341,6 +19345,14 @@ msgstr "Identité"
 #: src/features/sub-agents/components/worker-list.tsx
 msgid "Idle"
 msgstr "Inactif"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats stay where they are"
+msgstr "Les chats inactifs restent où ils sont"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Idle chats will settle after {days} days"
+msgstr "Les chats inactifs seront mis au repos après {days} jours"
 
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Idle for at least"
@@ -34619,6 +34631,14 @@ msgstr "Résultats de la recherche dans les paramètres"
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Settings:"
 msgstr "Paramètres :"
+
+#: src/features/settings/components/chat/chat-lifecycle-settings.tsx
+msgid "Settle idle chats"
+msgstr "Mettre au repos les chats inactifs"
+
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts
+msgid "Settled"
+msgstr "Au repos"
 
 #: src/features/coding-agents/components/setup-approval-button.tsx
 msgid "Setup approved — start a new run to use it"

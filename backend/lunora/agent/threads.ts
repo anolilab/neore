@@ -105,6 +105,7 @@ const OWNER_STATE_KEYS = [
     "lastViewedAt",
     "permissionMode",
     "pinnedGoal",
+    "pullRequestEventAt",
     "snoozeChosenAt",
     "snoozedUntil",
 ] as const;

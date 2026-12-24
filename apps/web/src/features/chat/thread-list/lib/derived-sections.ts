@@ -1,3 +1,6 @@
+import type { IdleThreadState, SettleDays } from "@neore/client-runtime";
+import { isIdleThread, settlesAt } from "@neore/client-runtime";
+
 import type { BranchNode } from "../types";
 import { lastActivityAt } from "./elapsed";
 import { isSnoozed } from "./thread-state-rules";
@@ -7,39 +10,41 @@ export interface DerivedSections {
     needsYou: BranchNode[];
     /** Everything that stays in the ordinary groups, in input order. */
     rest: BranchNode[];
+    /** Threads idle for the chosen number of days, most recent activity first. Empty while the setting is off. */
+    settled: BranchNode[];
     /** Threads still snoozed, waking soonest first. */
     snoozed: BranchNode[];
     /** Threads with a run in flight, most recent activity first. */
     working: BranchNode[];
 }
 
-type Candidate = Pick<BranchNode, "awaitingInput" | "isPinned" | "snoozedUntil" | "status">;
-
-type IdleCandidate = Pick<BranchNode, "awaitingInput" | "lastReplyAt" | "lastUserMessageAt" | "scheduled" | "snoozedUntil" | "status">;
-
 /**
- * A finished thread that nothing will resume: its last turn replied and the run is over, nothing waits on the owner,
- * no recurring task or running pull request watch will write to it, and it is not snoozed. Shown as a quiet marker, so nobody sends "continue" to find out.
- * A failed last turn is not idle; the row shows it as failed.
- *
- * Two inputs need care. `lastUserMessageAt` is stamped only for a message after the first, so unset means only the first
- * turn exists; a reply older than the newest person's message means that turn went unanswered (an interrupted run).
- * `scheduled` must be known to be false: the list sets it from `getResumableThreadIds`, so a row built before that answered,
- * or from an answer that was cut short, has none, and an absent flag is not evidence that nothing is scheduled.
+ * When a root chat moves to Settled, or undefined when it does not: once it settled itself (`settlesAt`) and every branch and side chat
+ * under it did, since the group would hide them too. An archived one under it holds nothing back.
  */
-export const isIdleThread = (thread: IdleCandidate, now: number): boolean =>
-    thread.status === "active" &&
-    thread.lastReplyAt !== undefined &&
-    (thread.lastUserMessageAt === undefined || thread.lastReplyAt >= thread.lastUserMessageAt) &&
-    thread.awaitingInput === undefined &&
-    thread.scheduled === false &&
-    !isSnoozed(thread.snoozedUntil, now);
+const rootSettlesAt = (thread: BranchNode, settleDays: SettleDays | undefined, now: number): number | undefined => {
+    let latest = settlesAt(thread, settleDays, now);
+
+    for (const child of thread.children) {
+        if (latest === undefined) {
+            return undefined;
+        }
+
+        if (child.status !== "archived") {
+            const below = rootSettlesAt(child, settleDays, now);
+
+            latest = below === undefined ? undefined : Math.max(latest, below);
+        }
+    }
+
+    return latest;
+};
 
 /**
  * Which derived section a thread belongs to, if any. A snooze beats everything (it is the owner's explicit
- * choice), then a pin keeps the thread where it is, then waiting for the owner beats running.
+ * choice), then a pin keeps the thread where it is, then waiting for the owner beats running. Only what is left can have settled.
  */
-const sectionOf = (thread: Candidate, now: number): "needsYou" | "rest" | "snoozed" | "working" => {
+const sectionOf = (thread: BranchNode, settleDays: SettleDays | undefined, now: number): keyof DerivedSections => {
     if (isSnoozed(thread.snoozedUntil, now)) {
         return "snoozed";
     }
@@ -53,7 +58,13 @@ const sectionOf = (thread: Candidate, now: number): "needsYou" | "rest" | "snooz
         return "working";
     }
 
-    return thread.awaitingInput === undefined ? "rest" : "needsYou";
+    if (thread.awaitingInput !== undefined) {
+        return "needsYou";
+    }
+
+    const settledAt = rootSettlesAt(thread, settleDays, now);
+
+    return settledAt !== undefined && settledAt <= now ? "settled" : "rest";
 };
 
 export type ThreadState = "idle" | "needsYou" | "other" | "snoozed" | "working";
@@ -62,7 +73,7 @@ export type ThreadState = "idle" | "needsYou" | "other" | "snoozed" | "working";
  * A thread's single state for the command palette's `#` filters: a snooze wins, then a run in flight, then waiting
  * for the owner, then idle. Pins do not change it, so a pinned running thread is still working.
  */
-export const threadStateOf = (thread: IdleCandidate, now: number): ThreadState => {
+export const threadStateOf = (thread: IdleThreadState, now: number): ThreadState => {
     // Archived threads leave every active section, whatever their run or snooze fields still say, so they carry no state tag.
     if (thread.status === "archived") {
         return "other";
@@ -84,16 +95,17 @@ export const threadStateOf = (thread: IdleCandidate, now: number): ThreadState =
 };
 
 /** Splits root threads into the derived sections shown above and below the ordinary groups. Archived threads must be filtered out first. */
-export const partitionDerivedSections = (threads: ReadonlyArray<BranchNode>, now: number): DerivedSections => {
-    const sections: DerivedSections = { needsYou: [], rest: [], snoozed: [], working: [] };
+export const partitionDerivedSections = (threads: ReadonlyArray<BranchNode>, now: number, settleDays?: SettleDays): DerivedSections => {
+    const sections: DerivedSections = { needsYou: [], rest: [], settled: [], snoozed: [], working: [] };
 
     for (const thread of threads) {
-        sections[sectionOf(thread, now)].push(thread);
+        sections[sectionOf(thread, settleDays, now)].push(thread);
     }
 
     const byActivity = (a: BranchNode, b: BranchNode) => lastActivityAt(b) - lastActivityAt(a);
 
     sections.needsYou.sort(byActivity);
+    sections.settled.sort(byActivity);
     sections.working.sort(byActivity);
     sections.snoozed.sort((a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0));
 
@@ -107,6 +119,21 @@ export const nextSnoozeWake = (threads: ReadonlyArray<Pick<BranchNode, "snoozedU
     for (const thread of threads) {
         if (isSnoozed(thread.snoozedUntil, now) && (earliest === undefined || (thread.snoozedUntil ?? 0) < earliest)) {
             earliest = thread.snoozedUntil;
+        }
+    }
+
+    return earliest;
+};
+
+/** The next moment a chat in `threads` settles, or undefined when none will. */
+export const nextSettle = (threads: ReadonlyArray<BranchNode>, now: number, settleDays: SettleDays | undefined): number | undefined => {
+    let earliest: number | undefined;
+
+    for (const thread of threads) {
+        const at = rootSettlesAt(thread, settleDays, now);
+
+        if (at !== undefined && at > now && (earliest === undefined || at < earliest)) {
+            earliest = at;
         }
     }
 

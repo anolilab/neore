@@ -42,7 +42,7 @@
   The collection's members ride the FIRST read of the list only (a later page that carried them would end the read-through of
   archived pages early), and that read clears `collection_id` of every saved chat it does not list (`unfileThreads`): taking a chat
   out moves no stamp, so a plain save could not. Only the chats on screen can be picked (a folded collection's are not).
-  The words are per-language tables (`text.ts`, `pickByLocale`); a count follows a colon, never a plural phrase.
+  The words are per-language tables (`text.ts`, `pickByLocale`); a count follows a colon, never a plural phrase. **Settled** (`src/chat/settled.ts`) — a read-only group at the end of the list, folded by default, by the web's own rule (`isSettledThread` in client-runtime). It needs the person's setting and `getResumableThreadIds`, read beside the first page; a failed or partial read settles nothing. A row carries what the rule reads in `settle`, set on live rows only and never saved, so the saved copy never settles a chat.
 - **Chat search** (`src/chat/search/`, `app/search.tsx`) — titles, summaries and linked pull requests or issues through
   `searchThreads`, one read per typing pause, an answer shown only for the exact query on screen. Offline changes what is said, not
   whether it asks: a request that gets through is what ends the offline state. The last ten searches live in the offline cache

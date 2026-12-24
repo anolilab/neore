@@ -160,9 +160,12 @@ const LOCKED_STUB_KEYS = [
     // Metadata, no content: a list drops a chat whose delete has started, locked or not.
     "deletingAt",
     "lastReplyAt",
+    // Times only, as the reply's: the list needs both to tell an idle chat from one whose last turn went unanswered.
+    "lastUserMessageAt",
     "lastViewedAt",
     "lockedAt",
     "pinnedAt",
+    "pullRequestEventAt",
     "snoozedUntil",
     "status",
     "updatedAt",

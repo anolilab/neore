@@ -6,6 +6,7 @@ import { isSnoozedAt, summarizeCollection } from "./status";
 
 export type ListItem
     = | { collection: CollectionRow; isCollapsed: boolean; key: string; kind: "collection"; summary: CollectionSummary }
+        | { count: number; isCollapsed: boolean; key: string; kind: "settled" }
         /** `isMember` is set for a chat drawn inside a section; `isSnoozed` for one whose snooze has not ended. */
         | { isMember: boolean; isSnoozed: boolean; key: string; kind: "thread"; thread: ThreadRow };
 
@@ -17,17 +18,22 @@ const sortMembers = (members: ReadonlyArray<ThreadRow>, now: number): ThreadRow[
  * What the list draws: the collections first, pinned ones and then the one with the newest member activity, each followed by its
  * members unless it is collapsed, then the chats that are in none. A chat renders once: a member is cut out of the plain rows, and a
  * chat whose collection is not in `collections` (deleted elsewhere, or not read yet) renders as a plain row. Archived chats are not
- * rows; an archived member only counts in its header.
+ * rows; an archived member only counts in its header. Last come the plain chats that settled, under one header, folded unless
+ * `isSettledOpen`; a collection keeps its settled chats.
  */
 export const buildListItems = ({
     collapsed,
     collections,
+    isSettled = () => false,
+    isSettledOpen = false,
     now,
     showStatus,
     threads,
 }: {
     collapsed: ReadonlySet<string>;
     collections: ReadonlyArray<CollectionRow>;
+    isSettled?: (thread: ThreadRow) => boolean;
+    isSettledOpen?: boolean;
     now: number;
     showStatus: boolean;
     threads: ReadonlyArray<ThreadRow>;
@@ -81,9 +87,20 @@ export const buildListItems = ({
         }
     }
 
-    items.push(...plain.map((thread): ListItem => {
+    const plainItem = (thread: ThreadRow): ListItem => {
         return { isMember: false, isSnoozed: isSnoozedAt(thread, now), key: thread.id, kind: "thread", thread };
-    }));
+    };
+    const settled = plain.filter((thread) => isSettled(thread));
+
+    items.push(...plain.filter((thread) => !settled.includes(thread)).map((thread) => plainItem(thread)));
+
+    if (settled.length > 0) {
+        items.push({ count: settled.length, isCollapsed: !isSettledOpen, key: "settled", kind: "settled" });
+
+        if (isSettledOpen) {
+            items.push(...settled.map((thread) => plainItem(thread)));
+        }
+    }
 
     return items;
 };

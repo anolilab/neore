@@ -1,7 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
+import { isIdleThread, settleDaysOf } from "@neore/client-runtime";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import { titleOnScreen, useTitleSaveRevision } from "@/features/chat/core/lib/thread-title-saves";
 import { useOptimisticDeletions, useOptimisticPins, useOptimisticStatuses } from "@/features/chat/core/stores/thread-store-hooks";
@@ -11,7 +13,7 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { useDateBoundaries } from "../contexts/date-boundaries-context";
 import { buildCollectionGroups } from "../lib/collection-state";
-import { isIdleThread, nextSnoozeWake, partitionDerivedSections } from "../lib/derived-sections";
+import { nextSettle, nextSnoozeWake, partitionDerivedSections } from "../lib/derived-sections";
 import { lastActivityAt } from "../lib/elapsed";
 import { ancestorsOf } from "../lib/section-filter";
 import type { NodesById } from "../lib/share-unchanged-nodes";
@@ -113,6 +115,10 @@ const useThreadGroups = (
 
     // The chats something will write to again; undefined until known, and then no chat is idle.
     const resumableIds = useResumableThreadIds(useCompositeQuery);
+
+    // Off until the setting is read, so no chat moves on a guess.
+    const { data: userSettings } = useUserSettings();
+    const settleDays = settleDaysOf(userSettings?.settleIdleChatsAfterDays);
 
     // Derive data from composite query
     const threadsData = compositeData?.threads;
@@ -305,6 +311,7 @@ const useThreadGroups = (
                 order: threadOrderMap.get(threadId),
                 participants: participantsById.get(threadId),
                 projectId: thread.projectId,
+                pullRequestEventAt: thread.pullRequestEventAt,
                 relevantMessages: thread.relevantMessages,
                 runner: thread.runner,
                 scheduled,
@@ -526,12 +533,18 @@ const useThreadGroups = (
         return undefined;
     }, [openThreadId, threadsByProject]);
 
-    // Snoozes end on their own: one timer to the next wake, none while nothing is snoozed. Every root counts, since an idle
-    // marker reads the clock too, and stateless and temporary roots sit outside the regular list.
-    const nextWake = useMemo(
-        () => (hierarchyData ? nextSnoozeWake([...hierarchyData.allThreadsList, ...hierarchyData.temporaryThreadsList], now) : undefined),
-        [hierarchyData, now],
-    );
+    // Snoozes end, and idle chats settle, on their own: one timer to whichever comes next, none while neither is due. Every root
+    // counts, since an idle marker reads the clock too, and stateless and temporary roots sit outside the regular list.
+    const nextWake = useMemo(() => {
+        if (!hierarchyData) {
+            return undefined;
+        }
+
+        const snooze = nextSnoozeWake([...hierarchyData.allThreadsList, ...hierarchyData.temporaryThreadsList], now);
+        const settle = nextSettle(hierarchyData.regularThreads, now, settleDays);
+
+        return snooze === undefined || settle === undefined ? (snooze ?? settle) : Math.min(snooze, settle);
+    }, [hierarchyData, now, settleDays]);
 
     useEffect(() => {
         const delay = nextWake === undefined ? 0 : Math.min(Math.max(nextWake - Date.now(), 0) + 25, MAX_TIMEOUT_MS);
@@ -609,12 +622,12 @@ const useThreadGroups = (
             }
         }
 
-        // Needs you / Working / Snoozed are derived over every active regular chat, project chats included, and take them out of the groups below.
+        // Needs you / Working / Settled / Snoozed are derived over every active regular chat, project chats included, and take them out of the groups below.
         // The stored placeholder copy has none of these fields, so its held project chats stay where they are.
         const projectRoots = [...threadsByProject.map.values()].flat();
         const activeRoots = [...threadsWithoutProject, ...projectRoots].filter((thread) => thread.status !== "archived");
-        const derived = partitionDerivedSections(activeRoots, now);
-        const derivedThreads = [...derived.needsYou, ...derived.working, ...derived.snoozed];
+        const derived = partitionDerivedSections(activeRoots, now, settleDays);
+        const derivedThreads = [...derived.needsYou, ...derived.working, ...derived.settled, ...derived.snoozed];
         const derivedIds = new Set(derivedThreads.map((thread) => thread.threadId));
 
         // Single pass grouping for regular threads without projects
@@ -764,9 +777,12 @@ const useThreadGroups = (
         ];
 
         for (const config of groupConfigs) {
-            // Snoozed sits just above Archived. Its stored flag means "expanded", so a stored list that never heard of it opens it shut.
+            // Settled and Snoozed sit just above Archived. Their stored flag means "expanded", so a stored list that never heard of them opens them shut.
             if (config.groupType === "archived") {
-                groups.push(...derivedGroup("snoozed", derived.snoozed, t`Snoozed`, !collapsedGroups.has("snoozed")));
+                groups.push(
+                    ...derivedGroup("settled", derived.settled, t`Settled`, !collapsedGroups.has("settled")),
+                    ...derivedGroup("snoozed", derived.snoozed, t`Snoozed`, !collapsedGroups.has("snoozed")),
+                );
             }
 
             if (config.threads.length > 0) {
@@ -792,6 +808,7 @@ const useThreadGroups = (
         isPlaceholderData,
         now,
         openMemberId,
+        settleDays,
         t,
     ]);
 

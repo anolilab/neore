@@ -80,6 +80,7 @@ import {
     vPollStatus,
     vReviewVerdict,
 } from "./source-control/validators";
+import { pullRequestEventTriggers } from "./source-control/pr-event-triggers";
 import { vSkillConfig } from "./skills/validators";
 import {
     vDispatchSource,
@@ -3810,7 +3811,8 @@ export const schema = defineSchema({
         // The links of a thread that hold a wake lease (`source-control/pr-watch-wake-lease.ts`): read by lease time, so the check is bounded by
         // the live leases and not by how many links the thread has.
         .index("by_user_thread_and_wakeLease", ["userId", "threadId", "watchWakeLeaseUntil"])
-        .index("by_user_and_watchActive", ["userId", "watchActive"]),
+        .index("by_user_and_watchActive", ["userId", "watchActive"])
+        .triggers((t) => pullRequestEventTriggers(t)),
     // A phone's Expo push token (`notifications/native-push.ts`): one row per token, owned by the account signed in on
     // that phone. Global (D1) and keyed by `token`, so a second account signing in on the same phone moves the row in
     // one write instead of reaching into the first account's shard. Web Push subscriptions live in `@lunora/notify`'s
@@ -5196,6 +5198,10 @@ export const schema = defineSchema({
         pluginMarker: v.optional(v.string()),
         projectId: v.optional(v.id("projects")),
         publicAccessToken: v.optional(v.string()),
+        // When a pull request linked to the chat was last linked, changed state or merged. Kept by the `pullRequestThreads` triggers
+        // (`source-control/pr-event-triggers.ts`), so every writer of a link counts. The settle rule reads it: an event brings an idle
+        // chat back to the list. Owner-only state (`OWNER_STATE_KEYS`).
+        pullRequestEventAt: v.optional(v.number()),
         reasoningEffort: v.optional(v.number()),
         // Where this thread's turns run (`acp/lib/host-thread.ts`): "host" = a coding agent on a paired
         // device. Unset = the cloud. Set at creation, never changed.
@@ -5969,6 +5975,9 @@ export const schema = defineSchema({
         // Hostnames the web search tool never returns (`chat/tools/search-domains.ts`). Absent = none.
         searchDomainBlocklist: v.optional(v.array(v.string())),
         sendBehavior: v.optional(v.string()),
+        // Idle chats move to the Settled group of the chat list after this many days (`@neore/client-runtime`, `thread-settle.ts`). Absent or 0 = off;
+        // 3, 7, 14 or 30 otherwise. Read by the clients only: settling is derived from the row, nothing is written.
+        settleIdleChatsAfterDays: v.optional(v.number()),
         // First-run setup steps the user skipped (`auth/setup-steps.ts`): "pair" | "ssh" | "agent". At most 8, capped by `auth/lib/setup-step-limits.ts`. Absent = none.
         setupStepsSkipped: v.optional(v.array(v.string())),
         // A chat whose reply is paused by a usage limit is snoozed until the reset time. Absent = off.

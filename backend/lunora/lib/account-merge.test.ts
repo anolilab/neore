@@ -5466,6 +5466,43 @@ describe("mergeGuestInto across two real shards", () => {
         });
     });
 
+    it("brings over a guest edit to a chat made after its copy, though the import of its pull request link stamped the copy", async () => {
+        const merge = twoShards();
+
+        try {
+            const id = (await merge.shards.guest.run(async (context: any) => {
+                const threadId = (await context.db.insert("threads", thread("linked"))) as string;
+
+                await context.db.insert("pullRequestThreads", {
+                    createdAt: 1,
+                    kind: "linked",
+                    number: 7,
+                    repository: "acme/app",
+                    threadId,
+                    title: "Fix",
+                    url: "https://github.com/acme/app/pull/7",
+                    userId: "guest",
+                });
+
+                return threadId;
+            })) as string;
+
+            merge.onceBefore("listShardRowsToClear", async () => {
+                await merge.shards.guest.run(
+                    async (context: any) => await context.db.patch("threads", id, { title: "renamed during the merge", updatedAt: 2 }),
+                );
+            });
+
+            await mergeToEnd(merge.call, "guest", "user");
+
+            const moved = (await merge.shards.user.run(async (context: any) => await context.db.get("threads", id))) as Row | null;
+
+            expect(moved?.title).toBe("renamed during the merge");
+        } finally {
+            merge.close();
+        }
+    });
+
     it("keeps a row edited between the clear's import and its delete, and moves it with the edit", async () => {
         const merge = twoShards();
 

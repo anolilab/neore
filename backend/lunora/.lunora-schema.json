@@ -38216,6 +38216,12 @@
           "optional": true,
           "unique": false
         },
+        "pullRequestEventAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "reasoningEffort": {
           "kind": "number",
           "nullable": false,
@@ -42313,6 +42319,12 @@
         },
         "sendBehavior": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "settleIdleChatsAfterDays": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false

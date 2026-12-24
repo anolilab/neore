@@ -13,6 +13,8 @@ import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import { returnedPrompts, useUnsavedChats } from "@/chat/returned-prompts";
 import { searchText } from "@/chat/search/text";
+import { isSettledRow, NOTHING_SETTLES, settleInputsOf } from "@/chat/settled";
+import { SettledHeader } from "@/chat/settled-header";
 import type { ThreadAction } from "@/chat/thread-actions";
 import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "@/chat/thread-actions";
 import { ThreadListRow } from "@/chat/thread-list-row";
@@ -96,11 +98,32 @@ const fetchThreadPage = async (cursor: string | null, startedAt: number): Promis
                 ...thread.lastReplyAt !== undefined && thread.lastReplyAt !== null && { lastReplyAt: thread.lastReplyAt },
                 ...thread.lastViewedAt !== undefined && thread.lastViewedAt !== null && { lastViewedAt: thread.lastViewedAt },
                 ...thread.runner === "host" && { runner: "host" as const },
+                settle: {
+                    isPinned: thread.pinnedAt !== undefined && thread.pinnedAt !== null,
+                    ...thread.lastUserMessageAt !== undefined && thread.lastUserMessageAt !== null && { lastUserMessageAt: thread.lastUserMessageAt },
+                    ...thread.pullRequestEventAt !== undefined && thread.pullRequestEventAt !== null && { pullRequestEventAt: thread.pullRequestEventAt },
+                },
                 ...thread.snoozedUntil !== undefined && thread.snoozedUntil !== null && { snoozedUntil: thread.snoozedUntil },
             };
             /* eslint-enable no-underscore-dangle */
         }),
     };
+};
+
+/** The person's settle setting and schedules. A failed read settles nothing: every chat stays where it is. */
+const fetchSettleInputs = async () => {
+    const client = getClient();
+
+    try {
+        const [settings, resumable] = await Promise.all([
+            client.query(api.auth.functions.getUserSettings, {}),
+            client.query(api.chat.composite.getResumableThreadIds, {}),
+        ]);
+
+        return settleInputsOf(settings, resumable);
+    } catch {
+        return NOTHING_SETTLES;
+    }
 };
 
 /** A host or worker status line for a row; any other thread shows one only while it is running. */
@@ -138,6 +161,9 @@ const ThreadList = () => {
     const [collections, setCollections] = useState<CollectionRow[]>([]);
     // The collections the person folded away: a header stays, its chats leave the list.
     const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+    // The settled chats are folded away until the person opens the group.
+    const [isSettledOpen, setIsSettledOpen] = useState(false);
+    const [settleInputs, setSettleInputs] = useState(NOTHING_SETTLES);
     // When the list was last read, for the snoozes that have ended by then.
     const [readAt, setReadAt] = useState(() => Date.now());
     // Once live data is in, a late read of the cache must not touch the list.
@@ -203,6 +229,7 @@ const ThreadList = () => {
                 return;
             }
 
+            const settleRead = fetchSettleInputs();
             const result = await readLiveThreadList({ cache, fetchFirstPage: (startedAt) => fetchThreadPage(null, startedAt) });
 
             if (isCancelled) {
@@ -251,6 +278,14 @@ const ThreadList = () => {
                     setCursor(result.page.continueCursor);
                     setIsDone(result.page.isDone);
                     reportRead("succeeded");
+
+                    // Last, so the list paints without it: until it answers, no chat has settled.
+                    const inputs = await settleRead;
+
+                    if (!isCancelled) {
+                        setSettleInputs(inputs);
+                    }
+
                     break;
                 }
                 case "unreachable": {
@@ -381,7 +416,15 @@ const ThreadList = () => {
     };
 
     const listed = threads.filter((thread) => isListed(thread));
-    const items = buildListItems({ collapsed, collections, now: readAt, showStatus: isLive, threads });
+    const items = buildListItems({
+        collapsed,
+        collections,
+        isSettled: (thread) => isSettledRow(thread, settleInputs, readAt),
+        isSettledOpen,
+        now: readAt,
+        showStatus: isLive,
+        threads,
+    });
     const onScreen = shownThreadIds(items);
     // A refresh that removes a chat, or a fold that hides one, must not leave it picked: only the chats on screen count.
     const selection = keepListed(picked, onScreen);
@@ -620,6 +663,19 @@ const ThreadList = () => {
                             }}
                             summary={item.summary}
                             text={controls.text}
+                        />
+                    );
+                }
+
+                if (item.kind === "settled") {
+                    return (
+                        <SettledHeader
+                            count={item.count}
+                            isCollapsed={item.isCollapsed}
+                            onToggle={() => {
+                                setIsSettledOpen((current) => !current);
+                            }}
+                            text={controls.text.settledCount}
                         />
                     );
                 }
