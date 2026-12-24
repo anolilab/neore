@@ -207,18 +207,40 @@ export const archiveClosedLinkChat = internalMutation
         }
 
         // A request that kept the chat open may just have closed: a merge the chat still owes may now archive it.
-        if (thread.userId === undefined) {
-            return false;
-        }
-
-        // Only with merged-chat archiving on is there an owed merge to archive for: the scan is skipped otherwise.
-        if (settings?.autoArchiveMergedChats !== true || settings.autoArchiveMergedChatsSince === undefined) {
-            return false;
-        }
-
         // The merged archive logs its own event (`merged_pull_request`), so this one is not logged again as a closed request.
-        return await archiveOwedMergesOf(ctx, thread.userId, args.threadId);
+        return await archiveOwedMergesIfOn(ctx, thread, settings);
     });
+
+/**
+ * The owed merge's attempt for a chat whose reply has just ended (`merged-archive-triggers.ts`). The same guards as any attempt are read
+ * here: a reply that started since, or a request the ended one left waiting on the owner, keeps the chat and the merge stays owed.
+ */
+export const archiveOwedMergesAfterReply = internalMutation
+    .input({ threadId: v.id("threads") })
+    .output(v.boolean())
+    .mutation(async ({ args, ctx }) => {
+        const thread = await ctx.db.get("threads", args.threadId);
+
+        if (thread?.userId === undefined) {
+            return false;
+        }
+
+        const settings = await ctx.db
+            .query("userSettings")
+            .withIndex("by_userId", (q) => q.eq("userId", thread.userId))
+            .unique();
+
+        return await archiveOwedMergesIfOn(ctx, thread, settings);
+    });
+
+/** Only with merged-chat archiving on is there an owed merge to archive for: the walk over the chat's links is skipped otherwise. */
+const archiveOwedMergesIfOn = async (ctx: MutationCtx, thread: Doc<"threads">, settings: Doc<"userSettings"> | null): Promise<boolean> => {
+    if (thread.userId === undefined || settings?.autoArchiveMergedChats !== true || settings.autoArchiveMergedChatsSince === undefined) {
+        return false;
+    }
+
+    return await archiveOwedMergesOf(ctx, thread.userId, thread._id);
+};
 
 type MergedArchiveArgs = {
     linkId: Id<"pullRequestThreads">;
@@ -375,7 +397,8 @@ const archiveOwedMergesOf = async (ctx: MutationCtx, userId: string, threadId: I
  * Called by `source-control` for each link the merge owes (`recordMergedPullRequest`), so a chat the person reopens later
  * is not archived again. The same guards as the idle archive keep the thread, re-read here. The answer says what to do
  * with the owed link: `archived` and `declined` are final, and settle the link in this transaction; `busy` (a run, a
- * request waiting on the owner, or a live guest link) is not, so the next read tries again.
+ * request waiting on the owner, or a live guest link) is not, so it is tried again when the chat's reply ends
+ * (`archiveOwedMergesAfterReply`) and on the next read.
  */
 export const archiveMergedThread = internalMutation
     .input({ linkId: v.id("pullRequestThreads"), number: v.number(), repository: v.string().max(MAX_LENGTH.short), threadId: v.id("threads") })

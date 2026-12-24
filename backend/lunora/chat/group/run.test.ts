@@ -188,6 +188,7 @@ let streamId: string;
 const skillIds: Record<string, string> = {};
 
 const { scriptedModel, stalledModel, stoppedStep, textStep, toolCallStep } = await import("./test-models");
+const { archiveThread } = await import("../../agent/threads");
 
 type ScriptedModel = ReturnType<typeof scriptedModel>;
 
@@ -843,6 +844,26 @@ describe("runGroupTurn — tool approval inside a group turn", () => {
         const row = await approvalRow();
 
         expect(row.config).not.toHaveProperty("dispatchOrigin");
+    });
+
+    it("brings back a chat the owner archived mid-turn when a speaker pauses for an approval", async () => {
+        await setGroup("supervisor", ["writer"]);
+        routerScript.speakers = ["p1"];
+        speakerTools.set("all", {
+            dangerous: tool({ description: "needs approval", execute: async () => "done", inputSchema: z.object({}), needsApproval: true }),
+        });
+        speakerModels.set(
+            "INSTR:writer",
+            scriptedModel([toolCallStep("dangerous", "call-1")], async () => {
+                await harness.run(async (ctx: any) => await ctx.runMutation(archiveThread, { threadId }));
+            }),
+        );
+
+        await runTurn();
+
+        const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
+
+        expect(thread).toMatchObject({ awaitingInput: "approval", status: "active" });
     });
 
     it("removes the pause when the user stops the resumed participant", async () => {

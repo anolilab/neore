@@ -339,6 +339,8 @@ export const updateThread = internalMutation
     .input({
         /** The run failed in place: a snoozed thread wakes in this same write (`patchThread`). */
         failed: v.optional(v.boolean()),
+        /** A run's end: a chat archived meanwhile stays archived (`patchThread`). */
+        keepArchived: v.optional(v.boolean()),
         /** A question the thread waits on stays what it waits on: an approval does not overwrite it (a sub-agent's pause). */
         keepQuestion: v.optional(v.boolean()),
         patch: v.object({ ...vThreadPatchFields }),
@@ -354,7 +356,7 @@ export const updateThread = internalMutation
         const keptQuestion = args.keepQuestion === true && awaitingInput === "approval" && oldThread.awaitingInput === "question";
 
         // The run-state rules (a pause ending, a pause or failure waking a snooze) live in `patchThread`.
-        await patchThread(ctx.db, args.threadId, keptQuestion ? rest : args.patch, { failed: args.failed });
+        await patchThread(ctx.db, args.threadId, keptQuestion ? rest : args.patch, { failed: args.failed, keepArchived: args.keepArchived });
 
         // A chat filed under another organization, stateless or temporary is no longer the one the share was made for.
         const refiled = args.patch.organizationId !== undefined && args.patch.organizationId !== oldThread.organizationId;

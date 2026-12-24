@@ -27,6 +27,7 @@ import {
     vWorktreeState,
 } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
+import { mergedArchiveTriggers } from "./agent/merged-archive-triggers";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
@@ -5165,7 +5166,7 @@ export const schema = defineSchema({
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {
-            return { ...threadSearchTriggers(t), ...groupSkillIndexTriggers(t), ...shareCardTriggers(t) };
+            return { ...threadSearchTriggers(t), ...groupSkillIndexTriggers(t), ...shareCardTriggers(t), ...mergedArchiveTriggers(t) };
         })
         .relations((r) => {
             return {

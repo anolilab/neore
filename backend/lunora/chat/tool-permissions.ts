@@ -933,6 +933,12 @@ export const recordPendingToolApprovals = internalMutation
                 await patchThread(ctx.db, thread._id, { awaitingInput });
             }
 
+            // A chat archived while its run went on comes back with the request, in the write that sends the push: an archived chat's
+            // push is dropped (`approvalPushNames`), and the run's own status write lands only later.
+            if (uniqueIds.size > 0 && thread?.status === "archived" && thread.deleted !== true) {
+                await patchThread(ctx.db, thread._id, { status: "active", updatedAt: createdAt });
+            }
+
             // The four-hour reminder is due on the owner's shard when this pause comes due. Scheduled here, not left to the idle
             // housekeeping sweep, which can wait a day and so miss the reminder's one-hour window (`lib/approval-reminder.ts`).
             if (uniqueIds.size > 0) {
