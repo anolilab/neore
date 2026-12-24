@@ -39,7 +39,8 @@ ingestion.
   unreadable document (a 500) with more than 4,096 chart and SmartArt frames,
   with frames and notes that together reread more than xberg's archive limit
   (48 MB of parts, compressed plus inflated, counted once per reference), with a
-  slide listed twice, or with zip entries that share bytes.
+  slide listed twice, with zip entries that share bytes, or with XML namespace
+  declarations the check cannot follow (PowerPoint writes none such).
 - Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
   file, no PDF attachment, and of an archive only its file list and text
   entries. The response never held what xberg found in them.

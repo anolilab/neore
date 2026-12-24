@@ -15,8 +15,9 @@ use std::{
 };
 
 use quick_xml::{
-    Reader, XmlVersion,
+    NsReader, XmlVersion,
     events::{BytesStart, Event},
+    name::{Namespace, NamespaceResolver, ResolveResult},
 };
 use xberg::SecurityLimits;
 use zip::ZipArchive;
@@ -33,7 +34,45 @@ const NOTES_SLIDE: [&str; 2] = [
     "http://purl.oclc.org/ooxml/officeDocument/relationships/notesSlide",
 ];
 
-type Package<'a> = ZipArchive<Cursor<&'a [u8]>>;
+/// The namespace of the attributes that point at a part, transitional and strict.
+const RELATIONSHIPS: [&str; 2] = [
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships",
+];
+
+/// The package, with its entries under the names `by_name` finds them by. It is
+/// not asked for one: a name that is not ASCII and names no entry sends it through
+/// every entry, once for each time.
+struct Package<'a> {
+    archive: ZipArchive<Cursor<&'a [u8]>>,
+    names: HashMap<String, usize>,
+}
+
+impl<'a> Package<'a> {
+    fn new(archive: ZipArchive<Cursor<&'a [u8]>>) -> Self {
+        let mut names = HashMap::with_capacity(archive.len());
+
+        for (index, (raw, name)) in archive
+            .file_names_raw()
+            .zip(archive.file_names())
+            .enumerate()
+        {
+            let Ok(name) = name else {
+                continue;
+            };
+
+            // An entry written as the name wins over a CP437 one that reads as it,
+            // and of those the first.
+            if raw == name.as_bytes() {
+                names.insert(name.into_owned(), index);
+            } else {
+                names.entry(name.into_owned()).or_insert(index);
+            }
+        }
+
+        Self { archive, names }
+    }
+}
 
 /// What xberg does for one slide.
 #[derive(Clone, Copy, Default)]
@@ -43,14 +82,14 @@ struct Cost {
     bytes: u64,
 }
 
-/// Why `package` must not reach xberg. `Ok` also for what is no presentation, or
+/// Why `bytes` must not reach xberg. `Ok` also for what is no presentation, or
 /// one xberg refuses by itself.
 ///
 /// Refused are a package whose entries share bytes, one that lists a slide twice,
 /// one with more than [`MAX_PART_FRAMES`] frames, and one whose frames and speaker
 /// notes together read more than xberg may inflate of one archive.
-pub fn check_presentation(package: &[u8], limits: &SecurityLimits) -> Result<(), &'static str> {
-    let Ok(mut archive) = ZipArchive::new(Cursor::new(package)) else {
+pub fn check_presentation(bytes: &[u8], limits: &SecurityLimits) -> Result<(), &'static str> {
+    let Ok(mut archive) = ZipArchive::new(Cursor::new(bytes)) else {
         return Ok(());
     };
 
@@ -70,7 +109,9 @@ pub fn check_presentation(package: &[u8], limits: &SecurityLimits) -> Result<(),
         return Err("presentation entries share data");
     }
 
-    let named: Vec<String> = archive
+    let mut package = Package::new(archive);
+    let named: Vec<String> = package
+        .archive
         .file_names()
         .filter_map(Result::ok)
         .filter(|name| name.starts_with("ppt/slides/slide") && name.ends_with(".xml"))
@@ -78,7 +119,7 @@ pub fn check_presentation(package: &[u8], limits: &SecurityLimits) -> Result<(),
         .collect();
     let max_bytes = limits.max_archive_size as u64;
     let mut remaining = max_bytes;
-    let listed = listed_slides(&mut archive, &mut remaining)?;
+    let listed = listed_slides(&mut package, &mut remaining)?;
 
     if listed.len() > limits.max_files_in_archive {
         return Err("presentation lists more slides than it may hold entries");
@@ -100,7 +141,7 @@ pub fn check_presentation(package: &[u8], limits: &SecurityLimits) -> Result<(),
             let cost = match counted.get(name.as_str()) {
                 Some(&cost) => cost,
                 None => {
-                    let cost = slide_cost(&mut archive, name, &mut remaining)?;
+                    let cost = slide_cost(&mut package, name, &mut remaining)?;
                     counted.insert(name, cost);
                     cost
                 }
@@ -126,7 +167,7 @@ pub fn check_presentation(package: &[u8], limits: &SecurityLimits) -> Result<(),
 /// `has_overlapping_entries`: it fails as a whole on one unreadable header, where
 /// xberg loses only that entry. The Word pass can skip on that; here it would
 /// refuse the document.
-fn entries_share_data(archive: &mut Package<'_>) -> bool {
+fn entries_share_data(archive: &mut ZipArchive<Cursor<&[u8]>>) -> bool {
     let mut ranges = Vec::with_capacity(archive.len());
 
     for index in 0..archive.len() {
@@ -146,16 +187,16 @@ fn entries_share_data(archive: &mut Package<'_>) -> bool {
 
 /// The slides the presentation lists, as xberg reads the list.
 fn listed_slides(
-    archive: &mut Package<'_>,
+    package: &mut Package<'_>,
     remaining: &mut u64,
 ) -> Result<Vec<String>, &'static str> {
     let mut slides = Vec::new();
 
     each_element(
-        archive,
+        package,
         "ppt/_rels/presentation.xml.rels",
         remaining,
-        |element| {
+        |element, _| {
             if element.local_name().as_ref() == "Relationship"
                 && let Some(kind) = attribute(element, "Type")
                 && kind.contains("slide")
@@ -179,30 +220,25 @@ fn listed_slides(
 /// The chart and SmartArt frames of the slide `name`, and what the parts it names
 /// weigh.
 fn slide_cost(
-    archive: &mut Package<'_>,
+    package: &mut Package<'_>,
     name: &str,
     remaining: &mut u64,
 ) -> Result<Cost, &'static str> {
     let mut frames = 0;
-    // The relationship ids of each frame, no further than the frame cap.
-    let mut references: Vec<Vec<String>> = Vec::new();
+    // The relationship id each frame shows, no further than the frame cap.
+    let mut references: Vec<String> = Vec::new();
 
-    // By local name, so no spelling of a namespace hides a frame.
-    each_element(archive, name, remaining, |element| {
-        if matches!(element.local_name().as_ref(), "chart" | "relIds") {
-            frames += 1;
+    // Elements by local name, so no spelling of a namespace hides a frame.
+    each_element(package, name, remaining, |element, namespaces| {
+        let wanted = match element.local_name().as_ref() {
+            "chart" => "id",
+            "relIds" => "dm",
+            _ => return,
+        };
+        frames += 1;
 
-            if frames <= MAX_PART_FRAMES {
-                references.push(
-                    element
-                        .attributes()
-                        .filter_map(Result::ok)
-                        .filter(|found| matches!(found.key.local_name().as_ref(), "id" | "dm"))
-                        .filter_map(|found| found.normalized_value(XmlVersion::Implicit1_0).ok())
-                        .map(Cow::into_owned)
-                        .collect(),
-                );
-            }
+        if frames <= MAX_PART_FRAMES {
+            references.extend(reference(element, namespaces, wanted));
         }
     })?;
 
@@ -212,10 +248,10 @@ fn slide_cost(
     let mut notes = None;
 
     each_element(
-        archive,
+        package,
         &format!("{directory}/_rels/{file}.rels"),
         remaining,
-        |element| {
+        |element, _| {
             if element.local_name().as_ref() == "Relationship"
                 && let Some(kind) = attribute(element, "Type")
                 && let Some(id) = attribute(element, "Id")
@@ -232,31 +268,61 @@ fn slide_cost(
         },
     )?;
 
-    let mut bytes = notes.map_or(0, |target| part_bytes(archive, directory, &target));
+    let mut bytes = notes.map_or(0, |target| reread_bytes(package, directory, &target));
+    let mut weighed = HashMap::new();
 
-    for ids in references {
-        let shown = ids
-            .iter()
-            .filter_map(|id| targets.get(id))
-            .map(|target| part_bytes(archive, directory, target))
-            .max();
+    for id in &references {
+        let shown = *weighed.entry(id).or_insert_with(|| {
+            targets
+                .get(id)
+                .map_or(0, |target| reread_bytes(package, directory, target))
+        });
 
-        bytes = bytes.saturating_add(shown.unwrap_or(0));
+        bytes = bytes.saturating_add(shown);
     }
 
     Ok(Cost { frames, bytes })
 }
 
-/// What one read of the part `target` names decodes and inflates: nothing for one
-/// that is not there.
-fn part_bytes(archive: &mut Package<'_>, directory: &str, target: &str) -> u64 {
-    resolve(directory, target)
-        .and_then(|path| {
-            let part = archive.by_name(&path).ok()?;
+/// The relationship id xberg reads of a frame: its `wanted` attribute in the
+/// relationships namespace. Transitional first, as xberg rewrites a strict
+/// namespace to it.
+fn reference(
+    element: &BytesStart<'_>,
+    namespaces: &NamespaceResolver,
+    wanted: &str,
+) -> Option<String> {
+    let found = RELATIONSHIPS.iter().find_map(|relationships| {
+        element
+            .attributes()
+            .with_checks(false)
+            .filter_map(Result::ok)
+            .find(|found| {
+                found.key.local_name().as_ref() == wanted
+                    && matches!(
+                        namespaces.resolve_attribute(found.key).0,
+                        ResolveResult::Bound(Namespace(uri)) if uri == *relationships
+                    )
+            })
+    })?;
 
-            Some(part.compressed_size().saturating_add(part.size()))
-        })
-        .unwrap_or(0)
+    found
+        .normalized_value(XmlVersion::Implicit1_0)
+        .ok()
+        .map(Cow::into_owned)
+}
+
+/// What one read through `target` costs xberg: the path it resolves, and what the
+/// part there, if any, decodes and inflates.
+fn reread_bytes(package: &mut Package<'_>, directory: &str, target: &str) -> u64 {
+    let part = resolve(directory, target).and_then(|path| {
+        let index = *package.names.get(&path)?;
+        let part = package.archive.by_index_raw(index).ok()?;
+
+        Some(part.compressed_size().saturating_add(part.size()))
+    });
+
+    (target.len() as u64).saturating_add(part.unwrap_or(0))
 }
 
 /// The entry a slide's relationship `target` names, as xberg resolves it from the
@@ -295,12 +361,15 @@ fn attribute(element: &BytesStart<'_>, name: &str) -> Option<String> {
 /// missing or broken one gives xberg nothing either. `remaining` is what may still
 /// be inflated, and an entry that declares more is refused unread.
 fn each_element(
-    archive: &mut Package<'_>,
+    package: &mut Package<'_>,
     name: &str,
     remaining: &mut u64,
-    mut visit: impl FnMut(&BytesStart<'_>),
+    mut visit: impl FnMut(&BytesStart<'_>, &NamespaceResolver),
 ) -> Result<(), &'static str> {
-    let Ok(part) = archive.by_name(name) else {
+    let Some(&index) = package.names.get(name) else {
+        return Ok(());
+    };
+    let Ok(part) = package.archive.by_index(index) else {
         return Ok(());
     };
 
@@ -308,12 +377,31 @@ fn each_element(
         .checked_sub(part.size())
         .ok_or("presentation slides inflate too far")?;
 
-    let mut reader = Reader::from_reader(BufReader::new(part));
+    let mut reader = NsReader::from_reader(BufReader::new(part));
     let mut buffer = Vec::new();
 
     loop {
         match reader.read_event_into(&mut buffer) {
-            Ok(Event::Start(element) | Event::Empty(element)) => visit(&element),
+            Ok(Event::Start(element) | Event::Empty(element)) => {
+                // xberg's parser decodes a character reference in a namespace name
+                // and this one does not, so it could hide a frame.
+                if element
+                    .attributes()
+                    .with_checks(false)
+                    .filter_map(Result::ok)
+                    .any(|found| {
+                        found.key.as_namespace_binding().is_some() && found.value.contains("&#")
+                    })
+                {
+                    return Err("presentation escapes a namespace name");
+                }
+
+                visit(&element, reader.resolver());
+            }
+            // Past the resolver's limits it stops, and xberg's parser does not.
+            Err(quick_xml::Error::Namespace(_)) => {
+                return Err("presentation namespaces cannot be followed");
+            }
             Ok(Event::Eof) | Err(_) => break,
             Ok(_) => {}
         }
@@ -494,6 +582,132 @@ mod tests {
         package[header] = 0;
 
         assert_eq!(check_presentation(&package, &limits()), Ok(()));
+    }
+
+    /// A one-slide deck whose slide holds `chart` in a frame, with the
+    /// relationships `rels` and the parts in `extra`.
+    fn one_chart(chart: &str, rels: &str, extra: &[(&str, &str)]) -> Vec<u8> {
+        let slide = format!(
+            r#"<p:sld xmlns:p="p" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">{chart}</p:sld>"#
+        );
+        let mut parts = vec![
+            ("ppt/slides/slide1.xml", slide.as_str()),
+            ("ppt/slides/_rels/slide1.xml.rels", rels),
+        ];
+        parts.extend_from_slice(extra);
+
+        deck(&[1], &[], &parts).finish().unwrap().into_inner()
+    }
+
+    fn chart_rels(target: &str) -> String {
+        format!(
+            r#"<Relationships><Relationship Id="rId3" Type="chart" Target="{target}"/></Relationships>"#
+        )
+    }
+
+    #[test]
+    fn weighs_only_the_reference_xberg_reads() {
+        let part = " ".repeat(9 * MIB as usize);
+        let extra = [("ppt/charts/chart1.xml", part.as_str())];
+        let rels = chart_rels("../charts/chart1.xml");
+        let check = |chart: &str| check_presentation(&one_chart(chart, &rels, &extra), &limits());
+
+        for uri in RELATIONSHIPS {
+            let chart = format!(r#"<c:chart xmlns:any="{uri}" any:id="rId3"/>"#);
+
+            assert_eq!(check(&chart), TOO_MUCH, "{uri}");
+        }
+
+        // An `id` outside the relationships namespace names no part.
+        for chart in [
+            r#"<c:chart id="rId3"/>"#,
+            r#"<c:chart xmlns:r="urn:other" r:id="rId3"/>"#,
+        ] {
+            assert_eq!(check(chart), Ok(()), "{chart}");
+        }
+    }
+
+    #[test]
+    fn refuses_namespaces_it_cannot_follow() {
+        let escaped = r#"<c:chart xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relation&#115;hips" r:id="rId3"/>"#;
+        let declarations: String = (0..200)
+            .map(|n| format!(r#" xmlns:n{n}="urn:n""#))
+            .collect();
+        let crowded = format!("<c:chart{declarations}/>");
+
+        for (chart, reason) in [
+            (escaped, "presentation escapes a namespace name"),
+            (&crowded, "presentation namespaces cannot be followed"),
+        ] {
+            assert_eq!(
+                check_presentation(&one_chart(chart, "", &[]), &limits()),
+                Err(reason)
+            );
+        }
+    }
+
+    #[test]
+    fn weighs_a_long_target_once_for_each_frame() {
+        let frames = chart_frame("rId3").repeat(100);
+        let rels = chart_rels(&"x".repeat(MIB as usize));
+        let package = deck(
+            &[1],
+            &[],
+            &[
+                (
+                    "ppt/slides/slide1.xml",
+                    &format!(
+                        r#"<p:sld xmlns:p="p" xmlns:r="{}">{frames}</p:sld>"#,
+                        RELATIONSHIPS[0]
+                    ),
+                ),
+                ("ppt/slides/_rels/slide1.xml.rels", &rels),
+            ],
+        );
+
+        assert_eq!(
+            check_presentation(&package.finish().unwrap().into_inner(), &limits()),
+            TOO_MUCH
+        );
+    }
+
+    #[test]
+    fn weighs_a_part_whose_name_is_not_utf8() {
+        let part = " ".repeat(9 * MIB as usize);
+        let chart = format!(r#"<c:chart xmlns:r="{}" r:id="rId3"/>"#, RELATIONSHIPS[0]);
+        let mut package = one_chart(
+            &chart,
+            &chart_rels("../charts/ch\u{e4}rt.xml"),
+            &[("ppt/charts/ch_rt.xml", &part)],
+        );
+        // 0x84 is CP437 for the same letter, in both headers of the entry.
+        let places: Vec<usize> = (0..package.len())
+            .filter(|&at| package[at..].starts_with(b"ppt/charts/ch_rt.xml"))
+            .collect();
+
+        assert_eq!(places.len(), 2);
+        for at in places {
+            package[at + "ppt/charts/ch".len()] = 0x84;
+        }
+
+        assert_eq!(check_presentation(&package, &limits()), TOO_MUCH);
+    }
+
+    #[test]
+    fn stays_fast_on_a_frame_with_very_many_ids() {
+        let ids: String = (0..100_000)
+            .map(|n| format!(r#" x{n}:id="rId3""#))
+            .collect();
+        // A name that is not ASCII and names no entry, among many entries.
+        let rels = chart_rels("../charts/ch\u{e4}rt.xml");
+        let padding: Vec<String> = (0..9_990).map(|n| format!("ppt/media/{n}")).collect();
+        let extra: Vec<(&str, &str)> = padding.iter().map(|path| (path.as_str(), "")).collect();
+        let package = one_chart(&format!("<c:chart{ids}/>"), &rels, &extra);
+        let started = std::time::Instant::now();
+
+        assert_eq!(check_presentation(&package, &limits()), Ok(()));
+        // Far above what it takes, far below one lookup for each id.
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
     }
 
     #[test]
