@@ -922,13 +922,13 @@ describe("what a takeover carries into a command on the computer", () => {
         const fileId = (await run(
             async (ctx) =>
                 await ctx.db.chatFiles.insert({
-                    contentType: "application/pdf",
-                    createdAt: 0,
                     filename: "notes.pdf",
-                    size: 10,
-                    storageKey: "k",
-                    userId: ownerId,
-                } as never),
+                    hash: "notes-pdf-hash",
+                    lastTouchedAt: 0,
+                    mediaType: "application/pdf",
+                    refcount: 1,
+                    storageId: "agent-files/notes-pdf-hash/k",
+                }),
         )) as string;
 
         await run(async (ctx) => {
@@ -1359,7 +1359,10 @@ describe("what a switch may target", () => {
         await expect(switchTo(source, hostTarget(device, CLAUDE), stranger)).rejects.toThrow();
 
         // A collaborator with a write grant may pick a cloud model, not start something on the owner's computer.
-        await run(async (ctx) => await ctx.db.insert("threadAccess", { createdAt: 1, ownerId, permission: "write", threadId: source, userId: stranger }));
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: ownerId, ownerId, permission: "write", threadId: source, userId: stranger }),
+        );
         await expect(switchTo(source, hostTarget(device, CLAUDE), stranger)).rejects.toThrow(NOT_THE_OWNER);
         expect(await rows("threads")).toHaveLength(1);
     });

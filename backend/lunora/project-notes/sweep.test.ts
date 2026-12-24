@@ -398,8 +398,8 @@ describe("the daily sweep", () => {
 
         const { cost } = await measureDb(async () => await call(sweepProjectNotes, {}));
 
-        // The deployment counts a claim three times and a delete twice: up to three more a row than the statements seen here.
-        expect(cost.global + SWEEP_NOTES_PAGE * 3).toBeLessThanOrEqual(25);
+        // The deployment counts a claim three times (the delete's second statement is measured here): up to two more a row than the statements seen here.
+        expect(cost.global + SWEEP_NOTES_PAGE * 2).toBeLessThanOrEqual(25);
     });
 });
 

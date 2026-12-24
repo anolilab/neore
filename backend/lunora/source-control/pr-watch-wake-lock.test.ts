@@ -157,7 +157,7 @@ describe("making a chat shared while a wake turn holds it", () => {
         await expect(publish()).rejects.toMatchObject(message);
 
         // Nothing was written: no grant row, and the chat is still private.
-        const grants = await harness.run(async (ctx: any) => await ctx.db.query("threadAccess").collect());
+        const grants = await harness.run(async (ctx: any) => await ctx.db.threadAccess.findMany({}).then((found: { page: any[] }) => found.page));
         const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", threadId));
 
         expect(grants).toHaveLength(0);

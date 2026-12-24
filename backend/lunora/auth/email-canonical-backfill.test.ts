@@ -3,12 +3,11 @@
  * per call from that completed check, never by picking one of two accounts that fold to one address. The deploy's runner
  * drives these calls here.
  */
-import { DatabaseSync } from "node:sqlite";
-
 import { canonicalEmail, resolveAuthOptions } from "@lunora/auth";
-import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it, vi } from "vitest";
 
+import type { GlobalSqlite } from "../../test/better-auth-dates";
+import { harnessWithSqlite } from "../../test/better-auth-dates";
 import type { BackfillCall, BackfillRequest } from "../../../scripts/data-migrations";
 import { runEmailCanonicalBackfill } from "../../../scripts/data-migrations";
 import type { Id } from "../_generated/dataModel";
@@ -41,22 +40,22 @@ const userRow = (email: string, extra: Record<string, unknown> = {}) => {
 /**
  * Stores a `user` row's dates as better-auth leaves them in D1: its Lunora adapter sets `supportsDates: false` and writes
  * past Lunora's validators, so `createdAt`/`updatedAt` hold ISO strings in `v.number()` columns. The harness validates its
- * writes, so the row is rewritten under it, in the document its SQLite holds. A date not given is the stored one as ISO.
+ * writes, so the row is rewritten under it, in the D1-like database that holds `.global()` tables. A date not given is the stored one as ISO.
  */
 const storeDatesAsText = (email: string, dates: { banExpires?: string; createdAt?: string; updatedAt?: string } = {}): void => {
-    const table = harnessSqlite!.prepare(`SELECT id, __doc__ FROM "user" WHERE json_extract(__doc__, '$.email') = ?`);
-    const { __doc__: stored, id } = table.get(email) as { __doc__: string; id: string };
-    const doc = JSON.parse(stored) as Record<string, unknown>;
+    const stored = harnessSqlite!.prepare(`SELECT id, createdAt, updatedAt FROM "user" WHERE email = ?`).get(email) as {
+        createdAt: number;
+        id: string;
+        updatedAt: number;
+    };
+    const createdAt = dates.createdAt ?? new Date(stored.createdAt).toISOString();
+    const updatedAt = dates.updatedAt ?? new Date(stored.updatedAt).toISOString();
 
-    for (const column of ["createdAt", "updatedAt"] as const) {
-        doc[column] = dates[column] ?? new Date(doc[column] as number).toISOString();
-    }
+    harnessSqlite!.prepare(`UPDATE "user" SET createdAt = ?, updatedAt = ? WHERE id = ?`).run(createdAt, updatedAt, stored.id);
 
     if (dates.banExpires !== undefined) {
-        doc["banExpires"] = dates.banExpires;
+        harnessSqlite!.prepare(`UPDATE "user" SET banExpires = ? WHERE id = ?`).run(dates.banExpires, stored.id);
     }
-
-    harnessSqlite!.prepare(`UPDATE "user" SET __doc__ = ? WHERE id = ?`).run(JSON.stringify(doc), id);
 };
 
 /** Every user row as `[email, emailCanonical]`, in email order. */
@@ -261,15 +260,13 @@ const refusal = async (work: Promise<unknown>): Promise<string> => {
     return "not refused";
 };
 
-/** The SQLite under the latest {@link withHarness}. */
-let harnessSqlite: DatabaseSync | undefined;
+/** The database under the latest {@link withHarness}'s `.global()` tables. */
+let harnessSqlite: GlobalSqlite | undefined;
 
 const withHarness = async <T>(body: (ctx: any) => Promise<T>): Promise<T> => {
-    const prepare = vi.spyOn(DatabaseSync.prototype, "prepare");
-    const harness = lunoraTest(schema as never);
+    const { harness, sqlite } = harnessWithSqlite(schema);
 
-    harnessSqlite = prepare.mock.contexts[0] as DatabaseSync;
-    prepare.mockRestore();
+    harnessSqlite = sqlite;
 
     try {
         return await harness.run(body);

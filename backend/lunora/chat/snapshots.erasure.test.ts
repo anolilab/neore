@@ -135,6 +135,16 @@ describe("a create beside an erasure or a removed grant", () => {
                     ),
                 ).rejects.toMatchObject({ code: "FORBIDDEN" });
                 expect(race.deletes).toEqual(BACKED_OUT);
+
+                // The mark is a `.global()` row the refused create does not take back (the erasure that wrote it is still running), so
+                // it is cleared here for the next case, which asks for a draft from an account that is not being erased.
+                await harness.run(async (ctx: any) => {
+                    const { page } = await ctx.db.accountMoves.findMany({});
+
+                    for (const move of page as { _id: string }[]) {
+                        await ctx.db.delete("accountMoves", move._id);
+                    }
+                });
             }
         });
 
@@ -343,7 +353,7 @@ describe("a create beside an erasure or a removed grant", () => {
                     for (const written of [1, 2, 3] as const) {
                         await harness.run(async (ctx: any) => {
                             for (const table of [...TABLES, "accountMoves"] as const) {
-                                const all = (await ctx.db.query(table).collect()) as { _id: string }[];
+                                const all = (await ctx.db[table].findMany({}).then((found: { page: any[] }) => found.page)) as { _id: string }[];
 
                                 for (const row of all) {
                                     await ctx.db.delete(table, row._id);
@@ -397,25 +407,13 @@ describe("a create beside an erasure or a removed grant", () => {
                     }
                 });
 
-                const count = async () => {
-                    let total = 0;
-
-                    for (const table of TABLES) {
-                        const all = (await rows(table)) as unknown[];
-
-                        total += all.length;
-                    }
-
-                    return total;
-                };
                 let calls = 0;
 
                 for (;;) {
-                    const before = await count();
                     const { cost, result } = await measureDb(async () => await harness.run(async (ctx: any) => await eraseChatSnapshotsBatch(ctx, OWNER)));
 
-                    // A delete reads the row and removes it deployed, so each row gone counts once more than the harness's single statement.
-                    expect(cost.global + (before - (await count()))).toBeLessThanOrEqual(50);
+                    // A delete reads the row and removes it, two statements the harness's D1 runs and measures.
+                    expect(cost.global).toBeLessThanOrEqual(50);
                     calls += 1;
 
                     if (!(result as { hasMore: boolean }).hasMore) {

@@ -157,10 +157,10 @@ describe("the maker's cap across shards", () => {
         const { cost } = await measureDb(async () => await expect(createAsAdmin()).rejects.toMatchObject({ code: "FORBIDDEN" }));
 
         // Every statement on a `.global()` table, whoever makes it: the create's own, and the few of the racing writes above that the harness
-        // runs inside this call (a deployed create runs none of them). A delete is two statements deployed (it reads the row, then removes
-        // it) and one here, so each delete the create made counts once more.
-        // Measured at 31, well under the invocation's limit: a round for a place more, or a delete more, shows here before it reaches it.
-        expect(cost.global + race.deletes.length).toBeLessThanOrEqual(WORST_CREATE_STATEMENTS);
+        // runs inside this call (a deployed create runs none of them). A delete is two statements (it reads the row, then removes it), and
+        // the harness's D1 runs both, so each is measured. Measured at 32 (31 when a delete counted as one statement and the create's
+        // own deletes were added by hand): the one more is the racing grant delete above, which only the harness runs.
+        expect(cost.global).toBeLessThanOrEqual(WORST_CREATE_STATEMENTS);
     });
 
     it("gives the place of a link that has lapsed to the next create, before the sweep has taken it", async () => {

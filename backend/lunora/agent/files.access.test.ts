@@ -78,7 +78,7 @@ describe("getFileForUser", () => {
 
         await harness.run(async (ctx: any) => await ctx.runMutation(deleteFiles, { fileIds: [fileId], force: true }));
 
-        const grants = await harness.run(async (ctx: any) => await ctx.db.query("chatFileAccess").collect());
+        const grants = await harness.run(async (ctx: any) => await ctx.db.chatFileAccess.findMany({}).then((found: { page: any[] }) => found.page));
 
         expect(grants).toEqual([]);
     });

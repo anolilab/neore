@@ -242,7 +242,10 @@ describe("what a response holds", () => {
             );
         }
 
-        await run(async (ctx) => await ctx.db.insert("threadAccess", { grantedAt: NOW, ownerId: BOB, permission: "read", threadId: invited, userId: ALICE }));
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadAccess", { grantedAt: NOW, grantedBy: BOB, ownerId: BOB, permission: "read", threadId: invited, userId: ALICE }),
+        );
 
         for (const [index, itemId] of [own, locked, invited, gone].entries()) {
             await event({ actorId: ALICE, at: NOW - index, itemId });
@@ -264,6 +267,7 @@ describe("what a response holds", () => {
                         name,
                         organizationId: ORG,
                         slug: name,
+                        source: { type: "editor" },
                         updatedAt: NOW,
                         userId,
                         visibility,
@@ -304,7 +308,16 @@ describe("what a response holds", () => {
         };
         const grant = async (threadId: string, extra: Record<string, unknown>): Promise<void> => {
             await run(
-                async (ctx) => await ctx.db.insert("threadAccess", { grantedAt: NOW, ownerId: BOB, permission: "read", threadId, userId: ALICE, ...extra }),
+                async (ctx) =>
+                    await ctx.db.insert("threadAccess", {
+                        grantedAt: NOW,
+                        grantedBy: BOB,
+                        ownerId: BOB,
+                        permission: "read",
+                        threadId,
+                        userId: ALICE,
+                        ...extra,
+                    }),
             );
         };
         const expired = await chat();
@@ -313,7 +326,17 @@ describe("what a response holds", () => {
 
         await grant(expired, { expiresAt: NOW - 1 });
         await grant(tombstoned, { revision: -2 });
-        await run(async (ctx) => await ctx.db.insert("threadShares", { organizationId: ORG, orgSharedAt: NOW, ownerId: BOB, shareId: "s1", threadId: shared }));
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadShares", {
+                    organizationId: ORG,
+                    orgPermission: "read",
+                    orgSharedAt: NOW,
+                    ownerId: BOB,
+                    shareId: "s1",
+                    threadId: shared,
+                }),
+        );
         await member(ALICE, "member");
         await member(BOB, "member");
 

@@ -299,7 +299,7 @@ const send = async (body: Record<string, unknown>): Promise<{ json: any; status:
 };
 
 const countRows = async (table: "messages" | "persistentStreams" | "startClaimRoutes" | "threadGoals" | "threads") =>
-    await run(async (ctx) => (await ctx.db.query(table).collect()).length);
+    await run(async (ctx) => (await ctx.db[table].findMany({})).page.length);
 
 /** What the send's claim recorded. */
 const startRecord = async (clientMessageId: string): Promise<{ goalId?: string; messageId?: string; streamId?: string; threadId?: string }> =>
@@ -1046,7 +1046,7 @@ describe("/chat/start with clientMessageId", () => {
         expect(await keys()).toStrictEqual(["collaborator:theirs", "other-collaborator:someone-elses", `${OWNER}:own`]);
 
         // The routes say which owner shards hold the collaborator's claims: one for each collaborator, none for the owner.
-        const routes = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+        const routes = await run(async (ctx) => await ctx.db.startClaimRoutes.findMany({}).then((found: { page: any[] }) => found.page));
 
         expect(
             routes
@@ -1067,7 +1067,7 @@ describe("/chat/start with clientMessageId", () => {
         expect(swept.unfinished).toBeNull();
         expect(await keys()).toStrictEqual(["other-collaborator:someone-elses", `${OWNER}:own`]);
 
-        const left = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+        const left = await run(async (ctx) => await ctx.db.startClaimRoutes.findMany({}).then((found: { page: any[] }) => found.page));
 
         expect(left.map((route: { userId: string }) => route.userId)).toStrictEqual(["other-collaborator"]);
     });
@@ -1128,7 +1128,7 @@ describe("/chat/start with clientMessageId", () => {
 
         // The guest merged into an account: the route follows it (`startClaimRoutes.accountId`, re-pointed by the merge's global pass).
         await run(async (ctx) => {
-            const [route] = await ctx.db.query("startClaimRoutes").collect();
+            const [route] = await ctx.db.startClaimRoutes.findMany({}).then((found: { page: any[] }) => found.page);
 
             await ctx.db.patch("startClaimRoutes", route._id, { accountId: "account-n" });
         });
@@ -1184,7 +1184,7 @@ describe("/chat/start with clientMessageId", () => {
             `${OWNER}:old`,
         ]);
 
-        const routes = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+        const routes = await run(async (ctx) => await ctx.db.startClaimRoutes.findMany({}).then((found: { page: any[] }) => found.page));
 
         expect(routes.map((route: { ownerId: string; userId: string }) => `${route.userId}>${route.ownerId}`)).toStrictEqual([`collaborator>${OWNER}`]);
 
@@ -1267,7 +1267,7 @@ describe("/chat/start with clientMessageId", () => {
 
         await send({ clientMessageId: "guest-send", threadId });
 
-        const routes = await run(async (ctx) => await ctx.db.query("startClaimRoutes").collect());
+        const routes = await run(async (ctx) => await ctx.db.startClaimRoutes.findMany({}).then((found: { page: any[] }) => found.page));
 
         expect(routes.map((route: { accountId: string; userId: string }) => [route.accountId, route.userId])).toStrictEqual([["account-m", "guest-b"]]);
     });

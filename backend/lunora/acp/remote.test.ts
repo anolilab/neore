@@ -6351,9 +6351,9 @@ describe("a project remembers its runner", () => {
         expect((changed?.projectRunnerDefaults as Record<string, Row>)[projectId]).toMatchObject({ folderId: "f2", threadAt: 3000, threadId: "thread-a" });
         expect(await settingsHistory()).toBe(historyAfterFirst + 1);
 
-        // The update is the one row with an `oldDoc`: the insert before it can share its millisecond, so `ts` cannot tell them apart.
+        // The update is the one row with an `oldDoc` (D1 reads the insert's unset `v.any()` column back as `null`): the insert before it can share its millisecond, so `ts` cannot tell them apart.
         const history = await rows("documentHistory", { documentId: changed?._id, tableName: "userSettings" });
-        const update = history.find((entry) => entry.oldDoc !== undefined);
+        const update = history.find((entry) => entry.oldDoc !== undefined && entry.oldDoc !== null);
 
         expect(update).toBeDefined();
         expect(update?.doc).not.toHaveProperty("projectRunnerDefaults");

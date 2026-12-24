@@ -159,7 +159,15 @@ describe("install steps", () => {
     it("keeps a child when the rollback that deletes it no longer holds the install", async () => {
         const { generation, installId } = await run(async (context) => await context.runMutation(createInstallRow, start));
         const skillId = await run(
-            async (context) => await context.db.insert("skills", { description: "d", instructions: "i", name: "Kept", slug: "kept", userId: OWNER }),
+            async (context) =>
+                await context.db.insert("skills", {
+                    description: "d",
+                    instructions: "i",
+                    name: "Kept",
+                    slug: "kept",
+                    source: { type: "editor" },
+                    userId: OWNER,
+                }),
         );
 
         const outcome = await run(
@@ -175,7 +183,7 @@ describe("install steps", () => {
     describe("a plugin rollback of a skill", () => {
         const created = async () => {
             const { generation, installId } = await run(async (context) => await context.runMutation(createInstallRow, start));
-            const row = { description: "d", instructions: "i", name: "Mine", slug: "mine", userId: OWNER };
+            const row = { description: "d", instructions: "i", name: "Mine", slug: "mine", source: { type: "editor" as const }, userId: OWNER };
             const skillId = await run(async (context) => await context.db.insert("skills", row));
 
             return { expectedHash: await skillRowHash(row), generation, installId, skillId };

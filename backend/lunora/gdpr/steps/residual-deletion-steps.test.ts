@@ -86,7 +86,8 @@ const ROWS: Record<string, (userId: string, index: number, refs: Record<string, 
     },
 };
 
-const rowsOf = async (table: string): Promise<{ userId?: string }[]> => await harness.run(async (ctx: any) => await ctx.db.query(table).collect());
+const rowsOf = async (table: string): Promise<{ userId?: string }[]> =>
+    await harness.run(async (ctx: any) => await ctx.db[table].findMany({}).then((found: { page: any[] }) => found.page));
 
 const countFor = async (table: string, userId: string): Promise<number> => {
     const rows = await rowsOf(table);

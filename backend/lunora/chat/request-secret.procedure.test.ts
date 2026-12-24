@@ -176,7 +176,10 @@ describe("answerSecretRequest", () => {
     });
 
     it("refuses the owner's value for a turn a collaborator started, since no consumer could spend it, but lets them decline", async () => {
-        await harness.run(async (ctx: any) => await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId, userId: COLLABORATOR }));
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: COLLABORATOR }),
+        );
         await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("messages", {
@@ -209,7 +212,10 @@ describe("answerSecretRequest", () => {
     });
 
     it("refuses a write collaborator: only the owner's secret can be handed over, and only by the owner", async () => {
-        await harness.run(async (ctx: any) => await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId, userId: COLLABORATOR }));
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId, userId: COLLABORATOR }),
+        );
 
         await expect(answer(COLLABORATOR, SECRET)).rejects.toMatchObject({ code: "FORBIDDEN" });
         expect(await rows("requestedSecrets")).toHaveLength(0);

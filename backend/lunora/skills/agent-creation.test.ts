@@ -42,7 +42,14 @@ vi.mock("./create-skill", async (importOriginal) => {
         insertSkill: async (...[ctx, owner, args, plugin, onInserted]: Parameters<typeof actual.insertSkill>) => {
             const remove = ctx.db.delete.bind(ctx.db);
             const seed = async (): Promise<string> =>
-                await ctx.db.insert("skills", { description: "d", instructions: "i", name: "n", slug: args.slug, userId: owner.userId } as never);
+                await ctx.db.insert("skills", {
+                    description: "d",
+                    instructions: "i",
+                    name: "n",
+                    slug: args.slug,
+                    source: { type: "editor" },
+                    userId: owner.userId,
+                } as never);
 
             ctx.db.delete = (async (table: never, id: never) => {
                 written.deleted.push([table, id]);
@@ -300,7 +307,16 @@ describe("createSkillFromAgent never shadows a skill", () => {
     const seedSkill = async (fields: Record<string, unknown>): Promise<string> =>
         await harness.run(
             async (ctx: any) =>
-                await ctx.db.insert("skills", { currentVersion: 1, description: "d", instructions: "i", name: "n", slug: "review", userId: B, ...fields }),
+                await ctx.db.insert("skills", {
+                    currentVersion: 1,
+                    description: "d",
+                    instructions: "i",
+                    name: "n",
+                    slug: "review",
+                    source: { type: "editor" },
+                    userId: B,
+                    ...fields,
+                }),
         );
     const createReview = async (): Promise<string> => {
         const { status } = await create(proposal(await seedThread(A), { slug: "review" }));

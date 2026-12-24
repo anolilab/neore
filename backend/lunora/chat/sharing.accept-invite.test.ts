@@ -142,7 +142,11 @@ const giveAccess = async (threadId: string, permission: string, revision?: numbe
 
 const permissionOf = async (threadId: string): Promise<string | undefined> =>
     await harness.run(async (ctx: any) => {
-        const rows = (await ctx.db.query("threadAccess").collect()) as { permission: string; threadId: string; userId: string }[];
+        const rows = (await ctx.db.threadAccess.findMany({}).then((found: { page: any[] }) => found.page)) as {
+            permission: string;
+            threadId: string;
+            userId: string;
+        }[];
 
         return rows.find((row) => row.threadId === threadId && row.userId === GRANTEE)?.permission;
     });
@@ -283,7 +287,9 @@ describe("acceptThreadInvite", () => {
 
         await expect(as(guest).mutation(acceptThreadInvite as never, { inviteToken } as never)).rejects.toThrow("moved to a signed-in account");
 
-        const rows = (await harness.run(async (ctx: any) => await ctx.db.query("threadAccess").collect())) as { userId: string }[];
+        const rows = (await harness.run(async (ctx: any) => await ctx.db.threadAccess.findMany({}).then((found: { page: any[] }) => found.page))) as {
+            userId: string;
+        }[];
 
         expect(rows.filter((row) => row.userId === guest)).toStrictEqual([]);
     });
@@ -327,7 +333,7 @@ describe("acceptThreadInvite", () => {
         }
 
         const accessId = await harness.run(async (ctx: any) => {
-            const rows = (await ctx.db.query("threadAccess").collect()) as { _id: string; threadId: string }[];
+            const rows = (await ctx.db.threadAccess.findMany({}).then((found: { page: any[] }) => found.page)) as { _id: string; threadId: string }[];
 
             return rows.find((row) => row.threadId === threadId)?._id;
         });
@@ -484,7 +490,11 @@ describe("raiseInviteGrant", () => {
         await harness.run(async (ctx: any) => await ctx.runMutation(registry.get("agent_sharing:raiseInviteGrant"), { accessId, permission }));
     const accessOf = async (threadId: string) =>
         await harness.run(async (ctx: any) => {
-            const rows = (await ctx.db.query("threadAccess").collect()) as { _id: string; revision?: number; threadId: string }[];
+            const rows = (await ctx.db.threadAccess.findMany({}).then((found: { page: any[] }) => found.page)) as {
+                _id: string;
+                revision?: number;
+                threadId: string;
+            }[];
 
             return rows.find((row) => row.threadId === threadId)!;
         });
@@ -516,7 +526,11 @@ describe("raiseInviteGrant", () => {
 describe("undoInviteGrant", () => {
     const grantOf = async (threadId: string) =>
         await harness.run(async (ctx: any) => {
-            const rows = (await ctx.db.query("threadAccess").collect()) as { _id: string; threadId: string; userId: string }[];
+            const rows = (await ctx.db.threadAccess.findMany({}).then((found: { page: any[] }) => found.page)) as {
+                _id: string;
+                threadId: string;
+                userId: string;
+            }[];
 
             return rows.find((row) => row.threadId === threadId && row.userId === GRANTEE);
         });

@@ -649,11 +649,15 @@ describe("uninstall", () => {
         await run(async (context) => {
             await context.db.patch("threads", prompted, { customSystemPrompt: "Be terse." });
             await context.db.insert("threadInvites", {
-                createdBy: OWNER,
                 expiresAt: Date.now() + 60_000,
+                invitedBy: OWNER,
+                invitedEmail: "invitee@example.com",
+                inviteToken: "plugin-chat-invite",
+                ownerId: OWNER,
+                permission: "read",
                 status: "pending",
                 threadId: shared,
-            } as never);
+            });
         });
 
         expect(await claim(plain)).toBe(true);

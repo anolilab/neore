@@ -18,8 +18,12 @@ Rules for agents writing tests and for review bots reviewing them. Change this f
 
 ## How
 
-- Cross-shard behaviour shows only in e2e: the harness is one database for every shard (`backend/lunora/AGENTS.md`;
-  anolilab/lunora#2154).
+- Cross-shard behaviour of code that calls `callOnShard` shows only in e2e: `lunoraTest` gives each shard its own rows
+  (`t.forShard(key)`, the `shardKey` option) and shares the `.global()` tables on a D1-like database of its own, but our
+  setup (`backend/test/setup-harness.ts`) runs `callOnShard` on the current shard (`backend/lunora/AGENTS.md`;
+  anolilab/lunora#2154). A `.global()` write is outside the shard's transaction, as deployed: a mutation that throws
+  leaves its D1 rows behind. A delete or patch of such a row reads it first, two statements, which `test/db-cost.ts`
+  measures as they are; call `warmGlobalDb` before `measureDb`, so the database's one-off setup is not counted.
 - Time: fake timers and an injected clock, never a real wait or a wall-clock comparison. A test that crosses an hour or
   day boundary pins the clock.
 - No per-test timeout and no `retry`. A flaky test is fixed, not retried or skipped without a written reason.

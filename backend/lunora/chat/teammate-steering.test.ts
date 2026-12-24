@@ -696,7 +696,7 @@ describe("the run's take", () => {
     it("lapses it when the sender's grant is gone", async () => {
         await hold({ acceptedAt: 2 });
         await harness.run(async (ctx: any) => {
-            const grants = await ctx.db.query("threadAccess").collect();
+            const grants = await ctx.db.threadAccess.findMany({}).then((found: { page: any[] }) => found.page);
 
             await ctx.db.delete("threadAccess", grants.find((grant: { userId: string }) => grant.userId === WRITER)._id);
         });
@@ -841,9 +841,9 @@ describe("the sender's account erasure", () => {
         await harness.run(async (ctx: any) => await ctx.runMutation(eraseStartClaimsOfUser, { userId: WRITER }));
 
         await expect(entries()).resolves.toMatchObject([{ authorId: SECOND }, { authorId: WRITER, status: "delivered" }]);
-        await expect(harness.run(async (ctx: any) => await ctx.db.query("startClaimRoutes").collect())).resolves.toContainEqual(
-            expect.objectContaining({ ownerId: OWNER, userId: WRITER }),
-        );
+        await expect(
+            harness.run(async (ctx: any) => await ctx.db.startClaimRoutes.findMany({}).then((found: { page: any[] }) => found.page)),
+        ).resolves.toContainEqual(expect.objectContaining({ ownerId: OWNER, userId: WRITER }));
     });
 
     it("reaches a waiting entry past the first page of the shard's live replies", async () => {

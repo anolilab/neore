@@ -2058,7 +2058,14 @@ describe("a person pauses the reply", () => {
             await harness.run(async (ctx: any) => await ownerRequestOpen(ctx, await ctx.db.get("threads", ids.threadId as never), Date.now()));
 
         await harness.run(async (ctx: any) => {
-            await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: ids.threadId, userId: "guest-1" });
+            await ctx.db.insert("threadAccess", {
+                grantedAt: 0,
+                grantedBy: OWNER,
+                ownerId: OWNER,
+                permission: "write",
+                threadId: ids.threadId,
+                userId: "guest-1",
+            });
         });
         modelState.model = planned([toolCallStep("echo", "call-1"), textStep("Done.")]);
         await askPause();
@@ -2193,7 +2200,14 @@ describe("a person pauses the reply", () => {
 
     it("refuses a collaborator pausing the owner's reply", async () => {
         await harness.run(async (ctx: any) => {
-            await ctx.db.insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: ids.threadId, userId: "guest-1" });
+            await ctx.db.insert("threadAccess", {
+                grantedAt: 0,
+                grantedBy: OWNER,
+                ownerId: OWNER,
+                permission: "write",
+                threadId: ids.threadId,
+                userId: "guest-1",
+            });
         });
 
         await expect(harness.withIdentity({ userId: "guest-1" } as never).mutation(pauseRun as never, { threadId: ids.threadId } as never)).rejects.toThrow();

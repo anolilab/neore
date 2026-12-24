@@ -10,7 +10,7 @@ import { RETENTION_MS, recordMcpEvent } from "./events-log";
 /** The shard's census row, read from the test database (the one row a test shard holds). */
 const censusOf = async (harness: ReturnType<typeof lunoraTest>): Promise<{ nextDueAt?: number; retentionDueAt?: number } | undefined> =>
     (await harness.run(async (context: any) => {
-        const rows = await context.db.query("shardActivity").take(10);
+        const rows = await context.db.shardActivity.findMany({ limit: 10 }).then((found: { page: any[] }) => found.page);
 
         return rows[0];
     })) as { nextDueAt?: number; retentionDueAt?: number } | undefined;

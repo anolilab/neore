@@ -19,7 +19,7 @@ import schema from "../schema";
 import { DELETION_MARKER_TTL_MS } from "../projects/repositories";
 import { listProjectNotesForExport } from "./export";
 import { mergeProjectNoteRowsPage } from "./merge";
-import { deleteUserProjectNotes, ERASE_PAGE, eraseProjectNotes, eraseProjectNotesForUser, sweepUnfinishedProjectNoteErasures } from "./gdpr";
+import { deleteUserProjectNotes, eraseProjectNotes, eraseProjectNotesForUser, sweepUnfinishedProjectNoteErasures } from "./gdpr";
 import { EDITOR, type Harness, grant, makeProject, OWNER, READER, rowById, rowsOf, seedNote, STRANGER, turnOn, world } from "./test-support";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -192,11 +192,10 @@ describe("a member erases their account", () => {
         let worst = 0;
 
         for (; calls < 20; calls += 1) {
-            const before = await rowsOf(harness, "projectNotes", { authorId: EDITOR });
             const { cost, result } = await measureDb(async () => await run(async (ctx) => await eraseProjectNotesForUser(ctx, EDITOR)));
 
-            // A delete or a patch reads before it writes: the measured statements plus one more per row changed.
-            worst = Math.max(worst, cost.global + Math.min(before.length, ERASE_PAGE));
+            // A delete or a patch reads before it writes: the harness's D1 runs both statements, so they are measured as they are.
+            worst = Math.max(worst, cost.global);
 
             if (!(result as { hasMore: boolean }).hasMore) {
                 break;
@@ -239,11 +238,9 @@ describe("a project's owner erases their account", () => {
         let worst = 0;
 
         for (let calls = 0; calls < 30; calls += 1) {
-            const before = (await rows("projectNotes")).length + (await rows("projectNoteGrants")).length + (await rows("projectNoteState")).length;
             const { cost, result } = await measureDb(async () => await run(async (ctx) => await eraseProjectNotesForUser(ctx, OWNER)));
-            const after = (await rows("projectNotes")).length + (await rows("projectNoteGrants")).length + (await rows("projectNoteState")).length;
 
-            worst = Math.max(worst, cost.global + (before - after));
+            worst = Math.max(worst, cost.global);
 
             if (!(result as { hasMore: boolean }).hasMore) {
                 break;
@@ -409,12 +406,10 @@ describe("an account merge", () => {
         let calls = 0;
 
         for (; calls < 40; calls += 1) {
-            const before = (await rows("projectNotes")).length + (await rows("projectNoteGrants")).length + (await rows("projectNoteState")).length;
             const { cost, result } = await measureDb(async () => await run(async (ctx) => await mergeProjectNoteRowsPage(ctx, GUEST, NEW_ACCOUNT)));
-            const after = (await rows("projectNotes")).length + (await rows("projectNoteGrants")).length + (await rows("projectNoteState")).length;
 
-            // A patch or a delete reads before it writes: the measured statements plus one more per row changed or removed.
-            worst = Math.max(worst, cost.global + Math.max(before - after, (result as { moved: number }).moved));
+            // A patch or a delete reads before it writes: the harness's D1 runs both statements, so they are measured as they are.
+            worst = Math.max(worst, cost.global);
 
             if (!(result as { hasMore: boolean }).hasMore) {
                 break;
