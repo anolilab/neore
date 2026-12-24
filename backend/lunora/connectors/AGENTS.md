@@ -19,7 +19,7 @@
 - **The person's own OAuth client** (`mcp-oauth-clients.ts`, table `mcpOAuthClients`, one row per saved server name AND url): the client id (plain) and an optional secret encrypted with `encryptConnectorSecret`. No
   procedure, export, log line or event returns the secret or its ciphertext (the list says `hasSecret`); the server's address is read from the person's saved servers, never from the request. Saving and deleting are refused
   while impersonating (an admin must not point the owner's sign-in at a client of their choosing), off the person's own shard, and (saving) while the account is being erased or merged. A secret left out keeps the stored one only while
-  the client id is unchanged. Deleting the row does not sign the server out: a grant holds its own copy of the client. No audit triggers on the table (a history snapshot would outlive the ciphertext).
+  the client id is unchanged. Deleting the row does not sign the server out: a grant holds its own copy of the client. Saving the server list drops the clients of servers no longer in it (`lib/mcp-oauth-client-rows.ts#pruneMcpOAuthClients`, called by `settingsUpsert`), and a guest merge does not copy them. No audit triggers on the table (a history snapshot would outlive the ciphertext).
 - **Inbound mail** (`gmail-feed.ts`): the two read tools a watcher may call (`search_threads`, `get_thread`) are in the constant `GMAIL_INBOX_TOOL` (unverified against a
   live authenticated server; its response schema is strict, so a drift fails the check instead of reading as empty). Each message must be in the
   inbox and match the owner's `from:`/`subject:` terms (`gmail-query.ts`: Gmail's precedence, saved with every group explicit) and have a usable time. The client

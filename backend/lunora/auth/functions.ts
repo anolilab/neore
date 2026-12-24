@@ -23,6 +23,7 @@ import { authLogger } from "../lib/logger";
 import { aiUserPreferencesFields, userSettingsFieldsWithoutUserId } from "./fields";
 import type { McpSecretHeader } from "./lib/mcp-secret-headers";
 import { assertSettingsWritable } from "./lib/preference-writes";
+import { pruneMcpOAuthClients } from "../connectors/lib/mcp-oauth-client-rows";
 import { mcpServersWithSecretHeaders, pruneMcpSecretHeaders } from "./lib/mcp-secret-headers";
 import { newCredentialedMcpServerNames } from "./lib/mcp-url-credentials";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
@@ -272,6 +273,7 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
         const secrets = ((settings as { mcpSecretHeaders?: McpSecretHeader[] } | null)?.mcpSecretHeaders ?? []) as McpSecretHeader[];
 
         toStore.mcpSecretHeaders = pruneMcpSecretHeaders(secrets, servers);
+        await pruneMcpOAuthClients(context, userId, servers);
     }
 
     // A server saved away takes its trust with it, so adding the same name and url again does not start trusted.

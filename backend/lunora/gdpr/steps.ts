@@ -4,7 +4,7 @@ import { buildUsageJson, spliceUsageJson, usageObjectKey } from "./usage-export-
 import { MAX_COLLECTIONS_PER_USER } from "../chat/collections/logic";
 import { viewText } from "../chat/lib/sensitive-terms";
 import { readStoredTerms } from "../chat/sensitive-terms-store";
-import { MAX_MCP_OAUTH_CLIENTS } from "../connectors/mcp-oauth-clients";
+import { collectMcpOAuthClientsForExport } from "../connectors/gdpr";
 import { readStoredText } from "../lib/storage-read";
 import { projectNotesExportKey } from "../project-notes/limits";
 import { contentProposalsExportKey } from "../content-proposals/gdpr";
@@ -126,11 +126,6 @@ export const collectSettings = internalQuery
         }),
     )
     .query(async ({ args: { userId }, ctx: context }) => {
-        const mcpOAuthClients = await context.db
-            .query("mcpOAuthClients")
-            .withIndex("by_user_and_server", (q) => q.eq("userId", userId))
-            .take(MAX_MCP_OAUTH_CLIENTS);
-
         const userSettings = await context.db
             .query("userSettings")
             .withIndex("by_userId", (q) => q.eq("userId", userId))
@@ -167,16 +162,7 @@ export const collectSettings = internalQuery
                       sensitiveTermsUnreadable: sensitiveTerms === null,
                   }
                 : null,
-            mcpOAuthClients: mcpOAuthClients.map((client) => {
-                return {
-                    clientId: client.clientId,
-                    createdAt: client.createdAt,
-                    hasSecret: client.encryptedClientSecret !== undefined,
-                    serverName: client.serverName,
-                    serverUrl: client.serverUrl,
-                    updatedAt: client.updatedAt,
-                };
-            }),
+            mcpOAuthClients: await collectMcpOAuthClientsForExport(context, userId),
             userSettings: userSettings || null,
         };
     });

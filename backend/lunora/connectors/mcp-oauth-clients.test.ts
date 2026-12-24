@@ -52,7 +52,9 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 
 const { default: schema } = await import("../schema");
 const { decryptConnectorSecret } = await import("./lib/token-crypto");
-const { deleteMcpOAuthClient, listMcpOAuthClients, MAX_MCP_OAUTH_CLIENTS, saveMcpOAuthClient } = await import("./mcp-oauth-clients");
+const { deleteMcpOAuthClient, listMcpOAuthClients, saveMcpOAuthClient } = await import("./mcp-oauth-clients");
+const { MAX_MCP_OAUTH_CLIENTS, pruneMcpOAuthClients } = await import("./lib/mcp-oauth-client-rows");
+const { beginAccountMove } = await import("../lib/account-moves");
 const { eraseConnectorsForUser } = await import("./gdpr");
 const { collectSettings } = await import("../gdpr/steps");
 
@@ -67,6 +69,7 @@ const NOT_FOUND = /not found/;
 const WHILE_IMPERSONATING = /while impersonating/;
 const OWN_ACCOUNT_ONLY = /own account only/;
 const AT_MOST = /at most 100/;
+const NOT_BOTH = /not both/;
 
 let harness: ReturnType<typeof lunoraTest>;
 
@@ -184,11 +187,20 @@ describe("saving an OAuth client", () => {
         expect(await firstRow()).not.toHaveProperty("encryptedClientSecret");
     });
 
-    it("moves the version forward on every save", async () => {
+    it("moves the version forward on every save, even within one millisecond", async () => {
+        harness.close();
+        harness = lunoraTest(schema as never, { now: 1_700_000_000_000 });
+        await saveServers(OWNER, [{ name: "docs", url: SERVER_URL }]);
+
         const first = await save({});
         const second = await save({ clientId: "client-2" });
 
-        expect(second.updatedAt).toBeGreaterThan(first.updatedAt);
+        expect(second.updatedAt).toBe(first.updatedAt + 1);
+    });
+
+    it("refuses a new secret together with a request to clear it", async () => {
+        await expect(save({ clearSecret: true, clientSecret: SECRET })).rejects.toThrow(NOT_BOTH);
+        expect(await rows()).toHaveLength(0);
     });
 
     it("forgets a client saved for the server before it was re-pointed", async () => {
@@ -233,6 +245,18 @@ describe("saving an OAuth client", () => {
         await save({ clientId: "client-2", serverName: many[0]?.name });
     });
 
+    it("refuses an account that is being deleted or merged, writing nothing", async () => {
+        await harness.run(async (ctx: any) => await beginAccountMove(ctx, OWNER, "erasing", Date.now()));
+        await expect(save({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+        harness.close();
+        harness = lunoraTest(schema as never);
+        await saveServers(OWNER, [{ name: "docs", url: SERVER_URL }]);
+        await harness.run(async (ctx: any) => await beginAccountMove(ctx, OWNER, "merging", Date.now()));
+        await expect(save({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(await rows()).toHaveLength(0);
+    });
+
     it("refuses while impersonating, and off the person's own shard", async () => {
         impersonation.by = "admin-1";
         await expect(save({})).rejects.toThrow(WHILE_IMPERSONATING);
@@ -241,6 +265,43 @@ describe("saving an OAuth client", () => {
         shard.servesOwnUser = false;
         await expect(save({})).rejects.toThrow(OWN_ACCOUNT_ONLY);
         expect(await rows()).toHaveLength(0);
+    });
+});
+
+describe("pruning the clients of servers that were saved away", () => {
+    it("drops the client of a removed, renamed or re-pointed server and keeps the others", async () => {
+        await saveServers(OWNER, []);
+        await harness.run(async (ctx: any) => {
+            for (const [serverName, serverUrl] of [
+                ["docs", SERVER_URL],
+                ["renamed", "https://r.example.com/mcp"],
+                ["moved", "https://m.example.com/mcp"],
+            ]) {
+                await ctx.db.insert("mcpOAuthClients", {
+                    clientId: "c",
+                    createdAt: 1,
+                    encryptedClientSecret: "c1:x",
+                    serverName,
+                    serverUrl,
+                    updatedAt: 1,
+                    userId: OWNER,
+                });
+            }
+
+            await ctx.db.insert("mcpOAuthClients", { clientId: "c", createdAt: 1, serverName: "docs", serverUrl: SERVER_URL, updatedAt: 1, userId: STRANGER });
+            await pruneMcpOAuthClients(ctx, OWNER, [
+                { name: "docs", url: SERVER_URL },
+                { name: "renamed-again", url: "https://r.example.com/mcp" },
+                { name: "moved", url: "https://elsewhere.example.com/mcp" },
+            ]);
+        });
+
+        const left = await rows();
+
+        expect(left.map((row) => `${row["userId"]}:${row["serverName"]}`).toSorted((a, b) => a.localeCompare(b))).toEqual([
+            `${OWNER}:docs`,
+            `${STRANGER}:docs`,
+        ]);
     });
 });
 

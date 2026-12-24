@@ -4,8 +4,9 @@
  * The encrypted grant tokens are revoked earlier, by
  * `revokeUserConnectorGrants` in `gdpr/steps/residual-deletion-steps.ts`.
  */
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { deleteOneByOne } from "../gdpr/batch";
+import { MAX_MCP_OAUTH_CLIENTS, toPublicClient } from "./lib/mcp-oauth-client-rows";
 
 export const eraseConnectorsForUser = async (ctx: MutationCtx, userId: string): Promise<void> => {
     const userConnectors = await ctx.db
@@ -48,4 +49,16 @@ export const eraseConnectorsForUser = async (ctx: MutationCtx, userId: string): 
     // Audited rows: one at a time. Each delete fires an audit trigger, and a parallel batch of them nests the triggers past the
     // runtime's limit, which would fail the whole account deletion (`gdpr/batch.ts`).
     await deleteOneByOne(teammateAccess, (row) => ctx.db.delete("teammateConnectorAccess", row._id));
+};
+
+/** The person's own OAuth clients for the account export: as the list shows them, with the time each was first saved. Never the secret. */
+export const collectMcpOAuthClientsForExport = async (ctx: Pick<QueryCtx, "db">, userId: string) => {
+    const rows = await ctx.db
+        .query("mcpOAuthClients")
+        .withIndex("by_user_and_server", (q) => q.eq("userId", userId))
+        .take(MAX_MCP_OAUTH_CLIENTS);
+
+    return rows.map((row) => {
+        return { ...toPublicClient(row), createdAt: row.createdAt };
+    });
 };

@@ -8,16 +8,12 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Doc } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
 import { hasAccountMove, isErasing } from "../lib/account-moves";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { onOwnShard } from "../lib/own-shard";
 import { patchRow } from "../lib/patch";
+import { MAX_MCP_OAUTH_CLIENTS, ownClients, toPublicClient } from "./lib/mcp-oauth-client-rows";
 import { encryptConnectorSecret } from "./lib/token-crypto";
-
-/** Clients one person may keep: one per saved MCP server, and a person saves at most this many servers. */
-export const MAX_MCP_OAUTH_CLIENTS = 100;
 
 const CLIENT_ID_MAX = 512;
 const CLIENT_SECRET_MAX = 2048;
@@ -47,12 +43,6 @@ const assertOwnShard = (userId: string): void => {
     }
 };
 
-const ownClients = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Doc<"mcpOAuthClients">[]> =>
-    await ctx.db
-        .query("mcpOAuthClients")
-        .withIndex("by_user_and_server", (q) => q.eq("userId", userId))
-        .take(MAX_MCP_OAUTH_CLIENTS + 1);
-
 /** The caller's saved clients: server, client id, whether a secret is stored. Never the secret or its ciphertext. */
 export const listMcpOAuthClients = authQuery
     .input({})
@@ -67,15 +57,7 @@ export const listMcpOAuthClients = authQuery
         const rows = await ownClients(ctx, userId);
 
         return {
-            clients: rows.slice(0, MAX_MCP_OAUTH_CLIENTS).map((row) => {
-                return {
-                    clientId: row.clientId,
-                    hasSecret: row.encryptedClientSecret !== undefined,
-                    serverName: row.serverName,
-                    serverUrl: row.serverUrl,
-                    updatedAt: row.updatedAt,
-                };
-            }),
+            clients: rows.slice(0, MAX_MCP_OAUTH_CLIENTS).map((row) => toPublicClient(row)),
         };
     });
 
@@ -109,6 +91,10 @@ export const saveMcpOAuthClient = authMutation
 
         if (await hasAccountMove(ctx, userId, "merging")) {
             throw new LunoraError("FORBIDDEN", "This account is being merged, so no client can be saved.", { data: { code: "ACCOUNT_MERGING" } });
+        }
+
+        if (args.clearSecret === true && args.clientSecret !== undefined) {
+            throw new LunoraError("BAD_REQUEST", "Send a new secret or ask to clear it, not both");
         }
 
         const preferences = await ctx.db
