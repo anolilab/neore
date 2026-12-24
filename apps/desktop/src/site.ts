@@ -45,7 +45,7 @@ export const siteOrigin = (raw: string | undefined = process.env.NEORE_SITE_URL 
     return origin;
 };
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
 
 /**
  * The backend the main process posts a coding agent's output to. Fixed at BUILD time like the site origin

@@ -8,9 +8,9 @@
 import { createWriteStream, realpathSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
+import { countBytes } from "../byte-limit";
 import { loadToolIdentity } from "../device/addon";
 import type { DeviceCore } from "../device/types";
 import type { NodeTools } from "./node-tools";
@@ -97,18 +97,6 @@ export interface InstallerOptions {
     /** The core's `toolIdentity`; the default loads it from the addon. */
     toolIdentity?: (file: string) => string | null;
 }
-
-const countBytes = (max: number): Transform => {
-    let received = 0;
-
-    return new Transform({
-        transform(chunk: Buffer, _encoding, callback) {
-            received += chunk.length;
-
-            callback(received > max ? new Error("The download is larger than allowed.") : undefined, chunk);
-        },
-    });
-};
 
 const realpathOr = (file: string): string => {
     try {

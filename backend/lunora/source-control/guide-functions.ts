@@ -10,7 +10,6 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { chargeDailyLimit } from "../chat/lib/daily-limit";
 import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "../chat/lib/model-filter-rules";
 import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "../chat/lib/policy-space";
@@ -19,7 +18,7 @@ import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { enqueueJob } from "../lib/job-queue";
 import { NO_ALLOWED_UTILITY_MODEL_MESSAGE, pickUtilityModelId } from "../lib/utility-model";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { effectiveStatus, pickGuide } from "./guide-logic";
 import { guidesFor } from "./guide-internal";
 import { readFromHost } from "./read-host";
@@ -119,9 +118,10 @@ export const generateGuide = authAction
             throw new LunoraError("BAD_REQUEST", NO_ALLOWED_UTILITY_MODEL_MESSAGE);
         }
 
-        const token = await resolveGithubToken(ctx, userId);
-        const head = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const detail = await DEVELOP_DRIVER.getPullRequest(request, args);
+        const { driver, readToken } = await openHost(ctx, userId);
+        const token = await readToken();
+        const head = await readFromHost(driver, token, async (request) => {
+            const detail = await driver.getPullRequest(request, args);
 
             return { headSha: detail.headSha };
         });

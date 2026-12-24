@@ -14,11 +14,10 @@
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { SUBMIT_POST_BY_MS } from "./draft-logic";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
@@ -75,9 +74,10 @@ export const getReviewThreads = authAction
     .input({ ...vRef, after: v.optional(v.string().max(MAX_LENGTH.cursor)) })
     .output(v.union(v.object({ endCursor: v.union(v.string(), v.null()), hasMore: v.boolean(), status: v.literal("ok"), threads: v.array(vThread) }), vFailed))
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const page = await DEVELOP_DRIVER.listThreads(request, args, args.after ?? null);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const page = await driver.listThreads(request, args, args.after ?? null);
 
             return { endCursor: page.endCursor, hasMore: page.hasMore, threads: page.items };
         });
@@ -95,9 +95,10 @@ export const getViewedFiles = authAction
         v.union(v.object({ endCursor: v.union(v.string(), v.null()), files: v.array(vViewedFile), hasMore: v.boolean(), status: v.literal("ok") }), vFailed),
     )
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const page = await DEVELOP_DRIVER.listViewed(request, args, args.after ?? null);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const page = await driver.listViewed(request, args, args.after ?? null);
 
             return { endCursor: page.endCursor, files: page.items, hasMore: page.hasMore };
         });
@@ -120,18 +121,19 @@ export const setFileViewed = authAction
     })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
         // Whether the driver got as far as the mutation: only a failure from then on may have been taken by the host.
         let mutationSent = false;
-        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+        const written = await writeToHost(driver, token, async (request) => {
             const { expected } = args;
 
             mutationSent = false;
 
             // GitHub's mark takes no revision, so it cannot be held to one there. The pull request's node id is looked up first and the
             // comparison is checked right before the mutation, so only that one request is left for a push or retarget to land in.
-            await DEVELOP_DRIVER.setViewed(request, args, args.path, args.viewed, async () => {
-                await requireComparison(DEVELOP_DRIVER, request, args, expected);
+            await driver.setViewed(request, args, args.path, args.viewed, async () => {
+                await requireComparison(driver, request, args, expected);
 
                 mutationSent = true;
             });
@@ -155,9 +157,10 @@ export const replyToReviewThread = authAction
     .action(async ({ args, ctx }) => {
         requireText(args.body);
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
-            const reply = await DEVELOP_DRIVER.replyToThread(request, args, args.commentId, args.body);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await writeToHost(driver, token, async (request) => {
+            const reply = await driver.replyToThread(request, args, args.commentId, args.body);
 
             return { commentId: reply.id };
         });
@@ -172,9 +175,10 @@ export const setReviewThreadResolved = authAction
     .input({ resolved: v.boolean(), threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
-            await DEVELOP_DRIVER.setThreadResolved(request, args.threadId, args.resolved);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await writeToHost(driver, token, async (request) => {
+            await driver.setThreadResolved(request, args.threadId, args.resolved);
 
             return {};
         });
@@ -213,7 +217,8 @@ export const submitReview = authAction
         }
 
         const address = { number: args.number, repository: args.repository, userId };
-        const token = await resolveGithubToken(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId);
+        const token = await readToken();
         // Whether the post got as far as the host's review call: only a failure from then on may have been taken by the host.
         let postSent = false;
         // Taken before the claim, so it is never later than the lease the claim writes.
@@ -236,7 +241,7 @@ export const submitReview = authAction
                     });
             },
             post: async (submission) => {
-                const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+                const written = await writeToHost(driver, token, async (request) => {
                     // Each attempt starts afresh: a retry after a token renewal must not inherit the first attempt's "sent".
                     postSent = false;
 
@@ -246,7 +251,7 @@ export const submitReview = authAction
 
                     // The host's review call names only the commit its comments sit on, so a retarget with the same head is caught here, right
                     // before the call, and the draft is kept. Still a read followed by a write: a retarget in between is not caught host-side.
-                    await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+                    await requireComparison(driver, request, args, args.expected);
 
                     // The comparison read may itself have been slow.
                     assertWithinLease();
@@ -257,7 +262,7 @@ export const submitReview = authAction
                     // on the one the draft happened to be stored at. One with comments stays on the commit its coordinates were written against.
                     const onHead = submission.comments.length === 0 ? { ...submission, commitId: args.expected.headSha } : submission;
 
-                    return { review: await DEVELOP_DRIVER.submitReview(request, args, onHead) };
+                    return { review: await driver.submitReview(request, args, onHead) };
                 });
 
                 // A server error from the comparison read comes before anything was sent: a plain host error, not a review to go and check.

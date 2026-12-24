@@ -26,6 +26,8 @@ interface ChatRunToastsInput {
     activeStreamId: string | null;
     /** The chat's error state: set when a reply failed. */
     error: AppError | null;
+    /** The thread is a side chat: its finished and failed toasts say so. */
+    isSideChat: boolean;
     /** The thread's messages: a tool call that waits for the person, and the reply's own status. */
     messages: ReadonlyArray<ToastMessage>;
     /** Whether the thread's messages have fully loaded. Until then a snapshot is partial and cannot be the baseline. */
@@ -59,7 +61,7 @@ interface EndedRun {
  *
  * Every toast fires on a transition, never on the first snapshot, so opening a thread does not re-announce it.
  */
-const useChatRunToasts = ({ activeStreamId, error, messages, messagesReady, settings, threadId }: ChatRunToastsInput): void => {
+const useChatRunToasts = ({ activeStreamId, error, isSideChat, messages, messagesReady, settings, threadId }: ChatRunToastsInput): void => {
     const { t } = useLingui();
     const run = useRef<RunState | undefined>(undefined);
     const ended = useRef<EndedRun | undefined>(undefined);
@@ -76,7 +78,9 @@ const useChatRunToasts = ({ activeStreamId, error, messages, messagesReady, sett
     const staleMessages = useRef<ReadonlyArray<ToastMessage> | undefined>(undefined);
     // The newest inputs, for the settle timer, which fires outside any render.
     // The toast texts are translated here, in render, and only the strings are kept: the settle step runs outside any render.
-    const copy = { failed: t`A chat reply failed`, finished: t`A chat reply finished` };
+    const copy = isSideChat
+        ? { failed: t`Side chat failed`, finished: t`Side chat reply ready` }
+        : { failed: t`A chat reply failed`, finished: t`A chat reply finished` };
     const latest = useRef({ copy, error, messages, settings, threadId });
 
     useEffect(() => {

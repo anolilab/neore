@@ -447,6 +447,15 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                         { dedupId: stepDedupId(scope, "collect-watched-repositories") },
                     ),
             );
+            const sourceControlConnections = await context.step.do(
+                "collect-source-control-connections",
+                async () =>
+                    await context.run(
+                        internal.source_control.gdpr.collectHostConnectionsForExport,
+                        { userId },
+                        { dedupId: stepDedupId(scope, "collect-source-control-connections") },
+                    ),
+            );
             const bots = await context.step.do(
                 "collect-bots",
                 async () => await context.run(internal.bots.gdpr.collectBotsForExport, { userId }, { dedupId: stepDedupId(scope, "collect-bots") }),
@@ -699,6 +708,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             sharedThreadPins,
                             sharingHistory,
                             snapshotPlaces,
+                            sourceControlConnections,
                             tasks,
                             taskSuggestionPages,
                             taskSuggestionsCut,

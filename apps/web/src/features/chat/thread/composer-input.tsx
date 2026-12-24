@@ -76,7 +76,7 @@ import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
-import { isSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import type { ForkCommandState } from "@/features/chat/fork/fork-command-source";
 import ForkCommandSource from "@/features/chat/fork/fork-command-source";
 import { clearsDraftAfterFork, isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
@@ -1910,6 +1910,7 @@ const ComposerInput = ({
 
             if (onSubmitOverride) {
                 prefillsDuringSend.current = [];
+                markSendStarting(fanOutKeyOf(threadId));
                 // Comparison parent: fan-out to all child threads
                 void onSubmitOverride(draftText, draftAttachments, draftFrom)
                     .then(() => {
@@ -1955,13 +1956,19 @@ const ComposerInput = ({
                         useChatUIStore.getState().setIsSubmitting(false);
 
                         throw error;
-                    });
+                    })
+                    // After the draft is cleared above.
+                    .finally(() => clearSendStarting(fanOutKeyOf(threadId)));
             } else if (isComparisonValid) {
-                void sendComparisonMessage(draftText, selectedModelsForComparison, draftAttachments, draftFrom).then(() => {
-                    useChatUIStore.getState().setIsSubmitting(false);
+                // Its success clears the whole draft, so what would be added meanwhile waits, as behind any send that is starting.
+                markSendStarting(threadId);
+                void sendComparisonMessage(draftText, selectedModelsForComparison, draftAttachments, draftFrom)
+                    .then(() => {
+                        useChatUIStore.getState().setIsSubmitting(false);
 
-                    return undefined;
-                });
+                        return undefined;
+                    })
+                    .finally(() => clearSendStarting(threadId));
             } else {
                 // Fire-and-forget: sendMessage updates optimistic state synchronously
                 // (clears composer, shows Thinking...) then runs the fetch in the background

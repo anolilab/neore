@@ -2,6 +2,17 @@
 
 ## INVARIANTS
 
+- **Hosts** (`open-host.ts`, `driver.ts`, `capabilities.ts`) — an action reaches a Git host through `await openHost(ctx, userId)`: it
+  returns the `driver` and `readToken`, which reads the token only when called, so refuse on capabilities (`requireCapability(driver, …)`)
+  and on input first. Take both from one call: a token must never go through another host's driver. What a host can do is a member of
+  the capability report; a new kind of host call is a member of `HostDriver`, optional when some host lacks it. Do not add new uses of
+  `DEVELOP_DRIVER`, `resolveGithubToken` or `drivers/*` outside it. Still tied to the one host: links and link search (`pr-threads.ts`,
+  `pr-reference.ts`), row keys (`DEVELOP_DRIVER.webOrigin`), rule files, and opening a pull request from a commit or a coding-agent run.
+- **Connected servers** (`host-connections.ts`, table `sourceControlConnections`) — an access token is bound to the `origin` and
+  `basePath` it was saved for: no write changes the address of a stored row, and connecting the same server again needs a new token.
+  `connectHost` parses the address (`host-address.ts`: https, no private address), then tries the token on the host (`drivers/<host>-token.ts`,
+  answers in `token-check.ts`) and stores it only on `ok`. A new host adds its literal to `vConnectedHostKind` and its check to `TOKEN_CHECKS`.
+
 - **Develop review** (`backend/lunora/source-control/`, develop-mode.md) — the draft is the
   `reviewDrafts` row, server-side so a reload or second device sees it. `submitReview` claims it
   first (`submittingAt`, a 60 s lease; edits are refused meanwhile), posts ONE host call, and

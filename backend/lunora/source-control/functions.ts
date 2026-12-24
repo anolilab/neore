@@ -8,18 +8,19 @@
  * used for the call and never returned. A failure a person can act on is a
  * `status`, not a throw.
  *
- * The driver is picked in one place (`DEVELOP_DRIVER`), and the page reads what
+ * The driver is picked in one place (`openHost`), and the page reads what
  * the host can do from the capability report.
  */
 import { readCommitsPage, readFilesPage } from "./files-read";
 import { v } from "lunorash/server";
 
-import { hasGithubGrant, resolveGithubToken } from "../connectors/lib/github-token";
+import { hasGithubGrant } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { rollupOf } from "./checks-logic";
 import { leftOutPast } from "./coverage";
 import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { readFromHost } from "./read-host";
 import { vFailed, vReadFailed } from "./validators";
 
@@ -155,8 +156,9 @@ export const getInbox = authAction
     })
     .output(v.union(v.object({ hasMore: v.boolean(), items: v.array(vSummary), page: v.number(), status: v.literal("ok"), total: v.number() }), vFailed))
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, (request) => DEVELOP_DRIVER.listInbox(request, args.section, args.page ?? 1));
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, (request) => driver.listInbox(request, args.section, args.page ?? 1));
 
         ctx.log.event("source_control.get_inbox", { section: args.section, status: outcome.status });
 
@@ -180,10 +182,11 @@ export const getPullRequest = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const detail = await DEVELOP_DRIVER.getPullRequest(request, args);
-            const { limits } = DEVELOP_DRIVER.view;
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const detail = await driver.getPullRequest(request, args);
+            const { limits } = driver.view;
 
             return {
                 detail,
@@ -206,9 +209,10 @@ export const getBranchComparison = authAction
     .input({ ...vRef, baseBranch: v.string().max(MAX_LENGTH.short), headSha: v.string().max(MAX_LENGTH.short) })
     .output(v.union(v.object({ aheadBy: v.number(), baseBranch: v.string(), behindBy: v.number(), headSha: v.string(), status: v.literal("ok") }), vFailed))
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const comparison = await DEVELOP_DRIVER.compareWithBase(request, args, args.baseBranch, args.headSha);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const comparison = await driver.compareWithBase(request, args, args.baseBranch, args.headSha);
 
             return { ...comparison, baseBranch: args.baseBranch, headSha: args.headSha };
         });
@@ -244,8 +248,9 @@ export const getPullRequestCommits = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => await readCommitsPage(DEVELOP_DRIVER, request, args, args.page ?? 1));
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => await readCommitsPage(driver, request, args, args.page ?? 1));
 
         ctx.log.event("source_control.get_commits", { status: outcome.status });
 
@@ -279,8 +284,9 @@ export const getPullRequestFiles = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => await readFilesPage(DEVELOP_DRIVER, request, args, args.page ?? 1));
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => await readFilesPage(driver, request, args, args.page ?? 1));
 
         ctx.log.event("source_control.get_files", { status: outcome.status });
 
@@ -292,9 +298,10 @@ export const getPullRequestChecks = authAction
     .input({ ...vRef, headSha: v.string().max(MAX_LENGTH.short) })
     .output(v.union(v.object({ checks: v.array(vCheck), rollup: vRollup, status: v.literal("ok"), total: v.number() }), vFailed))
     .action(async ({ args, ctx }) => {
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const summary = await DEVELOP_DRIVER.listChecks(request, args, args.headSha);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const summary = await driver.listChecks(request, args, args.headSha);
 
             return { checks: summary.checks, rollup: rollupOf(summary.checks, summary.total, summary.required), total: summary.total };
         });

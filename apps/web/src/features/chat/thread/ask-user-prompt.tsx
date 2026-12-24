@@ -9,7 +9,9 @@
  * Shift+Enter adds a line. An answer can carry up to four files, attached with
  * the composer's upload route; the server reads them for the one model call
  * that answers. Dismissing is permanent, so it is only ever the explicit
- * button: Escape just leaves the field. Either resumes the run server-side
+ * button: Escape just leaves the field. What was typed or attached before a
+ * dismissal moves to the chat's composer (`appendToComposerFor`), so it can go
+ * as a normal message. Either resumes the run server-side
  * (`answerAskUser`), which opens a fresh stream the thread's streaming placeholder
  * picks up. Afterwards it shows the answer read-only, with the names of the
  * files it carried.
@@ -22,6 +24,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { stripHiddenText } from "@neore/ai/utils";
 import { ASK_USER_ANSWER_MAX, ASK_USER_FILE_TYPES, ASK_USER_MAX_FILES } from "@neore/backend/ask-user-limits";
 import type { Id } from "@neore/backend/dataModel";
 import type { ToolPart } from "@neore/chat-ui/types";
@@ -34,11 +37,16 @@ import { useId, useRef, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
+import { composerOwnerOf } from "@/features/chat/core/context/chat-context-types";
+import { attachmentKindOf } from "@/features/chat/core/stores/chat-ui-store";
+import { fromStoredAttachment } from "@/features/chat/core/stores/prompt-queue-store";
+import { draftGeneration } from "@/features/chat/split/composer-drafts";
+import { appendToComposerFor } from "@/features/chat/split/pane-state";
 import { useCRPC } from "@/lib/lunora/crpc";
-import { showError } from "@/lib/toast";
+import { showError, showInfo } from "@/lib/toast";
 
 import type { AskUserQuestionDraft } from "./ask-user-choices";
-import { isAskUserQuestionAnswered, normalizeAskUserChoices, normalizeAskUserQuestions } from "./ask-user-choices";
+import { askUserTypedNotes, isAskUserQuestionAnswered, normalizeAskUserChoices, normalizeAskUserQuestions } from "./ask-user-choices";
 import type { AskUserAnswerEntry } from "./ask-user-questions";
 import { AskUserAnswerList, AskUserQuestionFields } from "./ask-user-questions";
 import { useAskUserAttachments } from "./use-ask-user-attachments";
@@ -63,6 +71,8 @@ interface AskUserCardProps {
     asker?: string;
     /** Whether an answer may carry files. Off for a sub-agent's question answered from its parent's conversation. */
     canAttach?: boolean;
+    /** The chat on screen, whose composer takes a dismissed card's typed answer; not always the asked thread. */
+    composerThreadId: string | undefined;
     isLocked: boolean;
     /** Only the thread's owner answers: the run resumes with the owner's tools and keys. */
     isOwner: boolean;
@@ -72,9 +82,10 @@ interface AskUserCardProps {
 }
 
 /** The card of one question and its answer, wherever it is shown: the chat's own thread, or a sub-agent's parent conversation. */
-export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, isLocked, isOwner, part, threadId }) => {
+export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, composerThreadId, isLocked, isOwner, part, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
+    const { data: sessionData } = useAuthSession();
     const headingId = useId();
     const answerId = useId();
     const hintId = useId();
@@ -84,7 +95,7 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, isL
     // Focus lands here after a send: the form (and the focused control) goes away.
     const groupRef = useRef<HTMLDivElement>(null);
     const { attachButtonRef, attachFiles, attachNotice, cancelSelection, fileInputRef, files, removeFile, uploading } = useAskUserAttachments();
-    const { isPending, mutate } = useMutation(crpc.chat.ask_user.answerAskUser.mutationOptions());
+    const { isPending, mutateAsync } = useMutation(crpc.chat.ask_user.answerAskUser.mutationOptions());
 
     const input = (typeof part.input === "object" && part.input !== null ? part.input : {}) as AskUserInput;
     const questions = normalizeAskUserQuestions(input.questions);
@@ -94,36 +105,73 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, isL
     const isWaiting = part.state === "approval-requested" && submitted === null;
     const canAnswer = isOwner && isWaiting && !!approvalId && !!threadId && !isPending;
 
-    const send = (reply: Submitted) => {
+    /** Shows `reply` as sent and posts it; `undefined` when there is no question to answer. */
+    const resolveQuestion = (reply: Submitted) => {
         if (!approvalId || !threadId) {
-            return;
+            return undefined;
         }
 
         cancelSelection();
         setSubmitted(reply);
         groupRef.current?.focus();
-        mutate(
-            {
-                // A multi-question card answers with `answers`; dismissing sends `answer: null` for either form.
-                ...(reply.kind === "answers"
-                    ? {
-                          answers: reply.answers.map(({ note, selected }) => {
-                              return { ...(note && { note }), selected };
-                          }),
-                      }
-                    : { answer: reply.kind === "answer" ? reply.answer : null }),
-                approvalId,
-                // Dismissing carries no files: the question closes without an answer.
-                ...(reply.kind !== "dismiss" && canAttach && files.length > 0 && { fileIds: files.map((file) => file.fileId) }),
-                threadId: threadId as Id<"threads">,
-            },
-            {
-                onError: (error) => {
-                    setSubmitted(null);
-                    showError(error instanceof Error ? error : t`Could not send your answer. Please try again.`);
+
+        // A promise, not `mutate` callbacks: those are dropped when the card unmounts, and a dismissal's typed text with them.
+        return mutateAsync({
+            // A multi-question card answers with `answers`; dismissing sends `answer: null` for either form.
+            ...(reply.kind === "answers"
+                ? {
+                      answers: reply.answers.map(({ note, selected }) => {
+                          return { ...(note && { note }), selected };
+                      }),
+                  }
+                : { answer: reply.kind === "answer" ? reply.answer : null }),
+            approvalId,
+            // Dismissing sends no files: the question closes without an answer.
+            ...(reply.kind !== "dismiss" && canAttach && files.length > 0 && { fileIds: files.map((file) => file.fileId) }),
+            threadId: threadId as Id<"threads">,
+        });
+    };
+
+    const showSendFailure = (error: unknown) => {
+        setSubmitted(null);
+        showError(error instanceof Error ? error : t`Could not send your answer. Please try again.`);
+    };
+
+    const send = (reply: Exclude<Submitted, { kind: "dismiss" }>) => {
+        void resolveQuestion(reply)?.catch(showSendFailure);
+    };
+
+    const dismiss = () => {
+        // Read at the press: the move happens once the dismissal went through, so a failed one leaves it all in the card.
+        // Hidden characters are not typed text: the draft drops them, so a reply of nothing else moves nothing.
+        const typed = questions ? askUserTypedNotes(questions, drafts) : stripHiddenText(draft).text.trim();
+        const userId = sessionData?.user?.id;
+        const generation = draftGeneration(userId);
+        const moveToComposer = ({ alreadyResolved }: { alreadyResolved: boolean }) => {
+            // Another tab or an earlier press resolved the question: this press dismissed nothing, so nothing moves.
+            if (alreadyResolved || !composerThreadId || (typed === "" && files.length === 0)) {
+                return;
+            }
+
+            appendToComposerFor(
+                composerThreadId,
+                {
+                    attachments: files.map((file, index) => fromStoredAttachment({ ...file, kind: attachmentKindOf(file.mediaType) }, index)),
+                    // The question labels are the agent's words, so a draft holding them is marked as not typed (`draft-origin.ts`).
+                    draftFrom: questions && typed !== "" ? "assistantText" : undefined,
+                    text: typed,
                 },
-            },
-        );
+                {
+                    // Nothing lands in the composer of an account that signed in meanwhile.
+                    isStillWanted: () => generation === draftGeneration(userId),
+                    onAdded: () => showInfo(t`Your answer was moved to the message box.`),
+                    userId,
+                },
+            );
+        };
+
+        // The failure handler covers the request only: a dismissed question never shows its form again.
+        void resolveQuestion({ kind: "dismiss" })?.then(moveToComposer, showSendFailure);
     };
 
     const sendDraft = () => {
@@ -365,7 +413,7 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, isL
                             <Send aria-hidden="true" />
                             {t`Send answer`}
                         </Button>
-                        <Button onClick={() => send({ kind: "dismiss" })} size="sm" type="button" variant="ghost">
+                        <Button onClick={dismiss} size="sm" type="button" variant="ghost">
                             <X aria-hidden="true" />
                             {t`Dismiss`}
                         </Button>
@@ -378,14 +426,15 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, isL
 
 /** The chat's own question: answered in this thread, by its owner. */
 const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
-    const { thread, threadId } = useChatThread();
+    const chat = useChatThread();
+    const { thread, threadId } = chat;
     const { data: sessionData } = useAuthSession();
     // A public viewer's thread copy has no `userId`, so it never matches.
     const isOwner = !!thread?.userId && thread.userId === sessionData?.user?.id;
     // The server refuses files in a locked chat, so the attach control is not offered there.
     const isLocked = thread?.lockedAt !== undefined && thread?.lockedAt !== null;
 
-    return <AskUserCard isLocked={isLocked} isOwner={isOwner} part={part} threadId={threadId} />;
+    return <AskUserCard composerThreadId={composerOwnerOf(chat)} isLocked={isLocked} isOwner={isOwner} part={part} threadId={threadId} />;
 };
 
 export default AskUserPrompt;

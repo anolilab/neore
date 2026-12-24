@@ -137,6 +137,8 @@ export interface HostDriver {
     readCheckLog: (request: HostRequest, ref: PullRequestRef, checkId: string, maxChars: number, timeoutMs?: number) => Promise<CheckLog>;
     /** The comparison the pull request is at right now (its head commit and its base branch and commit): what a files read is checked against. */
     readComparison: (request: HostRequest, ref: PullRequestRef) => Promise<PullComparison>;
+    /** The login the token belongs to; one host call at most for each `request`. */
+    readLogin: (request: HostRequest) => Promise<string>;
     /**
      * The stack the pull request is in, every member from the bottom up, or `null` when it is in none. A stack that cannot be read in
      * full (a member missing, an order that is not the chain of branches) throws: nothing is ever merged from part of one.

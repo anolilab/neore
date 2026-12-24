@@ -43,15 +43,23 @@ const WaitForOnline = ({ reload }: Reload): null => {
  * `lazy()` for a shell chunk: a failed load is retried, and a chunk that never loads renders nothing, so the app runs
  * without it rather than falling to the root error boundary. No error boundary needed: the factory never rejects.
  * React caches a lazy component's result, so the next `online` event swaps in a fresh `lazy()` that loads again.
+ * The loaded component gets the props the chunk is rendered with.
  */
-export const lazyShellChunk = (load: () => Promise<{ default: ComponentType }>, retries?: number, baseDelay?: number): ComponentType => {
-    const attempt = (): ComponentType<Reload> =>
+export const lazyShellChunk = <P extends object = object>(
+    load: () => Promise<{ default: ComponentType<P> }>,
+    retries?: number,
+    baseDelay?: number,
+): ComponentType<P> => {
+    // The chunk's own props travel in one, so none of them can collide with `reload`.
+    type ChunkProps = Reload & { props: P };
+
+    const attempt = (): ComponentType<ChunkProps> =>
         lazy(
-            async (): Promise<{ default: ComponentType<Reload> }> =>
+            async (): Promise<{ default: ComponentType<ChunkProps> }> =>
                 await retryChunk(load, retries, baseDelay)
-                    // The loaded chunk takes no props: `reload` is only for `WaitForOnline`.
+                    // The loaded chunk never sees `reload`: it is only for `WaitForOnline`.
                     .then(({ default: Loaded }) => {
-                        return { default: (): JSX.Element => <Loaded /> };
+                        return { default: ({ props }: ChunkProps): JSX.Element => <Loaded {...props} /> };
                     })
                     .catch(() => {
                         return { default: WaitForOnline };
@@ -60,14 +68,14 @@ export const lazyShellChunk = (load: () => Promise<{ default: ComponentType }>, 
     // Shared by every mount, so a chunk loads once, and a reload from one mount serves the next.
     let current = attempt();
 
-    const ShellChunk = (): JSX.Element => {
+    const ShellChunk = (props: P): JSX.Element => {
         const [Chunk, setChunk] = useState(() => current);
         const reload = useCallback((): void => {
             current = attempt();
             setChunk(() => current);
         }, []);
 
-        return <Chunk reload={reload} />;
+        return <Chunk props={props} reload={reload} />;
     };
 
     return ShellChunk;
