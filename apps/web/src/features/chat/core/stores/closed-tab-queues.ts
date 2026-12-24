@@ -130,22 +130,22 @@ const holdFormerId = async (tabId: string, session: Session): Promise<boolean> =
     return false;
 };
 
-/** Holds this tab's lock until the session ends, under its former id if that is still its own, else under a new one. */
-const holdTabLock = async (session: Session): Promise<void> => {
+/** Holds this tab's lock until the session ends, under its former id if that is still its own, else under a new one. Answers the id, once held. */
+const holdTabLock = async (session: Session): Promise<string | undefined> => {
     const former = ownTabId();
     const tabId = former !== undefined && (await holdFormerId(former, session)) ? former : crypto.randomUUID();
 
     if ((tabId !== former && !(await tryHold(tabId, session))) || session.end.signal.aborted) {
-        return;
+        return undefined;
     }
-
-    session.tabId = tabId;
 
     try {
         globalThis.sessionStorage.setItem(TAB_ID_KEY, tabId);
     } catch {
         // The id lives as long as this page: a reload then takes its copy over as another tab would.
     }
+
+    return tabId;
 };
 
 /** Hands the queue under `key` to the chat's taker. Called with the lock of its tab held: one waiter gets it, the next finds nothing. */
@@ -192,16 +192,25 @@ const waitFor = (key: string, threadId: string, session: Session): void => {
         return;
     }
 
+    const wait = async (): Promise<void> => {
+        try {
+            await takeWhenClosed(key, threadId, session);
+        } catch {
+            // The session ended while it waited.
+        }
+
+        session.waiting.delete(key);
+    };
+
     session.waiting.add(key);
-    takeWhenClosed(key, threadId, session)
-        // The session ended while it waited.
-        .catch(() => undefined)
-        .finally(() => session.waiting.delete(key));
+    void wait();
 };
 
 /** Waits for each queue another tab keeps for this chat now. */
 const waitForAll = (threadId: string, session: Session): void => {
-    for (const key of keysFrom(threadPrefix(session.userId, threadId))) {
+    const kept = keysFrom(threadPrefix(session.userId, threadId));
+
+    for (const key of kept) {
         waitFor(key, threadId, session);
     }
 };
@@ -245,9 +254,10 @@ export const startClosedTabQueues = (userId: string, onReady: () => void): void 
     }
 
     const start = async (): Promise<void> => {
-        await holdTabLock(session);
+        const tabId = await holdTabLock(session);
 
         if (session === state.session) {
+            state.session.tabId = tabId;
             onReady();
 
             for (const threadId of takers.keys()) {

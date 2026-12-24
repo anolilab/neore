@@ -83,7 +83,9 @@ const openTab = async (tab: number, userId = "user-1") => {
     vi.resetModules();
     sessionStorage.clear();
 
-    for (const [key, value] of Object.entries(leftBehind.get(tab) ?? {})) {
+    const own = Object.entries(leftBehind.get(tab) ?? {});
+
+    for (const [key, value] of own) {
         sessionStorage.setItem(key, value);
     }
 
@@ -126,9 +128,11 @@ describe("queued messages of a closed tab", () => {
     });
 
     afterEach(() => {
-        for (const end of endSessions.splice(0)) {
+        for (const end of endSessions) {
             end();
         }
+
+        endSessions.length = 0;
 
         vi.unstubAllGlobals();
         vi.useRealTimers();
@@ -166,7 +170,9 @@ describe("queued messages of a closed tab", () => {
         first.store.getState().enqueue("t1", say("from the first tab"));
         await settle();
         // The browser tells the other tabs of a new entry.
-        globalThis.dispatchEvent(new StorageEvent("storage", { key: kept()[0], newValue: localStorage.getItem(kept()[0]!), oldValue: null }));
+        const [key = ""] = kept();
+
+        globalThis.dispatchEvent(new StorageEvent("storage", { key, newValue: localStorage.getItem(key), oldValue: null }));
         await settle();
         expect(second.texts("t1")).toEqual([]);
 
