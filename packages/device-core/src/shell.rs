@@ -727,15 +727,10 @@ const LIFELINE_WATCHDOG: &str =
 #[cfg(unix)]
 fn lifeline_for(
     line: &str,
-    wanted: bool,
-) -> Result<(String, Option<(std::io::PipeReader, std::io::PipeWriter)>), String> {
-    if !wanted {
-        return Ok((line.to_owned(), None));
-    }
-
+) -> Result<(String, (std::io::PipeReader, std::io::PipeWriter)), String> {
     let pipe = std::io::pipe().map_err(|error| format!("could not make the lifeline: {error}"))?;
 
-    Ok((format!("{LIFELINE_WATCHDOG}\n{line}"), Some(pipe)))
+    Ok((format!("{LIFELINE_WATCHDOG}\n{line}"), pipe))
 }
 
 /// In the child, before `exec`: the read end of the lifeline as descriptor 3, open across `exec`.
@@ -769,7 +764,7 @@ struct Spawned {
     _job: Option<Job>,
     /// The write end of the lifeline (see [`lifeline_for`]): held until the run is over, closed by whatever ends this process.
     #[cfg(unix)]
-    _lifeline: Option<std::io::PipeWriter>,
+    _lifeline: std::io::PipeWriter,
     // Dropped last (fields drop in order): the Landlock ruleset and the temp folder the command may still use.
     _guard: Guard,
     _temp: Option<TempDir>,
@@ -782,7 +777,6 @@ fn spawn(
     cwd: &Path,
     sandbox: Option<&Policy>,
     env: &[(String, String)],
-    lifeline: bool,
 ) -> Result<Spawned, String> {
     let temp = sandbox.map(|_| TempDir::new()).transpose()?;
     // Lives until the run ends. Only a sandboxed `Dependencies` run has one: it is the single place such a
@@ -802,20 +796,18 @@ fn spawn(
         policy
     });
     #[cfg(unix)]
-    let (line, lifeline) = lifeline_for(line, lifeline)?;
+    let (line, lifeline) = lifeline_for(line)?;
     #[cfg(unix)]
     let line = line.as_str();
-    #[cfg(not(unix))]
-    let _ = lifeline;
     // Holds the Landlock ruleset open until the child has it; closed with the run.
     let (mut command, guard) = command(line, policy.as_ref())?;
 
     #[cfg(unix)]
-    if let Some((reader, _)) = &lifeline {
+    {
         use std::os::fd::AsRawFd;
         use std::os::unix::process::CommandExt;
 
-        let fd = reader.as_raw_fd();
+        let fd = lifeline.0.as_raw_fd();
 
         // SAFETY: only `fcntl` and `dup2`, which are safe between `fork` and `exec`. Registered after the sandbox's own step,
         // so a ruleset descriptor that is number 3 has done its work before it is replaced.
@@ -878,7 +870,7 @@ fn spawn(
         #[cfg(windows)]
         _job: job,
         #[cfg(unix)]
-        _lifeline: lifeline.map(|(_, writer)| writer),
+        _lifeline: lifeline.1,
         _guard: guard,
         _temp: temp,
     })
@@ -962,7 +954,7 @@ pub fn run(
     cap: usize,
     sandbox: Option<&Policy>,
 ) -> Result<ShellOutput, String> {
-    let mut spawned = spawn(line, cwd, sandbox, &[], true)?;
+    let mut spawned = spawn(line, cwd, sandbox, &[])?;
     let buffer = Arc::new(Mutex::new(Capture::default()));
     let stop = Arc::new(AtomicBool::new(false));
     let readers = read_output(&mut spawned, &buffer, cap, &stop, store)?;
@@ -1033,9 +1025,6 @@ pub struct TerminalOutput {
 pub struct TerminalSpec<'a> {
     pub sandbox: Option<&'a Policy>,
     pub env: &'a [(String, String)],
-    /// Unix: end the command's process group when this process is gone, however it went (see [`LIFELINE_WATCHDOG`]). Windows
-    /// has the run's job object, which is closed with it.
-    pub lifeline: bool,
 }
 
 /// A range of a terminal's output, from [`Terminal::read_from`].
@@ -1144,7 +1133,6 @@ impl Terminal {
         let spec = TerminalSpec {
             sandbox: Some(sandbox),
             env,
-            lifeline: false,
         };
 
         Self::start_with(line, cwd, &spec, cap, timeout)
@@ -1159,7 +1147,7 @@ impl Terminal {
         cap: usize,
         timeout: Duration,
     ) -> Result<Terminal, String> {
-        let mut spawned = spawn(line, cwd, spec.sandbox, spec.env, spec.lifeline)?;
+        let mut spawned = spawn(line, cwd, spec.sandbox, spec.env)?;
         let buffer = Arc::new(Mutex::new(Capture::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let readers = read_output(&mut spawned, &buffer, cap, &stop, store_tail)?;
