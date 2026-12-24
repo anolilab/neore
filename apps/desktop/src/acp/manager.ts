@@ -23,6 +23,7 @@ import { CHECKPOINT_POSTING } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import type { SleepLock } from "./keep-awake";
+import type { MoveRefusal } from "./move/types";
 import type { PermissionGate } from "./permission";
 import { declineGate } from "./permission";
 import type { StopResult, StopTarget } from "./ports/ports";
@@ -294,6 +295,9 @@ export class AcpManager {
 
     /** Sessions with a prompt typed on this computer that is not yet recorded as a turn by the backend, with how many (the window and a hook can overlap). */
     private readonly sendReservations = new Map<string, number>();
+
+    /** Sessions a move into a worktree holds (`holdForMove`): no turn starts in them meanwhile. */
+    private readonly moving = new Map<string, AgentSession>();
 
     /** The tail of each session's prompts typed here that are being handed over, so a later one waits for the one before it (`sendLocal`). It never rejects. */
     private readonly sendChains = new Map<string, Promise<void>>();
@@ -615,8 +619,83 @@ export class AcpManager {
         return this.sessions.get(sessionId)?.summary().status;
     }
 
+    /**
+     * Why a session cannot be moved into a worktree now (`acp/move/`): it is not open, not idle, has a prompt queued or being handed over (a reservation of the
+     * chat), is being moved already, or another session of its folder takes a turn or is still stopping. `undefined` when it can.
+     */
+    public moveBlocker(sessionId: string): MoveRefusal | undefined {
+        const session = this.sessions.get(sessionId);
+
+        if (session === undefined || session.summary().status === "ended") {
+            return "session_gone";
+        }
+
+        if (this.moving.has(sessionId)) {
+            return "work_running";
+        }
+
+        if (session.summary().status !== "idle" || session.takingTurn() || (this.sendReservations.get(sessionId) ?? 0) > 0) {
+            return "not_idle";
+        }
+
+        for (const [id, other] of this.sessions) {
+            if (id !== sessionId && other.summary().folder === session.summary().folder && (other.takingTurn() || other.isStopping() || (this.sendReservations.get(id) ?? 0) > 0)) {
+                return "other_chat_running";
+            }
+        }
+
+        return undefined;
+    }
+
+    /**
+     * Keeps a session that may be moved from taking a turn until the returned function is called: a prompt typed here, one the backend sends and a hook are refused
+     * meanwhile, and the file-event hooks of its folder are quiet. `undefined` when it cannot be moved ({@link moveBlocker}). Looked at and held in one step.
+     */
+    public holdForMove(sessionId: string): (() => void) | undefined {
+        const session = this.sessions.get(sessionId);
+
+        if (session === undefined || this.moveBlocker(sessionId) !== undefined) {
+            return undefined;
+        }
+
+        this.moving.set(sessionId, session);
+
+        const root = this.roots.get(session);
+        const quiet = root === undefined ? undefined : this.holdHooks(root);
+        let released = false;
+
+        return () => {
+            if (released) {
+                return;
+            }
+
+            released = true;
+            this.moving.delete(sessionId);
+            quiet?.();
+        };
+    }
+
+    /** Whether the session is open (known here and not ended), and still the one a move holds: a move that ends with it closed or replaced does not answer `ready`. */
+    public isOpen(sessionId: string): boolean {
+        const session = this.sessions.get(sessionId);
+
+        return session !== undefined && session.summary().status !== "ended" && (this.moving.get(sessionId) ?? session) === session;
+    }
+
+    /** How many terminals the session has running; they end with its process. */
+    public terminalCount(sessionId: string): number {
+        return this.sessions.get(sessionId)?.terminalCount() ?? 0;
+    }
+
+    /** The thread a session the backend started belongs to. */
+    public threadOf(sessionId: string): string | undefined {
+        return this.sessions.get(sessionId)?.threadId;
+    }
+
     /** `context` is the account guidance the backend sent beside the prompt (`acp/context-frame.ts`): the agent's request carries it, nothing else does. */
     public send(sessionId: string, prompt: string, turnId?: string, context?: string): SendResult {
+        this.refuseWhileMoving(sessionId);
+
         return this.require(sessionId).send(prompt, turnId, undefined, undefined, undefined, undefined, context);
     }
 
@@ -627,6 +706,8 @@ export class AcpManager {
      * {@link send}, never here: refusing it would leave its turn on "Sending".
      */
     public async sendLocal(sessionId: string, prompt: string | (() => Promise<string>), options: { onlyIfIdle?: boolean } = {}): Promise<SendResult> {
+        this.refuseWhileMoving(sessionId);
+
         // A Stop drops what the session has queued, but not a prompt that is still waiting here for its answer: it is current only while the session's
         // submission epoch is still this one (see `handOver`).
         const submittedAt = this.require(sessionId).submissionEpoch;
@@ -1054,6 +1135,12 @@ export class AcpManager {
     private refuseSpawn(agentKey: string): void {
         this.refuseHeld(agentKey);
         this.refuseRetired();
+    }
+
+    private refuseWhileMoving(sessionId: string): void {
+        if (this.moving.has(sessionId)) {
+            throw new Error("this chat is being moved to a worktree");
+        }
     }
 
     private refuseRetired(): void {

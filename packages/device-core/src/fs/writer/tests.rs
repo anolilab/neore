@@ -532,3 +532,292 @@ fn a_link_is_not_made_over_a_name_taken_after_the_last_look() {
     assert_eq!(result, Err(WriteError::Changed));
     assert_eq!(fs::read_to_string(&target).unwrap(), "saved by the person");
 }
+
+/// A source folder and a destination folder, both real, beside a folder nothing may touch.
+fn pair(name: &str) -> (Fixture, PathBuf) {
+    let fixture = fixture(name);
+    let to = fixture.root.parent().unwrap().join("to");
+
+    fs::create_dir_all(&to).unwrap();
+
+    (fixture, to)
+}
+
+fn bits(path: &Path) -> u32 {
+    fs::symlink_metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn a_copy_keeps_the_bytes_and_the_mode_and_makes_the_folders_on_the_way() {
+    let (fixture, to) = pair("copy-modes");
+    let from = &fixture.root;
+
+    fs::create_dir_all(from.join("d/e")).unwrap();
+
+    for (name, mode) in [
+        ("private.txt", 0o600),
+        ("plain.txt", 0o644),
+        ("d/e/run.sh", 0o755),
+    ] {
+        fs::write(from.join(name), format!("bytes of {name}\n\0\u{ff}")).unwrap();
+        fs::set_permissions(from.join(name), fs::Permissions::from_mode(mode)).unwrap();
+
+        let seen = copy(from, &to, name, None).unwrap();
+
+        assert_eq!(seen.kind, StampKind::File);
+        assert_eq!(seen.mode, mode);
+        assert_eq!(
+            fs::read(to.join(name)).unwrap(),
+            fs::read(from.join(name)).unwrap()
+        );
+        assert_eq!(bits(&to.join(name)), mode, "{name}");
+        assert_eq!(observe(&to, name).unwrap().unwrap(), seen);
+    }
+
+    // A file already there (a tracked file the folder changed) is replaced and takes the source's bits, not its own.
+    fs::write(to.join("plain.txt"), "old").unwrap();
+    fs::set_permissions(to.join("plain.txt"), fs::Permissions::from_mode(0o666)).unwrap();
+    copy(from, &to, "plain.txt", None).unwrap();
+    assert_eq!(bits(&to.join("plain.txt")), 0o644);
+    no_temp_left(&to);
+    no_temp_left(&to.join("d/e"));
+}
+
+#[test]
+fn a_folder_a_copy_makes_keeps_its_source_mode_and_one_that_exists_is_left_alone() {
+    let (fixture, to) = pair("copy-folder-modes");
+    let from = &fixture.root;
+
+    fs::create_dir_all(from.join("private/inner")).unwrap();
+    fs::create_dir_all(from.join("shared")).unwrap();
+    fs::create_dir_all(to.join("shared")).unwrap();
+    fs::set_permissions(from.join("private"), fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(
+        from.join("private/inner"),
+        fs::Permissions::from_mode(0o750),
+    )
+    .unwrap();
+    fs::set_permissions(from.join("shared"), fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(to.join("shared"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(from.join("private/inner/a.txt"), "a").unwrap();
+    symlink("a.txt", from.join("private/inner/l")).unwrap();
+    fs::write(from.join("shared/b.txt"), "b").unwrap();
+
+    copy(from, &to, "private/inner/a.txt", None).unwrap();
+    // The folder is made already: a link in it keeps what the first file gave it.
+    copy(from, &to, "private/inner/l", None).unwrap();
+    copy(from, &to, "shared/b.txt", None).unwrap();
+
+    assert_eq!(bits(&to.join("private")), 0o700);
+    assert_eq!(bits(&to.join("private/inner")), 0o750);
+    assert_eq!(bits(&to.join("shared")), 0o755);
+
+    // A link as the first thing in a folder makes the folder the same way.
+    fs::create_dir_all(from.join("only-links")).unwrap();
+    fs::set_permissions(from.join("only-links"), fs::Permissions::from_mode(0o700)).unwrap();
+    symlink("x", from.join("only-links/l")).unwrap();
+    copy(from, &to, "only-links/l", None).unwrap();
+    assert_eq!(bits(&to.join("only-links")), 0o700);
+}
+
+#[test]
+fn a_copy_makes_a_link_a_link_and_a_dangling_link_too() {
+    let (fixture, to) = pair("copy-links");
+    let from = &fixture.root;
+
+    symlink("a.txt", from.join("rel")).unwrap();
+    symlink("/nowhere/at/all", from.join("dangling")).unwrap();
+
+    for name in ["rel", "dangling"] {
+        let seen = copy(from, &to, name, None).unwrap();
+
+        assert_eq!(seen.kind, StampKind::Link);
+        assert_eq!(
+            fs::read_link(to.join(name)).unwrap(),
+            fs::read_link(from.join(name)).unwrap()
+        );
+        assert_eq!(observe(&to, name).unwrap().unwrap(), seen);
+    }
+
+    // A file standing in the destination where the link goes is replaced by it.
+    fs::write(to.join("file-then-link"), "x").unwrap();
+    symlink("t", from.join("file-then-link")).unwrap();
+    copy(from, &to, "file-then-link", None).unwrap();
+    assert!(fs::symlink_metadata(to.join("file-then-link"))
+        .unwrap()
+        .file_type()
+        .is_symlink());
+}
+
+#[test]
+fn no_link_is_followed_in_the_source_or_the_destination() {
+    let (fixture, to) = pair("copy-confined");
+    let from = &fixture.root;
+
+    // A source folder that is a link to the folder nothing may touch.
+    symlink(&fixture.outside, from.join("inner")).unwrap();
+    assert_eq!(
+        copy(from, &to, "inner/keep.txt", None),
+        Err(WriteError::Outside)
+    );
+    assert_eq!(observe(from, "inner/keep.txt"), Err(WriteError::Outside));
+    assert!(!to.join("inner").exists());
+
+    // A destination folder that is a link: nothing is written through it.
+    fs::write(from.join("x.txt"), "payload").unwrap();
+    fs::create_dir_all(from.join("d")).unwrap();
+    fs::write(from.join("d/y.txt"), "payload").unwrap();
+    symlink(&fixture.outside, to.join("d")).unwrap();
+    assert_eq!(copy(from, &to, "d/y.txt", None), Err(WriteError::Outside));
+    outside_is_untouched(&fixture);
+
+    // The leaf is a link in the destination: it is replaced, never written through.
+    symlink(fixture.outside.join("keep.txt"), to.join("x.txt")).unwrap();
+    copy(from, &to, "x.txt", None).unwrap();
+    assert_eq!(fs::read(to.join("x.txt")).unwrap(), b"payload");
+    outside_is_untouched(&fixture);
+
+    // A destination root reached through a link is refused.
+    let linked = fixture.root.parent().unwrap().join("linked");
+
+    symlink(&to, &linked).unwrap();
+    assert_eq!(copy(from, &linked, "x.txt", None), Err(WriteError::Outside));
+    assert_eq!(copy(&linked, &to, "x.txt", None), Err(WriteError::Outside));
+}
+
+#[test]
+fn a_copy_refuses_what_is_not_a_plain_file_or_link() {
+    let (fixture, to) = pair("copy-refused");
+    let from = &fixture.root;
+
+    fs::create_dir_all(from.join("folder")).unwrap();
+    fs::write(from.join("one.txt"), "one").unwrap();
+    fs::hard_link(from.join("one.txt"), from.join("two.txt")).unwrap();
+
+    let fifo = std::ffi::CString::new(from.join("pipe").to_str().unwrap()).unwrap();
+
+    // SAFETY: a NUL-terminated path in a scratch folder.
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+
+    for name in ["folder", "two.txt", "pipe", "missing.txt"] {
+        assert_eq!(
+            copy(from, &to, name, None),
+            Err(WriteError::Changed),
+            "{name}"
+        );
+        assert!(!to.join(name).exists(), "{name}");
+    }
+
+    assert!(observe(from, "two.txt").unwrap().unwrap().hard_linked);
+    assert_eq!(
+        observe(from, "folder").unwrap().unwrap().kind,
+        StampKind::Dir
+    );
+    assert_eq!(
+        observe(from, "pipe").unwrap().unwrap().kind,
+        StampKind::Other
+    );
+    assert_eq!(observe(from, "missing.txt").unwrap(), None);
+    assert_eq!(observe(from, "missing/deeper.txt").unwrap(), None);
+
+    // Credential names and `.git` are never copied; a path that is not plain is refused before the disk is touched.
+    for name in [".env", "k.pem", ".git/config", "../x", "/abs", "a//b"] {
+        assert!(
+            matches!(
+                copy(from, &to, name, None),
+                Err(WriteError::Secret | WriteError::Path)
+            ),
+            "{name}"
+        );
+    }
+
+    // Past the cap a file is refused before it is read (a sparse file costs nothing).
+    let big = fs::File::create(from.join("big.bin")).unwrap();
+
+    big.set_len(COPY_MAX_BYTES + 1).unwrap();
+    assert_eq!(copy(from, &to, "big.bin", None), Err(WriteError::TooLarge));
+    assert!(!to.join("big.bin").exists());
+    no_temp_left(&to);
+}
+
+#[test]
+fn an_observation_digests_the_bytes_and_a_links_target() {
+    let (fixture, _to) = pair("observe");
+
+    fs::write(fixture.root.join("a.txt"), "abc").unwrap();
+    symlink("abc", fixture.root.join("l")).unwrap();
+
+    let file = observe(&fixture.root, "a.txt").unwrap().unwrap();
+    let link = observe(&fixture.root, "l").unwrap().unwrap();
+
+    // SHA-256 of "abc".
+    assert_eq!(
+        file.sha256,
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(file.size, 3);
+    assert_eq!(link.sha256, file.sha256);
+    assert_eq!(link.kind, StampKind::Link);
+    assert_eq!(serde_json::to_value(&file).unwrap()["hardLinked"], false);
+}
+
+fn look_of(path: &Path) -> SourceLook {
+    use std::os::unix::fs::MetadataExt;
+
+    let meta = fs::symlink_metadata(path).unwrap();
+
+    SourceLook {
+        ino: meta.ino().to_string(),
+        mode: meta.mode() & 0o777,
+        mtime_ns: (i128::from(meta.mtime()) * 1_000_000_000 + i128::from(meta.mtime_nsec()))
+            .to_string(),
+        size: meta.size(),
+    }
+}
+
+#[test]
+fn a_copy_bound_to_a_look_takes_only_the_file_the_plan_saw() {
+    let (fixture, to) = pair("copy-look");
+    let from = &fixture.root;
+
+    fs::write(from.join("a.txt"), "one\n").unwrap();
+
+    let look = look_of(&from.join("a.txt"));
+
+    copy(from, &to, "a.txt", Some(&look)).unwrap();
+
+    // Same size, another file under the name: a different inode and time.
+    fs::write(from.join("other.txt"), "two\n").unwrap();
+    fs::rename(from.join("other.txt"), from.join("a.txt")).unwrap();
+    fs::remove_file(to.join("a.txt")).unwrap();
+    assert_eq!(
+        copy(from, &to, "a.txt", Some(&look)),
+        Err(WriteError::Changed)
+    );
+    assert!(!to.join("a.txt").exists());
+
+    // Edited in place: the time moves, or at least the size does.
+    fs::write(from.join("b.txt"), "x\n").unwrap();
+
+    let before = look_of(&from.join("b.txt"));
+
+    fs::write(from.join("b.txt"), "longer than before\n").unwrap();
+    assert_eq!(
+        copy(from, &to, "b.txt", Some(&before)),
+        Err(WriteError::Changed)
+    );
+
+    // A mode change alone is a change too.
+    fs::set_permissions(from.join("a.txt"), fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        copy(from, &to, "a.txt", Some(&look_of_with_mode(from, 0o644))),
+        Err(WriteError::Changed)
+    );
+}
+
+fn look_of_with_mode(root: &Path, mode: u32) -> SourceLook {
+    SourceLook {
+        mode,
+        ..look_of(&root.join("a.txt"))
+    }
+}

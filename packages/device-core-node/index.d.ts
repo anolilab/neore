@@ -187,6 +187,22 @@ export declare class DeviceCore {
   /** Removes a folder a restore emptied; one that holds anything stays. */
   checkpointRemoveEmptyDir(folderId: string, worktreeId: string | undefined | null, rel: string): void
   /**
+   * What `rel` is in the approved folder (no `worktree_id`) or in one of its registered worktrees, as JSON (`kind`, `mode`, `size`,
+   * `sha256`, `hardLinked`), or the text `null` when nothing is there. Never follows a link; on a worker thread (it reads the file to hash
+   * it). Only while the folder's worktrees switch is on. Throws a fixed phrase.
+   */
+  acpMoveObserveAsync(folderId: string, worktreeId: string | undefined | null, rel: string): Promise<string>
+  /**
+   * Copies one file or link from the approved folder into its registered worktree, byte for byte and mode for mode, with no link followed
+   * at any component of either, and only while the source looks as `expect` (the JSON of the plan's look of it: `size`, `mtimeNs`, `ino`, `mode`) says;
+   * the JSON of what was read from the source comes back. On a worker thread. Throws a fixed phrase.
+   */
+  acpMoveCopyAsync(folderId: string, worktreeId: string, rel: string, expect: string): Promise<string>
+  /** Removes a file or link from a registered worktree, never from the approved folder. */
+  acpMoveRemove(folderId: string, worktreeId: string, rel: string): void
+  /** Removes a folder of a registered worktree when it is empty. */
+  acpMoveRemoveEmptyDir(folderId: string, worktreeId: string, rel: string): void
+  /**
    * Where a session of this agent works, by the ids the offers name: the approved folder, or its registered worktree when
    * `worktree_id` is given and the folder's switch is on. The core alone makes this step; it refuses what it does not cover.
    */

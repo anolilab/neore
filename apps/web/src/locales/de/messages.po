@@ -2723,6 +2723,10 @@ msgstr "Der Thread eines Laufs wird in diesem Projekt abgelegt. Wird die Aufgabe
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
 msgstr "Eine Sandbox, die der Bot zwischen Chats behält. Im Leerlauf pausiert, während der Pause nicht berechnet."
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "A second folder of this worktree, ending in .undo, is beside it on your computer and holds work. Move that folder somewhere else, then try again."
+msgstr "Neben diesem Worktree liegt auf deinem Computer ein zweiter Ordner mit der Endung .undo, der Arbeit enthält. Verschiebe diesen Ordner an einen anderen Ort und versuche es dann erneut."
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "A server found in a folder's file is added to your whole account, not only to that folder."
 msgstr "Ein Server aus der Datei eines Ordners wird deinem ganzen Konto hinzugefügt, nicht nur diesem Ordner."

@@ -30,6 +30,7 @@ import { HostPoster } from "../acp/ingest";
 import { AgentInstaller } from "../acp/install";
 import { SleepLock } from "../acp/keep-awake";
 import { AcpManager } from "../acp/manager";
+import { MoveRefused, runMove } from "../acp/move";
 import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
 import { openPreviewWindow } from "../acp/preview/window";
@@ -53,6 +54,7 @@ import { writeAuditLine } from "../host-files/audit";
 import type { LocalFolders } from "../open-folder";
 import { backendOrigin } from "../site";
 import type { TerminalOpener } from "../terminal/index";
+import { loadSecretPath } from "./addon";
 import { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } from "./channels";
 import { interruptedRestores, resumeRestore } from "./checkpoint-resume";
 import { tooLargeFolders } from "./checkpoints-too-large";
@@ -142,6 +144,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         core?: DeviceCore;
         coreError?: unknown;
         early?: EarlySends;
+        hookApprovals?: HookApprovals;
         host?: HostPoster;
         importer?: AcpImporter;
         installer?: AgentInstaller;
@@ -525,19 +528,24 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return state.checkpoints;
     };
 
+    /** Which hooks file the person approved for which agent in which folder: the manager's hook runners and a move's note about them read the same list. */
+    const requireHookApprovals = (): HookApprovals => {
+        state.hookApprovals ??= new HookApprovals(path.join(app.getPath("userData"), "acp-hook-approvals.json"));
+
+        return state.hookApprovals;
+    };
+
     const requireAcp = (): AcpManager => {
         const core = requireCore();
 
         const host = requireHost(core);
-
-        const hookApprovalsFile = path.join(app.getPath("userData"), "acp-hook-approvals.json");
 
         // The core decides what may start: it refuses an unregistered agent and a folder that is not allowed.
         state.acp ??= new AcpManager({
             appVersion: app.getVersion(),
             checkpoints: requireCheckpoints(),
             gate: coreGate(core),
-            hooks: { approvals: new HookApprovals(hookApprovalsFile) },
+            hooks: { approvals: requireHookApprovals() },
             hostInfo: (agentKey, folder) => approvedFolder(core, agentKey, folder),
             log: (message) => console.error(message),
             observer: host,
@@ -683,6 +691,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
     /** The clones running now, so a cancel can reach the one it names. */
     const cloneRuns = new CloneRuns();
+    /** The folders a clone is being made in now: a move of the folder waits for none (`work_running`), since the new folder would be one more file in it. */
+    const cloneFolders: string[] = [];
 
     /** Whether a session or a commit works in the worktree: asked inside its lock, by the cleanup and by every removal. */
     const worktreeInUse = (worktree: AcpWorktree): boolean =>
@@ -841,6 +851,58 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         return command.dryRun ? { list } : { keep: true, list };
     };
 
+    /**
+     * A signed `acp_move`: the uncommitted work of an open thread of an approved folder, planned or carried into a worktree of its own, answered with its
+     * closed document (`acp/move/answer.ts`). The core named the folder from its own record of the session; the engine judges everything again.
+     */
+    const moveCall = async (command: Extract<AcpCommand, { kind: "move" }>, call: AppliedCall, forServer: boolean): Promise<Answered> => {
+        // Files are on this computer only, and every pairing ends the sessions the call was judged against.
+        if (forServer || pairingMoved(call)) {
+            throw new Error("session_gone");
+        }
+
+        // Whatever fails before the engine runs (the core or the manager not there) is one fixed word too: the call's answer is signed, stored and sent.
+        try {
+            const core = requireCore();
+            const acp = requireAcp();
+            // Loaded with the first name that is judged: a refusal before that keeps its own word where the addon is missing.
+            let secretTest: ((relativePath: string) => boolean) | undefined;
+
+            return await runMove(
+                command,
+                {
+                    approvedHooks: (agentKey, folderPath) => requireHookApprovals().get(agentKey, folderPath) !== undefined,
+                    core,
+                    isSecret: (relativePath) => {
+                        secretTest ??= loadSecretPath();
+
+                        return secretTest(relativePath);
+                    },
+                    locks: worktreeLocks,
+                    log: (message) => console.error(message),
+                    // A commit, a restore (which holds the folder's lock), a clone or another move running in the folder; registered like a commit, inside the folder's lock.
+                    run: (folderPath) => {
+                        if (cloneRuns.isRunningIn(folderPath) || cloneFolders.includes(folderPath)) {
+                            return undefined;
+                        }
+
+                        return { end: () => cloneRuns.end(call.callId), signal: beginRun(call.callId, folderPath) };
+                    },
+                    sessions: {
+                        blocker: (sessionId) => acp.moveBlocker(sessionId),
+                        hold: (sessionId) => acp.holdForMove(sessionId),
+                        isOpen: (sessionId) => acp.isOpen(sessionId),
+                        terminals: (sessionId) => acp.terminalCount(sessionId),
+                        threadOf: (sessionId) => acp.threadOf(sessionId),
+                    },
+                },
+                call.expiresAt,
+            );
+        } catch (error) {
+            throw error instanceof MoveRefused ? error : new MoveRefused("failed");
+        }
+    };
+
     /** Carries out one command the backend sent, after its receipt is written (`acp/commands.ts`). */
     const applyCommand = (command: AcpCommand, call: AppliedCall): Answered | Promise<Answered | string> | string | typeof HELD => {
         // The core judged the switch when it prepared the call, and the receipt was written since: a switch turned off in between, or an
@@ -874,6 +936,8 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 return (async () => {
                     const signal = beginRun(call.callId);
 
+                    cloneFolders.push(command.folderPath);
+
                     try {
                         await cloneRepo({
                             approvedFolders: (JSON.parse(core.acpView()) as AcpView).consents.map((consent) => consent.folderPath),
@@ -885,6 +949,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                             url: command.url,
                         });
                     } finally {
+                        cloneFolders.splice(cloneFolders.indexOf(command.folderPath), 1);
                         cloneRuns.end(call.callId);
                     }
 
@@ -943,6 +1008,9 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                         cloneRuns.end(call.callId);
                     }
                 })();
+            }
+            case "move": {
+                return moveCall(command, call, server !== undefined);
             }
             case "permissionAnswer": {
                 core.acpPermissionAnswerRemote(command.sessionId, command.requestId, command.optionId);

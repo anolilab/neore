@@ -7,6 +7,11 @@
 export class WorktreeLocks {
     private readonly tails = new Map<string, Promise<void>>();
 
+    /** Whether someone holds `key` or waits for it now: a move refuses at once rather than queue behind a restore or a start. */
+    public isHeld(key: string): boolean {
+        return this.tails.has(key);
+    }
+
     /** Runs `work` once every earlier holder of `key` has finished, and holds the key until it ends, whether it returns or throws. */
     public async run<Result>(key: string, work: () => Promise<Result>): Promise<Result> {
         const before = this.tails.get(key) ?? Promise.resolve();
