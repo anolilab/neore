@@ -15,7 +15,7 @@ use windows_sys::Win32::Security::Isolation::{
 };
 use windows_sys::Win32::Security::{
     FreeSid, GetKernelObjectSecurity, SetKernelObjectSecurity, DACL_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR,
+    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_DIRECTORY,
@@ -27,8 +27,10 @@ use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
 };
 use windows_sys::Win32::System::Registry::{
-    RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegGetValueW, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ,
+    RRF_RT_REG_SZ,
 };
+use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
 
 use super::journal::{Edit, Seen, Store};
 use super::tree::{Facts, Tree};
@@ -184,6 +186,10 @@ fn registry_text(name: &str) -> Option<String> {
 }
 
 fn registry_number(name: &str) -> Option<u32> {
+    registry_number_in(VERSION_KEY, name)
+}
+
+fn registry_number_in(key: &str, name: &str) -> Option<u32> {
     let mut value = 0u32;
     let mut size = 4u32;
 
@@ -191,7 +197,7 @@ fn registry_number(name: &str) -> Option<u32> {
     let status = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
-            wide_str(VERSION_KEY).as_ptr(),
+            wide_str(key).as_ptr(),
             wide_str(name).as_ptr(),
             RRF_RT_REG_DWORD,
             ptr::null_mut(),
@@ -201,6 +207,86 @@ fn registry_number(name: &str) -> Option<u32> {
     };
 
     (status == 0).then_some(value)
+}
+
+/// Where the system keeps the folders every profile hangs from, as the setting it expands at run time.
+const PROFILE_LIST_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+
+/// The drive the system is on (`C:`), from the kernel's own record of the Windows folder: `%SystemDrive%` is a variable of the
+/// process, which a process of the same user can set.
+fn system_drive() -> Result<String> {
+    let mut buffer = vec![0u16; 260];
+
+    // SAFETY: a buffer and its length in characters.
+    let length =
+        unsafe { GetSystemWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+
+    if length == 0 || length >= buffer.len() {
+        return Err("the Windows folder is not known".into());
+    }
+
+    String::from_utf16_lossy(&buffer[..length])
+        .get(..2)
+        .filter(|drive| drive.ends_with(':'))
+        .map(str::to_owned)
+        .ok_or_else(|| "the Windows folder is not on a drive".to_owned())
+}
+
+/// A folder of the profile list (`ProfilesDirectory`, `ProgramData`), read **unexpanded** from the machine hive and expanded here with
+/// the real system drive only (`winpath::expand_system_drive`): the system's own expansion takes `%SystemDrive%` from the process's
+/// environment, which a process of the same user can set (measured: with it set to another drive the system's call failed).
+fn profile_list_folder(name: &str) -> Result<PathBuf> {
+    let mut buffer = vec![0u16; 520];
+    let mut size = (buffer.len() * 2) as u32;
+
+    // SAFETY: NUL-terminated names and a buffer with its size in bytes.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            wide_str(PROFILE_LIST_KEY).as_ptr(),
+            wide_str(name).as_ptr(),
+            RRF_RT_REG_EXPAND_SZ | RRF_RT_REG_SZ | RRF_NOEXPAND,
+            ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+
+    if status != 0 {
+        return Err(format!(
+            "the system's setting {name} could not be read ({status})"
+        ));
+    }
+
+    let raw = String::from_utf16_lossy(&buffer[..(size as usize / 2).saturating_sub(1)]);
+
+    crate::winpath::expand_system_drive(&raw, &system_drive()?).map(PathBuf::from)
+}
+
+/// The folder that holds the home folders (`C:\Users`, or where profiles were relocated to).
+pub fn profiles_folder() -> Result<PathBuf> {
+    profile_list_folder("ProfilesDirectory")
+}
+
+/// The machine's program data folder (`C:\ProgramData`).
+pub fn program_data_folder() -> Result<PathBuf> {
+    profile_list_folder("ProgramData")
+}
+
+/// Where an administrator's policy for the agent lives: the machine's own policy hive, which only an administrator writes (a
+/// standard user cannot set it, and no environment variable, setting or file of the person's can). Read each time it is asked, so a
+/// change takes effect at the next command.
+const POLICY_KEY: &str = r"SOFTWARE\Policies\Neore\Agent";
+
+/// The policy value `HomeFolderGrantExpected` (a DWORD, `1`): the machine carries the entry `neore-host windows-allow-home-folders`
+/// makes, so the app counts on it. **Off unless that value is exactly `1`**, which is also what a machine with no policy reads as.
+pub fn policy_expects_home_folder_grant() -> bool {
+    registry_number_in(POLICY_KEY, "HomeFolderGrantExpected") == Some(1)
+}
+
+/// Whether this account may change the permissions of `path` (it can open it for `WRITE_DAC`). Opening only: nothing is changed.
+pub fn can_change_permissions(path: &Path) -> bool {
+    open(path, WRITE_DAC).is_ok()
 }
 
 fn build() -> Result<Build> {
@@ -371,18 +457,20 @@ fn facts_of(handle: &Owned) -> Result<Facts> {
 /// take a name or call `GetSecurityInfo` mark inherited entries by comparing with the parent's present descriptor, so one
 /// object reads differently once its parent has changed (measured); a restore compared that way is not a restore.
 fn dacl_text(handle: HANDLE) -> Result<String> {
+    security_text(handle, DACL_SECURITY_INFORMATION)
+}
+
+/// The owner of `path` as the text the system writes it in (`O:BA`), read raw.
+pub fn owner_text(path: &Path) -> Result<String> {
+    security_text(open(path, READ_CONTROL)?.0, OWNER_SECURITY_INFORMATION)
+}
+
+/// The part of an open object's descriptor that `part` names, as text.
+fn security_text(handle: HANDLE, part: u32) -> Result<String> {
     let mut needed = 0u32;
 
     // SAFETY: the first call only asks how much room the descriptor needs.
-    unsafe {
-        GetKernelObjectSecurity(
-            handle,
-            DACL_SECURITY_INFORMATION,
-            ptr::null_mut(),
-            0,
-            &mut needed,
-        )
-    };
+    unsafe { GetKernelObjectSecurity(handle, part, ptr::null_mut(), 0, &mut needed) };
 
     if needed == 0 {
         return Err(format!(
@@ -398,7 +486,7 @@ fn dacl_text(handle: HANDLE) -> Result<String> {
     if unsafe {
         GetKernelObjectSecurity(
             handle,
-            DACL_SECURITY_INFORMATION,
+            part,
             buffer.as_mut_ptr().cast(),
             needed,
             &mut needed,
@@ -418,7 +506,7 @@ fn dacl_text(handle: HANDLE) -> Result<String> {
         ConvertSecurityDescriptorToStringSecurityDescriptorW(
             buffer.as_ptr() as PSECURITY_DESCRIPTOR,
             1,
-            DACL_SECURITY_INFORMATION,
+            part,
             &mut text,
             ptr::null_mut(),
         )

@@ -156,21 +156,39 @@ pub struct Launch {
     pub clean: fn(&str) -> String,
     /// Why the shell did not run the command, from how it exited and what it wrote (cleaned): [`why_not_run`]. The host asks it
     /// only for a run whose shell never signalled that it was up, so a command's own `exit 20051` after the signal stays its own.
-    pub why_not_run: fn(Option<i32>, &str) -> Option<String>,
+    pub why_not_run: fn(Option<i32>, &str) -> Option<NotRun>,
+}
+
+/// Why a shell did not run the command, and which of the two reasons it was: the host words the second with what the confinement
+/// knows about the folder, and must not have to read its own text to tell.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotRun {
+    /// It could not signal that it was up ([`NOT_STARTED_EXIT`]).
+    Signal(String),
+    /// It could not enter the folder it was told to work in ([`NOT_ENTERED_EXIT`]).
+    Folder(String),
+}
+
+impl NotRun {
+    pub fn text(&self) -> &str {
+        match self {
+            NotRun::Signal(text) | NotRun::Folder(text) => text,
+        }
+    }
 }
 
 /// Why a shell that exited with `exit` and wrote `written` did not run the command: it could not signal its start
 /// ([`NOT_STARTED_EXIT`]) or could not enter its folder ([`NOT_ENTERED_EXIT`]), in words that keep the two apart. `None` for every
 /// other exit.
-pub fn why_not_run(exit: Option<i32>, written: &str) -> Option<String> {
+pub fn why_not_run(exit: Option<i32>, written: &str) -> Option<NotRun> {
     match exit {
-        Some(NOT_STARTED_EXIT) => Some(
+        Some(NOT_STARTED_EXIT) => Some(NotRun::Signal(
             "the shell could not signal its start (ConstrainedLanguage mode or a policy?), so the command was not run".into(),
-        ),
-        Some(NOT_ENTERED_EXIT) => Some(format!(
+        )),
+        Some(NOT_ENTERED_EXIT) => Some(NotRun::Folder(format!(
             "the shell could not enter the working folder, so the command was not run{}",
             entering_failure(written)
-        )),
+        ))),
         _ => None,
     }
 }
@@ -733,11 +751,17 @@ mod tests {
     fn the_two_ways_a_shell_does_not_run_the_command_are_told_apart_and_every_other_exit_is_not_one(
     ) {
         let signal = why_not_run(Some(NOT_STARTED_EXIT), "").unwrap();
+        assert!(matches!(signal, NotRun::Signal(_)));
+        let signal = signal.text().to_owned();
         let folder = why_not_run(
             Some(NOT_ENTERED_EXIT),
             "neore: could not enter the working folder (Set-Location, C:\\w): x",
         )
         .unwrap();
+
+        assert!(matches!(folder, NotRun::Folder(_)));
+
+        let folder = folder.text().to_owned();
 
         assert!(
             signal.contains("could not signal its start") && !signal.contains("working folder")

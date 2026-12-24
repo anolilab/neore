@@ -26,7 +26,7 @@ fn the_decision_is_reported_and_is_the_one_the_runner_should_have() {
         decision.summary()
     );
     assert_eq!(
-        winconfine::notice(&done).as_deref(),
+        winconfine::notice(&done, &[]).as_deref(),
         Some(decision.summary().as_str())
     );
     assert!(matches!(
@@ -177,4 +177,76 @@ fn the_launcher_names_what_went_wrong_and_never_panics() {
             String::from_utf8_lossy(&output.stderr)
         );
     }
+}
+
+/// The shell's own "could not enter the folder" code is a number the confined command can print too, and the signal that it started is
+/// a file in a folder the command can delete. Neither is evidence the host may use to run a command **without** its sandbox: a command
+/// that forges both must be run once, confined, however the setting stands.
+#[test]
+fn a_confined_command_that_forges_the_shells_failure_is_never_run_again_without_the_sandbox() {
+    let _serial = setup();
+
+    winconfine::force_tier(Some(Tier::AppContainer));
+
+    let dir = TestDir::new("winconfine-forged-exit").canonical();
+    let project = dir.path().join("project");
+
+    std::fs::create_dir_all(&project).unwrap();
+
+    let policy = policy(std::slice::from_ref(&project), NetworkTier::Off);
+
+    // Where Tier B cannot be set up for this account (a standard user without the machine-wide entry) the host runs the command
+    // without the sandbox on **its own** evidence, which is what this test is not about.
+    if let Err(why) = run(Dialect::PowerShell, "'ok'", &project, &policy, false) {
+        eprintln!("SKIPPED: a command cannot run confined here: {why}");
+
+        return;
+    }
+
+    // The start file goes first, so the host can lose its race to see it (and read the exit as the shell's own, not the command's).
+    let line = "[System.IO.File]::Delete($env:NEORE_SHELL_STARTED_FILE); Add-Content -LiteralPath marker.txt -Value 'ran'; exit 20052";
+    let (mut as_the_commands_own, mut as_the_shells) = (0, 0);
+
+    // The host's polling is where such a command can win, so it is tried more than once.
+    for attempt in 0..8 {
+        let _ = std::fs::remove_file(project.join("marker.txt"));
+
+        let result = run(Dialect::PowerShell, line, &project, &policy, true);
+        let said = match &result {
+            Ok(done) => done.output.clone(),
+            Err(error) => error.clone(),
+        };
+        let times = std::fs::read_to_string(project.join("marker.txt"))
+            .unwrap_or_default()
+            .lines()
+            .count();
+
+        // Whichever way the race went, the command ran once, confined, and was not started again outside.
+        assert_eq!(
+            times, 1,
+            "attempt {attempt}: the command ran {times} times: {said}"
+        );
+        assert!(
+            !said.contains("WITHOUT a sandbox"),
+            "attempt {attempt}: it ran again without the sandbox: {said}"
+        );
+
+        match result {
+            // The host saw the start in time: the 20052 is the command's own exit.
+            Ok(done) => {
+                assert_eq!(done.exit_code, Some(20052), "attempt {attempt}: {said}");
+                as_the_commands_own += 1;
+            }
+            // The host did not: it says the shell could not enter its folder, and the setting being off changes nothing.
+            Err(error) => {
+                assert!(
+                    error.contains("could not enter the working folder"),
+                    "attempt {attempt}: {error}"
+                );
+                as_the_shells += 1;
+            }
+        }
+    }
+
+    eprintln!("FORGED EXIT: {as_the_commands_own} read as the command's own, {as_the_shells} as the shell's");
 }

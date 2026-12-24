@@ -30,6 +30,9 @@ pub mod ancestors;
 pub mod cmdline;
 pub mod dacl;
 pub mod journal;
+mod jsonfile;
+pub mod machine;
+pub mod reach;
 pub mod spec;
 pub mod tree;
 
@@ -38,6 +41,8 @@ mod launch;
 #[cfg(windows)]
 pub mod launcher;
 #[cfg(windows)]
+pub mod machine_cli;
+#[cfg(windows)]
 mod session;
 #[cfg(windows)]
 pub(crate) mod win;
@@ -45,9 +50,7 @@ pub(crate) mod win;
 #[doc(hidden)]
 pub use win::Disk;
 
-#[cfg(windows)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Which mechanism confines the agent's tools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,10 +269,20 @@ pub fn tier() -> Tier {
 }
 
 /// What the agent says about its confinement at start (to its log, and in its answer to the desktop's handshake): the decision on
-/// Windows, and where Tier B cannot be had because a crashed session's changes are still on the person's folders, that too. Nothing
-/// elsewhere.
-pub fn notice(recovery: &Recovery) -> Option<String> {
-    cfg!(windows).then(|| notice_for(&decision_in_force(), recovery))
+/// Windows, where Tier B cannot be had because a crashed session's changes are still on the person's folders, that too, and, for the
+/// approved `roots`, which of them the sandbox cannot reach and why. Nothing elsewhere.
+///
+/// The desktop keeps the first 600 characters of it. The decision's summary is up to about 260, so the note about a folder is the short
+/// form (`reach::notice`), and it is left out while a recovery is incomplete (every command is refused then, which is the thing to say).
+pub fn notice(recovery: &Recovery, roots: &[PathBuf]) -> Option<String> {
+    cfg!(windows).then(|| {
+        let decision = decision_in_force();
+        let note = (decision.tier == Tier::AppContainer && recovery.complete)
+            .then(|| roots_note(roots))
+            .flatten();
+
+        notice_for(&decision, recovery, note)
+    })
 }
 
 fn decision_in_force() -> Decision {
@@ -279,8 +292,8 @@ fn decision_in_force() -> Decision {
     }
 }
 
-/// [`notice`] for a decision and a recovery.
-fn notice_for(decision: &Decision, recovery: &Recovery) -> String {
+/// [`notice`] for a decision, a recovery and what is wrong with the approved folders.
+fn notice_for(decision: &Decision, recovery: &Recovery, note: Option<String>) -> String {
     let summary = decision.summary();
 
     if decision.tier == Tier::AppContainer && !recovery.complete {
@@ -289,14 +302,38 @@ fn notice_for(decision: &Decision, recovery: &Recovery) -> String {
         );
     }
 
-    summary
+    match note {
+        Some(note) => format!("{summary} {note}."),
+        None => summary,
+    }
 }
 
-/// What the session's latest opening-up of the folders above an approved folder did (Tier B), for a report of a shell that could not
-/// enter its folder. `None` where there is no such session.
-#[cfg(windows)]
-pub fn above_report() -> Option<String> {
-    session::above_report()
+/// What is wrong with the approved `roots` before any command runs, when something is: the first folder the sandbox cannot reach. Reads
+/// descriptors and opens folders for `WRITE_DAC`; changes nothing.
+fn roots_note(roots: &[PathBuf]) -> Option<String> {
+    #[cfg(windows)]
+    return session::roots_note(roots);
+
+    #[cfg(not(windows))]
+    {
+        let _ = roots;
+
+        None
+    }
+}
+
+/// What the add-folder step tells the person about `root`: that the sandbox cannot reach it and what to do, or `None`. Windows, and
+/// only where the tools would run in Tier B (the process container needs no access to the folders above); decided from the machine
+/// directly, since the process that adds a folder (the desktop) has not set the confinement up. The folder is added all the same.
+pub fn root_note(root: &Path) -> Option<String> {
+    #[cfg(windows)]
+    if decide(&win::probe_container(), &win::probe_appcontainer()).tier == Tier::AppContainer {
+        return session::root_note(root, &[root.to_path_buf()]);
+    }
+
+    let _ = root;
+
+    None
 }
 
 /// Whether tools may be sandboxed now, as the sandbox module's `Support` reads it.
@@ -373,6 +410,45 @@ pub(crate) fn wrap(
     cwd: &Path,
 ) -> Result<Wrapped, String> {
     launch::wrap(target, policy, cwd)
+}
+
+/// The note of a shell that started and could not enter `cwd`, finished. Tier B knows the cause when the folders above the approved
+/// folder explain it (the same judgement that refuses the command before it starts), and says it in words for the person; where they
+/// do not explain it, the shell's own note stands, with what the session did for those folders.
+#[cfg(windows)]
+pub fn entering_note(note: String, cwd: &Path) -> String {
+    match session::entry_problem(cwd) {
+        Some(cause) => {
+            format!(
+                "the shell could not enter the working folder, so the command was not run: {cause}"
+            )
+        }
+        None => match session::above_report() {
+            Some(report) => format!("{note} [{report}]"),
+            None => note,
+        },
+    }
+}
+
+/// Whether the shell is refused a folder out of reach before it starts. Always, except where a test turned it off to see what the host
+/// does when the shell is started and cannot enter its folder.
+#[cfg(windows)]
+fn preflight() -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    return !NO_PREFLIGHT.load(std::sync::atomic::Ordering::SeqCst);
+
+    #[cfg(not(any(test, feature = "test-support")))]
+    true
+}
+
+#[cfg(all(windows, any(test, feature = "test-support")))]
+static NO_PREFLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Starts the shell even for a folder known to be out of reach (`true`), or goes back to refusing it first (`false`). For tests.
+#[cfg(all(windows, any(test, feature = "test-support")))]
+#[doc(hidden)]
+pub fn force_no_preflight(off: bool) {
+    NO_PREFLIGHT.store(off, std::sync::atomic::Ordering::SeqCst);
 }
 
 #[cfg(test)]
@@ -524,7 +600,7 @@ mod tests {
     #[test]
     fn off_windows_there_is_no_confinement_and_nothing_to_say() {
         assert_eq!(decision().tier, Tier::Refused);
-        assert_eq!(notice(&recover()), None);
+        assert_eq!(notice(&recover(), &[]), None);
         assert!(recover().lines.is_empty() && recover().complete);
         end_session();
     }
@@ -547,11 +623,68 @@ mod tests {
             complete: false,
         };
 
-        assert_eq!(notice_for(&b, &done), b.summary());
-        assert!(notice_for(&b, &stuck).contains("could not all be undone"));
+        assert_eq!(notice_for(&b, &done, None), b.summary());
+        assert!(notice_for(&b, &stuck, None).contains("could not all be undone"));
         // Tier A does not keep a journal, so a stuck one is not its business.
         let a = decide(&good(), &app(true));
 
-        assert_eq!(notice_for(&a, &stuck), a.summary());
+        assert_eq!(notice_for(&a, &stuck, None), a.summary());
+    }
+
+    #[test]
+    fn the_whole_start_notice_fits_the_600_characters_the_desktop_keeps_with_the_advice_at_its_end()
+    {
+        use super::reach::{notice as folder_note, Cause, Reach};
+
+        // The longest summary there is (Tier B, because the library did not load, with the system's own words), a folder of 100
+        // characters, and each cause.
+        let longest = decide(
+            &ContainerProbe {
+                library: Err("processmodel.dll did not load: 126 (The specified module could not be found. (os error 126))".into()),
+                ..good()
+            },
+            &app(true),
+        );
+        let folder = format!(r"C:\Users\{}", "x".repeat(91));
+        let done = Recovery {
+            lines: Vec::new(),
+            complete: true,
+        };
+
+        assert_eq!(folder.len(), 100);
+
+        for cause in [Cause::Ancestor, Cause::MachineGrantMissing] {
+            let note = folder_note(&folder, Reach::Blocked(cause));
+            let composed = notice_for(&longest, &done, note.clone());
+
+            assert!(
+                composed.len() <= 600,
+                "{} characters: {composed}",
+                composed.len()
+            );
+            assert!(composed.starts_with(&longest.summary()), "{composed}");
+            assert!(
+                composed.ends_with(&format!("{}.", note.unwrap())),
+                "{composed}"
+            );
+        }
+
+        // An incomplete recovery says its own sentence and no more: every command is refused, which is what matters then.
+        let stuck = Recovery {
+            lines: vec!["one object failed".into()],
+            complete: false,
+        };
+        let composed = notice_for(
+            &longest,
+            &stuck,
+            folder_note(&folder, Reach::Blocked(Cause::Ancestor)),
+        );
+
+        assert!(
+            composed.len() <= 600 && composed.contains("could not all be undone"),
+            "{} characters: {composed}",
+            composed.len()
+        );
+        assert!(!composed.contains(&folder), "{composed}");
     }
 }

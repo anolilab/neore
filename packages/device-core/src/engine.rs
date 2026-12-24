@@ -701,6 +701,7 @@ impl DeviceState {
             paired: settings.pairing.is_some(),
             pairing_epoch,
             require_shell_sandbox: !settings.allow_unsandboxed_shell,
+            root_notes: root_notes(&settings.roots),
             roots: settings.roots.clone(),
             shell_network: settings.shell_network_tier(),
             sandbox_unavailable: match sandbox::support() {
@@ -1889,10 +1890,36 @@ pub struct SettingsView {
     pub pairing_epoch: u64,
     pub require_shell_sandbox: bool,
     pub roots: Vec<String>,
+    /// A note for each approved folder the sandbox cannot reach (Windows only; absent elsewhere): the folder stays approved, and the
+    /// person is told why a command there will be refused, or run without the sandbox where they turned "Require sandbox" off.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub root_notes: Vec<RootNote>,
     /// `None` when shell commands can be sandboxed here, else why not.
     pub sandbox_unavailable: Option<String>,
     /// How far shell commands may reach into the network.
     pub shell_network: NetworkTier,
+}
+
+/// What the settings view says about one approved folder (see [`SettingsView::root_notes`]).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootNote {
+    pub note: String,
+    pub path: String,
+}
+
+/// The notes for the approved `roots` that the sandbox cannot reach: a place beside [`validate_roots`], which only refuses a folder
+/// that may not be shared at all. A folder with a note is still approved. Nothing off Windows.
+pub fn root_notes(roots: &[String]) -> Vec<RootNote> {
+    roots
+        .iter()
+        .filter_map(|path| {
+            crate::winconfine::root_note(Path::new(path)).map(|note| RootNote {
+                note,
+                path: path.clone(),
+            })
+        })
+        .collect()
 }
 
 /// Whether a configured server will run sandboxed on this computer, as the settings view shows it.
@@ -2071,6 +2098,21 @@ mod tests {
     use super::*;
     use crate::actions::SHELL_MAX_TIMEOUT;
     use crate::test_dir::TestDir;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn off_windows_no_approved_folder_has_a_note_and_the_view_names_none() {
+        assert!(root_notes(&["/".to_owned(), "/tmp".to_owned()]).is_empty());
+
+        // The settings view leaves the field out when there is none, so a window that predates it sees the same text as before.
+        let text = serde_json::to_string(&RootNote {
+            note: "n".into(),
+            path: "p".into(),
+        })
+        .unwrap();
+
+        assert_eq!(text, r#"{"note":"n","path":"p"}"#);
+    }
 
     #[test]
     fn a_pairing_whose_secret_is_unavailable_is_not_usable() {

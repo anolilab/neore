@@ -20,9 +20,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use super::journal::{Edit, Journal, Recovered, Store, MAX_OBJECTS};
+use super::reach::{self, Reach};
 use super::win::{self, Disk};
-use super::{ancestors, config, dacl, Recovery};
+use super::{ancestors, config, dacl, machine, Recovery};
 use crate::sandbox::Policy;
+use crate::winpath;
 use crate::winsys::Sid;
 
 /// Read, write, execute, delete: what a tool needs in an approved folder (not `WRITE_DAC`, so it cannot widen its own access).
@@ -189,6 +191,70 @@ fn start() -> Result<Session, String> {
     })
 }
 
+/// The folder that holds the home folders (`C:\Users`), where a policy-expected machine entry lives, as text; `None` where the
+/// policy does not expect one (the default). Read at every call.
+fn expected_machine_folder() -> Option<PathBuf> {
+    win::policy_expects_home_folder_grant()
+        .then(machine::users_folder)
+        .flatten()
+}
+
+/// What the folders above the approved folder that holds `cwd` mean for a shell that is to enter it, **read from their descriptors
+/// now**: an entry an administrator made (or took out) since the session began counts at the next command, not at the next start.
+/// `None` where no session holds a folder around `cwd`.
+fn verdict_for(cwd: &Path) -> Option<(PathBuf, Reach)> {
+    let slot = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
+    let session = slot.as_ref()?;
+    let root = session
+        .granted
+        .iter()
+        .filter(|root| winpath::inside(root, cwd))
+        .max_by_key(|root| root.as_os_str().len())?;
+    let machine = expected_machine_folder();
+    let verdict = reach::judge(
+        &Disk,
+        root,
+        Some(&session.sid.text()),
+        &session.granted,
+        machine.as_deref().and_then(Path::to_str),
+        // The session has granted what it can: what the descriptors show is the whole answer.
+        &|_| false,
+    );
+
+    Some((root.clone(), verdict))
+}
+
+/// Why the shell cannot enter `cwd` in this tier, in words for the person, when its approved folder is out of the container's reach
+/// (`reach.rs`); `None` where it can. The one place a command is refused for it before it starts, and the cause worded when a shell
+/// that started could not enter its folder.
+pub(super) fn entry_problem(cwd: &Path) -> Option<String> {
+    let (root, verdict) = verdict_for(cwd)?;
+
+    reach::words(&winpath::plain(&root).to_string_lossy(), verdict)
+}
+
+/// What the folders above each of `roots` mean for the container, **before any session exists and without changing anything**: a
+/// folder is fine when an entry is on it already or this account may change its permissions. For the agent's start notice, so the
+/// cause is said when the folders are approved and not only when the first command fails. Only a folder out of reach is worded.
+pub(super) fn roots_note(roots: &[PathBuf]) -> Option<String> {
+    roots.iter().find_map(|root| root_note(root, roots))
+}
+
+/// [`roots_note`] for one folder, among the `approved` ones: what the add-folder step tells the person about it.
+pub(super) fn root_note(root: &Path, approved: &[PathBuf]) -> Option<String> {
+    let machine = expected_machine_folder();
+    let verdict = reach::judge(
+        &Disk,
+        root,
+        None,
+        approved,
+        machine.as_deref().and_then(Path::to_str),
+        &win::can_change_permissions,
+    );
+
+    reach::notice(&winpath::plain(root).to_string_lossy(), verdict)
+}
+
 /// Makes sure the session exists and that the policy's approved folders (and the folders above them) are granted to it. Returns
 /// the profile's SID text. An error is why Tier B cannot be had for this command; the caller says what that means for the person.
 pub(super) fn ensure(policy: &Policy) -> Result<String, String> {
@@ -211,7 +277,7 @@ pub(super) fn ensure(policy: &Policy) -> Result<String, String> {
         // them when it enters the approved folder, and an AppContainer has no access to `C:\Users`. Those inside another approved
         // folder have the walk's grant already, and each is dealt with once. Named **before** anything is granted: a folder the
         // confinement will refuse (a network path) must not be granted first and again on every command.
-        let fresh: Vec<PathBuf> = ancestors::of(&root.to_string_lossy())?
+        let all: Vec<PathBuf> = ancestors::of(&root.to_string_lossy())?
             .into_iter()
             .map(PathBuf::from)
             .filter(|path| {
@@ -219,9 +285,18 @@ pub(super) fn ensure(policy: &Policy) -> Result<String, String> {
                     && !policy
                         .writable
                         .iter()
-                        .any(|approved| path.starts_with(approved))
+                        .any(|approved| winpath::inside(approved, path))
             })
             .collect();
+        // Where a policy says an administrator gave the machine the entry for the folder that holds the home folders, and it is
+        // there, that folder is not changed: a user who may not change it would only fail, and the entry already gives what the
+        // session's own would. Off by default; nothing else is skipped.
+        let machine_folder = expected_machine_folder();
+        let (covered, fresh): (Vec<PathBuf>, Vec<PathBuf>) = all.into_iter().partition(|path| {
+            machine_folder.as_deref().is_some_and(|folder| {
+                winpath::same(folder, path) && machine::is_in_place(&Disk, path)
+            })
+        });
         let mut journal = Journal::open(&journal_path(&folder()?))?;
         let granted = journal.grant(&Disk, root, &sid, MODIFY, MAX_OBJECTS, |_| {})?;
 
@@ -277,6 +352,7 @@ pub(super) fn ensure(policy: &Policy) -> Result<String, String> {
             );
         }
 
+        session.above.extend(covered);
         session.above.extend(fresh);
     }
 
