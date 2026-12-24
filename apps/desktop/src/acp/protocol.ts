@@ -17,7 +17,8 @@
  * - **Neore stores no credential for an agent.** A sign-in stays in the agent's own store on this computer. Whether an
  * agent is signed in is asked by opening a session (`sign-in.ts`), and a sign-out is the agent's own `logout`.
  * - **`authenticate` and URL elicitation only on a sign-in connection.** `elicitation.url` is advertised on a connection opened to
- * sign in and on no other (`offers.elicitationUrl`), so an agent has no reason to send a link anywhere else.
+ * sign in and on no other (`offers.elicitationUrl`), so an agent has no reason to send a link anywhere else. The same holds for
+ * `auth.terminal` (`offers.authTerminal`): only a sign-in connection advertises it, so a session connection is never offered a login command.
  * - **Form questions only on a session connection** (`offers.elicitationForm`, `question.ts`): `elicitation.form` is advertised by
  * a coding-agent session (new, resumed or forked), and by no sign-in, probe or import connection, which have no turn and no
  * person to answer. The shape is `elicitation/create` with `mode: "form"` of `@agentclientprotocol/sdk` 2.8.0 (ACP v1): the
@@ -125,8 +126,20 @@ const displayName = (info: { name?: unknown; title?: unknown }): string => {
     return typeof info.name === "string" ? info.name : "";
 };
 
-/** A way to sign in that the agent runs itself (`authenticate`) and that asks the person for no secret. */
+/**
+ * A way to sign in that asks the person for no secret: `agent`, which the agent runs itself (`authenticate`), or `terminal`, the
+ * agent's own login command that the person finishes in a terminal on this computer (`TerminalLogin`).
+ */
 export interface SignInMethod {
+    id: string;
+    kind: "agent" | "terminal";
+    name: string;
+}
+
+/** What a `terminal` method adds to the agent's own launch. Stays in the main process: the window sees only the `SignInMethod`. */
+export interface TerminalLogin {
+    args: string[];
+    env: Record<string, string>;
     id: string;
     name: string;
 }
@@ -167,7 +180,82 @@ export const signInMethods = (authMethods: unknown): SignInMethod[] => {
         const { id } = method;
 
         if (found.length < MAX_SIGN_IN_METHODS && found.every((known) => known.id !== id)) {
-            found.push({ id, name: method.name.slice(0, MAX_METHOD_NAME) });
+            found.push({ id, kind: "agent", name: method.name.slice(0, MAX_METHOD_NAME) });
+        }
+    }
+
+    return found;
+};
+
+const MAX_LOGIN_ARGS = 16;
+const MAX_LOGIN_ARG_LENGTH = 256;
+const MAX_LOGIN_ENV = 16;
+const MAX_LOGIN_ENV_VALUE = 1024;
+const ENV_NAME = /^[A-Z_a-z]\w{0,63}$/u;
+/** Variables that load code into, or redirect, the program that runs: a login command has no business setting them. */
+const LOADER_ENV = /^(?:BASH_ENV|DYLD_.*|ELECTRON_.*|ENV|HOME|LD_.*|NODE_.*|PATH|SHELL)$/u;
+
+const HAS_NUL = /\0/u;
+
+const loginArgs = (value: unknown): string[] | undefined => {
+    if (value === undefined) {
+        return [];
+    }
+
+    const sound = Array.isArray(value) && value.length <= MAX_LOGIN_ARGS && value.every((argument) => typeof argument === "string" && argument.length <= MAX_LOGIN_ARG_LENGTH && !HAS_NUL.test(argument));
+
+    return sound ? (value as string[]) : undefined;
+};
+
+const loginEnv = (value: unknown): Record<string, string> | undefined => {
+    if (value === undefined) {
+        return {};
+    }
+
+    const entries = isRecord(value) ? Object.entries(value) : undefined;
+
+    if (entries === undefined || entries.length > MAX_LOGIN_ENV) {
+        return undefined;
+    }
+
+    const sound = entries.every(([name, text]) => ENV_NAME.test(name) && !LOADER_ENV.test(name) && typeof text === "string" && text.length <= MAX_LOGIN_ENV_VALUE && !HAS_NUL.test(text));
+
+    return sound ? Object.fromEntries(entries as [string, string][]) : undefined;
+};
+
+/**
+ * The `terminal` methods of the agent's `initialize` answer (only a connection that advertised `auth.terminal` is offered any):
+ * the agent's own login command, which is the agent's launch plus the method's `args` and `env`. A method that names a secret, sets a
+ * loader variable, or exceeds the bounds is left out whole, never cut: a cut argument is a different command. Ids are unique across
+ * `agent` methods too.
+ */
+export const terminalLogins = (authMethods: unknown, taken: ReadonlySet<string> = new Set()): TerminalLogin[] => {
+    if (!Array.isArray(authMethods)) {
+        return [];
+    }
+
+    const found: TerminalLogin[] = [];
+
+    for (const method of authMethods as unknown[]) {
+        if (!isRecord(method) || method.type !== "terminal" || typeof method.id !== "string" || method.id === "" || typeof method.name !== "string") {
+            continue;
+        }
+
+        // eslint-disable-next-line no-underscore-dangle -- `_meta` is the protocol's own extension field
+        const meta = isRecord(method._meta) ? method._meta : {};
+        const args = loginArgs(method.args);
+        const env = loginEnv(method.env);
+        const { id } = method;
+
+        if (
+            args !== undefined
+            && env !== undefined
+            && Object.keys(meta).every((key) => !SECRET_MARKER.test(key))
+            && found.length < MAX_SIGN_IN_METHODS
+            && !taken.has(id)
+            && found.every((known) => known.id !== id)
+        ) {
+            found.push({ args, env, id, name: method.name.slice(0, MAX_METHOD_NAME) });
         }
     }
 
@@ -177,12 +265,14 @@ export const signInMethods = (authMethods: unknown): SignInMethod[] => {
 export interface Handshake {
     agentName: string;
     agentVersion: string;
-    /** What the agent offered to sign in with (`signInMethods`); empty unless the connection offered `elicitationUrl`. */
+    /** What the agent offered to sign in with: its own `agent` methods (`signInMethods`, only when the connection offered `elicitationUrl`), then its `terminal` ones (`terminalLogins`, only for `authTerminal`). */
     authMethods: SignInMethod[];
     /** The agent advertised `agentCapabilities.auth.logout`: it can sign itself out. */
     canLogout: boolean;
     capabilities: AgentCapabilities;
     protocolVersion: number;
+    /** The commands behind the `terminal` entries of `authMethods`; empty unless the connection offered `authTerminal`. */
+    terminalLogins: TerminalLogin[];
 }
 
 /**
@@ -193,17 +283,21 @@ export interface Handshake {
  *   with `mode: "form"` for this session while a turn runs (`question.ts`). It is answered `accept` with `content`, `decline` or `cancel`
  *   (`CreateElicitationResponse`), and withdrawn by the agent with `$/cancel_request`.
  * Neither is offered by a probe or an import.
+ *
+ * `authTerminal` (a connection opened to sign in, and only where this computer has a terminal to run the login in): `auth: { terminal: true }`,
+ * so the agent lists the `terminal` methods that are its own login command.
  */
 export const initialize = async (
     connection: JsonRpcConnection,
     appVersion: string,
     timeoutMs = STARTUP_TIMEOUT_MS,
-    offers: { elicitationForm?: boolean; elicitationUrl?: boolean; terminal?: boolean } = {},
+    offers: { authTerminal?: boolean; elicitationForm?: boolean; elicitationUrl?: boolean; terminal?: boolean } = {},
 ): Promise<Handshake> => {
     const params: InitializeRequest = {
         clientCapabilities: {
             fs: { readTextFile: false, writeTextFile: false },
             terminal: offers.terminal === true,
+            ...(offers.authTerminal === true && { auth: { terminal: true } }),
             ...((offers.elicitationUrl === true || offers.elicitationForm === true) && {
                 elicitation: { ...(offers.elicitationForm === true && { form: {} }), ...(offers.elicitationUrl === true && { url: {} }) },
             }),
@@ -233,14 +327,17 @@ export const initialize = async (
 
     const info: { name?: unknown; title?: unknown; version?: unknown } = isRecord(response?.agentInfo) ? response.agentInfo : {};
     const capabilities: AgentCapabilities = isRecord(response?.agentCapabilities) ? response.agentCapabilities : {};
+    const agentMethods = offers.elicitationUrl === true ? signInMethods(response?.authMethods) : [];
+    const logins = offers.authTerminal === true ? terminalLogins(response?.authMethods, new Set(agentMethods.map((method) => method.id))) : [];
 
     return {
         agentName: displayName(info),
         agentVersion: typeof info.version === "string" ? info.version : "",
-        authMethods: offers.elicitationUrl === true ? signInMethods(response?.authMethods) : [],
+        authMethods: [...agentMethods, ...logins.map(({ id, name }): SignInMethod => { return { id, kind: "terminal", name }; })],
         canLogout: isRecord(capabilities.auth) && isRecord(capabilities.auth.logout),
         capabilities,
         protocolVersion: version,
+        terminalLogins: logins,
     };
 };
 

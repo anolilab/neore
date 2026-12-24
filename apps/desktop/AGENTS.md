@@ -16,7 +16,7 @@
   own interactive shell, outside the device sandbox, so it has NO site-facing
   channel: its window (`terminal-window/`, own preload and in-memory session that
   cancels every request but `file:`) is the only sender `index.ts` admits, and the
-  page never names the folder or the shell. The PTY runs in a utility-process host
+  page never names the folder or the shell (an agent's login window, `openLogin`, is opened by the device module only, under the same sender rule, and runs one command main fixed). The PTY runs in a utility-process host
   (`terminal-host.cjs`), never in main: `RunAsNode` is fused off in packaged builds,
   so a `child_process.fork` of the app would relaunch Neore. `node-pty` 1.1.0 ships
   the macOS `spawn-helper` WITHOUT the execute bit (the first spawn is `posix_spawnp failed`):
@@ -55,17 +55,7 @@
   preload bridge; `NEORE_E2E_MICROPHONE=1` uses the (fake) microphone, and `NEORE_WHISPER_CLI` / `_MODEL` / `_CLIP` run
   a real recogniser.
 
-- **Agent sign-in** (`apps/desktop/src/acp/sign-in.ts`): Neore keeps no agent credential. The
-  state is the agent's answer to `session/new` on a short-lived connection with no prompt (`AUTH_REQUIRED` = signed out),
-  opened in ONE stable folder per agent under `<userData>/acp-sign-in/`: some agents keep a record per folder, so a fresh
-  folder per check would add one each time. Sign-out is the agent's own `logout`, after its open sessions end. Never
-  sign a real account in or out in a test: Claude keeps its credential in the macOS Keychain, so an empty HOME isolates nothing. A requested start that fails with `AgentSignedOutError` posts the code `agent_signed_out` (`HostPoster.agentSignedOut`, `requested-start.ts`) so the web can say so; the agent's own text stays local. **Link sign-in** (`AgentSignIn.start`, local window only): the agent's own `authenticate` on a connection that is never a session's (`withAgent`'s `request` handler is the opt-in and also advertises `elicitation.url`); only `agent` methods with no secret marker are offered, and `terminal` ones are left for the agent's own terminal. The `elicitation/create` URL comes from the agent and is untrusted: `sign-in-link.ts` keeps plain `https` only, the window shows the host first and the address as text, and the window names an agent and a method id, never a link, so main opens only the link it holds, on the click (`openLink`, a failure logs no address). A form is declined. No start-step timeout: a method may open the browser on this computer and send no link. Success is a fresh check on a new process, never `authenticate` returning.
-  **Provider terms**: Neore never reads, relays or stores a login code or token (Anthropic bars third parties from
-  collecting or intermediating Claude credentials; Google bars Antigravity OAuth outside its runtime). A login that needs
-  a pasted code is finished in the agent's own terminal; nothing writes to a login's stdin. `acp/no-credential-access.test.ts`
-  pins the credential stores and endpoints out of every source file. `CLAUDE_CODE_ENTRYPOINT=neore` stays: an honest label.
-  Agents appear by plain-text name only: no provider logo and no registry icon (Anthropic bars its names and logos as part of
-  a product feature). An agent for Google's Antigravity runs only as Google's unmodified binary, for one person.
+- **Agent sign-in** (`apps/desktop/src/acp/sign-in.ts`; reasoning and the link and terminal flows: `docs/agents/desktop-agent-sign-in.md`): Neore keeps no agent credential and never reads, relays or stores a login code or token (Anthropic bars third parties from collecting or intermediating Claude credentials; Google bars Antigravity OAuth outside its runtime). Status is the agent's answer to `session/new` on a short-lived connection with no prompt, in ONE stable folder per agent under `<userData>/acp-sign-in/`; sign-out is its own `logout`. Never sign a real account in or out in a test (Claude's credential is in the macOS Keychain). A link method's URL is untrusted: `https` only, the window names an agent and a method id, never a link, and main opens only the link it holds, on the click. A `terminal` method is the agent's own login command in an app terminal window (`terminal/index.ts#openLogin`): the sign-in code gets `ended` and `close` and no output or input, the window runs it once, and a fresh check decides success, never `authenticate` returning or an exit code. `acp/no-credential-access.test.ts` pins all of this. Agents appear by plain-text name only: no provider logo and no registry icon. An agent for Google's Antigravity runs only as Google's unmodified binary, for one person.
 
 - **Offline cold start** is the SITE's service worker, not the shell: `apps/web/public/offline-shell-sw.js` keeps
   `/offline-shell` (root route only, rendered for nobody: the root `beforeLoad` never reads the session on that path,

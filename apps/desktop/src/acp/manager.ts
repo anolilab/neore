@@ -359,6 +359,8 @@ export class AcpManager {
         agentKey: string,
         folder: string | null,
         handlers: {
+            /** The agent may list its own login command (`terminal` methods): only a sign-in connection, on a computer with a terminal, sets it. */
+            authTerminal?: boolean;
             notification?: (method: string, params: unknown) => void;
 
             /**
@@ -401,7 +403,7 @@ export class AcpManager {
             let handshake: Handshake;
 
             try {
-                handshake = await initialize(connection, this.options.appVersion, this.options.startupTimeoutMs, { elicitationUrl: handlers.request !== undefined });
+                handshake = await initialize(connection, this.options.appVersion, this.options.startupTimeoutMs, { authTerminal: handlers.authTerminal === true, elicitationUrl: handlers.request !== undefined });
             } catch (error) {
                 // A stdin write to a missing command fails with EPIPE, and its spawn error can arrive a tick later.
                 // Wait briefly for the process to settle (`exited` also resolves on a spawn error), so the stderr
