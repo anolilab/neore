@@ -69,11 +69,11 @@ The rules are summarized in `packages/device-core/AGENTS.md` (and, for Neore's o
   backend never sends `shellJobs`, so the command is killed at its timeout; an older desktop advertises no job tools and ignores the field.
   Why two limits: the 30 min lifetime bounds a job anyone forgot; the 10 min without a read covers what no message can reach (a finished run,
   a closed page, a web revoke with the app closed). Both limits live in threads of the app, so a crash or a `SIGKILL` of it (or of
-  `neore-host`) is covered apart, for jobs and foreground `shell_run` alike. Linux and macOS: the lifeline (`shell::LIFELINE_WATCHDOG`), a
+  `neore-host`) is covered apart, for jobs, foreground `shell_run` and coding agents' terminals alike. Linux and macOS: the lifeline (`shell::LIFELINE_WATCHDOG`), a
   pipe whose write end only the app holds; a subshell in the command's process group reads it as descriptor 3 and kills the group at
   end-of-file. It is forked twice so a bare `wait` in the command does not wait for it, and it survives `sandbox-exec` and Landlock as any
   inherited pipe does. Windows: the run's job object is kill-on-close, and the system closes the app's handle with the app. Known limits: a
-  descendant that left the group (`setsid`, `set -m`) outlives a crashed app on Linux and macOS; ACP terminals have no lifeline. The watchdog needs the command in its own process group (`kill 0`) and
+  descendant that left the group (`setsid`, `set -m`) outlives a crashed app on Linux and macOS. The watchdog needs the command in its own process group (`kill 0`) and
   descriptor 3 open: closed, it kills the command at once. A Linux quirk: the shell is a subreaper, so it adopts the detached watchdog as
   a child. The shell's `wait` ignores it, but a program the shell `exec`s as its last command inherits that child, and one that reaps
   until `ECHILD` would hang until the job's limit or the call's timeout; signing in to another account pairs the computer anew, which stops the jobs. Not done: servers over SSH

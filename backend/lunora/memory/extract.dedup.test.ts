@@ -304,7 +304,7 @@ describe("extraction vector dedup", () => {
                 }),
         );
 
-        expect(harness.scheduler.list().map((job) => job.args)).toContainEqual({ memoryId: rowId, userId: USER });
+        expect(harness.scheduler.list().map((job) => job.args)).toContainEqual({ memoryId: rowId, userId: USER, wording: expect.any(String) });
     });
 
     it("revises a row once per run, comparing a second fact to the text the first revision wrote", async () => {

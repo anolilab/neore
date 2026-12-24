@@ -2,9 +2,10 @@
  * OAuth sign-in for MCP servers the USER added (`aiUserPreferences.mcpServers`).
  *
  * The same flow as catalogue connectors (`lib/begin-flow.ts`, completed by
- * `completeConnectorOAuth` on the app callback route), except the client is
- * always registered dynamically — a server a user typed in has no operator app —
- * and the grant lands in `mcpServerGrants`, keyed by server name AND url.
+ * `completeConnectorOAuth` on the app callback route), except there is no operator
+ * client — a server a user typed in has no operator app — so the client is the one the
+ * person saved for it (`mcp-oauth-clients.ts`), else registered dynamically, else the
+ * hosted document, else the answer is `needs_client`. The grant lands in `mcpServerGrants`, keyed by server name AND url.
  * `lib/grant-runtime.ts#withMcpServerGrants` attaches it at run time and revokes
  * a grant whose server was removed or re-pointed.
  *
@@ -38,6 +39,8 @@ export const startMcpServerOAuth = authAction
         v.union(
             v.object({ kind: v.literal("redirect"), url: v.string() }),
             v.object({ authorizationServerHosts: v.array(v.string()), kind: v.literal("confirm"), mcpServerHost: v.string() }),
+            // Nothing registers a client for this server: the person brings their own, registered at `redirectUri`.
+            v.object({ authorizationServerHost: v.string(), kind: v.literal("needs_client"), redirectUri: v.string() }),
         ),
     )
     .action(async ({ args: { serverName, trustAuthorizationServerHosts }, ctx }) => {
@@ -54,10 +57,18 @@ export const startMcpServerOAuth = authAction
         // Earlier trust counts only for the same server at the same URL.
         const previous = grants.find((grant) => grant.serverName === server.name && grant.serverUrl === server.url);
 
+        // Read for this name AND address, as grants are: a client saved for a server before it was re-pointed never applies.
+        const ownClient = await ctx.runQuery(internal.connectors.mcp_oauth_clients.getOwnClientForSignIn, {
+            serverName: server.name,
+            serverUrl: server.url,
+            userId: ctx.user.userId,
+        });
+
         const started = await beginOAuthFlow(ctx, {
             authorizeParams: [],
             envClient: null,
             mcpUrl: server.url,
+            ownClient,
             scopes: [],
             target: { kind: "mcp", name: server.name, url: server.url },
             trustedAuthorizationServerHosts: [...(trustAuthorizationServerHosts ?? []), ...(previous?.trustedAuthorizationServerHosts ?? [])],

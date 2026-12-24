@@ -50,6 +50,15 @@ const MEGABYTE = 1024 * 1024;
 /** The most an image or audio chat attachment may weigh. */
 export const MAX_CHAT_MEDIA_BYTES = 20 * MEGABYTE;
 
+/** The one type a voice note is recorded in: every browser can write it, and every model that hears takes it. */
+export const VOICE_NOTE_MIME_TYPE = "audio/wav";
+
+/** The longest voice note. */
+export const MAX_VOICE_NOTE_SECONDS = 120;
+
+/** What a note of {@link MAX_VOICE_NOTE_SECONDS} weighs at 16 kHz, mono, 16-bit, with room for its header: the server's check of the length. */
+export const MAX_VOICE_NOTE_BYTES = (MAX_VOICE_NOTE_SECONDS + 1) * 32_000;
+
 /** The most a video chat attachment may weigh. */
 export const MAX_CHAT_VIDEO_BYTES = 100 * MEGABYTE;
 
@@ -132,6 +141,10 @@ export const chatAttachmentLimit = (mimeType: string): ChatAttachmentLimit => {
 
     if (type.startsWith("video/")) {
         return { isDocument: false, maxBytes: MAX_CHAT_VIDEO_BYTES };
+    }
+
+    if (type === VOICE_NOTE_MIME_TYPE) {
+        return { isDocument: false, maxBytes: MAX_VOICE_NOTE_BYTES };
     }
 
     if (!isDocumentMimeType(type || "application/octet-stream")) {

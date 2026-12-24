@@ -10,6 +10,7 @@
 import { guestNoteIdOf, isGuestTextPart } from "../../lib/guest-text";
 import { hasNotTypedMarks, notTypedMarksOfMessage } from "../../lib/not-typed-text";
 import { PAGE_CONTEXT_LABEL } from "./page-context";
+import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
 
 const ATTACHED_DOCUMENT_LABEL = "[Attached Document]";
 const DOCUMENT_LABEL_PREFIX = "[Document:";
@@ -93,9 +94,9 @@ const hasPageMarker = (part: { providerOptions?: unknown }): boolean => {
 
 type ContentPart = { providerOptions?: unknown; text?: unknown; type?: unknown };
 
-/** Whether a part is attached document or page text rather than something the person typed. */
+/** Whether a part is attached document or page text, or what a recording says, rather than something the person typed. */
 const isAttachedPart = (part: ContentPart): boolean =>
-    hasPageMarker(part) || (part.type === "text" && typeof part.text === "string" && isAttachedContentText(part.text));
+    hasPageMarker(part) || isVoiceTranscriptPart(part) || (part.type === "text" && typeof part.text === "string" && isAttachedContentText(part.text));
 
 /** Whether any user message carries attached document or page text. */
 export const messagesCarryAttachedText = (messages: ReadonlyArray<MessageLike>): boolean =>
@@ -223,7 +224,7 @@ export interface TypedTextOptions {
 }
 
 /**
- * What the person TYPED into a user message: its text without attached documents, a captured page, a guest's
+ * What the person TYPED into a user message: its text without attached documents, a captured page, a voice note's transcript, a guest's
  * note, an outside agent's text, a prompt the app wrote, the app's placeholders or a quoted block, each typed part kept as its own paragraph.
  * Typed words can come before an attachment in one text (messenger puts the caption and its attachment lines in one
  * part): they are kept, and the rest is dropped from the first label on. Messenger's own attachment lines end the typed
@@ -276,6 +277,7 @@ const isTypedPart = (part: ContentPart): part is ContentPart & { text: string } 
     part.type === "text" &&
     typeof part.text === "string" &&
     !hasPageMarker(part) &&
+    !isVoiceTranscriptPart(part) &&
     !isGuestTextPart(part) &&
     !isOutsideAgentPart(part) &&
     !isAppWrittenPart(part) &&

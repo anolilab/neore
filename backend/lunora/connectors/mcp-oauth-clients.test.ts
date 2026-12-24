@@ -52,7 +52,7 @@ vi.mock("../lib/rate-limiter", async (importOriginal) => {
 
 const { default: schema } = await import("../schema");
 const { decryptConnectorSecret } = await import("./lib/token-crypto");
-const { deleteMcpOAuthClient, listMcpOAuthClients, saveMcpOAuthClient } = await import("./mcp-oauth-clients");
+const { deleteMcpOAuthClient, getOwnClientForSignIn, listMcpOAuthClients, saveMcpOAuthClient } = await import("./mcp-oauth-clients");
 const { MAX_MCP_OAUTH_CLIENTS, pruneMcpOAuthClients } = await import("./lib/mcp-oauth-client-rows");
 const { beginAccountMove } = await import("../lib/account-moves");
 const { eraseConnectorsForUser } = await import("./gdpr");
@@ -330,6 +330,38 @@ describe("listing OAuth clients", () => {
         impersonation.by = undefined;
         shard.servesOwnUser = false;
         expect(await clientsOf(OWNER)).toEqual([]);
+    });
+});
+
+describe("reading the client for a sign-in", () => {
+    const forSignIn = async (args: { serverName: string; serverUrl: string; userId: string }) =>
+        (await harness.run(async (ctx: any) => await ctx.runQuery(getOwnClientForSignIn, args))) as {
+            clientId: string;
+            encryptedClientSecret?: string;
+        } | null;
+
+    it("returns the saved client with its secret still encrypted", async () => {
+        await save({ clientId: "my-client", clientSecret: SECRET });
+
+        const found = await forSignIn({ serverName: "docs", serverUrl: SERVER_URL, userId: OWNER });
+
+        expect(found?.clientId).toBe("my-client");
+        expect(found?.encryptedClientSecret).not.toContain(SECRET);
+        await expect(decryptConnectorSecret(found?.encryptedClientSecret ?? "")).resolves.toBe(SECRET);
+    });
+
+    it("has no secret to return when none was saved", async () => {
+        await save({ clientId: "public-client" });
+
+        await expect(forSignIn({ serverName: "docs", serverUrl: SERVER_URL, userId: OWNER })).resolves.toStrictEqual({ clientId: "public-client" });
+    });
+
+    it("finds nothing for another person, another address, or another name", async () => {
+        await save({ clientSecret: SECRET });
+
+        await expect(forSignIn({ serverName: "docs", serverUrl: SERVER_URL, userId: STRANGER })).resolves.toBeNull();
+        await expect(forSignIn({ serverName: "docs", serverUrl: "https://other.example.com/mcp", userId: OWNER })).resolves.toBeNull();
+        await expect(forSignIn({ serverName: "wiki", serverUrl: SERVER_URL, userId: OWNER })).resolves.toBeNull();
     });
 });
 

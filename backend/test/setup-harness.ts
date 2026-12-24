@@ -1,44 +1,19 @@
 /**
- * Brings `@lunora/testing`'s harness to production parity in two ways the
- * per-user-sharding change depends on. (A
- * third, ORM facades on every `ctx.db`, went: the harness binds them itself
- * since `@lunora/testing@alpha.246`.)
- *
- * 1. **`.global()` tables on the shard engine.** The harness has no D1 backend,
- *    so any write to a `.global()` table throws "requires a globalDb writer".
- *    Here they are declared `.shardBy("userId")` instead: same rows, same ORM
- *    reads, one SQLite. A LEGACY `ctx.db.query(<global table>)` read would pass
- *    on that — `lunora/lib/global-table-reader.test.ts` is what catches those.
+ * Brings `@lunora/testing`'s harness to production parity where `callOnShard`
+ * needs it. (Two earlier patches went: ORM facades on every `ctx.db` since
+ * `@lunora/testing@alpha.246`, and `.global()` tables declared `.shardBy("userId")`
+ * since the harness runs them on a D1 writer over a database of its own, shared
+ * by every shard.)
  *
  * Applied under `vi.mock`, which a setup file applies to every suite.
  */
 import { vi } from "vitest";
 
-vi.mock(import("../lunora/schema"), async (importOriginal) => {
-    const original = await importOriginal();
-    const schema = original.default as unknown as { tables: Record<string, { shardMode?: { kind?: string } }> };
-    const tables: Record<string, object> = {};
-
-    for (const [name, table] of Object.entries(schema.tables)) {
-        tables[name] =
-            table.shardMode?.kind === "global"
-                ? Object.assign(Object.create(Object.getPrototypeOf(table) as object | null) as object, table, {
-                      shardMode: { field: "userId", kind: "shardBy" },
-                  })
-                : table;
-    }
-
-    return {
-        ...original,
-        default: Object.assign(Object.create(Object.getPrototypeOf(schema) as object | null) as object, schema, { tables }) as typeof original.default,
-    };
-});
-
 /**
- * 2. **`callOnShard` runs in the harness.** Production reaches another user's
- *    shard through the `SHARD` binding (`lunora/lib/cross-shard.ts`); the harness
- *    is one database standing in for every shard, so a cross-shard call is a
- *    plain system dispatch on the most recently created harness.
+ * **`callOnShard` runs in the harness.** Production reaches another user's
+ * shard through the `SHARD` binding (`lunora/lib/cross-shard.ts`); here a
+ * cross-shard call is a plain system dispatch on the most recently created
+ * harness, so it runs on the current shard, not the target one.
  */
 const harnesses = vi.hoisted(() => {
     return { latest: undefined as undefined | { run: (callback: (ctx: never) => Promise<unknown>) => Promise<unknown> } };

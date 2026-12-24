@@ -245,12 +245,15 @@ describe("applying an update", () => {
 
         // An edit from another shard that lands after the re-read: only `updatedAt` moves, so the hash checks still pass.
         interleaved.write = async (context) => {
-            const { replace } = context.db;
+            const { patch } = context.db;
 
-            context.db.replace = async (...arguments_: unknown[]) => {
-                await context.db.patch("skills", skillId, { updatedAt: Date.now() + 1000 });
+            context.db.patch = async (...arguments_: unknown[]) => {
+                if (arguments_[0] === "skills") {
+                    context.db.patch = patch;
+                    await context.db.patch("skills", skillId, { updatedAt: Date.now() + 1000 });
+                }
 
-                return await replace.apply(context.db, arguments_);
+                return await patch.apply(context.db, arguments_);
             };
         };
 
@@ -316,14 +319,17 @@ describe("applying an update", () => {
             ),
         ).rejects.toThrow("changed while it was updated");
 
-        // The refusal rolls the whole mutation back (the harness keeps the owner's interleaved edit in it too): the plugin's version 2
-        // was not written, and neither the content nor a revision of it survived.
+        // The skill and its link are `.global()` (D1) rows, which the refusal cannot take back: the owner's edit that moved the version
+        // stays (as a committed edit from another shard would), and so does the content write before the refused version write. The
+        // shard's revision row does roll back, and the link stays pending, which is what repair reads as a half-done update.
         const skill = await run(async (context) => await context.db.skills.findFirst({ where: { _id: skillId } }));
         const { page } = await run(async (context) => await context.db.skillHistory.findMany({ where: { skillId } }));
+        const links = await run(async (context) => await context.db.pluginItems.findMany({ where: { installId } }));
 
-        expect(skill?.currentVersion).toBe(1);
-        expect(skill).not.toMatchObject({ instructions: REVISED.instructions });
+        expect(skill?.currentVersion).toBe(2);
+        expect(skill).toMatchObject({ instructions: REVISED.instructions });
         expect(page.map((row: { instructions: string }) => row.instructions)).not.toContain(REVISED.instructions);
+        expect(links.page.find((row: { entryKey: string }) => row.entryKey === "skill:analyst")).toMatchObject({ pendingHash: await skillRowHash(REVISED) });
     });
 
     it("numbers the revision from the row the version write is guarded against, so an edit and restore between the reads cannot reuse a number", async () => {

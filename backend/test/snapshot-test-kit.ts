@@ -34,7 +34,8 @@ export const createSnapshotKit = ({
     threadId: () => string;
 }) => {
     const as = (userId: string) => getHarness().withIdentity({ userId } as never);
-    const rows = async (table: string) => await getHarness().run(async (ctx: any) => await ctx.db.query(table).collect());
+    const rows = async (table: string) =>
+        await getHarness().run(async (ctx: any) => await ctx.db[table].findMany({}).then((found: { page: any[] }) => found.page));
 
     const addMessage = async (order: number, role: "assistant" | "tool" | "user", parts: unknown[], extra: Record<string, unknown> = {}) =>
         await getHarness().run(async (ctx: any) => {

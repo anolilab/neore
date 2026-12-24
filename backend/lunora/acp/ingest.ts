@@ -34,7 +34,7 @@ import {
     updateHostStream,
 } from "../chat/streaming/persistent/host";
 import { logger } from "../lib/logger";
-import { patchRow } from "../lib/patch";
+import { patchRow, withoutUndefined } from "../lib/patch";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { checkRateLimit } from "../lib/rate-limiter";
@@ -300,7 +300,7 @@ const applySessionState = async (
         return { ended: false, next: 0, outcome: "applied" };
     }
 
-    const ordering = event.seq === undefined ? {} : { agentStateSeq: event.seq };
+    const ordering = withoutUndefined({ agentStateSeq: event.seq });
 
     // A usage report that leaves the cost out keeps the cost reported before: the agent's cost is cumulative.
     const usage = event.usage === undefined ? undefined : withKeptCost(event.usage, session.agentState?.usage);

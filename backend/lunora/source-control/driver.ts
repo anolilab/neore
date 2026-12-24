@@ -8,6 +8,7 @@
  * driver cannot send the token anywhere else.
  */
 import type { HostKind } from "./identity";
+import type { IssueReader } from "./issue-reader";
 import type { HostRequest } from "./origin-fetch";
 import type {
     BranchComparison,
@@ -94,6 +95,8 @@ export interface HostDriver {
     readonly headers: Record<string, string>;
     /** Whether `login` has the shape of a reviewer login on this host (not whether the account exists). */
     isReviewerLogin: (login: string) => boolean;
+    /** Reads the host's issues. Optional, with `issues.read`. */
+    readonly issues?: IssueReader;
     readonly kind: HostKind;
     /** One bounded page of the head's checks, or up to `maxPages` of them (`CheckSummary.total` says how many there are). */
     listChecks: (request: HostRequest, ref: PullRequestRef, headSha: string, maxPages?: number) => Promise<CheckSummary>;

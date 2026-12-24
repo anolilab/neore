@@ -1,14 +1,15 @@
 /**
  * The `SchedulerDO` namespace, scoped to the calling shard.
  *
- * Two upstream gaps meet here:
+ * Two things Lunora does not do meet here:
  *
- * 1. The generated app builds `createScheduler({ namespace })` with no
- *    `instanceName`, so every job in the app goes to ONE `SchedulerDO`
- *    (`idFromName("default")`). Since `@lunora/scheduler@alpha.79` its alarm
- *    drains with up to six dispatches in flight (anolilab/lunora#793), but six
- *    lanes and one 15-minute alarm budget still serve the whole app, so one
- *    user's slow jobs still queue everyone else's behind the sixth.
+ * 1. By default every job in the app goes to ONE `SchedulerDO`
+ *    (`idFromName("default")`). Its alarm drains with up to six dispatches in
+ *    flight (anolilab/lunora#793), but six lanes and one 15-minute alarm budget
+ *    then serve the whole app, so one user's slow jobs queue everyone else's
+ *    behind the sixth. `.scheduler({ instanceName })` splits it by the shard that
+ *    SCHEDULES a job, which leaves every job the root cron fans out in one lane;
+ *    this splits it by the shard the job runs on.
  * 2. Lunora defaults a job's `shardKey` to the shard that schedules it, but an
  *    HTTP action bound to a user's shard (`http-shard.ts`) runs in no shard, so
  *    without this its jobs are dispatched to `__root__`, where none of that
@@ -17,8 +18,8 @@
  *    default shard) as no key, which reads here as the calling shard: name
  *    `ROOT_SHARD_KEY` instead.
  *
- * The namespace selector handed to `.scheduler(...)` is the one seam the
- * builder exposes, so both are fixed by wrapping the binding:
+ * The namespace handed to `.scheduler(...)` sees every request, so both are
+ * done by wrapping the binding:
  *
  * - a `/schedule` request that names no `shardKey` gets the calling shard's;
  * - a `/schedule` for a USER shard goes to that user's own instance,

@@ -71,7 +71,7 @@ export const currentSkill = (ctx: Context, skill: Doc<"skills">): Promise<Doc<"s
 
 /**
  * Writes `changes` to a skill only if its `updatedAt`, slug and text are still those of `current`: an edit, rename or share by the owner
- * on another shard since the read moves `updatedAt`, and a replace from the older row would undo it. The slug and text are compared too,
+ * on another shard since the read moves `updatedAt`, and `changes` were decided from the older row. The slug and text are compared too,
  * because a change in the same millisecond leaves `updatedAt` as it was. Returns false when the store refused the write.
  */
 export const patchSkillIfCurrent = async (ctx: Context, current: Doc<"skills">, changes: object): Promise<boolean> => {

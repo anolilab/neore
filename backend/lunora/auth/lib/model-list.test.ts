@@ -119,6 +119,16 @@ describe("the organization's model list, read for a run", () => {
         expect(await read()).toEqual({ allowed: ["openai/gpt-4.1-mini"], kind: "list" });
     });
 
+    it("answers the two vector-search model ids beside chat models, in a policy that parses and in one that no longer does", async () => {
+        const models = { allowed: ["openai/gpt-4.1-mini", "bge-m3", "bge-reranker-base"] };
+
+        await setPolicy(JSON.stringify({ models, providers: { allowed: ["openrouter", "cloudflare"] }, schemaVersion: 1 }));
+        expect(await read()).toEqual({ allowed: models.allowed, kind: "list", providers: ["openrouter", "cloudflare"] });
+
+        await setPolicy(JSON.stringify({ futureKey: true, models, providers: { allowed: ["openrouter", "cloudflare"] }, schemaVersion: 1 }));
+        expect(await read()).toEqual({ allowed: models.allowed, kind: "list", providers: ["openrouter", "cloudflare"] });
+    });
+
     it("answers the providers of a stored policy, alone and beside models", async () => {
         await setPolicy(JSON.stringify({ providers: { allowed: ["google", "openrouter"] }, schemaVersion: 1 }));
 

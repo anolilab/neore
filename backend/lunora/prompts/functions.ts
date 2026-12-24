@@ -23,7 +23,7 @@ import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { checkRateLimit, getRateLimitKey } from "../lib/rate-limiter";
 import { FREE_PROMPT_LIMIT, VARIABLE_REGEX } from "./constants";
 import { contentAuthorAfterEdit, contentAuthorOfSession, copiedContentAuthor, variableDefaults } from "./content-author";
-import { patchRow } from "../lib/patch";
+import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { type StoredRow, storedRow, storedRows } from "../lib/stored-row";
 
@@ -404,7 +404,7 @@ export const updatePrompt = authMutation
 
             await ctx.db.patch("prompts", promptId, {
                 ...(content !== undefined && { content }),
-                ...(isWordsChanged && author),
+                ...(isWordsChanged && withoutUndefined(author)),
                 ...(shouldSaveHistory && { currentVersion: newVersion }),
                 ...(description !== undefined && { description }),
                 ...(enabledFeatures !== undefined && { enabledFeatures }),
@@ -1082,7 +1082,7 @@ export const setThreadVariables = authMutation
 
             // Update existing
             await ctx.db.patch("threadVariables", existing._id, {
-                ...markedNames(ctx.user, existing, variables),
+                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
                 updatedAt: now,
                 variables,
             });
@@ -1151,7 +1151,7 @@ export const updateThreadVariable = authMutation
             }
 
             await ctx.db.patch("threadVariables", existing._id, {
-                ...markedNames(ctx.user, existing, variables),
+                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
                 updatedAt: now,
                 variables,
             });
@@ -1406,7 +1406,7 @@ export const setUserVariableDefaults = authMutation
 
         if (existing) {
             await ctx.db.patch("userVariableDefaults", existing._id, {
-                ...markedNames(ctx.user, existing, variables),
+                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
                 updatedAt: now,
                 variables,
                 writeId: crypto.randomUUID(),
@@ -1465,7 +1465,7 @@ export const setOrganizationVariableDefaults = authMutation
 
         if (existing) {
             await ctx.db.patch("userVariableDefaults", existing._id, {
-                ...markedNames(ctx.user, existing, variables),
+                ...withoutUndefined(markedNames(ctx.user, existing, variables)),
                 updatedAt: now,
                 variables,
                 writeId: crypto.randomUUID(),

@@ -83,7 +83,7 @@ const FORBIDDEN = /FORBIDDEN|impersonating/iu;
 
 let harness: ReturnType<typeof lunoraTest>;
 
-const rows = async (table: string) => await harness.run(async (ctx: any) => await ctx.db.query(table).collect());
+const rows = async (table: string) => await harness.run(async (ctx: any) => await ctx.db[table].findMany({}).then((found: { page: any[] }) => found.page));
 
 const preferencesOf = async (userId: string) => ((await rows("aiUserPreferences")) as Record<string, any>[]).find((row) => row.userId === userId);
 

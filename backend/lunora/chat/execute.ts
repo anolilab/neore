@@ -28,7 +28,7 @@ import { autoCompactBeforeReply } from "../agent/thread-compaction";
 import { connectorSystemLine } from "../agent/connector-state-shape";
 import { compactionContextWindow } from "../agent/thread-compaction-logic";
 import { streamLogger } from "../lib/logger";
-import { notTypedMarksOfMessage, statelessPrompt } from "../lib/not-typed-text";
+import { notTypedMarksOfMessage } from "../lib/not-typed-text";
 import { COMPLETION_MESSAGE_IDS_MAX, SUB_AGENT_TOOL_NAME } from "../sub-agents/logic";
 import { findSkillCommand, parseSkillCommand, resolveReasoningEffort, resolveSkillModel } from "../skills/slash-command";
 import { effortForRun } from "./lib/reasoning-options";
@@ -106,6 +106,7 @@ import { type RunLatch, toolsUnderLatch } from "./lib/run-latch";
 import { toUserFacingError } from "./lib/user-facing-error";
 import { isTeammateSteerPrompt } from "../lib/guest-text";
 import { TEAMMATE_STEERING } from "../env";
+import { recordingsIn, statelessPromptWithNote, textBesideNote, voiceNoteTextOf } from "./lib/voice-note";
 
 const LATCHED_GROUP_MESSAGE = "This message was added by another person and cannot be answered by a group. Send your own message instead.";
 
@@ -340,6 +341,8 @@ export const runStreamingAgent = internalAction
                 // message row itself (see agent/client/messages.ts), so attachments land
                 // in `message.fileIds` — there is no `metadata` column on `messages`.
                 const fileIds = message?.fileIds;
+                // A voice note is no document: a message with only recordings gets no note about attached documents.
+                const attachesDocuments = (fileIds?.length ?? 0) > recordingsIn(message?.message?.content).length;
 
                 // The space the run is in, whose policy applies to the person's settings it reads (`policyOrganizationOf`).
                 const policyOrganization = policyOrganizationOf(thread, organizationId);
@@ -745,7 +748,13 @@ export const runStreamingAgent = internalAction
 
                 if (threadStatelessMode) {
                     // It saves its prompt again from this, so the saved prompt's not-typed marks go with it.
-                    streamTextArgs.prompt = statelessPrompt(prompt, notTypedMarksOfMessage(message?.message as Parameters<typeof notTypedMarksOfMessage>[0]));
+                    const noteText = voiceNoteTextOf(message?.message?.content);
+
+                    streamTextArgs.prompt = statelessPromptWithNote(
+                        noteText === undefined ? prompt : textBesideNote(message?.message?.content),
+                        notTypedMarksOfMessage(message?.message as Parameters<typeof notTypedMarksOfMessage>[0]),
+                        noteText,
+                    );
                 } else {
                     // A resumed run continues from the last row it saved before the pause, so its rows land under that row.
                     streamTextArgs.promptMessageId = resumedFrom ?? messageId;
@@ -773,7 +782,7 @@ export const runStreamingAgent = internalAction
                     additionalParts.push(connectorSystemLine(part));
                 }
 
-                if (fileIds && fileIds.length > 0) {
+                if (attachesDocuments) {
                     additionalParts.push(
                         `CONTEXT: The user has attached document(s) to this message. Their content has been extracted and included inline. If appropriate, you can offer to create a slide presentation from the document content using the createPresentation tool.`,
                     );
@@ -786,7 +795,7 @@ export const runStreamingAgent = internalAction
                         ...runContext.systemContext,
                         ...agentPromptKinds({
                             enabledSkills: skillRun.enabledSkills.length > 0,
-                            fileNote: Boolean(fileIds && fileIds.length > 0),
+                            fileNote: attachesDocuments,
                             hasAgentMode: agentMode.enableDatasource || agentMode.enableKnowledge || agentMode.enablePlanner,
                             // The search mode picks the tools here; `getAgent` is not given it, so no citation rules are added.
                             hasSearchMode: false,

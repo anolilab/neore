@@ -317,6 +317,11 @@ msgstr "{0, plural, other {# 项检查失败}}"
 msgid "{0, plural, one {# check is still running} other {# checks are still running}}"
 msgstr "{0, plural, other {# 项检查仍在运行}}"
 
+#. placeholder {0}: issue.commentCount
+#: src/features/develop/components/issue-list.tsx
+msgid "{0, plural, one {# comment} other {# comments}}"
+msgstr "{0, plural, other {# 条评论}}"
+
 #. placeholder {0}: suggestions.length
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "{0, plural, one {# emoji} other {# emoji}} found"
@@ -834,6 +839,11 @@ msgstr "{0} / {MAX_TERMS} 个词语"
 msgid "{0} of {maxReferences} selected"
 msgstr "已选择 {0}/{maxReferences} 个"
 
+#. placeholder {0}: rows.length
+#: src/features/develop/components/issue-list.tsx
+msgid "{0} of {total, plural, one {# issue} other {# issues}}"
+msgstr "{0} / {total, plural, other {# 个 Issue}}"
+
 #. placeholder {0}: selection.size
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "{0} of {total} selected"
@@ -1250,6 +1260,10 @@ msgstr "{hiddenColumns, plural, other {另有 # 列未显示。}}"
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {已从你的消息中移除 # 个不可见字符。}}"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
+msgstr "{host} 不会自动注册应用，因此暂时无法登录此服务器"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel}已将这些加入其合并队列。它们尚未合并：检查通过后由队列合并。"
@@ -1295,6 +1309,11 @@ msgstr "{hostLabel} 未连接。"
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} 只列出了此变更的一部分；有 {0} 个文件不在指南中。"
+
+#. placeholder {0}: rows.length.toLocaleString(i18n.locale)
+#: src/features/develop/components/issue-list.tsx
+msgid "{hostLabel} lists only the first {0} matches. Narrow the filters to reach the rest."
+msgstr "{hostLabel} 仅列出前 {0} 个匹配项。请缩小筛选范围以查看其余内容。"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
@@ -1394,6 +1413,10 @@ msgid "{label} did not answer, so it may have taken this. Check on {label} befor
 msgstr "{label} 没有响应，可能已执行此操作。请先在 {label} 上确认，再重试。"
 
 #: src/features/develop/components/failure-notice.tsx
+msgid "{label} is limiting requests for this account until {retryTime}."
+msgstr "{label} 正在限制此账号的请求，直到 {retryTime}。"
+
+#: src/features/develop/components/failure-notice.tsx
 #: src/features/develop/lib/use-review-messages.ts
 msgid "{label} is limiting requests for this account. Try again in a few minutes."
 msgstr "{label} 正在限制此账号的请求。请几分钟后重试。"
@@ -1426,6 +1449,10 @@ msgstr "已将 {label} 移出星标"
 #: src/features/chat/thread-list/section-bar.tsx
 msgid "{label}, {count}"
 msgstr "{label}，{count}"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "{left} more"
+msgstr "还有 {left} 个"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
@@ -1685,6 +1712,14 @@ msgstr "{refusedLabel} 的格式不符合此请求的要求，因此未保存任
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, other {# 个名称以 id: 开头（id: 按 ID 指代文件），现已改为以 id- 开头}}。"
 
+#: src/features/develop/components/issue-list.tsx
+msgid "{repo} does not use issues on {hostLabel}."
+msgstr "{repo} 未在 {hostLabel} 上使用 Issue。"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "{repo} has no issues in this state."
+msgstr "{repo} 没有处于此状态的 Issue。"
+
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "{requestCount} req"
@@ -1843,6 +1878,14 @@ msgstr "{toolId} API 密钥已保存"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{toSet, plural, one {# file says nothing about when it applies} other {# files say nothing about when they apply}}: set a description or another mode."
 msgstr "{toSet, plural, other {# 个文件未说明何时适用}}：请设置描述或选择其他模式。"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "{total, plural, one {# comment} other {# comments}}"
+msgstr "{total, plural, other {# 条评论}}"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "{total, plural, one {# issue} other {# issues}}"
+msgstr "{total, plural, other {# 个 Issue}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
@@ -2489,6 +2532,10 @@ msgstr "已锁定的聊天不能有访客链接。"
 #: src/features/vault/components/site-logins.tsx
 msgid "A login can name at most {MAX_TEAMMATES} bots."
 msgstr "一个登录信息最多可指定 {MAX_TEAMMATES} 个机器人。"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "A maintainer hid this comment."
+msgstr "维护者隐藏了此评论。"
 
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
@@ -4051,6 +4098,7 @@ msgstr "垂直对齐（V）"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/marketing/components/tutorials-page.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/connectors/connectors-page.tsx
@@ -5338,6 +5386,17 @@ msgstr "宽高比"
 msgid "Assigned to"
 msgstr "分配给"
 
+#. placeholder {0}: detail.assignees.join(", ")
+#. placeholder {0}: issue.assignees.join(", ")
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
+msgid "Assigned to {0}"
+msgstr "已分配给 {0}"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Assignee"
+msgstr "负责人"
+
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Assistant"
@@ -5516,6 +5575,10 @@ msgstr "身份验证"
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "Authentication Required"
 msgstr "需要身份验证"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Author"
+msgstr "作者"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "auto"
@@ -5786,6 +5849,10 @@ msgstr "返回图库"
 #: src/components/settings/settings-modal.tsx
 msgid "Back to settings sections"
 msgstr "返回设置分区"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Back to the list"
+msgstr "返回列表"
 
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Back to workflows"
@@ -7869,6 +7936,7 @@ msgstr "清除{0}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 msgid "Clear all"
 msgstr "全部清除"
 
@@ -7887,6 +7955,10 @@ msgstr "清除所有记忆？"
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Clear canvas"
 msgstr "清空画布"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Clear filters"
+msgstr "清除筛选条件"
 
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Clear mask"
@@ -8156,6 +8228,9 @@ msgstr "关闭翻译"
 
 #: src/features/chat/link-preview/link-preview-card.tsx
 #: src/features/chat/thread/widgets/places-widget.tsx
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/issue-parts.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Closed"
 msgstr "已关闭"
@@ -8163,6 +8238,18 @@ msgstr "已关闭"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "已关闭——对话已继续进行。请在聊天中重新询问。"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "Closed as a duplicate"
+msgstr "因重复而关闭"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "Closed as completed"
+msgstr "因已完成而关闭"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "Closed as not planned"
+msgstr "因不在计划内而关闭"
 
 #: src/features/chat/split/split-layout-store.ts
 msgid "Closed the tab \"{title}\" to make room."
@@ -8546,6 +8633,7 @@ msgstr "评论第 {rangeLabel} 行"
 msgid "Comment on the whole file {0}"
 msgstr "评论整个文件 {0}"
 
+#: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/pages/components/page-view.tsx
 msgid "Comments"
@@ -9212,6 +9300,11 @@ msgstr "连接 WeChat 公众号"
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Connect WhatsApp"
 msgstr "连接 WhatsApp"
+
+#. placeholder {0}: host.label
+#: src/features/develop/components/issues-page.tsx
+msgid "Connect your {0} account to browse the issues of your repositories."
+msgstr "连接你的 {0} 账号，浏览你仓库中的 Issue。"
 
 #: src/features/develop/components/connect-host-card.tsx
 msgid "Connect your {label} account to see what needs your review, what is yours, and what is ready to merge."
@@ -12454,10 +12547,14 @@ msgstr "每个答案都必须通过的确定性检查。"
 msgid "Deterministic, consistent"
 msgstr "确定、一致"
 
-#: src/features/develop/components/develop-page.tsx
+#: src/features/develop/components/develop-header.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Develop"
 msgstr "开发"
+
+#: src/features/develop/components/develop-header.tsx
+msgid "Develop views"
+msgstr "Develop 视图"
 
 #: src/components/model-picker/model-picker.tsx
 #: src/features/marketing/components/tutorials-page.tsx
@@ -13054,6 +13151,7 @@ msgstr "下载会打开 GitHub 发布页面。如果页面上还没有安装包�
 #: src/features/chat/link-preview/link-preview-card.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/develop/components/inbox-list.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Draft"
@@ -16691,6 +16789,10 @@ msgstr "按类型筛选"
 msgid "Filter condition"
 msgstr "筛选条件"
 
+#: src/features/develop/components/issue-filters.tsx
+msgid "Filter issues"
+msgstr "筛选 Issue"
+
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Filter memories by type"
 msgstr "按类型筛选记忆"
@@ -16728,9 +16830,14 @@ msgid "Filtering"
 msgstr "筛选"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Filters"
 msgstr "滤镜"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Filters, {narrowing, plural, one {# active} other {# active}}"
+msgstr "筛选条件，{narrowing, plural, other {# 个已启用}}"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 msgid "Finalizing..."
@@ -19706,6 +19813,7 @@ msgstr "辩论中，正方和反方角色最多进行三轮论证，由综合角
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/develop/components/issue-list.tsx
 msgid "In progress"
 msgstr "进行中"
 
@@ -20309,8 +20417,18 @@ msgid "Issue tracking and project management"
 msgstr "问题跟踪与项目管理"
 
 #: src/features/chat/sidebar/thread-context.tsx
+#: src/features/develop/components/develop-header.tsx
+#: src/features/develop/components/issues-page.tsx
 msgid "Issues"
 msgstr "Issue"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Issues are turned off"
+msgstr "Issue 已关闭"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Issues of {repo}"
+msgstr "{repo} 的 Issue"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
@@ -20788,6 +20906,10 @@ msgstr "标签"
 #: src/features/vault/components/site-logins.tsx
 msgid "Label (optional)"
 msgstr "标签（可选）"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Labels"
+msgstr "标签"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -21492,6 +21614,10 @@ msgstr "链接，不会打开"
 msgid "Linked by hand"
 msgstr "手动关联"
 
+#: src/features/develop/components/issue-view.tsx
+msgid "Linked changes"
+msgstr "关联的更改"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "已关联的拉取请求：{linkedPullRequests}"
@@ -21624,11 +21750,16 @@ msgstr "加载更早的消息"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/develop/components/inbox-list.tsx
+#: src/features/develop/components/issue-list.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
 msgid "Load more"
 msgstr "加载更多"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "Load more comments"
+msgstr "加载更多评论"
 
 #: src/features/develop/components/commits-tab.tsx
 msgid "Load more commits"
@@ -21668,6 +21799,9 @@ msgstr "已加载 {0}/{1, plural, other {# 个文件}}…"
 #: ../../packages/ui/src/components/spinner.tsx
 #: src/features/develop/components/develop-page.tsx
 #: src/features/develop/components/inbox-list.tsx
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
+#: src/features/develop/components/issues-page.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Loading"
@@ -22015,6 +22149,9 @@ msgstr "正在加载..."
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -22803,6 +22940,10 @@ msgstr "MCP 服务器"
 msgid "MCP tools"
 msgstr "MCP 工具"
 
+#: src/features/develop/components/issue-filters.tsx
+msgid "Me"
+msgstr "我"
+
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Measure more shards"
 msgstr "测量更多分片"
@@ -23095,6 +23236,10 @@ msgstr "合并请求已合并"
 msgid "Merge request opened"
 msgstr "合并请求已打开"
 
+#: src/features/develop/components/develop-header.tsx
+msgid "Merge requests"
+msgstr "合并请求"
+
 #. placeholder {0}: String(stackMerge.pullRequests.length)
 #: src/features/chat/thread/tool-approval.tsx
 msgid "Merge these {0} pull requests?"
@@ -23121,6 +23266,7 @@ msgid "Merge when ready?"
 msgstr "就绪后合并？"
 
 #: src/features/chat/link-preview/link-preview-card.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Merged"
 msgstr "已合并"
@@ -23212,6 +23358,7 @@ msgstr "输入消息..."
 
 #: src/components/command-palette.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Messages"
 msgstr "消息"
@@ -23324,6 +23471,11 @@ msgstr "你的 Azure Bot 的 Microsoft App ID"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "migrate"
 msgstr "迁移"
+
+#. placeholder {0}: detail.milestone
+#: src/features/develop/components/issue-view.tsx
+msgid "Milestone: {0}"
+msgstr "里程碑：{0}"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Min"
@@ -23944,6 +24096,10 @@ msgstr "下移队列中的消息 {position}"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Move queued message {position} up"
 msgstr "上移队列中的消息 {position}"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Move through the list"
+msgstr "在列表中移动"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Move to collection"
@@ -25079,6 +25235,7 @@ msgstr "还没有数据集"
 msgid "No description"
 msgstr "无描述"
 
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "No description provided."
 msgstr "未提供描述。"
@@ -25271,6 +25428,10 @@ msgstr "到目前已搜索的已归档聊天中没有匹配项。"
 #: src/features/chat/thread/find/thread-find-bar.tsx
 msgid "No matches"
 msgstr "无匹配项"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "No matching issues"
+msgstr "没有匹配的 Issue"
 
 #: src/features/workflow/components/canvas/node-search-dialog.tsx
 msgid "No matching nodes"
@@ -25490,6 +25651,10 @@ msgstr "此期间没有记录到回复。"
 #: src/features/settings/components/chat/setup-approvals-settings.tsx
 msgid "No repository setups are approved."
 msgstr "没有已批准的仓库设置。"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "No repository to show"
+msgstr "没有可显示的仓库"
 
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
@@ -25737,6 +25902,10 @@ msgstr "无工作树"
 #: src/routes/(public)/models/$modelSlug.tsx
 msgid "No. Neore provides direct API access to {0} and every other model through a single account. One login, one subscription — no need to manage accounts with {1} or any other provider separately."
 msgstr "不需要。Neore 通过一个账号即可直接通过 API 访问 {0} 以及其他所有模型。一次登录，一份订阅——无需另外管理 {1} 或其他提供商的账号。"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Nobody"
+msgstr "无人"
 
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Node content"
@@ -26017,6 +26186,10 @@ msgstr "尚未在任何设备上运行过操作。"
 #: src/features/develop/components/inbox-list.tsx
 msgid "Nothing here."
 msgstr "这里没有内容。"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Nothing in {repo} matches these filters."
+msgstr "{repo} 中没有符合这些筛选条件的内容。"
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing in this collection could be snoozed."
@@ -26673,6 +26846,9 @@ msgstr "不透明度"
 #: src/components/command-palette.tsx
 #: src/features/chat/host/host-fork.tsx
 #: src/features/chat/link-preview/link-preview-card.tsx
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/issue-parts.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/tasks/hooks/use-task-notifications.ts
@@ -26708,6 +26884,10 @@ msgstr "用更改创建拉取请求（GitHub，需要 GitHub 连接器）"
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
 msgstr "要打开此{requestNoun}的撤销吗？"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Open an issue"
+msgstr "打开 Issue"
 
 #: src/features/pages/components/open-as-page-button.tsx
 msgid "Open as page"
@@ -26842,6 +27022,10 @@ msgstr "打开新聊天"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Open on {0}"
 msgstr "在 {0} 上打开"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "Open on {hostLabel}"
+msgstr "在 {hostLabel} 上打开"
 
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Open Pages"
@@ -27271,6 +27455,12 @@ msgstr "已打开{tabLabel}：{label}"
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "已在 {hostLabel} 上打开撤销{requestNoun}。"
+
+#. placeholder {0}: detail.authorLogin
+#. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
+#: src/features/develop/components/issue-view.tsx
+msgid "Opened by {0}, {1}"
+msgstr "由 {0} 创建，{1}"
 
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opened from this thread"
@@ -27764,6 +27954,7 @@ msgstr "用我的版本覆盖"
 msgid "Owner"
 msgstr "所有者"
 
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "owner/name"
 msgstr "owner/name"
@@ -28396,6 +28587,7 @@ msgstr "选择要评测的模型。"
 msgid "Pick a page on the left, or create one with the + button."
 msgstr "在左侧选择一个页面，或点击 + 按钮新建一个。"
 
+#: src/features/develop/components/issues-page.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Pick a repository"
 msgstr "选择仓库"
@@ -28989,6 +29181,10 @@ msgstr "按 ? 查看键盘快捷键"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Press Ctrl/Cmd+Enter to send"
 msgstr "按 Ctrl/Cmd+Enter 发送"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Press Delete to remove a search"
+msgstr "按 Delete 键移除搜索"
 
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "Press enter or space to select a node. Press delete to remove it and escape to cancel."
@@ -29836,6 +30032,7 @@ msgstr "拉取请求标题"
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/code/components/code-shell.tsx
+#: src/features/develop/components/develop-header.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Pull requests"
 msgstr "拉取请求"
@@ -30435,6 +30632,14 @@ msgstr "最近的消息"
 msgid "Recent Registrations"
 msgstr "最近注册"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Recent searches"
+msgstr "最近搜索"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Recent searches cleared"
+msgstr "已清除最近搜索"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Recently Created"
 msgstr "最近创建"
@@ -30648,6 +30853,7 @@ msgstr "正在优化草稿…"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/develop/components/issue-list.tsx
 msgid "Refresh"
 msgstr "刷新"
 
@@ -30892,6 +31098,14 @@ msgstr "移除“{0}”？"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Remove “{0}”?"
 msgstr "移除“{0}”？"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" from recent searches"
+msgstr "从最近搜索中移除“{query}”"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" in messages from recent searches"
+msgstr "从最近搜索中移除消息中的“{query}”"
 
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
@@ -31155,6 +31369,10 @@ msgstr "已移除"
 msgid "Removed"
 msgstr "已移除"
 
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Removed \"{query}\""
+msgstr "已移除“{query}”"
+
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Removed from favorites"
 msgstr "已从收藏中移除"
@@ -31368,6 +31586,7 @@ msgstr "仓库、Issue、PR 和代码搜索"
 msgid "Repositories"
 msgstr "仓库"
 
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -32875,6 +33094,7 @@ msgstr "搜索"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/develop/components/issue-list.tsx
 msgid "Search"
 msgstr "搜索"
 
@@ -32965,6 +33185,10 @@ msgstr "搜索 GitHub 仓库和代码"
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Search in"
 msgstr "搜索范围"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Search issues"
+msgstr "搜索 Issue"
 
 #: src/features/chat/thread/composer-language-selector.tsx
 msgid "Search languages..."
@@ -33181,6 +33405,7 @@ msgstr "正在搜索..."
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/develop/components/issue-list.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Searching…"
 msgstr "正在搜索…"
@@ -33477,6 +33702,10 @@ msgstr "已选{requestNoun}"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Selected account"
 msgstr ""
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Selected issue"
+msgstr "所选 Issue"
 
 #: src/features/chat/files/file-quote-bar.tsx
 msgid "Selected line {startLine}"
@@ -34319,6 +34548,10 @@ msgstr "显示更早的事件"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Show open"
 msgstr "显示未解决"
+
+#: ../../packages/ui/src/components/combobox.tsx
+msgid "Show options"
+msgstr "显示选项"
 
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Show output"
@@ -35875,6 +36108,10 @@ msgstr "以 {prefix} 开头"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Starts with {prefix}, at least {minLength} characters"
 msgstr "以 {prefix} 开头，至少 {minLength} 个字符"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "State"
+msgstr "状态"
 
 #: src/features/marketing/data/models-data.ts
 msgid "State-of-the-art code generation quality"
@@ -38394,6 +38631,7 @@ msgstr "费用上限必须是正数（美元）。"
 msgid "The dataset, its cases and every run of it are removed."
 msgstr "数据集、其用例及所有运行记录都将被删除。"
 
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "The description is cut short."
 msgstr "描述已被截断。"
@@ -38650,6 +38888,7 @@ msgid "The highest-quality AI video model available"
 msgstr "目前质量最高的 AI 视频模型"
 
 #: src/features/develop/components/develop-page.tsx
+#: src/features/develop/components/issues-page.tsx
 msgid "The host"
 msgstr "托管方"
 
@@ -39875,6 +40114,10 @@ msgstr "此集合由你组织中的成员共享给你。你可以将其附加到
 msgid "This command name is reserved"
 msgstr "此命令名称已被保留"
 
+#: src/features/develop/components/issue-view.tsx
+msgid "This comment is cut short."
+msgstr "此评论已被截断。"
+
 #: src/features/develop/components/new-comment-card.tsx
 msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
 msgstr "此评论是针对另一个基础分支撰写的,其所在行可能不在当前差异中,因此无法在此添加。请复制其文本,并在当前差异中重新评论。"
@@ -40113,6 +40356,10 @@ msgstr "此托管方暂不提供收件箱。"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "This host does not offer any view of a {requestNoun} yet."
 msgstr "此托管方暂不提供{requestNoun}的任何视图。"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "This host does not offer issues yet."
+msgstr "此托管方暂不提供 Issue。"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This host has an invalid Port in ~/.ssh/config."
@@ -41646,6 +41893,8 @@ msgstr "尝试调整搜索词。"
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
@@ -41877,6 +42126,18 @@ msgstr "输入 @ 以插入已连接文本节点的输出"
 #: src/features/workflow/components/nodes/image-node.tsx
 msgid "Type @ to refer to a connected text node or image"
 msgstr "输入 @ 以引用已连接的文本节点或图片"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Type a label's exact name."
+msgstr "请输入标签的准确名称。"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Type a repository as owner/name."
+msgstr "请以 owner/name 的形式输入仓库。"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Type an exact username."
+msgstr "请输入准确的用户名。"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Type into \"{selector}\""
@@ -45134,6 +45395,10 @@ msgstr "你已达到速率限制。请在 {minutes, plural, other {# 分钟}}后
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "你已成功加入对话，正在跳转..."
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
+msgstr "你的 {hostLabel} 账号中没有此连接可见的含 Issue 的仓库。公开仓库也可以：请在上方以 owner/name 的形式输入。"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."

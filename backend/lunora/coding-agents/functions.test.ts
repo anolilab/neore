@@ -702,7 +702,8 @@ describe("setup approval", () => {
         expect(await claim(refused)).toMatchObject({ granted: true });
     });
 
-    const history = async (): Promise<any[]> => await harness.run(async (ctx: any) => await ctx.db.query("documentHistory").collect());
+    const history = async (): Promise<any[]> =>
+        await harness.run(async (ctx: any) => await ctx.db.documentHistory.findMany({}).then((found: { page: any[] }) => found.page));
     const publish = async (): Promise<unknown> => await harness.run(async (ctx: any) => await ctx.runMutation(publishSetupApprovalAudit, { userId: USER }));
 
     it("leaves no audit entry, in the row or in the history, for a grant whose transaction rolls back", async () => {

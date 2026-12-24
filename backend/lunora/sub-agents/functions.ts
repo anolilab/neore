@@ -80,7 +80,6 @@ import { HOST_SESSION_BUSY_RETRY_MS, HOST_START_MAX_ATTEMPTS, hostRunActivity, h
 
 import { admittedThreadMessages } from "../agent/admitted-thread-db";
 import { admitOwnedThread, requireOwnedThread } from "../agent/thread-read-access";
-import { scopeOf } from "../lib/rls/scope";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import {
     beatWatchDecision,
@@ -1966,32 +1965,6 @@ const pendingApprovalRows = async (ctx: Pick<QueryCtx, "db">, childThreadId: str
     return { rows, truncated: !done };
 };
 
-/** Whether one of `approvalIds`, requests of the child's own run, is the built-in `askUser` call on the child's latest turn. Read only when the thread waits on a question. */
-const askedItsOwnQuestion = async (ctx: MutationCtx, childThreadId: string, approvalIds: ReadonlyArray<string>): Promise<boolean> => {
-    const child = await ctx.db.get("threads", childThreadId as Id<"threads">);
-
-    if (child?.awaitingInput !== "question") {
-        return false;
-    }
-
-    // Read through a reader keyed on the child, as `listSubAgentApprovals` does: once a request has admitted two threads, the guarded
-    // `ctx.db` drops the read's own `threadId` range (docs/agents/lunora-upstream.md). A caller who cannot be admitted (it is not
-    // the child's owner) keeps the guarded db.
-    if (child.userId !== undefined) {
-        admitOwnedThread(ctx, child, child.userId);
-    }
-
-    const scope = scopeOf(ctx);
-    const reader = !scope || scope.admin || scope.threads.levels.has(child._id) ? admittedThreadMessages(ctx, child._id) : ctx;
-    const open = openRequestsOfLatestTurn(await latestTurnRows(reader, child._id, child.activeLeafMessageId));
-
-    return approvalIds.some((approvalId) => {
-        const request = open.get(approvalId);
-
-        return isQuestionRequest(request);
-    });
-};
-
 /** Denies a child's unanswered approval requests and clears its waiting state: its run has ended, so nothing will answer them. */
 const closeChildApprovals = async (ctx: MutationCtx, childThreadId: string, runId: Id<"subAgentRuns">, now: number): Promise<void> => {
     // Every page of the child's open requests, not only the first: a paused turn can record more than one page of them, and a
@@ -1999,26 +1972,21 @@ const closeChildApprovals = async (ctx: MutationCtx, childThreadId: string, runI
     const { rows: open, truncated } = await pendingApprovalRows(ctx, childThreadId);
     // Rows left unread may still be open: the child keeps its waiting state then.
     let othersOpen = truncated;
-    const deniedOwn: string[] = [];
 
     for (const row of open) {
         if (row.config.subAgentRunId === runId) {
             await denyToolApprovalRun(ctx, row._id, { now, resolvedBy: SUB_AGENT_RUN_ENDED_BY });
-            deniedOwn.push(row.approvalId);
         } else {
             othersOpen = true;
         }
     }
 
-    // The child awaits an approval only while some request of it is still open.
+    // The child waits on its owner only while some request on its thread is still open. Decided from the open rows alone, never from
+    // what the child's latest turn or the caller's scope shows: by the time a run ends, its continuation has moved the turn past the
+    // question it left, and a stopper without admission to the child reads none of it. A question the owner was
+    // asked in the child's own chat has an open row of its own (counted in `othersOpen`), so it stays.
     if (!othersOpen) {
-        await clearAwaitingInput(ctx.db, childThreadId as Id<"threads">, "approval");
-
-        // A question the child itself asked (`askUser`) no one can answer any more either. One the owner was asked in the child's
-        // own chat is another request (counted in `othersOpen`) or not this run's, and stays.
-        if (deniedOwn.length > 0 && (await askedItsOwnQuestion(ctx, childThreadId, deniedOwn))) {
-            await clearAwaitingInput(ctx.db, childThreadId as Id<"threads">, "question");
-        }
+        await clearAwaitingInput(ctx.db, childThreadId as Id<"threads">);
     }
 };
 

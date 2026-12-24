@@ -616,9 +616,8 @@ fn spawn_or_fall_back(
     cwd: &Path,
     spec: &SpawnSpec,
     env: &[(String, String)],
-    lifeline: bool,
 ) -> Result<(Spawned, Option<String>), String> {
-    match spawn(line, cwd, spec, env, lifeline) {
+    match spawn(line, cwd, spec, env) {
         Ok(spawned) => Ok((spawned, None)),
         Err(SpawnError::Confinement(reason)) if spec.fallback_unsandboxed => {
             let unconfined = SpawnSpec {
@@ -627,7 +626,7 @@ fn spawn_or_fall_back(
                 ..*spec
             };
 
-            spawn(line, cwd, &unconfined, env, lifeline)
+            spawn(line, cwd, &unconfined, env)
                 .map(|spawned| {
                     (
                         spawned,
@@ -1026,15 +1025,10 @@ const LIFELINE_WATCHDOG: &str =
 #[cfg(unix)]
 fn lifeline_for(
     line: &str,
-    wanted: bool,
-) -> Result<(String, Option<(std::io::PipeReader, std::io::PipeWriter)>), String> {
-    if !wanted {
-        return Ok((line.to_owned(), None));
-    }
-
+) -> Result<(String, (std::io::PipeReader, std::io::PipeWriter)), String> {
     let pipe = std::io::pipe().map_err(|error| format!("could not make the lifeline: {error}"))?;
 
-    Ok((format!("{LIFELINE_WATCHDOG}\n{line}"), Some(pipe)))
+    Ok((format!("{LIFELINE_WATCHDOG}\n{line}"), pipe))
 }
 
 /// In the child, before `exec`: the read end of the lifeline as descriptor 3, open across `exec`.
@@ -1076,7 +1070,7 @@ struct Spawned {
     post: Option<Post>,
     /// The write end of the lifeline (see [`lifeline_for`]): held until the run is over, closed by whatever ends this process.
     #[cfg(unix)]
-    _lifeline: Option<std::io::PipeWriter>,
+    _lifeline: std::io::PipeWriter,
     // Dropped last (fields drop in order): the Landlock ruleset and the temp folder the command may still use.
     _guard: Guard,
     _temp: Option<TempDir>,
@@ -1185,7 +1179,6 @@ fn spawn(
     cwd: &Path,
     spec: &SpawnSpec,
     env: &[(String, String)],
-    lifeline: bool,
 ) -> Result<Spawned, SpawnError> {
     let SpawnSpec {
         sandbox,
@@ -1217,22 +1210,20 @@ fn spawn(
         policy
     });
     #[cfg(unix)]
-    let (line, lifeline) = lifeline_for(line, lifeline)?;
+    let (line, lifeline) = lifeline_for(line)?;
     #[cfg(unix)]
     let line = line.as_str();
-    #[cfg(not(unix))]
-    let _ = lifeline;
     // Holds the Landlock ruleset open until the child has it; closed with the run.
     let cleared = sandbox.is_some() || clear_env;
     let (mut command, guard, launch) = command(line, policy.as_ref(), dialect, cleared)?;
     let program = command.get_program().to_string_lossy().into_owned();
 
     #[cfg(unix)]
-    if let Some((reader, _)) = &lifeline {
+    {
         use std::os::fd::AsRawFd;
         use std::os::unix::process::CommandExt;
 
-        let fd = reader.as_raw_fd();
+        let fd = lifeline.0.as_raw_fd();
 
         // SAFETY: only `fcntl` and `dup2`, which are safe between `fork` and `exec`. Registered after the sandbox's own step,
         // so a ruleset descriptor that is number 3 has done its work before it is replaced.
@@ -1355,7 +1346,7 @@ fn spawn(
         child,
         proxy,
         #[cfg(unix)]
-        _lifeline: lifeline.map(|(_, writer)| writer),
+        _lifeline: lifeline.1,
         #[cfg(unix)]
         tracked,
         job,
@@ -1604,7 +1595,7 @@ impl Drop for Member<'_> {
 
 /// [`run`] with every option. A run its [`Owner`] ended returns `Err("cancelled")`.
 pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOutput, String> {
-    let (mut spawned, note) = spawn_or_fall_back(line, cwd, &options.spawn, &[], true)?;
+    let (mut spawned, note) = spawn_or_fall_back(line, cwd, &options.spawn, &[])?;
     let buffer = Arc::new(Mutex::new(Capture::default()));
     let stop = Arc::new(AtomicBool::new(false));
     let readers = read_output(&mut spawned, &buffer, options.cap, &stop, store)?;
@@ -1737,9 +1728,6 @@ pub struct TerminalOutput {
 pub struct TerminalSpec<'a> {
     pub spawn: SpawnSpec<'a>,
     pub env: &'a [(String, String)],
-    /// Unix: end the command's process group when this process is gone, however it went (see [`LIFELINE_WATCHDOG`]). Windows
-    /// has the job the agent joined, which is closed with it.
-    pub lifeline: bool,
 }
 
 /// A range of a terminal's output, from [`Terminal::read_from`].
@@ -1854,7 +1842,6 @@ impl Terminal {
         let spec = TerminalSpec {
             spawn: SpawnSpec::plain(Some(sandbox)),
             env,
-            lifeline: false,
         };
 
         Self::start_with(line, cwd, &spec, cap, timeout)
@@ -1863,8 +1850,7 @@ impl Terminal {
     /// [`Terminal::start`] with the options of a foreground run, for a background job of `shell_run` (`jobs.rs`) and the
     /// first-party agent's background processes, which start from the plan the foreground run has: the sandbox is optional here
     /// because the person may have allowed unsandboxed shells, and the environment can be cleared, the shell chosen and a job
-    /// required, exactly as for [`run_with`]. A kill of this process that no handler sees ends the command too when
-    /// `spec.lifeline` is set.
+    /// required, exactly as for [`run_with`]. A kill of this process that no handler sees ends the command too.
     pub fn start_with(
         line: &str,
         cwd: &Path,
@@ -1872,8 +1858,7 @@ impl Terminal {
         cap: usize,
         timeout: Duration,
     ) -> Result<Terminal, String> {
-        let (mut spawned, note) =
-            spawn_or_fall_back(line, cwd, &spec.spawn, spec.env, spec.lifeline)?;
+        let (mut spawned, note) = spawn_or_fall_back(line, cwd, &spec.spawn, spec.env)?;
         let buffer = Arc::new(Mutex::new(Capture::default()));
         let stop = Arc::new(AtomicBool::new(false));
 

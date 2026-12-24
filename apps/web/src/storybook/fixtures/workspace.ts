@@ -11,9 +11,10 @@ const id = <T extends string>(value: string): Id<T> => value as unknown as Id<T>
 const supported = { degradation: "none", supported: true } as const;
 
 /** What a Git host reports when it offers the inbox, the description, commits, files and checks, but no writes. */
-const HOST = {
+export const HOST = {
     capabilities: {
         groups: {
+            issues: { read: supported },
             inbox: { drafts: supported, mine: supported, needsMyReview: supported, readyToMerge: supported },
             pullRequest: { checks: supported, commits: supported, description: supported, files: supported },
         },

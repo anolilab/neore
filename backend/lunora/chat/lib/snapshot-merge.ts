@@ -24,6 +24,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { authLogger } from "../../lib/logger";
+import { withoutUndefined } from "../../lib/patch";
 import { SNAPSHOT_MAX_PER_OWNER } from "./snapshot";
 import type { SlotClaim } from "./snapshot-slots";
 import { adoptMakerSlot, claimMakerSlotOnce } from "./snapshot-slots";
@@ -66,10 +67,10 @@ const moveSnapshotBody = async (ctx: Pick<MutationCtx, "db">, bodyId: Id<"chatSn
         return;
     }
 
-    const moved = {
-        ...(body.ownerId === from && { ownerId: to }),
-        ...(body.createdBy === from && { createdBy: to }),
-    };
+    const moved = withoutUndefined({
+        createdBy: body.createdBy === from ? to : undefined,
+        ownerId: body.ownerId === from ? to : undefined,
+    });
 
     if (Object.keys(moved).length > 0) {
         await ctx.db.patch("chatSnapshotBodies", body._id, moved);

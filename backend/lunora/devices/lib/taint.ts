@@ -15,6 +15,7 @@ import type { Infer } from "lunorash/server";
 import { parseGoalReviewNote } from "../../chat/goals/shared";
 import { readCompressedHistory } from "../../chat/lib/compressed-history";
 import { isGuestTextPart } from "../../lib/guest-text";
+import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
 import type { vDeviceTaintSource } from "../validators";
 
 export type DeviceTaintSource = Infer<typeof vDeviceTaintSource>;
@@ -167,8 +168,9 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
         }>;
 
         for (const part of parts) {
-            // A guest's note the owner sent on is the guest's words, not the owner's: a call prompted by it is not trusted.
-            if (message.role === "user" && isGuestTextPart(part)) {
+            // A guest's note the owner sent on is the guest's words, not the owner's: a call prompted by it is not trusted. Nor is one
+            // prompted by a voice note, whose recording may have been left out of this list.
+            if (message.role === "user" && (isGuestTextPart(part) || isVoiceTranscriptPart(part))) {
                 found.add("files");
             }
 

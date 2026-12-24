@@ -426,6 +426,9 @@ export type ChainSourceKind = (typeof CHAIN_SOURCE_KINDS)[number];
 /** A chain's source as stored: the kind and the id of the task, trigger or eval run (`task:<taskId>`). */
 export const chainSourceKey = (kind: ChainSourceKind, id: string): string => `${kind}:${id}`;
 
+/** The id of the task whose chain this is (`task:<id>`), or `undefined` for a chain no task started. */
+export const taskIdOfChainSource = (key: string | undefined): string | undefined => (chainSourceKind(key) === "task" ? key?.slice("task:".length) : undefined);
+
 const chainSourceKind = (key: string | undefined): ChainSourceKind | undefined => {
     const kind = key?.slice(0, key.indexOf(":"));
 

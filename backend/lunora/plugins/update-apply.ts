@@ -167,9 +167,8 @@ export const updateSkillChild = internalMutation
         // Pending first: if the write below stops, repair sees a child that matches neither hash and knows an update was half done.
         await ctx.db.patch("pluginItems", link._id as Id<"pluginItems">, { pendingHash: args.contentHash });
 
-        // `patchRow` replaces the whole row when a field is removed, so it must start from the row as it is now: the reads and writes
-        // above gave an owner's edit or share, made on another shard, time to land, and a replace from the first read would undo it.
-        // The revision is numbered from this row too, the one the version write is guarded against.
+        // Read again: the reads and writes above gave an owner's edit or share, made on another shard, time to land, and the checks
+        // below must see it. The revision is numbered from this row too, the one the version write is guarded against.
         const current = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: skill._id } });
 
         if (!current || (await skillRowHash(current)) !== link.contentHash) {

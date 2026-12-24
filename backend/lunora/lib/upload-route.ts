@@ -41,7 +41,7 @@
  *   not creates are bounded by the length declared at creation, so they carry
  *   no purpose and use the largest cap.
  * - **The MIME allowlist**: a create whose declared type its purpose does not
- *   allow is refused (415). `chat` allows `UPLOAD_ALLOWED_MIME` only.
+ *   allow is refused (415). `chat` allows `CHAT_UPLOAD_ALLOWED_MIME` only.
  * - **Rate limited** per caller on each create: past it, 429 with `Retry-After`.
  * - **Write-only.** The handler refuses `GET` (405); downloads stay on signed
  *   URLs (`lib/signed-storage.ts`).
@@ -54,8 +54,7 @@ import { createR2BindingUploadStorage, createUploadHandler } from "@lunora/stora
 import type { HttpActionCtx } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import { UPLOAD_ALLOWED_MIME } from "../vault/lib/file-constants";
-import { normalizeContentType, uploadLimitFor } from "./chat-upload";
+import { CHAT_UPLOAD_ALLOWED_MIME, normalizeContentType, uploadLimitFor } from "./chat-upload";
 import type { UploadPurpose } from "./chat-upload-staging";
 import { PURPOSE_METADATA_KEY, purposeOfStagingKey, STAGING_PREFIX, STAGING_TTL_MS, stagingKeyFor, uploadStatePrefixFor } from "./chat-upload-staging";
 import { inShard } from "./http-shard";
@@ -73,14 +72,14 @@ const declaredPurpose = (request: Request): UploadPurpose | undefined => {
 /** The MIME types a create for `purpose` may declare; a request that is not a create gets the union. */
 export const allowedTypesFor = (purpose: UploadPurpose | undefined): ReadonlyArray<string> => {
     if (purpose === "chat") {
-        return UPLOAD_ALLOWED_MIME;
+        return CHAT_UPLOAD_ALLOWED_MIME;
     }
 
     if (purpose === "reference-media") {
         return REFERENCE_MEDIA_MIME_TYPES;
     }
 
-    return [...UPLOAD_ALLOWED_MIME, ...REFERENCE_MEDIA_MIME_TYPES];
+    return [...CHAT_UPLOAD_ALLOWED_MIME, ...REFERENCE_MEDIA_MIME_TYPES];
 };
 
 /** The size cap a create for `purpose` declares a type against. Only creates are capped, so `purpose` is set for them. */

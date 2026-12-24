@@ -10,6 +10,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import Neore from "@/assets/logo/neore.svg?react";
 import { useSharedView } from "@/features/chat/shared/use-shared-threads";
+import useRecentSearches from "@/features/chat/thread-list/hooks/use-recent-searches";
 import useShortcutHint from "@/features/chat/thread-list/hooks/use-shortcut-hint";
 import SearchBar from "@/features/chat/thread-list/search-bar";
 import SearchTypeSwitch from "@/features/chat/thread-list/search-type-switch";
@@ -32,6 +33,7 @@ const DesktopShellTopBar: FC = () => {
     const { isOpen, setState } = useSidebar("left");
     const { isShared } = useSharedView();
     const hint = useShortcutHint("focusSearch");
+    const recent = useRecentSearches(isShared);
     // The server render and the hydrating render are the web's; the shell's follows right after.
     const isNative = useIsHydrated() && isNativeShell();
     const { searchQuery, searchType, setSearchQuery } = useThreadListUIStore(
@@ -73,6 +75,7 @@ const DesktopShellTopBar: FC = () => {
                                 setState({ isOpen: true });
                             }
                         }}
+                        recent={recent}
                         searchQuery={searchQuery}
                         searchType={isShared ? "threads" : searchType}
                     />

@@ -146,6 +146,20 @@ describe("a resumed sub-agent child's tools", () => {
     });
 });
 
+describe("a resumed sub-agent child's servers", () => {
+    it("are narrowed by its chain's task, as before the pause", async () => {
+        await resume("task:t1");
+
+        expect(vi.mocked(buildAgentTools).mock.lastCall?.[1]).toMatchObject({ chainSource: "task:t1" });
+    });
+
+    it("name no chain when the snapshot has none", async () => {
+        await resume(undefined);
+
+        expect(vi.mocked(buildAgentTools).mock.lastCall?.[1]).not.toHaveProperty("chainSource");
+    });
+});
+
 describe("a resumed sub-agent child's own delegation", () => {
     it("is refused while another child of its task waits", async () => {
         await resume("task:t1");

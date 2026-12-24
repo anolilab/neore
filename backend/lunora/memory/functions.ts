@@ -7,6 +7,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
+import { sha256Hex } from "../lib/crypto";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { memoryLogger } from "../lib/logger";
 import { noteShardDue } from "../lib/shard-housekeeping";
@@ -84,14 +85,31 @@ export const readMemoryEnabled = async (
     /** The space the run is in (`policyOrganizationOf`): the thread's organization, else the one the run started in. None reads no policy. */
     space: { organizationId?: string | null; policyUserId?: string; threadId?: Id<"threads"> } = {},
 ): Promise<boolean> => {
+    const policy = await readMemoryPolicy(ctx, userId, space);
+
+    return policy.enabled;
+};
+
+/**
+ * Whether memory is on for a run, and the organization the run is in (the one the memory setting was read under), so a caller that
+ * goes on to send the run's text to a model judges that organization's lists without reading the chat again. A chat that was
+ * named and cannot be read leaves the space unplaced.
+ */
+export const readMemoryPolicy = async (
+    ctx: Pick<QueryCtx, "db">,
+    userId: string,
+    space: { organizationId?: string | null; policyUserId?: string; threadId?: Id<"threads"> } = {},
+): Promise<{ enabled: boolean; organizationId: string | null; organizationUnknown: boolean }> => {
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
     const thread = space.threadId ? await ctx.db.get("threads", space.threadId) : null;
     const organizationId = policyOrganizationOf(thread, space.organizationId);
+    const enabled =
+        (await readRunSetting(ctx, thread?.userId ?? space.policyUserId ?? userId, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
 
-    return (await readRunSetting(ctx, thread?.userId ?? space.policyUserId ?? userId, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
+    return { enabled, organizationId, organizationUnknown: space.threadId !== undefined && thread === null };
 };
 
 /** Where a memory the user asked for comes from (`remember.ts`): the chat, its owner, the turn's prompt and its reply. */
@@ -781,25 +799,57 @@ const resumeVectorDelete = async (context: MutationCtx, orphan: OrphanedVector, 
 };
 
 /**
+ * How a re-embed whose model policy could not be read is retried: the worker throws for that case alone (a refusal, a superseded wording
+ * and a failed embed end the job), so a transient read failure does not leave the row without a vector for good.
+ */
+const REEMBED_RETRY = { backoff: "exponential", baseMs: 60_000, maxAttempts: 5 } as const;
+
+/** The space a reworded memory's run was in, for its re-embed to judge: the organization, and whose membership decides its policy (the chat's owner). */
+interface RunSpaceArgs {
+    organizationId?: string | null;
+    policyUserId?: string;
+}
+
+/**
  * Schedules a fresh vector for a memory whose wording changed, on the owner's shard: the row and its vector live
  * there, and a job without a shard key would run where neither does.
  */
-export const scheduleMemoryReembed = async (scheduler: unknown, memoryId: Id<"memories">, userId: string): Promise<void> => {
-    await runAfterOnShard(scheduler, 0, internal.memory.extract.regenerateMemoryEmbedding, { memoryId, userId }, userId);
+export const scheduleMemoryReembed = async (
+    scheduler: unknown,
+    memoryId: Id<"memories">,
+    userId: string,
+    space?: RunSpaceArgs,
+    /** A digest of the wording this re-embed covers: the job embeds the row only while it still reads so (`regenerateMemoryEmbedding`). */
+    wording?: string,
+): Promise<void> => {
+    await runAfterOnShard(
+        scheduler,
+        0,
+        internal.memory.extract.regenerateMemoryEmbedding,
+        {
+            memoryId,
+            ...(space?.organizationId && { organizationId: space.organizationId, ...(space.policyUserId && { policyUserId: space.policyUserId }) }),
+            userId,
+            ...(wording !== undefined && { wording }),
+        },
+        userId,
+        REEMBED_RETRY,
+    );
 };
 
 /**
  * For a write that changed a row's wording: the row's vector encodes the old wording, so it goes now, before the
  * re-embed's model call, and the row is found by keyword until the new vector is attached. Then the re-embed is scheduled.
  */
-export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memories">, userId: string): Promise<void> => {
+export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memories">, userId: string, space?: RunSpaceArgs): Promise<void> => {
     const row = await ctx.db.get("memories", memoryId);
 
     if (row) {
         await dropMemoryVector(ctx, row, userId);
     }
 
-    await scheduleMemoryReembed(ctx.scheduler, memoryId, userId);
+    // Permission goes with the wording this write left, not with whatever the row reads when the job runs.
+    await scheduleMemoryReembed(ctx.scheduler, memoryId, userId, space, row ? await sha256Hex(row.memory) : undefined);
 };
 
 /** Clears a row's vector link and deletes the vector it named, through the retrying delete; the row stays. */
@@ -2345,6 +2395,9 @@ export const reviseExtractedMemory = internalMutation
         memoryId: v.id("memories"),
         // The row's dates as the revision was planned: a person's date edit made since then is not overwritten.
         observed: v.optional(v.object({ eventEnd: v.optional(v.string()), eventStart: v.optional(v.string()), validUntil: v.optional(v.string()) })),
+        // The organization of the run that worded the revision, and the chat owner whose membership decides its policy: its lists decide whether the re-embed may run (`regenerateMemoryEmbedding`).
+        organizationId: v.optional(v.string()),
+        policyUserId: v.optional(v.string()),
         // A request's revision: refused, not applied, unless the request may still be written (`checkRequestedSource`).
         requested: v.optional(vRequestedSource),
         userId: v.string(),
@@ -2402,7 +2455,7 @@ export const reviseExtractedMemory = internalMutation
         });
 
         if (memory !== row.memory) {
-            await reembedRewordedMemory(ctx, args.memoryId, args.userId);
+            await reembedRewordedMemory(ctx, args.memoryId, args.userId, args);
         }
 
         return true;
@@ -2854,12 +2907,21 @@ export const getMemoryRetrievalGate = internalQuery
         threadId: v.optional(v.id("threads")),
         userId: v.string(),
     })
-    .output(v.object({ enabled: v.boolean(), scopeFilter: v.boolean() }))
+    .output(
+        v.object({
+            enabled: v.boolean(),
+            /** The space the run is in, for the embedding and rerank models' lists: the chat's organization, else the one the run started in. */
+            organizationId: v.union(v.string(), v.null()),
+            /** A chat that was named could not be read: no organization's list can be ruled out. */
+            organizationUnknown: v.boolean(),
+            scopeFilter: v.boolean(),
+        }),
+    )
     .query(async ({ args: { organizationId, policyUserId, threadId, userId }, ctx }) => {
-        const enabled = await readMemoryEnabled(ctx, userId, { organizationId, policyUserId, threadId });
-        const scopeFilter = enabled && (await memoryVectorScopeDoneAt(ctx, userId)) !== null && (await isMemoryVectorScopeVerified(ctx, userId));
+        const policy = await readMemoryPolicy(ctx, userId, { organizationId, policyUserId, threadId });
+        const scopeFilter = policy.enabled && (await memoryVectorScopeDoneAt(ctx, userId)) !== null && (await isMemoryVectorScopeVerified(ctx, userId));
 
-        return { enabled, scopeFilter };
+        return { enabled: policy.enabled, organizationId: policy.organizationId, organizationUnknown: policy.organizationUnknown, scopeFilter };
     });
 
 /** A retrieval merges at most a bot's window and the user-wide one. */

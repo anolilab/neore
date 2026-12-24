@@ -207,7 +207,14 @@ describe("re-embedding a reworded memory", () => {
     it("schedules the re-embed on the owner's shard", async () => {
         await run(async (ctx) => await ctx.runMutation(updateMemoryInternal as never, { memory: "likes green tea", memoryId } as never));
 
-        expect(runAfterOnShard).toHaveBeenCalledWith(expect.anything(), 0, expect.anything(), { memoryId, userId: OWNER }, OWNER);
+        expect(runAfterOnShard).toHaveBeenCalledWith(
+            expect.anything(),
+            0,
+            expect.anything(),
+            { memoryId, userId: OWNER, wording: expect.any(String) },
+            OWNER,
+            expect.objectContaining({ maxAttempts: 5 }),
+        );
     });
 
     it("keeps the newer wording's vector when two re-embeds finish in reverse order", async () => {

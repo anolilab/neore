@@ -316,6 +316,11 @@ msgstr "{0, plural, one {# check is failing} other {# checks are failing}}"
 msgid "{0, plural, one {# check is still running} other {# checks are still running}}"
 msgstr "{0, plural, one {# check is still running} other {# checks are still running}}"
 
+#. placeholder {0}: issue.commentCount
+#: src/features/develop/components/issue-list.tsx
+msgid "{0, plural, one {# comment} other {# comments}}"
+msgstr "{0, plural, one {# comment} other {# comments}}"
+
 #. placeholder {0}: suggestions.length
 #: src/features/chat/thread/composer-tiptap/use-emoji-shortcode.ts
 msgid "{0, plural, one {# emoji} other {# emoji}} found"
@@ -833,6 +838,11 @@ msgstr "{0} of {MAX_TERMS} terms"
 msgid "{0} of {maxReferences} selected"
 msgstr "{0} of {maxReferences} selected"
 
+#. placeholder {0}: rows.length
+#: src/features/develop/components/issue-list.tsx
+msgid "{0} of {total, plural, one {# issue} other {# issues}}"
+msgstr "{0} of {total, plural, one {# issue} other {# issues}}"
+
 #. placeholder {0}: selection.size
 #: src/features/chat/checkpoints/restore-files-dialog.tsx
 msgid "{0} of {total} selected"
@@ -1249,6 +1259,10 @@ msgstr "{hiddenColumns, plural, one {+# more column is not shown.} other {+# mor
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
+msgstr "{host} does not register apps automatically, so this server cannot be signed in to yet"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
@@ -1294,6 +1308,11 @@ msgstr "{hostLabel} is not connected."
 #: src/features/develop/components/guide-tab.tsx
 msgid "{hostLabel} lists only part of this change; {0} files are not in the guide."
 msgstr "{hostLabel} lists only part of this change; {0} files are not in the guide."
+
+#. placeholder {0}: rows.length.toLocaleString(i18n.locale)
+#: src/features/develop/components/issue-list.tsx
+msgid "{hostLabel} lists only the first {0} matches. Narrow the filters to reach the rest."
+msgstr "{hostLabel} lists only the first {0} matches. Narrow the filters to reach the rest."
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} no longer has the result of this merge. Check the {requestNoun} on {hostLabel}."
@@ -1393,6 +1412,10 @@ msgid "{label} did not answer, so it may have taken this. Check on {label} befor
 msgstr "{label} did not answer, so it may have taken this. Check on {label} before trying again."
 
 #: src/features/develop/components/failure-notice.tsx
+msgid "{label} is limiting requests for this account until {retryTime}."
+msgstr "{label} is limiting requests for this account until {retryTime}."
+
+#: src/features/develop/components/failure-notice.tsx
 #: src/features/develop/lib/use-review-messages.ts
 msgid "{label} is limiting requests for this account. Try again in a few minutes."
 msgstr "{label} is limiting requests for this account. Try again in a few minutes."
@@ -1425,6 +1448,10 @@ msgstr "{label} removed from starred"
 #: src/features/chat/thread-list/section-bar.tsx
 msgid "{label}, {count}"
 msgstr "{label}, {count}"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "{left} more"
+msgstr "{left} more"
 
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
@@ -1684,6 +1711,14 @@ msgstr "{refusedLabel} does not have the format this request asks for, so nothin
 msgid "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 msgstr "{renamed, plural, one {# name opened with id:, which names a file by its id, so it now opens with id-} other {# names opened with id:, which names a file by its id, so they now open with id-}} instead."
 
+#: src/features/develop/components/issue-list.tsx
+msgid "{repo} does not use issues on {hostLabel}."
+msgstr "{repo} does not use issues on {hostLabel}."
+
+#: src/features/develop/components/issue-list.tsx
+msgid "{repo} has no issues in this state."
+msgstr "{repo} has no issues in this state."
+
 #: src/features/settings/components/chat/usage-settings.tsx
 #: src/routes/admin/gateway/index.tsx
 msgid "{requestCount} req"
@@ -1842,6 +1877,14 @@ msgstr "{toolId} API key saved"
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{toSet, plural, one {# file says nothing about when it applies} other {# files say nothing about when they apply}}: set a description or another mode."
 msgstr "{toSet, plural, one {# file says nothing about when it applies} other {# files say nothing about when they apply}}: set a description or another mode."
+
+#: src/features/develop/components/issue-view.tsx
+msgid "{total, plural, one {# comment} other {# comments}}"
+msgstr "{total, plural, one {# comment} other {# comments}}"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "{total, plural, one {# issue} other {# issues}}"
+msgstr "{total, plural, one {# issue} other {# issues}}"
 
 #: ../../packages/chat-ui/src/chat/tool-group.tsx
 msgid "{total, plural, one {Used # tool · {tail}} other {Used # tools · {tail}}}"
@@ -2488,6 +2531,10 @@ msgstr "A locked chat cannot have a guest link."
 #: src/features/vault/components/site-logins.tsx
 msgid "A login can name at most {MAX_TEAMMATES} bots."
 msgstr "A login can name at most {MAX_TEAMMATES} bots."
+
+#: src/features/develop/components/issue-view.tsx
+msgid "A maintainer hid this comment."
+msgstr "A maintainer hid this comment."
 
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx
 msgid "A message arrives from a chat app, a dot travels down to the agent, and the reply appears in the same chat."
@@ -4050,6 +4097,7 @@ msgstr "Align vertically (V)"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/marketing/components/tutorials-page.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 #: src/features/settings/connectors/connectors-page.tsx
@@ -5337,6 +5385,17 @@ msgstr "Aspect Ratio"
 msgid "Assigned to"
 msgstr "Assigned to"
 
+#. placeholder {0}: detail.assignees.join(", ")
+#. placeholder {0}: issue.assignees.join(", ")
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
+msgid "Assigned to {0}"
+msgstr "Assigned to {0}"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Assignee"
+msgstr "Assignee"
+
 #: src/features/chat/forward/forward-selection-bar.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
 msgid "Assistant"
@@ -5515,6 +5574,10 @@ msgstr "Authentication"
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "Authentication Required"
 msgstr "Authentication Required"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Author"
+msgstr "Author"
 
 #: src/features/settings/lib/settings-keywords.ts
 msgid "auto"
@@ -5785,6 +5848,10 @@ msgstr "Back to Gallery"
 #: src/components/settings/settings-modal.tsx
 msgid "Back to settings sections"
 msgstr "Back to settings sections"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Back to the list"
+msgstr "Back to the list"
 
 #: src/routes/(chat)/workflow/gallery.tsx
 msgid "Back to workflows"
@@ -7868,6 +7935,7 @@ msgstr "Clear {0}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 msgid "Clear all"
 msgstr "Clear all"
 
@@ -7886,6 +7954,10 @@ msgstr "Clear all memories?"
 #: src/features/chat/thread/composer-draw-dialog.tsx
 msgid "Clear canvas"
 msgstr "Clear canvas"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Clear filters"
+msgstr "Clear filters"
 
 #: src/features/workflow/components/nodes/mask-editor.tsx
 msgid "Clear mask"
@@ -8155,6 +8227,9 @@ msgstr "Close translation"
 
 #: src/features/chat/link-preview/link-preview-card.tsx
 #: src/features/chat/thread/widgets/places-widget.tsx
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/issue-parts.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Closed"
 msgstr "Closed"
@@ -8162,6 +8237,18 @@ msgstr "Closed"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "Closed — the conversation moved on. Ask again in the chat."
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "Closed as a duplicate"
+msgstr "Closed as a duplicate"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "Closed as completed"
+msgstr "Closed as completed"
+
+#: src/features/develop/components/issue-parts.tsx
+msgid "Closed as not planned"
+msgstr "Closed as not planned"
 
 #: src/features/chat/split/split-layout-store.ts
 msgid "Closed the tab \"{title}\" to make room."
@@ -8545,6 +8632,7 @@ msgstr "Comment on lines {rangeLabel}"
 msgid "Comment on the whole file {0}"
 msgstr "Comment on the whole file {0}"
 
+#: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/page-comments-panel.tsx
 #: src/features/pages/components/page-view.tsx
 msgid "Comments"
@@ -9211,6 +9299,11 @@ msgstr "Connect WeChat Official Account"
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx
 msgid "Connect WhatsApp"
 msgstr "Connect WhatsApp"
+
+#. placeholder {0}: host.label
+#: src/features/develop/components/issues-page.tsx
+msgid "Connect your {0} account to browse the issues of your repositories."
+msgstr "Connect your {0} account to browse the issues of your repositories."
 
 #: src/features/develop/components/connect-host-card.tsx
 msgid "Connect your {label} account to see what needs your review, what is yours, and what is ready to merge."
@@ -12453,10 +12546,14 @@ msgstr "Deterministic checks every answer must pass."
 msgid "Deterministic, consistent"
 msgstr "Deterministic, consistent"
 
-#: src/features/develop/components/develop-page.tsx
+#: src/features/develop/components/develop-header.tsx
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Develop"
 msgstr "Develop"
+
+#: src/features/develop/components/develop-header.tsx
+msgid "Develop views"
+msgstr "Develop views"
 
 #: src/components/model-picker/model-picker.tsx
 #: src/features/marketing/components/tutorials-page.tsx
@@ -13053,6 +13150,7 @@ msgstr "Downloads open the GitHub releases page. If no installers are listed the
 #: src/features/chat/link-preview/link-preview-card.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/develop/components/inbox-list.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/skills/components/skill-builder-review.tsx
 msgid "Draft"
@@ -16690,6 +16788,10 @@ msgstr "Filter by type"
 msgid "Filter condition"
 msgstr "Filter condition"
 
+#: src/features/develop/components/issue-filters.tsx
+msgid "Filter issues"
+msgstr "Filter issues"
+
 #: src/features/settings/components/personalization/memory-settings.tsx
 msgid "Filter memories by type"
 msgstr "Filter memories by type"
@@ -16727,9 +16829,14 @@ msgid "Filtering"
 msgstr "Filtering"
 
 #: src/features/canvas/canvas-panel.tsx
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "Filters"
 msgstr "Filters"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Filters, {narrowing, plural, one {# active} other {# active}}"
+msgstr "Filters, {narrowing, plural, one {# active} other {# active}}"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx
 msgid "Finalizing..."
@@ -19705,6 +19812,7 @@ msgstr "In a debate, the pro and contra roles argue for up to three rounds, and 
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/develop/components/issue-list.tsx
 msgid "In progress"
 msgstr "In progress"
 
@@ -20308,8 +20416,18 @@ msgid "Issue tracking and project management"
 msgstr "Issue tracking and project management"
 
 #: src/features/chat/sidebar/thread-context.tsx
+#: src/features/develop/components/develop-header.tsx
+#: src/features/develop/components/issues-page.tsx
 msgid "Issues"
 msgstr "Issues"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Issues are turned off"
+msgstr "Issues are turned off"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Issues of {repo}"
+msgstr "Issues of {repo}"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
@@ -20787,6 +20905,10 @@ msgstr "Label"
 #: src/features/vault/components/site-logins.tsx
 msgid "Label (optional)"
 msgstr "Label (optional)"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Labels"
+msgstr "Labels"
 
 #: src/features/settings/components/chat/model-filter-settings.tsx
 msgid "Labs hidden from the model picker only. Models already selected or set as defaults keep working."
@@ -21491,6 +21613,10 @@ msgstr "Link, not opened"
 msgid "Linked by hand"
 msgstr "Linked by hand"
 
+#: src/features/develop/components/issue-view.tsx
+msgid "Linked changes"
+msgstr "Linked changes"
+
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "Linked pull requests: {linkedPullRequests}"
@@ -21623,11 +21749,16 @@ msgstr "Load earlier messages"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx
 #: src/features/develop/components/inbox-list.tsx
+#: src/features/develop/components/issue-list.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 #: src/features/skills/components/skill-marketplace.tsx
 msgid "Load more"
 msgstr "Load more"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "Load more comments"
+msgstr "Load more comments"
 
 #: src/features/develop/components/commits-tab.tsx
 msgid "Load more commits"
@@ -21667,6 +21798,9 @@ msgstr "Loaded {0} of {1, plural, one {# file} other {# files}}…"
 #: ../../packages/ui/src/components/spinner.tsx
 #: src/features/develop/components/develop-page.tsx
 #: src/features/develop/components/inbox-list.tsx
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
+#: src/features/develop/components/issues-page.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Loading"
@@ -22014,6 +22148,9 @@ msgstr "Loading..."
 #: src/features/chat/thread/memory-usage-action.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/code/components/code-workspace.tsx
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/pages/components/public-page-view.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -22802,6 +22939,10 @@ msgstr "MCP Servers"
 msgid "MCP tools"
 msgstr "MCP tools"
 
+#: src/features/develop/components/issue-filters.tsx
+msgid "Me"
+msgstr "Me"
+
 #: src/features/admin/components/admin-shard-footprint-row.tsx
 msgid "Measure more shards"
 msgstr "Measure more shards"
@@ -23094,6 +23235,10 @@ msgstr "Merge request merged"
 msgid "Merge request opened"
 msgstr "Merge request opened"
 
+#: src/features/develop/components/develop-header.tsx
+msgid "Merge requests"
+msgstr "Merge requests"
+
 #. placeholder {0}: String(stackMerge.pullRequests.length)
 #: src/features/chat/thread/tool-approval.tsx
 msgid "Merge these {0} pull requests?"
@@ -23120,6 +23265,7 @@ msgid "Merge when ready?"
 msgstr "Merge when ready?"
 
 #: src/features/chat/link-preview/link-preview-card.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Merged"
 msgstr "Merged"
@@ -23211,6 +23357,7 @@ msgstr "Message..."
 
 #: src/components/command-palette.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Messages"
 msgstr "Messages"
@@ -23323,6 +23470,11 @@ msgstr "Microsoft App ID of your Azure Bot"
 #: src/features/settings/lib/settings-keywords.ts
 msgid "migrate"
 msgstr "migrate"
+
+#. placeholder {0}: detail.milestone
+#: src/features/develop/components/issue-view.tsx
+msgid "Milestone: {0}"
+msgstr "Milestone: {0}"
 
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Min"
@@ -23943,6 +24095,10 @@ msgstr "Move queued message {position} down"
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Move queued message {position} up"
 msgstr "Move queued message {position} up"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Move through the list"
+msgstr "Move through the list"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Move to collection"
@@ -25078,6 +25234,7 @@ msgstr "No datasets yet"
 msgid "No description"
 msgstr "No description"
 
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "No description provided."
 msgstr "No description provided."
@@ -25270,6 +25427,10 @@ msgstr "No match in the archived chats searched so far."
 #: src/features/chat/thread/find/thread-find-bar.tsx
 msgid "No matches"
 msgstr "No matches"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "No matching issues"
+msgstr "No matching issues"
 
 #: src/features/workflow/components/canvas/node-search-dialog.tsx
 msgid "No matching nodes"
@@ -25489,6 +25650,10 @@ msgstr "No replies recorded for this period."
 #: src/features/settings/components/chat/setup-approvals-settings.tsx
 msgid "No repository setups are approved."
 msgstr "No repository setups are approved."
+
+#: src/features/develop/components/issues-page.tsx
+msgid "No repository to show"
+msgstr "No repository to show"
 
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "No resolved comments."
@@ -25736,6 +25901,10 @@ msgstr "No worktree"
 #: src/routes/(public)/models/$modelSlug.tsx
 msgid "No. Neore provides direct API access to {0} and every other model through a single account. One login, one subscription — no need to manage accounts with {1} or any other provider separately."
 msgstr "No. Neore provides direct API access to {0} and every other model through a single account. One login, one subscription — no need to manage accounts with {1} or any other provider separately."
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Nobody"
+msgstr "Nobody"
 
 #: src/features/workflow/components/nodes/node-expand-modal.tsx
 msgid "Node content"
@@ -26016,6 +26185,10 @@ msgstr "Nothing has run on a device yet."
 #: src/features/develop/components/inbox-list.tsx
 msgid "Nothing here."
 msgstr "Nothing here."
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Nothing in {repo} matches these filters."
+msgstr "Nothing in {repo} matches these filters."
 
 #: src/features/chat/collections/use-collection-actions.tsx
 msgid "Nothing in this collection could be snoozed."
@@ -26672,6 +26845,9 @@ msgstr "Opacity"
 #: src/components/command-palette.tsx
 #: src/features/chat/host/host-fork.tsx
 #: src/features/chat/link-preview/link-preview-card.tsx
+#: src/features/develop/components/issue-filters.tsx
+#: src/features/develop/components/issue-parts.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-actions-panel.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/tasks/hooks/use-task-notifications.ts
@@ -26707,6 +26883,10 @@ msgstr "Open a pull request with the change (GitHub, needs the GitHub connector)
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Open a revert of this {requestNoun}?"
 msgstr "Open a revert of this {requestNoun}?"
+
+#: src/features/develop/components/issue-list.tsx
+msgid "Open an issue"
+msgstr "Open an issue"
 
 #: src/features/pages/components/open-as-page-button.tsx
 msgid "Open as page"
@@ -26841,6 +27021,10 @@ msgstr "Open new chat"
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Open on {0}"
 msgstr "Open on {0}"
+
+#: src/features/develop/components/issue-view.tsx
+msgid "Open on {hostLabel}"
+msgstr "Open on {hostLabel}"
 
 #: src/features/layout/components/sidebar-shortcut.tsx
 msgid "Open Pages"
@@ -27270,6 +27454,12 @@ msgstr "Opened {tabLabel}: {label}"
 #: src/features/develop/components/pull-request-revert-action.tsx
 msgid "Opened a revert {requestNoun} on {hostLabel}."
 msgstr "Opened a revert {requestNoun} on {hostLabel}."
+
+#. placeholder {0}: detail.authorLogin
+#. placeholder {1}: formatWhen(detail.createdAt, i18n.locale)
+#: src/features/develop/components/issue-view.tsx
+msgid "Opened by {0}, {1}"
+msgstr "Opened by {0}, {1}"
 
 #: src/features/develop/components/work-on-pull-request.tsx
 msgid "Opened from this thread"
@@ -27763,6 +27953,7 @@ msgstr "Overwrite with mine"
 msgid "Owner"
 msgstr "Owner"
 
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "owner/name"
 msgstr "owner/name"
@@ -28395,6 +28586,7 @@ msgstr "Pick a model to evaluate."
 msgid "Pick a page on the left, or create one with the + button."
 msgstr "Pick a page on the left, or create one with the + button."
 
+#: src/features/develop/components/issues-page.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 msgid "Pick a repository"
 msgstr "Pick a repository"
@@ -28988,6 +29180,10 @@ msgstr "Press ? for keyboard shortcuts"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Press Ctrl/Cmd+Enter to send"
 msgstr "Press Ctrl/Cmd+Enter to send"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Press Delete to remove a search"
+msgstr "Press Delete to remove a search"
 
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "Press enter or space to select a node. Press delete to remove it and escape to cancel."
@@ -29835,6 +30031,7 @@ msgstr "Pull request title"
 
 #: src/features/chat/sidebar/thread-context.tsx
 #: src/features/code/components/code-shell.tsx
+#: src/features/develop/components/develop-header.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Pull requests"
 msgstr "Pull requests"
@@ -30434,6 +30631,14 @@ msgstr "Recent messages"
 msgid "Recent Registrations"
 msgstr "Recent Registrations"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Recent searches"
+msgstr "Recent searches"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Recent searches cleared"
+msgstr "Recent searches cleared"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Recently Created"
 msgstr "Recently Created"
@@ -30647,6 +30852,7 @@ msgstr "Refining the draft…"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx
 #: src/features/admin/components/feedback-admin-page.tsx
+#: src/features/develop/components/issue-list.tsx
 msgid "Refresh"
 msgstr "Refresh"
 
@@ -30891,6 +31097,14 @@ msgstr "Remove \"{0}\"?"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Remove “{0}”?"
 msgstr "Remove “{0}”?"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" from recent searches"
+msgstr "Remove \"{query}\" from recent searches"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" in messages from recent searches"
+msgstr "Remove \"{query}\" in messages from recent searches"
 
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
@@ -31154,6 +31368,10 @@ msgstr "removed"
 msgid "Removed"
 msgstr "Removed"
 
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Removed \"{query}\""
+msgstr "Removed \"{query}\""
+
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Removed from favorites"
 msgstr "Removed from favorites"
@@ -31367,6 +31585,7 @@ msgstr "Repos, issues, PRs, and code search"
 msgid "Repositories"
 msgstr "Repositories"
 
+#: src/features/develop/components/issue-filters.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 #: src/features/tasks/components/task-form-dialog.tsx
@@ -32874,6 +33093,7 @@ msgstr "search"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 #: src/features/chat/signed-out/signed-out-chat.tsx
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
+#: src/features/develop/components/issue-list.tsx
 msgid "Search"
 msgstr "Search"
 
@@ -32964,6 +33184,10 @@ msgstr "Search GitHub repositories and code"
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Search in"
 msgstr "Search in"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Search issues"
+msgstr "Search issues"
 
 #: src/features/chat/thread/composer-language-selector.tsx
 msgid "Search languages..."
@@ -33180,6 +33404,7 @@ msgstr "Searching..."
 
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/thread/find/thread-find-bar.tsx
+#: src/features/develop/components/issue-list.tsx
 #: src/features/pages/components/pages-sidebar.tsx
 msgid "Searching…"
 msgstr "Searching…"
@@ -33476,6 +33701,10 @@ msgstr "Selected {requestNoun}"
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Selected account"
 msgstr "Selected account"
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Selected issue"
+msgstr "Selected issue"
 
 #: src/features/chat/files/file-quote-bar.tsx
 msgid "Selected line {startLine}"
@@ -34318,6 +34547,10 @@ msgstr "Show older events"
 #: src/features/pages/components/page-comments-panel.tsx
 msgid "Show open"
 msgstr "Show open"
+
+#: ../../packages/ui/src/components/combobox.tsx
+msgid "Show options"
+msgstr "Show options"
 
 #: src/features/workflow/components/nodes/base-node.tsx
 msgid "Show output"
@@ -35874,6 +36107,10 @@ msgstr "Starts with {prefix}"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Starts with {prefix}, at least {minLength} characters"
 msgstr "Starts with {prefix}, at least {minLength} characters"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "State"
+msgstr "State"
 
 #: src/features/marketing/data/models-data.ts
 msgid "State-of-the-art code generation quality"
@@ -38393,6 +38630,7 @@ msgstr "The cost cap must be a positive number of dollars."
 msgid "The dataset, its cases and every run of it are removed."
 msgstr "The dataset, its cases and every run of it are removed."
 
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 msgid "The description is cut short."
 msgstr "The description is cut short."
@@ -38649,6 +38887,7 @@ msgid "The highest-quality AI video model available"
 msgstr "The highest-quality AI video model available"
 
 #: src/features/develop/components/develop-page.tsx
+#: src/features/develop/components/issues-page.tsx
 msgid "The host"
 msgstr "The host"
 
@@ -39874,6 +40113,10 @@ msgstr "This collection is shared with you by a member of your organization. You
 msgid "This command name is reserved"
 msgstr "This command name is reserved"
 
+#: src/features/develop/components/issue-view.tsx
+msgid "This comment is cut short."
+msgstr "This comment is cut short."
+
 #: src/features/develop/components/new-comment-card.tsx
 msgid "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
 msgstr "This comment was written against another base branch, so its line may not be in the current diff and it cannot be added here. Copy its text and comment again on the current diff."
@@ -40112,6 +40355,10 @@ msgstr "This host does not offer an inbox yet."
 #: src/features/develop/components/pull-request-view.tsx
 msgid "This host does not offer any view of a {requestNoun} yet."
 msgstr "This host does not offer any view of a {requestNoun} yet."
+
+#: src/features/develop/components/issues-page.tsx
+msgid "This host does not offer issues yet."
+msgstr "This host does not offer issues yet."
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "This host has an invalid Port in ~/.ssh/config."
@@ -41645,6 +41892,8 @@ msgstr "Try adjusting your search terms."
 #: src/features/connection/components/offline-screen.tsx
 #: src/features/develop/components/commits-tab.tsx
 #: src/features/develop/components/files-tab.tsx
+#: src/features/develop/components/issue-list.tsx
+#: src/features/develop/components/issue-view.tsx
 #: src/features/develop/components/pull-request-view.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/home/components/home-page.tsx
@@ -41876,6 +42125,18 @@ msgstr "Type @ to insert the output of a connected text node"
 #: src/features/workflow/components/nodes/image-node.tsx
 msgid "Type @ to refer to a connected text node or image"
 msgstr "Type @ to refer to a connected text node or image"
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Type a label's exact name."
+msgstr "Type a label's exact name."
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Type a repository as owner/name."
+msgstr "Type a repository as owner/name."
+
+#: src/features/develop/components/issue-filters.tsx
+msgid "Type an exact username."
+msgstr "Type an exact username."
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Type into \"{selector}\""
@@ -45133,6 +45394,10 @@ msgstr "You've reached the rate limit. Please try again in {minutes, plural, one
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "You've successfully joined the thread. Redirecting..."
+
+#: src/features/develop/components/issues-page.tsx
+msgid "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
+msgstr "Your {hostLabel} account has no repository with issues that this connection can see. A public one works too: type it above as owner/name."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Your {hostLabel} sign-in has expired. Connect it again."

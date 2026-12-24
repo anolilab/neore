@@ -180,7 +180,7 @@ const everythingStored = async () =>
             "threads",
             "documentHistory",
         ] as const;
-        const rows = await Promise.all(tables.map(async (table) => await ctx.db.query(table).collect()));
+        const rows = await Promise.all(tables.map(async (table) => await ctx.db[table].findMany({}).then((found: { page: any[] }) => found.page)));
 
         return JSON.stringify(rows);
     });
@@ -675,7 +675,7 @@ describe("consuming as an MCP server header", () => {
         await withServers(server("Files"));
         await takeHeader(await storeSecret(STORED_HEADER_USE));
 
-        const history = await harness.run(async (ctx: any) => await ctx.db.query("documentHistory").collect());
+        const history = await harness.run(async (ctx: any) => await ctx.db.documentHistory.findMany({}).then((found: { page: any[] }) => found.page));
 
         // The write was audited (a snapshot of the preferences row exists), and it holds only ciphertext.
         expect(history.some((row: { tableName: string }) => row.tableName === "aiUserPreferences")).toBe(true);
@@ -795,7 +795,9 @@ describe("the audit history of the stored header secrets", () => {
         );
         await harness.run(async (ctx: any) => await ctx.db.delete("aiUserPreferences", id));
 
-        const history = JSON.stringify(await harness.run(async (ctx: any) => await ctx.db.query("documentHistory").collect()));
+        const history = JSON.stringify(
+            await harness.run(async (ctx: any) => await ctx.db.documentHistory.findMany({}).then((found: { page: any[] }) => found.page)),
+        );
 
         expect(history).toContain("Files");
         expect(history).not.toContain("CIPHERTEXT-ONE");
@@ -936,7 +938,9 @@ describe("the audit history of the preferences row", () => {
                 }),
         );
 
-        const history = JSON.stringify(await harness.run(async (ctx: any) => await ctx.db.query("documentHistory").collect()));
+        const history = JSON.stringify(
+            await harness.run(async (ctx: any) => await ctx.db.documentHistory.findMany({}).then((found: { page: any[] }) => found.page)),
+        );
 
         expect(history).toContain("Files");
         expect(history).not.toContain("manual-token-0123");

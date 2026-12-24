@@ -726,7 +726,7 @@ export const retrieveMemoryContext = async (
  */
 const retrieveKnowledgeContext = async (
     ctx: Pick<ActionCtx, "runAction">,
-    args: { admittedRun?: boolean; query: string; threadId: string; userId: string },
+    args: { admittedRun?: boolean; organizationId?: string; query: string; threadId: string; userId: string },
 ): Promise<{ context: string | undefined; sources: KnowledgeSource[] }> => {
     try {
         return buildKnowledgeCitations(await ctx.runAction(internal.knowledge.retrieve.search, args));
@@ -964,7 +964,15 @@ export const loadRunContext = async (
 
             return await retrieveMemories(ctx, userId, retrievalText, memoryBot?.botId, loaded.timezone, organizationId);
         }),
-        retrievalText ? retrieveKnowledgeContext(ctx, { ...(args.admittedRun && { admittedRun: true }), query: retrievalText, threadId, userId }) : undefined,
+        retrievalText
+            ? retrieveKnowledgeContext(ctx, {
+                  ...(args.admittedRun && { admittedRun: true }),
+                  ...(organizationId && { organizationId }),
+                  query: retrievalText,
+                  threadId,
+                  userId,
+              })
+            : undefined,
         threadSettingsPromise.then(async (settings) =>
             settings?.projectId
                 ? await ctx.runQuery(internal.projects.functions.getProjectContextForRun, {
@@ -2089,6 +2097,8 @@ export const resumeApprovedRun = async (
             ...(options.admittedRun && { admittedRun: true }),
             autoMediaEnrichment: config.autoMediaEnrichment,
             botLookup,
+            // The paused child's chain: a task's project narrows its servers as before the pause.
+            ...(subAgentChild && config.chainSource !== undefined && { chainSource: config.chainSource }),
             // A person just answered in the chat; a sub-agent child is still rebuilt headless below.
             deviceThreadId: threadId,
             ...(resumeInstructions && { instructions: resumeInstructions }),

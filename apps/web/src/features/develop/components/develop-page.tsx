@@ -9,6 +9,7 @@ import type { DevelopSearch, DevelopTab } from "../lib/search";
 import { useDevelopHost } from "../lib/use-develop";
 import { useRequestNoun } from "../lib/use-request-noun";
 import ConnectHostCard from "./connect-host-card";
+import DevelopHeader from "./develop-header";
 import FailureNotice from "./failure-notice";
 import type { HostInfo } from "./host-info";
 import InboxList, { availableSections } from "./inbox-list";
@@ -40,10 +41,10 @@ const DevelopPage = ({ onSearchChange, search }: { onSearchChange: (next: Develo
 
     return (
         <div className="mx-auto max-w-7xl space-y-6">
-            <header className="space-y-1">
-                <h1 className="text-xl font-semibold tracking-tight">{t`Develop`}</h1>
+            <div className="space-y-1">
+                <DevelopHeader host={info} repository={selected?.repository} />
                 <p className="text-muted-foreground text-sm">{t`Review what needs you: the description, commits, files, diff and checks of each change, and your own review of it.`}</p>
-            </header>
+            </div>
             {connected ? (
                 <div className="flex flex-col gap-6 lg:flex-row">
                     <section aria-label={t`Inbox`} className="lg:w-96 lg:shrink-0">

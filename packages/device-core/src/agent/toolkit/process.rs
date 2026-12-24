@@ -532,11 +532,7 @@ impl Toolkit {
             return Err("cancelled".into());
         }
 
-        let spec = TerminalSpec {
-            spawn,
-            env: &[],
-            lifeline: true,
-        };
+        let spec = TerminalSpec { spawn, env: &[] };
         let terminal = Terminal::start_with(command, cwd, &spec, TAIL_BYTES, lifetime)?;
         let id = self.processes.add(Entry {
             terminal,

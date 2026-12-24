@@ -118,9 +118,8 @@ export type ApiPath = PathsOf<ApiTypes, "">;
  * - Public catalogs change on deploys, not on user writes.
  * - Admin/impersonation flags are on every page and change about never; each
  *   live query is a seed on first paint (see `MAX_CONCURRENT_SEEDS`).
- * - A project's repositories live in a `.global()` table, whose patches and
- *   deletes re-run no subscription and whose writes never reach another shard's:
- *   the readers refetch instead (`project-repositories.tsx`, the run picker).
+ * - A project's repositories live in a `.global()` table, whose writes never
+ *   reach another shard's subscription: the readers refetch instead (`project-repositories.tsx`, the run picker).
  * - The two "Shared" lists read `.global()` grants and share rows written from other people's shards, so a live subscription would
  *   never hear of a change; the list refetches on focus, every minute and after a share mutation (`features/chat/shared`).
  *

@@ -47,12 +47,14 @@ const Shortcuts = ({ children }: { children?: ReactNode }) => {
     );
 };
 
+const NO_RECENT = { onClear: () => {}, onPick: () => {}, onRemove: () => {}, onSubmit: () => {}, searches: [] };
+
 /** The shell's field, wired to the thread list's store as the top bar wires it. */
 const BarField = () => {
     const searchQuery = useThreadListUIStore((state) => state.searchQuery);
     const setSearchQuery = useThreadListUIStore((state) => state.setSearchQuery);
 
-    return <SearchBar onSearchQueryChange={setSearchQuery} searchQuery={searchQuery} searchType="threads" />;
+    return <SearchBar onSearchQueryChange={setSearchQuery} recent={NO_RECENT} searchQuery={searchQuery} searchType="threads" />;
 };
 
 const SEARCH_PLACEHOLDER = "Search chats";

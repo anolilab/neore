@@ -1,21 +1,25 @@
 import type { Experimental_VideoModelV4, ImageModelV4, SpeechModelV4, TranscriptionModelV4 } from "@ai-sdk/provider";
 import type { EmbeddingModel, LanguageModel, LanguageModelRequestMetadata, LanguageModelResponseMetadata, LanguageModelUsage, ToolSet } from "ai";
 
-export type ProviderKind =
-    | "groq"
-    | "openai"
-    | "xai"
-    | "openrouter"
-    | "requesty"
-    | "fal"
-    | "google"
-    | "klingai"
-    | "luma"
-    | "replicate"
-    | "fireworks"
-    | "bfl"
-    | "cloudflare"
-    | "external";
+/** Every provider id a model definition carries. `external` is listed-only (no API), so no run is ever served by it. */
+export const PROVIDER_KINDS = [
+    "groq",
+    "openai",
+    "xai",
+    "openrouter",
+    "requesty",
+    "fal",
+    "google",
+    "klingai",
+    "luma",
+    "replicate",
+    "fireworks",
+    "bfl",
+    "cloudflare",
+    "external",
+] as const;
+
+export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 
 /**
  * Options to determine what messages are included as context in message generation.
@@ -251,6 +255,12 @@ export interface ModelDefinition {
     supportedMimeTypes?: string[];
     /** Music — supported sample rates (e.g. [44_100, 48_000]). */
     supportedSampleRates?: ReadonlyArray<number>;
+
+    /**
+     * Hears a recorded voice note. Absent = no: the model gets only the note's transcript. Set only for a model whose provider
+     * documents audio input (OpenRouter: `architecture.input_modalities` in its model list).
+     */
+    supportsAudioInput?: boolean;
     /** Supports background removal */
     supportsBackgroundRemoval?: boolean;
     /** Supports character/subject reference (IP-Adapter) */

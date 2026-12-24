@@ -32,6 +32,18 @@ describe("graphqlRequest", () => {
         await expect(graphqlRequest(request, "q", {}, SCHEMA)).rejects.toMatchObject({ name: "HostApiError", status: 404 });
     });
 
+    it("uses the rest of a list whose forbidden entries the caller skips, and refuses anything else that is forbidden", async () => {
+        const listSchema = z.object({ items: z.array(z.string().nullable()) });
+        const hidden = { message: "Resource protected by organization SAML enforcement", path: ["items", 1], type: "FORBIDDEN" };
+        const read = async (errors: unknown[], skipForbiddenEntries: boolean) =>
+            await graphqlRequest(answering({ data: { items: ["a", null] }, errors }).request, "q", {}, listSchema, "/graphql", { skipForbiddenEntries });
+
+        await expect(read([hidden], true)).resolves.toEqual({ items: ["a", null] });
+        await expect(read([hidden], false)).rejects.toMatchObject({ status: 403 });
+        await expect(read([hidden, { path: ["items"], type: "FORBIDDEN" }], true)).rejects.toMatchObject({ status: 403 });
+        await expect(read([hidden, { path: ["items", 1], type: "NOT_FOUND" }], true)).rejects.toMatchObject({ status: 404 });
+    });
+
     it("keeps the reason of a refused mutation, bounded, and flags a rate limit", async () => {
         const refused = answering({ errors: [{ message: "x".repeat(1000), type: "UNPROCESSABLE" }] });
         const limited = answering({ errors: [{ message: "slow down", type: "RATE_LIMITED" }] });

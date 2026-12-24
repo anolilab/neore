@@ -2,13 +2,13 @@
  * Test-only: `schema` with the named `.global()` tables re-declared as
  * `.shardBy("userId")`.
  *
- * `lunoraTest`'s in-memory harness has no global (D1) backend — inserting into a
- * `.global()` table throws "requires a globalDb writer". A test that only needs
- * such a table as a fixture can run it on the shard engine instead. The ORM
- * facade (`ctx.db.<table>.findMany/findFirst`) reads the same on both, but the
- * legacy `ctx.db.query(...)` reader works ONLY on the shard engine, so a test on
- * this schema cannot catch a legacy read of a global table —
- * `lib/global-table-reader.test.ts` is what guards that.
+ * `lunoraTest` runs a `.global()` table on a D1-like database of its own, shared
+ * by every shard. A test that wants such a table as a plain shard table (its rows
+ * in the shard's SQLite, inside the shard's transaction) can run it on the shard
+ * engine instead. The ORM facade (`ctx.db.<table>.findMany/findFirst`) reads the
+ * same on both, but the legacy `ctx.db.query(...)` reader works ONLY on the shard
+ * engine; the generated `server.ts` makes that read of a global table a type
+ * error, so only a test that casts around it can pass here.
  */
 import { bindTableFacade } from "lunorash/server";
 

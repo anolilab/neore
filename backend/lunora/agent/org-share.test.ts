@@ -392,8 +392,8 @@ describe("a re-share whose shard commit fails after its D1 write", () => {
         const marker = await markerOf(threadId);
         const [kept] = await sharesOf(threadId);
 
-        // The shard rolls the field back on the failed commit; the D1 row it inserted persists. Modelled by the same two effects: the
-        // failing transaction (which rolls back everything in this harness) and the persisted insert applied after it.
+        // The shard rolls the field back on the failed commit; the D1 row it inserted persists (the harness's D1 is outside the
+        // shard's transaction, as in production).
         await expect(
             run(async (ctx) => {
                 await writeOrgShare(ctx, threadId as never, ORG);
@@ -401,7 +401,6 @@ describe("a re-share whose shard commit fails after its D1 write", () => {
                 throw new Error("the commit failed");
             }),
         ).rejects.toThrow("the commit failed");
-        await insertRow(threadId, markerAged("persisted", 1000), NOW);
 
         expect(await markerOf(threadId)).toBe(marker);
         const both = await sharesOf(threadId);
@@ -593,20 +592,16 @@ describe("hard-deleting a chat that is shared and pinned", () => {
         });
 
         const routesLeft = async () => await pinRoutesOf(threadId);
-        const sharedRowsLeft = async () => (await rowCountOf(threadId)) + (await cardCountOf(threadId));
         const planned: number[] = [];
         let args: Record<string, unknown> = { threadId };
         let calls = 0;
 
         for (; calls < 8; calls += 1) {
-            const routesBefore = await routesLeft();
-            const sharesBefore = await sharedRowsLeft();
             const before = harness.scheduler.list().length;
             const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(deleteAllForThreadIdAsync, args as never)));
-            const deleted = routesBefore - (await routesLeft()) + (sharesBefore - (await sharedRowsLeft()));
 
-            // A delete is two statements as the repo counts them: the measured statements plus one more per global row deleted.
-            planned.push(cost.global + deleted);
+            // A delete is two statements (the row's read, then the delete): the harness's D1 runs both, so they are measured as they are.
+            planned.push(cost.global);
 
             if (calls === 0) {
                 expect(await sharesOf(threadId)).toHaveLength(0);
@@ -658,12 +653,10 @@ describe("deleting an account that owns a heavily re-shared and pinned chat", ()
         let calls = 0;
 
         for (; calls < 10; calls += 1) {
-            const before = (await countRoutes()) + (await countRows());
             const { cost, result } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(deletePageForUserId, state as never)));
-            const deleted = before - (await countRoutes()) - (await countRows());
 
-            // A delete is two statements as the repo counts them: the measured statements plus one more per global row deleted.
-            planned.push(cost.global + deleted);
+            // A delete is two statements (the row's read, then the delete): the harness's D1 runs both, so they are measured as they are.
+            planned.push(cost.global);
 
             // The share is ended by the first call that reaches the chat's pins: no route is drained while a share row is left.
             if ((await countRoutes()) < 19) {
@@ -714,17 +707,13 @@ describe("a purge that finishes in its first call", () => {
             }
         });
 
-        const before = await sharesOf(threadId);
-        const rowsBefore = before.length + (await cardCountOf(threadId));
         const { cost, result } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId })));
-        const after = await sharesOf(threadId);
-        const rowsAfter = after.length + (await cardCountOf(threadId));
 
         expect(await cardsOf(threadId)).toHaveLength(0);
         expect(result).toEqual({ isDone: true });
         expect(await threadOf(threadId)).toBeNull();
-        // A delete counts two statements: the measured ones, plus one more per global row it removed (the rest wait for the row sweep).
-        expect(cost.global + (rowsBefore - rowsAfter) + 3).toBeLessThanOrEqual(50);
+        // A delete is two statements and the harness's D1 runs both, so they are measured as they are (the rest wait for the row sweep).
+        expect(cost.global + 3).toBeLessThanOrEqual(50);
     });
 });
 
@@ -1113,8 +1102,11 @@ describe("erasing an account", () => {
 
 describe("a full page of a share job stays within a Worker invocation's 50 D1 statements", () => {
     const BUDGET = 25;
-    /** The repo counts a delete as two statements (`WRITE_STATEMENTS`): the measured statements plus one more per row deleted. */
-    const planned = (statements: number, deleted: number) => statements + deleted;
+    /**
+     * The repo counts a delete as two statements (`WRITE_STATEMENTS`: the row's read, then the delete). The harness's D1 runs both, so a
+     * delete is measured as two; a row INSERTED costs one measured statement, and the plan adds the one more the repo counts for it.
+     */
+    const planned = (statements: number, inserted = 0) => statements + inserted;
 
     const seed = async (count: number, organizationId: string, shareFor: (index: number) => { orgSharedAt: number; shareId: string }) =>
         await run(async (ctx) => {
@@ -1146,7 +1138,7 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(sweepOrphanedOrganizationShares, {})));
 
         // Every row the page seeded is an orphan the sweep deletes.
-        expect(planned(cost.global, SWEEP_PAGE)).toBeLessThanOrEqual(BUDGET);
+        expect(planned(cost.global)).toBeLessThanOrEqual(BUDGET);
     });
 
     it("holds for the member prune and an organization's erase, each on a full page of its own", async () => {
@@ -1160,8 +1152,8 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         const prune = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(pruneOrganizationShares, { organizationId: "org-prune" })));
         const erase = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(eraseOrganizationShares, { organizationId: "org-erase" })));
 
-        expect(planned(prune.cost.global, PRUNE_PAGE)).toBeLessThanOrEqual(BUDGET);
-        expect(planned(erase.cost.global, ERASE_PAGE)).toBeLessThanOrEqual(BUDGET);
+        expect(planned(prune.cost.global)).toBeLessThanOrEqual(BUDGET);
+        expect(planned(erase.cost.global)).toBeLessThanOrEqual(BUDGET);
         expect(await countShares("org-prune")).toBe(0);
         expect(await countShares("org-erase")).toBe(0);
     });
@@ -1185,9 +1177,9 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
 
         const cards = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(sweepShareCards, {})));
 
-        expect(planned(cards.cost.global, CARD_PAGE)).toBeLessThanOrEqual(BUDGET);
-        // The page read, and each of its cards deleted.
-        expect(cards.cost.byTable["threadShareCards"]).toBe(1 + CARD_PAGE);
+        expect(planned(cards.cost.global)).toBeLessThanOrEqual(BUDGET);
+        // The page read, and each of its cards deleted (the row's read, then the delete).
+        expect(cards.cost.byTable["threadShareCards"]).toBe(1 + 2 * CARD_PAGE);
     });
 
     it("holds for the reconcile pass: a full page of chats whose cards it has to make again", async () => {
@@ -1258,9 +1250,9 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
             expect(await cardCountOf(threadId)).toBe(0);
         }
 
-        // 2 merge checks + 1 page read + CARD_PAGE * (4 reads + 2 for the delete), the delete counted as the repo counts it.
-        expect(planned(cost.global, CARD_PAGE)).toBe(3 + CARD_PAGE * 6);
-        expect(planned(cost.global, CARD_PAGE)).toBeLessThanOrEqual(BUDGET);
+        // 2 merge checks + 1 page read + CARD_PAGE * (4 reads + 2 for the delete: its read, then the delete).
+        expect(planned(cost.global)).toBe(3 + CARD_PAGE * 6);
+        expect(planned(cost.global)).toBeLessThanOrEqual(BUDGET);
     });
 
     it("holds the reconcile pass's WORST page: every chat's scan runs to its limit and its old card goes, within 25", async () => {
@@ -1272,9 +1264,9 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
             expect(await gateOf(threadId)).toBeUndefined();
         }
 
-        // 2 merge checks (the daily claim is the shard's own table) + RECONCILE_PAGE * (1 card read + 4 reads + 2 for the delete); the page of chats is the shard's own table.
-        expect(planned(cost.global, RECONCILE_PAGE)).toBe(2 + RECONCILE_PAGE * 7);
-        expect(planned(cost.global, RECONCILE_PAGE)).toBeLessThanOrEqual(BUDGET);
+        // 2 merge checks (the daily claim is the shard's own table) + RECONCILE_PAGE * (1 card read + 4 reads + 2 for the delete: its read, then the delete); the page of chats is the shard's own table.
+        expect(planned(cost.global)).toBe(2 + RECONCILE_PAGE * 7);
+        expect(planned(cost.global)).toBeLessThanOrEqual(BUDGET);
     });
 
     it("holds the discovery pass's WORST page: a full page of invites, each making a card, within 25", async () => {
@@ -1329,7 +1321,7 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
 
         const rows = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(sweepOrgShareRows, {})));
 
-        expect(planned(rows.cost.global, ROW_PAGE)).toBeLessThanOrEqual(BUDGET);
+        expect(planned(rows.cost.global)).toBeLessThanOrEqual(BUDGET);
         expect(await countShares(ORG)).toBe(0);
     });
 });
@@ -1487,13 +1479,11 @@ describe("the share card", () => {
             await insertRow(threadId, markerAged(`earlier-${String(index)}`, 1000), NOW);
         }
 
-        const before = (await rowCountOf(threadId)) + (await cardCountOf(threadId));
         const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(softDeleteThread, { threadId })));
-        const deleted = before - (await rowCountOf(threadId)) - (await cardCountOf(threadId));
 
         expect(await cardsOf(threadId)).toHaveLength(0);
-        // A delete counts two statements: the measured ones plus one more per global row removed.
-        expect(cost.global + deleted).toBeLessThanOrEqual(50);
+        // A delete is two statements and the harness's D1 runs both, so they are measured as they are.
+        expect(cost.global).toBeLessThanOrEqual(50);
     });
 
     it("stays when one way of sharing ends and the chat is not gone: unsharing the organization leaves the card for the sweep", async () => {
@@ -2231,10 +2221,9 @@ describe("the share card", () => {
             // A batch takes 4 shares, 3 cards and 3 revisions of each kind: the 30-of-32 case.
             expect(left).toEqual([1, 1, 1, 1]);
             expect(result.hasMore).toBe(true);
-            const planned = cost.global + (5 - left[0]!) + (4 - left[1]!) + (4 - left[2]!) + (4 - left[3]!);
-
-            expect(planned).toBe(30);
-            expect(planned).toBeLessThanOrEqual(GRANT_PAGE_STATEMENTS);
+            // Each delete is two measured statements (the row's read, then the delete).
+            expect(cost.global).toBe(30);
+            expect(cost.global).toBeLessThanOrEqual(GRANT_PAGE_STATEMENTS);
         });
 
         it("erases the owner's cards, and only theirs", async () => {

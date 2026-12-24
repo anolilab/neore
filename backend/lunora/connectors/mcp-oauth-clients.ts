@@ -3,11 +3,12 @@
  * that offer no dynamic registration and no hosted client document.
  *
  * Only the client id and an optional client secret are kept, per server name AND url (as a grant is). The secret is
- * encrypted (`lib/token-crypto.ts`) and no procedure, export, log line or event returns it or its ciphertext: the list
- * says only `hasSecret`. The server's address is read from the person's saved servers, never taken from the request.
+ * encrypted (`lib/token-crypto.ts`) and no procedure a client can call, export, log line or event returns it or its
+ * ciphertext: the list says only `hasSecret`. The one reader of the ciphertext is the internal `getOwnClientForSignIn`. The server's address is read from the person's saved servers, never taken from the request.
  */
 import { LunoraError, v } from "lunorash/server";
 
+import { internalQuery } from "../_generated/server";
 import { hasAccountMove, isErasing } from "../lib/account-moves";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { onOwnShard } from "../lib/own-shard";
@@ -151,6 +152,24 @@ export const saveMcpOAuthClient = authMutation
         ctx.log.event("connectors.mcp_oauth_client_saved", { created: true, hasSecret: encryptedClientSecret !== undefined });
 
         return { hasSecret: encryptedClientSecret !== undefined, updatedAt: ctx.now };
+    });
+
+/**
+ * The client one person saved for one server at one address, for starting a sign-in (`mcp-servers.ts`). Internal: it returns the
+ * secret's ciphertext, which only the flow may copy into its own row and never a client may see.
+ */
+export const getOwnClientForSignIn = internalQuery
+    .input({ serverName: vServerName, serverUrl: v.string(), userId: v.string() })
+    .output(v.union(v.object({ clientId: v.string(), encryptedClientSecret: v.optional(v.string()) }), v.null()))
+    .query(async ({ args, ctx }) => {
+        const rows = await ownClients(ctx, args.userId);
+        const row = rows.find((candidate) => candidate.serverName === args.serverName && candidate.serverUrl === args.serverUrl);
+
+        if (!row) {
+            return null;
+        }
+
+        return { clientId: row.clientId, ...(row.encryptedClientSecret !== undefined && { encryptedClientSecret: row.encryptedClientSecret }) };
     });
 
 /** Forgets the caller's client for a server. A grant already issued keeps working: it holds its own copy of the client. */

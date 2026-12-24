@@ -187,9 +187,13 @@ describe("access", () => {
     const permissionOf = async (pageId: string, userId: string): Promise<string | undefined> =>
         await harness.run(
             async (ctx: any) =>
-                ((await ctx.db.query("pageAccess").collect()) as { pageId: string; permission: string; userId: string }[]).find(
-                    (row) => row.pageId === pageId && row.userId === userId,
-                )?.permission,
+                (
+                    (await ctx.db.pageAccess.findMany({}).then((found: { page: any[] }) => found.page)) as {
+                        pageId: string;
+                        permission: string;
+                        userId: string;
+                    }[]
+                ).find((row) => row.pageId === pageId && row.userId === userId)?.permission,
         );
 
     it("keeps a write grant when the same person redeems a read invite, and still spends it", async () => {
@@ -335,7 +339,7 @@ describe("gdpr", () => {
 
         const rows = (await harness.run(async (ctx: any) => {
             return {
-                access: await ctx.db.query("pageAccess").collect(),
+                access: await ctx.db.pageAccess.findMany({}).then((found: { page: any[] }) => found.page),
                 pages: await ctx.db.query("pages").collect(),
                 versions: await ctx.db.query("pageVersions").collect(),
             };

@@ -39,6 +39,9 @@
     "widen-oauth-client-source-on-connectors",
     "widen-oauth-client-source-on-mcp-grants",
     "widen-oauth-client-source-on-states",
+    "widen-oauth-client-source-own-on-connectors",
+    "widen-oauth-client-source-own-on-mcp-grants",
+    "widen-oauth-client-source-own-on-states",
     "widen-pull-request-watch-triggers",
     "widen-teammate-message-notifications"
   ],
@@ -13956,6 +13959,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"metadata\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"own\""
                 }
               ]
             },
@@ -16290,6 +16300,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"metadata\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"own\""
                 }
               ]
             },
@@ -40810,6 +40827,13 @@
                   "optional": false,
                   "unique": false,
                   "literal": "\"metadata\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"own\""
                 }
               ]
             },

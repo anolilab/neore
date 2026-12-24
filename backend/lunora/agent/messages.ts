@@ -694,7 +694,7 @@ export const updateMessage = internalMutation
         }
 
         // Absent keys stay as they are; `embeddingId: undefined` below REMOVES
-        // the field, which `patchRow` does by replacing the row.
+        // the field (`patchRow`).
         const patch: Partial<Doc<"messages">> = withoutUndefined(args.patch) as Partial<Doc<"messages">>;
 
         if (args.patch.message !== undefined) {

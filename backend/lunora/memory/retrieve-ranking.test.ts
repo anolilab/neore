@@ -1,3 +1,4 @@
+import { MAX_SEARCH_TERMS } from "lunorash/server";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,7 +9,6 @@ import {
     KEYWORD_LOOKUP_LIMIT,
     keywordLookupOf,
     keywordLookupTerms,
-    INDEX_MAX_SEARCH_TERMS,
     KEYWORD_RESERVED_PER_TERM,
     KEYWORD_TOP_K,
     keywordSignalsFor,
@@ -786,8 +786,8 @@ describe("keyword hits", () => {
         const [serial] = keywordLookupTerms("where is A1-01-02-03-04-05-06-07-08-09-10-11-12-13-14-15-16");
 
         expect(serial!.tokens).toHaveLength(17);
-        expect(lookupSearchesOf(serial!)[0]!.split(" ")).toHaveLength(INDEX_MAX_SEARCH_TERMS);
-        expect(lookupSearchesOf(serial!).every((search) => search.split(" ").length <= INDEX_MAX_SEARCH_TERMS)).toBe(true);
+        expect(lookupSearchesOf(serial!)[0]!.split(" ")).toHaveLength(MAX_SEARCH_TERMS);
+        expect(lookupSearchesOf(serial!).every((search) => search.split(" ").length <= MAX_SEARCH_TERMS)).toBe(true);
     });
 
     it("searches an identifier as written, joined, split where letters meet digits, by its letter-digit groups and digit by digit, a word as itself", () => {

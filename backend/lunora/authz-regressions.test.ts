@@ -279,7 +279,8 @@ describe("thread sharing", () => {
 
     it("getThreadAccess names the owner to a grantee, never to the owner themself", async () => {
         const ownerId = await run(
-            async (context) => (await context.db.insert("user", { createdAt: 0, email: "ada@example.com", name: "Ada", updatedAt: 0 })) as string,
+            async (context) =>
+                (await context.db.insert("user", { createdAt: 0, email: "ada@example.com", emailVerified: true, name: "Ada", updatedAt: 0 })) as string,
         );
         const threadId = await newThread(ownerId);
 
@@ -920,10 +921,7 @@ describe("stored media survives the owner's legitimate copies", () => {
 
     const grantsOf = async (userId: string): Promise<string[]> =>
         await run(async (context) => {
-            const grants = await context.db
-                .query("chatFileAccess")
-                .withIndex("by_userId", (q: any) => q.eq("userId", userId))
-                .collect();
+            const { page: grants } = await context.db.chatFileAccess.findMany({ where: { userId } });
 
             const files = await Promise.all(grants.map(async (grant: { fileId: string }) => await context.db.get("chatFiles", grant.fileId)));
 

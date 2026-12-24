@@ -9,7 +9,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { measureDb } from "../../../../test/db-cost";
+import { measureDb, warmGlobalDb } from "../../../../test/db-cost";
 import schema from "../../../schema";
 import { cleanupExpiredStreams } from "./crons";
 
@@ -128,6 +128,8 @@ describe("cleanupExpiredStreams", () => {
 
         await insertStreams(thread, "done", Date.now() - HOUR, FINISHED);
         const pending = await insertStream(thread, "pending", Date.now() - HOUR);
+
+        await warmGlobalDb(harness);
 
         const { cost } = await measureDb(sweep);
 

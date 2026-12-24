@@ -149,7 +149,7 @@ describe("starting work on a pull request", () => {
         expect(messages[0].typedText).toBeUndefined();
 
         // Audited like any other new thread.
-        const history = await harness.run(async (ctx: any) => await ctx.db.query("documentHistory").collect());
+        const history = await harness.run(async (ctx: any) => await ctx.db.documentHistory.findMany({}).then((found: { page: any[] }) => found.page));
 
         expect(history).toEqual([expect.objectContaining({ documentId: result.threadId, isDeleted: false, tableName: "threads", userId: A })]);
     });

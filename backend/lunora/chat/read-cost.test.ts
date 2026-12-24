@@ -23,7 +23,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it, vi } from "vitest";
 
-import { measureDb } from "../../test/db-cost";
+import { measureDb, warmGlobalDb } from "../../test/db-cost";
 import { signDocsForDisplay } from "../agent/display-media";
 import { listThreadsByProject } from "../agent/projects";
 import { listThreadsByUserId } from "../agent/threads";
@@ -120,6 +120,9 @@ describe("thread list and thread page cost", () => {
 
         try {
             const ids = await seed(harness);
+
+            await warmGlobalDb(harness);
+
             const { cost, result } = await measureDb(
                 async () => (await harness.withIdentity({ userId: OWNER }).query(getThreadListData as never, {} as never)) as any,
             );
@@ -185,6 +188,8 @@ describe("thread list and thread page cost", () => {
                 await context.db.insert("threads", { collectionId: theirs, model: "m", status: "active", title: "theirs", userId: OTHER });
             });
 
+            await warmGlobalDb(harness);
+
             const { cost, result } = await measureDb(
                 async () => (await harness.withIdentity({ userId: OWNER }).query(getThreadListData as never, {} as never)) as any,
             );
@@ -209,6 +214,9 @@ describe("thread list and thread page cost", () => {
 
         try {
             const [threadId] = await seed(harness);
+
+            await warmGlobalDb(harness);
+
             const { cost, result } = await measureDb(
                 async () => (await harness.withIdentity({ userId: OWNER }).query(getThreadWithData as never, { threadId } as never)) as any,
             );
@@ -421,7 +429,7 @@ describe("thread list and thread page cost", () => {
                     });
 
                     // Granted to the owner for 0-2, to someone else for 3-4.
-                    await context.db.insert("chatFileAccess", { fileId, userId: index < 3 ? OWNER : OTHER });
+                    await context.db.insert("chatFileAccess", { createdAt: 0, fileId, userId: index < 3 ? OWNER : OTHER });
                 }
 
                 await context.db.insert("files", { key: "vault/mine", name: "a", size: 1, type: "image/png", userId: OWNER });

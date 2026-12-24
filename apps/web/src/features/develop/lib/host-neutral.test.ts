@@ -37,7 +37,7 @@ const findViolations = (source: string): string[] =>
     [...source.matchAll(HOST_NAMES), ...source.matchAll(RAW_HTML), ...source.matchAll(HOST_FIELD_GATING)].map((match) => match[0]);
 
 const FEATURE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ROUTE = path.resolve(FEATURE, "../../routes/_shortcut/develop.tsx");
+const ROUTES = path.resolve(FEATURE, "../../routes/_shortcut/develop");
 
 const sourcesIn = (directory: string): string[] =>
     readdirSync(directory).flatMap((name) => {
@@ -87,15 +87,13 @@ describe("the Develop UI is host-neutral", () => {
         expect(findViolations('isHostCapabilityAvailable(host.capabilities, "inbox.drafts")')).toEqual([]);
     });
 
-    it("scans the feature and its route", () => {
-        const files = [...sourcesIn(FEATURE), ROUTE];
-
-        expect(files.length).toBeGreaterThan(8);
-        expect(files).toContain(ROUTE);
+    it("scans the feature and its routes", () => {
+        expect(sourcesIn(FEATURE).length).toBeGreaterThan(8);
+        expect(sourcesIn(ROUTES)).toContain(path.join(ROUTES, "index.tsx"));
     });
 
     it("finds no host name and no raw HTML in them", () => {
-        const found = [...sourcesIn(FEATURE), ROUTE].flatMap((file) =>
+        const found = [...sourcesIn(FEATURE), ...sourcesIn(ROUTES)].flatMap((file) =>
             findViolations(readFileSync(file, "utf8")).map((hit) => `${path.relative(FEATURE, file)}: ${hit}`),
         );
 

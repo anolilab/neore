@@ -1,5 +1,6 @@
 /**
- * The tokens Lunora's search index stores for a text, mirrored here because Lunora does not export its analyzer. Memory
+ * The tokens Lunora's search index stores for a text, repeats included, mirrored here because Lunora exports only a query's
+ * terms (`searchTerms`, each once); `search-tokens.test.ts` holds the copy to it. Memory
  * and knowledge keyword search both split with it, so a term they look up is a term the index holds. Pure, no I/O.
  */
 

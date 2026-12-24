@@ -19,7 +19,7 @@ describe("the retry of a failed Events wake", () => {
             });
 
             const census = (await harness.run(async (context: any) => {
-                const rows = await context.db.query("shardActivity").take(10);
+                const rows = await context.db.shardActivity.findMany({ limit: 10 }).then((found: { page: any[] }) => found.page);
 
                 return rows[0];
             })) as { nextDueAt?: number; retentionDueAt?: number } | undefined;

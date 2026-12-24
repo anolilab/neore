@@ -131,7 +131,7 @@ describe("the backfill", () => {
     it("keys every memory's vector by its own scope across more than one page, then marks the shard done", async () => {
         const ids = await run(async (ctx) => {
             const bot = await ctx.db.insert("bots", { name: "Helper", userId: OWNER });
-            const project = await ctx.db.insert("projects", { name: "Plan", userId: OWNER });
+            const project = await ctx.db.insert("projects", { createdAt: 0, title: "Plan", userId: OWNER });
             const own: string[] = [];
 
             for (let index = 0; index < SCOPE_PAGE + 3; index += 1) {
@@ -236,7 +236,7 @@ describe("the backfill", () => {
     it("skips a missing vector row, a memory with no vector and a pair naming both, and keys the rest", async () => {
         const ids = await run(async (ctx) => {
             const bot = await ctx.db.insert("bots", { name: "Helper", userId: OWNER });
-            const project = await ctx.db.insert("projects", { name: "Plan", userId: OWNER });
+            const project = await ctx.db.insert("projects", { createdAt: 0, title: "Plan", userId: OWNER });
             const gone = await insertMemory(ctx);
 
             await ctx.db.delete("embeddings_1024", gone.vectorId);

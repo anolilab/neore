@@ -7,7 +7,7 @@ The rules for working in `backend/lunora/`. Each section's detail and reasoning 
 
 - Database, sharding, queue, cron and `rateLimits` rules are in `backend/AGENTS.md`, which loads with this file.
 - A shard's own key comes from `lib/shard-context.ts` (`currentShard`, `shardOf`).
-- The test harness is one database for every shard (`test/setup-harness.ts`): cross-shard bugs show only in e2e.
+- The test harness gives each shard its own rows and shares `.global()` tables, but `test/setup-harness.ts` runs `callOnShard` on the current shard: cross-shard bugs of code that uses it show only in e2e.
 
 ## OVERVIEW
 

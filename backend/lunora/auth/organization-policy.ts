@@ -15,7 +15,7 @@ import { authMutation, authQuery, internalQuery, rateLimit } from "../lib/crpc";
 import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "./lib/better-auth-queries";
-import { parseOrganizationPolicy, serializeOrganizationPolicy } from "./lib/organization-policy";
+import { parseOrganizationPolicy, parseOrganizationPolicyForSave, serializeOrganizationPolicy } from "./lib/organization-policy";
 import { readOrganizationPermissionCap } from "./lib/permission-cap-read";
 import { modelListOf, readRunPolicy } from "./lib/run-settings";
 import { maxThreadModeOf } from "./lib/thread-mode-ceiling";
@@ -42,7 +42,7 @@ export const setOrganizationPolicy = authMutation
             throw new LunoraError("FORBIDDEN", "Only organization owners can change the organization policy");
         }
 
-        const parsed = parseOrganizationPolicy(args.document);
+        const parsed = parseOrganizationPolicyForSave(args.document);
 
         if (!parsed.ok) {
             throw new LunoraError("BAD_REQUEST", parsed.error);

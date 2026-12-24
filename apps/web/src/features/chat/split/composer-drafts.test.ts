@@ -44,26 +44,28 @@ describe("worker drafts (#11)", () => {
 describe("an account switch", () => {
     const keys = (): string[] =>
         Object.keys(localStorage)
-            .filter((key) => key.startsWith("neore-draft:"))
+            .filter((key) => key.startsWith("neore-draft:") || key.startsWith("neore-recent-searches:"))
             .toSorted((left, right) => left.localeCompare(right));
 
     beforeEach(() => {
         localStorage.clear();
         localStorage.setItem("neore-draft:alice:thread-a", "{}");
         localStorage.setItem("neore-draft:bob:thread-b", "{}");
+        localStorage.setItem("neore-recent-searches:alice", "[]");
+        localStorage.setItem("neore-recent-searches:bob", "[]");
     });
 
-    it("removes only the departing account's drafts, once the switch has gone through", () => {
+    it("removes only the departing account's drafts and past searches, once the switch has gone through", () => {
         clearDraftsForSessionSwitch("before", "alice");
 
-        expect(keys()).toStrictEqual(["neore-draft:alice:thread-a", "neore-draft:bob:thread-b"]);
+        expect(keys()).toStrictEqual(["neore-draft:alice:thread-a", "neore-draft:bob:thread-b", "neore-recent-searches:alice", "neore-recent-searches:bob"]);
 
         clearDraftsForSessionSwitch("after", "alice");
 
-        expect(keys()).toStrictEqual(["neore-draft:bob:thread-b"]);
+        expect(keys()).toStrictEqual(["neore-draft:bob:thread-b", "neore-recent-searches:bob"]);
     });
 
-    it("removes every account's drafts as the switch starts when the departing account is unknown", () => {
+    it("removes every account's drafts and past searches as the switch starts when the departing account is unknown", () => {
         clearDraftsForSessionSwitch("before", undefined);
         clearDraftsForSessionSwitch("after", undefined);
 

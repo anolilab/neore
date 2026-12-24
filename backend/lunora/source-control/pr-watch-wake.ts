@@ -37,6 +37,7 @@ import { type ActionCtx, internalAction, internalMutation, internalQuery, type M
 import { FencedRunError, runHeadlessAgent } from "../chat/lib/headless-run";
 import { enqueueJob } from "../lib/job-queue";
 import { JOB_LEASE_MS } from "../lib/job-once";
+import { withoutUndefined } from "../lib/patch";
 import { threadIsShared } from "../agent/live-grant";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { deleteMessage, getMaxMessage } from "../agent/messages";
@@ -311,7 +312,7 @@ export const claimWatchWake = internalMutation
                 await ctx.db.patch("pullRequestThreads", link._id, { watchWakeCompleted: { ...record, done: true } });
             } else if (record.state === "completed") {
                 // Ran to its end, settlement never landed: settled now, counted once.
-                await ctx.db.patch("pullRequestThreads", link._id, settledPatch(link, link.watch, record, ctx.now));
+                await ctx.db.patch("pullRequestThreads", link._id, withoutUndefined(settledPatch(link, link.watch, record, ctx.now)));
 
                 return null;
             } else {
@@ -321,7 +322,7 @@ export const claimWatchWake = internalMutation
 
                 const failed = failedPatch(link, ctx.now, false, record);
 
-                await ctx.db.patch("pullRequestThreads", link._id, failed.patch);
+                await ctx.db.patch("pullRequestThreads", link._id, withoutUndefined(failed.patch));
 
                 if (failed.ended) {
                     ctx.log.event("develop.watch_ended", { attempt: failed.patch.watchWakeFailure.attempts, linkId: String(link._id), reason: "wake_failed" });
@@ -768,7 +769,7 @@ export const finishWatchWake = internalMutation
         const sameRun = watch !== undefined && watch.startedAt === args.startedAt && link.watchRun === args.run;
 
         if (!sameRun) {
-            await ctx.db.patch("pullRequestThreads", link._id, release);
+            await ctx.db.patch("pullRequestThreads", link._id, withoutUndefined(release));
 
             return null;
         }
@@ -777,7 +778,7 @@ export const finishWatchWake = internalMutation
 
         if (!args.delivered) {
             if (!running) {
-                await ctx.db.patch("pullRequestThreads", link._id, release);
+                await ctx.db.patch("pullRequestThreads", link._id, withoutUndefined(release));
 
                 return null;
             }
@@ -789,7 +790,7 @@ export const finishWatchWake = internalMutation
             const terminal = args.terminal === true;
             const failed = failedPatch(link, ctx.now, terminal, record);
 
-            await ctx.db.patch("pullRequestThreads", link._id, failed.patch);
+            await ctx.db.patch("pullRequestThreads", link._id, withoutUndefined(failed.patch));
 
             if (failed.ended) {
                 ctx.log.event("develop.watch_ended", {
@@ -806,7 +807,7 @@ export const finishWatchWake = internalMutation
         const thread = await ctx.db.get("threads", link.threadId);
 
         if (thread === null || thread.deleted === true || thread.deletingAt !== undefined) {
-            await ctx.db.patch("pullRequestThreads", link._id, release);
+            await ctx.db.patch("pullRequestThreads", link._id, withoutUndefined(release));
 
             return null;
         }
@@ -814,19 +815,21 @@ export const finishWatchWake = internalMutation
         await ctx.db.patch(
             "pullRequestThreads",
             link._id,
-            settledPatch(
-                link,
-                watch,
-                record ?? {
-                    claim: args.claim,
-                    done: false,
-                    markers: args.markers,
-                    reasons: args.reasons,
-                    startedAt: args.startedAt,
-                    state: "completed",
-                    ...(args.run !== undefined && { run: args.run }),
-                },
-                ctx.now,
+            withoutUndefined(
+                settledPatch(
+                    link,
+                    watch,
+                    record ?? {
+                        claim: args.claim,
+                        done: false,
+                        markers: args.markers,
+                        reasons: args.reasons,
+                        startedAt: args.startedAt,
+                        state: "completed",
+                        ...(args.run !== undefined && { run: args.run }),
+                    },
+                    ctx.now,
+                ),
             ),
         );
 

@@ -3,16 +3,8 @@ import { describe, expect, it } from "vitest";
 import { leftOutPast } from "../coverage";
 import { HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
-import {
-    GITHUB_CAPABILITIES,
-    GITHUB_FILE_LIMIT,
-    GITHUB_PAGE_SIZE,
-    githubDriver,
-    inboxQuery,
-    PAGE_PATCH_BUDGET_CHARS,
-    PATCH_MAX_CHARS,
-    splitGithubRepo,
-} from "./github";
+import { GITHUB_CAPABILITIES, GITHUB_FILE_LIMIT, GITHUB_PAGE_SIZE, githubDriver, inboxQuery, splitGithubRepo } from "./github";
+import { PAGE_PATCH_BUDGET_CHARS, PATCH_MAX_CHARS } from "./shared";
 
 const REF = { number: 7, repository: "octo/hello" };
 const SHA = "a".repeat(40);
@@ -457,7 +449,7 @@ describe("github driver: inbox", () => {
 
 describe("github capability report", () => {
     it("declares checks, the inbox, merge, the pull request and the review, and says what Ready to merge approximates", () => {
-        expect(Object.keys(GITHUB_CAPABILITIES.groups)).toEqual(["checks", "freshness", "inbox", "merge", "pullRequest", "review", "reviewers"]);
+        expect(Object.keys(GITHUB_CAPABILITIES.groups)).toEqual(["checks", "freshness", "inbox", "issues", "merge", "pullRequest", "review", "reviewers"]);
         expect(GITHUB_CAPABILITIES.groups.inbox?.readyToMerge).toMatchObject({ degradation: "synthetic", supported: true });
     });
 });

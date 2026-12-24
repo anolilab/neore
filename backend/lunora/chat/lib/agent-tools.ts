@@ -86,6 +86,8 @@ export interface BuildAgentToolsOptions {
      * `ownerId` (a continuation): a named bot that is gone or not that user's gives no tools.
      */
     botLookup?: { botId?: string; ownerId?: string; threadId?: string };
+    /** The task, trigger or eval whose sub-agent chain this run is (`chainSourceKey`): a task's project narrows its sub-agents like its own run. */
+    chainSource?: string;
     /**
      * The thread an INTERACTIVE run is in: offers the user's online devices'
      * tools (`device-tools.ts`), when that thread may reach them at all (the
@@ -301,6 +303,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         admittedRun,
         autoMediaEnrichment,
         botLookup = { threadId: options.threadId ?? options.permissionModeThreadId },
+        chainSource,
         deviceThreadId,
         headless,
         headlessApproved,
@@ -378,6 +381,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // rejects: a failed read keeps no server. The project is the run's thread's (a group turn's, a sub-agent child's lead) or a task's own.
     const choiceThreadId = threadId ?? permissionModeThreadId ?? botLookup.threadId;
     const projectChoiceRead = readRunProjectToolChoice(ctx, {
+        ...(chainSource !== undefined && { chainSource }),
         ...(projectId !== undefined && { projectId }),
         ...(choiceThreadId !== undefined && { threadId: choiceThreadId }),
         userId,

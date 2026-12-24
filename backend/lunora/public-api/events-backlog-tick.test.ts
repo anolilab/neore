@@ -60,7 +60,7 @@ describe("a tick facing an Events backlog larger than its rounds", () => {
                 return page.length;
             })) as number;
             const census = (await harness.run(async (context: any) => {
-                const rows = await context.db.query("shardActivity").take(10);
+                const rows = await context.db.shardActivity.findMany({ limit: 10 }).then((found: { page: any[] }) => found.page);
 
                 return rows[0];
             })) as { nextDueAt?: number } | undefined;

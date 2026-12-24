@@ -90,3 +90,9 @@
   BUILT from the parsed parts and is the identity; 5 a message, 20 a thread. An edit links only what the message did not hold
   before, whoever wrote it, so a removed issue stays removed; earlier links stay. A comparison links its parent, a copy or fork
   carries none. The row has no copy of the thread's state: search asks the thread. The export stores them as one object.
+
+- **Issues** (`issue-functions.ts`, `issue-reader.ts`, `drivers/github-issues.ts`) — reads only, stored nowhere. A driver offers them whole or not at all
+  (`HostDriver.issues`, capability `issues.read`). The filters become the host's search text, so nothing a person or an address can set enters it raw:
+  people must pass `isIssuePerson`, labels and any word that is not plain are quoted (`issueSearch`), and the host's own syntax (`is:pr`, `OR`) is a word
+  to look for. A search over a repository the account cannot see answers "no matches": the repository is read in the same request, and that field says
+  not found. `rate_limited` carries `retryAt` when the host named it, and the web client sends nothing for that account until then (`use-issues.ts`).

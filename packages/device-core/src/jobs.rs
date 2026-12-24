@@ -129,7 +129,6 @@ impl Jobs {
         let spec = TerminalSpec {
             spawn: SpawnSpec::plain(start.sandbox),
             env: &[],
-            lifeline: true,
         };
         let terminal = Arc::new(Terminal::start_with(
             start.command,
@@ -554,6 +553,15 @@ mod lifeline_tests {
             return;
         }
 
+        if mode == "agent" {
+            let cap = Duration::from_secs(300);
+            let _terminal =
+                shell::Terminal::start(COMMAND, &dir, &policy(&dir), &[], 1024, cap).unwrap();
+            std::thread::sleep(cap);
+
+            return;
+        }
+
         let jobs = Jobs::default();
         let (id, ..) = jobs
             .start(&Start {
@@ -676,6 +684,16 @@ mod lifeline_tests {
         }
 
         a_killed_host_leaves_nothing_running("sandboxed");
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_coding_agents_terminal_ends_when_its_host_is_killed() {
+        if !sandboxed() {
+            return;
+        }
+
+        a_killed_host_leaves_nothing_running("agent");
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]

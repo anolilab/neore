@@ -77,6 +77,32 @@ describe("threadSearchTriggers", () => {
         );
     });
 
+    it("schedules a recheck of the vectors when the chat is moved to another organization, and not when its organization is unchanged", async () => {
+        const row = { title: "Hello", titleVectorId: "v1", userId: "u1", userTurnCount: 4 };
+        const moved = { runAfter: vi.fn(async () => "job") };
+
+        await triggers.threadSearchUpdate(
+            { scheduler: moved },
+            { doc: { ...row, organizationId: "org-b" }, id: "t1", previous: { ...row, organizationId: "org-a" } },
+        );
+
+        expect(moved.runAfter).toHaveBeenCalledExactlyOnceWith(
+            0,
+            internal.agent.thread_search.syncThreadSearch,
+            { changed: [], recheck: true, threadId: "t1" },
+            { retry: SYNC_RETRY, shardKey: "u1" },
+        );
+
+        const same = { runAfter: vi.fn(async () => "job") };
+
+        await triggers.threadSearchUpdate(
+            { scheduler: same },
+            { doc: { ...row, organizationId: "org-a" }, id: "t1", previous: { ...row, organizationId: "org-a" } },
+        );
+
+        expect(same.runAfter).not.toHaveBeenCalled();
+    });
+
     it("fails the archive when the flag update cannot be scheduled", async () => {
         const row = { title: "Hello", titleVectorId: "v1", userId: "u1", userTurnCount: 4 };
 

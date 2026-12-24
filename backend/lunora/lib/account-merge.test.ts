@@ -6236,7 +6236,7 @@ describe("mergeGuestInto across two real shards", () => {
         const eraseNewAccount = async (merge: ReturnType<typeof twoShards>) => {
             await merge.shards.user.run(async (context: any) => {
                 for (const table of ["threads", "idempotencyClaims", "accountMoves"]) {
-                    const rows = await context.db.query(table).take(100);
+                    const rows = await context.db[table].findMany({ limit: 100 }).then((found: { page: any[] }) => found.page);
 
                     for (const row of rows) {
                         await context.db.delete(table, row._id);
@@ -6283,7 +6283,11 @@ describe("mergeGuestInto across two real shards", () => {
                 expect(merge.guestDeletions).toStrictEqual([]);
                 expect(await userClaims(merge)).toStrictEqual([]);
 
-                const moves = (await merge.shards.user.run(async (context: any) => await context.db.query("accountMoves").take(10))) as { kind: string }[];
+                const moves = (await merge.shards.user.run(
+                    async (context: any) => await context.db.accountMoves.findMany({ limit: 10 }).then((found: { page: any[] }) => found.page),
+                )) as {
+                    kind: string;
+                }[];
 
                 // The guest's merging marker ended with the merge, so its own pin writes go on.
                 expect(moves).toStrictEqual([]);

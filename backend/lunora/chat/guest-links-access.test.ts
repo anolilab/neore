@@ -92,7 +92,7 @@ let harness: ReturnType<typeof lunoraTest>;
 let threadId: string;
 
 const asOwner = () => harness.withIdentity({ userId: OWNER } as never);
-const rows = async (table: string) => await harness.run(async (ctx: any) => await ctx.db.query(table).collect());
+const rows = async (table: string) => await harness.run(async (ctx: any) => await ctx.db[table].findMany({}).then((found: { page: any[] }) => found.page));
 const createLink = async () =>
     (await asOwner().mutation(guestLinks.createGuestLink as never, { threadId } as never)) as { expiresAt: number; id: string; linkToken: string };
 

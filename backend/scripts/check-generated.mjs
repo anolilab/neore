@@ -20,10 +20,9 @@
  * - One corrected an `_ctx`/`ctx` typo, fixed upstream. Removing it exposed nine
  *   real type errors in our own code that it had been masking — procedures
  *   declaring `.output(v.null())` and then returning nothing.
- * - One narrowed `ctx.db.query()` to exclude `.global()` tables. That guard is
- *   ours and we still want it, so it moved to
- *   `lunora/lib/global-table-reader.test.ts`, which reads the same rule out of
- *   `schema.ts` and names the offending call site.
+ * - One narrowed `ctx.db.query()` to exclude `.global()` tables. The generator
+ *   now emits that narrowing itself: a legacy `query()` read of a `.global()`
+ *   table is a type error, so the source-scan test that stood in for it is gone.
  *
  * What remains is the check below, so a regression announces itself here rather
  * than as `TS2307` inside a generated file nobody expects to read. `tsc` would

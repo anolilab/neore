@@ -15,8 +15,15 @@ import { retrieveRelevantMemories } from "./retrieve";
 import { CANDIDATE_WINDOW_SIZE, SEARCH_MAX_RESULTS, VECTOR_FETCH_K, VECTOR_TOP_K } from "./retrieve-ranking";
 import { SCOPE_CLAIM, VERIFIED_CLAIM } from "./vector-scope";
 
-const { embeddingModelAllowed, embedMany, gateway, registry, searchVectors } = vi.hoisted(() => {
-    return { embeddingModelAllowed: vi.fn(), embedMany: vi.fn(), gateway: vi.fn(), registry: new Map<string, unknown>(), searchVectors: vi.fn() };
+const { embeddingModelAllowed, embedMany, gateway, organizationList, registry, searchVectors } = vi.hoisted(() => {
+    return {
+        embeddingModelAllowed: vi.fn(),
+        embedMany: vi.fn(),
+        gateway: vi.fn(),
+        organizationList: vi.fn(),
+        registry: new Map<string, unknown>(),
+        searchVectors: vi.fn(),
+    };
 });
 
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
@@ -26,6 +33,7 @@ vi.mock("../chat/lib/model-filter-rules", () => {
         loadModelFilterRules: async () => {
             return {};
         },
+        readOrganizationModelList: organizationList,
     };
 });
 vi.mock("../lib/services", () => {
@@ -108,7 +116,7 @@ const hits = (...found: [string, number][]) =>
     );
 
 const retrieve = async (
-    args: { botId?: string; headroom?: boolean; limit?: number; search?: boolean; searchText?: string; timeZone?: string | null } = {},
+    args: { botId?: string; headroom?: boolean; limit?: number; organizationId?: string; search?: boolean; searchText?: string; timeZone?: string | null } = {},
 ): Promise<string[]> => {
     const rows = (await harness.action(
         async (ctx: any) => await ctx.runAction(retrieveRelevantMemories, { searchText: "what did I do on my trip", userId: USER, ...args }),
@@ -537,6 +545,131 @@ describe("reranker", () => {
         hits(...[...rows, { embeddingId: "emb-8" }].map((row, i): [string, number] => [row.embeddingId, 0.9 - i / 100]));
         await retrieve({ searchText: "what rows do I have" });
         expect(gateway).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("an organization's model list", () => {
+    const twelveRows = async (): Promise<void> => {
+        const rows = Array.from({ length: 12 }, (_, i) => {
+            return { embeddingId: `emb-${String(i)}`, memory: `row ${String(i)}` };
+        });
+
+        await seed(rows);
+        hits(...rows.map((row, i): [string, number] => [row.embeddingId, 0.9 - i / 100]));
+        gateway.mockImplementation(async () =>
+            Response.json({
+                results: Array.from({ length: 12 }, (_, index) => {
+                    return { index, score: index === 11 ? 1 : -index };
+                }),
+            }),
+        );
+    };
+    const part = "ordered replacement part KX-2291 for the dishwasher";
+    const ask = async (organizationId?: string) => await retrieve({ searchText: "what rows do I have", ...(organizationId && { organizationId }) });
+
+    it("reads no policy for a personal run, which embeds and reranks as before", async () => {
+        await twelveRows();
+        await ask();
+
+        expect(organizationList).not.toHaveBeenCalled();
+        expect(embedMany).toHaveBeenCalledTimes(1);
+        expect(gateway).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends neither the query nor the candidates to Workers AI when the providers do not name cloudflare", async () => {
+        await twelveRows();
+        organizationList.mockResolvedValue({ kind: "list", providers: ["openai"] });
+        await ask("org-a");
+
+        expect(embedMany).not.toHaveBeenCalled();
+        expect(searchVectors).not.toHaveBeenCalled();
+        expect(gateway).not.toHaveBeenCalled();
+    });
+
+    it("keeps finding a memory by keyword while the embedding model is refused", async () => {
+        // Saved while the model was refused: no vector, so only the keyword search can reach it.
+        await seed([{ lastConfirmedAt: 0, memory: part }, ...filler(CANDIDATE_WINDOW_SIZE + 5)]);
+        organizationList.mockResolvedValue({ kind: "list", providers: ["openai"] });
+
+        expect(await retrieve({ organizationId: "org-a", searchText: "did I already order KX-2291" })).toEqual([part]);
+        expect(embedMany).not.toHaveBeenCalled();
+    });
+
+    it("applies the model list on its own: bge-m3 alone keeps the vectors and drops the rerank", async () => {
+        await twelveRows();
+        organizationList.mockResolvedValue({ allowed: ["bge-m3"], kind: "list", providers: ["cloudflare"] });
+        await ask("org-a");
+
+        expect(embedMany).toHaveBeenCalledTimes(1);
+        expect(gateway).not.toHaveBeenCalled();
+    });
+
+    it("applies the model list on its own: bge-reranker-base alone keeps the rerank and drops the vectors", async () => {
+        await twelveRows();
+        organizationList.mockResolvedValue({ allowed: ["bge-reranker-base"], kind: "list" });
+        await ask("org-a");
+
+        expect(embedMany).not.toHaveBeenCalled();
+        expect(gateway).not.toHaveBeenCalled();
+    });
+
+    it("drops both for a model list naming chat models only, and keeps both when it lists the two ids", async () => {
+        await twelveRows();
+        organizationList.mockResolvedValue({ allowed: ["openai/gpt-5"], kind: "list" });
+        await ask("org-a");
+        expect(embedMany).not.toHaveBeenCalled();
+        expect(gateway).not.toHaveBeenCalled();
+
+        organizationList.mockResolvedValue({ allowed: ["openai/gpt-5", "bge-m3", "bge-reranker-base"], kind: "list", providers: ["cloudflare"] });
+        await ask("org-a");
+        expect(embedMany).toHaveBeenCalledTimes(1);
+        expect(gateway).toHaveBeenCalledTimes(1);
+    });
+
+    it("allows both for an organization with no list", async () => {
+        await twelveRows();
+        organizationList.mockResolvedValue({ kind: "none" });
+        await ask("org-a");
+
+        expect(embedMany).toHaveBeenCalledTimes(1);
+        expect(gateway).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends nothing to Workers AI for a chat that cannot be read, never reading it as a personal one", async () => {
+        await twelveRows();
+        const threadId = await harness.run(async (ctx: any) => {
+            const id = await ctx.db.insert("threads", { status: "regular", title: "T", updatedAt: Date.now(), userId: USER });
+
+            await ctx.db.delete("threads", id);
+
+            return id;
+        });
+
+        await harness.action(async (ctx: any) => await ctx.runAction(retrieveRelevantMemories, { searchText: "what rows do I have", threadId, userId: USER }));
+
+        expect(embedMany).not.toHaveBeenCalled();
+        expect(gateway).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing to Workers AI for a personal chat without reading a policy", async () => {
+        await twelveRows();
+        const threadId = await harness.run(
+            async (ctx: any) => await ctx.db.insert("threads", { status: "regular", title: "T", updatedAt: Date.now(), userId: USER }),
+        );
+
+        await harness.action(async (ctx: any) => await ctx.runAction(retrieveRelevantMemories, { searchText: "what rows do I have", threadId, userId: USER }));
+
+        expect(organizationList).not.toHaveBeenCalled();
+        expect(embedMany).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails closed when the policy cannot be read", async () => {
+        await twelveRows();
+        organizationList.mockRejectedValue(new Error("policy read failed"));
+        await ask("org-a");
+
+        expect(embedMany).not.toHaveBeenCalled();
+        expect(gateway).not.toHaveBeenCalled();
     });
 });
 

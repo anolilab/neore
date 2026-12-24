@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { toast } from "sonner";
 
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { recordCurrentSearch } from "@/features/chat/thread-list/lib/recent-searches";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { isOwnAvatarSource } from "@/features/chat/thread-list/thread-participants";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -132,7 +133,14 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone" | "onFocused" | "shouldFo
             <Link
                 aria-busy={isOpening}
                 className="hover:bg-surface-row-hover focus-visible:ring-ring flex items-center gap-2 rounded-lg px-2 py-1.5 focus-visible:ring-2 focus-visible:outline-none"
-                onAuxClick={() => registerThreadShard(row.threadId, row.ownerId)}
+                onAuxClick={(event) => {
+                    registerThreadShard(row.threadId, row.ownerId);
+
+                    // The middle button opens the chat in a new tab; the right one opens a menu.
+                    if (event.button === 1) {
+                        recordCurrentSearch("threads");
+                    }
+                }}
                 onClick={(event) => onOpen(row, event)}
                 params={{ threadId: row.threadId }}
                 search={{}}
@@ -297,6 +305,7 @@ const SharedThreadList: FC = () => {
     const handleOpen = (row: SharedThreadRow, event: MouseEvent) => {
         // The chat lives on its owner's shard: every call about it goes there from here on.
         registerThreadShard(row.threadId, row.ownerId);
+        recordCurrentSearch("threads");
 
         // Ctrl, Cmd, Shift, Alt and the middle button are the browser's (a new tab or window), as on a Mine row's title link; the
         // chat opens there and reads its own access.

@@ -114,7 +114,7 @@ export const autoRouteContextOf = async (
         for (const file of page) {
             if (file.mediaType.startsWith("image/")) {
                 found.images = true;
-            } else {
+            } else if (!file.mediaType.startsWith("audio/")) {
                 found.files = true;
             }
         }

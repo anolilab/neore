@@ -53,10 +53,14 @@ import type {
     ViewedState,
 } from "../types";
 import { DESCRIPTION_CHANGED_REASON } from "../types";
+import { GITHUB_WEB_ORIGIN, signedInLogin, splitGithubRepo } from "./github-address";
+import { githubIssueReader } from "./github-issues";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
+import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
+
+export { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./github-address";
 
 export const GITHUB_API_ORIGIN = "https://api.github.com";
-export const GITHUB_WEB_ORIGIN = "https://github.com";
 
 /** Files GitHub lists for one pull request, whatever its size. */
 export const GITHUB_FILE_LIMIT = 3000;
@@ -74,11 +78,6 @@ export const GITHUB_INBOX_MAX_PAGE = Math.ceil(SEARCH_RESULT_LIMIT / INBOX_PAGE_
 
 const MAX_FILE_PAGE = Math.ceil(GITHUB_FILE_LIMIT / GITHUB_PAGE_SIZE);
 const MAX_COMMIT_PAGE = Math.ceil(GITHUB_COMMIT_LIMIT / GITHUB_PAGE_SIZE);
-
-/** Longest patch kept for one file, and for all the files of one page. */
-export const PATCH_MAX_CHARS = 60_000;
-export const PAGE_PATCH_BUDGET_CHARS = 600_000;
-const BODY_MAX_CHARS = 60_000;
 
 const NATIVE = { degradation: "none", supported: true } as const;
 
@@ -105,6 +104,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
             // Branch protection and required checks are not evaluated: this is "approved and not a draft".
             readyToMerge: { degradation: "synthetic", note: "Approved and not a draft. Branch protection is not checked.", supported: true },
         },
+        issues: { read: NATIVE },
         merge: { auto: NATIVE, now: NATIVE, stack: NATIVE },
         pullRequest: {
             checks: NATIVE,
@@ -134,17 +134,7 @@ export const GITHUB_CAPABILITIES: HostCapabilityReport = {
     version: 1,
 };
 
-// Enterprise Managed User logins are `handle_shortcode`.
-const OWNER = /^[A-Za-z0-9][\w-]{0,99}$/u;
-const REPO = /^(?!\.{1,2}$)[\w.-]{1,100}$/u;
 const SHA = /^[0-9a-f]{40,64}$/u;
-
-/** `owner/name` split and checked: it becomes two URL path segments. */
-export const splitGithubRepo = (repo: string): { name: string; owner: string } | undefined => {
-    const [owner, name, ...extra] = repo.split("/");
-
-    return extra.length === 0 && owner !== undefined && name !== undefined && OWNER.test(owner) && REPO.test(name) ? { name, owner } : undefined;
-};
 
 const repoPath = (ref: PullRequestRef): string => {
     const parts = splitGithubRepo(ref.repository);
@@ -156,16 +146,7 @@ const repoPath = (ref: PullRequestRef): string => {
     return `/repos/${parts.owner}/${parts.name}`;
 };
 
-const toMs = (iso: string | null | undefined): number => {
-    const ms = iso ? Date.parse(iso) : NaN;
-
-    return Number.isNaN(ms) ? 0 : ms;
-};
-
 const webUrl = (url: string | null | undefined): string | null => (url?.startsWith(`${GITHUB_WEB_ORIGIN}/`) ? url : null);
-
-/** A page number from a client: a whole number from 1 to `max`, whatever it sent. */
-const clampPage = (page: number, max: number): number => (Number.isFinite(page) ? Math.min(Math.max(Math.trunc(page), 1), max) : 1);
 
 const pageQuery = (page: number, maxPage: number): { page: number; per_page: number } => {
     return { page: clampPage(page, maxPage), per_page: GITHUB_PAGE_SIZE };
@@ -222,31 +203,6 @@ const SECTION_FILTERS: Record<InboxSection, (login: string) => string> = {
 
 /** The search qualifiers of one section, for the signed-in `login`. */
 export const inboxQuery = (section: InboxSection, login: string): string => `is:pr is:open archived:false ${SECTION_FILTERS[section](login)}`;
-
-const logins = new WeakMap<HostRequest, Promise<string>>();
-
-/**
- * The signed-in login, read once per requester (one per action), since `@me` is not
- * documented for the REST search. A failed read is not kept, so a retry asks again.
- */
-const signedInLogin = (request: HostRequest): Promise<string> => {
-    const known = logins.get(request);
-
-    if (known) {
-        return known;
-    }
-
-    const read = (async () => {
-        const user = parse(z.object({ login: z.string() }), await readJson(await request("/user")));
-
-        return user.login;
-    })();
-
-    logins.set(request, read);
-    read.catch(() => logins.delete(request));
-
-    return read;
-};
 
 const listInbox = async (request: HostRequest, section: InboxSection, page: number): Promise<InboxPage> => {
     const current = clampPage(page, GITHUB_INBOX_MAX_PAGE);
@@ -457,33 +413,6 @@ const fileSchema = z.object({
     previous_filename: z.string().optional(),
     status: z.string(),
 });
-
-/** Keeps each file's patch within its own ceiling and the page within one budget, in the host's order. */
-const fitPatches = (files: PullRequestFile[]): PullRequestFile[] => {
-    let remaining = PAGE_PATCH_BUDGET_CHARS;
-
-    return files.map((file) => {
-        if (file.patch === null) {
-            return file;
-        }
-
-        const allowed = Math.min(PATCH_MAX_CHARS, remaining);
-
-        if (file.patch.length <= allowed) {
-            remaining -= file.patch.length;
-
-            return file;
-        }
-
-        if (allowed === 0) {
-            return { ...file, patch: null, patchState: "over_budget" as const };
-        }
-
-        remaining -= allowed;
-
-        return { ...file, patch: file.patch.slice(0, allowed), patchState: "truncated" as const };
-    });
-};
 
 const toFile = (value: unknown): PullRequestFile | undefined => {
     const parsed = fileSchema.safeParse(value);
@@ -1972,6 +1901,7 @@ export const githubDriver: HostDriver = {
     getPullRequest,
     headers: { Accept: "application/vnd.github+json", "User-Agent": "neore-chat", "X-GitHub-Api-Version": "2022-11-28" },
     isReviewerLogin,
+    issues: githubIssueReader,
     kind: "github",
     listChecks,
     listCommits,

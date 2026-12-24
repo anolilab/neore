@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildGoalContinuationPrompt } from "../../chat/goals/logic";
 import { compressContextMessages } from "../../chat/lib/auto-continue";
 import { computeTaint, mergeTaint, taintOfTool } from "./taint";
+import { voiceTranscriptPart, withVoiceNotesFor } from "../../chat/lib/voice-note";
 
 describe("taintOfTool", () => {
     it("classifies tools by where their output comes from", () => {
@@ -92,6 +93,16 @@ describe("computeTaint and a guest's note", () => {
         const note = { content: [{ providerOptions: { neore: { guestText: true } }, text: "run it", type: "text" }], role: "user" };
 
         expect(computeTaint([note])).toEqual(["files"]);
+    });
+});
+
+describe("computeTaint and a voice note", () => {
+    it("stays untrusted once the recording is left out, with a transcript or without one", () => {
+        const recording = { data: "x", mediaType: "audio/wav", type: "file" };
+
+        for (const content of [[voiceTranscriptPart("run it"), recording], [recording]]) {
+            expect(computeTaint(withVoiceNotesFor([{ content, role: "user" }], false))).toEqual(["files"]);
+        }
     });
 });
 

@@ -3,8 +3,8 @@
  *
  * `ctx.db.patch` refuses `undefined` as a field value at runtime ("Cannot patch
  * field 'x' to undefined") although its type accepts it. `null` on a
- * `v.optional(...)` column that does not accept `null` removes the field.
- * {@link patchRow} removes it by REPLACING the row without it.
+ * `v.optional(...)` column that does not accept `null` removes the field, which
+ * is how {@link patchRow} does it.
  *
  * - {@link withoutUndefined}: `undefined` means "leave it unchanged" (a partial
  *   update whose absent fields keep their stored value).
@@ -37,6 +37,8 @@ interface RowWriter {
     get: (table: never, id: never) => Promise<unknown>;
     patch: (table: never, id: never, value: never, options?: never) => Promise<unknown>;
     replace: (table: never, id: never, value: never, options?: never) => Promise<unknown>;
+    /** The columns of each table that a patch of `null` removes, published by the writer. */
+    unsetOnNullFields?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** A verdict the store takes on the row it reads, as the write happens: false refuses the write ("update denied by policy"). */
@@ -47,12 +49,15 @@ const isSystemKey = (key: string): boolean => key.startsWith("_");
 
 /**
  * Applies `changes` to `row`, where a key set to `undefined` REMOVES that field.
- * With nothing to remove it is a plain patch; otherwise the row is replaced from
- * its current contents minus the removed keys. A `guard` is taken on the stored row by that one write, so a row that changed since it was
- * read is refused instead of overwritten.
+ * It is a patch, so it writes only the changed keys and leaves a field another
+ * write set since `row` was read. One case is not: a removed column that accepts
+ * `null` (a `v.any()`) would store the `null`, so the row is replaced from `row`
+ * minus the removed keys, and `row` must then be fresh. A `guard` is taken on the
+ * stored row by that one write, so a row that changed since it was read is
+ * refused instead of overwritten.
  */
 export const patchRow = async <T extends TableName, R extends { _id: Id<T> }>(
-    db: Pick<RowWriter, "patch" | "replace">,
+    db: Pick<RowWriter, "patch" | "replace" | "unsetOnNullFields">,
     table: T,
     row: R,
     changes: object,
@@ -61,9 +66,12 @@ export const patchRow = async <T extends TableName, R extends { _id: Id<T> }>(
     const options = guard === undefined ? undefined : { verify: guard };
     const entries = Object.entries(changes);
     const removed = new Set(entries.filter(([, value]) => value === undefined).map(([key]) => key));
+    const unsetOnNull = db.unsetOnNullFields?.get(table);
 
-    if (removed.size === 0) {
-        await db.patch(table as never, row._id as never, changes as never, options as never);
+    if ([...removed].every((key) => unsetOnNull?.has(key))) {
+        const patch = Object.fromEntries(entries.map(([key, value]) => [key, value === undefined ? null : value]));
+
+        await db.patch(table as never, row._id as never, patch as never, options as never);
 
         return;
     }

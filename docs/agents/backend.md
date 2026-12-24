@@ -290,10 +290,8 @@ first real request. They were found by driving the app in a browser
 - **`.global()` tables have no legacy reader.** `ctx.db.query(t).withIndex(...)`
   throws at runtime. Global tables must go through the ORM facade:
   `ctx.db.<table>.findFirst({ where })` / `.findMany({ where, orderBy, limit, cursor })`.
-  It type-checks all the same (anolilab/lunora#2152).
-  Sharded/root tables still accept the old builder, which is why this hides until
-  a D1 table is hit. `backend/lunora/lib/global-table-reader.test.ts` catches it
-  and names the call site.
+  The generated `server.ts` makes it a type error, so `pnpm lint:types` catches it.
+  Sharded/root tables still accept the old builder.
 - **`findMany` with no `limit` returns EVERY matching row.** It does not refuse
   an unsized scan and `DEFAULT_LIMIT = 25` does not apply. It always returns a
   `QueryPage`, so `.page` is required even unbounded. **Test a write-then-read
@@ -307,9 +305,10 @@ first real request. They were found by driving the app in a browser
   `args.x ?? null` is the fix.
 - **`ctx.db.patch` refuses `undefined` as a value** (`Cannot patch field 'x'
 to undefined`) although its type accepts it. `null` removes a `v.optional`
-  column that does not accept `null`. The helpers remove a field by replacing
-  the row — `lib/patch.ts`: `patchRow`/`patchById` (`undefined` = remove) or
-  `withoutUndefined` (`undefined` = leave unchanged). `insert` drops
+  column that does not accept `null`, which is how `lib/patch.ts` removes a
+  field: `patchRow`/`patchById` (`undefined` = remove) or `withoutUndefined`
+  (`undefined` = leave unchanged). Only a column that accepts `null` (a
+  `v.any()`) is still removed by replacing the row, so read it fresh first. `insert` drops
   `undefined` keys, so only patches bite. `lib/patch-undefined.guard.test.ts`
   type-checks every `db.patch` call and fails on one that can pass `undefined`.
 - **`.global()` D1 tables are created LAZILY, on first access.** There is no
@@ -404,9 +403,9 @@ to undefined`) although its type accepts it. `null` removes a `v.optional`
   table with a user column belongs in its `GLOBAL_USER_COLUMNS`.
 - **`__root__` now holds only root work**: the cron tick's `cronRuns`, HTTP-level
   rate limits (per IP / admin seed), and anything an anonymous caller writes.
-- **Scheduler lanes: one SchedulerDO per user shard.** Upstream builds
-  `createScheduler({ namespace })` with no `instanceName`. Lunora itself now
-  defaults a job's `shardKey` to the scheduling shard (anolilab/lunora#2150);
+- **Scheduler lanes: one SchedulerDO per user shard.** Lunora's own
+  `instanceName` option picks the instance by the shard that schedules a job, so
+  the root cron's fan-out would share one. Lunora itself defaults a job's `shardKey` to the scheduling shard (anolilab/lunora#2150);
   `lib/shard-scheduler.ts` still does it for HTTP actions wrapped with
   `lib/http-shard.ts`, which run in no shard. It cannot tell Lunora's
   `shardKey: null` (the default shard) from no key at all, so root work names
@@ -416,7 +415,7 @@ to undefined`) although its type accepts it. `null` removes a `v.optional`
   (#793), so this is now isolation — each user gets their own six lanes and
   15-minute alarm budget — rather than the only concurrency there is.
   `cancel`/`get` find a job only from the shard it targets. Keep scheduled
-  work SHORT; the upstream patch that retires the wrapper is in the plan.
+  work SHORT.
 - **So long work runs on the jobs queue** (`@lunora/queue`: `jobs` and its
   DLQ `jobsDeadLetters` in `lunora/queues.ts`, consumed by the generated
   `queue()` handler; `lib/job-queue.ts:enqueueJob` sends to the `QUEUE_JOBS`

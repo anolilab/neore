@@ -24,9 +24,7 @@ catalogs:
     "@ai-sdk/amazon-bedrock": 5.0.115
     "@ai-sdk/anthropic": 4.0.79
     # Depends on exactly one @ai-sdk/openai, provider and provider-utils release —
-    # move it with those, or pnpm splits them. (`@lunora/agent` and `@lunora/testing` pin
-    # `ai` 7.0.184 exactly, so they carry that second copy; nothing of ours imports it.
-    # anolilab/lunora#2149)
+    # move it with those, or pnpm splits them.
     "@ai-sdk/azure": 4.0.101
     "@ai-sdk/black-forest-labs": 2.0.60
     "@ai-sdk/fal": 3.0.60

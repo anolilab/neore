@@ -25,6 +25,7 @@ import { GATEWAY_COST_METADATA_KEY } from "../../agent/message-cost.js";
 import { SERVICE_ORIGIN, type ServiceFetch } from "../../lib/services.js";
 import { generateTraceparent } from "../../lib/traceparent.js";
 import { type ProviderRateLimit, toProviderRateLimit } from "./rate-limit-pause.js";
+import { hearsVoiceNotes, withVoiceNotesFor } from "./voice-note";
 
 // ── Configuration ────────────────────────────────────────────────────────────
 
@@ -274,6 +275,10 @@ export const withoutUnreadableDocuments = (options: LanguageModelV3CallOptions, 
     };
 };
 
+/** The call with only what this model takes. Every gateway call goes through here, a backup's and a custom endpoint's too. */
+const onlyReadable = (options: LanguageModelV3CallOptions, { modelId, provider }: { modelId: string; provider: string }): LanguageModelV3CallOptions =>
+    withoutUnreadableDocuments({ ...options, prompt: withVoiceNotesFor(options.prompt, hearsVoiceNotes(modelId)) }, provider);
+
 export type GatewayError = Error & { fallbackReason?: string; rateLimit?: ProviderRateLimit; statusCode?: number };
 
 // ── GatewayLanguageModel ─────────────────────────────────────────────────────
@@ -310,7 +315,7 @@ export class GatewayLanguageModel implements LanguageModelV3 {
 
         const body = {
             action: "generate" as const,
-            callOptions: serializeForWire(withoutUnreadableDocuments(options, this.config.provider)),
+            callOptions: serializeForWire(onlyReadable(options, this.config)),
             modelApiId: this.config.modelApiId,
             modelId: this.config.modelId,
             orgId: this.config.orgId,
@@ -349,7 +354,7 @@ export class GatewayLanguageModel implements LanguageModelV3 {
 
         const body = {
             action: "stream" as const,
-            callOptions: serializeForWire(withoutUnreadableDocuments(options, this.config.provider)),
+            callOptions: serializeForWire(onlyReadable(options, this.config)),
             modelApiId: this.config.modelApiId,
             modelId: this.config.modelId,
             orgId: this.config.orgId,
