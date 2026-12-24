@@ -6,6 +6,8 @@ import {
     MAX_ALLOWED_PROVIDERS,
     MAX_POLICY_CHARS,
     parseOrganizationPolicy,
+    parseOrganizationPolicyForSave,
+    policyProviderIds,
     permissionCapOf,
     readPolicyState,
     serializeOrganizationPolicy,
@@ -52,6 +54,38 @@ describe("parseOrganizationPolicy providers", () => {
 
     it("refuses a repeated providers key", () => {
         expect(rejected('{"providers":{"allowed":["a"]},"providers":{"allowed":["b"]},"schemaVersion":1}')).toContain("repeats a key");
+    });
+});
+
+describe("parseOrganizationPolicyForSave providers", () => {
+    const save = (providers: ReadonlyArray<string>) => parseOrganizationPolicyForSave(JSON.stringify({ providers: { allowed: providers }, schemaVersion: 1 }));
+
+    it("accepts every provider id a run can be served by", () => {
+        expect(save(["openrouter", "google", "openai"]).ok).toBe(true);
+        expect(save([...policyProviderIds()]).ok).toBe(true);
+    });
+
+    it("refuses an id no provider has, names it and the valid ids, and points Claude at openrouter", () => {
+        for (const bad of ["anthropic", "OpenAI", "external"]) {
+            const result = save(["openrouter", bad]);
+
+            expect(result.ok).toBe(false);
+            expect(result.ok ? "" : result.error).toContain(`"${bad}"`);
+            expect(result.ok ? "" : result.error).toContain("openrouter, ");
+            expect(result.ok ? "" : result.error).toContain("Claude models are served through");
+        }
+    });
+
+    it("still reads a stored document with an unknown id, so it keeps failing closed", () => {
+        const document = JSON.stringify({ providers: { allowed: ["anthropic"] }, schemaVersion: 1 });
+
+        expect(parseOrganizationPolicy(document)).toMatchObject({ ok: true, policy: { providers: { allowed: ["anthropic"] } } });
+        expect(readPolicyState(document)).toMatchObject({ kind: "policy" });
+    });
+
+    it("leaves a policy with no provider list to the other checks", () => {
+        expect(parseOrganizationPolicyForSave('{"schemaVersion":1}').ok).toBe(true);
+        expect(parseOrganizationPolicyForSave('{"schemaVersion":2}').ok).toBe(false);
     });
 });
 

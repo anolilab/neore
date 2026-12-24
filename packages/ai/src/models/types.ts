@@ -1,21 +1,25 @@
 import type { Experimental_VideoModelV4, ImageModelV4, SpeechModelV4, TranscriptionModelV4 } from "@ai-sdk/provider";
 import type { EmbeddingModel, LanguageModel, LanguageModelRequestMetadata, LanguageModelResponseMetadata, LanguageModelUsage, ToolSet } from "ai";
 
-export type ProviderKind =
-    | "groq"
-    | "openai"
-    | "xai"
-    | "openrouter"
-    | "requesty"
-    | "fal"
-    | "google"
-    | "klingai"
-    | "luma"
-    | "replicate"
-    | "fireworks"
-    | "bfl"
-    | "cloudflare"
-    | "external";
+/** Every provider id a model definition carries. `external` is listed-only (no API), so no run is ever served by it. */
+export const PROVIDER_KINDS = [
+    "groq",
+    "openai",
+    "xai",
+    "openrouter",
+    "requesty",
+    "fal",
+    "google",
+    "klingai",
+    "luma",
+    "replicate",
+    "fireworks",
+    "bfl",
+    "cloudflare",
+    "external",
+] as const;
+
+export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 
 /**
  * Options to determine what messages are included as context in message generation.
