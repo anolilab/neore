@@ -1,9 +1,10 @@
 /**
  * What a person has typed into a coding agent's form question, and how it becomes the answer the backend takes. The rules are the backend's own
- * (`@neore/backend/acp/question-answers`), so an inline error here is the refusal the server would give.
+ * (`./question-answers`), so an inline error is the refusal the server would give. Pure, no framework imports: the web card and the phone's card
+ * both use it (`@neore/backend/acp/question-draft`).
  */
-import type { AnswerProblemCode, HostAnswer, HostAnswerValue, HostQuestionField } from "@neore/backend/acp/question-answers";
-import { valueProblem } from "@neore/backend/acp/question-answers";
+import type { AnswerProblemCode, HostAnswer, HostAnswerValue, HostQuestionField } from "./question-answers";
+import { isDate, valueProblem } from "./question-answers";
 
 /** One field's draft. Text, numbers and a date are kept as typed; a yes or no as picked (`undefined` = not answered); picks as choice indexes. */
 export interface FieldDraft {
@@ -33,14 +34,29 @@ export const toLocalDateTime = (value: string): string => {
     return `${String(at.getFullYear()).padStart(4, "0")}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${clock}`;
 };
 
-/** The decimal separator of a locale (`,` in German), `.` when the runtime does not know the locale. */
+/** The decimal separator of a locale (`,` in German), `.` when the runtime does not know the locale. Read off a formatted number: the phone's engine may lack `formatToParts`. */
 const decimalSeparatorOf = (locale: string | undefined): string => {
     try {
-        return new Intl.NumberFormat(locale).formatToParts(1.1).find((part) => part.type === "decimal")?.value ?? ".";
+        return new Intl.NumberFormat(locale, { numberingSystem: "latn" }).format(1.1).replaceAll(/\p{Nd}/gu, "") || ".";
     } catch {
         return ".";
     }
 };
+
+const ONE_DIGIT = /^\p{Nd}$/u;
+
+/** A decimal digit of any script as its ASCII digit: the digits of a script are contiguous, so its value is the distance from the start of the run, modulo ten. */
+const asciiDigits = (text: string): string =>
+    text.replaceAll(/\p{Nd}/gu, (digit) => {
+        let start = digit.codePointAt(0) as number;
+        const at = start;
+
+        while (start > 0 && ONE_DIGIT.test(String.fromCodePoint(start - 1))) {
+            start -= 1;
+        }
+
+        return String((at - start) % 10);
+    });
 
 /**
  * A number as typed in a locale: optional sign, digits and at most one separator of that locale. Nothing else is a number (no `0x10`, no `1e9`,
@@ -48,7 +64,7 @@ const decimalSeparatorOf = (locale: string | undefined): string => {
  */
 export const parseTypedNumber = (text: string, locale?: string): number => {
     const separator = decimalSeparatorOf(locale);
-    const typed = text.trim();
+    const typed = asciiDigits(text.trim());
     const escaped = separator.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
 
     return new RegExp(`^[+-]?(?:[0-9]+(?:${escaped}[0-9]*)?|${escaped}[0-9]+)$`, "u").test(typed) ? Number(typed.replace(separator, ".")) : NaN;
@@ -56,13 +72,25 @@ export const parseTypedNumber = (text: string, locale?: string): number => {
 
 /** A number as the box shows it in a locale: no grouping, the locale's separator, and every digit, so a default left alone is sent as it came. */
 const typedNumber = (value: number, locale: string | undefined): string =>
-    new Intl.NumberFormat(locale, { maximumSignificantDigits: 21, useGrouping: false }).format(value);
+    new Intl.NumberFormat(locale, { maximumSignificantDigits: 21, numberingSystem: "latn", useGrouping: false }).format(value);
 
-/** What a local input's text is as an answer: a time with its zone (`Z`), as the agent's schema asks. Empty when it is not a time. */
+const LOCAL_DATE_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d{1,3})?)?$/u;
+
+/**
+ * What a local box's text is as an answer: a time with its zone (`Z`), as the agent's schema asks. A browser's box gives `YYYY-MM-DDTHH:mm`; a phone's
+ * text field is typed, so a space for the `T` is taken too. The shape is checked here, not left to `Date` (engines differ on what they accept and a
+ * date that does not exist must not roll over). Empty when it is not a time.
+ */
 export const fromLocalDateTime = (value: string): string => {
-    const at = new Date(value);
+    const match = LOCAL_DATE_TIME.exec(value.trim());
 
-    return value === "" || Number.isNaN(at.getTime()) ? "" : at.toISOString();
+    if (!match || !isDate(match[1] ?? "") || Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4] ?? 0) > 59) {
+        return "";
+    }
+
+    const at = new Date(`${match[1]}T${match[2]}:${match[3]}:${match[4] ?? "00"}${match[5] ?? ""}`);
+
+    return Number.isNaN(at.getTime()) ? "" : at.toISOString();
 };
 
 /**
@@ -102,7 +130,7 @@ export const initialDraft = (fields: ReadonlyArray<HostQuestionField>, locale?: 
     Object.fromEntries(fields.map((field) => [field.id, draftOf(field, locale)]));
 
 /** The value a field's draft stands for, or `undefined` when it is unanswered. A number that is not one (by the locale's own way of writing it) is `NaN`, which the rules refuse. */
-export const valueOfDraft = (field: HostQuestionField, draft: FieldDraft | undefined, locale?: string): HostAnswerValue | undefined => {
+const valueOfDraft = (field: HostQuestionField, draft: FieldDraft | undefined, locale?: string): HostAnswerValue | undefined => {
     if (!draft) {
         return undefined;
     }

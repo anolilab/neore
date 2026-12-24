@@ -868,6 +868,11 @@ export class AgentSession {
         return this.status === "busy" || this.queue.length > 0;
     }
 
+    /** How many terminals this session has running: they end with its process. */
+    public terminalCount(): number {
+        return this.terminals?.runningCount ?? 0;
+    }
+
     /** The agent this session runs. */
     public get agentKey(): string {
         return this.options.agentKey;

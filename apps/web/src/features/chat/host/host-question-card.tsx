@@ -9,6 +9,8 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { AnswerProblemCode, HostAnswer, HostQuestionField } from "@neore/backend/acp/question-answers";
+import type { FieldDraft, QuestionDraft } from "@neore/backend/acp/question-draft";
+import { answersOfDraft, draftProblems, initialDraft } from "@neore/backend/acp/question-draft";
 import { QUESTION_TEXT_ANSWER_MAX } from "@neore/backend/acp/question-limits";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
@@ -18,8 +20,6 @@ import type { FC, FormEvent } from "react";
 import { useId, useRef, useState } from "react";
 
 import { toggleAskUserChoice } from "../thread/ask-user-choices";
-import type { FieldDraft, QuestionDraft } from "./host-question-draft";
-import { answersOfDraft, draftProblems, initialDraft } from "./host-question-draft";
 
 export interface HostQuestionView {
     fields: ReadonlyArray<HostQuestionField>;

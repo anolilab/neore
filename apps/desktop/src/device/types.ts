@@ -256,6 +256,11 @@ export interface DeviceCore {
     acpInstallNpm: (request: string) => Promise<string>;
     acpInstallPrune: (agentKey: string) => void;
     acpInstallStage: () => string;
+    /** Moving a thread's uncommitted work into a worktree (`acp/move/`): the roots come from the approval by ids, only while the folder's worktrees switch is on, and no link is followed. Each throws a fixed phrase. */
+    acpMoveCopyAsync: (folderId: string, worktreeId: string, relativePath: string, expect: string) => Promise<string>;
+    acpMoveObserveAsync: (folderId: string, worktreeId: string | undefined, relativePath: string) => Promise<string>;
+    acpMoveRemove: (folderId: string, worktreeId: string, relativePath: string) => void;
+    acpMoveRemoveEmptyDir: (folderId: string, worktreeId: string, relativePath: string) => void;
     /** Coding agents (ACP): JSON strings, parsed by `acp/`. The spawn plan holds secrets and never leaves the main process. */
     acpPermissionAnswer: (id: number, optionId: string) => void;
     acpPermissionAnswerBatch: (ids: number[]) => number;
@@ -285,7 +290,7 @@ export interface DeviceCore {
     acpSessionRoot: (agentKey: string, folderId: string, worktreeId?: string) => string;
     acpSign: (envelope: string, signature: string, outcome: string) => string;
     acpSignDetail: (envelope: string, signature: string, detail: string) => string;
-    /** The signed result of an `acp_restore`: one closed JSON document (a plan's rows, or a phrase with counts). Throws for anything else. */
+    /** The signed result of an `acp_restore` or an `acp_move`: one closed JSON document (a restore's rows or phrase with counts; a move's plan or `ready`). Throws for anything else. */
     acpSignList: (envelope: string, signature: string, body: string) => string;
     /** `gatewayToken` and `gatewayUrl`: both or neither, for Neore's own agent on the gateway route; the core refuses them anywhere else. */
     acpSpawnPlanAsync: (agentKey: string, folder: string | null, gatewayToken?: string | null, gatewayUrl?: string | null) => Promise<string>;

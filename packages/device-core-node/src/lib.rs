@@ -1045,6 +1045,74 @@ impl DeviceCore {
             .map_err(Error::from_reason)
     }
 
+    /// What `rel` is in the approved folder (no `worktree_id`) or in one of its registered worktrees, as JSON (`kind`, `mode`, `size`,
+    /// `sha256`, `hardLinked`), or the text `null` when nothing is there. Never follows a link; on a worker thread (it reads the file to hash
+    /// it). Only while the folder's worktrees switch is on. Throws a fixed phrase.
+    #[napi]
+    pub fn acp_move_observe_async<'env>(
+        &self,
+        env: &'env Env,
+        folder_id: String,
+        worktree_id: Option<String>,
+        rel: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            Ok(state
+                .acp_move_observe(&folder_id, worktree_id.as_deref(), &rel)?
+                .unwrap_or_else(|| "null".to_owned()))
+        })
+    }
+
+    /// Copies one file or link from the approved folder into its registered worktree, byte for byte and mode for mode, with no link followed
+    /// at any component of either, and only while the source looks as `expect` (the JSON of the plan's look of it: `size`, `mtimeNs`, `ino`, `mode`) says;
+    /// the JSON of what was read from the source comes back. On a worker thread. Throws a fixed phrase.
+    #[napi]
+    pub fn acp_move_copy_async<'env>(
+        &self,
+        env: &'env Env,
+        folder_id: String,
+        worktree_id: String,
+        rel: String,
+        expect: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            let look = serde_json::from_str::<device_core::fs::writer::SourceLook>(&expect)
+                .map_err(|_| "io".to_owned())?;
+
+            state.acp_move_copy(&folder_id, &worktree_id, &rel, Some(&look))
+        })
+    }
+
+    /// Removes a file or link from a registered worktree, never from the approved folder.
+    #[napi]
+    pub fn acp_move_remove(
+        &self,
+        folder_id: String,
+        worktree_id: String,
+        rel: String,
+    ) -> Result<()> {
+        self.state
+            .acp_move_remove(&folder_id, &worktree_id, &rel)
+            .map_err(Error::from_reason)
+    }
+
+    /// Removes a folder of a registered worktree when it is empty.
+    #[napi]
+    pub fn acp_move_remove_empty_dir(
+        &self,
+        folder_id: String,
+        worktree_id: String,
+        rel: String,
+    ) -> Result<()> {
+        self.state
+            .acp_move_remove_empty_dir(&folder_id, &worktree_id, &rel)
+            .map_err(Error::from_reason)
+    }
+
     /// Where a session of this agent works, by the ids the offers name: the approved folder, or its registered worktree when
     /// `worktree_id` is given and the folder's switch is on. The core alone makes this step; it refuses what it does not cover.
     #[napi]

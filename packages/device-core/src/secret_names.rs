@@ -124,4 +124,19 @@ mod tests {
         assert!(!is_secret_path("a/.env.example"));
         assert!(!is_secret_path(""));
     }
+
+    #[test]
+    fn the_shared_table_gives_the_answers_the_desktop_tests_read_it_to_give() {
+        // `apps/desktop/src/acp/testing/move-secret.test.ts` reads the same file: the stand-in the move tests use cannot drift from this rule.
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../tests/common/secret_names.json")).unwrap();
+
+        assert!(!rows.is_empty());
+
+        for row in rows {
+            let path = row["path"].as_str().unwrap();
+
+            assert_eq!(is_secret_path(path), row["secret"] == true, "{path}");
+        }
+    }
 }
