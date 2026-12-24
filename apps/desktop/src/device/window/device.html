@@ -132,6 +132,17 @@
                 </label>
                 <p id="mcp-import-error" class="error" hidden></p>
 
+                <h2 id="browser-heading">Browser panel</h2>
+                <p id="browser-help" class="muted">
+                    Off by default. When on, web links you click open in a browser beside your chats, and View → Browser Panel shows or hides it. It keeps its own cookies on this
+                    computer, apart from your Neore sign-in, and right-clicking a link still offers your system browser. Turning this off closes every page.
+                </p>
+                <label class="check touch">
+                    <input type="checkbox" id="browser-enabled" aria-describedby="browser-help" />
+                    Use the browser panel
+                </label>
+                <p id="browser-error" class="error" role="alert"></p>
+
                 <h2 id="hosts-heading">Servers over SSH</h2>
                 <p class="muted">
                     Servers this computer speaks for. Add one from Settings → Devices in the Neore app. The server holds no secret of yours:

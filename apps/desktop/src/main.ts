@@ -19,6 +19,8 @@ import type { MenuCommand } from "./app-menu.js";
 import { buildAppMenuTemplate } from "./app-menu.js";
 import { accentHex, APPEARANCE_FILE, PAGE_IS_DARK_SCRIPT, pageThemeChangeScript, readAppearance, SHOW_FALLBACK_MS, supportsVibrancy, windowBackground, writeAppearance } from "./appearance.js";
 import { createSetBadgeHandler } from "./badge.js";
+import type { Browser } from "./browser/index.js";
+import { createBrowser } from "./browser/index.js";
 import { CAPABILITIES_ARG, CHANNEL, SITE_ORIGIN_ARG } from "./channels.js";
 import { buildContextMenuTemplate } from "./context-menu.js";
 import { createCopyFileHandler, createFileCopier, markAsDownloaded, supportsFileCopy } from "./copy-file.js";
@@ -55,6 +57,8 @@ import {
 import { createDebouncer, DEFAULT_SIZE, readWindowState, restorableState, SAVE_DEBOUNCE_MS, WINDOW_STATE_FILE, writeWindowState } from "./window-state.js";
 
 interface ShellState {
+    /** The docked browser panel, set in `start`; it does nothing until the person switches it on. */
+    browser?: Browser;
     composer?: BrowserWindow;
     /** Set while a new composer loads: presses then only flip whether it opens at its first paint. */
     composerOpening?: { wanted: boolean };
@@ -255,6 +259,13 @@ const openWebLinkExternally = (url: URL | undefined): void => {
     }
 };
 
+/** A web link the person clicked in the site: the browser panel when it is switched on, else the system browser. */
+const openWebLink = (url: URL | undefined): void => {
+    if ((url?.protocol !== "http:" && url?.protocol !== "https:") || state.browser?.open(url) !== true) {
+        openWebLinkExternally(url);
+    }
+};
+
 /** The right-click menu's one non-web link: `mailto:` goes to the system's mail app, only from a menu click, never from a page. */
 const openMailLinkExternally = (url: URL | undefined): void => {
     if (url?.protocol === "mailto:") {
@@ -273,7 +284,7 @@ const guardNavigation = (event: { preventDefault: () => void }, url: string): bo
         }
         case "external": {
             event.preventDefault();
-            openWebLinkExternally(URL.parse(url) ?? undefined);
+            openWebLink(URL.parse(url) ?? undefined);
 
             return true;
         }
@@ -585,7 +596,7 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
                 break;
             }
             case "external": {
-                openWebLinkExternally(URL.parse(url) ?? undefined);
+                openWebLink(URL.parse(url) ?? undefined);
 
                 break;
             }
@@ -632,6 +643,7 @@ const guardSiteWindow = (win: BrowserWindow, reveal: (focus?: boolean) => void):
             addToDictionary: (word) => contents.session.addWordToSpellCheckerDictionary(word),
             copyText: (text) => clipboard.writeText(text),
             openLink: openWebLinkExternally,
+            ...(state.browser?.enabled() === true && { openLinkInPanel: openWebLink }),
             openMail: openMailLinkExternally,
             replaceMisspelling: (word) => contents.replaceMisspelling(word),
         });
@@ -979,6 +991,7 @@ const installAppMenu = (): void => {
             buildAppMenuTemplate({
                 appName: app.name,
                 isPackaged: app.isPackaged,
+                ...(state.browser?.enabled() === true && { onBrowserPanel: () => state.browser?.toggle() }),
                 onCommand: sendMenuCommand,
                 onOpenDocumentation: () => openWebLinkExternally(documentationUrl()),
                 platform: process.platform,
@@ -1536,6 +1549,7 @@ const registerIpc = (): void => {
     shellProbe.terminalPids = () => state.terminals?.pids() ?? [];
     shellProbe.openTerminal = (folder) => state.terminals?.open(folder) ?? Promise.reject(new Error("no terminal"));
     state.deviceReady = registerDeviceIpc({
+        browser: state.browser,
         isTrusted: isMainWindow,
         onFolders: (folders) => {
             state.folders = folders;
@@ -1690,6 +1704,13 @@ const start = (): void => {
     shellProbe.dictation = dictation.probe;
     state.dictation = dictation;
 
+    state.browser = createBrowser({
+        focusMain,
+        log,
+        mainWindow: () => state.mainWindow,
+        onEnabledChange: installAppMenu,
+        openExternally: openWebLinkExternally,
+    });
     registerIpc();
     registerSchemeInDev();
     installAppMenu();
