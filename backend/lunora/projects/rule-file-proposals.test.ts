@@ -5,7 +5,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { eraseProposalsOfProject, sweepContentProposals, voidUntakenProposals } from "../content-proposals/jobs";
+import { eraseProposalsOfProject, sweepContentProposals, voidItemProposals, voidUntakenProposals } from "../content-proposals/jobs";
 import { CLAIM_TTL_MS, PENDING_TTL_MS } from "../content-proposals/limits";
 import { compareStrings } from "../lib/collections";
 import { updateProject } from "../agent/projects";
@@ -440,6 +440,22 @@ describe("deciding", () => {
         await run(async (ctx) => await ctx.db.patch("projects", projectId, { organizationId: "org-2" }));
 
         await expect(decide(OWNER, id, "accept")).resolves.toBe("void");
+    });
+
+    it("carries no suggestion over to a new period at suggest", async () => {
+        const projectId = await project();
+        const old = await replace(projectId, "Use spaces.");
+
+        // Lowered without its job having run, then offered again by the owner.
+        await run(async (ctx) => await ctx.db.patch("projects", projectId, { ruleFileOrgAccess: "view" }));
+        await call(OWNER, setRuleFileOrgAccess, { access: "suggest", projectId });
+        const queued = harness.scheduler.list().findLast((job) => job.functionPath?.includes("voidItemProposals"));
+        const fresh = await replace(projectId, "Use two spaces.", OTHER);
+
+        await internal(voidItemProposals, queued?.args as Record<string, unknown>);
+
+        expect(await stored("contentProposals", old)).toMatchObject({ status: "void" });
+        expect(await stored("contentProposals", fresh)).toMatchObject({ status: "pending" });
     });
 
     it("voids in the daily walk what a project no longer takes, and leaves the rest", async () => {

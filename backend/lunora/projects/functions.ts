@@ -529,10 +529,11 @@ export const setRuleFileOrgAccess = authMutation
             throw new LunoraError("CONFLICT", "The access level changed while you were saving it. Try again.");
         }
 
-        // It stops taking suggestions: what is pending goes too.
-        if (previous === "suggest") {
+        // Leaving `suggest` ends what is pending. Arriving ends what an earlier period left (its job may have been lost, or passed over
+        // one being applied), so nothing carries over. The cutoff there is before this write: one offered right after it stays.
+        if (previous === "suggest" || access === "suggest") {
             await context.scheduler.runAfter(0, internal.content_proposals.jobs.voidItemProposals, {
-                before: context.now,
+                before: access === "suggest" ? context.now - 1 : context.now,
                 itemId: projectId,
                 kind: "ruleFile",
             });
