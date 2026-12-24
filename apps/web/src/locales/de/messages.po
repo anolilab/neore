@@ -286,6 +286,11 @@ msgstr "{0, plural, one {# Byte} other {# Bytes}}"
 msgid "{0, plural, one {# char} other {# chars}}"
 msgstr "{0, plural, one {# Zeichen} other {# Zeichen}}"
 
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {# chat will no longer be pinned. You can pin it again from the list.} other {# chats will no longer be pinned. You can pin them again from the list.}}"
+msgstr "{0, plural, one {# Chat ist nicht mehr angeheftet. Du kannst ihn in der Liste wieder anheften.} other {# Chats sind nicht mehr angeheftet. Du kannst sie in der Liste wieder anheften.}}"
+
 #. placeholder {0}: rollup.failing
 #: src/features/develop/components/checks-tab.tsx
 msgid "{0, plural, one {# check is failing} other {# checks are failing}}"
@@ -539,6 +544,11 @@ msgstr "{0, plural, one {# weiteres Ergebnis anzeigen} other {# weitere Ergebnis
 #: src/features/chat/thread/widgets/video-search-results.tsx
 msgid "{0, plural, one {Show # more video} other {Show # more videos}}"
 msgstr "{0, plural, one {# weiteres Video anzeigen} other {# weitere Videos anzeigen}}"
+
+#. placeholder {0}: threadIds.length
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{0, plural, one {Unpin # chat?} other {Unpin # chats?}}"
+msgstr "{0, plural, one {# Chat nicht mehr anheften?} other {# Chats nicht mehr anheften?}}"
 
 #. placeholder {0}: unsupportedParams.length
 #. placeholder {1}: unsupportedParams.join(", ")
@@ -1801,6 +1811,14 @@ msgstr "{total, plural, one {# Tool verwendet · {tail}} other {# Tools verwende
 #: src/features/settings/components/chat/usage-activity-heatmap.tsx
 msgid "{totalReplies} on {activeDays} in the last year, {totalCost} spent."
 msgstr "{totalReplies} im letzten Jahr ({activeDays}), {totalCost} ausgegeben."
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}}"
+msgstr "{unpinned, plural, one {# Thread nicht mehr angeheftet.} other {# Threads nicht mehr angeheftet.}}"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "{unpinned, plural, one {# thread unpinned.} other {# threads unpinned.}} {failedCount} could not be unpinned."
+msgstr "{unpinned, plural, one {# Thread nicht mehr angeheftet.} other {# Threads nicht mehr angeheftet.}} Bei {failedCount} wurde das Anheften nicht aufgehoben."
 
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{unreadableCount, plural, one {# file could not be read: it is gone from the repository or too large.} other {# files could not be read: they are gone from the repository or too large.}} Not read: {unreadableNames}."
@@ -15612,6 +15630,10 @@ msgstr "Kontoverknüpfung konnte nicht aufgehoben werden"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Failed to unpin thread"
 msgstr "Anheften des Threads konnte nicht aufgehoben werden"
+
+#: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
+msgid "Failed to unpin threads"
+msgstr "Anheften der Threads konnte nicht aufgehoben werden"
 
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Failed to update agent settings"
@@ -41201,6 +41223,7 @@ msgstr "Unerreicht flüssige Bewegungen"
 
 #: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/group-header.tsx
+#: src/features/chat/thread-list/hierarchical-thread-list.tsx
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "Unpin"
 msgstr "Nicht mehr anheften"

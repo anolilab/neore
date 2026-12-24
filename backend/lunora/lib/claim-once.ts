@@ -166,6 +166,18 @@ export const WORKER_DISPATCH_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
 /** The scope of those claims. */
 export const WORKER_DISPATCH_SCOPE = "worker-dispatch";
 
+/**
+ * A messenger reply that is being written, one claim a thread (`messenger/respond.ts`): `/stop` finds the run by it. It is released
+ * when the run ends and lapses by itself after {@link MESSENGER_RUN_TTL_MS} if the action died, so a dead run never blocks the chat.
+ */
+export const MESSENGER_RUN_SCOPE = "messenger-run";
+
+/** The scope of a `/stop` in a messenger chat: the key names the run (or the unanswered message) it applies to, so it never reaches a later one. */
+export const MESSENGER_STOP_SCOPE = "messenger-stop";
+
+/** How long a run marker and a stop on it live: longer than a messenger reply takes, short enough that a dead run's marker is not read as live for long. */
+export const MESSENGER_RUN_TTL_MS = 10 * 60 * 1000;
+
 /** The scope of a Stop on a worker (`sub-agents/functions.ts:stopWorker`): one click, retried or redelivered. */
 export const WORKER_STOP_SCOPE = "worker-stop";
 

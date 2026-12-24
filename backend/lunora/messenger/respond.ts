@@ -29,11 +29,12 @@ import { internalAction } from "../_generated/server";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { digestCandidates, formatMemoryDigest, MEMORY_DIGEST_SOURCE_CHECKS, MEMORY_OFF_DIGEST } from "../memory/export-format";
 import { readBotLabels, readExportMemories } from "../memory/markdown-export";
+import { MESSENGER_RUN_SCOPE, MESSENGER_RUN_TTL_MS } from "../lib/claim-once";
 import { memoryLogger } from "../lib/logger";
 import { runHeadlessAgent } from "../chat/lib/headless-run";
 import type { ChatCommand } from "./lib/chat-commands";
 import { failureCause } from "./lib/failure-cause";
-import { helpText, isPairedDirectChat, statusNotice, statusText } from "./lib/chat-commands";
+import { helpText, isPairedDirectChat, statusNotice, statusText, TELEGRAM_MENU_COMMANDS } from "./lib/chat-commands";
 import type { Delivery } from "./lib/platform-media";
 import { requireKey } from "./lib/platform-media";
 import { MEMORY_DIGEST_FAILED_NOTICE } from "./lib/memory-command";
@@ -46,7 +47,7 @@ import { sendFeishuMessage } from "./platforms/feishu";
 import { sendLineMessage } from "./platforms/line";
 import { sendSlackMessage } from "./platforms/slack";
 import { sendTeamsMessage } from "./platforms/teams";
-import { sendTelegramMessage } from "./platforms/telegram";
+import { sendTelegramMessage, setTelegramCommands } from "./platforms/telegram";
 import { sendWeChatMessage, WECHAT_SERVICE_WINDOW_MS, WECHAT_TEXT_MAX } from "./platforms/wechat";
 import { sendWhatsAppMessage, WHATSAPP_SERVICE_WINDOW_MS } from "./platforms/whatsapp";
 
@@ -190,7 +191,12 @@ const resolveReplyTools = async (ctx: ActionCtx, threadId: Id<"threads">, userId
  * the sender writes can widen them; the run is headless, so the owner's `ask`
  * tools are dropped, and every tool runs as the owner.
  */
-const generateReply = async (ctx: ActionCtx, threadId: Id<"threads">, userId: string): Promise<{ replyTools: ReplyToolPlan | null; text: string }> => {
+const generateReply = async (
+    ctx: ActionCtx,
+    threadId: Id<"threads">,
+    userId: string,
+    shouldStop: () => Promise<boolean>,
+): Promise<{ replyTools: ReplyToolPlan | null; text: string }> => {
     const replyTools = await resolveReplyTools(ctx, threadId, userId);
     const media = await ctx.runQuery(internal.messenger.functions.threadRecentMedia, { threadId });
     const tools = replyTools !== null;
@@ -204,6 +210,7 @@ const generateReply = async (ctx: ActionCtx, threadId: Id<"threads">, userId: st
         organizationId: null,
         origin: "messenger",
         personalization: "none",
+        shouldStop,
         thread: { threadId },
         ...(replyTools
             ? {
@@ -217,6 +224,54 @@ const generateReply = async (ctx: ActionCtx, threadId: Id<"threads">, userId: st
     });
 
     return { replyTools, text: result.text || "I couldn't generate a response. Please try again." };
+};
+
+/**
+ * The reply of {@link generateReply}, run under the marker `/stop` finds a running reply by (`MESSENGER_RUN_SCOPE`), which is released when the run
+ * ends and lapses by itself if the action dies. `undefined` means the owner stopped it: before the model was called (nothing charged), between its steps,
+ * or after it answered, and the reply is not sent. A model call already running is not cancelled, so it is still charged; its text stays in
+ * the chat's history. A marker another run holds is not waited for: the reply still runs, and only a `/stop` sent before it started applies.
+ */
+const generateStoppableReply = async (
+    ctx: ActionCtx,
+    threadId: Id<"threads">,
+    userId: string,
+    newestUserMessageId: string | undefined,
+): Promise<{ replyTools: ReplyToolPlan | null; text: string } | undefined> => {
+    const runClaimedAt = await ctx.runMutation(internal.lib.claim_once.claimKeyFenced, {
+        key: threadId,
+        scope: MESSENGER_RUN_SCOPE,
+        ttlMs: MESSENGER_RUN_TTL_MS,
+        userId,
+    });
+    const stopped = async (): Promise<boolean> =>
+        await ctx.runQuery(internal.messenger.functions.stopRequested, { newestUserMessageId, threadId, ...(runClaimedAt !== null && { runClaimedAt }) });
+
+    try {
+        if (await stopped()) {
+            return undefined;
+        }
+
+        const reply = await generateReply(ctx, threadId, userId, stopped);
+
+        return (await stopped()) ? undefined : reply;
+    } catch (error) {
+        // A run the owner stopped that then throws is not answered with an error message.
+        if (await stopped().catch(() => false)) {
+            return undefined;
+        }
+
+        throw error;
+    } finally {
+        if (runClaimedAt !== null) {
+            // The reply is already made: a release that fails must not turn it into an error reply. The marker lapses by itself.
+            try {
+                await ctx.runMutation(internal.lib.claim_once.releaseKey, { claimedAt: runClaimedAt, key: threadId, scope: MESSENGER_RUN_SCOPE });
+            } catch (error) {
+                console.error("[Messenger] Failed to release the run marker; it lapses by itself", error);
+            }
+        }
+    }
 };
 
 type SendOutcome = Awaited<ReturnType<typeof sendPlatformMessage>>;
@@ -325,6 +380,8 @@ export const respondToInbound = async (ctx: ActionCtx, args: RespondArgs): Promi
             return;
         }
 
+        let newestUserMessageId: string | undefined;
+
         if (responseText === undefined) {
             // One reply per burst, none while a media message is still being
             // stored — that message's own action answers once it is in.
@@ -333,6 +390,8 @@ export const respondToInbound = async (ctx: ActionCtx, args: RespondArgs): Promi
             if (!claim.claimed) {
                 return;
             }
+
+            newestUserMessageId = claim.newestUserMessageId;
 
             // Nothing readable, and nothing newer to answer: say so instead of a model run.
             if (unreadableMedia && claim.newestUserMessageId === messageId) {
@@ -343,7 +402,14 @@ export const respondToInbound = async (ctx: ActionCtx, args: RespondArgs): Promi
         let replyTools: ReplyToolPlan | null = null;
 
         if (responseText === undefined) {
-            ({ replyTools, text: responseText } = await generateReply(ctx, threadId, userId));
+            const reply = await generateStoppableReply(ctx, threadId, userId, newestUserMessageId);
+
+            // Stopped by the owner (`/stop`): nothing is sent.
+            if (reply === undefined) {
+                return;
+            }
+
+            ({ replyTools, text: responseText } = reply);
         }
 
         // Send response back to the platform using per-user BYOK tokens
@@ -503,6 +569,46 @@ const stillPairedAs = async (ctx: Pick<ActionCtx, "runQuery">, args: PairedComma
 };
 
 /**
+ * List the commands in the paired Telegram chat's menu. A courtesy after pairing: nothing is set once the pairing changed (checked again
+ * after the bot keys are read), and a failure is logged by its name and code and never retried or surfaced.
+ */
+export const registerCommandMenu = async (ctx: Pick<ActionCtx, "runQuery">, args: PairedCommandArgs): Promise<void> => {
+    if (args.platform !== "telegram" || !(await stillPairedAs(ctx, args))) {
+        return;
+    }
+
+    try {
+        const messengerKeys = await ctx.runQuery(internal.auth.functions.getDecryptedMessengerKeysQuery, { userId: args.userId });
+
+        if (!(await stillPairedAs(ctx, args))) {
+            return;
+        }
+
+        if (!(await setTelegramCommands(requireKey(messengerKeys, "telegram_bot_token", "Telegram bot token"), args.platformChatId, TELEGRAM_MENU_COMMANDS))) {
+            console.error("[Messenger] Telegram did not take the command menu");
+        }
+    } catch (error) {
+        console.error("[Messenger] Failed to set the Telegram command menu", failureCause(error));
+    }
+};
+
+/** Scheduled by pairing for a Telegram connection (`pairing.ts#checkSenderPairing`). */
+export const setCommandMenu = internalAction
+    .input({
+        connectionId: v.id("messengerConnections"),
+        platform: v.string(),
+        platformChatId: v.string(),
+        platformUserId: v.string(),
+        userId: v.string(),
+    })
+    .output(v.null())
+    .action(async ({ args, ctx }) => {
+        await registerCommandMenu(ctx, args);
+
+        return null;
+    });
+
+/**
  * The `/memory` reply (`lib/memory-command.ts`): the owner's memory digest, that memory is off, or, when the read
  * fails, that it could not be read. Nothing is read or sent once the reply window closed or the pairing changed, and
  * the pairing is checked again just before the send.
@@ -549,7 +655,7 @@ interface ChatCommandArgs extends PairedCommandArgs {
     /** What the platform said of the chat the command came from (`InboundMessage`). */
     direct?: boolean;
     directUnknown?: boolean;
-    /** The answer to `/new`, which the webhook decided when it ran the reset there, in arrival order. */
+    /** The answer to `/new` and `/stop`, which the webhook decided when it ran them there, in arrival order. */
     text?: string;
 }
 
@@ -561,6 +667,7 @@ const COMMAND_TEXT: Record<ChatCommand, (args: ChatCommandArgs, connection: Doc<
         isPairedDirectChat({ chatId: args.platformChatId, direct: args.direct }, connection.platformChatId)
             ? statusText(connection.replyTools)
             : statusNotice(args, connection.platform),
+    stop: (args) => args.text,
 };
 
 /**
@@ -588,9 +695,9 @@ export const answerChatCommand = async (ctx: Pick<ActionCtx, "runQuery">, args: 
     if (text !== undefined) {
         const sent = await sendFixedText(ctx, args, args.userId, text, stillBuiltFrom);
 
-        // `/new`'s reset is already written: a send that failed reaches the scheduler, which tries the job again.
-        if (sent === "failed" && args.command === "new") {
-            throw new Error("The answer to /new was not sent");
+        // `/new` and `/stop` are already done: a send that failed reaches the scheduler, which tries the job again.
+        if (sent === "failed" && (args.command === "new" || args.command === "stop")) {
+            throw new Error(`The answer to /${args.command} was not sent`);
         }
     }
 };
@@ -598,7 +705,7 @@ export const answerChatCommand = async (ctx: Pick<ActionCtx, "runQuery">, args: 
 /** Scheduled by the webhook only for the paired contact (`webhooks.ts#answerChatCommand`). */
 export const sendChatCommandReply = internalAction
     .input({
-        command: v.union(v.literal("help"), v.literal("new"), v.literal("status")),
+        command: v.union(v.literal("help"), v.literal("new"), v.literal("status"), v.literal("stop")),
         connectionId: v.id("messengerConnections"),
         direct: v.optional(v.boolean()),
         directUnknown: v.optional(v.boolean()),

@@ -53,6 +53,7 @@ import { pendingHandoffOf } from "./lib/pending-handoff";
 import { endStartingSession } from "./lib/calls";
 import { revokeTokensOfSession } from "./lib/gateway-token";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
+import { recordWorkCheckpoint } from "./lib/work-checkpoint";
 import { recordFirstSignedUse } from "../devices/lib/state";
 import { notifyQuietly } from "../notifications/notify";
 import { HOST_PERMISSION_ALERT_GRACE_MS, hostPermissionKey, markHostPermissionAlertsRead } from "./lib/permission-alert";
@@ -596,10 +597,16 @@ const applyTurnPost = async (
     let openPause: PauseStep["opened"];
     // A pause that was open when this post began, or opened in it, was closed by one of its events.
     let pauseClosed = false;
+    // The slot of the newest plan in this post.
+    let planSeq: number | undefined;
 
     for (const event of fresh) {
         await appendHostChunk(ctx, stream._id, seq, chunkFor(event));
         seq += 1;
+
+        if (event.kind === "plan") {
+            planSeq = seq - 1;
+        }
 
         const step = pauseAfter(pending, event, seq - 1);
 
@@ -663,6 +670,17 @@ const applyTurnPost = async (
                 { changes: end.summary?.files.length ? end.summary : undefined, error: end.error, reason: end.reason, usageLimit: end.usageLimit },
                 now,
             );
+
+            // What a later switch would carry is worth less than the reply and the turn's end: a failure here costs only the former.
+            try {
+                await recordWorkCheckpoint(ctx, { planSeq: planSeq ?? stream.hostPlanSeq, reason: end.reason, session, stream, thread }, now);
+            } catch (error) {
+                logger.warn("acp: the turn's work checkpoint was not kept", {
+                    error: error instanceof Error ? error.message : String(error),
+                    sessionId: session._id,
+                    threadId: thread._id,
+                });
+            }
         }
 
         return { ended: true, next: seq, outcome: "applied" };
@@ -674,11 +692,12 @@ const applyTurnPost = async (
     const startsStreaming = sawContent && stream.status === "pending";
 
     // The stream row is read by a live query, so a plain text post (none of these) writes nothing to it.
-    if (stateChanged || startsStreaming || expiresAt !== undefined || pendingChanged) {
+    if (stateChanged || startsStreaming || expiresAt !== undefined || pendingChanged || planSeq !== undefined) {
         await updateHostStream(ctx, stream, {
             expiresAt,
             hostState: stateChanged ? hostState : undefined,
             pending: pendingChanged ? pending : undefined,
+            planSeq,
             streaming: startsStreaming,
         });
 

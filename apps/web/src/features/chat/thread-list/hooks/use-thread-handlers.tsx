@@ -102,6 +102,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
     const lunora = useLunora();
     const { mutateAsync: pinThreadMutation } = useMutation(crpc.chat.functions.pinThread.mutationOptions());
     const { mutateAsync: unpinThreadMutation } = useMutation(crpc.chat.functions.unpinThread.mutationOptions());
+    const { mutateAsync: unpinThreadsMutation } = useMutation(crpc.chat.functions.unpinThreads.mutationOptions());
     const { mutateAsync: updateThreadAction } = useMutation(useLunoraActionOptions(api.chat.functions.updateThread));
     const { mutateAsync: undoDeleteThreadMutation } = useMutation(useLunoraActionOptions(api.chat.functions.undoDeleteThread));
     const { mutateAsync: deleteThreadsMutation } = useMutation(crpc.chat.functions.deleteThreads.mutationOptions());
@@ -326,6 +327,71 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
         [askFirst, confirmations.unpin, t, unpinNow],
     );
 
+    // Unpins every chat of a bulk batch. Each is shown unpinned at once and put back if the server refuses it; the person is told
+    // how many were refused, never left to think the whole batch went.
+    const unpinMany = useCallback(
+        async (threadIds: string[], onDone?: () => void) => {
+            for (const id of threadIds) {
+                setOptimisticPin(id, false);
+            }
+
+            let failed: ReadonlySet<string> = new Set(threadIds);
+
+            try {
+                const result = await unpinThreadsMutation({ threadIds: threadIds as Id<"threads">[] });
+
+                failed = new Set(result.failedThreadIds);
+            } catch (error) {
+                console.error("Failed to unpin threads:", error);
+            }
+
+            for (const id of threadIds) {
+                if (failed.has(id)) {
+                    setOptimisticPin(id, true);
+                }
+
+                clearOptimisticPin(id);
+            }
+
+            const failedCount = failed.size;
+            const unpinned = threadIds.length - failedCount;
+
+            if (failedCount === 0) {
+                showSuccess(t`${plural(unpinned, { one: "# thread unpinned.", other: "# threads unpinned." })}`);
+            } else if (unpinned === 0) {
+                showError(t`Failed to unpin threads`);
+            } else {
+                showError(t`${plural(unpinned, { one: "# thread unpinned.", other: "# threads unpinned." })} ${failedCount} could not be unpinned.`);
+            }
+
+            onDone?.();
+        },
+        [clearOptimisticPin, setOptimisticPin, t, unpinThreadsMutation],
+    );
+
+    // Bulk unpin always asks once for the whole batch, whatever the single-chat setting says: it changes many chats at once.
+    const handleBulkUnpinThreads = useCallback(
+        (threadIds: string[], onDone?: () => void) => {
+            if (threadIds.length === 0) {
+                return;
+            }
+
+            askFirst({
+                // The toolbar button that opened this goes away with the last pinned chat of the selection.
+                afterConfirm: () => {
+                    focusThreadListEntry();
+                },
+                confirmLabel: t`Unpin`,
+                description: t`${plural(threadIds.length, { one: "# chat will no longer be pinned. You can pin it again from the list.", other: "# chats will no longer be pinned. You can pin them again from the list." })}`,
+                run: () => {
+                    void unpinMany(threadIds, onDone);
+                },
+                title: t`${plural(threadIds.length, { one: "Unpin # chat?", other: "Unpin # chats?" })}`,
+            });
+        },
+        [askFirst, t, unpinMany],
+    );
+
     const applyThreadStatus = useCallback(
         async (threadId: string, model: string, status: "archived" | "active") => {
             // Optimistic update - show new status immediately
@@ -491,6 +557,7 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
         confirmBeforeDelete: confirmations.delete,
         confirmDialog,
         handleBulkDeleteThreads,
+        handleBulkUnpinThreads,
         handleCreateBranch,
         handleDeleteThread,
         handleDownloadThread,

@@ -18,14 +18,23 @@ import { clearContextRowHandler } from "../chat/context-reset";
 import { messengerTextPart } from "../chat/lib/attached-text";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { insertMessageRow, insertThread, patchMessage, patchThread } from "../agent/table-writes";
-import { AI_DISCLOSURE_CLAIM_TTL_MS, claimOnce, hasClaim, MESSENGER_CLAIM_TTL_MS } from "../lib/claim-once";
+import {
+    AI_DISCLOSURE_CLAIM_TTL_MS,
+    claimedAtOf,
+    claimOnce,
+    hasClaim,
+    MESSENGER_CLAIM_TTL_MS,
+    MESSENGER_RUN_SCOPE,
+    MESSENGER_RUN_TTL_MS,
+    MESSENGER_STOP_SCOPE,
+} from "../lib/claim-once";
 import { timingSafeEqual } from "../lib/crypto";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { getUserTier } from "../lib/rate-limiter";
 import { chargeRound, loadTaskAccount, taskAccessProblem } from "../tasks/account";
 import { patchRow, withoutUndefined } from "../lib/patch";
-import type { MessengerResetOutcome } from "./lib/chat-commands";
-import { newCommandReply, vMessengerResetOutcome } from "./lib/chat-commands";
+import type { MessengerResetOutcome, MessengerStopOutcome } from "./lib/chat-commands";
+import { newCommandReply, stopCommandReply, vMessengerResetOutcome, vMessengerStopOutcome } from "./lib/chat-commands";
 import type { RetryPolicy } from "../lib/shard-scheduler";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { generatePairingCode, hashPairingCode, PAIRING_CODE_TTL_MS } from "./lib/pairing";
@@ -556,8 +565,8 @@ export const findOrCreateMessengerThread = internalMutation
         return { isNew: true, threadId };
     });
 
-/** A failed send of the `/new` answer is tried again a few times; the action re-reads the pairing each time and sends nothing if it changed. */
-const NEW_ANSWER_RETRY: RetryPolicy = { backoff: "exponential", baseMs: 2000, maxAttempts: 4 };
+/** A failed send of the `/new` or `/stop` answer is tried again a few times; the action re-reads the pairing each time and sends nothing if it changed. */
+const ANSWER_RETRY: RetryPolicy = { backoff: "exponential", baseMs: 2000, maxAttempts: 4 };
 
 /**
  * Messages scanned for the sender's newest and any still-pending one. `/new` looks at as many for a message that came in after
@@ -639,7 +648,7 @@ const resetOutcome = async (
  *
  * The pairing is read again HERE, at the write: the webhook checked a snapshot, and a pairing reset that committed since
  * must not leave a former contact able to reset the owner's chat. The answer is scheduled in this same transaction, so a
- * reset that is written is never left without its confirmation; the job retries a failed send (`NEW_ANSWER_RETRY`).
+ * reset that is written is never left without its confirmation; the job retries a failed send (`ANSWER_RETRY`).
  * `receivedAt` is when the command reached the webhook: a message of the chat saved after it has already taken its place
  * in the thread, and a reset now would leave it on the old side of the divider, so the command is refused (`overtaken`).
  */
@@ -678,12 +687,106 @@ export const resetMessengerChat = internalMutation
                     internal.messenger.respond.sendChatCommandReply,
                     { ...answer, command: "new", connectionId, platformUserId, text, userId },
                     userId,
-                    NEW_ANSWER_RETRY,
+                    ANSWER_RETRY,
                 );
             }
 
             return outcome;
         },
+    );
+
+/** The `/stop` claim for the run that started at `run`, or for the reply not yet started to the message `before`: the key names its target, so a stop never reaches a later reply. */
+const stopKey = (threadId: Id<"threads">, target: { before: string } | { run: number }): string =>
+    "run" in target ? `${threadId}:${String(target.run)}` : `${threadId}:before:${target.before}`;
+
+const stopOutcome = async (ctx: MutationCtx, { externalThreadId, userId }: { externalThreadId: string; userId: string }): Promise<MessengerStopOutcome> => {
+    const thread = await liveMessengerThread(ctx, userId, externalThreadId);
+
+    if (!thread) {
+        return "nothing";
+    }
+
+    // A locked chat is never answered from a messenger: its run state is not told either.
+    if (isThreadLocked(thread)) {
+        return "silent";
+    }
+
+    const runClaimedAt = await claimedAtOf(ctx, MESSENGER_RUN_SCOPE, thread._id);
+    let target: { before: string } | { run: number };
+
+    if (runClaimedAt === null) {
+        // No run yet, but the newest row is a message of the sender with no reply after it: the reply is on its way (the media is
+        // still being stored, or the action has not reached the model). It is stopped before it starts.
+        const [newest] = await ctx.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", thread._id))
+            .order("desc")
+            .take(1);
+
+        if (!newest || (newest.message as { role?: string } | undefined)?.role !== "user" || ctx.now - newest._creationTime >= MESSENGER_PENDING_STALE_MS) {
+            return "nothing";
+        }
+
+        target = { before: newest._id };
+    } else {
+        target = { run: runClaimedAt };
+    }
+
+    return (await claimOnce(ctx, MESSENGER_STOP_SCOPE, stopKey(thread._id, target), MESSENGER_RUN_TTL_MS, userId)) ? "stopped" : "stopping";
+};
+
+/**
+ * `/stop` (`lib/chat-commands.ts`): asks the reply being written for this chat to stop. It never creates a thread, and it
+ * reads the pairing again here, at the write, as `/new` does; a locked chat gets no answer. A reply is stopped by a claim that
+ * names it (the run's marker, or the message it answers when it has not started), so it can never apply to a later reply.
+ * The reply reads the claim between steps and again before it sends (`respond.ts`); the model call already running is not
+ * cancelled, so it is still charged. The answer is scheduled in this transaction and retried, as `/new`'s.
+ */
+export const stopMessengerChat = internalMutation
+    .input({
+        answer: v.object({
+            inboundAt: v.optional(v.number()),
+            platform: messengerPlatformSchema,
+            platformChatId: v.string(),
+            platformThreadTs: v.optional(v.string()),
+            replyToId: v.optional(v.string()),
+            replyToken: v.optional(v.string()),
+            serviceUrl: v.optional(v.string()),
+        }),
+        connectionId: v.id("messengerConnections"),
+        externalThreadId: v.string(),
+        platformUserId: v.string(),
+        userId: v.string(),
+    })
+    .output(vMessengerStopOutcome)
+    .mutation(async ({ args: { answer, connectionId, externalThreadId, platformUserId, userId }, ctx }): Promise<MessengerStopOutcome> => {
+        const connection = await ctx.db.get("messengerConnections", connectionId);
+        const outcome =
+            connection?.userId === userId && connection.platformUserId === platformUserId ? await stopOutcome(ctx, { externalThreadId, userId }) : "silent";
+        const text = stopCommandReply(outcome);
+
+        if (text !== undefined) {
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.messenger.respond.sendChatCommandReply,
+                { ...answer, command: "stop", connectionId, platformUserId, text, userId },
+                userId,
+                ANSWER_RETRY,
+            );
+        }
+
+        return outcome;
+    });
+
+/** Whether `/stop` has been asked for the reply that runs as `runClaimedAt`, or that answers `newestUserMessageId` and has not started. */
+export const stopRequested = internalQuery
+    .input({ newestUserMessageId: v.optional(v.string()), runClaimedAt: v.optional(v.number()), threadId: v.id("threads") })
+    .output(v.boolean())
+    .query(
+        async ({ args: { newestUserMessageId, runClaimedAt, threadId }, ctx }) =>
+            (runClaimedAt !== undefined && (await hasClaim(ctx, MESSENGER_STOP_SCOPE, stopKey(threadId, { run: runClaimedAt })))) ||
+            (newestUserMessageId !== undefined && (await hasClaim(ctx, MESSENGER_STOP_SCOPE, stopKey(threadId, { before: newestUserMessageId })))),
     );
 
 /** A stored attachment as a message part: a `storage:` reference, signed when the message is read. */
