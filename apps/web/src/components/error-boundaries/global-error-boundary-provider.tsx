@@ -1,15 +1,17 @@
 "use client";
 
 import { Trans } from "@lingui/react/macro";
+import { Button, buttonVariants } from "@neore/ui/components/button";
+import cn from "@neore/ui/utils/cn";
 import type { ErrorInfo, ReactNode } from "react";
 import { useEffect, useState } from "react";
 
 import { captureException } from "@/lib/analytics/posthog-client";
-import { ErrorUtilities } from "@/lib/errors";
 import { UserErrorMessage } from "@/lib/localized-message";
 import { showError } from "@/lib/toast";
 
 import { ErrorBoundary } from "../error-boundary";
+import { PLAIN_TITLE } from "../plain-page";
 
 interface GlobalErrorBoundaryProviderProperties {
     children: ReactNode;
@@ -172,75 +174,36 @@ const GlobalErrorBoundaryProvider = ({ children }: GlobalErrorBoundaryProviderPr
         };
 
         return (
-            <div className="flex min-h-screen items-center justify-center bg-linear-to-br from-red-50 to-red-100 p-4 dark:from-red-950 dark:to-red-900">
-                <div className="w-full max-w-md rounded-lg bg-white p-6 text-center shadow-xl dark:bg-gray-900">
-                    <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-100 dark:bg-red-900">
-                        <svg className="h-8 w-8 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path
-                                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                            />
-                        </svg>
-                    </div>
-
-                    <h1 className="mb-2 text-xl font-bold text-gray-900 dark:text-gray-100">
-                        <Trans>Application Error</Trans>
+            // Outside the router, so nothing here may be a router link.
+            <main className="bg-background text-foreground flex min-h-dvh items-center text-base">
+                <div className="mx-auto w-full max-w-3xl px-5 py-16">
+                    <h1 className={PLAIN_TITLE}>
+                        <Trans>Something went wrong</Trans>
                     </h1>
-
-                    <p className="mb-6 text-gray-600 dark:text-gray-400">
+                    <p className="text-muted-foreground mt-4 text-lg text-pretty">
                         <UserErrorMessage error={error} />
                     </p>
-
                     {!isOnline && (
-                        <div className="mb-4 rounded-lg border border-yellow-200 bg-yellow-50 p-3 dark:border-yellow-800 dark:bg-yellow-900">
-                            <p className="text-sm text-yellow-800 dark:text-yellow-200">
-                                <Trans>⚠️ You&apos;re currently offline. Some features may not work properly.</Trans>
-                            </p>
-                        </div>
+                        <p className="mt-4 text-lg font-medium" role="status">
+                            <Trans>You&apos;re offline. Please check your connection.</Trans>
+                        </p>
                     )}
-
-                    <div className="space-y-3">
-                        {ErrorUtilities.isRetryable(error) && (
-                            <button
-                                className="w-full rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
-                                onClick={handleReload}
-                                type="button"
-                            >
-                                <Trans>Try Again</Trans>
-                            </button>
-                        )}
-
-                        <button
-                            className="w-full rounded-lg bg-gray-600 px-4 py-2 font-medium text-white hover:bg-gray-700"
-                            onClick={handleReload}
-                            type="button"
-                        >
-                            <Trans>Reload Application</Trans>
-                        </button>
-
-                        <button
-                            className="w-full rounded-lg border border-gray-300 px-4 py-2 font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
-                            onClick={() => globalThis.location.assign("/")}
-                            type="button"
-                        >
-                            <Trans>Go to Home</Trans>
-                        </button>
+                    <div className="mt-8 flex flex-wrap gap-3">
+                        <Button onClick={handleReload} size="xl">
+                            <Trans>Reload the page</Trans>
+                        </Button>
+                        <a className={cn(buttonVariants({ size: "xl", variant: "outline" }))} href="/">
+                            <Trans>Main page</Trans>
+                        </a>
                     </div>
-
-                    <div className="mt-6 text-xs text-gray-500 dark:text-gray-400">
-                        <p>
-                            <Trans>If this problem persists, please contact support.</Trans>
-                        </p>
-                        <p className="mt-1">
-                            <Trans>
-                                Error ID: <code className="rounded bg-gray-100 px-1 dark:bg-gray-800">{displayErrorId}</code>
-                            </Trans>
-                        </p>
-                    </div>
+                    <p className="text-muted-foreground mt-12 text-sm">
+                        <Trans>If this problem persists, please contact support.</Trans>{" "}
+                        <Trans>
+                            Error ID: <code>{displayErrorId}</code>
+                        </Trans>
+                    </p>
                 </div>
-            </div>
+            </main>
         );
     };
 
