@@ -218,8 +218,8 @@ const addWhenDraftKeeps = (
 
 /**
  * Adds to the chat's draft, keeping what is in it: the live one while the composer is surely its own, else its parked one, else
- * the one saved for `userId`. That is later (the storage module loads, and `whenDraftKeeps`), so `isStillWanted` is asked then,
- * and `onAdded` told once it is in.
+ * the one saved for `userId`. It happens later (once the storage module has loaded and `whenDraftKeeps` lets it), so
+ * `isStillWanted` is asked then, and `onAdded` told once it is in.
  */
 export const appendToComposerFor = (ownerId: string, addition: ComposerAddition, options: AppendOptions): void => {
     void import("./stored-drafts")
