@@ -34,6 +34,7 @@ import {
     exceedsInstructionsLimit,
     getTaskFormDefaults,
     INSTRUCTIONS_MAX,
+    limitsAnything,
     MAX_REPAIR_ROUNDS,
     presetForCron,
     RUN_DESTINATIONS,
@@ -44,6 +45,7 @@ import {
     validateTaskForm,
 } from "../lib/task-board";
 import InstructionsLimitNote from "./instructions-limit-note";
+import TaskScopeFields from "./task-scope-fields";
 
 const NONE = "__none__";
 
@@ -90,10 +92,12 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
     const [submitted, setSubmitted] = useState(() => exceedsInstructionsLimit(prefill?.instructions));
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // A tool typed into the limits and not added yet: saving would drop it without a word.
+    const [hasPendingTool, setHasPendingTool] = useState(false);
     // The destination is saved by its own control, not with the form: this keeps what it saved, as the task row opened here is a snapshot.
     const [deliverTo, setDeliverTo] = useState(editingTask?.deliverTo ?? null);
 
-    const { data: skills = [] } = useQuery(crpc.tasks.functions.listTaskSkillOptions.queryOptions({}));
+    const { data: skills = [], isError: skillsFailed, isPending: skillsLoading } = useQuery(crpc.tasks.functions.listTaskSkillOptions.queryOptions({}));
     const {
         failed: projectsFailed,
         hasMore: hasMoreProjects,
@@ -225,6 +229,12 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
         setSubmitted(true);
 
         if (hasErrors) {
+            return;
+        }
+
+        if (hasPendingTool && !isCodingAgent) {
+            toast.error(t`Add the tool you typed, or clear the field, before saving.`);
+
             return;
         }
 
@@ -541,6 +551,21 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 {t`A run's thread is filed in this project. Moving the task to another project starts a new thread.`}
                             </p>
                         </div>
+
+                        {isCodingAgent && limitsAnything(values.scope) && (
+                            <p className="text-muted-foreground text-xs" role="status">
+                                {t`A coding agent cannot be held to this task's limits on tools, files and skills. Saving removes them.`}
+                            </p>
+                        )}
+                        {!isCodingAgent && (
+                            <TaskScopeFields
+                                onChange={(scope) => set("scope", scope)}
+                                onPendingChange={setHasPendingTool}
+                                projectId={values.projectId || undefined}
+                                skills={{ hasFailed: skillsFailed, isLoading: skillsLoading, options: skills }}
+                                value={values.scope}
+                            />
+                        )}
 
                         <div className="space-y-2">
                             <Label id={ids.parent}>{t`Subtask of`}</Label>

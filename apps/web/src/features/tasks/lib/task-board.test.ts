@@ -120,6 +120,7 @@ describe("task form", () => {
             projectId: undefined,
             reasoningEffort: undefined,
             runDestination: undefined,
+            scope: null,
             skillId: undefined,
             successCriteria: undefined,
             title: "T",
@@ -188,6 +189,15 @@ describe("task form", () => {
         expect(toTaskPayload({ ...getTaskFormDefaults(null, ZONE), reasoningEffort: 75 }, { effortApplies: false }).reasoningEffort).toBeUndefined();
         expect(getTaskFormDefaults(task("a", { runDestination: "continue_thread" }), ZONE).runDestination).toBe("continue_thread");
         expect(getTaskFormDefaults(null, ZONE).runDestination).toBe("new_thread");
+    });
+
+    it("sends the limits of a task, an empty list included, and none for a coding agent, which takes none", () => {
+        const limited = getTaskFormDefaults(task("a", { scope: { tools: [] } }), ZONE);
+
+        expect(toTaskPayload(limited).scope).toStrictEqual({ tools: [] });
+        expect(toTaskPayload({ ...limited, assignee: "codex" }).scope).toBeNull();
+        // Switched off in the form: `null` removes what is saved, where leaving it out would keep it.
+        expect(toTaskPayload({ ...limited, scope: { tools: undefined } }).scope).toBeNull();
     });
 
     it("requires a repository for a coding-agent assignee", () => {

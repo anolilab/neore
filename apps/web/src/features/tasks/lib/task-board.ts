@@ -19,6 +19,9 @@ export type BoardGoal = TaskBoard["goals"][number];
 
 export type TaskStatus = BoardTask["status"];
 
+/** What a task's runs may use; a list that is absent limits nothing, an empty one leaves nothing (`backend/lunora/tasks/scope.ts`). */
+export type TaskScope = NonNullable<BoardTask["scope"]>;
+
 export type TaskRun = ReturnOf<ApiTypes["tasks"]["functions"]["getTaskRuns"]>[number];
 
 /** Board column order: what needs a human first, then work in flight, then the rest. */
@@ -96,6 +99,8 @@ export interface TaskFormValues {
     repoUrl: string;
     /** Read only while the task repeats. */
     runDestination: TaskRunDestination;
+    /** Chat agent only. */
+    scope: TaskScope;
     skillId: Id<"skills"> | "";
     successCriteria: string;
     /** The fixed zone the schedule is read in, as typed. */
@@ -128,6 +133,7 @@ export const getTaskFormDefaults = (
         reasoningEffort: task?.reasoningEffort ?? undefined,
         repoUrl: task?.codingAgent?.repoUrl ?? "",
         runDestination: task?.runDestination ?? "new_thread",
+        scope: task?.scope ?? {},
         skillId: task?.skillId ?? "",
         successCriteria: task?.successCriteria ?? "",
         timezone: task?.timezone ?? unsetZone,
@@ -218,6 +224,9 @@ export const effortAppliesTo = (model: string | undefined, catalogEntry: { filte
     return catalogEntry === undefined || (catalogEntry.filterCapabilities?.includes("reasoning") ?? false);
 };
 
+export const limitsAnything = (scope: TaskScope | null): scope is TaskScope =>
+    scope !== null && (scope.files !== undefined || scope.skillIds !== undefined || scope.tools !== undefined);
+
 /**
  * The zone fields to send: only what the person chose, so saving another change never moves a schedule that runs in the zone it had.
  * `saved` is the task being edited.
@@ -265,6 +274,8 @@ export const toTaskPayload = (values: TaskFormValues, { effortApplies = true, sa
         reasoningEffort: isCodingAgent || !effortApplies ? undefined : values.reasoningEffort,
         // The default is stored as unset, which the backend reads as a new thread each run.
         runDestination: isCodingAgent || values.runDestination === "new_thread" ? undefined : values.runDestination,
+        // `null` removes the limits; a payload without them would leave the saved ones in force.
+        scope: isCodingAgent || !limitsAnything(values.scope) ? null : values.scope,
         skillId: isCodingAgent ? undefined : values.skillId || undefined,
         successCriteria: values.successCriteria.trim() || undefined,
         ...zonePayload(values, saved),
