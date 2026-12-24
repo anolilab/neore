@@ -3,15 +3,17 @@
  * the session (`acpSessions.checkpoint`) so a switch can carry it in its handoff (`agent/work-state.ts`). Not a file
  * checkpoint (`checkpoint-rows.ts`).
  *
- * The turn bookkeeping is the field itself: every turn that begins drops it (`createHostStream`) and only the computer's
- * own `turn_end` writes one. A turn that never ends that way (the computer crashed, the agent was killed, the turn was
- * reaped, revoked or stopped from here) leaves none, so an earlier turn's state is never carried as current. A restore of
- * the folder's files drops it too, when it is asked for and when it ends (`checkpoints.ts`, `restore-end.ts`): it can
- * undo what the plan says is done.
+ * The turn bookkeeping is the field itself: every turn that begins drops it (`createHostStream`) and only that turn's end
+ * writes one: the computer's `turn_end`, or a Stop from here while the computer is online (`finish.ts`), taken back if
+ * the computer never takes the cancel (`calls.ts`). A turn that never ends that way (the computer crashed or went out of
+ * reach, the agent was killed, the turn was reaped or revoked) leaves none, so an earlier turn's state is never carried
+ * as current. A restore of the folder's files drops it too, when it is asked for and when it ends (`checkpoints.ts`,
+ * `restore-end.ts`): it can undo what the plan says is done.
  *
- * Everything here is text a coding agent wrote: titles and commands go through `redactSecrets`, and output is never read.
+ * Everything here is text a coding agent wrote: titles and commands go through `redactSecrets` and `holdsBareSecret`, and
+ * output is never read.
  */
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { walkPath } from "../../agent/branch-rows";
 import { isContextResetRow } from "../../agent/context-reset-shape";
@@ -26,8 +28,10 @@ import {
     type WorkState,
 } from "../../agent/work-state";
 import { viewText } from "../../chat/lib/sensitive-terms";
+import { logger } from "../../lib/logger";
 import { patchById } from "../../lib/patch";
 import { redactSecrets } from "../../lib/secret-redaction";
+import { holdsBareSecret, looksLikePassword } from "./bare-secret";
 import { dropWorkCheckpoint } from "./drop-work-checkpoint";
 import { newestHostStream } from "./host-streams";
 import { hasOpenRestoreApply } from "./open-calls";
@@ -59,6 +63,8 @@ const ASSIGNMENT = /^[a-z_]\w*=/i;
 // An assignment, a redirection, a substitution or anything quoted.
 const SHELL_SYNTAX = /[="'`$<>(){}\\]/;
 const PATH_SEPARATOR = /[\\/]/;
+/** Commands that sign in: only there is a plain argument that reads as a password taken for one. */
+const SIGNS_IN = /^(?:auth|login|passwd|sshpass|unlock)$/i;
 
 /** A flag or shell syntax: the short form stops before it. */
 const stopsTheForm = (word: string): boolean => word.startsWith("-") || word.startsWith("+") || SHELL_SYNTAX.test(word);
@@ -79,7 +85,7 @@ export const checkLabelOf = (title: string): string | undefined => {
     const command = commandOf(title);
 
     // Before anything is cut: a secret cut short can stop matching.
-    if (redactSecrets(command) !== command) {
+    if (redactSecrets(command) !== command || holdsBareSecret(command)) {
         return WITHHELD_TITLE;
     }
 
@@ -106,9 +112,14 @@ export const checkLabelOf = (title: string): string | undefined => {
         form.push(word);
     }
 
-    const [executable = ""] = form;
+    const [executable = "", ...shown] = form;
 
-    return executable === "" || stopsTheForm(executable) || executable.length > WORD_MAX_CHARACTERS ? undefined : form.join(" ");
+    if (executable === "" || stopsTheForm(executable) || executable.length > WORD_MAX_CHARACTERS) {
+        return undefined;
+    }
+
+    // A password given as a plain argument (`vault login hunter2`) has no flag or name to show it.
+    return form.some((word) => SIGNS_IN.test(word)) && shown.some((word) => looksLikePassword(word)) ? WITHHELD_TITLE : form.join(" ");
 };
 
 const STATUS_OF_PLAN = { completed: "done", in_progress: "in_progress", pending: "open" } as const;
@@ -116,7 +127,8 @@ const STATUS_OF_PLAN = { completed: "done", in_progress: "in_progress", pending:
 /** The plan in the closed shape, cut to what a handoff can show (in the plan's order) with the rest counted. */
 const tasksOfPlan = (plan: Extract<ChunkEvent, { kind: "plan" }>["entries"]): Pick<Checkpoint, "entries" | "omitted"> => {
     const tasks: Checkpoint["entries"] = plan.flatMap(({ content, status }) => {
-        const title = cleanTitle(content);
+        // Judged whole, before the cut `cleanTitle` makes.
+        const title = holdsBareSecret(oneLine(viewText(content))) ? WITHHELD_TITLE : cleanTitle(content);
 
         return title === undefined ? [] : [{ status: STATUS_OF_PLAN[status], title }];
     });
@@ -202,16 +214,16 @@ export const checkpointStateOf = (newestFirst: ReadonlyArray<Chunk>): Pick<Check
 };
 
 /**
- * Writes the checkpoint of the turn the computer just ended. Nothing to write leaves the session without one, as the
- * turn's start left it. A turn that ended as `interrupted` was lost by the computer, so what it posted may stop short of
- * what the agent did: none. Nor while another turn is live on the thread.
+ * Writes the checkpoint of a turn that just ended. Nothing to write leaves the session without one, as the turn's start
+ * left it. A turn that ended as `interrupted` was lost by the computer, so what it posted may stop short of what the
+ * agent did: none. Nor while another turn is live on the thread.
  */
-export const recordWorkCheckpoint = async (
+const writeWorkCheckpoint = async (
     ctx: MutationCtx,
     args: {
         /** The slot of the turn's newest plan, when it posted one. */
         planSeq: number | undefined;
-        reason: "cancelled" | "failed" | "finished" | "interrupted";
+        reason: "cancelled" | "failed" | "finished" | "interrupted" | "stopped";
         session: Doc<"acpSessions">;
         stream: Doc<"persistentStreams">;
         thread: Doc<"threads">;
@@ -235,6 +247,37 @@ export const recordWorkCheckpoint = async (
     if (state) {
         await patchById(ctx.db, "acpSessions", session._id, {
             checkpoint: { ...state, capturedAt: now, promptMessageId: stream.messageId, summaryEpoch: thread.summaryEpoch ?? 0 },
+        });
+    }
+};
+
+/**
+ * A Stop whose cancel the computer never took: its agent may have worked on unseen, so what the Stop kept of that turn
+ * goes. A cancel that names no turn (a clone's or a commit's) finds no stream.
+ */
+export const dropUnstoppedWork = async (ctx: MutationCtx, turnId: string): Promise<void> => {
+    const stream = await ctx.db.persistentStreams.findFirst({ where: { hostTurnId: turnId } });
+
+    if (!stream) {
+        return;
+    }
+
+    const session = await sessionOfThread(ctx, stream.threadId as Id<"threads">);
+
+    if (session?.checkpoint?.promptMessageId === stream.messageId) {
+        await dropWorkCheckpoint(ctx, session);
+    }
+};
+
+/** What a later switch would carry is worth less than the reply and the turn's end: a failure here costs only the former. */
+export const recordWorkCheckpoint = async (ctx: MutationCtx, args: Parameters<typeof writeWorkCheckpoint>[1], now: number): Promise<void> => {
+    try {
+        await writeWorkCheckpoint(ctx, args, now);
+    } catch (error) {
+        logger.warn("acp: the turn's work checkpoint was not kept", {
+            error: error instanceof Error ? error.message : String(error),
+            sessionId: args.session._id,
+            threadId: args.thread._id,
         });
     }
 };

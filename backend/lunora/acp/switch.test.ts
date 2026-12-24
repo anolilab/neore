@@ -56,6 +56,8 @@ const { listMessagesByThreadId } = await import("../agent/messages");
 const { agentKeyOf, sameAgent } = await import("../agent/agent-switch-logic");
 const { reattachFailureOf } = await import("./lib/reattach");
 const { stopHostTurn } = await import("./lib/finish");
+const { reapExpiredHostStreams } = await import("./lib/reap");
+const { onAcpCallEnded } = await import("./lib/calls");
 const { stripHiddenText } = await import("@neore/ai/utils");
 const calls = await import("./calls");
 const send = await import("./send");
@@ -2762,20 +2764,62 @@ describe("the work a coding agent's last turn left", () => {
         expect(divider.catchUp).toContain("> open: Add the page");
     });
 
-    it("is gone as soon as another turn begins, so a turn that never ends leaves none", async () => {
-        const device = await pairedDevice(ownerId);
-        const threadId = await hostThread(device, 1);
-
+    /** A turn with a plan of its own that the computer has not ended, over the one an earlier turn left. */
+    const unendedTurn = async (device: Device, threadId: string) => {
         await hostTurn(device, threadId, [PLAN]);
 
         const { turnId } = await hostTurn(device, threadId, [planEvent(["Something newer", "in_progress"])], null);
 
         expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
 
-        // The computer goes quiet and the turn is ended from here: what that turn had posted is not taken either.
-        const stream = (await rows("persistentStreams", { hostTurnId: turnId }))[0] as Row;
+        return (await rows("persistentStreams", { hostTurnId: turnId }))[0] as Row;
+    };
+
+    it("is the stopped turn's when it is stopped from the web", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const stream = await unendedTurn(device, threadId);
 
         await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+        expect((await sessionRow(threadId)).checkpoint?.entries).toStrictEqual([{ status: "in_progress", title: "Something newer" }]);
+
+        const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
+
+        expect(await handoffOfFork(forkedThreadId)).toContain("result unknown, verify before redoing): Something newer");
+    });
+
+    it.each([
+        ["keeps it when the computer takes the cancel", "completed", true],
+        ["takes it back when the cancel never reaches the computer", "expired", false],
+    ] as const)("%s", async (_name, status, kept) => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const stream = await unendedTurn(device, threadId);
+
+        await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+
+        const [cancel] = await rows("deviceCalls", { toolName: "acp_cancel" });
+
+        await run(async (ctx) => await onAcpCallEnded(ctx, cancel as never, { status }, Date.now()));
+        expect((await sessionRow(threadId)).checkpoint !== undefined).toBe(kept);
+    });
+
+    it("is none when the turn is stopped while the computer is out of reach", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+        const stream = await unendedTurn(device, threadId);
+
+        await run(async (ctx) => await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() - 3_600_000 }));
+        await run(async (ctx) => await stopHostTurn(ctx, stream as never, Date.now()));
+        expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
+    });
+
+    it("is none for a turn that never ends and is reaped", async () => {
+        const device = await pairedDevice(ownerId);
+        const threadId = await hostThread(device, 1);
+
+        await unendedTurn(device, threadId);
+        await run(async (ctx) => await reapExpiredHostStreams(ctx, Date.now() + 86_400_000));
         expect((await sessionRow(threadId)).checkpoint).toBeUndefined();
 
         const { forkedThreadId } = await switchTo(threadId, { kind: "model", model: MODEL });
