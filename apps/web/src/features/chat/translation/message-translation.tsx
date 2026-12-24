@@ -63,7 +63,7 @@ const TranslationPanel: FC<{ entry: TranslationEntry; messageId: string; text: s
             messageId,
             targetLanguage: entry.language,
             text,
-            // The chat the message is in, so its organization's model list holds for the translation (the server honours only a chat the caller owns).
+            // The chat the message is in, so its organization's model list holds for the translation (the server applies it only for a chat the caller may read).
             ...(threadId && { threadId }),
         }),
         enabled: text.trim().length > 0,

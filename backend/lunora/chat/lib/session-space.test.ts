@@ -2,9 +2,17 @@
  * The space a session action's model call is in, read from the request's own sign-in. `ctx.user.activeOrganization` reads a grant
  * sign-in (the phone app, the browser extension: `gsid`, no session) as personal, so it is never what decides it.
  */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { readableThreadId, sessionPolicySpace } from "./session-space";
+import { readerPolicySpace, sessionPolicySpace } from "./session-space";
+
+const { callOnShard } = vi.hoisted(() => {
+    return { callOnShard: vi.fn() };
+});
+
+vi.mock("../../lib/cross-shard", () => {
+    return { callOnShard };
+});
 
 const THREAD = { organizationId: "thread-org", userId: "owner" };
 
@@ -68,40 +76,103 @@ describe("sessionPolicySpace", () => {
     });
 });
 
-describe("readableThreadId", () => {
-    /** A ctx that answers the thread read with `thread` and the read gate with `outcome`. */
-    const readerCtx = (thread: object | null, outcome: "denied" | "locked" | "ok") => {
-        const runQuery = vi.fn(async (reference: unknown) => (JSON.stringify(reference).includes("gateThreadAction") ? { outcome } : thread));
+describe("readerPolicySpace", () => {
+    const SESSION = { sessionId: "s1" };
+    const ORG_CHAT = { organizationId: "chat-org", userId: "owner" };
+    const NO_ORG_CHAT = { organizationId: null, userId: "owner" };
 
-        return { ctx: { runQuery } as never, runQuery };
+    /** The caller's own shard: it answers `local` for the chat read, `gate` for the read gate and `grantOwner` for the grant lookup. */
+    const callerCtx = (options: {
+        gate?: "denied" | "locked" | "ok";
+        grantOwner?: string | null;
+        local?: object | null;
+        placed?: { organizationId: string | null };
+    }) => {
+        const runQuery = vi.fn(async (reference: unknown) => {
+            const name = JSON.stringify(reference);
+
+            if (name.includes("getSessionOrganizationForCap")) {
+                return options.placed ?? { organizationId: null };
+            }
+
+            if (name.includes("getGrantOwner")) {
+                return options.grantOwner ?? null;
+            }
+
+            return name.includes("gateThreadAction") ? { outcome: options.gate ?? "denied" } : (options.local ?? null);
+        });
+
+        return { auth: { getIdentity: async () => SESSION }, runQuery } as never;
     };
 
-    it("is no chat when none is named", async () => {
-        const { ctx, runQuery } = readerCtx(THREAD, "ok");
+    /** The owner's shard: it answers `thread` for the row and `gate` for the read gate. */
+    const ownerShard = (thread: object | null, gate: "denied" | "locked" | "ok") => {
+        callOnShard.mockImplementation(async (reference: unknown) => (JSON.stringify(reference).includes("gateThreadAction") ? { outcome: gate } : thread));
+    };
 
-        await expect(readableThreadId(ctx, "user")).resolves.toBeUndefined();
-        expect(runQuery).not.toHaveBeenCalled();
+    beforeEach(() => {
+        callOnShard.mockReset();
     });
 
-    it("keeps a chat the caller owns without asking the gate", async () => {
-        const { ctx, runQuery } = readerCtx({ ...THREAD, userId: "user" }, "denied");
-
-        await expect(readableThreadId(ctx, "user", "t1")).resolves.toBe("t1");
-        expect(runQuery).toHaveBeenCalledTimes(1);
+    it("is the session's space when no chat is named", async () => {
+        await expect(readerPolicySpace(callerCtx({ placed: { organizationId: "org-1" } }), "user")).resolves.toEqual({ organizationId: "org-1" });
     });
 
-    it("keeps a chat another person owns when the caller passes the read gate", async () => {
-        await expect(readableThreadId(readerCtx(THREAD, "ok").ctx, "collaborator", "t1")).resolves.toBe("t1");
+    it("takes the organization of a chat the caller owns, judged by their own membership", async () => {
+        const ctx = callerCtx({ local: { ...ORG_CHAT, userId: "user" } });
+
+        await expect(readerPolicySpace(ctx, "user", "t1")).resolves.toEqual({ organizationId: "chat-org", policyUserId: "user" });
     });
 
-    it("drops a chat the caller may not read, so naming it picks no space", async () => {
-        await expect(readableThreadId(readerCtx(THREAD, "denied").ctx, "stranger", "t1")).resolves.toBeUndefined();
-        await expect(readableThreadId(readerCtx(THREAD, "locked").ctx, "stranger", "t1")).resolves.toBeUndefined();
+    it("takes the organization of a shared chat on the owner's shard, judged by the owner's membership", async () => {
+        ownerShard(ORG_CHAT, "ok");
+
+        await expect(readerPolicySpace(callerCtx({ grantOwner: "owner" }), "collaborator", "t1")).resolves.toEqual({
+            organizationId: "chat-org",
+            policyUserId: "owner",
+        });
+        expect(callOnShard).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: "collaborator" }), { shardKey: "owner" });
     });
 
-    it("drops a chat that cannot be found, leaving the session's space", async () => {
-        const { ctx } = readerCtx(null, "ok");
+    it("keeps the caller's own session space, and the caller as the member, for a readable chat with no organization", async () => {
+        ownerShard(NO_ORG_CHAT, "ok");
 
-        await expect(readableThreadId(ctx, "user", "gone")).resolves.toBeUndefined();
+        await expect(readerPolicySpace(callerCtx({ grantOwner: "owner", placed: { organizationId: "caller-org" } }), "collaborator", "t1")).resolves.toEqual({
+            organizationId: "caller-org",
+        });
+    });
+
+    it("ignores a chat the owner's shard will not let the caller read", async () => {
+        ownerShard(ORG_CHAT, "denied");
+
+        await expect(readerPolicySpace(callerCtx({ grantOwner: "owner", placed: { organizationId: "caller-org" } }), "stranger", "t1")).resolves.toEqual({
+            organizationId: "caller-org",
+        });
+    });
+
+    it("ignores a chat no grant leads to, and one that is not found, never reaching another shard", async () => {
+        await expect(readerPolicySpace(callerCtx({ placed: { organizationId: "caller-org" } }), "stranger", "t1")).resolves.toEqual({
+            organizationId: "caller-org",
+        });
+        await expect(readerPolicySpace(callerCtx({ grantOwner: "stranger" }), "stranger", "gone")).resolves.toEqual({ organizationId: null });
+        expect(callOnShard).not.toHaveBeenCalled();
+    });
+
+    it("ignores a chat held on this shard that the caller may not read", async () => {
+        await expect(
+            readerPolicySpace(callerCtx({ gate: "denied", local: ORG_CHAT, placed: { organizationId: "caller-org" } }), "stranger", "t1"),
+        ).resolves.toEqual({
+            organizationId: "caller-org",
+        });
+    });
+
+    it("refuses, never falling back to the session's space, when the owner's shard cannot be read", async () => {
+        callOnShard.mockRejectedValue(new Error("shard unavailable"));
+
+        await expect(
+            readerPolicySpace(callerCtx({ grantOwner: "owner", placed: { organizationId: "caller-org" } }), "collaborator", "t1"),
+        ).rejects.toMatchObject({
+            name: "OrganizationModelPolicyError",
+        });
     });
 });

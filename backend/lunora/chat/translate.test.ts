@@ -12,11 +12,13 @@ import { internalQuery } from "../_generated/server";
 import { createRatelimit } from "../lib/rate-limiter";
 import schema from "../schema";
 import { MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "./lib/model-filter-rules";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE } from "./lib/policy-space";
 import { MAX_TRANSLATION_OUTPUT_TOKENS, translationOutputTokens } from "./lib/translate-message";
 import { TRANSLATE_GUEST_MESSAGE, translateMessage } from "./translate";
 
-const { generateText, modelSpaces, registry, sessionFrom, users } = vi.hoisted(() => {
+const { callOnShard, generateText, modelSpaces, registry, sessionFrom, users } = vi.hoisted(() => {
     return {
+        callOnShard: vi.fn(),
         generateText: vi.fn(),
         modelSpaces: [] as unknown[],
         registry: new Map<string, unknown>(),
@@ -53,6 +55,10 @@ vi.mock("./lib/model-filter-rules", async (importOriginal) => {
             return await original.getUtilityModelForUser(...args);
         },
     };
+});
+// The owner's shard is a Durable Object the harness has none of: `callOnShard` answers for it.
+vi.mock("../lib/cross-shard", () => {
+    return { callOnShard };
 });
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
@@ -185,17 +191,21 @@ describe("translateMessage in a named chat", () => {
     const OWNER = "owner-1";
     const SHARED_CHAT = { organizationId: "org-1", userId: OWNER };
 
-    /** The chat read answers `thread`, and the read gate `outcome`, for whoever asks. */
-    const stubChat = (thread: object | null, outcome: "denied" | "locked" | "ok") => {
+    /**
+     * What a collaborator's shard holds: no row of the owner's chat (it lives on the owner's shard), and `grantOwner` as the owner the
+     * grant names. The owner's shard answers `thread` for the row and `gate` for the read gate.
+     */
+    const stubChat = (options: { gate?: "denied" | "locked" | "ok"; grantOwner: string | null; thread: object | null }) => {
         registry.set(
             "agent_threads:getThreadInternal",
-            internalQuery.input({ threadId: v.string() }).query(async () => thread),
+            internalQuery.input({ threadId: v.string() }).query(async () => null),
         );
         registry.set(
-            "chat_functions:gateThreadAction",
-            internalQuery.input({ level: v.string(), threadId: v.string(), userId: v.string() }).query(async () => {
-                return { outcome };
-            }),
+            "agent_sharing:getGrantOwner",
+            internalQuery.input({ threadId: v.string(), userId: v.string() }).query(async () => options.grantOwner),
+        );
+        callOnShard.mockImplementation(async (reference: unknown) =>
+            JSON.stringify(reference).includes("gateThreadAction") ? { outcome: options.gate ?? "ok" } : options.thread,
         );
     };
 
@@ -204,27 +214,41 @@ describe("translateMessage in a named chat", () => {
             .withIdentity({ userId } as never)
             .action(translateMessage as never, { messageId: "m1", targetLanguage: "de", text: "Hello world", threadId } as never);
 
-    it("applies the organization of a shared chat to a collaborator who may read it, judged by the owner's membership", async () => {
-        stubChat(SHARED_CHAT, "ok");
+    beforeEach(() => {
+        callOnShard.mockReset();
+    });
+
+    it("judges a shared chat held on the owner's shard by its organization and the owner's membership", async () => {
+        stubChat({ grantOwner: OWNER, thread: SHARED_CHAT });
 
         await translateIn(MEMBER, "t1");
 
         expect(modelSpaces).toEqual([{ organizationId: "org-1", policyUserId: OWNER }]);
+        expect(callOnShard).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: MEMBER }), { shardKey: OWNER });
     });
 
-    it("ignores a chat the caller may not read, so naming it picks no space", async () => {
-        stubChat(SHARED_CHAT, "denied");
+    it("ignores a chat the owner's shard will not let the caller read, so naming it picks no space", async () => {
+        stubChat({ gate: "denied", grantOwner: OWNER, thread: SHARED_CHAT });
 
         await translateIn(MEMBER, "t1");
 
         expect(modelSpaces).toEqual([{ organizationId: null }]);
     });
 
-    it("translates from the session's space when the chat cannot be found, not with the policy refusal", async () => {
-        stubChat(null, "ok");
+    it("translates from the session's space when no grant leads to the chat, never reaching another shard", async () => {
+        stubChat({ grantOwner: null, thread: null });
 
         await expect(translateIn(MEMBER, "gone")).resolves.toMatchObject({ translation: "Hallo Welt" });
         expect(modelSpaces).toEqual([{ organizationId: null }]);
+        expect(callOnShard).not.toHaveBeenCalled();
+    });
+
+    it("refuses with the policy message, and no model call, when the owner's shard cannot be read", async () => {
+        stubChat({ grantOwner: OWNER, thread: SHARED_CHAT });
+        callOnShard.mockRejectedValue(new Error("shard unavailable"));
+
+        await expect(translateIn(MEMBER, "t1")).rejects.toMatchObject({ code: "BAD_REQUEST", message: ORGANIZATION_MODEL_POLICY_MESSAGE });
+        expect(generateText).not.toHaveBeenCalled();
     });
 });
 

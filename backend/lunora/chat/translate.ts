@@ -18,7 +18,8 @@ import { authAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch } from "../lib/services";
 import { MAX_LENGTH } from "../lib/validators";
 import { getUtilityModelForUser } from "./lib/model-filter-rules";
-import { readableThreadId, sessionPolicySpace } from "./lib/session-space";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "./lib/policy-space";
+import { readerPolicySpace } from "./lib/session-space";
 import {
     MAX_LANGUAGE_TAG_LENGTH,
     MAX_MESSAGE_ID_LENGTH,
@@ -82,7 +83,9 @@ export const translateMessage = authAction
                     translate: async ({ prompt, system }) => {
                         // The model is resolved first: a user whose filters allow none is refused before anything is charged.
                         const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), {
-                            space: await sessionPolicySpace(ctx, userId, await readableThreadId(ctx, userId, args.threadId), true),
+                            space: await readerPolicySpace(ctx, userId, args.threadId).catch((error: unknown) => {
+                                throw error instanceof OrganizationModelPolicyError ? new LunoraError("BAD_REQUEST", ORGANIZATION_MODEL_POLICY_MESSAGE) : error;
+                            }),
                             userId,
                         });
 
