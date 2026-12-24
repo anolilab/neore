@@ -13,8 +13,8 @@ import type { NotificationType } from "./notification-labels";
 export const findNewArrivals = <T extends { _id: string; read: boolean }>(seen: ReadonlySet<string> | undefined, items: ReadonlyArray<T>): T[] =>
     seen === undefined ? [] : items.filter((item) => !item.read && !seen.has(item._id));
 
-/** The notification types that mean a run is blocked on the person: a tool to approve, a question, a secret to give. */
-const WAITING_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>(["ask_user", "secret_request", "tool_approval"]);
+/** The notification types that wait for the person's say: a tool to approve, a question, a secret to give, a teammate's message. */
+const WAITING_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>(["ask_user", "secret_request", "teammate_message", "tool_approval"]);
 
 /**
  * The arrivals the person wants a system notification for: the three push switches (`push-events.ts`) apply to the desktop

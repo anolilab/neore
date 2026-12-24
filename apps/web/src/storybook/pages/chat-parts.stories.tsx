@@ -234,6 +234,30 @@ export const TeammateReplyRunning: Story = {
     },
 };
 
+/** A teammate's message waits above the composer of the reply's owner: whole, with both answers and the time left. */
+export const TeammateMessageWaiting: Story = {
+    parameters: withMessages(
+        [userMessage("Help me plan the Q1 launch.", 0)],
+        sharedWith("Sam Rivera"),
+        lunora(api.chat.streaming.getActiveStreamForThread, {
+            heldSteers: [
+                { authorId: TEAMMATE, id: `${TEAMMATE}:s1`, text: "Can you add owners to each track, and flag the one that is late?", windowMs: 8000 },
+            ],
+            streamId: STREAM_ID,
+        } as unknown as ReturnOf<typeof api.chat.streaming.getActiveStreamForThread>),
+        lunora(api.chat.teammate_steering.ackHeldSteer, () => {
+            return { now: Date.now(), open: [{ id: `${TEAMMATE}:s1`, seenAt: Date.now(), windowMs: 8000 }] };
+        }),
+    ),
+    play: async ({ canvas }) => {
+        await lunoraAnswered(api.chat.sharing.getThreadAccess);
+
+        await expect(await canvas.findByText("Can you add owners to each track, and flag the one that is late?", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "Don't add" })).toBeEnabled();
+        await expect(canvas.getByRole("button", { name: "Add now" })).toBeEnabled();
+    },
+};
+
 /** The canvas side panel with a code document, next to the thread that made it. */
 export const CanvasCode: Story = {
     play: async ({ canvas }) => {

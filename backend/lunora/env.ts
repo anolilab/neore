@@ -18,6 +18,12 @@ export const BETTER_AUTH_SECRET = read("BETTER_AUTH_SECRET");
 export const SIGNUP_INVITE_ONLY = read("SIGNUP_INVITE_ONLY") !== "false" && read("SIGNUP_INVITE_ONLY") !== "0";
 export const ENVIRONMENT = read("ENVIRONMENT");
 
+/**
+ * `"true"` or `"1"` lets a teammate propose a message into the owner's running reply (`chat/teammate-steering.ts`).
+ * Anything else, including unset, is off.
+ */
+export const TEAMMATE_STEERING = read("TEAMMATE_STEERING") === "true" || read("TEAMMATE_STEERING") === "1";
+
 export const SITE_URL = read("SITE_URL");
 
 /** Creem subscriptions (`billing/`). Checkout is off while the API key is unset. */

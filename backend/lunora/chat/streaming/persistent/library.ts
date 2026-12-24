@@ -33,6 +33,7 @@ import { recordRunEnd } from "../../../public-api/events-log";
 import { findPendingRequestOnLatestTurn } from "../../lib/tool-approval-claim";
 import { ASK_USER_TOOL_NAME } from "../../tools/ask-user-constants";
 import { MAX_LENGTH } from "../../../lib/validators";
+import { lapseHeldSteers } from "../../lib/held-steer";
 import { latestSteerMessageId, latestSteerPendingId, type SteerEntry, withoutQueuedText } from "../../lib/steer-queue";
 import type { StreamStatus } from "./schema";
 import { streamStatusValidator } from "./schema";
@@ -1316,6 +1317,8 @@ export const pauseRunForRateLimit = internalMutation
         const otherOwner = liveNow.find((other) => other._id !== stream._id && other.pauseSnooze?.until === current);
         const previous = otherOwner === undefined ? current : otherOwner.pauseSnooze?.previousUntil;
 
+        const heldLapsed = lapseHeldSteers(stream.steers as SteerEntry[] | undefined);
+
         await patchRow(ctx.db, "persistentStreams", stream, {
             expiresAt: Math.max(stream.expiresAt, plan.retryAt + STREAM_TTL_MS, held ? ctx.now + HELD_PAUSE_TTL_MS : 0),
             pause,
@@ -1324,6 +1327,8 @@ export const pauseRunForRateLimit = internalMutation
             pausedSteps,
             pauseHeld: held ? true : undefined,
             pauseRequestedAt: undefined,
+            // A run that waits takes no teammate's message: what is held goes back to its sender.
+            ...(heldLapsed && { steers: heldLapsed }),
             // The provider gave no reset time: `retryAt` is the default wait, not a reset the person can rely on.
             pauseResetUnreported: args.retryAt === undefined ? true : undefined,
             // Not stamped as the owner's choice (`snoozeChosenAt` is left alone), so an owner's own snooze chosen before this
@@ -1396,7 +1401,10 @@ export const holdRunForPerson = internalMutation
             status: 0,
         };
 
+        const heldLapsed = lapseHeldSteers(stream.steers as SteerEntry[] | undefined);
+
         await patchRow(ctx.db, "persistentStreams", stream, {
+            ...(heldLapsed && { steers: heldLapsed }),
             expiresAt: Math.max(stream.expiresAt, ctx.now + (held ? HELD_PAUSE_TTL_MS : STREAM_TTL_MS)),
             pause,
             pauseAwaitsPerson: held ? true : undefined,
