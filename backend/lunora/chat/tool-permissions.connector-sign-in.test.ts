@@ -10,6 +10,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import schema from "../schema";
+import { getConnectorSignInRequest } from "./connector-sign-in-request";
 import { CONNECTOR_SIGN_IN_DECLINED, CONNECTOR_STILL_SIGNED_OUT } from "./lib/connector-sign-in-pause";
 import { discardPausedThreadSecrets } from "./lib/secret-requests";
 import { recordPendingToolApprovals, respondToToolApproval } from "./tool-permissions";
@@ -297,6 +298,64 @@ describe("answering a connector sign-in request", () => {
         await expect(answer("approve")).rejects.toMatchObject({ data: { code: THREAD_LOCKED_CODE } });
         expect(await statusOf()).toBe("pending");
         expect(continuations()).toHaveLength(0);
+    });
+});
+
+describe("the card's read of a connector sign-in request", () => {
+    const read = async (userId = OWNER, args: Record<string, unknown> = {}) =>
+        await as(userId).query(getConnectorSignInRequest as never, { approvalId: APPROVAL, threadId, ...args } as never);
+
+    it("names the connector and says it is signed out while the grant needs the person", async () => {
+        await pause();
+
+        await expect(read()).resolves.toStrictEqual({ name: "Notion", signedIn: false, slug: "notion", state: "open" });
+    });
+
+    it("turns to signed in once the grant is usable again: the state the answer accepts", async () => {
+        await pause();
+        await setStatus("connected");
+
+        await expect(read()).resolves.toStrictEqual({ name: "Notion", signedIn: true, slug: "notion", state: "open" });
+        await expect(answer("approve")).resolves.toMatchObject({ alreadyResolved: false });
+    });
+
+    it("answers nothing for a plain approval, another person, another chat or an unknown id", async () => {
+        await pause(false);
+
+        await expect(read()).resolves.toBeNull();
+
+        await harness.run(async (context: any) => {
+            const [pending] = await context.db.query("toolApprovalRuns").collect();
+
+            await context.db.patch("toolApprovalRuns", pending._id, { connectorSignIn: { slug: "notion", source: "connector" } });
+        });
+
+        await expect(read()).resolves.toStrictEqual({ name: "Notion", signedIn: false, slug: "notion", state: "open" });
+        await expect(read("user-other")).resolves.toBeNull();
+        await expect(read(OWNER, { approvalId: "nope" })).resolves.toBeNull();
+    });
+
+    it("keeps answering after the request is answered, so the card says what happened instead of turning plain", async () => {
+        await pause();
+        await setStatus("connected");
+        await answer("approve");
+
+        await expect(read()).resolves.toMatchObject({ state: "continued" });
+    });
+
+    it("says a denied request was declined, and an abandoned one closed", async () => {
+        await pause();
+        await answer("deny");
+
+        await expect(read()).resolves.toMatchObject({ state: "declined" });
+
+        await harness.run(async (context: any) => {
+            const [closing] = await context.db.query("toolApprovalRuns").collect();
+
+            await context.db.patch("toolApprovalRuns", closing._id, { resolvedBy: "abandoned" });
+        });
+
+        await expect(read()).resolves.toMatchObject({ state: "closed" });
     });
 });
 

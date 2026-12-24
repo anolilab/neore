@@ -38,6 +38,7 @@ import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import ConnectorSignInGate from "./connector-sign-in-approval";
 import CreateAgentDetails, { readCreateAgentInput } from "./create-agent-details";
 import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
 import { nextFiring, usableTimeZone } from "./follow-up-schedule";
@@ -459,7 +460,7 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
         return <CreateAgentApproval agent={agent} approvalId={part.approval?.id} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
     }
 
-    return (
+    const plain = (
         <ToolApprovalCard
             approvalId={part.approval?.id}
             canAllowForAPeriod={resolveDeviceToolName(part) === null}
@@ -471,6 +472,15 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
             threadId={threadId}
             tool={tool}
         />
+    );
+
+    // A connector tool's call may be waiting for the connector's sign-in rather than a decision: the server says so.
+    return mcp ? (
+        <ConnectorSignInGate approvalId={part.approval?.id} isOwner={isOwner} threadId={threadId} tool={tool}>
+            {plain}
+        </ConnectorSignInGate>
+    ) : (
+        plain
     );
 };
 
