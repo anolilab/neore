@@ -38,7 +38,7 @@ import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/d
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
-import { parseVoiceTranscript, voiceTranscriptPart } from "./lib/voice-note";
+import { isRecording, parseVoiceTranscript, storedTranscriptOf, voiceTranscriptPart } from "./lib/voice-note";
 import { mediaPromptTexts, refuseUnsafeMediaPrompt, savedPromptText } from "./lib/media-prompt-safety";
 import { refundMediaCharge } from "./media-refund";
 import type { StartTitleJob } from "./lib/start-title-jobs";
@@ -1086,8 +1086,10 @@ const runChatStartOnShard = async (
     // Marked once the sign-in is read, below: the prompt text the owner may not have typed.
     const promptPart = messageContent[0];
 
-    if (voiceTranscript !== undefined && body.prompt) {
-        messageContent.push(voiceTranscriptPart(voiceTranscript));
+    const transcriptPart = voiceTranscript === undefined || storedTranscriptOf([promptPart]) !== undefined ? undefined : voiceTranscriptPart(voiceTranscript);
+
+    if (transcriptPart) {
+        messageContent.push(transcriptPart);
     }
 
     // Page context goes in front of the typed text, like extracted documents,
@@ -1171,6 +1173,10 @@ const runChatStartOnShard = async (
 
             return Response.json({ error: "Could not attach the file" }, { status: 400 });
         }
+    }
+
+    if (voiceTranscript !== undefined && !resend && messageContent.every((part) => !isRecording(part))) {
+        return Response.json({ error: "A voice transcript needs its recording" }, { status: 400 });
     }
 
     const access = await accessPromise;
@@ -1406,6 +1412,10 @@ const runChatStartOnShard = async (
     }
 
     messageContent[promptIndex] = withNotTypedMarks(promptPart, notTyped);
+
+    if (transcriptPart) {
+        messageContent[messageContent.indexOf(transcriptPart)] = withNotTypedMarks(transcriptPart, notTyped);
+    }
 
     // Rate limiting. Media prompts are charged where the paid generation actually
     // runs — `/chat/media`, which the client calls next with this prompt's id —
@@ -2435,10 +2445,6 @@ const editMessageAttached = async (
             }
         }
 
-        if (voiceTranscript !== undefined && fileIds && fileIds.length > 0) {
-            messageContent.push(voiceTranscriptPart(voiceTranscript));
-        }
-
         // Add text and other content parts
         let droppedHiddenOnlyText = false;
 
@@ -2486,6 +2492,17 @@ const editMessageAttached = async (
                     break;
                 }
             }
+        }
+
+        // After the typed text, which the run below reads as the prompt. An edit that keeps the recording keeps its words, sent again or not.
+        const keptTranscript = messageContent.some((part) => isRecording(part)) ? (voiceTranscript ?? storedTranscriptOf(message.message?.content)) : undefined;
+
+        if (keptTranscript !== undefined) {
+            const part = withNotTypedMarks(voiceTranscriptPart(keptTranscript), notTyped);
+
+            messageContent.push(
+                guestNoteId === undefined ? part : { ...part, providerOptions: { neore: { ...part.providerOptions.neore, guestText: guestNoteId } } },
+            );
         }
 
         if (droppedHiddenOnlyText && messageContent.length === 0) {

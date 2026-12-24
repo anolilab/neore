@@ -277,7 +277,7 @@ export const withoutUnreadableDocuments = (options: LanguageModelV3CallOptions, 
 
 /** The call with only what this model takes. Every gateway call goes through here, a backup's and a custom endpoint's too. */
 const onlyReadable = (options: LanguageModelV3CallOptions, { modelId, provider }: { modelId: string; provider: string }): LanguageModelV3CallOptions =>
-    withoutUnreadableDocuments(withVoiceNotesFor(options, hearsVoiceNotes(modelId)), provider);
+    withoutUnreadableDocuments({ ...options, prompt: withVoiceNotesFor(options.prompt, hearsVoiceNotes(modelId)) }, provider);
 
 export type GatewayError = Error & { fallbackReason?: string; rateLimit?: ProviderRateLimit; statusCode?: number };
 

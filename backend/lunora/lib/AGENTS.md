@@ -51,7 +51,7 @@
   from args), in-progress state lives under `upload-state/<userId>/` (another
   caller's upload id is a 404), a create declaring more than its declared
   type's chat cap (`uploadLimitFor`) or no size is a 413, a type off
-  `UPLOAD_ALLOWED_MIME` a 415, each create is charged to `uploads/create`, and
+  `CHAT_UPLOAD_ALLOWED_MIME` a 415, each create is charged to `uploads/create`, and
   `GET` is a 405. That is only the client's DECLARATION: the finalize
   procedures take the staged object by `uploadId` alone, rebuild its key from
   the caller's identity and check the REAL bytes (`takeStagedUpload`: size cap,

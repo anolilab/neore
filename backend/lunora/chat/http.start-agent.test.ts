@@ -84,6 +84,7 @@ let failAfterMessage = false;
 /** What the send's claim answers (`claimChatStart`), for a send with a `clientMessageId`. */
 let claimOutcome: unknown = null;
 let failStream = false;
+let attachedMediaType = "audio/wav";
 
 const run = async <T>(body: (ctx: any) => Promise<T>): Promise<T> => await harness.run(body);
 
@@ -165,7 +166,7 @@ const fakeContext = (): any => {
                 }
                 // A voice note the caller uploaded.
                 case "agent_files:getFileForUser": {
-                    return { filename: "note.wav", hash: "h", mediaType: "audio/wav", storageId: "agent-files/note" };
+                    return { filename: "note.wav", hash: "h", mediaType: attachedMediaType, storageId: "agent-files/note" };
                 }
                 case "agent_messages:getMessagesByIds": {
                     return await run(async (ctx) => await Promise.all(args.messageIds.map(async (id: string) => await ctx.db.get("messages", id))));
@@ -521,6 +522,25 @@ describe("/chat/start with a voice note", () => {
         expect(saved).toContain(JSON.stringify({ providerOptions: { neore: { voiceTranscript: true } }, text: "Book the room", type: "text" }));
         expect(saved).toContain('"mediaType":"audio/wav"');
         expect(saved).not.toContain("Please analyze the uploaded file.");
+    });
+
+    it("keeps a typed question in front of the note's words", async () => {
+        await start({ fileIds: [NOTE], prompt: "What did I say?", voiceTranscript: "Book the room" });
+
+        const saved = JSON.stringify(savedPrompts);
+
+        expect(saved.indexOf("What did I say?")).toBeLessThan(saved.indexOf("Book the room"));
+        expect(saved).toContain("voiceTranscript");
+    });
+
+    it("refuses a transcript that comes with no recording", async () => {
+        attachedMediaType = "application/pdf";
+
+        const response = await start({ fileIds: [NOTE], voiceTranscript: "Book the room" });
+
+        attachedMediaType = "audio/wav";
+
+        expect([response.status, savedPrompts.length]).toStrictEqual([400, 0]);
     });
 
     it("refuses a transcript that is no text or longer than any note, before saving anything", async () => {

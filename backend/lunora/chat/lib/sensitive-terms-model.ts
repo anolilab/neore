@@ -13,6 +13,7 @@ import type { Instructions, ModelMessage, StreamTextTransform, SystemModelMessag
 import type { SensitiveTermMask, SensitiveTermUnmaskStream, TermEncoder } from "./sensitive-terms";
 
 import { jsonStringContent } from "./sensitive-terms";
+import { withoutRecordings } from "./voice-note";
 
 /** What a step gives the model: its system instructions and its messages. */
 export interface ModelInput {
@@ -111,7 +112,8 @@ const maskMessage = (mask: SensitiveTermMask, message: ModelMessage): ModelMessa
                 content:
                     typeof message.content === "string"
                         ? mask.mask(message.content)
-                        : message.content.map((part) => (part.type === "text" ? { ...part, text: mask.mask(part.text) } : part)),
+                        : // A term said aloud cannot be masked, so a recording stays here and its masked transcript goes.
+                          withoutRecordings(message.content).map((part) => (part.type === "text" ? { ...part, text: mask.mask(part.text) } : part)),
             };
         }
         default: {

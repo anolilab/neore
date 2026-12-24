@@ -44,8 +44,6 @@ export const normalizeContentType = (contentType: string): string => contentType
 /** What a chat takes: the shared list, and a voice note, which the vault and a workflow bundle do not. */
 export const CHAT_UPLOAD_ALLOWED_MIME: ReadonlyArray<string> = [...UPLOAD_ALLOWED_MIME, VOICE_NOTE_MIME_TYPE];
 
-const isAllowedType = (contentType: string): boolean => CHAT_UPLOAD_ALLOWED_MIME.includes(contentType);
-
 /** The cap for `contentType`: its per-kind chat limit, never above what finalize can hold. */
 export const uploadLimitFor = (contentType: string): number => Math.min(chatAttachmentLimit(contentType).maxBytes, FINALIZE_MAX_BYTES);
 
@@ -85,6 +83,8 @@ export const takeStagedUpload = async <T>(
     uploadId: string,
     maxBytesFor: (contentType: string) => number,
     use: (upload: StagedUpload) => Promise<T>,
+    /** The types this caller takes; a voice note belongs to a chat only. */
+    allowedTypes: ReadonlyArray<string> = UPLOAD_ALLOWED_MIME,
 ): Promise<T> => {
     if (!isUploadId(uploadId)) {
         throw expired();
@@ -107,7 +107,7 @@ export const takeStagedUpload = async <T>(
 
         const contentType = normalizeContentType(object.httpMetadata?.contentType ?? "");
 
-        if (!isAllowedType(contentType)) {
+        if (!allowedTypes.includes(contentType)) {
             await object.body?.cancel();
 
             throw unsupportedType();
@@ -181,33 +181,40 @@ export interface FinalizedChatFile {
  * (or deduplicated into an existing row for the same bytes) with a grant for `userId`, and queued for text extraction.
  */
 export const finalizeStagedUploadFile = async (ctx: ActionCtx, userId: string, args: { filename: string; uploadId: string }): Promise<FinalizedChatFile> =>
-    await takeStagedUpload(ctx, userId, args.uploadId, uploadLimitFor, async ({ bytes, contentType }) => {
-        const maxBytes = uploadLimitFor(contentType);
-        const {
-            file: { fileId, storageId, url },
-        } = await storeFile(
-            ctx,
-            { bytes, type: contentType },
-            {
-                allowedContentTypes: CHAT_UPLOAD_ALLOWED_MIME,
-                filename: args.filename,
-                maxSize: maxBytes,
-                // The uploader's grant: what lets them attach this file to a message.
-                userId,
-            },
-        );
+    await takeStagedUpload(
+        ctx,
+        userId,
+        args.uploadId,
+        uploadLimitFor,
+        async ({ bytes, contentType }) => {
+            const maxBytes = uploadLimitFor(contentType);
+            const {
+                file: { fileId, storageId, url },
+            } = await storeFile(
+                ctx,
+                { bytes, type: contentType },
+                {
+                    allowedContentTypes: CHAT_UPLOAD_ALLOWED_MIME,
+                    filename: args.filename,
+                    maxSize: maxBytes,
+                    // The uploader's grant: what lets them attach this file to a message.
+                    userId,
+                },
+            );
 
-        // Text extraction runs in the background via the document-parser Worker.
-        if (isServiceBound(ctx, "documentParser")) {
-            await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, {
-                fileId: fileId as Id<"chatFiles">,
-                mediaType: contentType,
-                storageId,
-            });
-        }
+            // Text extraction runs in the background via the document-parser Worker.
+            if (isServiceBound(ctx, "documentParser")) {
+                await ctx.scheduler.runAfter(0, internal.agent.extraction.extractDocumentText, {
+                    fileId: fileId as Id<"chatFiles">,
+                    mediaType: contentType,
+                    storageId,
+                });
+            }
 
-        return { fileId: fileId as Id<"chatFiles">, mediaType: contentType, storageId, url };
-    });
+            return { fileId: fileId as Id<"chatFiles">, mediaType: contentType, storageId, url };
+        },
+        CHAT_UPLOAD_ALLOWED_MIME,
+    );
 
 /** What the browser's finalize procedures answer: the file and its URL only, from {@link finalizeStagedUploadFile}. */
 export const finalizeStagedUpload = async (

@@ -106,6 +106,7 @@ import { type RunLatch, toolsUnderLatch } from "./lib/run-latch";
 import { toUserFacingError } from "./lib/user-facing-error";
 import { isTeammateSteerPrompt } from "../lib/guest-text";
 import { TEAMMATE_STEERING } from "../env";
+import { isRecording } from "./lib/voice-note";
 
 const LATCHED_GROUP_MESSAGE = "This message was added by another person and cannot be answered by a group. Send your own message instead.";
 
@@ -339,7 +340,9 @@ export const runStreamingAgent = internalAction
                 // `saveMessage({ metadata: { fileIds } })` spreads its metadata onto the
                 // message row itself (see agent/client/messages.ts), so attachments land
                 // in `message.fileIds` — there is no `metadata` column on `messages`.
-                const fileIds = message?.fileIds;
+                // A voice note is no document: a message with only recordings gets no note about attached documents.
+                const attached = Array.isArray(message?.message?.content) ? message.message.content.filter((part) => part.type === "file") : [];
+                const fileIds = attached.length > 0 && attached.every((part) => isRecording(part)) ? undefined : message?.fileIds;
 
                 // The space the run is in, whose policy applies to the person's settings it reads (`policyOrganizationOf`).
                 const policyOrganization = policyOrganizationOf(thread, organizationId);

@@ -30,6 +30,7 @@ import { inlineToolResultImages, isLocalOrigin } from "./files";
 import { embedMessages, fetchContextWithPrompt } from "./search";
 import { withApprovedToolModelOutputs } from "./tool-approval";
 import type { ActionCtx as ActionContext, AgentComponent, Config, Options, TakeSteer } from "./types";
+import { hearsVoiceNotes, withVoiceNotesFor } from "../../chat/lib/voice-note";
 
 const startGeneration = async <T, Tools extends ToolSet = ToolSet, CustomContext extends object = object>(
     context_: ActionContext & CustomContext,
@@ -268,7 +269,13 @@ const startGeneration = async <T, Tools extends ToolSet = ToolSet, CustomContext
                 ? await inlineToolResultImages(approvedMessages)
                 : (approvedMessages ?? context.messages);
         // A resumed run's memory-tool results go out only while its guard lets them: before compression, which would copy them into text.
-        const modelMessages = await guardMemoryReplay(context_, readableMessages);
+        const guardedMessages = await guardMemoryReplay(context_, readableMessages);
+        // Before the SDK turns the messages into a call, which downloads every file in them for every step. A backup that hears keeps the
+        // newest recording in; the gateway client leaves it out again for a model that does not.
+        const modelMessages = withVoiceNotesFor(
+            guardedMessages,
+            [modelId, ...(fallback?.backupsServing({ hasTools: false, messages: [] }) ?? [])].some((id) => hearsVoiceNotes(id)),
+        );
         // A backup that would be skipped for this call (tools, images or documents it cannot take, including an approved
         // result's screenshot) does not size this prompt.
         const hasTools = Object.keys(args.tools ?? {}).length > 0;

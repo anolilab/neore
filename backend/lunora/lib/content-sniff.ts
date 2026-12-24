@@ -21,6 +21,8 @@ const GIF = ascii("GIF8");
 const RIFF = ascii("RIFF");
 const WEBP = ascii("WEBP");
 const WAVE = ascii("WAVE");
+/** A WAV format chunk up to its sample rate: PCM (1), one channel, 16,000 Hz. */
+const WAV_PCM_MONO_16K = [...ascii("fmt "), 16, 0, 0, 0, 1, 0, 1, 0, 0x80, 0x3e, 0, 0];
 const BMP = ascii("BM");
 const ICO = [0x00, 0x00, 0x01, 0x00];
 /** Office Open XML (docx/xlsx/pptx) and every other zip. */
@@ -65,7 +67,8 @@ export const contentMatchesType = (head: Uint8Array, contentType: string): boole
             return startsWith(head, ZIP);
         }
         case "audio/wav": {
-            return startsWith(head, RIFF) && startsWith(head, WAVE, 8);
+            // The one recording format (16 kHz, mono, 16-bit PCM), so the size limit is a length limit too: a slower format fits more in it.
+            return startsWith(head, RIFF) && startsWith(head, WAVE, 8) && startsWith(head, WAV_PCM_MONO_16K, 12) && startsWith(head, [16, 0], 34);
         }
         case "image/bmp": {
             return startsWith(head, BMP);

@@ -221,6 +221,33 @@ describe(finalizeStagedUpload, () => {
 describe(takeStagedUpload, () => {
     const UPLOAD = "V1StGXR8_Z5jdHi6B-myT";
 
+    it("takes a voice note for a chat only: the vault's list has no recording", async () => {
+        const ctx = actionContext();
+        const note = new Uint8Array(44);
+
+        note.set(new TextEncoder().encode("RIFF"));
+        note.set(new TextEncoder().encode("WAVEfmt "), 8);
+        note.set([16, 0, 0, 0, 1, 0, 1, 0, 0x80, 0x3e, 0, 0], 16);
+        note.set([2, 0, 16, 0], 32);
+        stage(ALICE, UPLOAD, note, "audio/wav");
+
+        expect(
+            await codeOf(
+                takeStagedUpload(
+                    ctx as never,
+                    ALICE,
+                    UPLOAD,
+                    () => 5 * MB,
+                    async () => "taken",
+                ),
+            ),
+        ).toBe(CHAT_UPLOAD_UNSUPPORTED_TYPE);
+
+        stage(ALICE, UPLOAD, note, "audio/wav");
+
+        await expect(finalize(ctx, ALICE, UPLOAD)).resolves.toMatchObject({ fileId: expect.anything() });
+    });
+
     it("holds the bytes to the caller's own cap — the vault's 5 MB, not the chat's 25 MB", async () => {
         const ctx = actionContext();
         const big = new Uint8Array(5 * MB + 1);

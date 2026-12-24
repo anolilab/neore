@@ -3,6 +3,8 @@ import type { LanguageModelV3CallOptions } from "@ai-sdk/provider";
 import { describe, expect, it } from "vitest";
 
 import { GatewayLanguageModel } from "./gateway-language-model";
+import { createSensitiveTermMask } from "./sensitive-terms";
+import { createModelInputFilter } from "./sensitive-terms-model";
 import { hearsVoiceNotes, UNHEARD_VOICE_NOTE, voiceTranscriptPart, withVoiceNotesFor } from "./voice-note";
 
 const recording = (name: string) => {
@@ -20,7 +22,10 @@ const call = (...turns: object[][]): LanguageModelV3CallOptions =>
             }),
         ],
     }) as unknown as LanguageModelV3CallOptions;
-const turnsOf = (options: LanguageModelV3CallOptions) => options.prompt.slice(1).map((message) => message.content);
+const turnsOf = (options: LanguageModelV3CallOptions, isHearing: boolean) =>
+    withVoiceNotesFor(options.prompt, isHearing)
+        .slice(1)
+        .map((message) => message.content);
 
 describe(withVoiceNotesFor, () => {
     const twoNotes = call(
@@ -28,25 +33,36 @@ describe(withVoiceNotesFor, () => {
         [typed("And this?"), voiceTranscriptPart("Make it two"), recording("second")],
     );
 
-    it("sends a model that hears the newest recording, and an older one as its transcript", () => {
-        expect(turnsOf(withVoiceNotesFor(twoNotes, true))).toStrictEqual([[voiceTranscriptPart("Book the room")], [typed("And this?"), recording("second")]]);
-    });
-
-    it("sends any other model the transcripts and no recording", () => {
-        expect(turnsOf(withVoiceNotesFor(twoNotes, false))).toStrictEqual([
+    it("keeps the newest recording for a model that hears, and every transcript", () => {
+        expect(turnsOf(twoNotes, true)).toStrictEqual([
             [voiceTranscriptPart("Book the room")],
-            [typed("And this?"), voiceTranscriptPart("Make it two")],
+            [typed("And this?"), voiceTranscriptPart("Make it two"), recording("second")],
         ]);
     });
 
-    it("says that a note without a transcript was not heard, instead of dropping it silently", () => {
-        expect(turnsOf(withVoiceNotesFor(call([recording("only")]), false))).toStrictEqual([[typed(UNHEARD_VOICE_NOTE)]]);
+    it("keeps no recording for any other model", () => {
+        expect(turnsOf(twoNotes, false)).toStrictEqual([[voiceTranscriptPart("Book the room")], [typed("And this?"), voiceTranscriptPart("Make it two")]]);
     });
 
-    it("leaves a call without a recording alone", () => {
-        const plain = call([typed("Hello"), { data: "storage:agent-files/pdf", mediaType: "application/pdf", type: "file" }]);
+    it("says that a note without a transcript was left out, instead of dropping it silently", () => {
+        expect(turnsOf(call([recording("only")]), false)).toStrictEqual([[typed(UNHEARD_VOICE_NOTE)]]);
+    });
 
-        expect(withVoiceNotesFor(plain, false)).toBe(plain);
+    it("leaves messages without a recording alone", () => {
+        const { prompt } = call([typed("Hello"), { data: "storage:agent-files/pdf", mediaType: "application/pdf", type: "file" }]);
+
+        expect(withVoiceNotesFor(prompt, false)).toBe(prompt);
+    });
+});
+
+describe("a person with sensitive terms", () => {
+    it("has the recording left out, since a term said aloud cannot be masked, and the masked transcript sent", () => {
+        const filter = createModelInputFilter(createSensitiveTermMask([{ id: "a1b2c3d4", term: "Falcon" }]));
+        const [message] = filter({ messages: [{ content: [voiceTranscriptPart("Falcon ships in May"), recording("note")], role: "user" }] } as never).messages;
+
+        expect(JSON.stringify(message)).not.toContain("Falcon");
+        expect(JSON.stringify(message)).not.toContain("audio/wav");
+        expect(JSON.stringify(message)).toContain("ships in May");
     });
 });
 
@@ -59,7 +75,7 @@ describe(hearsVoiceNotes, () => {
 });
 
 describe("the call a gateway model makes", () => {
-    it.each(["doGenerate", "doStream"] as const)("%s carries the recording only for a model that hears", async (method) => {
+    it.each(["doGenerate", "doStream"] as const)("%s carries the transcript always and the recording only for a model that hears", async (method) => {
         const options = call([voiceTranscriptPart("Book the room"), recording("note")]);
         const bodies: string[] = [];
 
@@ -79,7 +95,7 @@ describe("the call a gateway model makes", () => {
         }
 
         expect(bodies.map((body) => [body.includes("audio/wav"), body.includes("Book the room")])).toStrictEqual([
-            [true, false],
+            [true, true],
             [false, true],
         ]);
     });
