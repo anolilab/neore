@@ -51,6 +51,16 @@ export interface CreatePullRequestInput {
     title: string;
 }
 
+/** How `git` itself reaches a host over https with a person's token, sent as the password of a Basic sign-in. */
+export interface GitAccess {
+    /** Where a repository is cloned from and pushed to. It lies under the driver's `webOrigin`, and the token goes nowhere above that. */
+    cloneUrl: (repo: string) => string;
+    /** Whether git may follow a redirect while it carries the token. Only where the host moves a renamed repository that way. */
+    followRedirects: boolean;
+    /** The user name the host wants beside a token; empty for a host that wants none. */
+    user: string;
+}
+
 export interface CreatedPullRequest {
     /** The host's web page for the pull request it opened. */
     url: string;
@@ -89,6 +99,8 @@ export interface HostDriver {
      * `pullRequest.create` reads as unsupported.
      */
     createPullRequest?: (request: HostRequest, input: CreatePullRequestInput) => Promise<CreatedPullRequest>;
+    /** The longest description a pull request takes, on a host that takes less than we write. */
+    readonly descriptionMaxChars?: number;
     /**
      * Rewrites one of the signed-in user's own comments (`ThreadComment.canEdit`), by the id its list gave. `bodyAtRead` is the text the
      * person started from: the driver reads the comment again and refuses (409, `COMMENT_CHANGED_REASON`) when it is no longer that.
@@ -106,6 +118,8 @@ export interface HostDriver {
     getBranchSha: (request: HostRequest, repo: string, branch: string) => Promise<string | undefined>;
     getMergeStatus: (request: HostRequest, ref: PullRequestRef) => Promise<MergeStatus>;
     getPullRequest: (request: HostRequest, ref: PullRequestRef) => Promise<PullRequestDetail>;
+    /** Optional: without it a repository of this host is cloned with no credential, and nothing is pushed to it. */
+    readonly git?: GitAccess;
     /** The request headers the host's API wants, besides the token. */
     readonly headers: Record<string, string>;
     /** Whether `login` has the shape of a reviewer login on this host (not whether the account exists). */

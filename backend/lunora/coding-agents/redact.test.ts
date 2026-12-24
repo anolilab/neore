@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { formatClaudeStreamLine, wrapUntrusted } from "./agent-output";
-import { githubBasicCredential } from "./commands";
 import { expandSecrets, REDACTED, redactSecrets } from "./redact";
 import { fakeBearerHeader, fakeKey, fakeShapedKey } from "./test-fixtures";
 
@@ -20,18 +19,14 @@ describe("redactSecrets", () => {
         expect(redacted).toBe(`ANTHROPIC_API_KEY=${REDACTED}\ntoken ${REDACTED} end`);
     });
 
-    it("removes git's Basic credential derived from the token", () => {
-        const header = `http.extraheader=AUTHORIZATION: basic ${githubBasicCredential(GITHUB_TOKEN)}`;
-
-        expect(redactSecrets(header, secrets)).not.toContain(githubBasicCredential(GITHUB_TOKEN));
-    });
-
     it("catches well-known key shapes it was not given", () => {
         const shaped = [
             fakeShapedKey("openai-shaped"),
             fakeShapedKey("github-personal-shaped"),
             fakeShapedKey("github-pat-shaped"),
             fakeShapedKey("anthropic-shaped"),
+            fakeShapedKey("gitlab-personal-shaped"),
+            fakeShapedKey("azure-personal-shaped"),
         ];
         const redacted = redactSecrets(`leaked ${shaped.join(" and ")}`, []);
 

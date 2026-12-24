@@ -284,6 +284,8 @@ export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
             return found.success ? found.data.commit.id : undefined;
         },
         getPullRequest,
+        // Any user name does for a personal access token; this one also takes an OAuth token.
+        git: { cloneUrl: host.cloneUrl, followRedirects: false, user: "oauth2" },
         headers: { Accept: "application/json", "User-Agent": "neore-chat" },
         issues: gitlabIssueReader(host),
         kind: "gitlab",
