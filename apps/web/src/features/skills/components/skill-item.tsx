@@ -18,6 +18,8 @@ import { useCRPCClient } from "@/lib/lunora/crpc";
 export type ListedSkill = {
     /** Owner, or an admin of the organization it is shared with. Decided by the backend. */
     canEdit?: boolean;
+    /** May offer a change someone else approves. Decided by the backend. */
+    canSuggest?: boolean;
     enabled?: boolean;
     /** Another user's marketplace skill this user installed. Read-only here — fork to change it. */
     isInstalled?: boolean;
@@ -33,11 +35,28 @@ interface SkillItemProps {
     /** Downloads the skill as SKILL.md (or a .zip with its files). */
     onExport: (skill: ListedSkill) => void;
     onFork: (skill: ListedSkill) => void;
+    onSuggest: (skill: ListedSkill) => void;
+    /** Opens the skill's suggestions. */
+    onSuggestions: (skill: ListedSkill) => void;
     onUninstall: (skill: ListedSkill) => void;
+    /** Suggestions on this skill waiting on the caller. */
+    pendingSuggestions?: number;
     skill: ListedSkill;
 }
 
-const SkillItem = ({ canDelete, isBusy = false, onDelete, onEdit, onExport, onFork, onUninstall, skill }: SkillItemProps) => {
+const SkillItem = ({
+    canDelete,
+    isBusy = false,
+    onDelete,
+    onEdit,
+    onExport,
+    onFork,
+    onSuggest,
+    onSuggestions,
+    onUninstall,
+    pendingSuggestions = 0,
+    skill,
+}: SkillItemProps) => {
     const { t } = useLingui();
     const crpcClient = useCRPCClient();
     // Enabled state comes from the skill (joined from userSkills table). A local override holds
@@ -132,9 +151,19 @@ const SkillItem = ({ canDelete, isBusy = false, onDelete, onEdit, onExport, onFo
                         </Badge>
                     )}
                     {/* Who may edit it, where the owner said so. */}
-                    {skill.visibility === "organization" && (skill.orgAccess === "edit" || skill.orgAccess === "view") && (
+                    {skill.visibility === "organization" && skill.orgAccess === "edit" && (
                         <Badge className="text-xs" variant="outline">
-                            {skill.orgAccess === "edit" ? t`Members can edit` : t`View only for members`}
+                            {t`Members can edit`}
+                        </Badge>
+                    )}
+                    {skill.visibility === "organization" && skill.orgAccess === "suggest" && (
+                        <Badge className="text-xs" variant="outline">
+                            {t`Members can suggest changes`}
+                        </Badge>
+                    )}
+                    {skill.visibility === "organization" && skill.orgAccess === "view" && (
+                        <Badge className="text-xs" variant="outline">
+                            {t`View only for members`}
                         </Badge>
                     )}
                     {skill.config?.searchMode && (
@@ -143,6 +172,20 @@ const SkillItem = ({ canDelete, isBusy = false, onDelete, onEdit, onExport, onFo
                         </Badge>
                     )}
                 </div>
+
+                {/* Suggestions: offered to members who may not edit, decided by those who may. */}
+                {(skill.canSuggest || pendingSuggestions > 0 || (skill.canEdit && skill.visibility === "organization" && skill.orgAccess === "suggest")) && (
+                    <div className="flex flex-wrap gap-2">
+                        {skill.canSuggest && (
+                            <Button onClick={() => onSuggest(skill)} size="sm" variant="outline">
+                                {t`Suggest a change`}
+                            </Button>
+                        )}
+                        <Button onClick={() => onSuggestions(skill)} size="sm" variant="ghost">
+                            {pendingSuggestions > 0 ? t`Suggestions (${pendingSuggestions})` : t`Suggestions`}
+                        </Button>
+                    </div>
+                )}
 
                 {/* Actions */}
                 <div className="flex items-center justify-between pt-1">

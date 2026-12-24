@@ -1180,6 +1180,18 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
 
+        // The suggestion queue: suggestions against the account's items and its pending ones go, decided ones it wrote are
+        // pseudonymised (`content-proposals/gdpr.ts`).
+        await drain(
+            "erase-content-proposals",
+            async (round) =>
+                await context.run(
+                    internal.content_proposals.gdpr.eraseContentProposals,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "erase-content-proposals", round) },
+                ),
+        );
+
         // The sharing history the account is part of: its id in a row becomes the marker, and a row with no live person left goes
         // (`sharing-history/gdpr.ts`). After the final snapshot drain, so no create that began before the erasing marker can still write.
         await drain(

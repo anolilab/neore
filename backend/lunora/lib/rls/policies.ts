@@ -544,6 +544,9 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     cleanupConfigs: "admin-only configuration",
     cleanupLogs: "admin-only logs",
     connectorDefinitions: "global connector catalog",
+    contentProposalBodies: "the text of a suggestion; read only by procedures that first decide the viewer from the item's access or the proposer",
+    contentProposals:
+        "every access is a procedure that decides the viewer from the item's access (`canWriteSkill`, `mayEditProject`, the proposer); the approver set (the owner, organization admins, members at level edit) is not expressible as a read filter",
     cronRuns: "cron slot claims; system only",
     documentHistory: "audit trail written by triggers; no client read",
     groupChatSkillIndex:

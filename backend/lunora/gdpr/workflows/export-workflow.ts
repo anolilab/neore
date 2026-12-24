@@ -28,6 +28,7 @@ import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from 
 import { type RevocationResume, revocationsExportObjectKey, revocationsExportPageKey, storeRevocationPages } from "../../public-api/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
 import { projectNotesExportKey } from "../../project-notes/limits";
+import { contentProposalsExportKey } from "../../content-proposals/gdpr";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
@@ -615,6 +616,17 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                     ),
             )) as { stored: boolean };
 
+            // The suggestions the user wrote, stored the same way: their text can pass what a step's result carries.
+            const { stored: contentProposalsStored } = (await context.step.do(
+                "store-content-proposals",
+                async () =>
+                    await context.run(
+                        internal.content_proposals.gdpr.storeContentProposalsExport,
+                        { key: contentProposalsExportKey(browserPrefix), runKey: scope, userId },
+                        { dedupId: stepDedupId(scope, "store-content-proposals") },
+                    ),
+            )) as { stored: boolean };
+
             await progress({ currentStep: "collecting_usage", progress: 70 });
             const collected = await collectUsageExport(usageIo);
 
@@ -649,6 +661,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             browserPages,
                             browserPrefix,
                             codingAgentRuns,
+                            contentProposalsStored,
                             conversations,
                             devices,
                             evals,

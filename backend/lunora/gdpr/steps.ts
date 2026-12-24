@@ -6,6 +6,7 @@ import { viewText } from "../chat/lib/sensitive-terms";
 import { readStoredTerms } from "../chat/sensitive-terms-store";
 import { readStoredText } from "../lib/storage-read";
 import { projectNotesExportKey } from "../project-notes/limits";
+import { contentProposalsExportKey } from "../content-proposals/gdpr";
 import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
     CHAT_FILE_METADATA_CHUNK,
@@ -988,6 +989,8 @@ export const generateExportFile = internalAction
         // Coding-agent runs (`coding-agents/gdpr.ts`). Optional for the same
         // in-flight-replay reason as `threadTags`.
         codingAgentRuns: v.optional(v.any()),
+        // The workflow stored the suggestions the user wrote under `browserPrefix` (`content-proposals/gdpr.ts`): read here.
+        contentProposalsStored: v.optional(v.boolean()),
         conversations: v.any(),
         // Paired devices and their call audit (`devices/gdpr.ts`). Optional for
         // the same in-flight-replay reason as `threadTags`.
@@ -1248,6 +1251,15 @@ export const generateExportFile = internalAction
             throw new Error("The learned procedures were stored without a prefix to read them from");
         }
 
+        if (args.contentProposalsStored === true && browserPrefix === undefined) {
+            throw new Error("The suggestions were stored without a prefix to read them from");
+        }
+
+        const contentSuggestions =
+            args.contentProposalsStored === true && browserPrefix !== undefined
+                ? (JSON.parse(await readStoredText(context.storage, contentProposalsExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
+                : [];
+
         const learnedSkills =
             args.learnedSkillsStored === true && browserPrefix !== undefined
                 ? (JSON.parse(await readStoredText(context.storage, learnedSkillsExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
@@ -1324,6 +1336,7 @@ export const generateExportFile = internalAction
             bots: args.bots ?? { bots: [] },
             browser,
             codingAgentRuns: args.codingAgentRuns ?? [],
+            contentSuggestions,
             conversations: args.conversations,
             dataSubject: {
                 email: args.userEmail,

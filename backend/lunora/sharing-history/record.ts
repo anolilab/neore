@@ -60,3 +60,16 @@ export const recordSharingEvent = async (ctx: Pick<MutationCtx, "db" | "now">, i
         throw error;
     }
 };
+
+/**
+ * The {@link recordSharingEvent} of a write that spans D1 rows and this shard's own, which only the shard rolls back: failing there
+ * would leave half of it, so a row that cannot be written is dropped (and logged). The history can miss an event; it never records
+ * one that did not happen.
+ */
+export const recordSharingEventAfterWrite = async (ctx: Pick<MutationCtx, "db" | "now">, input: SharingEventInput): Promise<void> => {
+    try {
+        await recordSharingEvent(ctx, input);
+    } catch {
+        // Logged as `sharing.event_write_failed`.
+    }
+};

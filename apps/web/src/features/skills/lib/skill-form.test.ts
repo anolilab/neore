@@ -98,6 +98,8 @@ describe(orgAccessToSave, () => {
         ["edit", "edit", "edit"],
         ["view", "edit", "view"],
         ["view", "view", "view"],
+        ["view", "suggest", "view"],
+        ["suggest", undefined, "suggest"],
         ["view", "none", "none"],
         ["view", undefined, "none"],
     ] as const)("sends %s over a stored %s as %s", (choice, stored, sent) => {

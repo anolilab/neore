@@ -157,6 +157,9 @@ const NEVER_LIVE: ReadonlySet<string> = new Set<ApiPath>([
     "sharing_history_functions:listSharingHistory",
     "skills_marketplace:browseSkills",
     "skills_marketplace:searchSkills",
+    // `.global()` suggestion rows written from other people's shards: the panels refetch.
+    "skills_proposals:getSkillProposal",
+    "skills_proposals:listSkillProposals",
     "workflow_gallery:browseGallery",
     "workflow_gallery:getFeaturedWorkflows",
 ]);
