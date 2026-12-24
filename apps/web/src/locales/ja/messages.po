@@ -2902,6 +2902,10 @@ msgstr "ソフトウェアチーム"
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "ステートレスなチャットは組織と共有できません。"
 
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "A sub-agent that would run on a different model than the reply that starts it waits for your approval, also when you let the assistant start sub-agents on its own."
+msgstr "起動元の返信とは別のモデルで実行されるサブエージェントは、アシスタントによる自動起動を許可している場合でも、承認を待ちます。"
+
 #: src/features/chat/move/move-copy.ts
 msgid "A submodule"
 msgstr "サブモジュール"
@@ -4465,6 +4469,10 @@ msgid "Allow \"{tool}\" from {server}?"
 msgstr "{server} の「{tool}」を許可しますか？"
 
 #: src/features/chat/thread/tool-approval.tsx
+msgid "Allow \"{tool}\" to run on {modelName}?"
+msgstr "「{tool}」を {modelName} で実行することを許可しますか？"
+
+#: src/features/chat/thread/tool-approval.tsx
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Allow \"{tool}\"?"
 msgstr "「{tool}」を許可しますか？"
@@ -4828,6 +4836,10 @@ msgstr "このフォルダーの別のチャットが作業中です。終了し
 #: src/features/chat/move/move-copy.ts
 msgid "Another chat in this folder was working."
 msgstr "このフォルダーの別のチャットが作業中でした。"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "another model"
+msgstr "別のモデル"
 
 #: src/features/chat/move/move-copy.ts
 msgid "Another move was already under way."
@@ -5556,6 +5568,14 @@ msgstr "すべてのモデルに何でも質問..."
 #: src/features/home/components/home-page.tsx
 msgid "Ask anything to start a new chat…"
 msgstr "何でも質問して新しいチャットを始めましょう…"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Ask before using another model"
+msgstr "別のモデルを使う前に確認する"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "ask first"
+msgstr "先に確認"
 
 #: src/features/marketing/landing-chat/approval-answer.tsx
 msgid "Ask me again"
@@ -10976,6 +10996,10 @@ msgstr "ページを保存できませんでした"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Could not save the role"
 msgstr "ロールを保存できませんでした"
+
+#: src/features/settings/components/chat/ask-before-other-model-setting.tsx
+msgid "Could not save the setting"
+msgstr "設定を保存できませんでした"
 
 #: src/features/develop/components/review-panel.tsx
 msgid "Could not save the summary, so nothing was submitted. Try again."

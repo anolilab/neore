@@ -25,6 +25,8 @@ export const userSettingsFieldsWithoutUserId = {
     accentColor: v.optional(
         v.union(v.literal("default"), v.literal("blue"), v.literal("violet"), v.literal("green"), v.literal("orange"), v.literal("rose"), v.literal("teal")),
     ),
+    // Ask before a sub-agent runs on another model than the reply that delegates (`sub-agents/delegation-model.ts`). Absent means on.
+    askBeforeOtherModel: v.optional(v.boolean()),
     // Archive threads with no activity for this many days (`agent/auto-archive.ts`). 0 or absent = off.
     autoArchiveAfterDays: v.optional(
         v.number().check((value) => value === 0 || (Number.isSafeInteger(value) && value >= 7 && value <= 365), {
