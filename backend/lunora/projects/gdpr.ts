@@ -300,6 +300,8 @@ export const collectOwnedProjectsForExport = internalQuery
                     machineId: v.optional(v.string()),
                     path: v.optional(v.string()),
                     projectId: v.string(),
+                    // What the organization's members may do with the rule files.
+                    ruleFileOrgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("suggest"))),
                     // The computer, agent and folder id a personal project's next host thread starts on (`acp/lib/project-runner.ts`).
                     // An organization project's default is each person's own, exported with their settings.
                     runner: v.optional(v.object({ agentKey: v.string(), deviceId: v.string(), folderId: v.string() })),
@@ -330,6 +332,7 @@ export const collectOwnedProjectsForExport = internalQuery
                 ...(row.machineId !== undefined && { machineId: row.machineId }),
                 ...(row.path !== undefined && { path: row.path }),
                 projectId: row._id,
+                ...(row.ruleFileOrgAccess !== undefined && { ruleFileOrgAccess: row.ruleFileOrgAccess }),
                 ...(runner && { runner }),
                 sharingEnabled: row.isPublic === true,
                 ...(row.subAgentRoles !== undefined && { subAgentRoles: row.subAgentRoles }),

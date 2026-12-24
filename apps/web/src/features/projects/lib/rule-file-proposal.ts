@@ -45,10 +45,15 @@ export const buildRuleFileDiff = (
             continue;
         }
 
-        const next = revealHidden(after[field]);
-
-        hidden += next.count;
-        changes.push({ field, lines: diffLines(revealHidden(before[field]).text, next.text) });
+        hidden += revealHidden(after[field]).count;
+        // Compared as written, and only then spelled out: spelled out first, a hidden character and its own code point written as
+        // text would read as the same line.
+        changes.push({
+            field,
+            lines: diffLines(before[field], after[field]).map((line) => {
+                return { ...line, text: revealHidden(line.text).text };
+            }),
+        });
     }
 
     return { changes, hidden };

@@ -9,6 +9,8 @@ import { eraseProposalsOfProject, sweepContentProposals, voidItemProposals, void
 import { CLAIM_TTL_MS, PENDING_TTL_MS } from "../content-proposals/limits";
 import { compareStrings } from "../lib/collections";
 import { updateProject } from "../agent/projects";
+import { collectOwnedProjectsForExport } from "./gdpr";
+import { systemDb } from "../lib/rls/scope";
 import schema from "../schema";
 import { eraseSharingEventsOfProject } from "../sharing-history/gdpr";
 import { listProjectRuleFiles, setProjectRuleFiles, setRuleFileOrgAccess } from "./functions";
@@ -19,8 +21,8 @@ const { impersonation, meanwhile, organizations, sessionFrom } = vi.hoisted(() =
     const memberOf = new Map<string, { id: string; role: string }>();
     const acting: { by: string | undefined } = { by: undefined };
 
-    // What someone else does between a decision's read and its settlement, once.
-    const between: { settle?: (ctx: any) => Promise<unknown> } = {};
+    // What someone else does between a read and the write that follows it, once.
+    const between: { recorded?: (ctx: any) => Promise<unknown>; settle?: (ctx: any) => Promise<unknown> } = {};
 
     return {
         impersonation: acting,
@@ -50,6 +52,18 @@ vi.mock("../content-proposals/rows", async (importOriginal) => {
 
     return {
         ...original,
+        recordProposalEvent: async (...args: Parameters<typeof original.recordProposalEvent>) => {
+            await original.recordProposalEvent(...args);
+
+            if (args[2].kind !== "proposal.requested") {
+                return;
+            }
+
+            const write = meanwhile.recorded;
+
+            meanwhile.recorded = undefined;
+            await write?.(args[0]);
+        },
         settleProposal: async (...args: Parameters<typeof original.settleProposal>) => {
             const write = meanwhile.settle;
 
@@ -57,6 +71,27 @@ vi.mock("../content-proposals/rows", async (importOriginal) => {
             await write?.(args[0]);
 
             return await original.settleProposal(...args);
+        },
+    };
+});
+
+/** What the database holds once the history cleanup has run. */
+const cleaned = vi.hoisted(() => ({}) as { events?: any[]; proposals?: any[] });
+
+vi.mock("../sharing-history/record", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../sharing-history/record")>();
+
+    return {
+        ...original,
+        removeProposalEvents: async (...args: Parameters<typeof original.removeProposalEvents>) => {
+            await original.removeProposalEvents(...args);
+
+            const db = systemDb<any>(args[0]);
+            const events = await db.sharingEvents.findMany({ consistency: "primary" });
+            const proposals = await db.contentProposals.findMany({ consistency: "primary" });
+
+            cleaned.events = events.page;
+            cleaned.proposals = proposals.page;
         },
     };
 });
@@ -150,7 +185,10 @@ beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     impersonation.by = undefined;
+    meanwhile.recorded = undefined;
     meanwhile.settle = undefined;
+    cleaned.events = undefined;
+    cleaned.proposals = undefined;
     organizations.clear();
     harness = lunoraTest(schema as never);
 
@@ -173,6 +211,13 @@ afterEach(() => {
 });
 
 describe("the level", () => {
+    it("is part of the owner's export", async () => {
+        const projectId = await project();
+        const exported = await run(async (ctx) => await ctx.runQuery(collectOwnedProjectsForExport, { userId: OWNER }));
+
+        expect(exported.projects).toMatchObject([{ projectId, ruleFileOrgAccess: "suggest" }]);
+    });
+
     it("is the owner's alone, of an organization project, and records each change once", async () => {
         const projectId = await project();
         const personal = await run(async (ctx) => await ctx.db.insert("projects", { createdAt: NOW, title: "Mine", updatedAt: NOW, userId: OWNER }));
@@ -526,6 +571,22 @@ describe("deciding", () => {
 });
 
 describe("deleting a project", () => {
+    it("keeps nothing of a suggestion made while the project was being deleted, its history included", async () => {
+        const projectId = await project();
+
+        await replace(projectId, "Use two spaces.");
+
+        // The owner's delete, from another shard, landing once this member's writes are done. It goes past the policy of the
+        // member's own handle.
+        meanwhile.recorded = async (ctx) => await systemDb<any>(ctx).delete("projects", projectId);
+
+        await expect(replace(projectId, "Use spaces.")).rejects.toThrow("Project not found");
+        // Read before the throw: the harness rolls everything back with it, and D1 keeps what was written. Nothing is left of
+        // this suggestion, and neither it nor the one it replaced keeps an event.
+        expect(cleaned.proposals?.map((proposal) => proposal.status)).toStrictEqual(["withdrawn"]);
+        expect(cleaned.events?.filter((event) => event.proposalId !== undefined)).toStrictEqual([]);
+    });
+
     it("removes its suggestions, their text and its history rows", async () => {
         const projectId = await project();
         const other = await project();

@@ -11,6 +11,7 @@ import ReviewDiff from "@/components/review-diff";
 import { revealHidden } from "@/lib/reveal-hidden";
 
 import { useDecideRuleFileProposal, useRuleFileProposal } from "../hooks/use-rule-file-proposals";
+import { useStillShown } from "../hooks/use-still-shown";
 import type { RuleFilePart, SuggestedRuleFile } from "../lib/rule-file-proposal";
 import { buildRuleFileDiff } from "../lib/rule-file-proposal";
 
@@ -37,6 +38,7 @@ const RuleFileProposalReviewDialog = ({ onApplied, onClose, proposalId }: { onAp
             : undefined;
     const note = suggestion?.note === undefined ? undefined : revealHidden(suggestion.note);
     const hidden = (diff?.hidden ?? 0) + (note?.count ?? 0);
+    const shown = useStillShown();
 
     const decide = async (decision: "accept" | "reject" | "withdraw") => {
         try {
@@ -56,7 +58,9 @@ const RuleFileProposalReviewDialog = ({ onApplied, onClose, proposalId }: { onAp
                 onApplied();
             }
 
-            onClose();
+            if (shown.current) {
+                onClose();
+            }
         } catch (error) {
             toast.error(error instanceof Error && error.message ? error.message : t`Something went wrong. Try again.`);
         }

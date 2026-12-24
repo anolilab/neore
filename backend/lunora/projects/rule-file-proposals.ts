@@ -27,7 +27,7 @@ import { DELETED_USER_MARKER } from "../gdpr/constants";
 import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
-import { viaAdminOf } from "../sharing-history/record";
+import { removeProposalEvents, viaAdminOf } from "../sharing-history/record";
 import { mayEditProject } from "./edit-access";
 import { readableProject } from "./functions";
 import { MAX_RULE_FILE_LENGTH, MAX_RULE_ID_LENGTH } from "./rule-file-limits";
@@ -228,15 +228,20 @@ export const createRuleFileProposal = authMutation
         };
         const id = await insertProposal(ctx, proposal, body);
 
-        // Deleted since the check above: its erase may have run before this insert, so this one goes.
+        await recordProposalEvent(ctx, proposal, { actorId: userId, id, kind: "proposal.requested" });
+
+        // Deleted since the check above: its erases may have run before these writes, so they go here.
         if ((await deleteUnderway(ctx, projectId)) || !(await ctx.db.projects.findFirst({ consistency: "primary", where: { _id: projectId } }))) {
             await deleteProposalBody(ctx, id);
             await ctx.db.delete("contentProposals", id);
 
+            // The earlier suggestions this one replaced were marked above, which wrote their events after the erases too.
+            for (const proposalId of [id, ...replaced.map((earlier) => earlier._id)]) {
+                await removeProposalEvents(ctx, projectId, proposalId);
+            }
+
             throw new LunoraError("NOT_FOUND", "Project not found");
         }
-
-        await recordProposalEvent(ctx, proposal, { actorId: userId, id, kind: "proposal.requested" });
 
         return id;
     });

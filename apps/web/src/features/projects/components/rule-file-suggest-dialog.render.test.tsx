@@ -1,5 +1,5 @@
 /** A member's suggestion dialog: what a change, a new file and a removal send. */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import RuleFileSuggestDialog from "./rule-file-suggest-dialog";
@@ -91,5 +91,25 @@ describe("suggesting a rule-file change", () => {
         expect(sent.op).toBe("add");
         expect(sent.fileId).toBe(sent.file.id);
         expect(sent.fileId).not.toBe("");
+    });
+
+    it("closes nothing when its suggestion arrives after it was closed", async () => {
+        const sent: { resolve?: (id: string) => void } = {};
+        const onClose = vi.fn();
+
+        calls.create.mockReturnValue(
+            new Promise<string>((resolve) => {
+                sent.resolve = resolve;
+            }),
+        );
+        const { unmount } = render(<RuleFileSuggestDialog onClose={onClose} projectId="p1" target={{ file, op: "remove" }} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Send suggestion" }));
+        unmount();
+        await act(async () => {
+            sent.resolve?.("proposal-1");
+        });
+
+        expect(onClose).not.toHaveBeenCalled();
     });
 });

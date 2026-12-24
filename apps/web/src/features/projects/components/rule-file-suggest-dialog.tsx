@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 
 import { useCreateRuleFileProposal } from "../hooks/use-rule-file-proposals";
+import { useStillShown } from "../hooks/use-still-shown";
 import { patternsOf } from "../lib/rule-file-import";
 import type { RuleFileMode, SuggestedRuleFile } from "../lib/rule-file-proposal";
 
@@ -35,6 +36,7 @@ const RuleFileSuggestDialog = ({ onClose, projectId, target }: { onClose: () => 
     const removing = target.op === "remove";
     const fileId = existing?.id ?? newId;
     const titles = { add: t`Suggest a new rule file`, remove: t`Suggest removing this file`, replace: t`Suggest a change` };
+    const shown = useStillShown();
 
     const send = async () => {
         const file = {
@@ -57,7 +59,10 @@ const RuleFileSuggestDialog = ({ onClose, projectId, target }: { onClose: () => 
                 projectId: projectId as Id<"projects">,
             });
             toast.success(t`Suggestion sent`);
-            onClose();
+
+            if (shown.current) {
+                onClose();
+            }
         } catch (error) {
             toast.error(getLocalizedError({ error, t }));
         }
