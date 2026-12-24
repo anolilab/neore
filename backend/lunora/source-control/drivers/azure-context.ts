@@ -54,7 +54,7 @@ export const identitySchema = z.object({
     uniqueName: z.string().nullish(),
 });
 
-export type Identity = z.infer<typeof identitySchema>;
+type Identity = z.infer<typeof identitySchema>;
 
 const commitRefSchema = z.object({ commitId: z.string() });
 
@@ -123,6 +123,9 @@ export const readable = <T>(schema: z.ZodType<T>, values: unknown[]): T[] =>
 /** The person as others know them on the host. A group has no account name of its own, only a display name. */
 export const loginOf = (identity: Identity | null | undefined): string =>
     (identity?.isContainer === true ? undefined : identity?.uniqueName?.trim()) || identity?.displayName?.trim() || "ghost";
+
+/** The host stores what its own page sends with CRLF: a comparison goes by the text, not the line ends. */
+export const withLineFeeds = (text: string): string => text.replaceAll("\r\n", "\n");
 
 export const sameId = (left: string | undefined, right: string | undefined): boolean => left !== undefined && left.toLowerCase() === right?.toLowerCase();
 
@@ -210,7 +213,7 @@ export interface AzureServer {
     origin: string;
 }
 
-export type AskOptions = Omit<HostRequestOptions, "redirect"> & { version?: string };
+type AskOptions = Omit<HostRequestOptions, "redirect"> & { version?: string };
 
 const names = (address: string): { project: string; repository: string } | null => {
     const decoded = address.split("/").map((segment) => {

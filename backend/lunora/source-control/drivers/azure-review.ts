@@ -22,7 +22,7 @@ import type {
 } from "../types";
 import { COMMENT_CHANGED_REASON } from "../types";
 import type { AzureContext, Iteration, Me } from "./azure-context";
-import { headOf, identitySchema, inParallel, loginOf, readable, requireSha, sameId, unconfirmed } from "./azure-context";
+import { headOf, identitySchema, inParallel, loginOf, readable, requireSha, sameId, unconfirmed, withLineFeeds } from "./azure-context";
 import { toMs } from "./shared";
 
 export const MAX_REVIEWERS_PER_CALL = 20;
@@ -99,8 +99,6 @@ const iterationChangeSchema = z.object({
 const memberSchema = z.object({ identity: identitySchema });
 
 const createdThreadSchema = z.object({ comments: z.array(z.object({ id: z.int().positive() })).min(1), id: z.int().positive() });
-
-const withLineFeeds = (text: string): string => text.replaceAll("\r\n", "\n");
 
 const partsOf = (commentId: string): { comment: string; thread: string } => {
     const [, thread, comment] = COMMENT_ID.exec(commentId) ?? [];

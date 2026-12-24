@@ -11,7 +11,7 @@ import { HostApiError } from "../origin-fetch";
 import type { MergedPullRequest, MergeMethod, MergeRequest, MergeState, MergeStatus, PullRequestEdit, PullRequestRef, RevertPullRequestResult } from "../types";
 import { DESCRIPTION_CHANGED_REASON } from "../types";
 import type { AzureContext, Pull } from "./azure-context";
-import { branchOf, headOf, pullSchema, refOf, requireSha, sameId, unconfirmed, withReason } from "./azure-context";
+import { branchOf, headOf, pullSchema, refOf, requireSha, sameId, unconfirmed, withReason, withLineFeeds } from "./azure-context";
 import type { AzurePolicies } from "./azure-policies";
 
 /** The host refuses a longer description. */
@@ -37,8 +37,6 @@ const revertSchema = z.object({
 });
 
 type Revert = z.infer<typeof revertSchema>;
-
-const withLineFeeds = (text: string): string => text.replaceAll("\r\n", "\n");
 
 const wait = async (): Promise<void> => {
     await new Promise<void>((resolve) => {

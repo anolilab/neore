@@ -11,7 +11,7 @@ const CONTEXT_LINES = 3;
 const BINARY_PROBE_CHARS = 8000;
 const NO_NEWLINE = String.raw`\ No newline at end of file`;
 
-export interface LineDiff {
+interface LineDiff {
     additions: number;
     deletions: number;
     /** The hunks, without file headers; `null` when the two versions are the same. */
