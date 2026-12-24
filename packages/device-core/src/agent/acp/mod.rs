@@ -108,6 +108,10 @@ pub struct Config {
     /// The closing check (S7, an arm of the eval): off unless the starter switches it on, and then the system prompt carries one
     /// more paragraph (`session::CLOSING_CHECK`). Off, the system prompt is byte for byte what it was.
     pub closing_check: bool,
+    /// The assumption check (S8, an arm of the eval, **experiment only**): off unless the starter switches it on, and then a turn
+    /// that changed files is sent one more message, once, before it may end (`turn.rs`, `ASSUMPTION_CHECK`). Off, the turn loop
+    /// is exactly what it was.
+    pub assumption_check: bool,
     /// A standalone start only: `session/new` is refused for a working directory this does not admit. A start for the
     /// desktop leaves it `None` (its tools refuse such a folder when they run).
     pub admit_cwd: Option<CwdCheckFn>,
@@ -149,6 +153,7 @@ impl Config {
             sessions: None,
             loop_guard: false,
             closing_check: false,
+            assumption_check: false,
             admit_cwd: None,
             permission_timeout: None,
             confinement: None,
@@ -253,6 +258,11 @@ struct Turn {
     open: Vec<String>,
     /// What the loop guard has seen of this prompt; `None` when the arm is off.
     guard: Option<LoopGuard>,
+    /// Arm `s8`: a call that may have changed files (an edit tool, or a command, which may have written) was answered without an
+    /// error in this prompt.
+    wrote: bool,
+    /// Arm `s8`: the one message of this prompt has been sent.
+    nudged: bool,
 }
 
 impl End {

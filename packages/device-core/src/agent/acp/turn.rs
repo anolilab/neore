@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// What the assumption check (arm `s8`, experiment only) sends the model, once, before a turn that changed files may end.
+pub(super) const ASSUMPTION_CHECK: &str = "Before you finish: list in one sentence each every assumption you made about wording or edge cases that the task did not state \
+     (an error message, a name, a boundary case, an order). Then check each one once against the task statement, fix anything that does not hold, and finish.";
+
 /// How long a tool that is running may take to stop once the agent's input has ended.
 const TOOL_STOP_WAIT: Duration = Duration::from_secs(5);
 
@@ -60,6 +64,8 @@ impl Agent {
             answers: HashMap::new(),
             open: Vec::new(),
             guard: self.cfg.loop_guard.then(|| LoopGuard::new(cfg!(windows))),
+            wrote: false,
+            nudged: false,
         };
 
         let prompt = text.join("\n");
@@ -239,10 +245,40 @@ impl Agent {
             self.session(turn).history.push(reply);
 
             if prepared.is_empty() {
+                // Arm `s8`: the turn changed files and is about to end by itself, so it is sent one more message, once.
+                if self.cfg.assumption_check && turn.wrote && !turn.nudged && !cut_off {
+                    turn.nudged = true;
+                    self.session(turn)
+                        .history
+                        .push(saved::nudge_message(ASSUMPTION_CHECK));
+                    self.save(
+                        &turn.session.clone(),
+                        Record::Nudge {
+                            text: ASSUMPTION_CHECK.to_owned(),
+                        },
+                    );
+
+                    continue;
+                }
+
                 return End::Done(if cut_off { "max_tokens" } else { "end_turn" });
             }
 
+            // Arm `s8`: which of these calls may change files. Looked at before the calls run, since they are consumed.
+            let may_change: HashSet<String> = if self.cfg.assumption_check {
+                prepared
+                    .iter()
+                    .filter(|call| self.may_change_files(&call.name))
+                    .map(|call| call.id.clone())
+                    .collect()
+            } else {
+                HashSet::new()
+            };
             let (results, end) = self.run_tools(turn, prepared);
+
+            turn.wrote |= results.iter().any(|block| {
+                matches!(block, Block::ToolResult { id, is_error: false, .. } if may_change.contains(id))
+            });
 
             self.session(turn).history.push(Message {
                 role: Role::User,
@@ -253,6 +289,15 @@ impl Agent {
                 return end;
             }
         }
+    }
+
+    /// Whether a tool changes files, or may: an edit tool, or a command, which cannot be told apart from one that writes.
+    fn may_change_files(&self, name: &str) -> bool {
+        self.cfg
+            .tools
+            .iter()
+            .find(|tool| tool.spec().name == name)
+            .is_some_and(|tool| matches!(tool.kind(), "edit" | "execute"))
     }
 
     pub(super) fn usage(&mut self, turn: &Turn, completion: &Completion) {
