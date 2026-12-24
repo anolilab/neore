@@ -6,51 +6,57 @@ import { getClient } from "@/lib/lunora";
 import { isNetworkFailure } from "@/offline/connectivity";
 import { useOffline } from "@/offline/offline-context";
 
-import type { FoundChat } from "./search-api";
+import type { FoundChats } from "./search-api";
 import { searchChats } from "./search-api";
 
 /** How long typing pauses before the phone searches: one read per pause, not one per key. */
 export const SEARCH_DEBOUNCE_MS = 300;
 
-type Answer = { chats: FoundChat[]; kind: "found" } | { kind: "failed" };
+type Answer = FoundChats & { kind: "found" } | { kind: "failed" };
 
 /** What the screen shows for a query: nothing asked, no connection, on its way, or an answer to exactly this query. */
 export type ChatSearch = Answer | { kind: "idle" } | { kind: "offline" } | { kind: "searching" };
 
+/**
+ * Searches as typing pauses. Being offline changes only what is said: a query without its answer is still asked, by "Try again" and by
+ * each retry of the connection (`refreshTick`), since a request that gets through is what ends the offline state.
+ */
 export const useChatSearch = (typed: string): { retry: () => void; search: ChatSearch } => {
     const query = typed.trim();
     const { hasToken } = useAuth();
-    const { isOffline, reportRead } = useOffline();
+    const { isOffline, refreshTick, reportRead } = useOffline();
     const [attempt, setAttempt] = useState(0);
-    const [answered, setAnswered] = useState<{ answer: Answer; attempt: number; query: string } | undefined>();
-    const canAsk = query !== "" && hasToken && !isOffline;
+    const [answered, setAnswered] = useState<{ answer: Answer; query: string } | undefined>();
+    const answer = answered?.query === query ? answered.answer : undefined;
+    const canAsk = query !== "" && hasToken && answer?.kind !== "found";
 
     useEffect(() => {
         if (!canAsk) {
             return undefined;
         }
 
-        // The effect ends with the query it asks, so an answer to an older one never lands.
+        // The effect ends with the query it asks: an answer to an older one never lands, and its failure says nothing about now.
         let isCurrent = true;
-        const settle = (answer: Answer) => {
-            if (isCurrent) {
-                setAnswered({ answer, attempt, query });
+        const settle = (next: Answer, connection: "failed" | "succeeded" | undefined) => {
+            if (!isCurrent) {
+                return;
             }
+
+            if (connection) {
+                reportRead(connection);
+            }
+
+            setAnswered({ answer: next, query });
         };
         const ask = async () => {
             await withCatch(
                 async () => {
-                    const chats = await searchChats(getClient(), query);
+                    const found = await searchChats(getClient(), query);
 
-                    reportRead("succeeded");
-                    settle({ chats, kind: "found" });
+                    settle({ ...found, kind: "found" }, "succeeded");
                 },
                 (error: unknown) => {
-                    if (isNetworkFailure(error)) {
-                        reportRead("failed");
-                    }
-
-                    settle({ kind: "failed" });
+                    settle({ kind: "failed" }, isNetworkFailure(error) ? "failed" : undefined);
                 },
             );
         };
@@ -60,9 +66,10 @@ export const useChatSearch = (typed: string): { retry: () => void; search: ChatS
             isCurrent = false;
             clearTimeout(timer);
         };
-    }, [attempt, canAsk, query, reportRead]);
+    }, [attempt, canAsk, query, refreshTick, reportRead]);
 
     const retry = () => {
+        setAnswered(undefined);
         setAttempt((current) => current + 1);
     };
 
@@ -70,9 +77,13 @@ export const useChatSearch = (typed: string): { retry: () => void; search: ChatS
         return { retry, search: { kind: "idle" } };
     }
 
-    if (answered?.query === query && answered.attempt === attempt) {
-        return { retry, search: answered.answer };
+    if (answer?.kind === "found") {
+        return { retry, search: answer };
     }
 
-    return { retry, search: { kind: isOffline ? "offline" : "searching" } };
+    if (isOffline) {
+        return { retry, search: { kind: "offline" } };
+    }
+
+    return { retry, search: answer ?? { kind: "searching" } };
 };

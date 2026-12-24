@@ -455,7 +455,8 @@ describe("recent searches", () => {
         await cache.clear();
         await scoped.changeRecentSearches(() => [search("late")]);
 
-        const next = await owned(cache, "u2");
+        // The same account again: binding another one would empty the file by itself.
+        const next = await owned(cache);
 
         expect(await next.changeRecentSearches((searches) => searches)).toEqual([]);
     });

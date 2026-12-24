@@ -4,6 +4,7 @@
  * The chat search screen over the real offline cache: what an empty field offers, when a search is asked and kept, and that an answer
  * to an older query never shows. Only the native views, the navigator and the server's client are replaced.
  */
+import { TransportError } from "@lunora/client";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
@@ -22,7 +23,7 @@ import { ChatSearchScreen } from "./chat-search-screen";
 import { SEARCH_DEBOUNCE_MS } from "./use-chat-search";
 
 const harness = vi.hoisted(() => {
-    return { query: vi.fn(async (..._args: unknown[]): Promise<unknown> => null) };
+    return { query: vi.fn(async (..._args: unknown[]): Promise<unknown> => null), said: [] as string[] };
 });
 
 // eslint-disable-next-line no-restricted-syntax -- `getClient` reads the app's config and builds the real client, which a test must not
@@ -34,23 +35,31 @@ vi.mock(import("@/lib/lunora"), () => {
 
 // eslint-disable-next-line no-restricted-syntax -- the native views cannot load in Node
 vi.mock(import("react-native"), () => ({
-    AccessibilityInfo: { announceForAccessibility: () => {} },
+    AccessibilityInfo: {
+        announceForAccessibilityWithOptions: (message: string) => {
+            harness.said.push(message);
+        },
+    },
     FlatList: ({
         data,
         keyExtractor,
+        ListFooterComponent,
         ListHeaderComponent,
         renderItem,
     }: {
         data: unknown[];
         keyExtractor: (item: unknown) => string;
+        ListFooterComponent?: ReactNode;
         ListHeaderComponent?: ReactNode;
         renderItem: (info: { item: unknown }) => ReactNode;
     }) => (
             <ul>
                 {ListHeaderComponent}
                 {data.map((item) => <li key={keyExtractor(item)}>{renderItem({ item })}</li>)}
+                {ListFooterComponent}
             </ul>
     ),
+    Platform: { OS: "ios" },
     Pressable: ({ accessibilityLabel, children, onPress }: { accessibilityLabel?: string; children: ReactNode; onPress?: () => void }) => (
             <button aria-label={accessibilityLabel} onClick={onPress} type="button">
                 {children}
@@ -79,10 +88,9 @@ vi.mock(import("expo-router"), () => ({
     ),
 } as never));
 
-const AUTH = { hasToken: true, status: "signed-in", user: { id: "u1" } } as AuthValue;
-
 const found = (...titles: string[]) => {
     return {
+        isDone: true,
         page: titles.map((title) => {
             return { _id: `id-${title}`, status: "finish", title };
         }),
@@ -94,7 +102,10 @@ describe("ChatSearchScreen", () => {
     let root: Root;
     let cache: OfflineCache;
     let database: ReturnType<typeof createTestDatabase>;
+    let hasToken: boolean;
     let isOffline: boolean;
+    let refreshTick: number;
+    const reportRead = vi.fn();
 
     /** Lets the cache's queue and a settled read reach the screen. */
     const settle = async () => {
@@ -103,12 +114,13 @@ describe("ChatSearchScreen", () => {
         });
     };
     const show = async () => {
-        const offline = { cache: cache.forOwner("u1"), isChecking: false, isOffline, refreshTick: 0, reportRead: () => {} } as unknown as OfflineValue;
+        const offline = { cache: cache.forOwner("u1"), isChecking: false, isOffline, refreshTick, reportRead } as unknown as OfflineValue;
+        const auth = { hasToken, status: "signed-in", user: { id: "u1" } } as AuthValue;
 
         const screen = createElement(OfflineContext, { value: offline }, createElement(ChatSearchScreen));
 
         act(() => {
-            root.render(createElement(AuthContext, { value: AUTH }, screen));
+            root.render(createElement(AuthContext, { value: auth }, screen));
         });
         await settle();
     };
@@ -145,7 +157,11 @@ describe("ChatSearchScreen", () => {
         vi.useFakeTimers();
         vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
         harness.query.mockReset();
+        harness.said.length = 0;
+        reportRead.mockReset();
+        hasToken = true;
         isOffline = false;
+        refreshTick = 0;
         database = createTestDatabase();
         cache = createOfflineCache(database);
         await cache.bindOwner("u1");
@@ -218,6 +234,7 @@ describe("ChatSearchScreen", () => {
 
         expect(await kept()).toEqual([]);
         expect(container.textContent).toContain("Finds chats by title and summary.");
+        expect(harness.said).toEqual(["Removed “budget”", "Recent searches cleared"]);
     });
 
     it("never shows the answer to an older query", async () => {
@@ -250,13 +267,86 @@ describe("ChatSearchScreen", () => {
         expect(container.textContent).toContain("No chats match “road”.");
     });
 
-    it("asks nothing while offline, and says why", async () => {
+    it("says it is offline and still asks, by hand and as the connection is retried, so an answer can end it", async () => {
+        harness.query.mockRejectedValue(new TransportError("no connection"));
+        type("road");
+        await pause();
+
+        expect(reportRead).toHaveBeenLastCalledWith("failed");
+
+        // The report turned the app offline.
         isOffline = true;
+        await show();
+
+        expect(container.textContent).toContain("You are offline. Search needs a connection.");
+
+        await press("Try again");
+        await pause();
+
+        expect(harness.query).toHaveBeenCalledTimes(2);
+
+        harness.query.mockResolvedValue(found("Roadmap 2027"));
+        refreshTick = 1;
+        await show();
+        await pause();
+
+        expect(reportRead).toHaveBeenLastCalledWith("succeeded");
+        expect(container.textContent).toContain("Roadmap 2027");
+
+        // An answer that is in is not asked for again.
+        refreshTick = 2;
+        await show();
+        await pause();
+
+        expect(harness.query).toHaveBeenCalledTimes(3);
+    });
+
+    it("does not call the app offline for a search the person has moved on from", async () => {
+        const abandoned = Promise.withResolvers<unknown>();
+
+        harness.query.mockReturnValueOnce(abandoned.promise);
+        harness.query.mockResolvedValueOnce(found("Roadmap 2027"));
+        type("road");
+        await pause();
+        type("roadmap");
+        await pause();
+        abandoned.reject(new TransportError("timed out"));
+        await settle();
+
+        expect(reportRead.mock.calls).toEqual([["succeeded"]]);
+    });
+
+    it("waits for the sign-in token at launch, then asks", async () => {
+        hasToken = false;
         await show();
         type("road");
         await pause();
 
         expect(harness.query).not.toHaveBeenCalled();
-        expect(container.textContent).toContain("You are offline. Search needs a connection.");
+
+        harness.query.mockResolvedValue(found("Roadmap 2027"));
+        hasToken = true;
+        await show();
+        await pause();
+
+        expect(container.textContent).toContain("Roadmap 2027");
+    });
+
+    it("says why a chat was found and what state it is in, leaves out one being deleted, and marks a cut list", async () => {
+        harness.query.mockResolvedValue({
+            isDone: false,
+            page: [
+                { _id: "a", linkedPullRequest: { number: 4127, repository: "acme/shop" }, status: "archived", title: "Checkout" },
+                { _id: "b", deletingAt: 1, status: "finish", title: "Going away" },
+            ],
+        });
+        type("4127");
+        await pause();
+
+        expect(container.textContent).toContain("acme/shop#4127");
+        expect(container.textContent).toContain("Archived");
+        expect(container.textContent).not.toContain("Going away");
+        expect(container.textContent).toContain("Only the first 1 are shown.");
+        expect(harness.said).toEqual(["Chats found: 1"]);
     });
 });

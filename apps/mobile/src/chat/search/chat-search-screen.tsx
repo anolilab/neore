@@ -1,6 +1,6 @@
 import { Link } from "expo-router";
-import { useState } from "react";
-import { AccessibilityInfo, FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { AccessibilityInfo, FlatList, Platform, Pressable, Text, TextInput, View } from "react-native";
 
 import { fill } from "@/chat/collections/text";
 
@@ -8,6 +8,21 @@ import { searchText } from "./text";
 import type { ChatSearch } from "./use-chat-search";
 import { useChatSearch } from "./use-chat-search";
 import { useRecentSearches } from "./use-recent-searches";
+
+/** Past any title worth looking for: a longer paste would only be refused. */
+const MAX_QUERY_LENGTH = 500;
+
+/** Lists under a field that keeps the keyboard up: a drag puts it away, and until then iOS leaves room to scroll past it. */
+const LIST_KEYBOARD = { automaticallyAdjustKeyboardInsets: true, keyboardDismissMode: "on-drag", keyboardShouldPersistTaps: "handled" } as const;
+
+/** Read out on both platforms. On iOS it waits its turn, so the key just typed does not cut it short. */
+const say = (message: string): void => {
+    if (Platform.OS === "ios") {
+        AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true });
+    } else {
+        AccessibilityInfo.announceForAccessibility(message);
+    }
+};
 
 const TOUCH = { justifyContent: "center", minHeight: 44, minWidth: 44 } as const;
 
@@ -19,14 +34,17 @@ export const ChatSearchScreen = () => {
     const { clear, recent, record, remove } = useRecentSearches();
     const isEmpty = query.trim() === "";
 
-    const removeOne = (past: string) => {
-        remove(past);
-        AccessibilityInfo.announceForAccessibility(fill(text.removed, { query: past }));
+    // Said once it is so: a change that could not be saved is not reported as done.
+    const removeOne = async (past: string) => {
+        if (await remove(past)) {
+            say(fill(text.removed, { query: past }));
+        }
     };
 
-    const clearAll = () => {
-        clear();
-        AccessibilityInfo.announceForAccessibility(text.cleared);
+    const clearAll = async () => {
+        if (await clear()) {
+            say(text.cleared);
+        }
     };
 
     /** The line under the field when there are no rows to show for it. */
@@ -39,7 +57,7 @@ export const ChatSearchScreen = () => {
                 return state.chats.length === 0 ? fill(text.none, { query: query.trim() }) : undefined;
             }
             case "idle": {
-                return recent.length === 0 ? text.hint : undefined;
+                return recent?.length === 0 ? text.hint : undefined;
             }
             case "offline": {
                 return text.offline;
@@ -50,6 +68,15 @@ export const ChatSearchScreen = () => {
         }
     };
     const message = messageOf(search);
+    // The outcome of a search, for a screen reader: the rows, or the line that stands in for them.
+    const outcome = search.kind === "found" && search.chats.length > 0 ? fill(text.found, { count: String(search.chats.length) }) : message;
+    const spoken = search.kind === "idle" || search.kind === "searching" ? undefined : outcome;
+
+    useEffect(() => {
+        if (spoken !== undefined) {
+            say(spoken);
+        }
+    }, [spoken]);
 
     return (
         <View style={{ flex: 1 }}>
@@ -59,6 +86,7 @@ export const ChatSearchScreen = () => {
                     autoCapitalize="none"
                     autoCorrect={false}
                     autoFocus
+                    maxLength={MAX_QUERY_LENGTH}
                     onChangeText={setQuery}
                     onSubmitEditing={() => {
                         record(query);
@@ -86,26 +114,22 @@ export const ChatSearchScreen = () => {
             {message === undefined
                 ? null
                 : (
-                <Text
-                    accessibilityLiveRegion="polite"
-                    accessibilityRole={search.kind === "failed" || search.kind === "offline" ? "alert" : undefined}
-                    style={{ padding: 16 }}
-                >
+                <Text numberOfLines={3} style={{ padding: 16 }}>
                     {message}
                 </Text>
                 )}
-            {search.kind === "failed"
+            {search.kind === "failed" || search.kind === "offline"
                 ? (
                 <Pressable accessibilityRole="button" onPress={retry} style={{ ...TOUCH, paddingHorizontal: 16 }}>
                     <Text style={{ fontWeight: "600" }}>{text.tryAgain}</Text>
                 </Pressable>
                 )
                 : null}
-            {isEmpty && recent.length > 0
+            {isEmpty && recent !== undefined && recent.length > 0
                 ? (
                 <FlatList
+                    {...LIST_KEYBOARD}
                     data={recent}
-                    keyboardShouldPersistTaps="handled"
                     keyExtractor={(past) => past}
                     ListHeaderComponent={(
                         <View style={{ alignItems: "center", flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 16 }}>
@@ -145,9 +169,10 @@ export const ChatSearchScreen = () => {
             {search.kind === "found" && search.chats.length > 0
                 ? (
                 <FlatList
+                    {...LIST_KEYBOARD}
                     data={search.chats}
-                    keyboardShouldPersistTaps="handled"
                     keyExtractor={(chat) => chat.id}
+                    ListFooterComponent={search.isCut ? <Text style={{ padding: 16 }}>{fill(text.more, { count: String(search.chats.length) })}</Text> : undefined}
                     renderItem={({ item: chat }) => (
                         <Link
                             asChild
@@ -158,6 +183,7 @@ export const ChatSearchScreen = () => {
                         >
                             <Pressable accessibilityRole="link" style={{ justifyContent: "center", minHeight: 48, paddingHorizontal: 16, paddingVertical: 12 }}>
                                 <Text numberOfLines={1}>{chat.title || text.untitled}</Text>
+                                {chat.reference === undefined ? null : <Text numberOfLines={1} style={{ fontSize: 12 }}>{chat.reference}</Text>}
                                 {chat.isArchived ? <Text style={{ fontSize: 12 }}>{text.archived}</Text> : null}
                             </Pressable>
                         </Link>

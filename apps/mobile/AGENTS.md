@@ -43,10 +43,11 @@
   archived pages early), and that read clears `collection_id` of every saved chat it does not list (`unfileThreads`): taking a chat
   out moves no stamp, so a plain save could not. Only the chats on screen can be picked (a folded collection's are not).
   The words are per-language tables (`text.ts`, `pickByLocale`); a count follows a colon, never a plural phrase.
-- **Chat search** (`src/chat/search/`, `app/search.tsx`) — titles and summaries through `searchThreads`, one read per typing pause, an
-  answer shown only for the exact query on screen. The last ten searches live in the offline cache (`changeRecentSearches`,
-  `cache_meta`), so they are the account's alone and go first on sign-out; the rules are shared with the web
-  (`recent-searches.ts` in client-runtime). A search is kept when it is submitted, run again, or a chat is opened from it.
+- **Chat search** (`src/chat/search/`, `app/search.tsx`) — titles, summaries and linked pull requests or issues through
+  `searchThreads`, one read per typing pause, an answer shown only for the exact query on screen. Offline changes what is said, not
+  whether it asks: a request that gets through is what ends the offline state. The last ten searches live in the offline cache
+  (`changeRecentSearches`, `cache_meta`), so they are the account's alone and go first on sign-out; the rules are shared with the
+  web (`recent-searches.ts` in client-runtime). A search is kept when it is submitted, run again, or a chat is opened from it.
 - **Sending a message** (`src/chat/start-send.ts`, `chat-api.ts`, `unsent-send.ts`):
   - One `clientMessageId` per composed message, sent on `/v1/chat` and reused on every retry: the server saves it once.
   - 409 `CHAT_START_IN_PROGRESS`: the first try is still saving. Wait and resend (past the server's 2-minute lease); not a failure.
