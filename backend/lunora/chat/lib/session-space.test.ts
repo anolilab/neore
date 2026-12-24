@@ -124,6 +124,19 @@ describe("readerPolicySpace", () => {
         await expect(readerPolicySpace(ctx, "user", "t1")).resolves.toEqual({ organizationId: "chat-org", policyUserId: "user" });
     });
 
+    it("asks both read gates to admit an organization reader, which places the space and shows the reader nothing", async () => {
+        const local = callerCtx({ gate: "ok", local: ORG_CHAT });
+
+        await readerPolicySpace(local, "reader", "t1");
+
+        expect(JSON.stringify((local as { runQuery: { mock: { calls: unknown[][] } } }).runQuery.mock.calls)).toContain('"allowOrganization":true');
+
+        ownerShard(ORG_CHAT, "ok");
+        await readerPolicySpace(callerCtx({ grantOwner: "owner" }), "reader", "t1");
+
+        expect(callOnShard).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ allowOrganization: true }), { shardKey: "owner" });
+    });
+
     it("takes the organization of a shared chat on the owner's shard, judged by the owner's membership", async () => {
         ownerShard(ORG_CHAT, "ok");
 

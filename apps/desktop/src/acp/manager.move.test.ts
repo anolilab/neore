@@ -86,7 +86,7 @@ describe("a session held for a move", () => {
     });
 
     it("reads as gone when another session took its id meanwhile", async () => {
-        const options = { sessionId: "web-1", threadId: "thread-1" };
+        const options = { folderId: "folder-1", sessionId: "web-1", threadId: "thread-1" };
 
         await manager.startSession("fake", "Fake", scratch.work, options);
         await expect.poll(() => manager.statusOf("web-1"), { timeout: 8000 }).toBe("idle");

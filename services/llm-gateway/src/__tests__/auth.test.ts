@@ -70,6 +70,8 @@ describe("the gateway app", () => {
             "/internal/route",
             "/internal/model/proxy",
             "/internal/keys",
+            "/internal/keys/revoke",
+            "/internal/keys/delete-user",
             "/internal/embeddings",
             "/internal/speech",
             "/internal/transcription",

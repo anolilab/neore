@@ -11,7 +11,9 @@ import { OfflineBanner } from "@/offline/offline-banner";
 import { useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 
-const BUTTON = { alignItems: "center", backgroundColor: "#111", borderRadius: 8, justifyContent: "center", minHeight: 44, paddingHorizontal: 16 } as const;
+import { COLORS } from "../../src/lib/colors";
+
+const BUTTON = { alignItems: "center", backgroundColor: COLORS.ink, borderRadius: 8, justifyContent: "center", minHeight: 44, paddingHorizontal: 16 } as const;
 
 /** Clicking and typing need a target the phone cannot name yet: the phone shows the page and opens addresses. */
 const INPUT_NOTE = "To click or type on the page, use the web app. From the phone you can watch, open an address, and hold control so the agent waits.";
@@ -78,11 +80,11 @@ const HeldControls = ({ isBlocked, onOpened, session }: { isBlocked: boolean; on
                 onChangeText={setAddress}
                 onSubmitEditing={() => settleQuietly(open())}
                 placeholder="https://"
-                style={{ borderColor: "#767676", borderRadius: 8, borderWidth: 1, minHeight: 44, paddingHorizontal: 12 }}
+                style={{ borderColor: COLORS.edge, borderRadius: 8, borderWidth: 1, minHeight: 44, paddingHorizontal: 12 }}
                 value={address}
             />
             <Pressable accessibilityRole="button" accessibilityState={{ disabled: isOff }} disabled={isOff} onPress={() => settleQuietly(open())} style={BUTTON}>
-                <Text style={{ color: "#fff" }}>{isOpening ? "Opening..." : "Open address"}</Text>
+                <Text style={{ color: COLORS.paper }}>{isOpening ? "Opening..." : "Open address"}</Text>
             </Pressable>
             {openError === undefined ? null : <Text accessibilityRole="alert">{openError}</Text>}
             <Pressable
@@ -90,9 +92,9 @@ const HeldControls = ({ isBlocked, onOpened, session }: { isBlocked: boolean; on
                 accessibilityState={{ disabled: isBlocked }}
                 disabled={isBlocked}
                 onPress={() => session.release("handed_back")}
-                style={{ ...BUTTON, backgroundColor: "#555" }}
+                style={{ ...BUTTON, backgroundColor: COLORS.quiet }}
             >
-                <Text style={{ color: "#fff" }}>Hand back to the agent</Text>
+                <Text style={{ color: COLORS.paper }}>Hand back to the agent</Text>
             </Pressable>
         </>
     );
@@ -117,11 +119,11 @@ const ControlPanel = ({ control, onOpened, session }: { control: ControlState; o
                         onPress={() => settleQuietly(session.take())}
                         style={BUTTON}
                     >
-                        <Text style={{ color: "#fff" }}>{isTaking ? "Taking control..." : "Take control"}</Text>
+                        <Text style={{ color: COLORS.paper }}>{isTaking ? "Taking control..." : "Take control"}</Text>
                     </Pressable>
                 )}
             {gate.reason === undefined ? null : <Text>{gate.reason}</Text>}
-            <Text style={{ color: "#555" }}>{INPUT_NOTE}</Text>
+            <Text style={{ color: COLORS.quiet }}>{INPUT_NOTE}</Text>
         </View>
     );
 };
@@ -140,13 +142,13 @@ const BrowserScreen = ({ threadId, userId }: { threadId: string; userId: string 
                 {view.kind === "failed"
                     ? (
                         <Pressable accessibilityRole="button" onPress={retry} style={BUTTON}>
-                            <Text style={{ color: "#fff" }}>Try again</Text>
+                            <Text style={{ color: COLORS.paper }}>Try again</Text>
                         </Pressable>
                     )
                     : null}
                 {isReady && view.currentUrl !== undefined
                     ? (
-                        <Text numberOfLines={1} selectable style={{ color: "#555" }}>
+                        <Text numberOfLines={1} selectable style={{ color: COLORS.quiet }}>
                             {view.currentUrl}
                         </Text>
                     )

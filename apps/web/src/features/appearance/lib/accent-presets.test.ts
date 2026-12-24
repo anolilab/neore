@@ -47,9 +47,9 @@ describe("accent presets", () => {
         expect(isAccentId(undefined)).toBe(false);
     });
 
-    describe.each(ACCENT_PRESETS.flatMap((preset) => MODES.map((mode) => [`${preset.id} (${mode})`, preset.id, preset[mode]] as const)))(
+    describe.each(ACCENT_PRESETS.flatMap((preset) => MODES.map((mode) => [`${preset.id} (${mode})`, preset[mode]] as const)))(
         "%s",
-        (_name, id, tokens: AccentModeTokens) => {
+        (_name, tokens: AccentModeTokens) => {
             it(`primary-foreground on primary is ≥ ${AA_TEXT}:1`, () => {
                 expect(contrastRatio(tokens.primaryForeground, tokens.primary)).toBeGreaterThanOrEqual(AA_TEXT);
             });
@@ -59,9 +59,7 @@ describe("accent presets", () => {
                 expect(contrastRatio(tokens.ring, tokens.card)).toBeGreaterThanOrEqual(AA_NON_TEXT);
             });
 
-            // The brand lime is a fill, never a boundary, so only the chosen
-            // accents are held to the non-text rule for `primary` itself.
-            it.skipIf(id === "default")(`accent is ≥ ${AA_NON_TEXT}:1 against the background and the card surface`, () => {
+            it(`accent is ≥ ${AA_NON_TEXT}:1 against the background and the card surface`, () => {
                 expect(contrastRatio(tokens.primary, tokens.background)).toBeGreaterThanOrEqual(AA_NON_TEXT);
                 expect(contrastRatio(tokens.primary, tokens.card)).toBeGreaterThanOrEqual(AA_NON_TEXT);
             });

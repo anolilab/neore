@@ -613,6 +613,66 @@ impl DeviceCore {
         })
     }
 
+    /// Deletes the saved sessions of Neore's own agent on THIS computer that have these ids. Resolves how many went. Local
+    /// window and the unpair only; the mechanism and its limits are those of `agent_sessions::delete`. On the blocking pool: a
+    /// file that something holds is retried a moment apart.
+    #[napi]
+    pub fn agent_sessions_forget<'env>(
+        &self,
+        env: &'env Env,
+        ids: Vec<String>,
+    ) -> Result<PromiseRaw<'env, u32>> {
+        blocking(env, move || {
+            device_core::agent_sessions::delete(device_core::agent_sessions::Which::Ids(&ids))
+                .map(|removed| removed as u32)
+        })
+    }
+
+    /// Deletes every saved session of Neore's own agent on THIS computer, whoever opened it: only the local window's explicit
+    /// button asks for this.
+    #[napi]
+    pub fn agent_sessions_forget_all<'env>(&self, env: &'env Env) -> Result<PromiseRaw<'env, u32>> {
+        blocking(env, move || {
+            device_core::agent_sessions::delete(device_core::agent_sessions::Which::All)
+                .map(|removed| removed as u32)
+        })
+    }
+
+    /// The same for the ids named, on a connected server, through its host connection (`forget_sessions`). Nothing is connected
+    /// for it: a server that is not connected rejects with `unreachable`, an older host with `outdated` and a host that could not
+    /// delete with `failed` (the whole message, no path).
+    #[napi]
+    pub fn host_forget_sessions<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+        ids: Vec<String>,
+    ) -> Result<PromiseRaw<'env, u32>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state
+                .host_forget_sessions(&device_id, &ids)
+                .map(|removed| removed as u32)
+        })
+    }
+
+    /// Every saved session on a connected server, whoever opened it (same rejections).
+    #[napi]
+    pub fn host_forget_all_sessions<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+    ) -> Result<PromiseRaw<'env, u32>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state
+                .host_forget_all_sessions(&device_id)
+                .map(|removed| removed as u32)
+        })
+    }
+
     /// A file of a connected server as text (`{ text, truncated, host, path }`, JSON).
     #[napi]
     pub fn host_file_read<'env>(
@@ -1141,17 +1201,29 @@ impl DeviceCore {
 
     /// `acpSpawnPlan` on a worker thread: an installed npm agent's files are hashed first, which can take long
     /// on a big dependency tree, so the app's main thread must not do it.
+    ///
+    /// `gatewayToken` and `gatewayUrl` are the token a mint gave this session and the gateway's address (the desktop's
+    /// build-time constant), both or neither, for Neore's own agent in a folder on the gateway route: the core refuses
+    /// them anywhere else. The token comes back only in the plan's `secrets` and `secretsLine`.
     #[napi]
     pub fn acp_spawn_plan_async<'env>(
         &self,
         env: &'env Env,
         agent_key: String,
         folder: Option<String>,
+        gateway_token: Option<String>,
+        gateway_url: Option<String>,
     ) -> Result<PromiseRaw<'env, String>> {
         let state = Arc::clone(&self.state);
+        let gateway = device_core::agent_policy::GatewayStart::from_parts(
+            gateway_token.as_deref(),
+            gateway_url.as_deref(),
+        )
+        .map_err(Error::from_reason)?;
 
         blocking(env, move || {
-            let plan = state.acp_spawn_plan(&agent_key, folder.as_deref())?;
+            let plan =
+                state.acp_spawn_plan_with(&agent_key, folder.as_deref(), gateway.as_ref())?;
 
             serde_json::to_string(&plan).map_err(|error| error.to_string())
         })
@@ -1188,8 +1260,31 @@ impl DeviceCore {
         to_json(&plan)
     }
 
+    /// Checks, off the calling thread, that the host binary on a server is the one this build ships, when the agent there
+    /// is Neore's own (for any other agent it answers at once). It runs ssh and never asks the person anything. A pass
+    /// lets the one `hostAgentStart` for that agent through that follows; `hostAgentStart` itself runs no ssh.
+    #[napi]
+    pub fn host_agent_check_async<'env>(
+        &self,
+        env: &'env Env,
+        device_id: String,
+        agent_key: String,
+        folder: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let state = Arc::clone(&self.state);
+
+        blocking(env, move || {
+            state.host_agent_check(&device_id, &agent_key, &folder)?;
+
+            Ok(String::new())
+        })
+    }
+
     /// Starts an approved agent on a connected server under `handle`, a number the caller chose and has not used. Its
     /// output and end arrive as `hostAgent` and `hostAgentEnded` events. Returns the plan (JSON).
+    ///
+    /// `gatewayToken` and `gatewayUrl`: as for `acpSpawnPlanAsync`; they go to the server in fields of the start request of
+    /// their own and are refused for any agent but Neore's own on the gateway route.
     #[napi]
     pub fn host_agent_start(
         &self,
@@ -1197,10 +1292,23 @@ impl DeviceCore {
         handle: f64,
         agent_key: String,
         folder: String,
+        gateway_token: Option<String>,
+        gateway_url: Option<String>,
     ) -> Result<String> {
+        let gateway = device_core::agent_policy::GatewayStart::from_parts(
+            gateway_token.as_deref(),
+            gateway_url.as_deref(),
+        )
+        .map_err(Error::from_reason)?;
         let plan = self
             .state
-            .host_agent_start(&device_id, request_id(handle)?, &agent_key, &folder)
+            .host_agent_start_with(
+                &device_id,
+                request_id(handle)?,
+                &agent_key,
+                &folder,
+                gateway.as_ref(),
+            )
             .map_err(Error::from_reason)?;
 
         to_json(&plan)

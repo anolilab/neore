@@ -17,14 +17,19 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { supportsReasoningEffort } from "@/features/chat/model-settings/reasoning-effort-steps";
 import { useGatewayModels } from "@/hooks/use-gateway-models";
 import env from "@/lib/env";
-import { NetworkError } from "@/lib/errors";
+import { ErrorUtilities, NetworkError } from "@/lib/errors";
 import { useCRPC, useLunora } from "@/lib/lunora/crpc";
+import { showError } from "@/lib/toast";
 
+import { draftGeneration } from "../../split/composer-drafts";
+import { appendToComposerFor } from "../../split/pane-state";
 import type { ComparisonBranch } from "../../thread/comparison-view";
+import { toAppError } from "../context/chat-action-shared";
 import type { GatewayErrorBody } from "../context/chat-gateway";
 import { gatewayError } from "../context/chat-gateway";
 import type { PendingAttachment } from "../stores/chat-ui-store";
@@ -33,6 +38,7 @@ import type { ModelId } from "../stores/model-store";
 import { useModelStore } from "../stores/model-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import { newChatTemporaryFields } from "../utils/new-chat-temporary";
+import useComparisonRefusalMessage from "./use-comparison-refusal-message";
 
 /** Chat stream endpoint — all requests go through the LLM Gateway */
 const CHAT_STREAM_URL = `${env.VITE_LLM_GATEWAY_URL}/v1/chat`;
@@ -40,15 +46,18 @@ const CHAT_STREAM_URL = `${env.VITE_LLM_GATEWAY_URL}/v1/chat`;
 // The bearer is read at send time (the client's, which is renewed), not the route-load prop.
 const bearerHeader = (bearer: string | null | undefined): Record<string, string> => (bearer ? { Authorization: `Bearer ${bearer}` } : {});
 
-/** What became of one child's copy of a follow-up: `error` is why the child does not have it, absent when it does. */
+/** What became of one child's copy of a message: `error` is why the child does not have it, absent when it does. */
 export interface ComparisonSendOutcome {
     error?: Error;
     model: string;
     threadId: string;
 }
 
-/** Posts one child's follow-up and answers with the refusal, if any. A request that got no answer counts as refused. */
-const postFollowUp = async (body: Record<string, unknown> & { threadId: string }, authHeader: Record<string, string>): Promise<Error | undefined> => {
+/** Posts one child's prompt (a first send or a follow-up) and answers with the refusal, if any. A request that got no answer counts as refused. */
+const postPrompt = async (
+    body: Record<string, unknown> & { threadId: string },
+    authHeader: Record<string, string>,
+): Promise<{ error?: Error; streamId?: string }> => {
     try {
         const response = await fetch(CHAT_STREAM_URL, {
             // Each child is its own thread: a locked one takes its own proof (`packages/client-runtime/src/unlock-proofs.ts`).
@@ -61,20 +70,24 @@ const postFollowUp = async (body: Record<string, unknown> & { threadId: string }
         });
 
         if (response.ok) {
-            return undefined;
+            const data = (await response.json().catch(() => {
+                return {};
+            })) as { streamId?: string };
+
+            return { streamId: data.streamId };
         }
 
         const errorBody = (await response.json().catch(() => {
             return {};
         })) as GatewayErrorBody;
 
-        console.error(`[useComparisonChat] Failed to send to existing thread ${body.threadId}:`, errorBody);
+        console.error(`[useComparisonChat] Failed to send to thread ${body.threadId}:`, errorBody);
 
-        return gatewayError(response.status, errorBody);
+        return { error: gatewayError(response.status, errorBody) };
     } catch (error) {
-        console.error(`[useComparisonChat] Failed to send to existing thread ${body.threadId}:`, error);
+        console.error(`[useComparisonChat] Failed to send to thread ${body.threadId}:`, error);
 
-        return new NetworkError();
+        return { error: new NetworkError() };
     }
 };
 
@@ -116,7 +129,9 @@ interface UseComparisonChatReturn {
 }
 
 const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOptions): UseComparisonChatReturn => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
+    const refusalMessageOf = useComparisonRefusalMessage();
+    const { data: sessionData } = useAuthSession();
     const crpc = useCRPC();
     const lunora = useLunora();
     const navigate = useNavigate();
@@ -198,7 +213,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                 const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
 
                 // Create child threads and send messages in parallel
-                const branchPromises = models.map(async (model): Promise<ComparisonBranch> => {
+                const branchPromises = models.map(async (model): Promise<{ branch: ComparisonBranch; outcome: ComparisonSendOutcome }> => {
                     const reasoningEffort = effortFor(model, pendingSettings?.reasoningEffort);
                     // Create child thread for this model
                     const childThreadId = await createThreadMutation({
@@ -224,74 +239,85 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
                         threadId: childThreadId as Id<"threads">,
                     });
 
-                    const response = await fetch(CHAT_STREAM_URL, {
-                        body: JSON.stringify({
-                            customSystemPrompt: pendingSettings?.customSystemPrompt,
-                            enabledFeatures: pendingSettings?.enabledFeatures,
-                            fileIds,
-                            language: pendingSettings?.language,
-                            model,
-                            prompt: text,
-                            ...(draftFrom !== undefined && { draftFrom }),
-                            reasoningEffort,
-                            statelessMode: pendingSettings?.statelessMode,
-                            threadId: childThreadId,
-                        }),
-                        headers: {
-                            "Content-Type": "application/json",
-                            ...authHeader,
-                        },
-                        method: "POST",
-                    });
-
-                    if (!response.ok) {
-                        const errorData = await response.json().catch(() => {
-                            return {};
-                        });
-
-                        console.error(`[useComparisonChat] Failed to send to ${model}:`, errorData);
-
-                        return {
-                            activeStreamId: null,
-                            isLoading: false,
-                            messages: [],
-                            model,
-                            threadId: childThreadId,
-                        };
-                    }
-
-                    const data = (await response.json().catch(() => {
-                        return {};
-                    })) as Record<string, unknown>;
+                    const body = {
+                        customSystemPrompt: pendingSettings?.customSystemPrompt,
+                        enabledFeatures: pendingSettings?.enabledFeatures,
+                        fileIds,
+                        language: pendingSettings?.language,
+                        model,
+                        prompt: text,
+                        ...(draftFrom !== undefined && { draftFrom }),
+                        reasoningEffort,
+                        statelessMode: pendingSettings?.statelessMode,
+                        threadId: childThreadId,
+                    };
+                    const { error, streamId } = await postPrompt(body, authHeader);
 
                     return {
-                        activeStreamId: (data.streamId as string) || null,
-                        isLoading: true,
-                        messages: [],
-                        model,
-                        threadId: childThreadId,
+                        branch: { activeStreamId: streamId || null, isLoading: error === undefined, messages: [], model, threadId: childThreadId },
+                        outcome: { error, model, threadId: childThreadId },
                     };
                 });
 
                 // Wait for all branches to be created and messages sent
-                const newBranches = await Promise.all(branchPromises);
+                const results = await Promise.all(branchPromises);
 
-                setBranches(newBranches);
+                setBranches(results.map(({ branch }) => branch));
 
-                // Navigate to comparison view (parent thread)
-                void navigate({
+                const refusal = refusalMessageOf(results.map(({ outcome }) => outcome));
+
+                // Navigate to comparison view (parent thread). The threads exist whatever the children said.
+                const navigated = navigate({
                     params: { threadId: comparisonParentId },
                     to: "/chat/$threadId",
                 });
 
                 useChatUIStore.getState().clearComposer();
+
+                if (refusal !== undefined) {
+                    showError(refusal, { duration: 10_000, id: "comparison-send-refused" });
+
+                    // The draft goes to the parent's composer, so sending there repeats it through the follow-up path. It waits for
+                    // that composer (and its stored draft) to be there: the new-chat composer is gone after the route change.
+                    const parentId = comparisonParentId;
+                    const userId = sessionData?.user?.id;
+                    const generation = draftGeneration(userId);
+
+                    await navigated;
+                    appendToComposerFor(
+                        parentId,
+                        { attachments: attachments ?? [], draftFrom, text },
+                        {
+                            // Nothing lands in the composer of an account that signed in meanwhile.
+                            isStillWanted: () => generation === draftGeneration(userId),
+                            onAdded: () => undefined,
+                            userId,
+                        },
+                    );
+                }
             } catch (error) {
                 console.error("[useComparisonChat] Error sending comparison message:", error);
+                // The draft stays where it is: nothing was sent that the person could not see.
+                showError(ErrorUtilities.getUserMessage(toAppError(error), i18n), { id: "comparison-send-refused" });
             } finally {
                 setIsLoading(false);
             }
         },
-        [parentThread, jwtToken, lunora, getPendingSettings, newChatsTemporary, createThreadMutation, createRelationshipMutation, navigate, t, effortFor],
+        [
+            parentThread,
+            jwtToken,
+            lunora,
+            getPendingSettings,
+            newChatsTemporary,
+            createThreadMutation,
+            createRelationshipMutation,
+            navigate,
+            t,
+            effortFor,
+            i18n,
+            refusalMessageOf,
+            sessionData?.user?.id,
+        ],
     );
 
     /**
@@ -313,7 +339,7 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
 
                 const outcomes = await Promise.all(
                     children.map(async ({ model, threadId: childThreadId }): Promise<ComparisonSendOutcome> => {
-                        const error = await postFollowUp(
+                        const { error } = await postPrompt(
                             {
                                 customSystemPrompt: pendingSettings?.customSystemPrompt,
                                 enabledFeatures: pendingSettings?.enabledFeatures,

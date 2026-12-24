@@ -71,12 +71,12 @@ const HostQuoteChips: FC<{ onRemove: (id: string) => void; quotes: ReadonlyArray
                             {quoteExcerpt(quote.text)}
                         </span>
                         {file === undefined && quote.messageId !== "" && (
-                            <button className={`text-primary ${CHIP_BUTTON}`} onClick={() => scrollToMessage(quote.messageId)} type="button">
+                            <button className={`text-primary underline ${CHIP_BUTTON}`} onClick={() => scrollToMessage(quote.messageId)} type="button">
                                 {t`Go to reply`}
                             </button>
                         )}
                         {file !== undefined && (
-                            <button className={`text-primary ${CHIP_BUTTON}`} onClick={(event) => showFile(file, event.currentTarget)} type="button">
+                            <button className={`text-primary underline ${CHIP_BUTTON}`} onClick={(event) => showFile(file, event.currentTarget)} type="button">
                                 {t`Show file`}
                             </button>
                         )}

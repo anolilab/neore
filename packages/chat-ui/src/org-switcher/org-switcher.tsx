@@ -73,7 +73,7 @@ const OrgAvatar: FC<{
 }> = ({ className, logo, name }) => (
     <Avatar className={cn("size-5 rounded-md", className)}>
         {logo ? <AvatarImage alt={name} src={logo} /> : null}
-        <AvatarFallback className="bg-primary/10 rounded-md text-[10px] font-semibold">{getInitials(name)}</AvatarFallback>
+        <AvatarFallback className="bg-primary/10 text-foreground rounded-md text-[10px] font-semibold">{getInitials(name)}</AvatarFallback>
     </Avatar>
 );
 

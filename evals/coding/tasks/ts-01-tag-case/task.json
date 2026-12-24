@@ -1,0 +1,13 @@
+{
+  "id": "ts-01-tag-case",
+  "repo": "ts-tasks",
+  "prompts": [
+    "`filterByTag` in src/filter.ts compares tags case-sensitively. Make the match case-insensitive: `filterByTag(tasks, \"Home\")` must also return tasks tagged `home` or `HOME`."
+  ],
+  "tags": [
+    "ts",
+    "shared"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000
+}

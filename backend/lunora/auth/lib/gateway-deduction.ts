@@ -1,6 +1,7 @@
 import type { BillingMode } from "@neore/ai/gateway";
 
 import type { MutationCtx as MutationContext } from "../../_generated/server";
+import { addReportedCredits } from "../../acp/lib/gateway-token";
 import { computeGatewayCredits } from "./gateway-credits";
 
 export interface GatewayDeductionArgs {
@@ -11,6 +12,8 @@ export interface GatewayDeductionArgs {
     orgId?: string;
     /** The gateway's per-call id — the idempotency key for usage-report retries. */
     requestId: string;
+    /** The budgeted key that made the call (a host session's gateway token: its id in the ledger), so the deduction is added to that token's tally. */
+    tokenRef?: string;
     userId: string;
 }
 
@@ -24,7 +27,7 @@ export type GatewayDeductionOutcome = "deducted" | "duplicate" | "no-charge" | "
  * Both writes happen in one mutation, so a charge without its row cannot exist.
  */
 export const applyGatewayDeduction = async (context: MutationContext, args: GatewayDeductionArgs): Promise<GatewayDeductionOutcome> => {
-    const { billingMode, byokFeeRate, costMicrodollars, modelId, orgId, requestId, userId } = args;
+    const { billingMode, byokFeeRate, costMicrodollars, modelId, orgId, requestId, tokenRef, userId } = args;
 
     // Full cost for platform keys, the BYOK fee for the user's own key, nothing for custom endpoints.
     const creditsToDeduct = computeGatewayCredits({ billingMode, byokFeeRate, costMicrodollars });
@@ -56,6 +59,10 @@ export const applyGatewayDeduction = async (context: MutationContext, args: Gate
     await context.db.patch("memberCredits", existingCredits._id, {
         usedCredits: (existingCredits.usedCredits ?? 0) + creditsToDeduct,
     });
+
+    if (tokenRef !== undefined) {
+        await addReportedCredits(context, { credits: creditsToDeduct, organizationId: orgId, tokenRef, userId });
+    }
 
     await context.db.insert("gatewayUsageDeductions", {
         billingMode: billingMode ?? "platform",

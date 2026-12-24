@@ -15,11 +15,12 @@ import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 
 import useAuthenticate from "../../hooks/use-authenticate";
 import { getLocalizedError } from "../../lib/utilities";
+import { AUTH_TITLE } from "../auth/auth-styles";
 import OrganizationView from "./organization-view";
 
 const AcceptInvitationSkeleton = ({ className, classNames }: AcceptInvitationCardProperties) => (
-    <div className={cn("flex w-full max-w-sm flex-col gap-6", className, classNames?.base)}>
-        <div className={cn("grid justify-items-center gap-1.5", classNames?.header)}>
+    <div className={cn("flex w-full max-w-[26rem] flex-col gap-6", className, classNames?.base)}>
+        <div className={cn("grid gap-4", classNames?.header)}>
             <Skeleton className={cn("my-1 h-5 w-full max-w-32 md:h-5.5 md:w-40", classNames?.skeleton)} />
 
             <Skeleton className={cn("my-0.5 h-3 w-full max-w-56 md:h-3.5 md:w-64", classNames?.skeleton)} />
@@ -151,11 +152,11 @@ const AcceptInvitationContent = ({ className, classNames, invitationId }: Accept
     const roleLabel = roles.find((r) => r.role === invitation?.role)?.label || invitation?.role;
 
     return (
-        <div className={cn("flex w-full max-w-sm flex-col gap-6", className, classNames?.base)}>
-            <div className={cn("grid gap-1.5 text-center", classNames?.header)}>
-                <h1 className={cn("text-xl font-semibold", classNames?.title)}>{t`Accept Invitation`}</h1>
+        <div className={cn("flex w-full max-w-[26rem] flex-col gap-6", className, classNames?.base)}>
+            <div className={cn("grid gap-4", classNames?.header)}>
+                <h1 className={cn(AUTH_TITLE, classNames?.title)}>{t`Accept invitation`}</h1>
 
-                <p className={cn("text-muted-foreground text-sm", classNames?.description)}>{t`You've been invited to join an organization`}</p>
+                <p className={cn("text-muted-foreground text-lg", classNames?.description)}>{t`You've been invited to join an organization`}</p>
             </div>
 
             <div className={cn("flex flex-col gap-6 truncate", classNames?.content)}>
@@ -177,13 +178,19 @@ const AcceptInvitationContent = ({ className, classNames, invitationId }: Accept
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                    <Button className={cn(classNames?.button, classNames?.outlineButton)} disabled={isProcessing} onClick={rejectInvitation} variant="outline">
+                    <Button
+                        className={cn(classNames?.button, classNames?.outlineButton)}
+                        disabled={isProcessing}
+                        onClick={rejectInvitation}
+                        size="xl"
+                        variant="outline"
+                    >
                         {isRejecting ? <Loader2 className="animate-spin" /> : <XIcon />}
 
                         {t`Reject`}
                     </Button>
 
-                    <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={isProcessing} onClick={acceptInvitation}>
+                    <Button className={cn(classNames?.button, classNames?.primaryButton)} disabled={isProcessing} onClick={acceptInvitation} size="xl">
                         {isAccepting ? <Loader2 className="animate-spin" /> : <CheckIcon />}
 
                         {t`Accept`}

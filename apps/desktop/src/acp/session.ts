@@ -33,11 +33,14 @@ import type { PermissionGate, PermissionOutcome } from "./permission";
 import { describePermission, offeredOptions, remoteOptions } from "./permission";
 import { planOf } from "./plan";
 import type { AgentProcess } from "./process";
+import type { ProcessRow } from "./processes";
+import { isProcessId, readProcessList, readStoppedProcess } from "./processes";
 import type { Handshake } from "./protocol";
-import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode } from "./protocol";
+import { AgentVersionError, forkSession, initialize, loadSession, METHOD, openNewSession, promptParams, setConfigOption, setMode, withTimeout } from "./protocol";
 import type { QuestionGate } from "./question";
 import { mapForm } from "./question";
 import { INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, RpcError } from "./rpc-error";
+import { modelChangeNotice, ModelUnavailableError } from "./saved-model";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalExitStatus, TerminalHost } from "./terminals";
 import { createRequestOf, MAX_SESSION_TERMINALS, SessionTerminals } from "./terminals";
@@ -82,6 +85,49 @@ const isFinal = (tool: ToolState): boolean => tool.status === "cancelled" || too
 
 const TOOL_STATUSES = new Set<ToolStatus>(["completed", "failed", "in_progress", "pending"]);
 const STOP_REASONS = new Set<StopReason>(["cancelled", "end_turn", "max_tokens", "max_turn_requests", "refusal"]);
+
+/**
+ * A prompt answered `end_turn` that says in `_meta` that it did not get its answer (Neore's own agent: the model refused its key, was
+ * busy past its retries, ...). An error answer would end the session and the conversation with it, so this keeps the session and ends
+ * only the turn, as failed. The reason is a short code, and what the backend is told is the app's own sentence about it, never the agent's.
+ */
+export const TURN_FAILED_META = "neore/turnFailed";
+const FAILURE_CODE = /^[a-z_]{1,32}$/u;
+
+/** How a child the turn spawned and never heard from ends with the turn. */
+const childEndOf = (reason: StopReason, cancelRequested: boolean): "cancelled" | "completed" | "failed" => {
+    if (reason === "cancelled" || cancelRequested) {
+        return "cancelled";
+    }
+
+    return reason === "failed" || reason === "usage_limit" ? "failed" : "completed";
+};
+
+/** The words of a turn the model could not answer, with the agent's own reason code in brackets: `turnFailureCode` reads the code back out of them. */
+const turnFailureSentence = (code: string): string => `the agent's model did not answer (${code})`;
+
+/** The agent's own reason code of a turn it ended without its answer (a failure it names, or its loop guard), `undefined` for a turn it answered. */
+const turnFailureReason = (response: unknown): string | undefined => {
+    // eslint-disable-next-line no-underscore-dangle -- `_meta` is the protocol's own extension field
+    const meta = isRecord(response) && isRecord(response._meta) ? response._meta[TURN_FAILED_META] : undefined;
+
+    if (!isRecord(meta)) {
+        return undefined;
+    }
+
+    return typeof meta.reason === "string" && FAILURE_CODE.test(meta.reason) ? meta.reason : "failed";
+};
+
+export const turnFailureOf = (response: unknown): string | undefined => {
+    const reason = turnFailureReason(response);
+
+    return reason === undefined ? undefined : turnFailureSentence(reason);
+};
+
+const FAILURE_SENTENCE = /^the agent's model did not answer \(([a-z_]{1,32})\)$/u;
+
+/** The reason code inside a sentence `turnFailureOf` made, or `undefined` for any other text. */
+export const turnFailureCode = (sentence: string | undefined): string | undefined => (sentence === undefined ? undefined : FAILURE_SENTENCE.exec(sentence)?.[1]);
 
 /** How the backend is told a request ended: an allow option, a reject option, or neither. */
 const resolutionOf = (params: Record<string, unknown>, outcome: PermissionOutcome): "allowed" | "cancelled" | "declined" => {
@@ -192,6 +238,8 @@ export interface SessionOptions {
     capabilityReport?: (handshake: Handshake) => CapabilityReport;
     /** Records the folder's files around each turn (`checkpoints/`), bound to this session's root. Absent: no turn is recorded. */
     checkpoints?: SessionCheckpoints;
+    /** The core's `firstParty` flag of the plan this session runs: Neore's own agent. Only then may the person list and stop its background processes (`processControl`). */
+    firstParty?: boolean;
     folder: string;
     /** The folder is on another machine: this computer's own files say nothing about what the agent changed there, so none are read. */
     folderIsRemote?: boolean;
@@ -222,6 +270,12 @@ export interface SessionOptions {
     lifecycle?: { ended: () => void; turnEnded: () => void; turnStarted: () => void };
     /** Where the session says what it measured (child buffering). */
     log?: (message: string) => void;
+
+    /**
+     * A fixed line the session says once, at the start of its first reply, in the transcript and to the backend (the gateway route was asked for and not given:
+     * `gateway-token.ts`). The app's words: it never carries the backend's or the agent's text.
+     */
+    notice?: string;
     /** Told what the session and its turns do, so they can be saved on the backend (`ingest.ts`). */
     observer?: SessionObserver;
     /** Called when anything the window shows changed. Coalescing is the caller's. */
@@ -248,6 +302,11 @@ export interface SessionOptions {
     /** The thread the backend made for a session it started. */
     threadId?: string;
 }
+
+/** How long the agent has to list its processes, and to stop one (its own wait for a stopped process to end is five seconds). */
+const PROCESS_LIST_TIMEOUT_MS = 5000;
+const PROCESS_STOP_TIMEOUT_MS = 10_000;
+const MAX_PROCESS_ERROR_CHARS = 200;
 
 /** How many updates may wait for the session's id: enough for an agent's startup burst, bounded against a flood. */
 const MAX_EARLY_UPDATES = 32;
@@ -317,6 +376,12 @@ export class AgentSession {
 
     /** The agent holds account guidance (a prompt of this session carried it, or the history it loads may): what it says or prints from then on may quote it, so no failure of it is reported as the agent worded it. */
     private guidanceSent: boolean;
+
+    /** Whether the notices have been said (the first turn's reply starts with them). */
+    private noticeSaid = false;
+
+    /** What loading the saved session changed, in the app's words (`saved-model.ts`): said once with the options' `notice`. */
+    private modelNotice: string | undefined;
 
     private current: Turn | undefined;
 
@@ -491,6 +556,10 @@ export class AgentSession {
             // `end` masked: `message` itself is not, and can quote the agent's stderr.
             if (error instanceof AgentSignedOutError) {
                 throw new AgentSignedOutError(this.endReason ?? message);
+            }
+
+            if (error instanceof ModelUnavailableError) {
+                throw new ModelUnavailableError(this.endReason ?? message);
             }
 
             // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
@@ -826,9 +895,48 @@ export class AgentSession {
             endReason: this.endReason,
             folder: this.options.folder,
             id: this.sessionId,
+            // Said only where it is true, so a session without the arm reads exactly as it did.
+            ...this.processControl && { processControl: true as const },
             queued: this.queue.length,
             status: this.status,
         };
+    }
+
+    /**
+     * Whether the person may list and stop this session's background processes: Neore's own agent (the core's flag, never its name or its
+     * environment), on this computer, which said in its handshake that it keeps some (its `s4b` arm is on), and still running.
+     */
+    public get processControl(): boolean {
+        return this.options.firstParty === true
+            && this.options.folderIsRemote !== true
+            && this.agent?.processControl === true
+            && this.status !== "ended"
+            && this.status !== "starting";
+    }
+
+    /** The session's background processes, as the agent lists them now. */
+    public async backgroundProcesses(): Promise<ProcessRow[]> {
+        this.requireProcessControl();
+
+        const answer = await this.askAboutProcesses(METHOD.processes, { sessionId: this.agentSessionId }, PROCESS_LIST_TIMEOUT_MS);
+
+        return readProcessList(answer, this.options.process.scrub);
+    }
+
+    /**
+     * Ends one of them and says where it stands. The agent signals it at once and answers when it has ended or after five seconds;
+     * this waits longer than that. Not a prompt: the model is not asked and learns of it from a note on the process's next result.
+     */
+    public async stopBackgroundProcess(id: string): Promise<ProcessRow> {
+        this.requireProcessControl();
+
+        if (!isProcessId(id)) {
+            throw new Error("that is not a process of this agent");
+        }
+
+        const answer = await this.askAboutProcesses(METHOD.stopProcess, { id, sessionId: this.agentSessionId }, PROCESS_STOP_TIMEOUT_MS);
+
+        return readStoppedProcess(answer, this.options.process.scrub);
     }
 
     public snapshot(): SessionSnapshot {
@@ -842,6 +950,24 @@ export class AgentSession {
             status: this.status,
             turns: this.turns.map((turn) => turn.toState()),
         };
+    }
+
+    private requireProcessControl(): void {
+        if (!this.processControl) {
+            throw new Error("this session keeps no background processes you can stop");
+        }
+    }
+
+    /** One request to the agent; what it says in a failure is shown scrubbed and short, as the agent's words. */
+    private async askAboutProcesses(method: string, params: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
+        try {
+            return await withTimeout(this.connection.request(method, params), timeoutMs, "the agent did not answer in time");
+        } catch (error) {
+            const said = error instanceof Error ? error.message : String(error);
+
+            // eslint-disable-next-line preserve-caught-error -- the cause is the agent's own error, which can quote its environment
+            throw new Error(this.options.process.scrub(said).slice(0, MAX_PROCESS_ERROR_CHARS));
+        }
     }
 
     /** Whether the option (`key`) changed after the count `since`, which a change request took when it was asked for. */
@@ -963,11 +1089,20 @@ export class AgentSession {
             try {
                 // The answer is the agent's current state. What it sent while the session loaded is the history it replayed, so it
                 // is not carried over: an option the answer does not name is not offered.
-                this.offered = optionsOf(await loadSession(this.connection, resumeSessionId, folder), this.options.process.scrub);
+                const answer = await loadSession(this.connection, resumeSessionId, folder);
+
+                this.offered = optionsOf(answer, this.options.process.scrub);
+                // The answer's options already show the model the session runs on now (reported to the backend with the rest); the person is told once.
+                this.modelNotice = modelChangeNotice(answer, this.options.process.scrub);
                 this.reattach = { loaded: true };
 
                 return resumeSessionId;
-            } catch {
+            } catch (error) {
+                // No new session for this one: it would hand the conversation to the first model of another provider. The saved session stays as it is.
+                if (error instanceof ModelUnavailableError) {
+                    throw error;
+                }
+
                 // The agent's own error can quote its environment: the backend is told that it failed (a code), not its text.
                 this.reattach = { loaded: false, reason: "load_failed" };
                 this.offered = {};
@@ -1142,6 +1277,19 @@ export class AgentSession {
         this.run(next.prompt, next.turnId, next.onTurn, next.handoff, next.context);
     }
 
+    /** The session's notice, once, as the first words of the first reply: the same path the agent's own text takes, so the window and the backend show it alike. */
+    private sayNotice(turn: Turn): void {
+        // The options' notice (the gateway route) first, then what loading the saved session changed: each is the app's own line.
+        const lines = [this.options.notice, this.modelNotice].filter((line): line is string => line !== undefined);
+
+        if (lines.length === 0 || this.noticeSaid) {
+            return;
+        }
+
+        this.noticeSaid = true;
+        turn.append("text", `${lines.join("\n\n")}\n\n`);
+    }
+
     private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, handoff?: string, context?: string): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId, handoff);
 
@@ -1152,6 +1300,7 @@ export class AgentSession {
         this.turns.push(turn);
         this.current = turn;
         this.status = "busy";
+        this.sayNotice(turn);
         this.cancelRequested = false;
         this.options.lifecycle?.turnStarted();
         this.observe((observer) => {
@@ -1197,7 +1346,7 @@ export class AgentSession {
             // is sealed once that is recorded, or after a bounded wait, so the command's last output still reaches the turn.
             await this.terminals?.settleKilled(turn.id, KILLED_TERMINAL_WAIT_MS);
 
-            this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");
+            this.finishAnswered(turn, response, reason);
         } catch (error) {
             if (await this.endOnUsageLimit(turn, error)) {
                 return;
@@ -1216,6 +1365,24 @@ export class AgentSession {
                 this.end(failure);
             }
         }
+    }
+
+    /** The agent answered `session/prompt`: the turn ends with its stop reason, or as failed when the answer says the model gave none. */
+    private finishAnswered(turn: Turn, response: unknown, reason: unknown): void {
+        const failureReason = turnFailureReason(response);
+
+        if (failureReason === undefined) {
+            this.finishTurn(turn, STOP_REASONS.has(reason as StopReason) ? (reason as StopReason) : "end_turn");
+
+            return;
+        }
+
+        // The agent's loop guard (an arm of the eval) names itself in the reason: the run records that apart from the words.
+        if (failureReason === "loop") {
+            turn.stopBy("loop");
+        }
+
+        this.finishTurn(turn, "failed", turnFailureSentence(failureReason));
     }
 
     /** The account is out of quota, not the agent broken: the turn ends as that and the session stays open. False for any other failure. */
@@ -1308,8 +1475,10 @@ export class AgentSession {
      * refusal are the app's own text, and any other failure is then told in the app's words.
      */
     private startupFailure(error: unknown): string {
-        const stderr = this.guidanceSent ? "" : this.options.process.stderrTail().trim();
-        const reported = this.guidanceSent && !(error instanceof AgentSignedOutError || error instanceof AgentVersionError) ? STARTUP_FAILED : (error as Error).message;
+        // The refusal of a saved session's model is the app's own sentence, worded from the provider's name alone: no stderr is added to it.
+        const stderr = this.guidanceSent || error instanceof ModelUnavailableError ? "" : this.options.process.stderrTail().trim();
+        const own = error instanceof AgentSignedOutError || error instanceof AgentVersionError || error instanceof ModelUnavailableError;
+        const reported = !own && this.guidanceSent ? STARTUP_FAILED : (error as Error).message;
 
         return this.endReason ?? `${reported}${stderr === "" ? "" : `: ${stderr}`}`;
     }
@@ -1363,9 +1532,7 @@ export class AgentSession {
         this.options.lifecycle?.turnEnded();
         this.forgetToolOutput(turn);
         // A child whose spawn call never reported its end is over with the turn: it must not take output from a later one.
-        const childOutcome = reason === "usage_limit" ? "failed" : "completed";
-
-        this.children.endAll(reason === "cancelled" || this.cancelRequested ? "cancelled" : childOutcome);
+        this.children.endAll(childEndOf(reason, this.cancelRequested));
         this.children.discardUnclaimed();
 
         const settleMs = this.options.cancelSettleMs ?? DEFAULT_CANCEL_SETTLE_MS;

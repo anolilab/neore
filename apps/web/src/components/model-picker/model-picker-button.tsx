@@ -214,7 +214,7 @@ const ModelPickerButton: FC<ModelPickerButtonProps> = ({
                     />
                 )}
                 {/* The placeholder is muted in full: the button variant's faded text fails contrast on it. The design token keeps
-                    it at WCAG AA in both themes (#636363 on white is about 6:1). */}
+                    it at WCAG AA in both themes (#5c5d61 on white is 6.6:1). */}
                 <span className={cn("truncate", !model && "text-muted-foreground")}>{singleLabel}</span>
             </div>
             <ChevronsUpDown aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 opacity-50" />

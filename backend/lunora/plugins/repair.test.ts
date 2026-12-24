@@ -587,6 +587,69 @@ describe("repair", () => {
             });
         });
 
+        it("releases a dropped trigger before its link goes, so a failed call leaves both for the next one", async () => {
+            const first = await install();
+            const key = "trigger:0";
+            const intentId = await run(
+                async (context) =>
+                    await context.runMutation(recordIntent, {
+                        contentHash: HASH,
+                        entryKey: key,
+                        generation: first.generation,
+                        installId: first.installId,
+                        kind: "trigger",
+                        userId: OWNER,
+                    }),
+            );
+            const triggerId = await run(
+                async (context) =>
+                    await context.db.insert("triggers", {
+                        createdAt: 1,
+                        cronExpression: "0 9 * * *",
+                        enabled: true,
+                        model: "claude-haiku-5-5",
+                        name: "Daily summary",
+                        pluginInstallId: first.installId,
+                        pluginMarker: markerFor(first.installId, key),
+                        type: "schedule",
+                        updatedAt: 1,
+                        userId: OWNER,
+                    }),
+            );
+            const link = async () => await run(async (context) => await context.db.pluginItems.findFirst({ where: { _id: intentId } }));
+            const trigger = async () => await run(async (context) => await context.db.get("triggers", triggerId));
+
+            await run(
+                async (context) =>
+                    await context.runMutation(recordCreated, { generation: first.generation, installId: first.installId, intentId, itemId: triggerId }),
+            );
+            await run(async (context) => await context.runMutation(markNeedsRepair, { generation: first.generation, installId: first.installId }));
+
+            await expect(
+                run(async (context) => {
+                    await repairRows(context, OWNER, SLUG, new Set<string>());
+
+                    throw new Error("later write failed");
+                }),
+            ).rejects.toThrow("later write failed");
+
+            // The trigger is the plugin's again, and its link is there for the next call to find.
+            expect(await trigger()).toMatchObject({ enabled: true, pluginMarker: markerFor(first.installId, key) });
+            expect(await link()).not.toBeNull();
+
+            const one = await run(async (context) => await repairRows(context, OWNER, SLUG, new Set<string>()));
+
+            expect(one).toMatchObject({ kept: [key], moreDropped: true });
+            expect(await trigger()).toMatchObject({ enabled: false, pluginMarker: "" });
+
+            const two = await run(async (context) => await repairRows(context, OWNER, SLUG, new Set<string>()));
+            const three = await run(async (context) => await repairRows(context, OWNER, SLUG, new Set<string>()));
+
+            expect(two).toMatchObject({ kept: [], moreDropped: true });
+            expect(three).toMatchObject({ kept: [], moreDropped: false, status: "installed" });
+            expect(await link()).toBeNull();
+        });
+
         it("handles a bounded number of dropped children per call and says when more remain", async () => {
             const first = await install();
 

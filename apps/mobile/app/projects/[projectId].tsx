@@ -6,7 +6,10 @@ import { withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { isWriteBlocked, startProjectThread, writeErrorMessage } from "@/projects/projects-api";
+import { toolChoiceText } from "@/projects/tool-choice/text";
 import { useProject, useProjectConfirm, useProjectThreads } from "@/projects/use-projects";
+
+import { COLORS } from "../../src/lib/colors";
 
 const ProjectScreen = () => {
     const { projectId } = useLocalSearchParams<{ projectId: string }>();
@@ -77,9 +80,14 @@ const ProjectScreen = () => {
                         >
                             <Text style={{ fontWeight: "600" }}>{starting ? "Starting..." : "New chat in this project"}</Text>
                         </Pressable>
+                        <Link asChild href={`/projects/tools/${projectId}`}>
+                            <Pressable accessibilityRole="link" style={{ padding: 16 }}>
+                                <Text style={{ fontWeight: "600" }}>{toolChoiceText().entry}</Text>
+                            </Pressable>
+                        </Link>
                         {isOffline ? <Text accessibilityRole="alert" style={{ paddingHorizontal: 16 }}>You are offline. Starting a chat needs a connection.</Text> : null}
                         {!isOffline && startControl.reason ? <Text accessibilityRole="alert" style={{ paddingHorizontal: 16 }}>{startControl.reason}</Text> : null}
-                        {shownError ? <Text accessibilityRole="alert" style={{ color: "#b00020", padding: 16 }}>{shownError}</Text> : null}
+                        {shownError ? <Text accessibilityRole="alert" style={{ color: COLORS.error, padding: 16 }}>{shownError}</Text> : null}
                     </>
                 )}
                 renderItem={({ item }) => (

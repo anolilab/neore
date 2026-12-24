@@ -160,16 +160,23 @@ const registryFetch = vi.hoisted(() => vi.fn());
 const { registerDeviceIpc } = await import("./index");
 const { HostCommands } = await import("../acp/commands");
 const { ServerAgents } = await import("../acp/servers");
+const manager = await import("../acp/manager");
 const { CONTEXT_SWITCHED_OFF } = await import("../acp/early-sends");
 const { dialog } = await import("electron");
 const { REGISTRY_FIXTURE, SHA } = await import("../acp/fixtures/registry");
+const { Scratch } = await import("../acp/testing/harness");
 const { REGISTRY_URL } = await import("../acp/registry");
 const { DEVICE_CHANNEL, LOCAL_CHANNEL, LOCAL_EVENT } = await import("./channels");
 
 const SITE_ORIGIN = new URL("https://neore.example");
+/** The start-up cleanup of every instance a test registered (`onStartCleanup`): awaited by a test that must not race it. */
+const startCleanups: Promise<void>[] = [];
 const options: DeviceIpcOptions = {
     fetch: registryFetch as unknown as typeof fetch,
     isTrusted: (event) => isTrustedUrl(SITE_ORIGIN, event.senderFrame?.url),
+    onStartCleanup: (cleaned) => {
+        startCleanups.push(cleaned);
+    },
 };
 
 const siteWebContents = (url: string): WebContents => {
@@ -270,15 +277,18 @@ const makeCore = () => {
         acpSignList: vi.fn((_envelope: string, _signature: string, body: string) =>
             JSON.stringify({ payload: JSON.stringify({ list: body, outcome: "accepted" }), signature: "signed" }),
         ),
-        acpSpawnPlanAsync: vi.fn(async (): Promise<string> => {
+        acpSpawnPlanAsync: vi.fn(async (_agentKey?: string, _folder?: string | null, _gatewayToken?: string | null, _gatewayUrl?: string | null): Promise<string> => {
             throw new Error("that folder is not allowed");
         }),
+        acpTerminalAvailable: vi.fn((_folder: string) => false),
         acpUpdate: vi.fn(() => JSON.stringify({ agents: [], consents: [], envNames: [] })),
         acpView: vi.fn(() =>
             JSON.stringify({ agents: [{ args: [], command: "agent", envNames: [], install: null, key: "alpha", label: "Alpha" }], consents: [], envNames: [] }),
         ),
         acpWorktreeRegister: vi.fn((_request: string) => "{}"),
         acpWorktreeUnregister: vi.fn((_folderId: string, _id: string) => true),
+        agentSessionsForget: vi.fn(async (_ids: string[]) => 0),
+        agentSessionsForgetAll: vi.fn(async () => 0),
         auditTail: vi.fn(() => ["{}"]),
         denyPrompts: vi.fn(),
         execute: vi.fn(async () => JSON.stringify({ payload: "{}", signature: "s" })),
@@ -288,7 +298,8 @@ const makeCore = () => {
         folderFilesCheck: vi.fn((_payload: string, _signature: string) => JSON.stringify({ folderId: "f1", folderLabel: "neore" })),
         guidanceEpoch: vi.fn((): number => 0),
         hostAcpUpdate: vi.fn((_deviceId: string, _update: string) => JSON.stringify({ agents: [], consents: [] })),
-        hostAgentStart: vi.fn((_deviceId: string, _handle: number, _agentKey: string, _folder: string): string => {
+        hostAgentCheckAsync: vi.fn(async (_deviceId: string, _agentKey: string, _folder: string): Promise<string> => ""),
+        hostAgentStart: vi.fn((_deviceId: string, _handle: number, _agentKey: string, _folder: string, _gatewayToken?: string | null, _gatewayUrl?: string | null): string => {
             throw new Error("this computer is not connected to build-box");
         }),
         hostAgentStop: vi.fn(),
@@ -305,7 +316,9 @@ const makeCore = () => {
         hostFilesList: vi.fn(async (_deviceId: string, _path: string, _after?: string) =>
             JSON.stringify({ entries: [], host: "build-box", next: null, path: "/srv/app", truncated: false }),
         ),
+        hostForgetAllSessions: vi.fn(async (_deviceId: string) => 0),
         hostForgetKey: vi.fn(),
+        hostForgetSessions: vi.fn(async (_deviceId: string, _ids: string[]) => 0),
         hostMakeDir: vi.fn(async (_deviceId: string, folder: string) => JSON.stringify({ created: true, path: folder })),
         hostPair: vi.fn(async (_spec: string, _deviceId: string, _secret: string) => true),
         hostProbe: vi.fn(async (_spec: string) => JSON.stringify({ platform: "linux", sandboxAvailable: true, sandboxDetail: "Landlock", version: "0.1.0" })),
@@ -368,6 +381,7 @@ beforeEach(() => {
     fake.appListeners.clear();
     fake.coreEmit = undefined;
     fake.coreThrows = false;
+    startCleanups.length = 0;
     core = makeCore();
     fake.coreImpl = core;
     siteContents = siteWebContents("https://neore.example/chat");
@@ -390,6 +404,10 @@ afterEach(() => {
     rmSync(fake.userData, { force: true, recursive: true });
 });
 
+const OLDER_HOST = /build-box.*older than this app/su;
+const KEPT_ON_BOTH =
+    "Saved agent sessions on this computer could not all be deleted; Neore tries again the next time it starts. build-box: its saved agent sessions were not deleted, because the server could not be reached.";
+const DELETE_ERROR_TEXT = /saved sessions could not be deleted|not connected/u;
 const ACP_ENVELOPE = JSON.stringify({ callId: "c1", tool: "acp_permission_answer" });
 const ACP_SIGNATURE = "a".repeat(64);
 
@@ -1116,6 +1134,153 @@ describe("coding agents on a server", () => {
         expect(core.hostAgentStart).not.toHaveBeenCalled();
     });
 
+    describe("a web-started session on the gateway route", () => {
+        /** Obviously fake. */
+        const TOKEN = "gk_test_planted";
+        /** The build's gateway address: no `NEORE_GATEWAY_URL` is defined for a test, so it is the development default. */
+        const GATEWAY = "http://localhost:8787";
+        const OWN_PLAN = JSON.stringify({ args: [], command: "agent", cwd: "/srv/app", env: {}, firstParty: true, gatewayRoute: true, scratch: false, secretNames: [] });
+        let backendPosts: { check?: string; deviceId?: string; folderId?: string; sessionId?: string; url: string }[];
+
+        beforeEach(() => {
+            backendPosts = [];
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async (url: unknown, init?: { body?: string }) => {
+                    const { payload } = JSON.parse(String(init?.body)) as { payload: string };
+
+                    backendPosts.push({ ...(JSON.parse(payload) as object), url: String(url) });
+
+                    if (String(url).endsWith("/hosts/gateway-token")) {
+                        return Response.json({ budget: 5, expiresAt: 1, token: TOKEN });
+                    }
+
+                    return Response.json(String(url).endsWith("/revoke") ? { revoked: 1 } : { ended: false, next: 0, threadId: "thread-1" });
+                }),
+            );
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: null, deviceId: "desk-1", platform: "macos" }));
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        });
+
+        const mintAndRevoke = (): { check?: string; deviceId?: string; folderId?: string; sessionId?: string }[] =>
+            backendPosts.filter((post) => post.url.endsWith("/hosts/gateway-token") || post.url.endsWith("/hosts/gateway-token/revoke"));
+
+        describe("with the session still running when the pairing goes", () => {
+            let scratch: InstanceType<typeof Scratch>;
+            /** How many requests had reached the backend when the core was asked to change the pairing. */
+            let postsWhenPairingChanged: number | undefined;
+
+            beforeEach(async () => {
+                scratch = new Scratch();
+                postsWhenPairingChanged = undefined;
+
+                const actual = await vi.importActual<typeof import("../acp/process")>("../acp/process");
+                // A plan as the core makes it for Neore's own agent: the scripted agent stands in for it, and takes the first stdin line (the keys) the plan names.
+                const plan = JSON.stringify({
+                    ...scratch.plan({ FAKE_AGENT_KEYS_ON_STDIN: "1" }, scratch.work),
+                    firstParty: true,
+                    gatewayRoute: true,
+                    secretNames: [],
+                    secrets: {},
+                    secretsLine: "{}\n",
+                });
+
+                core.acpPrepare.mockReturnValue(prepared({ deviceId: "desk-1", server: null }));
+                core.acpSpawnPlanAsync.mockImplementation(async () => plan);
+                // The session is open once the real child process has started and answered the handshake: the test waits for that event itself,
+                // not for a polling window, which a loaded runner outlasts (a start spawns a Node process).
+                const opened = new Promise<void>((resolve) => {
+                    core.acpSessionOpened.mockImplementation((...args: unknown[]) => {
+                        if (args[0] === "s9") {
+                            resolve();
+                        }
+
+                        return true;
+                    });
+                });
+
+                core.settingsGet.mockReturnValue(JSON.stringify({ hosts: [], paired: true, roots: [] }));
+                core.settingsUpdate.mockImplementation(() => {
+                    postsWhenPairingChanged = backendPosts.length;
+
+                    return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+                });
+                core.pair.mockImplementation(async () => {
+                    postsWhenPairingChanged = backendPosts.length;
+
+                    return true;
+                });
+                spawnAgent.mockImplementationOnce((plan_, key) => actual.spawnAgent(plan_, key));
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+                await opened;
+                expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint"]);
+            });
+
+            afterEach(async () => {
+                await invoke(LOCAL_CHANNEL.acpSessions, localEvent());
+                scratch.dispose();
+            });
+
+            it("is ended and its token given back, signed, before an unpair clears the pairing", async () => {
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+                // The revoke reached the backend before the core was asked to forget the pairing, and the session is over.
+                expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint", "gateway_revoke"]);
+                expect(backendPosts.indexOf(mintAndRevoke()[1] as never)).toBeLessThan(postsWhenPairingChanged ?? -1);
+                expect(mintAndRevoke()[1]).toMatchObject({ deviceId: "desk-1", sessionId: "s9" });
+                await vi.waitFor(() => expect(core.acpSessionClosed).toHaveBeenCalledWith("s9"));
+            });
+
+            it("is left alone by a pairing of the same device: the account does not change, so nothing is revoked by the time the core is asked to pair", async () => {
+                await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-1", secret: "b".repeat(64) });
+
+                expect(postsWhenPairingChanged).toBe(1);
+            });
+
+            it("is ended and its token given back before a pairing to another account is made", async () => {
+                // Another account: its token is the old account's, and the new pairing cannot revoke it.
+                await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "other", deviceId: "desk-2", secret: "c".repeat(64) });
+                expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint", "gateway_revoke"]);
+                expect(backendPosts.indexOf(mintAndRevoke()[1] as never)).toBeLessThan(postsWhenPairingChanged ?? -1);
+                expect(mintAndRevoke()[1]).toMatchObject({ deviceId: "desk-1", sessionId: "s9" });
+                await vi.waitFor(() => expect(core.acpSessionClosed).toHaveBeenCalledWith("s9"));
+            });
+        });
+
+        it("on this computer asks for a token, makes the core's plan with it and the build's gateway address, and gives it back when the start fails", async () => {
+            core.acpPrepare.mockReturnValue(prepared({ deviceId: "desk-1", server: null }));
+            core.acpSpawnPlanAsync.mockImplementation(async () => OWN_PLAN);
+            // The process cannot start (no real agent here): the start fails after the plan, which is when the token is owed back.
+            spawnAgent.mockImplementationOnce(() => {
+                throw new Error("could not start");
+            });
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            await vi.waitFor(() => expect(core.acpSpawnPlanAsync).toHaveBeenCalledWith("claude", "/srv/app", TOKEN, GATEWAY));
+            // The first plan is made without a token: it is what says the route was chosen.
+            expect(core.acpSpawnPlanAsync).toHaveBeenNthCalledWith(1, "claude", "/srv/app");
+            // Signed by the core for this computer, naming the session and the folder the backend sent.
+            expect(core.signTurn).toHaveBeenCalledWith(expect.stringContaining('"check":"gateway_mint"'));
+            await vi.waitFor(() => expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint", "gateway_revoke"]));
+            expect(mintAndRevoke()[0]).toMatchObject({ deviceId: "desk-1", folderId: "f1", sessionId: "s9" });
+            expect(mintAndRevoke()[1]).toMatchObject({ deviceId: "desk-1", sessionId: "s9" });
+        });
+
+        it("on a server hands the token and address to the host in the start's own arguments, signed as that server", async () => {
+            core.settingsGet.mockReturnValue(JSON.stringify(SERVER_VIEW));
+            core.acpPrepare.mockReturnValue(prepared({ deviceId: "srv-1", server: "build-box" }));
+            core.acpHostSpawnPlan.mockReturnValue(OWN_PLAN);
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            await vi.waitFor(() => expect(core.hostAgentStart).toHaveBeenCalledWith("srv-1", 1, "claude", "/srv/app", TOKEN, GATEWAY));
+            expect(core.acpSpawnPlanAsync).not.toHaveBeenCalled();
+            await vi.waitFor(() => expect(mintAndRevoke().map((post) => post.check)).toEqual(["gateway_mint", "gateway_revoke"]));
+            expect(mintAndRevoke()[0]).toMatchObject({ deviceId: "srv-1", folderId: "f1", sessionId: "s9" });
+        });
+    });
+
     describe("a message held with account guidance", () => {
         const HELD_ENVELOPE = JSON.stringify({ callId: "c9", threadId: "t9", tool: "acp_send" });
         const send = (extra: Record<string, unknown>): string =>
@@ -1199,6 +1364,55 @@ describe("coding agents on a server", () => {
             // Held nowhere: switching it off now has nothing to fail, and no turn was opened for either.
             await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { acpContext: false });
             expect(posts.filter((post) => post.turnId === "u9")).toEqual([]);
+        });
+
+        it("ends the first-party agent's sessions when a shell setting of this computer or a server changed, and only then", async () => {
+            const shell = (over: Record<string, unknown> = {}, server: Record<string, unknown> = {}) =>
+                JSON.stringify({
+                    ...SERVER_VIEW,
+                    hosts: [{ ...SERVER_VIEW.hosts[0], allowShellNetwork: false, requireShellSandbox: true, ...server }],
+                    requireShellSandbox: true,
+                    shellNetwork: "off",
+                    ...over,
+                });
+            const ownView = JSON.stringify({ agents: [{ args: ["agent"], command: "@neore-host", envNames: [], firstParty: true, install: null, key: "neore", label: "Neore" }], consents: [], envNames: [], worktrees: [] });
+            const computer = vi.spyOn(manager.AcpManager.prototype, "closeFirstParty");
+            const servers = vi.spyOn(ServerAgents.prototype, "closeFirstParty");
+
+            try {
+                core.acpView.mockReturnValue(ownView);
+                // The manager and the servers exist once anything asked for them.
+                await invoke(LOCAL_CHANNEL.acpSessions, localEvent());
+                core.settingsGet.mockReturnValue(shell());
+
+                // An update that leaves the shell settings alone ends nothing.
+                core.settingsUpdate.mockReturnValue(shell());
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { roots: ["/x"] });
+                expect(computer).not.toHaveBeenCalled();
+                expect(servers).not.toHaveBeenCalled();
+
+                // "Require sandbox" off on this computer, and then the network tier: each ends the sessions of the agents the core says are Neore's own.
+                core.settingsUpdate.mockReturnValue(shell({ requireShellSandbox: false }));
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { requireShellSandbox: false });
+                expect(computer).toHaveBeenCalledTimes(1);
+                expect(computer.mock.calls[0]?.[0].agents[0]?.firstParty).toBe(true);
+                expect(servers).not.toHaveBeenCalled();
+
+                core.settingsGet.mockReturnValue(shell());
+                core.settingsUpdate.mockReturnValue(shell({ shellNetwork: "dependencies" }));
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { shellNetwork: "dependencies" });
+                expect(computer).toHaveBeenCalledTimes(2);
+
+                // A server's own switch ends that server's, not this computer's.
+                core.settingsGet.mockReturnValue(shell());
+                core.settingsUpdate.mockReturnValue(shell({}, { allowShellNetwork: true }));
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { host: { allowShellNetwork: true, deviceId: "srv-1" } });
+                expect(computer).toHaveBeenCalledTimes(2);
+                expect(servers).toHaveBeenCalledWith("srv-1");
+            } finally {
+                computer.mockRestore();
+                servers.mockRestore();
+            }
         });
 
         it("builds no runtime for a server that has none when its switch goes off, and still reviews its approvals", async () => {
@@ -1695,6 +1909,330 @@ describe("coding agents on a server", () => {
         }
     });
 
+    describe("saved sessions of Neore's own agent", () => {
+        const A = `neore-${"a".repeat(32)}`;
+        const B = `neore-${"b".repeat(32)}`;
+        const C = `neore-${"c".repeat(32)}`;
+        const IDS_FILE = (): string => path.join(fake.userData, "saved-session-ids.json");
+        /** The list this app kept, as the file holds it. */
+        const stored = (): { ids: Record<string, string[]>; pending: Record<string, string[]> } =>
+            JSON.parse(readFileSync(IDS_FILE(), "utf8")) as { ids: Record<string, string[]>; pending: Record<string, string[]> };
+        const writeIds = (ids: Record<string, string[]>, pending: Record<string, string[]> = {}): void => {
+            writeFileSync(IDS_FILE(), JSON.stringify({ ids, pending, version: 1 }));
+        };
+        const unpairAt = (): number => (core.settingsUpdate.mock.calls as unknown[][]).findIndex(([update]) => String(update).includes("unpair"));
+        const order = (mock: { mock: { invocationCallOrder: number[] } }, at = 0): number => mock.mock.invocationCallOrder[at] ?? 0;
+        const rejectionOf = async (work: unknown): Promise<string> => {
+            try {
+                await (work as Promise<unknown>);
+
+                return "";
+            } catch (error) {
+                return (error as Error).message;
+            }
+        };
+
+        /**
+         * Another instance of the module over a list the test wrote: the one the outer setup made has already read an empty file. A server
+         * is paired as `SERVER_VIEW` says, unless the test gives its own.
+         */
+        const open = (ids?: Record<string, string[]>, pending: Record<string, string[]> = {}, view: unknown = SERVER_VIEW): void => {
+            core.settingsGet.mockReturnValue(JSON.stringify(view));
+            writeIds(ids ?? { computer: [A, B], "srv-1": [C] }, pending);
+            registerDeviceIpc(options);
+            invoke(DEVICE_CHANNEL.openSettings, siteEvent());
+        };
+
+        it("deletes a removed server's own sessions, exactly those ids, after its sessions ended and before the core drops it", async () => {
+            open();
+
+            const remove = vi.spyOn(ServerAgents.prototype, "remove");
+
+            try {
+                await expect(invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1")).resolves.toStrictEqual({ savedSessions: "deleted" });
+
+                expect(core.hostForgetSessions).toHaveBeenCalledTimes(1);
+                expect(core.hostForgetSessions).toHaveBeenCalledWith("srv-1", [C]);
+                // Never everything the account has there: the list is the app's own.
+                expect(core.hostForgetAllSessions).not.toHaveBeenCalled();
+                expect(order(remove)).toBeLessThan(order(core.hostForgetSessions));
+                expect(order(core.hostForgetSessions)).toBeLessThan(order(core.hostRemove));
+                expect(stored().ids["srv-1"]).toBeUndefined();
+            } finally {
+                remove.mockRestore();
+            }
+        });
+
+        it("keeps the server held from the end of its sessions until the core has forgotten it, and lets go when the removal fails", async () => {
+            open();
+
+            const release = vi.fn();
+            const hold = vi.spyOn(ServerAgents.prototype, "hold").mockReturnValue(release);
+            const heldAt: boolean[] = [];
+
+            try {
+                core.hostRemove.mockImplementationOnce(() => {
+                    heldAt.push(release.mock.calls.length === 0);
+                });
+                await invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1");
+
+                expect(hold).toHaveBeenCalledWith(["srv-1"]);
+                expect(heldAt).toEqual([true]);
+                expect(release).toHaveBeenCalledTimes(1);
+
+                core.hostRemove.mockImplementationOnce(() => {
+                    throw new Error("the core could not remove it");
+                });
+
+                await expect(invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1")).rejects.toThrow("could not remove");
+                expect(release).toHaveBeenCalledTimes(2);
+            } finally {
+                hold.mockRestore();
+            }
+        });
+
+        it.each([
+            ["unreachable", "unreachable"],
+            ["outdated", "outdated"],
+            ["failed", "failed"],
+        ] as const)("removes a server it cannot reach (%s) and says why its saved sessions stay on it", async (word, why) => {
+            open({ "srv-1": [C] });
+            core.hostForgetSessions.mockRejectedValueOnce(new Error(word));
+
+            await expect(invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1")).resolves.toStrictEqual({ savedSessions: why });
+            expect(core.hostRemove).toHaveBeenLastCalledWith("srv-1");
+        });
+
+        it("deletes nothing on a server it has no list for, says so, and does not fall back to all", async () => {
+            const view = structuredClone(SERVER_VIEW);
+
+            (view.hosts[0]?.acpAgents[0] as Record<string, unknown>).firstParty = true;
+            open({ computer: [A] }, {}, view);
+
+            await expect(invoke(LOCAL_CHANNEL.hostRemove, localEvent(), "srv-1")).resolves.toStrictEqual({ savedSessions: "unlisted" });
+            expect(core.hostForgetSessions).not.toHaveBeenCalled();
+            expect(core.hostForgetAllSessions).not.toHaveBeenCalled();
+            expect(core.hostRemove).toHaveBeenCalledWith("srv-1");
+        });
+
+        it("deletes an unpair's own ids on each server before the core forgets it and on this computer after, never all, with the marker written first", async () => {
+            open();
+
+            let markerBeforeTheUnpair: unknown;
+
+            core.settingsUpdate.mockImplementationOnce(() => {
+                markerBeforeTheUnpair = stored().pending;
+
+                return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+            });
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+            expect(core.hostForgetSessions).toHaveBeenCalledWith("srv-1", [C]);
+            expect(order(core.hostForgetSessions)).toBeLessThan(order(core.settingsUpdate, unpairAt()));
+            expect(markerBeforeTheUnpair).toEqual({ computer: [A, B] });
+            expect(core.agentSessionsForget).toHaveBeenCalledWith([A, B]);
+            expect(order(core.agentSessionsForget)).toBeGreaterThan(order(core.settingsUpdate, unpairAt()));
+            expect(core.agentSessionsForgetAll).not.toHaveBeenCalled();
+            expect(core.hostForgetAllSessions).not.toHaveBeenCalled();
+            expect(stored().pending).toEqual({});
+        });
+
+        it("writes the marker for this computer's sessions directly before the unpair, not before the servers are dealt with or the flush of the posts", async () => {
+            const { HostPoster } = await import("../acp/ingest");
+            const markerWhen: boolean[] = [];
+            const busy = vi.spyOn(HostPoster.prototype, "busy", "get").mockImplementation(() => {
+                // Read by the flush that waits for the posts: busy twice, so the wait is a real one.
+                markerWhen.push(Object.keys(stored().pending).length > 0);
+
+                return markerWhen.length < 3;
+            });
+
+            try {
+                open();
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+                expect(markerWhen.length).toBeGreaterThan(1);
+                // A quit during the wait leaves the computer paired and its sessions alone: no marker yet.
+                expect(markerWhen.every((written) => !written)).toBe(true);
+                expect(stored().pending).toEqual({});
+                expect(core.agentSessionsForget).toHaveBeenCalledWith([A, B]);
+            } finally {
+                busy.mockRestore();
+            }
+        });
+
+        it("holds every server for the whole of an unpair and lets go on every path", async () => {
+            open();
+
+            const release = vi.fn();
+            const hold = vi.spyOn(ServerAgents.prototype, "hold").mockReturnValue(release);
+            const removeAll = vi.spyOn(ServerAgents.prototype, "removeAll");
+            const withdrawn = vi.spyOn(ServerAgents.prototype, "withdrawAllContext");
+
+            try {
+                await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true });
+
+                // After the ends of the withdrawn turns (they need a runtime a held server would refuse), directly before the sessions end.
+                expect(order(withdrawn)).toBeLessThan(order(hold));
+                expect(order(hold)).toBeLessThan(order(removeAll));
+                expect(hold).toHaveBeenCalledWith();
+                expect(release).toHaveBeenCalledTimes(1);
+                expect(order(release)).toBeGreaterThan(order(core.settingsUpdate, unpairAt()));
+
+                core.settingsUpdate.mockImplementationOnce(() => {
+                    throw new Error("the core refused");
+                });
+                await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true })).rejects.toThrow("refused");
+                expect(release).toHaveBeenCalledTimes(2);
+            } finally {
+                hold.mockRestore();
+                removeAll.mockRestore();
+                withdrawn.mockRestore();
+            }
+        });
+
+        it("does not delete anything on an update that is not an unpair", async () => {
+            open();
+
+            await invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { roots: ["/x"] });
+
+            expect(core.hostForgetSessions).not.toHaveBeenCalled();
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+            expect(stored().pending).toEqual({});
+        });
+
+        it("lists the ids again, and deletes none here, when the unpair itself fails", async () => {
+            open();
+
+            core.settingsUpdate.mockImplementationOnce(() => {
+                throw new Error("the core refused");
+            });
+
+            await expect(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true })).rejects.toThrow("refused");
+
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+            expect(stored().ids.computer).toEqual([A, B]);
+            expect(stored().pending).toEqual({});
+        });
+
+        it("finishes an unpair and says which saved sessions it could not delete, a server it cannot reach among them, and keeps the marker for the next start", async () => {
+            open();
+
+            // The start of every instance registered so far (`beforeEach`'s and `open()`'s) tries what an earlier unpair left marked in the same file:
+            // it is over before this unpair marks its own ids, or that start would take the one delete that is made to fail.
+            await Promise.all(startCleanups);
+
+            core.hostForgetSessions.mockRejectedValueOnce(new Error("unreachable"));
+            core.agentSessionsForget.mockRejectedValueOnce(new Error("saved sessions could not be deleted"));
+
+            const said = await rejectionOf(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }));
+
+            // The unpair itself happened; the words only say what stays.
+            expect(core.settingsUpdate).toHaveBeenCalledWith(JSON.stringify({ unpair: true }));
+            // Each sentence once, and nothing of the delete's own error text.
+            expect(said).toBe(KEPT_ON_BOTH);
+            expect(said).not.toMatch(DELETE_ERROR_TEXT);
+            expect(stored().pending).toEqual({ computer: [A, B] });
+        });
+
+        it("deletes this computer's sessions when the cleanup after the unpair fails, and the error says what became of them", async () => {
+            open();
+
+            core.settingsUpdate.mockImplementationOnce(() => {
+                // From here the window's view of the agents cannot be read: the cleanup that follows rejects.
+                core.acpView.mockImplementation(() => {
+                    throw new Error("the cleanup failed");
+                });
+
+                return JSON.stringify({ acpContext: false, hosts: [], paired: false, roots: [] });
+            });
+
+            const said = await rejectionOf(invoke(LOCAL_CHANNEL.settingsUpdate, localEvent(), { unpair: true }));
+
+            expect(said).toContain("the cleanup failed");
+            expect(said).toContain("Saved agent sessions on this computer were deleted");
+            expect(core.agentSessionsForget).toHaveBeenCalledWith([A, B]);
+            expect(stored().pending).toEqual({});
+        });
+
+        it("deletes what an unpair marked and the app quit before it finished, at the next start", async () => {
+            core.agentSessionsForget.mockClear();
+            open({}, { computer: [A] });
+
+            await vi.waitFor(() => expect(core.agentSessionsForget).toHaveBeenCalledWith([A]), { timeout: 8000 });
+            await vi.waitFor(() => expect(stored().pending).toEqual({}), { timeout: 8000 });
+        });
+
+        it("treats a pairing to another device as an unpair of this computer's sessions, and a pairing again of the same device as nothing", async () => {
+            open();
+
+            core.status.mockReturnValue(JSON.stringify({ accountLabel: "me", deviceId: "desk-1", platform: "macos" }));
+
+            await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "me", deviceId: "desk-1", secret: "a".repeat(64) });
+
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+
+            await invoke(DEVICE_CHANNEL.pair, siteEvent(), { accountLabel: "you", deviceId: "desk-2", secret: "a".repeat(64) });
+
+            expect(core.agentSessionsForget).toHaveBeenCalledWith([A, B]);
+            expect(core.agentSessionsForgetAll).not.toHaveBeenCalled();
+            // The servers it kept are gone with the pairing: their lists go, and nothing of them was asked.
+            expect(core.hostForgetSessions).not.toHaveBeenCalled();
+        });
+
+        it("keeps the window's delete commands out of the page's reach and deletes one session by the id of its own record only", async () => {
+            open();
+
+            for (const channel of [LOCAL_CHANNEL.savedSessionForget, LOCAL_CHANNEL.savedSessionsForget, LOCAL_CHANNEL.hostSavedSessionsForget]) {
+                expect(() => invoke(channel, siteEvent(), "srv-1")).toThrow("device: not the device window");
+                expect(() => invoke(channel, foreignEvent(), "srv-1")).toThrow("device: not the device window");
+            }
+
+            // A session the app does not have, and a device id that is not one: nothing reaches the core.
+            await expect(invoke(LOCAL_CHANNEL.savedSessionForget, localEvent(), "no-such-session")).rejects.toThrow("no longer exists");
+            await expect(invoke(LOCAL_CHANNEL.hostSavedSessionsForget, localEvent(), 7)).rejects.toThrow("device: deviceId is invalid");
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+            expect(core.hostForgetAllSessions).not.toHaveBeenCalled();
+
+            // A session of Neore's own agent: exactly the id of its record, and only that, never "all".
+            const { AcpManager } = await import("../acp/manager");
+            const record = vi.spyOn(AcpManager.prototype, "savedRecordOf").mockReturnValue(C);
+
+            try {
+                await invoke(LOCAL_CHANNEL.savedSessionForget, localEvent(), "app-session-1");
+
+                expect(record).toHaveBeenCalledWith("app-session-1");
+                expect(core.agentSessionsForget).toHaveBeenCalledTimes(1);
+                expect(core.agentSessionsForget).toHaveBeenCalledWith([C]);
+                expect(core.agentSessionsForgetAll).not.toHaveBeenCalled();
+
+                // The core says the id names no record: the window's words, not the core's.
+                core.agentSessionsForget.mockRejectedValueOnce(new Error("not a saved session id"));
+
+                await expect(invoke(LOCAL_CHANNEL.savedSessionForget, localEvent(), "app-session-1")).rejects.toThrow("no saved record");
+            } finally {
+                record.mockRestore();
+            }
+        });
+
+        it("deletes all of them only from the explicit buttons, and words a server that could not", async () => {
+            open();
+
+            await invoke(LOCAL_CHANNEL.savedSessionsForget, localEvent());
+            await invoke(LOCAL_CHANNEL.hostSavedSessionsForget, localEvent(), "srv-1");
+
+            expect(core.agentSessionsForgetAll).toHaveBeenCalledTimes(1);
+            expect(core.hostForgetAllSessions).toHaveBeenCalledWith("srv-1");
+            expect(core.agentSessionsForget).not.toHaveBeenCalled();
+
+            core.hostForgetAllSessions.mockRejectedValueOnce(new Error("outdated"));
+
+            const said = await rejectionOf(invoke(LOCAL_CHANNEL.hostSavedSessionsForget, localEvent(), "srv-1"));
+
+            expect(said).toMatch(OLDER_HOST);
+        });
+    });
+
     it("ends every server's sessions before the computer is unpaired, and only then", async () => {
         await startOnServer();
 
@@ -1871,6 +2409,8 @@ describe("coding-agent channels", () => {
         LOCAL_CHANNEL.acpPermissionDecline,
         LOCAL_CHANNEL.acpPermissions,
         LOCAL_CHANNEL.acpProbe,
+        LOCAL_CHANNEL.acpProcesses,
+        LOCAL_CHANNEL.acpProcessStop,
         LOCAL_CHANNEL.acpReports,
         LOCAL_CHANNEL.acpRegistryInstall,
         LOCAL_CHANNEL.acpRegistrySearch,
@@ -1908,6 +2448,17 @@ describe("coding-agent channels", () => {
 
         // A valid hash for a session that does not exist reaches the manager and is refused there.
         await expect(invoke(LOCAL_CHANNEL.acpHooksApprove, localEvent(), "session-1", "a".repeat(64))).rejects.toThrow("no longer exists");
+    });
+
+    it("take a process to stop only as a handle the agent names, before anything is asked of a session", async () => {
+        for (const handle of ["", "p", "p1; rm -rf /", "../p1", "P1", 7, undefined, "p1234567890"]) {
+            expect(() => invoke(LOCAL_CHANNEL.acpProcessStop, localEvent(), "session-1", handle)).toThrow("process is invalid");
+        }
+
+        // A well-formed handle for a session that does not exist reaches the manager and is refused there; so does a list.
+        await expect(invoke(LOCAL_CHANNEL.acpProcessStop, localEvent(), "session-1", "p1")).rejects.toThrow("no longer exists");
+        await expect(invoke(LOCAL_CHANNEL.acpProcesses, localEvent(), "session-1")).rejects.toThrow("no longer exists");
+        expect(() => invoke(LOCAL_CHANNEL.acpProcesses, localEvent(), 7)).toThrow("session is invalid");
     });
 
     it("pass a permission answer to the core as the request id and the agent's option id, and nothing else", () => {

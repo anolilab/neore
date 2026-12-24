@@ -7,6 +7,7 @@
 
 import path from "node:path";
 
+import { isProcessId } from "../acp/processes";
 import type { HostAnswer } from "../acp/question";
 import { QUESTION_LIMITS } from "../acp/question";
 import { isWorktreeId } from "../acp/worktree";
@@ -291,6 +292,15 @@ export const readCleanupClock = (value: unknown): number => {
 };
 
 export const readSessionId = (value: unknown): string => text(value, "session", 64);
+
+/** A background process of Neore's own agent, as the agent named it in its list (`p1`): the window sends back only what it was given. */
+export const readProcessHandle = (value: unknown): string => {
+    if (!isProcessId(value)) {
+        throw new Error("device: process is invalid");
+    }
+
+    return value;
+};
 
 /** The listed process a stop is for: the page sends back what the ports list gave it, and main re-checks it against the live table. */
 export const readPortTarget = (pid: unknown, startedAt: unknown, name: unknown): { name: string; pid: number; startedAt: string } => {

@@ -15,9 +15,11 @@ import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_LENGTH } from "../lib/validators";
 import { eraseCheckpointsOfThread } from "./lib/checkpoint-rows";
 import { newestHostStream } from "./lib/host-streams";
+import { clearMovePlansOf } from "./lib/move-plan";
 import { isHostRunThread } from "./lib/host-thread";
-import { resumableFork } from "./lib/sessions";
-import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vWorktreeState } from "./validators";
+import { deleteSessionRow, reopenableSession } from "./lib/sessions";
+import { moveViewOf } from "./move";
+import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vMoveReason, vWorktreeState } from "./validators";
 
 const MAX_LISTED_SESSIONS = 50;
 
@@ -46,8 +48,10 @@ const vHostSessionDetail = v.object({
     agentKey: v.string(),
     agentLabel: v.string(),
     agentState: v.optional(vAcpAgentState),
-    // True for a fork that ended before its agent opened: a message sent now opens a fresh session in the same chat, so the
-    // composer takes one although the session has ended. Absent otherwise.
+    // True for a chat whose newest session ended before its agent opened (a fork, a switch or a start that failed): a message sent now opens a fresh
+    // session in the same chat, so the composer takes one although the session has ended. Absent otherwise.
+    canReopen: v.optional(v.boolean()),
+    // The same fact under its old name, kept so a web client from before `canReopen` still enables its composer. Always equal to `canReopen`.
     canResumeFork: v.optional(v.boolean()),
     capabilities: v.optional(vCapabilityReport),
     createdAt: v.number(),
@@ -63,6 +67,16 @@ const vHostSessionDetail = v.object({
     lastEventAt: v.optional(v.number()),
     // The host turn running now, so a client can stop that turn and no other.
     liveStreamId: v.optional(v.string()),
+    // A move of the chat into its own worktree: under way (`copying`, then `switching` once the computer answered), or ended without a switch with the
+    // closed reason (kept until the next plan, apply or turn). Absent otherwise.
+    move: v.optional(
+        v.object({
+            // The branch the computer made when it did, so a move that gave up after `ready` can name the worktree it left.
+            branch: v.optional(v.string().max(100)),
+            reason: v.optional(vMoveReason),
+            state: v.union(v.literal("copying"), v.literal("failed"), v.literal("switching")),
+        }),
+    ),
     optionResult: v.optional(vAcpOptionResult),
     // Set when the session never opened because the agent is signed out on the computer (`start_failed`). `locked`: the chat is locked, so the
     // web says only to open the device settings. Only the owner gets this read at all.
@@ -110,8 +124,11 @@ export const deleteSessionsOfThread = internalMutation
         const threadId = ctx.db.normalizeId("threads", args.threadId);
         const { page } = threadId ? await ctx.db.acpSessions.findMany({ where: { threadId } }) : { page: [] };
 
+        // A list of paths a move's plan left unread goes with the chat.
+        await clearMovePlansOf(ctx, page);
+
         for (const session of page) {
-            await ctx.db.delete("acpSessions", session._id);
+            await deleteSessionRow(ctx, session, Date.now());
         }
 
         // The thread's checkpoint rows go with it, and any list of paths a dry run left unread.
@@ -167,8 +184,11 @@ export const getHostSession = authQuery
                 ? await ctx.db.threads.findFirst({ where: { _id: threadId, userId: ctx.user.userId } })
                 : null;
 
+        const moveView = moveViewOf(row, ctx.now);
+
         return {
             ...toView(row),
+            ...moveView,
             ...(row.agentState !== undefined && { agentState: row.agentState }),
             ...(row.worktreeId !== undefined && {
                 worktree: {
@@ -177,7 +197,7 @@ export const getHostSession = authQuery
                     ...(row.worktreeState !== undefined && { state: row.worktreeState }),
                 },
             }),
-            ...((await resumableFork(ctx, row)) && { canResumeFork: true }),
+            ...((await reopenableSession(ctx, row)) && { canReopen: true, canResumeFork: true }),
             ...(last?.hostEndReason !== undefined && { lastEndReason: last.hostEndReason }),
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),

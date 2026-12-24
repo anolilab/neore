@@ -51,8 +51,19 @@ const BUILT_ENV_PREFIXES: &[&str] = &["LC_"];
 const RESERVED_PREFIXES: &[&str] = &["NEORE_", "ELECTRON_"];
 const RESERVED_NAMES: &[&str] = &["NODE_OPTIONS"];
 
+/// The one `NEORE_` name a person may set, spelled exactly so: it asks for the gateway as the first-party agent's model route
+/// ([`crate::agent_policy::MODEL_ROUTE_NAME`]). It is only a request: the route exists when a mint gave the session a token,
+/// and the token's own name (`NEORE_GATEWAY_TOKEN`) stays reserved, so no variable of a person's can hold one.
+const SETTABLE_NEORE_NAMES: &[&str] = &[crate::agent_policy::MODEL_ROUTE_NAME];
+
 /// Whether `name` is one Neore keeps for itself (case-insensitive: Windows names are).
 pub fn is_reserved_env_name(name: &str) -> bool {
+    // As written, not upper-cased: the agent and the plan read this one name exactly, so another spelling of it would be a
+    // variable that does nothing yet slips past the rule.
+    if SETTABLE_NEORE_NAMES.contains(&name) {
+        return false;
+    }
+
     let upper = name.to_ascii_uppercase();
 
     RESERVED_NAMES.contains(&upper.as_str())

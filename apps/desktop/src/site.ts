@@ -9,6 +9,7 @@
 /** `pnpm dev` compiles against the local Vite server; release builds must set the origin. */
 const DEFAULT_SITE_URL = "http://localhost:5173";
 const DEFAULT_BACKEND_URL = "http://localhost:8788";
+const DEFAULT_GATEWAY_URL = "http://localhost:8787";
 
 /**
  * Thread ids are Lunora document ids. Anything else in a deep link is refused
@@ -48,24 +49,36 @@ export const siteOrigin = (raw: string | undefined = process.env.NEORE_SITE_URL 
 export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
 
 /**
- * The backend the main process posts a coding agent's output to. Fixed at BUILD time like the site origin
- * (`NEORE_BACKEND_URL`), and never taken from the page: a page that could pick where turn output goes would have
- * a way to send it elsewhere. Prompts, output and tool data ride in those posts, so plain http is admitted for a
- * loopback dev backend only.
+ * An origin the main process sends private data to, fixed at BUILD time (`name` is the build variable) and never taken from the page: a page that could pick
+ * it would have a way to send what goes there elsewhere. Plain http is admitted for a loopback development server only.
  */
-export const backendOrigin = (raw: string | undefined = process.env.NEORE_BACKEND_URL ?? DEFAULT_BACKEND_URL): URL => {
+const secureOrigin = (name: string, raw: string): URL => {
     const origin = originOf(new URL(raw));
 
     if (!origin) {
-        throw new Error("NEORE_BACKEND_URL must be an http(s) origin");
+        throw new Error(`${name} must be an http(s) origin`);
     }
 
     if (origin.protocol !== "https:" && !LOOPBACK_HOSTS.has(origin.hostname)) {
-        throw new Error("NEORE_BACKEND_URL must be https unless it points at this machine");
+        throw new Error(`${name} must be https unless it points at this machine`);
     }
 
     return origin;
 };
+
+/**
+ * The backend the main process posts a coding agent's output to (`NEORE_BACKEND_URL`). Prompts, output and tool data ride in those posts, so plain http is
+ * admitted for a loopback dev backend only.
+ */
+export const backendOrigin = (raw: string | undefined = process.env.NEORE_BACKEND_URL ?? DEFAULT_BACKEND_URL): URL => secureOrigin("NEORE_BACKEND_URL", raw);
+
+/**
+ * The gateway's origin, handed to the core with a minted token and nowhere else (`NEORE_GATEWAY_URL`): a token is a credential, and whoever chose this address
+ * would receive it. An origin with no path (the core refuses anything else), as the string the core takes. `undefined` when the build has none (a release
+ * without the variable): no session then asks for a token.
+ */
+export const gatewayOrigin = (raw: string | undefined = process.env.NEORE_GATEWAY_URL ?? DEFAULT_GATEWAY_URL): string | undefined =>
+    raw === undefined || raw === "" ? undefined : secureOrigin("NEORE_GATEWAY_URL", raw).origin;
 
 /** The URL pattern a remote capability would match: every path on the origin. */
 export const remotePattern = (origin: URL): string => `${origin.origin}/*`;

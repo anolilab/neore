@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-await-expression-member -- reads a field off a row just awaited */
 /**
  * The coding-agent part of the account export and erasure. The export pages (`next` until none) so a long history
  * is complete and no page holds more than a bounded amount; erasure reaches the host streams, their event chunks
@@ -7,8 +8,9 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { erasePersistentStreamsForUser } from "../chat/gdpr";
+import { tokenRow } from "../../test/gateway-token-fixtures";
 import schema from "../schema";
-import { collectAcpSessionPages, collectAcpSessionsForExport, deleteUserAcpSessions } from "./gdpr";
+import { collectAcpSessionPages, collectAcpSessionsForExport, collectGatewayTokensForExport, deleteUserAcpSessions } from "./gdpr";
 
 const A = "user-a";
 const B = "user-b";
@@ -613,5 +615,69 @@ describe("reading the whole export page by page", () => {
         };
 
         await expect(collectAcpSessionPages(async () => page(), 1000)).rejects.toMatchObject({ code: "PAYLOAD_TOO_LARGE" });
+    });
+});
+
+describe("the gateway token ledger of host sessions", () => {
+    const seedLedger = async (userId: string, count: number, over: Record<string, unknown> = {}) => {
+        const deviceId = await insertDevice(userId);
+        const threadId = await insertSession(userId, deviceId, 1);
+
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < count; index += 1) {
+                await ctx.db.insert(
+                    "acpGatewayTokens",
+                    tokenRow({ deviceId, keyHash: `${userId}-${String(index)}`, organizationId: "org-1", threadId, userId, ...over }),
+                );
+            }
+        });
+    };
+
+    const ledgerOf = async (userId: string) =>
+        (await harness.run(async (ctx: any) => await ctx.db.acpGatewayTokens.findMany({ where: { userId } }))) as { page: { keyHash: string }[] };
+
+    it("goes with the account, a page at a time, and no one else's does", async () => {
+        await seedLedger(A, 205);
+        await seedLedger(B, 3);
+
+        const erase = async () => (await harness.run(async (ctx: any) => await ctx.runMutation(deleteUserAcpSessions, { userId: A }))) as { hasMore: boolean };
+
+        expect((await erase()).hasMore).toBe(true);
+        expect((await ledgerOf(A)).page.length).toBeLessThan(205);
+
+        while ((await erase()).hasMore) {
+            // each page is bounded; the workflow repeats it
+        }
+
+        expect((await ledgerOf(A)).page).toEqual([]);
+        expect((await ledgerOf(B)).page).toHaveLength(3);
+    });
+
+    it("is exported by its own read with the time, the budget and where it ended, and never a hash", async () => {
+        await seedLedger(A, 2, { revokedAt: 5, state: "revoked" });
+        await seedLedger(B, 1);
+
+        const answer = (await harness.run(async (ctx: any) => await ctx.runQuery(collectGatewayTokensForExport, { userId: A }))) as {
+            rows: Record<string, unknown>[];
+            truncated: boolean;
+        };
+
+        expect(answer.truncated).toBe(false);
+        expect(answer.rows).toHaveLength(2);
+        expect(answer.rows[0]).toMatchObject({ budget: 1, organizationId: "org-1", revokedAt: 5, state: "revoked" });
+        expect(Object.keys(answer.rows[0] ?? {})).not.toContain("keyHash");
+        expect(JSON.stringify(answer.rows)).not.toContain(`${A}-`);
+    });
+
+    it("says it was cut when a member holds more rows than one export reads", async () => {
+        await seedLedger(A, 1001);
+
+        const answer = (await harness.run(async (ctx: any) => await ctx.runQuery(collectGatewayTokensForExport, { userId: A }))) as {
+            rows: unknown[];
+            truncated: boolean;
+        };
+
+        expect(answer.rows).toHaveLength(1000);
+        expect(answer.truncated).toBe(true);
     });
 });

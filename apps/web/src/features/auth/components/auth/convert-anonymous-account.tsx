@@ -16,11 +16,14 @@ import Captcha from "@/features/auth/components/captcha/captcha";
 import useCaptcha from "@/features/auth/hooks/use-captcha";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
 import { withInviteToken } from "@/features/auth/lib/invite-token";
+import { MIN_PASSWORD_LENGTH } from "@/features/auth/lib/password-rules";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
 import emailSchema from "@/features/auth/validators/email-schema";
 import { clearThreadListCache } from "@/features/chat/thread-list/lib/thread-list-cache";
 import { trackEvent } from "@/lib/analytics";
+
+import { AUTH_FORM, AUTH_TITLE } from "./auth-styles";
 
 export interface ConvertAnonymousAccountProperties {
     className?: string;
@@ -42,7 +45,9 @@ export interface ConvertAnonymousAccountProperties {
     passwordValidation?: PasswordValidation;
 }
 
-const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordValidation }: ConvertAnonymousAccountProperties) => {
+const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordValidation: customPasswordValidation }: ConvertAnonymousAccountProperties) => {
+    const passwordValidation = { minLength: MIN_PASSWORD_LENGTH, ...customPasswordValidation };
+    const { minLength } = passwordValidation;
     const isHydrated = useIsHydrated();
     const { authClient, toast } = useAuth();
     const { t } = useLingui();
@@ -147,18 +152,18 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
     const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
 
     return (
-        <div className={cn("flex w-full max-w-sm flex-col gap-6", className, classNames?.base)}>
-            <div className={cn("grid gap-1.5 text-center", classNames?.cardHeader)}>
-                <h1 className={cn("text-xl font-semibold", classNames?.cardTitle)}>{t`Convert to Full Account`}</h1>
-                <p className={cn("text-muted-foreground text-sm", classNames?.cardDescription)}>
+        <div className={cn("flex w-full max-w-[26rem] flex-col gap-6", className, classNames?.base)}>
+            <div className={cn("grid gap-4", classNames?.cardHeader)}>
+                <h1 className={cn(AUTH_TITLE, classNames?.cardTitle)}>{t`Convert to a full account`}</h1>
+                <p className={cn("text-muted-foreground text-lg", classNames?.cardDescription)}>
                     {t`Create a permanent account to save your data and access it from any device.`}
                 </p>
             </div>
 
             <div className={cn("grid gap-6", classNames?.cardContent)}>
-                <Alert className={cn("text-sm", classNames?.alert)}>
+                <Alert className={classNames?.alert}>
                     <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>{t`Your current anonymous session will be converted to a permanent account.`}</AlertDescription>
+                    <AlertDescription className="text-base">{t`Your current anonymous session will be converted to a permanent account.`}</AlertDescription>
                 </Alert>
 
                 <form.AppForm>
@@ -174,11 +179,11 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                         <form.AppField name="email">
                             {(field) => (
                                 <field.FormItem>
-                                    <field.FormLabel className={classNames?.label}>{t`Email`}</field.FormLabel>
+                                    <field.FormLabel className={cn(AUTH_FORM.label, classNames?.label)}>{t`Email`}</field.FormLabel>
                                     <field.FormControl>
                                         <Input
                                             autoComplete="email"
-                                            className={classNames?.input}
+                                            className={cn(AUTH_FORM.input, classNames?.input)}
                                             disabled={isSubmitting}
                                             onBlur={field.handleBlur}
                                             onChange={(e) => {
@@ -189,7 +194,7 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                                             value={field.state.value}
                                         />
                                     </field.FormControl>
-                                    <field.FormMessage className={classNames?.error} />
+                                    <field.FormMessage className={cn(AUTH_FORM.error, classNames?.error)} />
                                 </field.FormItem>
                             )}
                         </form.AppField>
@@ -197,10 +202,11 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                         <form.AppField name="password">
                             {(field) => (
                                 <field.FormItem>
-                                    <field.FormLabel className={classNames?.label}>{t`Password`}</field.FormLabel>
+                                    <field.FormLabel className={cn(AUTH_FORM.label, classNames?.label)}>{t`Password`}</field.FormLabel>
                                     <field.FormControl>
                                         <PasswordInput
-                                            className={classNames?.input}
+                                            autoComplete="new-password"
+                                            className={cn(AUTH_FORM.input, classNames?.input)}
                                             disabled={isSubmitting}
                                             onBlur={field.handleBlur}
                                             onChange={(e) => {
@@ -210,7 +216,8 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                                             value={field.state.value}
                                         />
                                     </field.FormControl>
-                                    <field.FormMessage className={classNames?.error} />
+                                    <field.FormDescription className="text-base">{t`At least ${minLength} characters`}</field.FormDescription>
+                                    <field.FormMessage className={cn(AUTH_FORM.error, classNames?.error)} />
                                 </field.FormItem>
                             )}
                         </form.AppField>
@@ -218,10 +225,11 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                         <form.AppField name="confirmPassword">
                             {(field) => (
                                 <field.FormItem>
-                                    <field.FormLabel className={classNames?.label}>{t`Confirm Password`}</field.FormLabel>
+                                    <field.FormLabel className={cn(AUTH_FORM.label, classNames?.label)}>{t`Confirm Password`}</field.FormLabel>
                                     <field.FormControl>
                                         <PasswordInput
-                                            className={classNames?.input}
+                                            autoComplete="new-password"
+                                            className={cn(AUTH_FORM.input, classNames?.input)}
                                             disabled={isSubmitting}
                                             onBlur={field.handleBlur}
                                             onChange={(e) => {
@@ -231,14 +239,14 @@ const ConvertAnonymousAccount = ({ className, classNames, onSuccess, passwordVal
                                             value={field.state.value}
                                         />
                                     </field.FormControl>
-                                    <field.FormMessage className={classNames?.error} />
+                                    <field.FormMessage className={cn(AUTH_FORM.error, classNames?.error)} />
                                 </field.FormItem>
                             )}
                         </form.AppField>
 
                         <Captcha action="/sign-up/email" ref={captchaRef} />
 
-                        <Button className={cn("w-full", classNames?.button)} disabled={isSubmitting} type="submit">
+                        <Button className={cn("w-full", AUTH_FORM.button, classNames?.button)} disabled={isSubmitting} type="submit">
                             {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                             {t`Convert Account`}
                         </Button>

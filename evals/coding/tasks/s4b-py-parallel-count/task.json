@@ -1,0 +1,14 @@
+{
+  "id": "s4b-py-parallel-count",
+  "repo": "py-inventory",
+  "prompts": [
+    "Count the lines containing `# TODO` in every .py file under inventory/ (all subfolders too) and write todo_counts.json: an object mapping each file's path relative to the repository root, with forward slashes (`inventory/plugins/alpha.py`), to its count. Files with no TODO are listed with 0."
+  ],
+  "tags": [
+    "py",
+    "s4b",
+    "parallel"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

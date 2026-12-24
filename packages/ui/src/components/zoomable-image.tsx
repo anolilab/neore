@@ -387,7 +387,7 @@ const ZoomableImage = ({ alt, className, onError, src }: ZoomableImageProps) => 
             </span>
 
             {/* Outside the pan surface, so its pointer capture cannot swallow these clicks. */}
-            <div className="absolute top-3 left-3 flex items-center gap-1 rounded-md bg-black/60 p-1">
+            <div className="dark absolute top-3 left-3 flex items-center gap-1 rounded-md bg-black/60 p-1">
                 <ToolbarButton label={t`Zoom out`} onClick={() => zoomBy(1 / BUTTON_ZOOM_FACTOR)}>
                     <ZoomOut aria-hidden="true" className="size-4" />
                 </ToolbarButton>
