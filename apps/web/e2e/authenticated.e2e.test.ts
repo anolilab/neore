@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { dismissOverlays } from "./chat-helpers";
 import { AUTH_PATHS, PROTECTED_PATHS, TEST_USER, TEST_USER_STATE } from "./fixtures";
 import { awaitCaptchaToken, awaitFormHydrated, detectCaptchaBlock, loginViaUI } from "./helpers";
 import { inviteLink } from "./seed";
@@ -28,6 +29,11 @@ test.beforeEach(() => {
 });
 
 test.describe("Registration", () => {
+    // The cookie banner and the dev-only devtools card can sit over the submit button.
+    test.beforeEach(async ({ page }) => {
+        await dismissOverlays(page);
+    });
+
     /**
      * This is the flow that had no coverage at all. The old suite asserted that
      * the sign-up form *rendered* and stopped there, so a registration that
