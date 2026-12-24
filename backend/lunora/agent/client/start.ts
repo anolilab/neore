@@ -272,13 +272,13 @@ const startGeneration = async <T, Tools extends ToolSet = ToolSet, CustomContext
         const guardedMessages = await guardMemoryReplay(context_, readableMessages);
         // Before the SDK turns the messages into a call, which downloads every file in them for every step. A backup that hears keeps the
         // newest recording in; the gateway client leaves it out again for a model that does not.
+        const hasTools = Object.keys(args.tools ?? {}).length > 0;
         const modelMessages = withVoiceNotesFor(
             guardedMessages,
-            [modelId, ...(fallback?.backupsServing({ hasTools: false, messages: [] }) ?? [])].some((id) => hearsVoiceNotes(id)),
+            [modelId, ...(fallback?.backupsServing({ hasTools, messages: guardedMessages }) ?? [])].some((id) => hearsVoiceNotes(id)),
         );
         // A backup that would be skipped for this call (tools, images or documents it cannot take, including an approved
         // result's screenshot) does not size this prompt.
-        const hasTools = Object.keys(args.tools ?? {}).length > 0;
         const sizedForBackups = fallback?.backupsServing({ hasTools, messages: modelMessages });
 
         return { messages: applyLateCompression(modelMessages, modelId, sizedForBackups), tools: wrapped };

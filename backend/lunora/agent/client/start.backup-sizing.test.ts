@@ -51,12 +51,12 @@ const WITH_SCREENSHOT = [
 
 const model = (modelId: string) => ({ modelId, provider: "test", specificationVersion: "v3" }) as never;
 
-const start = async (primary = "primary", backup = "sees-images") =>
+const start = async (primary = "primary", backup = "sees-images", blind = "text-only") =>
     await startGeneration(
         { runMutation: vi.fn(async () => null), runQuery: vi.fn(async () => null), storage: {} } as never,
         {} as never,
         {
-            model: new FallbackLanguageModel(model(primary), [{ model: model(backup) }, { model: model("text-only"), supportsImages: false }]),
+            model: new FallbackLanguageModel(model(primary), [{ model: model(backup) }, { model: model(blind), supportsImages: false }]),
             promptMessageId: "m1",
         } as never,
         { agentName: "agent", threadId: "thread-1", userId: "user-1" } as never,
@@ -114,5 +114,16 @@ describe("startGeneration with voice notes in the chat", () => {
         const handed = JSON.stringify(mocks.applyLateCompression.mock.calls[0]?.[0]);
 
         expect(["first", "second"].filter((name) => handed.includes(`https://files.test/${name}`))).toStrictEqual(kept);
+    });
+
+    it("keeps none for a backup that hears but cannot take this call", async () => {
+        expect.assertions(1);
+
+        // The harness's second backup sees no images, so a call with one is not its to take.
+        mocks.withApprovedToolModelOutputs.mockResolvedValue([...WITH_SCREENSHOT, note("only")]);
+
+        await start("primary", "text-only", HEARS);
+
+        expect(JSON.stringify(mocks.applyLateCompression.mock.calls[0]?.[0])).not.toContain("https://files.test/only");
     });
 });

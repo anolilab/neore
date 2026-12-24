@@ -38,7 +38,7 @@ import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/d
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
-import { isRecording, parseVoiceTranscript, storedTranscriptOf, voiceTranscriptPart } from "./lib/voice-note";
+import { isRecording, parseVoiceTranscript, storedTranscriptOf, voiceNoteTextOf, voiceTranscriptPart } from "./lib/voice-note";
 import { mediaPromptTexts, refuseUnsafeMediaPrompt, savedPromptText } from "./lib/media-prompt-safety";
 import { refundMediaCharge } from "./media-refund";
 import type { StartTitleJob } from "./lib/start-title-jobs";
@@ -2400,6 +2400,7 @@ const editMessageAttached = async (
 
         // Convert content to message format
         const messageContent: any[] = [];
+        let keepsRecording = false;
 
         // Add file parts if fileIds are provided
         if (fileIds && fileIds.length > 0) {
@@ -2418,9 +2419,11 @@ const editMessageAttached = async (
                             userId,
                         });
 
-                        return { extractedText, filename: file.filename, filePart, imagePart };
+                        return { extractedText, fileId, filename: file.filename, filePart, imagePart };
                     }),
                 );
+
+                keepsRecording = fileResults.some(({ fileId, filePart }) => isRecording(filePart) && message.fileIds?.includes(fileId as Id<"chatFiles">));
 
                 for (const { extractedText, filename, filePart, imagePart } of fileResults) {
                     if (imagePart && Object.keys(imagePart).length > 0) {
@@ -2495,8 +2498,10 @@ const editMessageAttached = async (
             }
         }
 
-        // After the typed text, which the run below reads as the prompt. An edit that keeps the recording keeps its words, sent again or not.
-        const keptTranscript = messageContent.some((part) => isRecording(part)) ? (voiceTranscript ?? storedTranscriptOf(message.message?.content)) : undefined;
+        // After the typed text, which the run below reads as the prompt. An edit that keeps the recording keeps its words, sent again or
+        // not; another recording never takes them over.
+        const storedTranscript = keepsRecording ? storedTranscriptOf(message.message?.content) : undefined;
+        const keptTranscript = messageContent.some((part) => isRecording(part)) ? (voiceTranscript ?? storedTranscript) : undefined;
 
         if (keptTranscript !== undefined) {
             const part = withNotTypedMarks(voiceTranscriptPart(keptTranscript), notTyped);
@@ -2557,7 +2562,8 @@ const editMessageAttached = async (
             threadId,
         });
 
-        const editedTextContent = messageContent.find((c) => c.type === "text")?.text || "";
+        const editedTextContent = messageContent.find((c) => c.type === "text" && !isVoiceTranscriptPart(c))?.text || "";
+        const noteText = voiceNoteTextOf(messageContent);
 
         // Trigger a new generation after editing, on the jobs queue like
         // `/chat/start`'s run (a long run must not hold a scheduler lane).
@@ -2580,6 +2586,7 @@ const editMessageAttached = async (
                 reasoningEffort: appThread?.reasoningEffort,
                 statelessMode: appThread?.statelessMode,
                 threadId,
+                ...(noteText !== undefined && { voiceNoteText: noteText }),
             },
             {
                 once: {

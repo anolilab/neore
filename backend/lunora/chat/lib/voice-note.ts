@@ -8,6 +8,7 @@
 import { MODEL_LOOKUP } from "@neore/ai/models";
 import { stripHiddenText } from "@neore/ai/utils";
 
+import { type NotTypedMarks, statelessPrompt, withNotTypedMarks } from "../../lib/not-typed-text";
 import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
 
 /** The most characters a transcript may hold: well past what is said in the longest note, and no way to send a document. */
@@ -48,6 +49,29 @@ const partsOf = (content: unknown): Part[] => (Array.isArray(content) ? (content
 /** The transcript a stored message holds, so an edit that keeps the recording keeps its words. */
 export const storedTranscriptOf = (content: unknown): string | undefined =>
     partsOf(content).find((part) => isVoiceTranscriptPart(part))?.text as string | undefined;
+
+export const recordingsIn = (content: unknown): Part[] => partsOf(content).filter((part) => isRecording(part));
+
+/** What a run that sends text only says of a message's voice note: its transcript, or that it has none; `undefined` without a note. */
+export const voiceNoteTextOf = (content: unknown): string | undefined =>
+    storedTranscriptOf(content) ?? (recordingsIn(content).length > 0 ? UNHEARD_VOICE_NOTE : undefined);
+
+/** A message's text without its voice note's transcript. */
+export const textBesideNote = (content: unknown): string =>
+    partsOf(content)
+        .flatMap((part) => (part.type === "text" && typeof part.text === "string" && !isVoiceTranscriptPart(part) ? [part.text] : []))
+        .join(" ");
+
+/** `statelessPrompt` for a message with a voice note: what the note says stays a part of its own, so it still counts as attached. */
+export const statelessPromptWithNote = (text: string, marks: NotTypedMarks, noteText: string | undefined) => {
+    if (noteText === undefined) {
+        return statelessPrompt(text, marks);
+    }
+
+    const parts = [...(text === "" ? [] : [{ text, type: "text" as const }]), voiceTranscriptPart(noteText)];
+
+    return [{ content: parts.map((part) => withNotTypedMarks(part, marks)), role: "user" as const }];
+};
 
 /** Whether a model takes recordings. A custom endpoint is not in the registry, so it reads the transcript. */
 export const hearsVoiceNotes = (modelId: string): boolean => MODEL_LOOKUP.get(modelId)?.supportsAudioInput === true;

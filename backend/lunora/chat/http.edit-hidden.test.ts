@@ -8,6 +8,8 @@ const state = vi.hoisted(() => {
     return {
         charges: 0,
         enqueued: [] as { notTyped?: unknown; prompt?: string }[],
+        /** The files the edited row has. */
+        fileIds: undefined as string[] | undefined,
         /** The edited row is a guest's note the owner sent on. */
         guestRow: false,
         /** The thread's owner; anyone else editing in it is a stranger. */
@@ -96,6 +98,7 @@ const shardContext = () =>
             if (name.includes("getMessagesByIdsUnfiltered")) {
                 return [
                     {
+                        fileIds: state.fileIds,
                         message: state.row ?? (state.guestRow ? { content: [guestTextPart("a guest's words", "note-1")], role: "user" } : { role: "user" }),
                         threadId: THREAD_ID,
                     },
@@ -138,6 +141,7 @@ beforeEach(() => {
     state.charges = 0;
     state.enqueued = [];
     state.saved = [];
+    state.fileIds = undefined;
     state.guestRow = false;
     state.signIn = "own";
     state.row = undefined;
@@ -315,7 +319,8 @@ describe("editMessageHttpAction text the owner did not type", () => {
 describe("/chat/edit of a message with a voice note", () => {
     const NOTE = "m57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o";
 
-    it("keeps the note's words, after the edited text, when the client does not send them again", async () => {
+    beforeEach(() => {
+        state.fileIds = [NOTE];
         state.row = {
             content: [
                 { text: "old question", type: "text" },
@@ -323,10 +328,30 @@ describe("/chat/edit of a message with a voice note", () => {
             ],
             role: "user",
         } as never;
+    });
 
+    it("keeps the note's words, after the edited text, when the client does not send them again", async () => {
         const response = await edit("new question", { fileIds: [NOTE] });
 
         expect(response.status).toBe(200);
         expect(JSON.stringify(state.saved)).toMatch(NOTE_AFTER_TEXT);
+    });
+
+    it("never gives another recording the words of the one it replaces", async () => {
+        state.fileIds = ["n57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o"];
+
+        await edit("new question", { fileIds: [NOTE] });
+
+        expect(JSON.stringify(state.saved)).toContain("audio/wav");
+        expect(JSON.stringify(state.saved)).not.toContain("Book the room");
+    });
+
+    it("hands a stateless reply the note's words apart from the typed text, which alone is the prompt", async () => {
+        state.stateless = true;
+
+        await edit("new question", { fileIds: [NOTE] });
+
+        expect(JSON.stringify(state.enqueued)).toContain('"prompt":"new question"');
+        expect(JSON.stringify(state.enqueued)).toContain('"voiceNoteText":"Book the room"');
     });
 });

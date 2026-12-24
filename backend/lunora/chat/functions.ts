@@ -81,7 +81,7 @@ import { capSearchTerms, hasCjkPair, matchesQueryTerms, queryTerms } from "./lib
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
 import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
 import { type TypedPromptRow, vMessageDoc, vThreadDoc, vThreadDocFields as vThreadDocumentFields } from "../agent/validators";
-import { type DraftFrom, draftFromOfMarks, notTypedMarksOfMessage, statelessPrompt } from "../lib/not-typed-text";
+import { type DraftFrom, draftFromOfMarks, notTypedMarksOfMessage } from "../lib/not-typed-text";
 import { vDraftFrom, vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { paginatedOf } from "../lib/output-validators";
 import { getAuthUserIdentity } from "../auth";
@@ -146,6 +146,7 @@ import {
 import { getAgentForUser } from "./lib/thread-helpers";
 import { assertStartClaimHeld, recordStartSaved, vStartClaim } from "./start-claim";
 import { savePromptInTransaction } from "./lib/save-prompt";
+import { statelessPromptWithNote } from "./lib/voice-note";
 import { type ReferenceClaim, referenceBytesForProvider, referencesStillHeld, releaseReferenceClaims } from "./reference-recheck";
 import { FETCH_TIMEOUT_LONG_MS, fetchOk, fetchWithDeadline } from "../lib/fetch-timeout";
 import { systemDb } from "../lib/rls/scope";
@@ -5829,6 +5830,8 @@ export const streamAsync = internalAction
         sessionOrganizationUnknown: v.optional(v.boolean()),
         statelessMode: v.optional(v.boolean()),
         threadId: v.string(),
+        /** What the edited message's voice note says (`voiceNoteTextOf`): a stateless reply sends text only. */
+        voiceNoteText: v.optional(v.string()),
     })
     .output(v.null())
     .action(async ({ args, ctx: context }) => {
@@ -5841,7 +5844,7 @@ export const streamAsync = internalAction
             timestamp: streamAsyncStartTime,
         });
 
-        const { customSystemPrompt, messageId, model, notTyped, prompt, reasoningEffort, statelessMode, threadId } = args;
+        const { customSystemPrompt, messageId, model, notTyped, prompt, reasoningEffort, statelessMode, threadId, voiceNoteText } = args;
 
         // Get thread to find userId
         const thread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
@@ -5905,7 +5908,7 @@ export const streamAsync = internalAction
 
         // The project's team notes, as a chat run gets them; an edit reads no personal memory.
         const teamNotes = appThread?.projectId
-            ? await loadTeamNotes(context, { besideMemory: false, projectId: appThread.projectId, searchText: prompt ?? "", userId })
+            ? await loadTeamNotes(context, { besideMemory: false, projectId: appThread.projectId, searchText: prompt || (voiceNoteText ?? ""), userId })
             : NO_TEAM_NOTES;
 
         // Get model definition
@@ -5931,7 +5934,7 @@ export const streamAsync = internalAction
         const streamTextArgs: any = Object.keys(providerOptions).length > 0 ? { providerOptions } : {};
 
         if (threadStatelessMode) {
-            streamTextArgs.prompt = statelessPrompt(prompt ?? "", notTyped ?? {});
+            streamTextArgs.prompt = statelessPromptWithNote(prompt ?? "", notTyped ?? {}, voiceNoteText);
         } else {
             streamTextArgs.promptMessageId = messageId;
         }

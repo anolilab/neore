@@ -2,10 +2,11 @@
 import type { LanguageModelV3CallOptions } from "@ai-sdk/provider";
 import { describe, expect, it } from "vitest";
 
+import { computeTaint } from "../../devices/lib/taint";
 import { GatewayLanguageModel } from "./gateway-language-model";
 import { createSensitiveTermMask } from "./sensitive-terms";
 import { createModelInputFilter } from "./sensitive-terms-model";
-import { hearsVoiceNotes, UNHEARD_VOICE_NOTE, voiceTranscriptPart, withVoiceNotesFor } from "./voice-note";
+import { hearsVoiceNotes, statelessPromptWithNote, UNHEARD_VOICE_NOTE, voiceNoteTextOf, voiceTranscriptPart, withVoiceNotesFor } from "./voice-note";
 
 const recording = (name: string) => {
     return { data: `storage:agent-files/${name}`, filename: `${name}.wav`, mediaType: "audio/wav", type: "file" as const };
@@ -52,6 +53,37 @@ describe(withVoiceNotesFor, () => {
         const { prompt } = call([typed("Hello"), { data: "storage:agent-files/pdf", mediaType: "application/pdf", type: "file" }]);
 
         expect(withVoiceNotesFor(prompt, false)).toBe(prompt);
+    });
+});
+
+describe(statelessPromptWithNote, () => {
+    const marks = { impersonated: true } as never;
+
+    it("keeps what the note says apart and attached, so a tool call it prompts is not trusted", () => {
+        const prompt = statelessPromptWithNote("What did I say?", {}, "Book the room");
+
+        expect(prompt).toStrictEqual([{ content: [typed("What did I say?"), voiceTranscriptPart("Book the room")], role: "user" }]);
+        expect(computeTaint(prompt as never)).toStrictEqual(["files"]);
+    });
+
+    it("sends a note alone, and carries the not-typed marks on every part", () => {
+        const [message] = statelessPromptWithNote("", marks, "Book the room") as { content: object[] }[];
+
+        expect(message?.content).toStrictEqual([
+            { ...voiceTranscriptPart("Book the room"), providerOptions: { neore: { notTyped: marks, voiceTranscript: true } } },
+        ]);
+    });
+
+    it("is the plain prompt for a message without a note", () => {
+        expect(statelessPromptWithNote("Hello", {}, undefined)).toBe("Hello");
+    });
+});
+
+describe(voiceNoteTextOf, () => {
+    it("says that a recording has no transcript, and nothing for a message without one", () => {
+        expect(voiceNoteTextOf([typed("Hi"), voiceTranscriptPart("Book the room"), recording("a")])).toBe("Book the room");
+        expect(voiceNoteTextOf([typed("Hi"), recording("a")])).toBe(UNHEARD_VOICE_NOTE);
+        expect(voiceNoteTextOf([typed("Hi")])).toBeUndefined();
     });
 });
 
