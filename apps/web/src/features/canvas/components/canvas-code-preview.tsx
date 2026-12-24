@@ -18,7 +18,9 @@ import { acceptPreviewReply, createReplyGate, guardHeldEnter, hasRecentUserActio
 import type { PreviewShellRenderMessage } from "../lib/preview-shell";
 import { ARTIFACT_PREVIEW_PATH, encodePreviewFragment, isPreviewShellReadyMessage, isPreviewShellRenderedMessage } from "../lib/preview-shell";
 import type { PreviewLanguage, PreviewMessage } from "../lib/preview-srcdoc";
-import { buildPreviewSrcdoc, isPreviewMessage, PREVIEW_MESSAGE_SOURCE } from "../lib/preview-srcdoc";
+import { buildPreviewSrcdoc, isPreviewMessage, PREVIEW_MESSAGE_SOURCE, withPreviewTheme } from "../lib/preview-srcdoc";
+import type { PreviewThemeMessage } from "../lib/preview-theme";
+import { onPreviewThemeChange, previewThemeCss, readPreviewTheme } from "../lib/preview-theme";
 import { createViolationDeduper } from "../lib/preview-violation-dedupe";
 import type { PreviewWidth } from "../lib/preview-width";
 import { isPreviewWidth, PREVIEW_WIDTHS, readPreviewWidth, writePreviewWidth } from "../lib/preview-width";
@@ -41,6 +43,9 @@ interface FrameSlot {
     /** The thread this frame answers into, fixed when it is made: moving the canvas to another pane does not redirect it. */
     threadId?: string;
 }
+
+/** The app's colours now, as the rule a frame holds. */
+const currentThemeCss = (): string => previewThemeCss(readPreviewTheme());
 
 interface CanvasCodePreviewProps {
     content: string;
@@ -160,7 +165,11 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
             }
 
             if (isPreviewShellReadyMessage(event.data)) {
-                const render: PreviewShellRenderMessage = { html: slot.html, source: PREVIEW_MESSAGE_SOURCE, type: "render" };
+                const render: PreviewShellRenderMessage = {
+                    html: withPreviewTheme(slot.html, currentThemeCss()),
+                    source: PREVIEW_MESSAGE_SOURCE,
+                    type: "render",
+                };
 
                 // "*" because an opaque origin cannot be named as a target.
                 // The payload is the artifact itself, nothing the frame lacks.
@@ -220,6 +229,28 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
         };
     }, [promotePending]);
 
+    // A theme change recolours the open page in place: nothing the person did in it is lost.
+    useEffect(() => {
+        let sent = currentThemeCss();
+
+        return onPreviewThemeChange(() => {
+            const css = currentThemeCss();
+
+            if (css === sent) {
+                return;
+            }
+
+            sent = css;
+
+            const message: PreviewThemeMessage = { css, source: PREVIEW_MESSAGE_SOURCE, type: "theme" };
+
+            // "*" because an opaque origin cannot be named as a target; the payload is the app's colours.
+            for (const frame of framesRef.current.values()) {
+                frame.contentWindow?.postMessage(message, "*");
+            }
+        });
+    }, []);
+
     const handleReload = useCallback(() => {
         const newest = slotsRef.current.pending ?? slotsRef.current.active;
 
@@ -231,7 +262,9 @@ const CanvasCodePreview: FC<CanvasCodePreviewProps> = memo(({ content, isStreami
         // `sandbox allow-scripts`. The fragment never reaches the server.
         const { html } = slotsRef.current.pending ?? slotsRef.current.active;
 
-        globalThis.open(`${ARTIFACT_PREVIEW_PATH}#${encodePreviewFragment(html)}`, "_blank", "noopener,noreferrer");
+        const themed = withPreviewTheme(html, currentThemeCss());
+
+        globalThis.open(`${ARTIFACT_PREVIEW_PATH}#${encodePreviewFragment(themed)}`, "_blank", "noopener,noreferrer");
     }, []);
 
     const handleWidthChange = useCallback((event: ChangeEvent<HTMLSelectElement>) => {
