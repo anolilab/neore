@@ -6,6 +6,7 @@ import { clearChatFiles } from "../chat/files/file-tools";
 import { clearLastThread } from "../chat/last-thread-store";
 import { returnedPrompts } from "../chat/returned-prompts";
 import { sendSessions } from "../chat/send-sessions";
+import { agentStarts } from "../computers/agent-starts";
 import { loadConfig } from "../lib/config";
 import { withFinally } from "../lib/guarded";
 import { getClient } from "../lib/lunora";
@@ -126,6 +127,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 dispatch({ type: "signed-out" });
                 sendSessions.signOut();
                 returnedPrompts.clear();
+                agentStarts.clear();
                 // Retries a cache wipe that failed at sign-out; the credential side never waits on it.
                 await emptyCacheWhileSignedOut({
                     clearCache: emptyDevice,
@@ -186,8 +188,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // the whole sign-out, so a send begun during the teardown (the account still reads as signed in) is stopped too;
         // the next sign-in opens them.
         sendSessions.signOut();
-        // The departed account's returned prompts go with it.
+        // The departed account's returned prompts and agent starts go with it.
         returnedPrompts.clear();
+        agentStarts.clear();
 
         // A mint still out when sign-out starts applies nothing: the epoch ends before the first await (`runSignOut`).
         await runSignOut({
@@ -196,8 +199,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             finish: () => {
                 client.setAuthToken(null, null);
                 dispatch({ type: "signed-out" });
-                // Again: a chat stayed open, and could fetch a picture, during the teardown.
+                // Again: the screens stayed open, and could be used, during the teardown.
                 settleQuietly(clearChatFiles());
+                agentStarts.clear();
             },
             // The cache holds this person's chats: it is emptied FIRST and locally, so a sign-out request that fails or
             // hangs offline cannot leave them behind. Then the stored grant is cleared, so nothing on the phone can sign in
