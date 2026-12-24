@@ -77,7 +77,7 @@ export const getReviewThreads = authAction
     .input({ ...vRef, after: v.optional(v.string().max(MAX_LENGTH.cursor)) })
     .output(v.union(v.object({ endCursor: v.union(v.string(), v.null()), hasMore: v.boolean(), status: v.literal("ok"), threads: v.array(vThread) }), vFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
             const page = await driver.listThreads(request, args, args.after ?? null);
@@ -98,7 +98,7 @@ export const getViewedFiles = authAction
         v.union(v.object({ endCursor: v.union(v.string(), v.null()), files: v.array(vViewedFile), hasMore: v.boolean(), status: v.literal("ok") }), vFailed),
     )
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await readFromHost(driver, token, async (request) => {
             const page = await driver.listViewed(request, args, args.after ?? null);
@@ -124,7 +124,7 @@ export const setFileViewed = authAction
     })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         // Whether the driver got as far as the mutation: only a failure from then on may have been taken by the host.
         let mutationSent = false;
@@ -160,7 +160,7 @@ export const replyToReviewThread = authAction
     .action(async ({ args, ctx }) => {
         requireText(args.body);
 
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await writeToHost(driver, token, async (request) => {
             const reply = await driver.replyToThread(request, args, args.commentId, args.body);
@@ -179,7 +179,7 @@ export const setReviewThreadResolved = authAction
     .input({ ...vRefOptional, resolved: v.boolean(), threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId, args.repository);
         const token = await readToken();
         const outcome = await writeToHost(driver, token, async (request) => {
             await driver.setThreadResolved(request, { number: args.number ?? 0, repository: args.repository ?? "" }, args.threadId, args.resolved);
@@ -221,7 +221,7 @@ export const submitReview = authAction
         }
 
         const address = { number: args.number, repository: args.repository, userId };
-        const { driver, readToken } = await openHost(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId, args.repository);
         const token = await readToken();
         // Whether the post got as far as the host's review call: only a failure from then on may have been taken by the host.
         let postSent = false;

@@ -17,16 +17,55 @@ import type { HttpActionCtx } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
+import { secretsMatch, sha256Hex } from "../lib/crypto";
 import { decryptKey } from "../lib/encryption";
 import { onRoutedShard } from "../lib/http-shard";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { readBodyWithin } from "../lib/sign-request";
 import { MAX_WEBHOOK_BODY_BYTES } from "../triggers/filters";
 import { verifyHmacSignature } from "../triggers/http";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import type { HostDriver } from "./driver";
 
 /** `X-Hub-Signature-256` is always `sha256=<64 hex>`; anything else is refused before any HMAC work. */
 const NATIVE_SIGNATURE = /^sha256=[\da-f]{64}$/iu;
+
+interface Scheme {
+    /** What the delivery presents, or `null` when it presents nothing of this scheme. */
+    read: (headers: Headers) => string | null;
+    verify: (presented: string, secret: string, body: Uint8Array) => Promise<boolean>;
+}
+
+/** The password of a Basic header, whatever the user name is: the secret goes in the password field. */
+const basicPassword = (header: string | null): string | null => {
+    if (header?.slice(0, 6).toLowerCase() !== "basic ") {
+        return null;
+    }
+
+    try {
+        const pair = atob(header.slice(6).trim());
+        const colon = pair.indexOf(":");
+
+        return colon === -1 || colon === pair.length - 1 ? null : pair.slice(colon + 1);
+    } catch {
+        return null;
+    }
+};
+
+const verifyShared = async (presented: string, secret: string): Promise<boolean> => await secretsMatch(presented, secret);
+
+/** How each host proves a delivery (`HostDriver.webhookScheme`): a signature over the body, or the secret itself in a header. */
+const SCHEMES: Record<NonNullable<HostDriver["webhookScheme"]>, Scheme> = {
+    basic: { read: (headers) => basicPassword(headers.get("authorization")), verify: verifyShared },
+    "gitlab-token": { read: (headers) => headers.get("x-gitlab-token"), verify: verifyShared },
+    native: {
+        read: (headers) => {
+            const signature = headers.get("x-hub-signature-256");
+
+            return signature !== null && NATIVE_SIGNATURE.test(signature) ? signature : null;
+        },
+        verify: async (presented, secret, body) => await verifyHmacSignature(secret, body, presented),
+    },
+};
 
 const reply = (status: number, body: Record<string, unknown>): Response => Response.json(body, { headers: { "Content-Type": "application/json" }, status });
 
@@ -52,13 +91,8 @@ export const routeWatchWebhook = async (context: HttpActionCtx, request: Request
 };
 
 export const handleWatchWebhook = async (context: HttpActionCtx, request: Request, watchId: string): Promise<Response> => {
-    // Only the scheme the driver declares is verified; a host without one has no webhook route.
-    if (DEVELOP_DRIVER.webhookScheme !== "native") {
-        return notFound();
-    }
-
     try {
-        let watch: { webhookSecret: string } | null;
+        let watch: { scheme: NonNullable<HostDriver["webhookScheme"]>; webhookSecret: string } | null;
 
         try {
             watch = await context.runQuery(internal.source_control.freshness_internal.getWatchForWebhook, { watchId: watchId as Id<"watchedRepositories"> });
@@ -78,9 +112,10 @@ export const handleWatchWebhook = async (context: HttpActionCtx, request: Reques
         }
 
         // Refused on the header alone, before any of the body is read.
-        const signature = request.headers.get("x-hub-signature-256");
+        const { read, verify } = SCHEMES[watch.scheme];
+        const presented = read(request.headers);
 
-        if (signature === null || !NATIVE_SIGNATURE.test(signature)) {
+        if (presented === null) {
             return reply(401, { error: "Missing or invalid signature headers" });
         }
 
@@ -94,7 +129,7 @@ export const handleWatchWebhook = async (context: HttpActionCtx, request: Reques
 
         const secret = await decryptKey(watch.webhookSecret, "tool-keys");
 
-        if (!(await verifyHmacSignature(secret, rawBody, signature))) {
+        if (!(await verify(presented, secret, rawBody))) {
             return reply(401, { error: "Invalid signature" });
         }
 
@@ -106,7 +141,8 @@ export const handleWatchWebhook = async (context: HttpActionCtx, request: Reques
         }
 
         const outcome = await context.runMutation(internal.source_control.freshness_internal.acceptWatchDelivery, {
-            signature: signature.slice("sha256=".length).toLowerCase(),
+            // A signature is this delivery's own. A shared secret is the same on every one, so there the body tells them apart.
+            signature: watch.scheme === "native" ? presented.slice("sha256=".length).toLowerCase() : await sha256Hex(rawBody),
             watchId: watchId as Id<"watchedRepositories">,
         });
 

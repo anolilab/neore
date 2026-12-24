@@ -37406,6 +37406,13 @@
               "nullable": false,
               "optional": false,
               "unique": false,
+              "literal": "\"azure\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
               "literal": "\"github\""
             },
             {
