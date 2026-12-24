@@ -35,6 +35,12 @@ const DRAWINGML: [&str; 2] = [
     "http://purl.oclc.org/ooxml/drawingml/main",
 ];
 
+/// The diagram data model's own namespace, transitional and strict.
+const DIAGRAM: [&str; 2] = [
+    "http://schemas.openxmlformats.org/drawingml/2006/diagram",
+    "http://purl.oclc.org/ooxml/drawingml/diagram",
+];
+
 /// The text of every diagram point, one point per line, diagrams in part-number
 /// order. `None` when there is no such text, or `docx` is not a zip to read it
 /// from: unreadable, of more than `max_files` entries (xberg's own limit, past
@@ -80,15 +86,22 @@ pub fn docx_diagram_text(docx: &[u8], max_files: usize) -> Option<String> {
         };
         compressed_remaining = left;
 
-        let mut xml = Vec::new();
-        // A part that fails to inflate part-way still yields the points before that.
-        let _ = part.take(remaining).read_to_end(&mut xml);
+        let xml = inflate(part, remaining);
 
         remaining -= xml.len() as u64;
         collect_points(&String::from_utf8_lossy(&xml), &mut points);
     }
 
     (!points.is_empty()).then(|| points.join("\n"))
+}
+
+/// At most `limit` inflated bytes of `part`. A part that fails part-way still
+/// yields what came before.
+fn inflate(part: impl Read, limit: u64) -> Vec<u8> {
+    let mut xml = Vec::new();
+    let _ = part.take(limit).read_to_end(&mut xml);
+
+    xml
 }
 
 fn part_number(name: &str) -> Option<u32> {
@@ -102,13 +115,18 @@ fn part_number(name: &str) -> Option<u32> {
 /// Malformed XML ends the part; what was read before it is kept.
 fn collect_points(xml: &str, points: &mut Vec<String>) {
     let mut reader = NsReader::from_str(xml);
+    // `<a:br/>` then reads as a start and an end, like any element.
+    reader.config_mut().expand_empty_elements = true;
     let mut point = String::new();
     // Inside an `a:t`. The point's own body is `dgm:t`, which is not one.
     let mut in_text = false;
 
     while let Ok((namespace, event)) = reader.read_resolved_event() {
-        let drawing =
-            matches!(namespace, ResolveResult::Bound(Namespace(uri)) if DRAWINGML.contains(&uri));
+        let uri = match namespace {
+            ResolveResult::Bound(Namespace(uri)) => uri,
+            _ => "",
+        };
+        let drawing = DRAWINGML.contains(&uri);
 
         match event {
             Event::Start(element) if drawing => match element.local_name().as_ref() {
@@ -116,16 +134,11 @@ fn collect_points(xml: &str, points: &mut Vec<String>) {
                 "br" | "tab" => point.push(' '),
                 _ => {}
             },
-            Event::Empty(element) if drawing => {
-                if matches!(element.local_name().as_ref(), "br" | "tab") {
-                    point.push(' ');
-                }
-            }
             Event::End(element) => match element.local_name().as_ref() {
                 "t" if drawing => in_text = false,
                 // Runs split words, so only paragraphs are spaced apart.
                 "p" if drawing => point.push(' '),
-                "pt" if !drawing => end_point(&mut point, points),
+                "pt" if DIAGRAM.contains(&uri) => end_point(&mut point, points),
                 _ => {}
             },
             Event::Text(text) if in_text => point.push_str(&text.xml10_content()),
@@ -159,130 +172,14 @@ fn end_point(point: &mut String, points: &mut Vec<String>) {
     point.clear();
 }
 
-/// Minimal OOXML packages, written in code, for the tests here and in `lib.rs`.
-#[cfg(test)]
-pub(crate) mod fixtures {
-    use std::io::{Cursor, Write};
-
-    use zip::{ZipWriter, write::SimpleFileOptions};
-
-    const RELATIONSHIPS: &str =
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-    pub fn zip(parts: &[(&str, &str)]) -> Vec<u8> {
-        writer(parts).finish().unwrap().into_inner()
-    }
-
-    /// The same, still open for more entries.
-    pub fn writer(parts: &[(&str, &str)]) -> ZipWriter<Cursor<Vec<u8>>> {
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-
-        for (path, content) in parts {
-            zip.start_file(*path, SimpleFileOptions::default()).unwrap();
-            zip.write_all(content.as_bytes()).unwrap();
-        }
-
-        zip
-    }
-
-    /// A diagram data part with one point per entry; each entry is the point's
-    /// runs, and a point with none has no text body, as Word writes the root.
-    pub fn data_part(points: &[&[&str]]) -> String {
-        let points: String = points
-            .iter()
-            .map(|runs| {
-                if runs.is_empty() {
-                    return r#"<dgm:pt modelId="0" type="doc"/>"#.to_owned();
-                }
-
-                let runs: String = runs
-                    .iter()
-                    .map(|run| format!("<a:r><a:t>{run}</a:t></a:r>"))
-                    .collect();
-
-                format!(
-                    r#"<dgm:pt modelId="1"><dgm:t><a:bodyPr/><a:p>{runs}</a:p></dgm:t></dgm:pt>"#
-                )
-            })
-            .collect();
-
-        format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?><dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:ptLst>{points}</dgm:ptLst></dgm:dataModel>"#
-        )
-    }
-
-    fn package_rels(target: &str) -> String {
-        format!(
-            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{RELATIONSHIPS}/officeDocument" Target="{target}"/></Relationships>"#
-        )
-    }
-
-    fn content_types() -> &'static str {
-        r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>"#
-    }
-
-    /// A Word document with a heading, a body paragraph and the given extra parts.
-    pub fn docx(extra: &[(&str, &str)]) -> Vec<u8> {
-        let document = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Release plan</w:t></w:r></w:p><w:p><w:r><w:t>The diagram shows the steps.</w:t></w:r></w:p></w:body></w:document>"#;
-        let rels = package_rels("word/document.xml");
-        let mut parts = vec![
-            ("[Content_Types].xml", content_types()),
-            ("_rels/.rels", rels.as_str()),
-            ("word/document.xml", document),
-        ];
-
-        parts.extend_from_slice(extra);
-        zip(&parts)
-    }
-
-    /// Two slides; the second holds a diagram with the given data part, and the
-    /// rendered copy PowerPoint keeps beside it.
-    pub fn pptx_with_diagram_on_slide_2(data: &str) -> Vec<u8> {
-        let slide = |body: &str| {
-            format!(
-                r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="{RELATIONSHIPS}"><p:cSld><p:spTree>{body}</p:spTree></p:cSld></p:sld>"#
-            )
-        };
-        let text = |text: &str| {
-            format!(
-                r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>"#
-            )
-        };
-        let frame = r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="3" name="Diagram"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rId2"/></a:graphicData></a:graphic></p:graphicFrame>"#;
-        let presentation_rels = format!(
-            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{RELATIONSHIPS}/slide" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="{RELATIONSHIPS}/slide" Target="slides/slide2.xml"/></Relationships>"#
-        );
-        let slide_rels = format!(
-            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="{RELATIONSHIPS}/diagramData" Target="../diagrams/data1.xml"/></Relationships>"#
-        );
-
-        zip(&[
-            ("[Content_Types].xml", content_types()),
-            ("_rels/.rels", &package_rels("ppt/presentation.xml")),
-            ("ppt/presentation.xml", "<presentation/>"),
-            ("ppt/_rels/presentation.xml.rels", &presentation_rels),
-            ("ppt/slides/slide1.xml", &slide(&text("Opening slide"))),
-            (
-                "ppt/slides/slide2.xml",
-                &slide(&format!("{}{frame}", text("Process slide"))),
-            ),
-            ("ppt/slides/_rels/slide2.xml.rels", &slide_rels),
-            ("ppt/diagrams/data1.xml", data),
-            ("ppt/diagrams/drawing1.xml", data),
-        ])
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::Write;
 
     use zip::{CompressionMethod, write::SimpleFileOptions};
 
-    use super::{
-        fixtures::{data_part, docx, writer, zip},
-        *,
-    };
+    use super::*;
+    use crate::test_fixtures::{data_part, docx, writer, zip};
 
     /// [`docx_diagram_text`] under an entry limit no fixture reaches.
     fn text_of(package: &[u8]) -> Option<String> {
@@ -307,11 +204,19 @@ mod tests {
     fn keeps_a_point_with_breaks_and_paragraphs_on_one_line() {
         let xml = r#"<d:dataModel xmlns:d="http://purl.oclc.org/ooxml/drawingml/diagram" xmlns:x="http://purl.oclc.org/ooxml/drawingml/main"><d:ptLst><d:pt><d:spPr><x:custGeom><x:pt x="0" y="0"/></x:custGeom></d:spPr><d:t>
             <x:p><x:r><x:t>one</x:t></x:r><x:br/><x:r><x:t>two
-three</x:t></x:r></x:p>
-            <x:p><x:fld><x:t>four</x:t></x:fld></x:p>
+three</x:t></x:r><x:tab/><x:r><x:t/></x:r><x:r><x:t>four</x:t></x:r></x:p>
+            <x:p/>
+            <x:p><x:fld><x:t>five</x:t></x:fld></x:p>
         </d:t></d:pt></d:ptLst></d:dataModel>"#;
 
-        assert_eq!(points_of(xml), ["one two three four"]);
+        assert_eq!(points_of(xml), ["one two three four five"]);
+    }
+
+    #[test]
+    fn ends_a_point_only_at_the_diagram_namespace_pt() {
+        let xml = r#"<dgm:pt xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:o="urn:other"><dgm:t><a:p><a:r><a:t>one</a:t></a:r></a:p><o:pt/><pt/><a:p><a:r><a:t>two</a:t></a:r></a:p></dgm:t></dgm:pt>"#;
+
+        assert_eq!(points_of(xml), ["one two"]);
     }
 
     #[test]
@@ -352,6 +257,19 @@ three</x:t></x:r></x:p>
             None
         );
         assert_eq!(text_of(b"not a zip"), None);
+    }
+
+    #[test]
+    fn inflates_no_more_of_a_part_than_the_cap() {
+        let filler = " ".repeat(MAX_DIAGRAM_BYTES as usize + 1);
+        let package = zip(&[("word/diagrams/data1.xml", &filler)]);
+        let mut archive = ZipArchive::new(Cursor::new(package)).unwrap();
+        let part = archive.by_name("word/diagrams/data1.xml").unwrap();
+
+        assert_eq!(
+            inflate(part, MAX_DIAGRAM_BYTES).len() as u64,
+            MAX_DIAGRAM_BYTES
+        );
     }
 
     #[test]

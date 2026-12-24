@@ -11,6 +11,8 @@
 
 mod diagrams;
 mod shape;
+#[cfg(test)]
+mod test_fixtures;
 
 use futures_util::{Stream, StreamExt};
 use serde::Serialize;
@@ -199,6 +201,7 @@ pub async fn extract_document(
 
     // A DOCX is never paged, so its whole text is in `content`.
     if let Some(diagrams) = diagrams {
+        debug_assert!(pages.is_none(), "diagram text belongs after the last page");
         append_diagram_text(&mut content, &diagrams);
     }
 
@@ -328,7 +331,10 @@ mod tests {
     use futures_util::stream;
 
     use super::*;
-    use crate::diagrams::fixtures::{self, data_part};
+    use crate::{
+        shape::{DOCX, PPTX},
+        test_fixtures::{self, data_part},
+    };
 
     /// xberg runs without a runtime here (`tokio-runtime` is off), so polling
     /// to completion is enough.
@@ -356,10 +362,8 @@ mod tests {
     }
 
     fn extract_as(name: &str, mime: &str, format: ContentFormat) -> ExtractResponse {
-        block_on(extract_document(fixture(name), mime.to_owned(), format)).unwrap()
+        extract_bytes(fixture(name), mime, format)
     }
-
-    const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
     #[test]
     fn extracts_a_pdf() {
@@ -371,10 +375,7 @@ mod tests {
 
     #[test]
     fn extracts_a_docx_without_heading_attributes() {
-        let response = extract(
-            "sample.docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        );
+        let response = extract("sample.docx", DOCX);
 
         assert!(
             response.content.starts_with("Quarterly Report\n"),
@@ -405,10 +406,7 @@ mod tests {
 
     #[test]
     fn extracts_a_pptx() {
-        let response = extract(
-            "sample.pptx",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        );
+        let response = extract("sample.pptx", PPTX);
 
         assert!(response.content.contains("narwhal"));
     }
@@ -523,11 +521,7 @@ mod tests {
 
     #[test]
     fn markdown_reads_slides_as_plain_text_page_by_page() {
-        let response = extract_as(
-            "sample.pptx",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            ContentFormat::Markdown,
-        );
+        let response = extract_as("sample.pptx", PPTX, ContentFormat::Markdown);
         let pages = pages_of(&response);
 
         assert_eq!(pages[0].page_number, 1);
@@ -562,8 +556,6 @@ mod tests {
         assert!(!pages[1].content.contains("otter"));
     }
 
-    const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-
     fn extract_bytes(body: Vec<u8>, mime: &str, format: ContentFormat) -> ExtractResponse {
         block_on(extract_document(body, mime.to_owned(), format)).unwrap()
     }
@@ -575,7 +567,7 @@ mod tests {
     #[test]
     fn appends_the_smartart_text_of_a_docx() {
         let diagram = data_part(&[&[], &["Draft"], &[""], &["Review"]]);
-        let body = fixtures::docx(&[("word/diagrams/data1.xml", &diagram)]);
+        let body = test_fixtures::docx(&[("word/diagrams/data1.xml", &diagram)]);
 
         for (format, text) in [
             (ContentFormat::Plain, PLAIN_DOCX),
@@ -593,8 +585,8 @@ mod tests {
         let empty = data_part(&[&[], &[""]]);
 
         for body in [
-            fixtures::docx(&[]),
-            fixtures::docx(&[("word/diagrams/data1.xml", &empty)]),
+            test_fixtures::docx(&[]),
+            test_fixtures::docx(&[("word/diagrams/data1.xml", &empty)]),
         ] {
             for (format, text) in [
                 (ContentFormat::Plain, PLAIN_DOCX),
@@ -608,7 +600,7 @@ mod tests {
     // xberg reads a slide's diagram itself; this pins it, so nothing appends it twice.
     #[test]
     fn keeps_the_smartart_text_of_a_pptx_on_its_slide_once() {
-        let body = fixtures::pptx_with_diagram_on_slide_2(&data_part(&[
+        let body = test_fixtures::pptx_with_diagram_on_slide_2(&data_part(&[
             &[],
             &["Gather"],
             &[""],
@@ -643,10 +635,7 @@ mod tests {
 
     #[test]
     fn metadata_has_no_nulls() {
-        let response = extract(
-            "sample.docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        );
+        let response = extract("sample.docx", DOCX);
 
         assert!(
             !serde_json::to_string(&response.metadata)

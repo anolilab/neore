@@ -36,8 +36,10 @@ pub fn parse_format(value: Option<&str>) -> Option<ContentFormat> {
 }
 
 const PDF: &str = "application/pdf";
-const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+pub(crate) const PPTX: &str =
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+pub(crate) const DOCX: &str =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 pub fn is_docx(mime: &str) -> bool {
     mime == DOCX
@@ -345,16 +347,10 @@ mod tests {
     #[test]
     fn only_pdf_and_pptx_are_paged_and_only_pptx_is_slides() {
         assert!(is_paged("application/pdf"));
-        assert!(is_paged(
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        ));
-        assert!(is_slides(
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        ));
+        assert!(is_paged(PPTX));
+        assert!(is_slides(PPTX));
         assert!(!is_slides("application/pdf"));
-        assert!(!is_paged(
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        ));
+        assert!(!is_paged(DOCX));
         assert!(!is_paged(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         ));
