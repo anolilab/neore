@@ -1,4 +1,5 @@
 /** A message to a coding agent on a paired computer (`POST /hosts/send`), answered in the shape of a cloud start so one send path serves both. */
+import type { DraftFrom } from "@neore/backend/not-typed-text";
 import type { HostSendError } from "@neore/client-runtime";
 import { MAX_HOST_PROMPT_CHARS, postHostMessage } from "@neore/client-runtime";
 
@@ -16,6 +17,7 @@ const THREAD_CODES: Partial<Record<HostSendError, string>> = { locked: "thread_l
  */
 export const startHostTurn = async ({
     clientMessageId,
+    draftFrom,
     jwt,
     prompt,
     text,
@@ -24,6 +26,7 @@ export const startHostTurn = async ({
 }: {
     backendUrl: string;
     clientMessageId: string;
+    draftFrom?: DraftFrom;
     fetch: (url: string, init: RequestInit) => Promise<Response>;
     jwt: string;
     prompt: string;
@@ -34,7 +37,7 @@ export const startHostTurn = async ({
         throw new ChatError(text.too_large, { code: "too_large", isRefusal: true });
     }
 
-    const result = await postHostMessage({ requestId: clientMessageId, text: prompt, threadId }, { ...options, token: async () => jwt });
+    const result = await postHostMessage({ draftFrom, requestId: clientMessageId, text: prompt, threadId }, { ...options, token: async () => jwt });
 
     if (!result.ok) {
         throw new ChatError(text[result.error], { code: THREAD_CODES[result.error] ?? result.error, isRefusal: result.error !== "unreachable" });

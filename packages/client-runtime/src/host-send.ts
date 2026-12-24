@@ -85,6 +85,8 @@ const acceptedOf = async (response: Response): Promise<HostSendResult> => {
 };
 
 export interface HostSendInput {
+    /** Where the text came from when the person did not type it: the server saves it marked (`@neore/backend/not-typed-text`). */
+    draftFrom?: string;
     requestId: string;
     text: string;
     threadId: string;

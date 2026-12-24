@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
+import { incomingShares } from "@/share-in/incoming-shares";
 
 import ChatScreen from "../../app/chat/[threadId]";
 
@@ -49,6 +50,8 @@ const harness = vi.hoisted(() => {
         onDelta: undefined as ((delta: { reasoning: string; text: string }) => void) | undefined,
         /** Called when a newest page was handed back: a test awaits it instead of polling for the flag. */
         onNewestServed: undefined as (() => void) | undefined,
+        /** The route's `share` param: the share a new chat opens with. */
+        routeShare: undefined as string | undefined,
         /** The route's thread id: `new` opens a chat that has none yet. */
         routeThreadId: "t1",
         /** The route's `unsaved` param: the key of the unsaved chat a list entry reopens. */
@@ -59,6 +62,8 @@ const harness = vi.hoisted(() => {
         savedStartFor: undefined as string | undefined,
         /** Settles a held start, as the gateway would. */
         settleStart: undefined as ((outcome: Error) => void) | undefined,
+        /** The `draftFrom` of each start the screen sent, in order. */
+        startedDrafts: [] as (string | undefined)[],
         /** Whether a start answers as a resend of a saved send (`duplicate: true`). */
         startedDuplicate: false,
         /** The `clientMessageId` of each start the screen sent, in order. */
@@ -235,7 +240,7 @@ vi.mock(import("expo-router"), async () => {
         // The chat is on screen: its reply checks run (`useReplyConfirmation`'s pause).
         useIsFocused: () => true,
         useLocalSearchParams: () => {
-            return { threadId: harness.routeThreadId, ...harness.routeUnsaved !== undefined && { unsaved: harness.routeUnsaved } };
+            return { threadId: harness.routeThreadId, ...harness.routeShare !== undefined && { share: harness.routeShare }, ...harness.routeUnsaved !== undefined && { unsaved: harness.routeUnsaved } };
         },
         useRouter: () => stable.router,
     } as never;
@@ -273,7 +278,8 @@ vi.mock(import("@/chat/chat-api"), async (importOriginal) => {
 
     return {
         ...original,
-        startChat: async ({ body }: { body: { clientMessageId: string; threadId?: string } }) => {
+        startChat: async ({ body }: { body: { clientMessageId: string; draftFrom?: string; threadId?: string } }) => {
+            harness.startedDrafts.push(body.draftFrom);
             harness.startedIds.push(body.clientMessageId);
             harness.startedTargets.push(body.threadId);
 
@@ -458,6 +464,8 @@ describe("the chat screen's composer", () => {
         harness.settleStart = undefined;
         harness.holdStart = true;
         harness.startedIds = [];
+        harness.startedDrafts = [];
+        harness.routeShare = undefined;
         harness.announcements = [];
         harness.savedStart = { outcome: "none" };
         harness.startedTargets = [];
@@ -574,6 +582,38 @@ describe("the chat screen's composer", () => {
         });
 
         expect(mounted.container?.textContent).not.toContain("The message was refused.");
+    });
+
+    it("opens a new chat with a share's text and sends nothing until Send is pressed, marked, on a resend too", async () => {
+        incomingShares.add("https://example.com/article", "u1");
+        harness.routeShare = incomingShares.open("u1").at(0);
+        harness.routeThreadId = "new";
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+
+        expect(messageBox().value).toBe("https://example.com/article");
+        expect(harness.startedIds).toStrictEqual([]);
+
+        await sendAndRefuse("Read https://example.com/article");
+        await act(async () => {
+            buttonNamed("Resend")?.click();
+            await vi.waitFor(() => {
+                expect(harness.startedIds).toHaveLength(2);
+            });
+        });
+
+        // The server binds the id to the mark, so a resend without it would be refused.
+        expect(harness.startedDrafts).toStrictEqual(["shellLink", "shellLink"]);
+        expect(harness.startedIds[1]).toBe(harness.startedIds[0]);
+    });
+
+    it("puts no share into an existing chat's message box", async () => {
+        incomingShares.add("Not for this chat", "u1");
+        harness.routeShare = incomingShares.open("u1").at(0);
+        await openChat();
+
+        expect(messageBox().value).toBe("");
     });
 
     it("turns off Discard and Resend of an item a resend is still settling, whichever screen began it", async () => {
