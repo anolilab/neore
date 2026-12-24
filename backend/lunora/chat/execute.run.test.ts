@@ -236,6 +236,7 @@ const { learnedCaptureArgsOf } = await import("../skills/learned-capture-logic")
 const { claimLearnedCapture } = await import("../skills/learned-capture");
 const { stopActiveForThread } = await import("./streaming/persistent/library");
 const { archiveThread } = await import("../agent/threads");
+const { recordPendingToolApprovals } = await import("./tool-permissions");
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -902,6 +903,30 @@ describe("runStreamingAgent: a chat the owner archives while it replies", () => 
         await run();
 
         await expect(readState()).resolves.toMatchObject({ streamStatus: "done", threadStatus: "archived" });
+    });
+
+    // The phone push is scheduled by this write and drops an archived chat, before the run sets its own status.
+    it("comes back in the write that records the request", async () => {
+        await harness.run(async (ctx: any) => await ctx.runMutation(archiveThread, { threadId: ids.threadId }));
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(recordPendingToolApprovals, {
+                    approvalIds: ["approval-1"],
+                    config: {
+                        autoMediaEnrichment: false,
+                        mcpServerNames: [],
+                        model: "test-model",
+                        researchDepth: "balanced",
+                        searchMode: "chat",
+                        shouldAutoContinue: false,
+                        toolNames: [],
+                    },
+                    threadId: ids.threadId,
+                    userId: OWNER,
+                }),
+        );
+
+        await expect(readState()).resolves.toMatchObject({ threadStatus: "active" });
     });
 
     it("comes back when the reply pauses for an approval, so the owner sees the request", async () => {
