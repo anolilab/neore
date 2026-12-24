@@ -6,7 +6,9 @@ import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import {
+    awaitDraftRestore,
     clearComposerDrafts,
+    draftGeneration,
     draftOwnership,
     dropStoredDrafts,
     peekComposerDraft,
@@ -15,7 +17,7 @@ import {
     takeComposerDraftState,
     useBoundDraftStore,
 } from "./composer-drafts";
-import { appendToComposerFor, leaveSplitView } from "./pane-state";
+import { appendToComposerFor, leaveSplitView, restoreLiveComposerFor } from "./pane-state";
 import { initialSplitLayout } from "./split-layout";
 import { useSplitLayoutStore } from "./split-layout-store";
 import { draftKey, flushStoredDrafts, resetStoredDraftsForTests } from "./stored-drafts";
@@ -239,7 +241,40 @@ describe("content added to a draft from elsewhere", () => {
         expect(storedText("thread-a")).toBe("saved by another tab");
     });
 
-    it("is not written over by the text the composer carried on to another chat", async () => {
+    it("joins the composer that carried the chat's text on to another one, and stays that chat's draft", async () => {
+        const { rerender } = renderHook(
+            ({ owner }: { owner: string }) => {
+                useStoredDrafts(owner, "user-1", false);
+            },
+            { initialProps: { owner: "thread-a" } },
+        );
+        const open = async (owner: string) => {
+            useModelStore.setState({ selectedModelThreadId: owner });
+            rerender({ owner });
+            await vi.dynamicImportSettled();
+        };
+
+        await vi.dynamicImportSettled();
+        useChatUIStore.getState().setComposerText("draft a");
+        await open("thread-b");
+
+        add();
+        await vi.dynamicImportSettled();
+        flushStoredDrafts();
+
+        expect(useChatUIStore.getState().composerText).toBe("draft a\n\nrecovered");
+        expect(storedText("thread-a")).toBe("draft a\n\nrecovered");
+        expect(storedText("thread-b")).toBeUndefined();
+
+        await open("thread-a");
+        restoreLiveComposerFor("thread-a");
+        useChatUIStore.getState().setComposerText("draft a\n\nrecovered, then edited");
+        flushStoredDrafts();
+
+        expect(storedText("thread-a")).toBe("draft a\n\nrecovered, then edited");
+    });
+
+    it("moves with the carried text once that is edited on the other chat", async () => {
         const { rerender } = renderHook(
             ({ owner }: { owner: string }) => {
                 useStoredDrafts(owner, "user-1", false);
@@ -252,13 +287,68 @@ describe("content added to a draft from elsewhere", () => {
         useModelStore.setState({ selectedModelThreadId: "thread-b" });
         rerender({ owner: "thread-b" });
         await vi.dynamicImportSettled();
+        add();
+        await vi.dynamicImportSettled();
+
+        useChatUIStore.getState().setComposerText("now b's");
+        flushStoredDrafts();
+
+        expect(storedText("thread-b")).toBe("now b's");
+        expect(storedText("thread-a")).toBeUndefined();
+    });
+
+    it("joins the text a composer that went left behind", async () => {
+        const { rerender } = renderHook(
+            ({ userId }: { userId: string | undefined }) => {
+                useStoredDrafts("thread-a", userId, false);
+            },
+            { initialProps: { userId: "user-1" as string | undefined } },
+        );
+
+        await vi.dynamicImportSettled();
+        useChatUIStore.getState().setComposerText("draft a");
+        // A view with its own composer takes over: nothing the shared one holds is written from here on.
+        useModelStore.setState({ selectedModelThreadId: "thread-b" });
+        rerender({ userId: undefined });
+        add();
+        await vi.dynamicImportSettled();
+
+        expect(useChatUIStore.getState().composerText).toBe("draft a\n\nrecovered");
+        expect(storedText("thread-a")).toBe("draft a\n\nrecovered");
+    });
+
+    it("joins the chat's composer before the model store describes the chat", async () => {
+        mount();
+        await vi.dynamicImportSettled();
+        useChatUIStore.getState().setComposerText("draft a");
+        useModelStore.setState({ selectedModelThreadId: undefined });
 
         add();
         await vi.dynamicImportSettled();
         flushStoredDrafts();
 
+        expect(useChatUIStore.getState().composerText).toBe("draft a\n\nrecovered");
         expect(storedText("thread-a")).toBe("draft a\n\nrecovered");
-        expect(useChatUIStore.getState().composerText).toBe("draft a");
+        expect(peekComposerDraft("thread-a")).toBeUndefined();
+    });
+
+    it("is dropped when the account's drafts are cleared while it waits for the restore", async () => {
+        storeDrafts({ "thread-a": "draft a" });
+
+        const generation = draftGeneration("user-1");
+
+        awaitDraftRestore("thread-a");
+        appendToComposerFor(
+            "thread-a",
+            { attachments: [], text: "recovered" },
+            { isStillWanted: () => generation === draftGeneration("user-1"), onAdded: vi.fn(), userId: "user-1" },
+        );
+        await vi.dynamicImportSettled();
+
+        clearComposerDrafts("user-1");
+
+        expect(peekComposerDraft("thread-a")).toBeUndefined();
+        expect(storedText("thread-a")).toBeUndefined();
     });
 });
 

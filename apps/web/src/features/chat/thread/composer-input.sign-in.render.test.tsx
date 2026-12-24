@@ -20,7 +20,7 @@ import { requestComposerRestore } from "@/features/chat/core/utils/composer-rest
 import { requestComposerSubmit } from "@/features/chat/core/utils/composer-submit";
 import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { setDraftBound } from "@/features/chat/split/composer-drafts";
-import { leaveSplitView } from "@/features/chat/split/pane-state";
+import { appendToComposerFor, leaveSplitView } from "@/features/chat/split/pane-state";
 import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { useSidebarThreadOrderStore } from "@/features/chat/thread-list/stores/sidebar-thread-order-store";
@@ -776,10 +776,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
         expect(useChatUIStore.getState().composerAttachments).toStrictEqual([]);
     });
 
-    it.each([
-        ["left as it was sent", "compare these"],
-        ["edited meanwhile", "something else"],
-    ] as const)("keeps a file that joined the draft while a comparison send ran, the text %s", async (_case: string, during: string) => {
+    it("adds a moved answer only once a comparison send has ended, so editing the draft meanwhile does not drop it", async () => {
         let finish: () => void = () => {};
         const onSubmitOverride = vi.fn(
             async () =>
@@ -788,23 +785,33 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
                 }),
         );
 
+        useModelStore.setState({ selectedModelThreadId: "thread-1" });
         useChatUIStore.getState().setComposerText("compare these");
         renderComposer({ onSubmitOverride });
         fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
+        appendToComposerFor(
+            "thread-1",
+            {
+                attachments: [{ file: new File([], "plan.pdf"), fileId: "file-2", id: "moved", name: "plan.pdf", status: "complete", type: "document" }],
+                text: "recovered",
+            },
+            { isStillWanted: () => true, onAdded: vi.fn(), userId: "user-1" },
+        );
+        await act(async () => {
+            await vi.dynamicImportSettled();
+        });
+
         act(() => {
-            useChatUIStore.getState().setComposerText(during);
-            useChatUIStore.getState().appendComposer({
-                attachments: [{ file: new File([], "plan.pdf"), fileId: "file-2", id: "late", name: "plan.pdf", status: "complete", type: "document" }],
-                text: "",
-            });
+            useChatUIStore.getState().setComposerText("something else");
         });
         await act(async () => {
             finish();
         });
 
-        expect(useChatUIStore.getState().composerText).toBe("");
-        expect(useChatUIStore.getState().composerAttachments).toMatchObject([{ id: "late" }]);
+        expect(useChatUIStore.getState().composerText).toBe("recovered");
+        expect(useChatUIStore.getState().composerAttachments).toMatchObject([{ id: "moved" }]);
+        useModelStore.setState({ selectedModelThreadId: undefined });
     });
 
     it("counts a first comparison send as starting until it ends", async () => {

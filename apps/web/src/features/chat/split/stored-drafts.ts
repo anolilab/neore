@@ -224,6 +224,8 @@ interface Binding {
 }
 
 const state = {
+    /** Set while this module adds to the composer: that is no edit of the person's. */
+    adding: false,
     binding: undefined as Binding | undefined,
 
     /**
@@ -465,27 +467,9 @@ const restore = (owner: string, userId: string): void => {
     }
 };
 
-/**
- * Adds to the draft of a chat this page has none parked for: the saved one is read, added to, parked and written back in one
- * step. Parked on its own, the addition would be written over the saved draft (`snapshot`); read now, another tab's newer save
- * is added to rather than replaced.
- */
-export const addToStoredDraft = (userId: string, owner: string, addition: ComposerAddition): void => {
-    // A draft sent or emptied here leaves storage first, so it is not read back.
-    flushStoredDrafts();
-
-    const key = draftKey(userId, owner);
-    const saved = contentOf(readEntry(key)?.v);
-    const merged = { ...saved, ...draftWithAddition(saved, addition) };
-
-    saveComposerDraft(owner, merged);
-
-    // Text the shared composer carried on from this chat is in the sum now: written under it again, it would replace the sum.
-    if (state.carriedFrom === owner) {
-        state.carriedFrom = undefined;
-    }
-
-    const draft = toStoredDraft(merged);
+/** Writes `content` as `owner`'s saved draft now, and records it as restored: unchanged, it is not written again. */
+const writeDraft = (userId: string, owner: string, content: Content): void => {
+    const draft = toStoredDraft(content);
     const store = storage();
 
     if (!draft || !store || state.locked.has(owner)) {
@@ -495,12 +479,61 @@ export const addToStoredDraft = (userId: string, owner: string, addition: Compos
     const w = newWriteId();
 
     try {
-        store.setItem(key, JSON.stringify({ t: Date.now(), v: draft, w }));
-        // As restored: an unchanged parked copy is not written again over what another tab saves later.
+        store.setItem(draftKey(userId, owner), JSON.stringify({ t: Date.now(), v: draft, w }));
         state.mine.set(owner, { content: JSON.stringify(draft), w });
     } catch {
-        // Full: the parked copy stays, and the next write tries again.
+        // Full: the copy in memory stays, and the next write tries again.
     }
+};
+
+/** Whether what the shared composer holds is `owner`'s draft: its own, carried on to another chat, or left by a composer that went. */
+const composerHoldsDraftOf = (userId: string, owner: string): boolean => {
+    if (state.binding?.userId !== userId || state.prefill) {
+        return false;
+    }
+
+    if (state.carried) {
+        return state.carriedFrom === owner;
+    }
+
+    return state.isReleased ? state.released === owner && hasDraftContent(useChatUIStore.getState()) : state.binding.owner === owner;
+};
+
+/**
+ * Adds to the shared composer when it holds `owner`'s draft without being surely that chat's (`holdsComposerOf`): parked behind
+ * it instead, the addition would stay hidden and the composer's older text be written over it. False when it holds no such draft.
+ */
+export const addToShownDraft = (userId: string, owner: string, addition: ComposerAddition): boolean => {
+    forgetIfCleared();
+
+    if (!composerHoldsDraftOf(userId, owner)) {
+        return false;
+    }
+
+    state.adding = true;
+    useChatUIStore.getState().appendComposer(addition);
+    state.adding = false;
+    // Now, not on the next write: nothing is written for a composer that went.
+    writeDraft(userId, owner, useChatUIStore.getState());
+
+    return true;
+};
+
+/**
+ * Adds to the draft of a chat this page has none parked for: the saved one is read, added to, parked and written back in one
+ * step. Parked on its own, the addition would be written over the saved draft (`snapshot`); read now, another tab's newer save
+ * is added to rather than replaced.
+ */
+export const addToStoredDraft = (userId: string, owner: string, addition: ComposerAddition): void => {
+    // A draft sent or emptied here leaves storage first, so it is not read back.
+    flushStoredDrafts();
+
+    const saved = contentOf(readEntry(draftKey(userId, owner))?.v);
+    const merged = { ...saved, ...draftWithAddition(saved, addition) };
+
+    saveComposerDraft(owner, merged);
+    // At once: an unchanged parked copy is not written again over what another tab saves later.
+    writeDraft(userId, owner, merged);
 };
 
 /** A route's message is in the composer: the chat it lands on keeps its stored draft, which is not this page's to remove. */
@@ -560,6 +593,13 @@ const listen = (): void => {
             // The mark is set just after its text: written with it, but no edit on its own.
             next.composerDraftFrom === previous.composerDraftFrom
         ) {
+            return;
+        }
+
+        // Added for the chat whose draft the composer holds (`addToShownDraft`): whose draft it is stays.
+        if (state.adding) {
+            schedule();
+
             return;
         }
 

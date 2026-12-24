@@ -76,7 +76,7 @@ import { onComposerAttachRequest, onComposerSubmitRequest, SIGNED_OUT } from "@/
 import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import { composerDraftFrom, draftFromField, markComposerDraft } from "@/features/chat/core/utils/draft-origin";
 import { draftRefusal, sendRoute } from "@/features/chat/core/utils/send-guard";
-import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { clearSendStarting, fanOutKeyOf, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import type { ForkCommandState } from "@/features/chat/fork/fork-command-source";
 import ForkCommandSource from "@/features/chat/fork/fork-command-source";
 import { clearsDraftAfterFork, isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
@@ -1910,6 +1910,7 @@ const ComposerInput = ({
 
             if (onSubmitOverride) {
                 prefillsDuringSend.current = [];
+                markSendStarting(fanOutKeyOf(threadId));
                 // Comparison parent: fan-out to all child threads
                 void onSubmitOverride(draftText, draftAttachments, draftFrom)
                     .then(() => {
@@ -1921,11 +1922,8 @@ const ComposerInput = ({
                         // A prefill trims the draft's trailing whitespace before it appends (`textAfterRestore`), so match without it.
                         const now = getComposerText();
                         const sentText = draftText.trimEnd();
-                        // Files that joined the draft while the send ran (a dismissed question's) were not in it: they stay.
-                        const sentIds = new Set(draftAttachments.map((attachment) => attachment.id));
-                        const joined = useChatUIStore.getState().composerAttachments.filter((attachment) => !sentIds.has(attachment.id));
 
-                        if (now === draftText && joined.length === 0) {
+                        if (now === draftText) {
                             clear();
                         } else if (now.startsWith(sentText)) {
                             setText(now.slice(sentText.length).trimStart());
@@ -1937,7 +1935,6 @@ const ComposerInput = ({
                             // Edited while it went out: what is left is the sent message, so it must not stay to be sent again. The fix
                             // prompts that arrived meanwhile were not sent: they come back, still marked as not typed.
                             clear();
-                            useChatUIStore.getState().appendComposer({ attachments: joined, text: "" });
 
                             // A prompt the person deleted meanwhile stays deleted.
                             const kept = prefills.filter((prefill) => now.includes(prefill));
@@ -1959,7 +1956,9 @@ const ComposerInput = ({
                         useChatUIStore.getState().setIsSubmitting(false);
 
                         throw error;
-                    });
+                    })
+                    // After the draft is cleared above.
+                    .finally(() => clearSendStarting(fanOutKeyOf(threadId)));
             } else if (isComparisonValid) {
                 // Its success clears the whole draft, so what would be added meanwhile waits, as behind any send that is starting.
                 markSendStarting(threadId);

@@ -265,10 +265,11 @@ const runSessionSwitchClear = (phase: "after" | "before"): void => {
 
 export const clearComposerDrafts = (userId?: string): void => {
     drafts.clear();
-    useBoundDraftStore.setState({ awaiting: new Set<string>() });
     parkedModels.clear();
     workerDrafts.clear();
     dropStoredDrafts(userId);
+    // Last: what waited for a restore is told at once, and must find the account's generation moved on.
+    useBoundDraftStore.setState({ awaiting: new Set<string>() });
     syncParked();
     // A session that ended (expiry, revocation, sign-out) takes the tab titles read for its chats with it, as a switch does.
     runSessionSwitchClear("after");
