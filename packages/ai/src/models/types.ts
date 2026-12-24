@@ -251,6 +251,12 @@ export interface ModelDefinition {
     supportedMimeTypes?: string[];
     /** Music — supported sample rates (e.g. [44_100, 48_000]). */
     supportedSampleRates?: ReadonlyArray<number>;
+
+    /**
+     * Hears a recorded voice note. Absent = no: the model gets only the note's transcript. Set only for a model whose provider
+     * documents audio input (OpenRouter: `architecture.input_modalities` in its model list).
+     */
+    supportsAudioInput?: boolean;
     /** Supports background removal */
     supportsBackgroundRemoval?: boolean;
     /** Supports character/subject reference (IP-Adapter) */

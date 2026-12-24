@@ -8,6 +8,8 @@ const state = vi.hoisted(() => {
     return {
         charges: 0,
         enqueued: [] as { notTyped?: unknown; prompt?: string }[],
+        /** The files the edited row has. */
+        fileIds: undefined as string[] | undefined,
         /** The edited row is a guest's note the owner sent on. */
         guestRow: false,
         /** The thread's owner; anyone else editing in it is a stranger. */
@@ -54,13 +56,27 @@ vi.mock("./lib/enabled-model", () => {
 const { editMessageHttpAction } = await import("./http");
 const { guestTextPart } = await import("./lib/attached-text");
 
+/** The claims an attached file takes on both shards. */
+const ATTACH_CLAIM = /(?:File|Thread)Attach$/u;
+const NOTE_AFTER_TEXT = /audio\/wav.*new question.*Book the room/u;
+const DOCUMENT = "p57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o";
 const MESSAGE_ID = "j57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o";
 const THREAD_ID = "k57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o";
 
-const context = () =>
+const context = () => {
+    const runners = shardContext();
+
+    return { ...(runners as object), forShard: () => runners } as never;
+};
+
+const shardContext = () =>
     ({
         auth: { getIdentity: async () => (state.signIn === "unconfirmed" ? null : { sessionId: "session-1" }) },
         runMutation: async (reference: { __lunoraRef?: string }, args: (typeof state.saved)[number]) => {
+            if (ATTACH_CLAIM.test(String(reference.__lunoraRef))) {
+                return { claimedAt: Date.now(), gated: [] };
+            }
+
             if (String(reference.__lunoraRef).includes("saveEditedSibling")) {
                 state.saved.push(args);
 
@@ -69,8 +85,16 @@ const context = () =>
 
             return null;
         },
-        runQuery: async (reference: { __lunoraRef?: string }) => {
+        runQuery: async (reference: { __lunoraRef?: string }, args?: { fileId?: string }) => {
             const name = String(reference.__lunoraRef);
+
+            if (name.includes("getFileForUser") && args?.fileId === DOCUMENT) {
+                return { extractedText: "Rooms cost 90 euros", filename: "prices.pdf", hash: "p", mediaType: "application/pdf", storageId: "agent-files/pdf" };
+            }
+
+            if (name.includes("getFileForUser")) {
+                return { filename: "note.wav", hash: "h", mediaType: "audio/wav", storageId: "agent-files/note" };
+            }
 
             if (name.includes("getSessionOrganizationForCap")) {
                 return state.signIn === "impersonating" ? { impersonating: true, organizationId: null } : { organizationId: null };
@@ -79,6 +103,7 @@ const context = () =>
             if (name.includes("getMessagesByIdsUnfiltered")) {
                 return [
                     {
+                        fileIds: state.fileIds,
                         message: state.row ?? (state.guestRow ? { content: [guestTextPart("a guest's words", "note-1")], role: "user" } : { role: "user" }),
                         threadId: THREAD_ID,
                     },
@@ -99,6 +124,7 @@ const context = () =>
 
             return null;
         },
+        storage: { getSignedUrl: async () => "https://files.test/note" },
     }) as never;
 
 const edit = async (text: unknown, extra: Record<string, unknown> = {}): Promise<Response> =>
@@ -120,6 +146,7 @@ beforeEach(() => {
     state.charges = 0;
     state.enqueued = [];
     state.saved = [];
+    state.fileIds = undefined;
     state.guestRow = false;
     state.signIn = "own";
     state.row = undefined;
@@ -291,5 +318,54 @@ describe("editMessageHttpAction text the owner did not type", () => {
 
         expect(response.status).toBe(400);
         expect(state.saved).toStrictEqual([]);
+    });
+});
+
+describe("/chat/edit of a message with a voice note", () => {
+    const NOTE = "m57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o";
+
+    beforeEach(() => {
+        state.fileIds = [NOTE];
+        state.row = {
+            content: [
+                { text: "old question", type: "text" },
+                { providerOptions: { neore: { voiceTranscript: true } }, text: "Book the room", type: "text" },
+            ],
+            role: "user",
+        } as never;
+    });
+
+    it("keeps the note's words, after the edited text, when the client does not send them again", async () => {
+        const response = await edit("new question", { fileIds: [NOTE] });
+
+        expect(response.status).toBe(200);
+        expect(JSON.stringify(state.saved)).toMatch(NOTE_AFTER_TEXT);
+    });
+
+    it("never gives another recording the words of the one it replaces", async () => {
+        state.fileIds = ["n57a1b2c3d4e5f6g7h8i9j0k1l2m3n4o"];
+
+        await edit("new question", { fileIds: [NOTE] });
+
+        expect(JSON.stringify(state.saved)).toContain("audio/wav");
+        expect(JSON.stringify(state.saved)).not.toContain("Book the room");
+    });
+
+    it("hands a stateless reply the note's words apart from the typed text, which alone is the prompt", async () => {
+        state.stateless = true;
+
+        await edit("new question", { fileIds: [NOTE] });
+
+        expect(JSON.stringify(state.enqueued)).toContain('"prompt":"new question"');
+        expect(JSON.stringify(state.enqueued)).toContain('"voiceNoteText":"Book the room"');
+    });
+
+    it("hands a stateless reply the typed words beside a document's text, not the document alone", async () => {
+        state.stateless = true;
+
+        await edit("new question", { fileIds: [DOCUMENT, NOTE] });
+
+        expect(state.enqueued[0]?.prompt).toBe("[Document: prices.pdf]\n\nRooms cost 90 euros new question");
+        expect(JSON.stringify(state.enqueued)).toContain('"voiceNoteText":"Book the room"');
     });
 });

@@ -68,6 +68,12 @@ describe("backupCanServe", () => {
         expect(backupCanServe({ ...all, files: false }, { hasTools: false, messages: [pdf] })).toBe(false);
     });
 
+    it("takes a recording whatever it supports, since it is sent the transcript", () => {
+        const note = { content: [{ mediaType: "audio/wav", type: "file" }], role: "user" };
+
+        expect(backupCanServe({ files: false, images: false, tools: false }, { hasTools: false, messages: [note] })).toBe(true);
+    });
+
     it("takes a plain-text, tool-free call whatever it supports", () => {
         expect(backupCanServe({ files: false, images: false, tools: false }, { hasTools: false, messages: [{ content: "hi", role: "user" }] })).toBe(true);
         expect(backupCanServe({ files: false, images: true, tools: true }, { hasTools: false, messages: [image] })).toBe(true);

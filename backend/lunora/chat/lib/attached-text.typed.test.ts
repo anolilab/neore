@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { documentTextPart, guestTextPart, messengerTextPart, typedTextOf } from "./attached-text";
+import { documentTextPart, guestTextPart, messagesCarryAttachedText, messengerTextPart, typedTextOf } from "./attached-text";
+import { voiceTranscriptPart } from "./voice-note";
 
 describe(typedTextOf, () => {
     it("keeps only what the person typed: no attached document, page capture or guest note", () => {
@@ -69,5 +70,14 @@ describe(typedTextOf, () => {
 
         expect(typedTextOf({ content: "> The assistant said this\n>\n> and more\n\nI agree with that", role: "user" })).toBe("I agree with that");
         expect(typedTextOf({ content: [{ text: "> quoted reply\n\nmy own sentence", type: "text" }], role: "user" })).toBe("my own sentence");
+    });
+});
+
+describe("a voice note's transcript", () => {
+    it("is attached text, not typed: the recording may be of someone else", () => {
+        const message = { content: [{ text: "What did I say?", type: "text" }, voiceTranscriptPart("Book the room")], role: "user" };
+
+        expect(typedTextOf(message)).toBe("What did I say?");
+        expect(messagesCarryAttachedText([message])).toBe(true);
     });
 });
