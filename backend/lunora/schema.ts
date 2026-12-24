@@ -2954,12 +2954,15 @@ export const schema = defineSchema({
         expiresAt: v.number(),
         // Host-run turns (`acp/`; unset = a cloud turn). `hostTurnId` is the UUID the starter minted;
         // `hostState` drives "Sending" versus "Working"; the permission ids are the requests the agent is
-        // waiting on the person for, which keep the reaper off the stream: a permission request's id as the agent gave it, and a form question's
-        // as `question:<id>` (`acp/lib/question-pause.ts`), since the two have separate id spaces on the computer.
+        // waiting on the person for, which keep the reaper off the stream: a permission request's id as posted (escaped where it reads like a question's), and a form question's
+        // as `question:<seq>:<id>` (`acp/lib/question-pause.ts`), since the two have separate id spaces on the computer.
         hostEndReason: v.optional(vHostEndReason),
         hostPendingPermissions: v.optional(v.array(v.string())),
         // The `seq` of the newest plan chunk, so the turn's end reads it however long ago it was posted (`acp/lib/work-checkpoint.ts`).
         hostPlanSeq: v.optional(v.number()),
+        // The `seq` of the chunk that asked each form question of the turn, and of the one that ended it, so the turn's end reads exactly those however
+        // long the turn was (`acp/lib/question-record.ts`). At most as many as a reply keeps.
+        hostQuestionSlots: v.optional(v.array(v.object({ asked: v.number(), ended: v.optional(v.number()) }))),
         // A regenerate: the reply is saved beside the earlier one, as a sibling (`acp/lib/finish.ts`). Nothing sets it
         // yet: only the tests do, until S4's remote send starts a regenerate.
         hostRegenerate: v.optional(v.boolean()),

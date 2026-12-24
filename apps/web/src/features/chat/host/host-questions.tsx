@@ -7,6 +7,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { HostAnswer } from "@neore/backend/acp/question-answers";
+import { Button } from "@neore/ui/components/button";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { FC } from "react";
 import { Fragment, useEffect, useState } from "react";
@@ -51,9 +52,21 @@ const HostQuestions: FC<{ agent: string; running: boolean; threadId: string; unl
     const { t } = useLingui();
     const crpc = useCRPC();
     const messages = useHostSendErrorMessages();
-    const { data: questions } = useHostQuestionsQuery(threadId, running, unlockProof);
+    const { data: questions, isError, isFetching, refetch } = useHostQuestionsQuery(threadId, running, unlockProof);
     const answer = useMutation(crpc.acp.questions.answerHostQuestion.mutationOptions());
     const [sends, setSends] = useState<Record<string, { failure?: string; send: HostQuestionSend }>>({});
+
+    // The agent may be waiting on an answer the person cannot see: said, never shown as "nothing asked".
+    if (questions === undefined && isError) {
+        return (
+            <div className="surface-flat flex flex-wrap items-center gap-2 rounded-xl p-3 text-sm" role="alert">
+                <p className="text-destructive">{t`Could not load the agent's questions.`}</p>
+                <Button disabled={isFetching} onClick={() => refetch()} size="sm" type="button" variant="ghost">
+                    {t`Try again`}
+                </Button>
+            </div>
+        );
+    }
 
     if (questions === undefined || questions.length === 0) {
         return null;
@@ -87,7 +100,7 @@ const HostQuestions: FC<{ agent: string; running: boolean; threadId: string; unl
         // `mutateAsync`, not `mutate` with callbacks: several cards share this mutation, and a second `mutate` drops the first one's callbacks, which
         // would leave that card locked on "sending". Each call settles its own card.
         answer
-            .mutateAsync({ ...body, requestId, threadId: threadId as never })
+            .mutateAsync({ ...body, requestId, threadId: threadId as never, unlockProof })
             .then((result) => settle(requestId, result.sent ? { send: "sent" } : { failure: refusalText(result.reason), send: "idle" }))
             // The server's own words are English and for a developer: the form was already checked by the same rules before it was sent.
             .catch(() => settle(requestId, { failure: t`Could not send your answer.`, send: "idle" }));

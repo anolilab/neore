@@ -7,7 +7,7 @@ import type { Infer } from "lunorash/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import type { vPendingPermission } from "../validators";
-import { isQuestionPauseId } from "./question-pause";
+import { isQuestionPauseId, permissionPauseId } from "./question-pause";
 import { sessionOfThread } from "./sessions";
 
 type Pending = Infer<typeof vPendingPermission>;
@@ -59,7 +59,7 @@ export const waitingRequests = async (
     for (const chunk of page) {
         const { event } = chunk;
 
-        if (event?.kind !== "permission_request" || !waiting.has(event.requestId) || found.has(event.requestId)) {
+        if (event?.kind !== "permission_request" || !waiting.has(permissionPauseId(event.requestId)) || found.has(event.requestId)) {
             continue;
         }
 

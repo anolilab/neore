@@ -435,7 +435,7 @@ export const vHostEvent = v.union(
             .check((fields) => fieldsAreWellFormed(fields), { message: "A form of 1 to 10 well-formed fields" }),
         kind: v.literal("question_request"),
         message: v.string().max(QUESTION_MESSAGE_MAX),
-        requestId: v.string().max(QUESTION_REQUEST_ID_MAX),
+        requestId: v.string().min(1).max(QUESTION_REQUEST_ID_MAX),
     }),
     v.object({
         // Only for `answered`: what the computer took, as the ids and values it was given.
@@ -460,7 +460,7 @@ export const vHostEvent = v.union(
         ),
         kind: v.literal("question_resolved"),
         outcome: v.union(v.literal("answered"), v.literal("declined"), v.literal("cancelled"), v.literal("expired")),
-        requestId: v.string().max(QUESTION_REQUEST_ID_MAX),
+        requestId: v.string().min(1).max(QUESTION_REQUEST_ID_MAX),
     }),
     // The computer answered a form itself, for the person: it asked for a secret (`secret`) or the form is one it cannot show (`unsupported`). `labels` are
     // the fields that asked for the secret. Opens no pause.
@@ -581,7 +581,7 @@ export const vHostQuestionEntry = v.object({
     note: v.optional(v.string().max(QUESTION_TEXT_ANSWER_MAX)),
     question: v.string().max(QUESTION_LABEL_MAX),
     selected: v.array(v.string().max(QUESTION_LABEL_MAX)),
-    value: v.optional(v.boolean()),
+    value: v.optional(v.union(v.boolean(), v.number())),
 });
 
 /** A form question the live turn waits on: the card's whole input. Ended and refused ones are read from the saved reply (`vHostQuestion`). */
@@ -591,11 +591,19 @@ export const vLiveHostQuestion = v.object({
     requestId: v.string().max(QUESTION_REQUEST_ID_MAX),
 });
 
-export const vHostQuestionState = v.union(v.literal("answered"), v.literal("declined"), v.literal("cancelled"), v.literal("expired"), v.literal("refused"));
+export const vHostQuestionState = v.union(
+    v.literal("answered"),
+    v.literal("declined"),
+    v.literal("cancelled"),
+    v.literal("expired"),
+    v.literal("refused"),
+    v.literal("unrecorded"),
+);
 
 /**
  * A form question of a saved reply (`providerMetadata.neore.hostQuestions`). A refused one's `requestId`
- * is only a key (`refused:<slot>`); `answers` only for `answered`.
+ * is only a key (`refused:<slot>`); `answers` only for `answered`, and absent there too when they were too long to keep. `unrecorded`: the turn was
+ * cut off before the computer said how the question ended.
  */
 export const vHostQuestion = v.object({
     answers: v.optional(v.array(vHostQuestionEntry)),

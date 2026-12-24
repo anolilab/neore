@@ -13,7 +13,9 @@ import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { containsSecret } from "../lib/secret-redaction";
 import { MAX_LENGTH } from "../lib/validators";
-import { requestOf } from "./lib/call-request";
+import { isUnlockProofValid } from "../agent/thread-passcode";
+import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
+import { isSameAnswer, requestOf } from "./lib/call-request";
 import { liveQuestionsNow } from "./lib/question-live";
 import { QUESTION_MAX_CHOICES, QUESTION_MAX_FIELDS, QUESTION_REQUEST_ID_MAX, QUESTION_TEXT_ANSWER_MAX } from "./lib/question-limits";
 import { sessionOfThread } from "./lib/sessions";
@@ -67,6 +69,7 @@ export const answerHostQuestion = authMutation
         ),
         requestId: v.string().max(QUESTION_REQUEST_ID_MAX),
         threadId: v.id("threads"),
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
     })
     .output(
         v.object({
@@ -80,8 +83,15 @@ export const answerHostQuestion = authMutation
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
 
-        if (!(await ownHostThread(ctx, args.threadId, userId))) {
+        const thread = await ownHostThread(ctx, args.threadId, userId);
+
+        if (!thread) {
             throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        // An answer resumes the agent's turn, and a decline does too: a locked chat takes neither without its proof, as it shows no question.
+        if (isThreadLocked(thread) && !(await isUnlockProofValid(ctx.db, thread, userId, args.unlockProof, ctx.now))) {
+            throwThreadLocked();
         }
 
         if (args.action === "decline" && args.answers !== undefined) {
@@ -123,6 +133,7 @@ export const answerHostQuestion = authMutation
 
         // One answer per request: a second tap finds the first still on its way.
         let queuedPending = false;
+        let queuedSame = false;
         const queued = await countOpenCalls(
             ctx,
             session.deviceId,
@@ -134,6 +145,7 @@ export const answerHostQuestion = authMutation
                     requestOf(open.input) === args.requestId;
 
                 queuedPending ||= mine && open.status === "pending";
+                queuedSame ||= mine && isSameAnswer(open.input, args.action, answers);
 
                 return mine;
             },
@@ -141,6 +153,11 @@ export const answerHostQuestion = authMutation
         );
 
         if (queued > 0) {
+            // Another tab sent something else first: that one counts, and this one is not reported as sent.
+            if (!queuedSame) {
+                return { reason: "not_waiting" as const, sent: false };
+            }
+
             const device = queuedPending ? await ctx.db.devices.findFirst({ where: { _id: session.deviceId, userId } }) : null;
 
             return device && isDeviceOutdated(device) ? { reason: "outdated" as const, sent: false } : { sent: true };

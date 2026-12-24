@@ -220,8 +220,9 @@ const textProblem = (field: HostQuestionField, text: string): AnswerProblemCode 
         return "too_long";
     }
 
-    if (field.required && text.length === 0) {
-        return "required";
+    // An optional field may be left empty, whatever its shortest answer or its format.
+    if (text === "") {
+        return field.required ? "required" : undefined;
     }
 
     const count = lengthOf(text);
@@ -230,8 +231,7 @@ const textProblem = (field: HostQuestionField, text: string): AnswerProblemCode 
         return "wrong_length";
     }
 
-    // An empty answer of an optional field has nothing to be wrong in.
-    if (field.format === undefined || (text === "" && !field.required)) {
+    if (field.format === undefined) {
         return undefined;
     }
 
@@ -337,13 +337,13 @@ export const validateAnswers = (
     return missing ? { ok: false, problem: { code: "required", id: missing.id } } : { answers: kept, ok: true };
 };
 
-/** One answered field as the thread keeps it: the ask-user card's shape (`question`, `selected`, `note`), and a yes or no beside it as a value. */
+/** One answered field as the thread keeps it: the ask-user card's shape (`question`, `selected`, `note`), and a yes or no or a number beside it as a value. */
 export interface HostQuestionEntry {
     note?: string;
     question: string;
     selected: string[];
-    /** A boolean answer: the client words it ("Yes" or "No"), so no English is stored. */
-    value?: boolean;
+    /** A yes or no, or a number: the client words it in the reader's language ("Yes", "1,5"), so no English is stored. */
+    value?: boolean | number;
 }
 
 /** The record of an answer, in the form's order. Never throws: an answer that does not fit its field is left out. */
@@ -359,12 +359,12 @@ export const composeAnswerRecord = (fields: ReadonlyArray<HostQuestionField>, an
 
         const { value } = answer;
 
-        if (typeof value === "boolean") {
+        if (typeof value === "boolean" || typeof value === "number") {
             entries.push({ question: field.label, selected: [], value });
         } else if (Array.isArray(value)) {
             entries.push({ question: field.label, selected: value.flatMap((pick) => field.choices?.[pick] ?? []) });
         } else {
-            entries.push({ note: String(value), question: field.label, selected: [] });
+            entries.push({ note: value, question: field.label, selected: [] });
         }
     }
 

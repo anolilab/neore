@@ -17,7 +17,7 @@ import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { HostChanges } from "./changes";
 import { newestHostStream } from "./host-streams";
-import { emptyQuestionLedger, foldQuestionEvent, isQuestionEvent } from "./question-record";
+import { readTurnQuestions } from "./question-record";
 import {
     addMediaToTranscript,
     appendChildEvent,
@@ -63,11 +63,6 @@ const appendChunks = (transcript: ReturnType<typeof emptyTranscript>, chunks: Ch
             }
         } else if (isChildEvent(chunk.event)) {
             appendChildEvent(transcript, chunk.event);
-        }
-
-        if (isQuestionEvent(chunk.event)) {
-            transcript.questions ??= emptyQuestionLedger();
-            foldQuestionEvent(transcript.questions, chunk.event, chunk.seq);
         }
 
         if (chunk.event?.kind === "media") {
@@ -168,7 +163,8 @@ const saveHostReply = async (
     }
 
     const session = await sessionOfThread(ctx, threadId);
-    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, reason, transcript, usageLimit });
+    const questions = await readTurnQuestions(ctx, stream);
+    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, questions, reason, transcript, usageLimit });
 
     if (!reply) {
         return hostResultText(transcript, false);

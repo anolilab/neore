@@ -10375,6 +10375,10 @@ msgstr "无法加载更多项目。"
 msgid "Could not load statistics for this thread."
 msgstr "无法加载此对话的统计数据。"
 
+#: src/features/chat/host/host-questions.tsx
+msgid "Could not load the agent's questions."
+msgstr "无法加载智能体的问题。"
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "无法加载关联的 Issue。"
@@ -25125,6 +25129,10 @@ msgstr "未收到对 {changeName} 更改的回复。请先检查智能体，再�
 #: src/features/chat/host/host-clone.tsx
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "没有收到克隆的回应。请先检查你电脑上的文件夹，再重试。"
+
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "No answer recorded"
+msgstr "没有记录到回答"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No aperture selected"
@@ -42001,6 +42009,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/host/host-questions.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/create-agent-details.tsx

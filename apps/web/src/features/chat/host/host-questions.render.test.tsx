@@ -8,8 +8,10 @@ import HostQuestions from "./host-questions";
 const state = vi.hoisted(() => {
     return {
         mutateAsync: vi.fn(),
+        isError: false,
         pending: [] as { fail: (reason: unknown) => void; promise: Promise<unknown>; settle: (value: unknown) => void }[],
-        questions: [] as unknown[],
+        questions: [] as undefined | unknown[],
+        refetch: vi.fn(),
     };
 });
 
@@ -36,7 +38,7 @@ vi.mock("@tanstack/react-query", () => {
             return { mutateAsync: state.mutateAsync };
         },
         useQuery: () => {
-            return { data: state.questions };
+            return { data: state.questions, isError: state.isError, isFetching: false, refetch: state.refetch };
         },
     };
 });
@@ -84,7 +86,9 @@ const question = (requestId: string) => {
 
 beforeEach(() => {
     vi.useFakeTimers();
+    state.isError = false;
     state.pending = [];
+    state.refetch.mockReset();
     state.mutateAsync.mockReset();
     state.mutateAsync.mockImplementation(() => {
         const call = deferred();
@@ -105,6 +109,37 @@ afterEach(() => {
 });
 
 describe("HostQuestions", () => {
+    it("says that the questions could not be loaded, and reads them again on request", () => {
+        state.questions = undefined;
+        state.isError = true;
+        render(<HostQuestions agent="Agent" running threadId="t1" unlockProof={undefined} />);
+
+        expect(screen.getByRole("alert").textContent).toContain("Could not load the agent's questions.");
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        expect(state.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows nothing while a turn has asked nothing", () => {
+        state.questions = [];
+
+        render(<HostQuestions agent="Agent" running threadId="t1" unlockProof={undefined} />);
+
+        expect(screen.queryByRole("list")).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("sends the unlock proof with an answer and with a decline", () => {
+        state.questions = [question("q1"), question("q2")];
+        render(<HostQuestions agent="Agent" running threadId="t1" unlockProof="proof" />);
+        send();
+        fireEvent.click(screen.getAllByRole("button", { name: "Decline" })[1] as HTMLElement);
+
+        expect(state.mutateAsync.mock.calls.map(([body]) => body as unknown)).toMatchObject([
+            { action: "accept", requestId: "q1", unlockProof: "proof" },
+            { action: "decline", requestId: "q2", unlockProof: "proof" },
+        ]);
+    });
+
     it("opens the card again, with what was typed, when the computer never takes the answer", async () => {
         mount("q1");
         send();

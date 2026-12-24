@@ -45,6 +45,7 @@ const remote = await import("./remote");
 const { hostPermissionPushNames } = await import("../notifications/phone-content");
 const { hashPasscode, mintUnlockProof, newPasscodeEpoch } = await import("../lib/thread-lock");
 const { reapExpiredHostStreams } = await import("./lib/reap");
+const { inputWithoutContext } = await import("../devices/lib/state");
 
 registerModule(registry, "acp_calls", await import("./calls"));
 registerModule(registry, "acp_ingest", await import("./ingest"));
@@ -56,6 +57,7 @@ registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-ho
 
 const RE_0 = /no answers/u;
 const RE_1 = /not found/iu;
+const RE_LOCKED = /locked/u;
 const RE_3 = /unknown_field/u;
 const RE_4 = /f1: required/u;
 
@@ -195,7 +197,7 @@ describe("a form question", () => {
             { question: "Mode", selected: ["Safe"] },
             { question: "Run the tests", selected: [], value: true },
             { question: "Targets", selected: ["a", "c"] },
-            { note: "3", question: "Retries", selected: [] },
+            { question: "Retries", selected: [], value: 3 },
         ]);
         expect(saved[0].fields).toBeUndefined();
         expect(await firstAnswerCall()).toMatchObject({ input: "" });
@@ -345,13 +347,9 @@ describe("a form question", () => {
         expect(await list({}, other)).toEqual([]);
     });
 
-    it("shows nothing for a locked chat without its proof", async () => {
-        const { list, post, threadId } = await setup();
-
-        await post([ASK]);
-
+    /** Locks the chat, and gives the proof an unlock would. */
+    const lock = async (threadId: string): Promise<string> => {
         const epoch = newPasscodeEpoch();
-
         const hashed = await hashPasscode("a passcode", 1000);
 
         vi.stubEnv("STORAGE_SIGNING_SECRET", "test-signing-secret");
@@ -370,11 +368,67 @@ describe("a form question", () => {
             });
         });
 
-        expect(await list()).toEqual([]);
-
         const { proof } = await mintUnlockProof({ epoch, threadId, userId: ownerId }, "test-signing-secret", Date.now());
 
-        expect(await list({ unlockProof: proof })).toHaveLength(1);
+        return proof;
+    };
+
+    it("shows nothing for a locked chat without its proof", async () => {
+        const { list, post, threadId } = await setup();
+
+        await post([ASK]);
+
+        const unlockProof = await lock(threadId);
+
+        expect(await list()).toEqual([]);
+        expect(await list({ unlockProof })).toHaveLength(1);
+    });
+
+    it("takes neither an answer nor a decline in a locked chat without its proof", async () => {
+        const { answer, post, threadId } = await setup();
+
+        await post([ASK]);
+
+        const unlockProof = await lock(threadId);
+
+        await expect(answer({ action: "accept", answers: GOOD })).rejects.toThrow(RE_LOCKED);
+        await expect(answer({ action: "decline" })).rejects.toThrow(RE_LOCKED);
+        await expect(answer({ action: "decline", unlockProof: "made-up" })).rejects.toThrow(RE_LOCKED);
+        expect(await rows("deviceCalls", { toolName: "acp_answer" })).toHaveLength(0);
+
+        await expect(answer({ action: "accept", answers: GOOD, unlockProof })).resolves.toEqual({ sent: true });
+    });
+
+    it("says sent again only for the answer that is on its way, not for another one", async () => {
+        const { answer, post } = await setup();
+
+        await post([ASK]);
+        await expect(answer({ action: "accept", answers: GOOD })).resolves.toEqual({ sent: true });
+        await expect(answer({ action: "accept", answers: GOOD })).resolves.toEqual({ sent: true });
+
+        const other = [{ id: "f0", value: "feature/y" }, ...GOOD.slice(1)];
+
+        await expect(answer({ action: "accept", answers: other })).resolves.toEqual({ reason: "not_waiting", sent: false });
+        await expect(answer({ action: "decline" })).resolves.toEqual({ reason: "not_waiting", sent: false });
+        expect(await rows("deviceCalls", { toolName: "acp_answer" })).toHaveLength(1);
+    });
+
+    it("shows nothing of a queued answer in the computer's list of calls, which asks for no proof", async () => {
+        const { answer, post } = await setup();
+
+        await post([ASK]);
+        await answer({ action: "accept", answers: GOOD });
+
+        const [call] = await rows("deviceCalls", { toolName: "acp_answer" });
+
+        expect(call?.input).toContain("feature/x");
+        expect(inputWithoutContext(call as never)).toBe("");
+    });
+
+    it("refuses a question with an empty id, which nothing could answer", async () => {
+        const { post } = await setup();
+
+        await expect(post([{ ...ASK, requestId: "" }])).rejects.toThrow();
     });
 
     it("keeps a declined, an expired and a refused form in the saved reply only", async () => {
@@ -425,8 +479,8 @@ describe("a form question", () => {
 
         const [reply] = await rows("messages", { "message.role": "assistant", threadId });
 
-        // The turn only asked a question: it is saved all the same, the still-open one as cancelled.
-        expect((reply?.providerMetadata as any).neore.hostQuestions).toMatchObject([{ requestId: "q1", state: "cancelled" }]);
+        // The turn only asked a question: it is saved all the same. The computer never said how it ended, and the record does not claim it did.
+        expect((reply?.providerMetadata as any).neore.hostQuestions).toMatchObject([{ requestId: "q1", state: "unrecorded" }]);
     });
 });
 
@@ -487,10 +541,10 @@ describe("the inbox row after the opening request was answered", () => {
     const resolvedPermission = (requestId: string) => {
         return { kind: "permission_resolved", outcome: "allowed", requestId };
     };
-    const alert = async (threadId: string, pauseSeq: number) => {
+    const alert = async (threadId: string, pauseSeq: number, requestId = "gone") => {
         const stream = await streamOf(threadId);
 
-        await run(async (ctx) => await ctx.runMutation(raiseHostPermissionAlert, { pauseSeq, requestId: "gone", streamId: stream._id } as never));
+        await run(async (ctx) => await ctx.runMutation(raiseHostPermissionAlert, { pauseSeq, requestId, streamId: stream._id } as never));
 
         return await rows("notifications", { userId: ownerId });
     };
@@ -529,6 +583,35 @@ describe("the inbox row after the opening request was answered", () => {
         await post([resolvedPermission("p1"), PERMISSION("p2")]);
 
         expect(await alert(threadId, 0)).toEqual([]);
+    });
+
+    // More chunks than the job reads at a time (400) between the opening of the pause and now.
+    const CHATTER = Array.from({ length: 420 }, () => {
+        return { kind: "text", text: "." };
+    });
+
+    it("writes nothing when the pause's end lies past the first chunks the job reads", async () => {
+        const { post, threadId } = await setup();
+
+        await post([PERMISSION("p1"), ...CHATTER, resolvedPermission("p1"), PERMISSION("p2")]);
+
+        expect(await alert(threadId, 0, "p1")).toEqual([]);
+    });
+
+    it("is raised in a long pause whose opening request was answered while another waits", async () => {
+        const { post, threadId } = await setup();
+
+        await post([PERMISSION("p1"), PERMISSION("p2"), ...CHATTER, resolvedPermission("p1")]);
+
+        expect(await alert(threadId, 0, "p1")).toMatchObject([{ type: "tool_approval" }]);
+    });
+
+    it("is raised in a long pause whose opening request still waits", async () => {
+        const { post, threadId } = await setup();
+
+        await post([PERMISSION("p1"), ...CHATTER]);
+
+        expect(await alert(threadId, 0, "p1")).toMatchObject([{ type: "tool_approval" }]);
     });
 });
 
@@ -585,5 +668,20 @@ describe("the pending permissions read", () => {
 
         await post([ASK]);
         await expect(as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never)).resolves.toEqual([]);
+    });
+
+    it("lists and answers a permission whose own id reads like a question's entry", async () => {
+        const { post, threadId } = await setup();
+        const list = async () => await as(ownerId).query(remote.getHostPendingPermissions as never, { threadId } as never);
+
+        for (const requestId of ["question:0:q1", "permission:x"]) {
+            await post([{ kind: "permission_request", options: [{ kind: "allow_once", name: "Allow", optionId: "o1" }], requestId, tool: "Bash" }]);
+            await expect(list()).resolves.toMatchObject([{ requestId }]);
+            await expect(as(ownerId).mutation(remote.answerHostPermission as never, { optionId: "o1", requestId, threadId } as never)).resolves.toEqual({
+                sent: true,
+            });
+            await post([{ kind: "permission_resolved", outcome: "allowed", requestId }]);
+            await expect(list()).resolves.toEqual([]);
+        }
     });
 });

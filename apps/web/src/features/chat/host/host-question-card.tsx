@@ -189,9 +189,15 @@ const TextualField: FC<FieldProps & { describedBy: string | undefined; labelId: 
 /** Radios or checkboxes of one field. A radio picked again is cleared, as the ask-user card's are. */
 const ChoiceField: FC<
     Omit<FieldProps, "draft"> & { describedBy: string | undefined; labels: ReadonlyArray<string>; multi: boolean; picked: ReadonlyArray<number> }
-> = ({ describedBy, disabled, field, idPrefix, labels, multi, onChange, picked }) => (
-    // No `aria-required` or `aria-invalid` here: a fieldset (a group) does not take them. The legend says "required" and the error is the description.
-    <fieldset aria-describedby={describedBy} className="flex flex-col gap-2">
+> = ({ describedBy, disabled, error, field, idPrefix, labels, multi, onChange, picked }) => (
+    // A group of radios is one control and says itself that it is wrong; a plain group cannot (`aria-invalid` is not its attribute), so each checkbox
+    // does. The legend says "required" and the error is the description.
+    <fieldset
+        aria-describedby={describedBy}
+        aria-invalid={!multi && error !== undefined ? true : undefined}
+        className="flex flex-col gap-2"
+        role={multi ? undefined : "radiogroup"}
+    >
         <legend className="mb-1 text-sm font-medium whitespace-pre-wrap">
             {field.label}
             <RequiredMark required={field.required} />
@@ -212,6 +218,8 @@ const ChoiceField: FC<
             return (
                 <label className="flex items-center gap-2 text-sm" htmlFor={id} key={label}>
                     <input
+                        aria-describedby={multi && error !== undefined ? describedBy : undefined}
+                        aria-invalid={multi && error !== undefined ? true : undefined}
                         checked={picked.includes(index)}
                         disabled={disabled}
                         id={id}

@@ -54,15 +54,25 @@ export const parseTypedNumber = (text: string, locale?: string): number => {
     return new RegExp(`^[+-]?(?:[0-9]+(?:${escaped}[0-9]*)?|${escaped}[0-9]+)$`, "u").test(typed) ? Number(typed.replace(separator, ".")) : NaN;
 };
 
-/** A number as the box shows it in a locale: no grouping, the locale's separator. */
+/** A number as the box shows it in a locale: no grouping, the locale's separator, and every digit, so a default left alone is sent as it came. */
 const typedNumber = (value: number, locale: string | undefined): string =>
-    new Intl.NumberFormat(locale, { maximumFractionDigits: 20, useGrouping: false }).format(value);
+    new Intl.NumberFormat(locale, { maximumSignificantDigits: 21, useGrouping: false }).format(value);
 
 /** What a local input's text is as an answer: a time with its zone (`Z`), as the agent's schema asks. Empty when it is not a time. */
 export const fromLocalDateTime = (value: string): string => {
     const at = new Date(value);
 
     return value === "" || Number.isNaN(at.getTime()) ? "" : at.toISOString();
+};
+
+/**
+ * What a date-time box holds as an answer. One that still shows the field's default IS the default: a local time can name two moments (the hour a
+ * clock is set back), and reading it again could pick the other one.
+ */
+const dateTimeAnswer = (field: HostQuestionField, text: string): string => {
+    const fallback = field.default;
+
+    return typeof fallback === "string" && text !== "" && text === toLocalDateTime(fallback) ? fallback : fromLocalDateTime(text);
 };
 
 const draftOf = (field: HostQuestionField, locale: string | undefined): FieldDraft => {
@@ -106,7 +116,7 @@ export const valueOfDraft = (field: HostQuestionField, draft: FieldDraft | undef
             return draft.picks.length > 0 ? draft.picks : undefined;
         }
         case "text": {
-            const text = field.format === "date-time" ? fromLocalDateTime(draft.text) : draft.text;
+            const text = field.format === "date-time" ? dateTimeAnswer(field, draft.text) : draft.text;
 
             return text === "" ? undefined : text;
         }

@@ -96,6 +96,28 @@ describe("a form question's draft", () => {
         expect(answersOfDraft([field], initialDraft([field], "de"), "de")).toEqual([{ id: "f0", value: 1.5 }]);
     });
 
+    it.each([1e-21, 0.1, -2.5, 123_456_789.123, Number.MIN_VALUE, Number.MAX_SAFE_INTEGER, 1e21])(
+        "sends the number default %s as it came when it is left alone",
+        (value) => {
+            const field: HostQuestionField = { default: value, id: "f0", kind: "number", label: "N", required: true };
+
+            for (const locale of ["en", "de"]) {
+                expect(answersOfDraft([field], initialDraft([field], locale), locale)).toEqual([{ id: "f0", value }]);
+            }
+        },
+    );
+
+    it("sends a date-time default that is left alone word for word, so an hour that comes twice keeps its moment", () => {
+        const field: HostQuestionField = { default: "2026-11-01T06:30:00Z", format: "date-time", id: "f0", kind: "text", label: "When", required: true };
+        const draft = initialDraft([field]);
+
+        expect(answersOfDraft([field], draft)).toEqual([{ id: "f0", value: "2026-11-01T06:30:00Z" }]);
+
+        const edited = answersOfDraft([field], { f0: { picks: [], text: "2026-12-24T10:30" } });
+
+        expect(edited).toEqual([{ id: "f0", value: new Date("2026-12-24T10:30").toISOString() }]);
+    });
+
     it("keeps the seconds of a date-time default that is left alone", () => {
         const field: HostQuestionField = { default: "2026-12-24T10:30:45Z", format: "date-time", id: "f0", kind: "text", label: "When", required: true };
         const [answer] = answersOfDraft([field], initialDraft([field]));

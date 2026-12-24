@@ -10375,6 +10375,10 @@ msgstr "これ以上プロジェクトを読み込めませんでした。"
 msgid "Could not load statistics for this thread."
 msgstr "このスレッドの統計を読み込めませんでした。"
 
+#: src/features/chat/host/host-questions.tsx
+msgid "Could not load the agent's questions."
+msgstr "エージェントの質問を読み込めませんでした。"
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "リンクされた Issue を読み込めませんでした。"
@@ -25125,6 +25129,10 @@ msgstr "{changeName} の変更に対する回答がありませんでした。�
 #: src/features/chat/host/host-clone.tsx
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "クローンの応答がありませんでした。もう一度試す前に、お使いのコンピュータのフォルダーを確認してください。"
+
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "No answer recorded"
+msgstr "回答の記録なし"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No aperture selected"
@@ -42001,6 +42009,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/host/host-questions.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/create-agent-details.tsx

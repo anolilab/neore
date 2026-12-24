@@ -43,7 +43,8 @@ import { fixedReasonOf, recordCheckpointEvent } from "./lib/checkpoint-rows";
 import { confirmedOf, mergeAgentState, sameReportedFields, settledBy } from "./lib/agent-state";
 import { MAX_EVENTS_PER_POST } from "./lib/constants";
 import { endLiveHostTurns, finishHostTurn } from "./lib/finish";
-import { isQuestionPauseId, parseQuestionPause, QUESTION_PAUSE_ID_MAX, questionPauseId } from "./lib/question-pause";
+import { isQuestionPauseId, parseQuestionPause, permissionPauseId, QUESTION_PAUSE_ID_MAX, questionPauseId } from "./lib/question-pause";
+import { questionSlotsAfter } from "./lib/question-record";
 import { isHostRunThread } from "./lib/host-thread";
 import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
@@ -447,11 +448,13 @@ const chunkFor = (event: Event): Pick<Doc<"persistentChunks">, "event" | "reason
 
 const pendingAfter = (pending: string[], event: Event, seq: number): string[] => {
     if (event.kind === "permission_request") {
-        return pending.includes(event.requestId) ? pending : [...pending, event.requestId];
+        const entry = permissionPauseId(event.requestId);
+
+        return pending.includes(entry) ? pending : [...pending, entry];
     }
 
     if (event.kind === "permission_resolved") {
-        return pending.filter((id) => id !== event.requestId);
+        return pending.filter((entry) => entry !== permissionPauseId(event.requestId));
     }
 
     if (event.kind === "question_request") {
@@ -486,9 +489,7 @@ export const pauseAfter = (pending: string[], event: Event, seq: number): PauseS
     const closed = pending.length > 0 && after.length === 0;
 
     if (pending.length === 0 && after.length > 0 && (event.kind === "permission_request" || event.kind === "question_request")) {
-        const requestId = event.kind === "question_request" ? (after.at(-1) ?? "") : event.requestId;
-
-        return { closed, opened: { requestId, seq }, pending: after };
+        return { closed, opened: { requestId: after.at(-1) ?? "", seq }, pending: after };
     }
 
     return { closed, pending: after };
@@ -603,6 +604,7 @@ const applyTurnPost = async (
 
     const fresh = events.slice(next - firstSeq);
     let pending = stream.hostPendingPermissions ?? [];
+    let questionSlots = stream.hostQuestionSlots;
     let { hostState } = stream;
     let seq = next;
     let sawContent = false;
@@ -624,6 +626,7 @@ const applyTurnPost = async (
 
         const step = pauseAfter(pending, event, seq - 1);
 
+        questionSlots = questionSlotsAfter(questionSlots, pending, event, seq - 1);
         ({ pending } = step);
         openPause = step.opened ?? (step.closed ? undefined : openPause);
         pauseClosed ||= step.closed;
@@ -672,7 +675,7 @@ const applyTurnPost = async (
         }
     }
 
-    const live = { ...stream, hostState };
+    const live = { ...stream, hostQuestionSlots: questionSlots, hostState };
 
     if (ended) {
         const end = fresh.find((event) => event.kind === "turn_end");
@@ -694,14 +697,16 @@ const applyTurnPost = async (
     const pendingChanged = pending.join("\n") !== (stream.hostPendingPermissions ?? []).join("\n");
     const stateChanged = hostState !== stream.hostState;
     const startsStreaming = sawContent && stream.status === "pending";
+    const slotsChanged = questionSlots !== stream.hostQuestionSlots;
 
     // The stream row is read by a live query, so a plain text post (none of these) writes nothing to it.
-    if (stateChanged || startsStreaming || expiresAt !== undefined || pendingChanged || planSeq !== undefined) {
+    if (stateChanged || startsStreaming || expiresAt !== undefined || pendingChanged || slotsChanged || planSeq !== undefined) {
         await updateHostStream(ctx, stream, {
             expiresAt,
             hostState: stateChanged ? hostState : undefined,
             pending: pendingChanged ? pending : undefined,
             planSeq,
+            questionSlots: slotsChanged ? questionSlots : undefined,
             streaming: startsStreaming,
         });
 
@@ -882,33 +887,47 @@ export const recordOpenedRunner = internalMutation
         return null;
     });
 
-/** Chunks read, from a pause's slot on, when asking whether it closed since: past the bound the pause counts as still open (it is waiting, which the caller checked). */
+/** Chunks read at a time, from a pause's slot on, when asking whether it closed since, and how many times. */
 const PAUSE_WALK_CHUNKS = 400;
+const PAUSE_WALK_PAGES = 10;
 
-/** Whether the list of waiting requests went empty at any event from `pauseSeq` on, so that a request waiting now belongs to a later pause. */
-const pauseClosedSince = async (ctx: MutationCtx, streamId: Id<"persistentStreams">, pauseSeq: number): Promise<boolean> => {
-    const { page } = await ctx.db.persistentChunks.findMany({
-        limit: PAUSE_WALK_CHUNKS,
-        orderBy: [{ seq: "asc" }],
-        where: { seq: { gte: pauseSeq }, streamId },
-    });
+/**
+ * Whether the list of waiting requests went empty at any event from `pauseSeq` on, so that a request waiting now belongs to a later pause.
+ * `undefined` when the turn wrote more since than is read here: that shows no end of the pause, and does not show that there was none.
+ */
+const pauseClosedSince = async (ctx: MutationCtx, streamId: Id<"persistentStreams">, pauseSeq: number): Promise<boolean | undefined> => {
+    let from = pauseSeq;
     let pending: string[] = [];
 
-    for (const chunk of page) {
-        if (chunk.event === undefined) {
-            continue;
+    for (let read = 0; read < PAUSE_WALK_PAGES; read += 1) {
+        const { isDone, page } = await ctx.db.persistentChunks.findMany({
+            limit: PAUSE_WALK_CHUNKS,
+            orderBy: [{ seq: "asc" }],
+            where: { seq: { gte: from }, streamId },
+        });
+
+        for (const chunk of page) {
+            if (chunk.event === undefined) {
+                continue;
+            }
+
+            const step = pauseAfter(pending, chunk.event, chunk.seq);
+
+            if (step.closed) {
+                return true;
+            }
+
+            ({ pending } = step);
         }
 
-        const step = pauseAfter(pending, chunk.event, chunk.seq);
-
-        if (step.closed) {
-            return true;
+        if (isDone) {
+            return false;
         }
 
-        ({ pending } = step);
+        from = (page.at(-1)?.seq ?? from) + 1;
     }
 
-    return false;
+    return undefined;
 };
 
 /**
@@ -926,10 +945,16 @@ export const raiseHostPermissionAlert = internalMutation
         const stream = await ctx.db.get("persistentStreams", args.streamId);
 
         // The pause is judged by what still waits in it, not by the request that opened it: that one may be answered while another waits.
-        // The row's kind follows the oldest request left (`requestId`, the entry that opened the pause, is what the job was scheduled with).
-        const [oldest] = stream && isLiveStream(stream) ? (stream.hostPendingPermissions ?? []) : [];
+        // The row's kind follows the oldest request left.
+        const waiting = stream && isLiveStream(stream) ? (stream.hostPendingPermissions ?? []) : [];
+        const [oldest] = waiting;
 
-        if (!stream || oldest === undefined || (await pauseClosedSince(ctx, stream._id, args.pauseSeq))) {
+        if (!stream || oldest === undefined) {
+            return null;
+        }
+
+        // Past the chunks read, only the entry that opened the pause (`requestId`) still waiting shows that it is the same one.
+        if ((await pauseClosedSince(ctx, stream._id, args.pauseSeq)) ?? !waiting.includes(args.requestId)) {
             return null;
         }
 

@@ -144,7 +144,28 @@ describe("HostQuestionCard", () => {
         expect(screen.getByText("Answer sent — continuing")).toBeTruthy();
     });
 
-    it("puts no aria-required or aria-invalid on a group of radios, and the card is a group inside a plain list item", () => {
+    it("marks a group of radios and each checkbox as wrong until it is answered", () => {
+        const fields: HostQuestionView["fields"] = [
+            { choices: ["Fast", "Safe"], id: "f0", kind: "choice", label: "Speed", required: true },
+            { id: "f1", kind: "boolean", label: "Push", required: true },
+            { choices: ["a", "b"], id: "f2", kind: "multi_choice", label: "Targets", required: true },
+        ];
+
+        render(<HostQuestionCard agent="Claude Code" onAnswer={vi.fn()} onDecline={vi.fn()} question={{ ...QUESTION, fields }} send="idle" />);
+
+        const wrong = () => [...screen.getAllByRole("radiogroup"), ...screen.getAllByRole("checkbox")].map((node) => node.getAttribute("aria-invalid"));
+
+        expect(wrong()).toEqual([null, null, null, null]);
+        fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+        expect(wrong()).toEqual(["true", "true", "true", "true"]);
+        expect(screen.getAllByRole("checkbox")[0]?.getAttribute("aria-describedby")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("radio", { name: "Safe" }));
+        fireEvent.click(screen.getByRole("checkbox", { name: "a" }));
+        expect(wrong()).toEqual([null, "true", null, null]);
+    });
+
+    it("puts no aria-required or aria-invalid on a plain group, and the card is a group inside a plain list item", () => {
         setup();
 
         fireEvent.click(screen.getByRole("button", { name: "Send answer" }));

@@ -10375,6 +10375,10 @@ msgstr "Weitere Projekte konnten nicht geladen werden."
 msgid "Could not load statistics for this thread."
 msgstr "Statistiken für diesen Thread konnten nicht geladen werden."
 
+#: src/features/chat/host/host-questions.tsx
+msgid "Could not load the agent's questions."
+msgstr "Die Fragen des Agenten konnten nicht geladen werden."
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "Die verknüpften Issues konnten nicht geladen werden."
@@ -25125,6 +25129,10 @@ msgstr "Für die Änderung an {changeName} kam keine Antwort. Prüfe den Agenten
 #: src/features/chat/host/host-clone.tsx
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "Auf das Klonen kam keine Antwort. Prüfe den Ordner auf deinem Computer, bevor du es erneut versuchst."
+
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "No answer recorded"
+msgstr "Keine Antwort erfasst"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No aperture selected"
@@ -42001,6 +42009,7 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/host/host-questions.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/create-agent-details.tsx

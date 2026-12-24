@@ -13,13 +13,22 @@ import type { AskUserAnswerEntry } from "./ask-user-questions";
 import { AskUserAnswerList } from "./ask-user-questions";
 
 const HostQuestionsRecord: FC<{ questions: ReadonlyArray<SavedHostQuestion> }> = ({ questions }) => {
-    const { t } = useLingui();
+    const { i18n, t } = useLingui();
+    /** A yes or no and a number are kept as values, never as text in one language: they are worded here. No grouping: a number may be a port or a year. */
+    const wordsOf = (value: boolean | number): string => {
+        if (typeof value === "number") {
+            return i18n.number(value, { maximumSignificantDigits: 21, useGrouping: false });
+        }
+
+        return value ? t`Yes` : t`No`;
+    };
     const outcomes = {
         answered: t`Answered`,
         cancelled: t`Not answered`,
         declined: t`Declined`,
         expired: t`Expired`,
         refused: t`Not collected`,
+        unrecorded: t`No answer recorded`,
     };
 
     return (
@@ -28,8 +37,7 @@ const HostQuestionsRecord: FC<{ questions: ReadonlyArray<SavedHostQuestion> }> =
                 const entries: AskUserAnswerEntry[] = (question.answers ?? []).map((answer) => {
                     return {
                         question: answer.question,
-                        // A yes or no is kept as a value, never as English: it is worded here.
-                        selected: answer.value === undefined ? answer.selected : [answer.value ? t`Yes` : t`No`],
+                        selected: answer.value === undefined ? answer.selected : [wordsOf(answer.value)],
                         ...(answer.note !== undefined && { note: answer.note }),
                     };
                 });

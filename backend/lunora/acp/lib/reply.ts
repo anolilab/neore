@@ -6,7 +6,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { toStorageRef } from "../../lib/storage-ref";
 import type { HostChanges } from "./changes";
-import { type QuestionLedger, savedQuestionsOf } from "./question-record";
+import { savedQuestionsOf, type TurnQuestion } from "./question-record";
 import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, MAX_HOST_REPLY_CHARS, MAX_MEDIA_PER_TURN } from "./constants";
 
 export const HOST_PROVIDER = "acp-host";
@@ -52,8 +52,6 @@ export interface HostMedia {
 export interface HostTranscript {
     children: ChildTranscript[];
     media: HostMedia[];
-    /** The form questions the agent asked this turn (`question-record.ts`): saved on the reply with how each ended. */
-    questions?: QuestionLedger;
     reasoning: string;
     text: string;
 }
@@ -228,6 +226,8 @@ export const buildHostReply = (input: {
     agentKey: string;
     changes?: HostChanges;
     error?: string;
+    /** The form questions the agent asked this turn (`question-record.ts`): saved on the reply with how each ended. */
+    questions?: ReadonlyArray<TurnQuestion>;
     reason: HostReplyReason;
     transcript: HostTranscript;
     usageLimit?: HostUsageLimit;
@@ -237,7 +237,7 @@ export const buildHostReply = (input: {
     const usageLimit = input.reason === "failed" ? input.usageLimit : undefined;
     const { children, media, reasoning, text } = input.transcript;
     // A turn that only asked a question is saved too: the record lives on the reply. What does not fit is dropped, never the turn.
-    const questions = input.transcript.questions ? savedQuestionsOf(input.transcript.questions) : [];
+    const questions = savedQuestionsOf(input.questions ?? []);
 
     if (
         !failed &&

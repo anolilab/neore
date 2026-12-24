@@ -84,6 +84,13 @@ describe("validateAnswers", () => {
         expect(code(text({ required: true }), "")).toBe("required");
     });
 
+    it("leaves an empty optional text unanswered whatever its shortest answer is, and still holds a typed one to it", () => {
+        const fields: HostQuestionField[] = [{ id: "f0", kind: "text", label: "Note", min: 3, required: false }];
+
+        expect(validateAnswers(fields, [{ id: "f0", value: "" }])).toEqual({ answers: [], ok: true });
+        expect(validateAnswers(fields, [{ id: "f0", value: "ab" }])).toMatchObject({ ok: false, problem: { code: "wrong_length" } });
+    });
+
     it("refuses a number that is not finite", () => {
         expect(code({ id: "f0", kind: "number", label: "N", required: false }, Infinity)).toBe("not_a_number");
     });

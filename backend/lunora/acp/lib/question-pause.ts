@@ -19,6 +19,13 @@ export const questionPauseId = (seq: number, requestId: string): string => `${QU
 /** Whether a pause list entry is a question's, whatever its shape. */
 export const isQuestionPauseId = (pauseId: string): boolean => pauseId.startsWith(QUESTION_PAUSE_PREFIX);
 
+/** Marks a permission whose own id would read as one of the two prefixes. The id comes with the computer's post and is not trusted to be free of them. */
+const PERMISSION_ESCAPE = "permission:";
+
+/** The entry a permission request has in the pause list: its id as posted, escaped only where it could be mistaken for another entry. */
+export const permissionPauseId = (requestId: string): string =>
+    requestId.startsWith(QUESTION_PAUSE_PREFIX) || requestId.startsWith(PERMISSION_ESCAPE) ? `${PERMISSION_ESCAPE}${requestId}` : requestId;
+
 /** The slot and request id of a question's entry, or undefined for an entry of any other shape. */
 export const parseQuestionPause = (pauseId: string): { requestId: string; seq: number } | undefined => {
     const match = ENTRY.exec(pauseId);

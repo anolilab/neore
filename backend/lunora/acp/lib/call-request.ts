@@ -8,3 +8,14 @@ export const requestOf = (input: string): string | undefined => {
         return undefined;
     }
 };
+
+/** Whether an `acp_answer` call's input carries this very answer: the same action and, for an accept, the same values in the same order (a card sends the form's). */
+export const isSameAnswer = (input: string, action: "accept" | "decline", answers: ReadonlyArray<unknown>): boolean => {
+    try {
+        const queued = JSON.parse(input) as { action?: unknown; answers?: unknown };
+
+        return queued.action === action && (action === "decline" || JSON.stringify(queued.answers) === JSON.stringify(answers));
+    } catch {
+        return false;
+    }
+};
