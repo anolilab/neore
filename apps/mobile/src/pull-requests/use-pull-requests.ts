@@ -6,13 +6,15 @@ import type { HostInfo, PullRequestSnapshot } from "./pull-requests-api";
 import { comparisonKey, readCommitsPage, readHostInfo, readInboxPage, readSnapshot } from "./pull-requests-api";
 import { pullRequestText } from "./text";
 import type { HostPages, HostRead } from "./use-host-read";
-import { useHostPages, useHostRead } from "./use-host-read";
+import { useHostPages, useHostRead, useRetryOnRefresh } from "./use-host-read";
 
 /** The Git host's name and abilities. Until they are known its place is held by neutral words, and nothing that needs an ability is offered. */
-export const useHostInfo = (): { host: HostInfo | undefined; label: string } => {
-    const { data } = useHostRead<HostInfo>("host", async (context) => await readHostInfo(getClient(), context));
+export const useHostInfo = (pressed: number): { host: HostInfo | undefined; label: string } => {
+    const read = useHostRead<HostInfo>("host", async (context) => await readHostInfo(getClient(), context));
 
-    return { host: data, label: data?.label ?? pullRequestText().hostFallback };
+    useRetryOnRefresh(pressed, read);
+
+    return { host: read.data, label: read.data?.label ?? pullRequestText().hostFallback };
 };
 
 export const useInbox = (section: InboxSection): HostPages<PullRequestSummary, number> => {

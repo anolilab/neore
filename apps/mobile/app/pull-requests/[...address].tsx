@@ -17,13 +17,18 @@ type View = "commits" | "overview";
 
 const PullRequest = ({ address }: { address: PullRequestRef }) => {
     const text = pullRequestText();
-    const { label } = useHostInfo();
+    const [pressed, setPressed] = useState(0);
+    const { label } = useHostInfo(pressed);
     const pull = usePullRequest(address);
+    const refresh = (): void => {
+        setPressed((count) => count + 1);
+        pull.refresh();
+    };
     const [view, setView] = useState<View>("overview");
     const { data: snapshot } = pull;
     const status = (
         <>
-            <ReadAge isReading={pull.isReading} onRefresh={pull.refresh} readAt={pull.readAt} />
+            <ReadAge isReading={pull.isReading} onRefresh={refresh} readAt={pull.readAt} />
             <ReadNotice failure={pull.failure} hasData={snapshot !== undefined} host={label} />
         </>
     );
@@ -47,7 +52,7 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
     );
 
     if (view === "commits") {
-        return <Commits address={address} header={header} host={label} leftOut={snapshot.leftOut.commits} shown={comparisonOf(snapshot.info)} />;
+        return <Commits address={address} header={header} host={label} leftOut={snapshot.leftOut.commits} pressed={pressed} shown={comparisonOf(snapshot.info)} />;
     }
 
     return <Overview header={header} host={label} snapshot={snapshot} />;
