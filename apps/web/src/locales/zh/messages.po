@@ -1754,6 +1754,14 @@ msgstr "{providerName} · 你自己的 Bedrock 账号（{region}）"
 msgid "{providerName} API key"
 msgstr "{providerName} API 密钥"
 
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}, and lists no other chat model."
+msgstr "{providerName} 不再提供 {modelId}，也没有列出其他聊天模型。"
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}. Pick a model it serves now:"
+msgstr "{providerName} 不再提供 {modelId}。请选择当前可用的模型："
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, other {# 个链接无法跟随到仓库列出的文件。}}未读取：{refusedNames}。"
@@ -10332,6 +10340,7 @@ msgid "Could not change the bot's permission mode."
 msgstr "无法更改机器人的权限模式。"
 
 #: src/features/chat/model-settings/use-model-combobox.ts
+#: src/features/local-models/components/local-model-gone-notice.tsx
 msgid "Could not change the model. Please try again."
 msgstr "无法更改模型。请重试。"
 
@@ -39620,6 +39629,10 @@ msgstr "无法打开实时画面。"
 msgid "The live view is not available right now."
 msgstr "实时画面暂时不可用。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model ended without an answer. The chat may be longer than it can take: start a new chat, or try again."
+msgstr "本地模型未给出回答就结束了。聊天可能过长：请开始新聊天，或重试。"
+
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local model reported an error: {0}"
@@ -39641,6 +39654,10 @@ msgstr "本地模型已停止：{IDLE_SECONDS} 秒内没有输出。点击“继
 msgid "The local model stopped: its reasoning ran too long. Continue to ask again."
 msgstr "本地模型已停止：推理时间过长。点击“继续”即可再次提问。"
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model tried to use a tool instead of answering. Local chats have no tools: rephrase the prompt, or pick another model."
+msgstr "本地模型试图调用工具而不是回答。本地聊天没有工具：请改写提示，或选择其他模型。"
+
 #. placeholder {0}: info.status ?? 0
 #. placeholder {1}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -39653,12 +39670,20 @@ msgid "The local server answered HTTP {0}."
 msgstr "本地服务器返回 HTTP {0}。"
 
 #: src/features/local-models/lib/local-errors.ts
+msgid "The local server asks for a key. Local chats send none: turn the key off for this computer in your server's settings."
+msgstr "本地服务器要求密钥。本地聊天不发送密钥：请在服务器设置中为此电脑关闭密钥要求。"
+
+#: src/features/local-models/lib/local-errors.ts
 msgid "The local server did not answer in time. Is it still loading the model?"
 msgstr "本地服务器未及时响应。它是否仍在加载模型？"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local server does not have this model. Pull it first (Ollama: ollama pull <model>) or pick another one."
 msgstr "本地服务器上没有此模型。请先拉取（Ollama：ollama pull <model>），或选择其他模型。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local server refused part of the request. Update the server, then try again."
+msgstr "本地服务器拒绝了请求的一部分。请更新服务器后重试。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
@@ -40760,6 +40785,10 @@ msgstr "此聊天已锁定。请解锁后再发送。"
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is locked. Unlock it, then try again."
 msgstr "此聊天已锁定。请先解锁，然后重试。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "This chat is longer than the local model can take. Start a new chat, or give the model a larger context window in your server (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size)."
+msgstr "此聊天超出了本地模型可处理的长度。请开始新聊天，或在服务器中为模型设置更大的上下文窗口（Ollama：OLLAMA_CONTEXT_LENGTH，llama.cpp：--ctx-size）。"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/context-reset/use-clear-context.ts

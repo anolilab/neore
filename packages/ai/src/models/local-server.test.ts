@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseLlamaCppProps, parseLmStudioModel, parseOllamaShow } from "./local-server";
+import { localRefusalOf, parseLlamaCppProps, parseLmStudioModel, parseOllamaShow, servesModel } from "./local-server";
 
 describe(parseOllamaShow, () => {
     // Both bodies are what Ollama 0.40.25 answered for these models, cut to the fields read.
@@ -49,5 +49,31 @@ describe(parseLlamaCppProps, () => {
 
     it.each([null, "ok", [], {}, { error: "not found" }])("reads nothing from %j", (body) => {
         expect(parseLlamaCppProps(body)).toBeUndefined();
+    });
+});
+
+describe(localRefusalOf, () => {
+    // The first five are what llama.cpp b13699 and Ollama 0.40.25 answered.
+    it.each([
+        [400, "request (12031 tokens) exceeds the available context size (512 tokens), try increasing it", "context-overflow"],
+        [500, "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj", "no-vision"],
+        [400, "Multimodal data provided, but model does not support multimodal requests.", "no-vision"],
+        [400, "registry.ollama.ai/library/moondream:latest does not support tools", "tool-format"],
+        [404, "model 'nope' not found", "model-missing"],
+        [400, "This model's maximum context length is 8192 tokens.", "context-overflow"],
+        [413, undefined, "context-overflow"],
+        [401, "Invalid API key", "unauthorized"],
+        [422, "stream_options: Extra inputs are not permitted", "unsupported-field"],
+        [500, "out of memory", undefined],
+    ])("reads HTTP %i %j as %s", (status, message, cause) => {
+        expect(localRefusalOf(status, message)).toBe(cause);
+    });
+});
+
+describe(servesModel, () => {
+    it("takes Ollama's :latest as the bare name, and no other tag", () => {
+        expect(servesModel(["llama3.2:latest"], "llama3.2")).toBe(true);
+        expect(servesModel(["llama3.2"], "llama3.2:latest")).toBe(true);
+        expect(servesModel(["llama3.2:3b"], "llama3.2")).toBe(false);
     });
 });

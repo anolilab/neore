@@ -32,6 +32,8 @@ export interface LocalChatResult {
     content: string;
     finishReason?: string;
     reasoning: string;
+    /** The model asked for a tool, which nothing here can run. */
+    toolCall?: true;
     /** Absent when the server reports none. */
     usage?: LocalTokenCounts;
 }
@@ -348,6 +350,10 @@ export const streamLocalChat = async ({
 
             if (delta.finishReason) {
                 result.finishReason = delta.finishReason;
+            }
+
+            if (delta.toolCall) {
+                result.toolCall = true;
             }
 
             // Sent once, after the last token (some servers repeat it as it grows): the latest is the total.

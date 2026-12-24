@@ -18,6 +18,8 @@
  */
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
+import type { LocalRefusal } from "@neore/ai/models";
+import { localRefusalOf } from "@neore/ai/models";
 
 import { isNativeShell } from "@/lib/native/bridge";
 
@@ -31,17 +33,32 @@ const IDLE_SECONDS = Math.round(LOCAL_IDLE_TIMEOUT_MS / 1000);
 export type LocalErrorKind =
     | "aborted"
     | "cors"
+    | "empty"
     | "http"
     | "image-unreadable"
     | "mixed-content"
-    | "no-vision"
     | "not-found"
     | "permission-denied"
     | "stream"
     | "timeout"
     | "unknown"
     | "unreachable"
+    | Exclude<LocalRefusal, "model-missing">
     | ReplyStopKind;
+
+/** The kinds whose own sentence says what to do. For the others the server's words, when it sent any, say more. */
+const ADVISED_KINDS: ReadonlySet<LocalErrorKind> = new Set([
+    "context-overflow",
+    "empty",
+    "no-vision",
+    "not-found",
+    "tool-format",
+    "unauthorized",
+    "unsupported-field",
+]);
+
+/** Whether a saved failed reply keeps the sentence for its kind rather than the server's own words. */
+export const hasOwnAdvice = (kind: LocalErrorKind): boolean => ADVISED_KINDS.has(kind);
 
 export interface LocalErrorInfo {
     /** The server's own message (an `{ error }` body or stream error), when it sent one. */
@@ -98,11 +115,16 @@ export const classifyLocalError = (error: unknown, context: ClassifyContext): Lo
     }
 
     if (error instanceof LocalHttpError) {
-        return { detail: error.message, kind: error.status === 404 ? "not-found" : "http", status: error.status };
+        const refusal = localRefusalOf(error.status, error.message);
+
+        return { detail: error.message, kind: refusal === "model-missing" ? "not-found" : (refusal ?? "http"), status: error.status };
     }
 
     if (error instanceof LocalStreamError) {
-        return { detail: error.message, kind: "stream" };
+        // Sent inside a 200 stream: only the words can name a cause.
+        const refusal = localRefusalOf(200, error.message);
+
+        return { detail: error.message, kind: refusal && refusal !== "model-missing" ? refusal : "stream" };
     }
 
     // Everything below is the opaque network TypeError.
@@ -186,8 +208,14 @@ export const describeLocalError = (info: LocalErrorInfo): MessageDescriptor => {
         case "aborted": {
             return msg`Stopped.`;
         }
+        case "context-overflow": {
+            return msg`This chat is longer than the local model can take. Start a new chat, or give the model a larger context window in your server (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size).`;
+        }
         case "cors": {
             return msg`Your local server answered, but refused this site (CORS). Allow this site's origin — for Ollama set OLLAMA_ORIGINS, for LM Studio turn on "Enable CORS" — then restart the server.`;
+        }
+        case "empty": {
+            return msg`The local model ended without an answer. The chat may be longer than it can take: start a new chat, or try again.`;
         }
         case "http": {
             return info.detail
@@ -224,8 +252,17 @@ export const describeLocalError = (info: LocalErrorInfo): MessageDescriptor => {
         case "timeout": {
             return msg`The local server did not answer in time. Is it still loading the model?`;
         }
+        case "tool-format": {
+            return msg`The local model tried to use a tool instead of answering. Local chats have no tools: rephrase the prompt, or pick another model.`;
+        }
+        case "unauthorized": {
+            return msg`The local server asks for a key. Local chats send none: turn the key off for this computer in your server's settings.`;
+        }
         case "unreachable": {
             return msg`Nothing is listening at that address. Start Ollama or LM Studio's server, check the port, and make sure the URL ends in /v1.`;
+        }
+        case "unsupported-field": {
+            return msg`The local server refused part of the request. Update the server, then try again.`;
         }
         default: {
             return info.detail ? msg`Local request failed: ${info.detail}` : msg`Local request failed.`;

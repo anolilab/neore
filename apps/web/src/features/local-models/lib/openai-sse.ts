@@ -13,6 +13,8 @@ export interface ChatCompletionDelta {
     finishReason?: string;
     /** Thinking text: Ollama sends `delta.reasoning`, LM Studio `delta.reasoning_content`. */
     reasoning: string;
+    /** The model asked for a tool. This path offers none, so nothing answers it. */
+    toolCall?: true;
     usage?: LocalTokenCounts;
 }
 
@@ -171,6 +173,10 @@ export const parseChatCompletionChunk = (data: string): ChatCompletionDelta => {
 
     if (typeof choice?.finish_reason === "string") {
         result.finishReason = choice.finish_reason;
+    }
+
+    if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) {
+        result.toolCall = true;
     }
 
     const usage = parseTokenCounts(record.usage);

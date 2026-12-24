@@ -43,7 +43,8 @@ export interface FindResult {
     problem?: LocalErrorInfo;
 }
 
-const EMBEDDING_MODEL = /embed|\bbge\b|rerank/iu;
+/** Names of models that answer no chat. */
+export const EMBEDDING_MODEL = /embed|\bbge\b|rerank/iu;
 
 type Answer = { info: LocalErrorInfo } | { models: string[] };
 

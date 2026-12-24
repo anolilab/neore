@@ -1754,6 +1754,14 @@ msgstr "{providerName} · votre propre compte Bedrock ({region})"
 msgid "{providerName} API key"
 msgstr "Clé API {providerName}"
 
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}, and lists no other chat model."
+msgstr "{providerName} ne propose plus {modelId} et n'affiche aucun autre modèle de discussion."
+
+#: src/features/local-models/components/local-model-gone-notice.tsx
+msgid "{providerName} no longer serves {modelId}. Pick a model it serves now:"
+msgstr "{providerName} ne propose plus {modelId}. Choisissez un modèle disponible :"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, one {# lien n’a pas pu être suivi jusqu’à un fichier listé par le dépôt.} other {# liens n’ont pas pu être suivis jusqu’à un fichier listé par le dépôt.}} Non lus : {refusedNames}."
@@ -10332,6 +10340,7 @@ msgid "Could not change the bot's permission mode."
 msgstr "Impossible de modifier le mode d'autorisation du bot."
 
 #: src/features/chat/model-settings/use-model-combobox.ts
+#: src/features/local-models/components/local-model-gone-notice.tsx
 msgid "Could not change the model. Please try again."
 msgstr "Impossible de changer de modèle. Réessayez."
 
@@ -39620,6 +39629,10 @@ msgstr "Impossible d'ouvrir la vue en direct."
 msgid "The live view is not available right now."
 msgstr "La vue en direct n'est pas disponible pour le moment."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model ended without an answer. The chat may be longer than it can take: start a new chat, or try again."
+msgstr "Le modèle local s'est arrêté sans réponse. La discussion est peut-être trop longue : démarrez-en une nouvelle ou réessayez."
+
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local model reported an error: {0}"
@@ -39641,6 +39654,10 @@ msgstr "Le modèle local s'est arrêté : il n'a rien envoyé pendant {IDLE_SECO
 msgid "The local model stopped: its reasoning ran too long. Continue to ask again."
 msgstr "Le modèle local s'est arrêté : son raisonnement a duré trop longtemps. Continuer pour reposer la question."
 
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local model tried to use a tool instead of answering. Local chats have no tools: rephrase the prompt, or pick another model."
+msgstr "Le modèle local a tenté d'utiliser un outil au lieu de répondre. Les discussions locales n'ont pas d'outils : reformulez le message ou choisissez un autre modèle."
+
 #. placeholder {0}: info.status ?? 0
 #. placeholder {1}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -39653,12 +39670,20 @@ msgid "The local server answered HTTP {0}."
 msgstr "Le serveur local a répondu HTTP {0}."
 
 #: src/features/local-models/lib/local-errors.ts
+msgid "The local server asks for a key. Local chats send none: turn the key off for this computer in your server's settings."
+msgstr "Le serveur local demande une clé. Les discussions locales n'en envoient pas : désactivez la clé pour cet ordinateur dans les réglages du serveur."
+
+#: src/features/local-models/lib/local-errors.ts
 msgid "The local server did not answer in time. Is it still loading the model?"
 msgstr "Le serveur local n’a pas répondu à temps. Est-il encore en train de charger le modèle ?"
 
 #: src/features/local-models/lib/local-errors.ts
 msgid "The local server does not have this model. Pull it first (Ollama: ollama pull <model>) or pick another one."
 msgstr "Le serveur local ne dispose pas de ce modèle. Téléchargez-le d’abord (Ollama : ollama pull <model>) ou choisissez-en un autre."
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "The local server refused part of the request. Update the server, then try again."
+msgstr "Le serveur local a refusé une partie de la requête. Mettez-le à jour, puis réessayez."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "The machine below will become a device of {email}. Until you revoke it in Settings, the assistant can run tools on it in the chats of the projects you choose for it there, and you can start coding agents on it yourself. The assistant won't use it in any chat until you choose projects. Its device secret goes only to that machine, never to this page."
@@ -40760,6 +40785,10 @@ msgstr "Ce chat est verrouillé. Déverrouillez-le pour envoyer."
 #: src/features/chat/move/move-copy.ts
 msgid "This chat is locked. Unlock it, then try again."
 msgstr "Ce chat est verrouillé. Déverrouillez-le, puis réessayez."
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "This chat is longer than the local model can take. Start a new chat, or give the model a larger context window in your server (Ollama: OLLAMA_CONTEXT_LENGTH, llama.cpp: --ctx-size)."
+msgstr "Cette discussion est plus longue que ce que le modèle local accepte. Démarrez une nouvelle discussion ou augmentez la fenêtre de contexte du modèle sur votre serveur (Ollama : OLLAMA_CONTEXT_LENGTH, llama.cpp : --ctx-size)."
 
 #: src/features/chat/checkpoints/restore-copy.ts
 #: src/features/chat/context-reset/use-clear-context.ts

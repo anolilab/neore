@@ -178,6 +178,18 @@ describe(runLocalTurn, () => {
         });
     });
 
+    it.each([
+        ["nothing at all", [frame({})], { error: { kind: "empty" }, saved: false }],
+        ["reasoning only", [frame({ reasoning: "hm" })], { error: { kind: "empty" }, outcome: "failed", saved: true }],
+        ["a tool call", ['data: {"choices":[{"delta":{"tool_calls":[{"index":0}]}}]}\n\n'], { error: { kind: "tool-format" }, saved: false }],
+    ])("does not call a reply of %s complete", async (_label, frames, expected) => {
+        expect.assertions(1);
+
+        const { options } = setup(async () => new Response(`${frames.join("")}data: [DONE]\n\n`));
+
+        await expect(runLocalTurn(options)).resolves.toMatchObject(expected);
+    });
+
     it("saves nothing when the server was never reached, so the prompt can go back to the composer", async () => {
         expect.assertions(2);
 

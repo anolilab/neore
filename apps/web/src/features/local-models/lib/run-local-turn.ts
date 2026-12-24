@@ -12,7 +12,7 @@ import type { LocalModelFacts } from "@neore/ai/models";
 import type { LocalChatMessage, LocalChatPart } from "./local-client";
 import { readLocalModelFacts, streamLocalChat } from "./local-client";
 import type { LocalErrorInfo } from "./local-errors";
-import { diagnoseLocalError } from "./local-errors";
+import { diagnoseLocalError, hasOwnAdvice } from "./local-errors";
 import { imageToDataUrl } from "./local-images";
 import type { LocalTokenCounts } from "./openai-sse";
 import type { ReplyStopKind } from "./reply-guard";
@@ -260,6 +260,8 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         idleTimer?: ReturnType<typeof setTimeout>;
         startedAt: number;
         stop?: ReplyStopKind;
+        /** The model asked for a tool: with no text, that is why the reply is empty. */
+        toolCall?: true;
     } = { startedAt: 0 };
 
     const stopWith = (kind: ReplyStopKind) => {
@@ -330,6 +332,7 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         });
 
         state.counts = result.usage;
+        state.toolCall = result.toolCall;
     } catch (error) {
         state.failure = { error };
     } finally {
@@ -376,8 +379,28 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
             return { error: info, saved: false };
         }
 
-        // The server's own words when it sent any; otherwise the same sentence the thread shows for this kind, never a bare code.
-        const { threadId } = await save({ error: info.detail ?? describeError(info), outcome: "failed", prompt, reasoning, reply: text, usage });
+        // The sentence for a cause we know what to do about; else the server's own words when it sent any; never a bare code.
+        const { threadId } = await save({
+            error: hasOwnAdvice(info.kind) ? describeError(info) : (info.detail ?? describeError(info)),
+            outcome: "failed",
+            prompt,
+            reasoning,
+            reply: text,
+            usage,
+        });
+
+        return { error: info, outcome: "failed", saved: true, threadId };
+    }
+
+    // An answer with no text is no answer: Ollama ends a prompt that fills the window this way, with a normal 200.
+    if (!text.trim()) {
+        const info: LocalErrorInfo = { kind: state.toolCall ? "tool-format" : "empty" };
+
+        if (!reasoning) {
+            return { error: info, saved: false };
+        }
+
+        const { threadId } = await save({ error: describeError(info), outcome: "failed", prompt, reasoning, reply: text, usage });
 
         return { error: info, outcome: "failed", saved: true, threadId };
     }

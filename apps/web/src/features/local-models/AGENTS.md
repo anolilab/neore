@@ -26,4 +26,7 @@
   images may refuse the whole request. Images go as `data:` URLs (`local-images.ts`; anything but JPEG and PNG is
   converted, llama.cpp reads no WebP). A file left out leaves a note in the text, never silence. `saveLocalTurn` takes the
   uploaded `fileIds`; a regenerate and an edit name none, the backend keeps the prompt's own.
+- **Causes** — `localRefusalOf` (`@neore/ai/models`, shared with the desktop) reads a server's status and words; its patterns
+  come from real answers of Ollama and llama.cpp, so check a new one against a server. Ollama ends a prompt that fills the
+  window with a normal 200 and no text: a reply with no text is `empty`, never `complete`.
 - User docs: `docs/local-models.mdx`.
