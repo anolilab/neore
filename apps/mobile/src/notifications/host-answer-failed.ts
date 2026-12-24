@@ -1,8 +1,8 @@
 /**
- * What the phone tells the person when the answer to a coding agent's permission request could not be sent from its alert. The phone has
- * no screen that answers such a request, and the alert's buttons open the app, so the app says so: the agent keeps waiting until the
- * request is answered on the computer or the web. An answer call that failed without a refusal may still have been queued, so that case
- * says it could not be confirmed instead of claiming it was not sent. The words are fixed and carry nothing of the request.
+ * What the phone tells the person when the answer to a coding agent's permission request could not be sent from its alert. The alert's
+ * buttons open the app, so the app says so: the agent keeps waiting until the request is answered, on the card in the chat
+ * (`chat/host-permissions/`), on the computer or on the web. An answer call that failed without a refusal may still have been queued, so
+ * that case says it could not be confirmed instead of claiming it was not sent. The words are fixed and carry nothing of the request.
  */
 import { pickByLocale } from "./approval-category";
 import { HOST_ANSWER_UNKNOWN, HOST_COMMAND } from "./host-permission-answer";
@@ -13,37 +13,37 @@ export interface HostAnswerFailedText {
 }
 
 const NOT_SENT: Readonly<Record<string, HostAnswerFailedText>> & { en: HostAnswerFailedText } = {
-    de: { body: "Öffne Neore auf deinem Computer oder im Web, um zu antworten.", title: "Antwort nicht gesendet" },
-    en: { body: "Open Neore on your computer or the web to answer.", title: "Your answer was not sent" },
-    es: { body: "Abre Neore en tu ordenador o en la web para responder.", title: "Tu respuesta no se envió" },
-    fr: { body: "Ouvrez Neore sur votre ordinateur ou sur le web pour répondre.", title: "Votre réponse n'a pas été envoyée" },
-    it: { body: "Apri Neore sul computer o sul web per rispondere.", title: "La tua risposta non è stata inviata" },
-    ja: { body: "パソコンまたはウェブで Neore を開いて回答してください。", title: "回答を送信できませんでした" },
-    pl: { body: "Otwórz Neore na komputerze lub w sieci, aby odpowiedzieć.", title: "Twoja odpowiedź nie została wysłana" },
-    pt: { body: "Abra o Neore no computador ou na web para responder.", title: "A sua resposta não foi enviada" },
-    zh: { body: "请在电脑或网页上打开 Neore 进行回复。", title: "你的回复未发送" },
+    de: { body: "Öffne den Chat, um zu antworten.", title: "Antwort nicht gesendet" },
+    en: { body: "Open the chat to answer.", title: "Your answer was not sent" },
+    es: { body: "Abre el chat para responder.", title: "Tu respuesta no se envió" },
+    fr: { body: "Ouvrez la discussion pour répondre.", title: "Votre réponse n'a pas été envoyée" },
+    it: { body: "Apri la chat per rispondere.", title: "La tua risposta non è stata inviata" },
+    ja: { body: "チャットを開いて回答してください。", title: "回答を送信できませんでした" },
+    pl: { body: "Otwórz czat, aby odpowiedzieć.", title: "Twoja odpowiedź nie została wysłana" },
+    pt: { body: "Abra a conversa para responder.", title: "A sua resposta não foi enviada" },
+    zh: { body: "请打开聊天进行回复。", title: "你的回复未发送" },
     // Traditional script, and the regions that use it: a region or script tag is looked up before the base language.
-    "zh-hant": { body: "請在電腦或網頁上開啟 Neore 回覆。", title: "你的回覆未送出" },
-    "zh-hk": { body: "請在電腦或網頁上開啟 Neore 回覆。", title: "你的回覆未送出" },
-    "zh-mo": { body: "請在電腦或網頁上開啟 Neore 回覆。", title: "你的回覆未送出" },
-    "zh-tw": { body: "請在電腦或網頁上開啟 Neore 回覆。", title: "你的回覆未送出" },
+    "zh-hant": { body: "請開啟聊天進行回覆。", title: "你的回覆未送出" },
+    "zh-hk": { body: "請開啟聊天進行回覆。", title: "你的回覆未送出" },
+    "zh-mo": { body: "請開啟聊天進行回覆。", title: "你的回覆未送出" },
+    "zh-tw": { body: "請開啟聊天進行回覆。", title: "你的回覆未送出" },
 };
 
 /** The same, for an Approve the phone declined to send because the request runs a command the alert cannot show. */
-const NEEDS_COMPUTER: Readonly<Record<string, HostAnswerFailedText>> & { en: HostAnswerFailedText } = {
-    de: { body: "Öffne Neore auf deinem Computer oder im Web, um ihn zu lesen und zu antworten.", title: "Diese Anfrage führt einen Befehl aus" },
-    en: { body: "Open Neore on your computer or the web to read it and answer.", title: "This request runs a command" },
-    es: { body: "Abre Neore en tu ordenador o en la web para leerlo y responder.", title: "Esta solicitud ejecuta un comando" },
-    fr: { body: "Ouvrez Neore sur votre ordinateur ou sur le web pour la lire et répondre.", title: "Cette demande exécute une commande" },
-    it: { body: "Apri Neore sul computer o sul web per leggerlo e rispondere.", title: "Questa richiesta esegue un comando" },
-    ja: { body: "パソコンまたはウェブで Neore を開き、内容を確認して回答してください。", title: "このリクエストはコマンドを実行します" },
-    pl: { body: "Otwórz Neore na komputerze lub w sieci, aby je przeczytać i odpowiedzieć.", title: "To żądanie uruchamia polecenie" },
-    pt: { body: "Abra o Neore no computador ou na web para lê-lo e responder.", title: "Este pedido executa um comando" },
-    zh: { body: "请在电脑或网页上打开 Neore，查看后再回复。", title: "此请求会运行一个命令" },
-    "zh-hant": { body: "請在電腦或網頁上開啟 Neore，查看後再回覆。", title: "此要求會執行一個指令" },
-    "zh-hk": { body: "請在電腦或網頁上開啟 Neore，查看後再回覆。", title: "此要求會執行一個指令" },
-    "zh-mo": { body: "請在電腦或網頁上開啟 Neore，查看後再回覆。", title: "此要求會執行一個指令" },
-    "zh-tw": { body: "請在電腦或網頁上開啟 Neore，查看後再回覆。", title: "此要求會執行一個指令" },
+const NEEDS_READING: Readonly<Record<string, HostAnswerFailedText>> & { en: HostAnswerFailedText } = {
+    de: { body: "Öffne den Chat, um ihn zu lesen und zu antworten.", title: "Diese Anfrage führt einen Befehl aus" },
+    en: { body: "Open the chat to read it and answer.", title: "This request runs a command" },
+    es: { body: "Abre el chat para leerlo y responder.", title: "Esta solicitud ejecuta un comando" },
+    fr: { body: "Ouvrez la discussion pour la lire et répondre.", title: "Cette demande exécute une commande" },
+    it: { body: "Apri la chat per leggerlo e rispondere.", title: "Questa richiesta esegue un comando" },
+    ja: { body: "チャットを開き、内容を確認して回答してください。", title: "このリクエストはコマンドを実行します" },
+    pl: { body: "Otwórz czat, aby je przeczytać i odpowiedzieć.", title: "To żądanie uruchamia polecenie" },
+    pt: { body: "Abra a conversa para o ler e responder.", title: "Este pedido executa um comando" },
+    zh: { body: "请打开聊天，查看后再回复。", title: "此请求会运行一个命令" },
+    "zh-hant": { body: "請開啟聊天，查看後再回覆。", title: "此要求會執行一個指令" },
+    "zh-hk": { body: "請開啟聊天，查看後再回覆。", title: "此要求會執行一個指令" },
+    "zh-mo": { body: "請開啟聊天，查看後再回覆。", title: "此要求會執行一個指令" },
+    "zh-tw": { body: "請開啟聊天，查看後再回覆。", title: "此要求會執行一個指令" },
 };
 
 /** The same, for an answer call that failed without a refusal (a lost connection): the answer may have been queued, so the text claims neither outcome. */
@@ -66,7 +66,7 @@ const UNCONFIRMED: Readonly<Record<string, HostAnswerFailedText>> & { en: HostAn
 /** The text for each failure code the answer can end in; any code not listed is a refusal or a read that sent nothing. */
 const textsFor = (code: string): Readonly<Record<string, HostAnswerFailedText>> & { en: HostAnswerFailedText } => {
     if (code === HOST_COMMAND) {
-        return NEEDS_COMPUTER;
+        return NEEDS_READING;
     }
 
     return code === HOST_ANSWER_UNKNOWN ? UNCONFIRMED : NOT_SENT;
