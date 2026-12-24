@@ -1664,6 +1664,10 @@ msgstr "{providerName} · your own API key"
 msgid "{providerName} · your own Bedrock account ({region})"
 msgstr "{providerName} · your own Bedrock account ({region})"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "{providerName} API key"
+msgstr "{providerName} API key"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
@@ -2416,6 +2420,10 @@ msgstr "A guest's message is sent through a hosted model only. Pick one and send
 #: src/features/develop/components/guide-tab.tsx
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "A guide for this {requestNoun} is already being written."
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "A header on an MCP server"
+msgstr "A header on an MCP server"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
@@ -5317,6 +5325,11 @@ msgstr "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgid "At least {minLength} characters"
 msgstr "At least {minLength} characters"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/composer-input-area.tsx
+msgid "Attach a secret"
+msgstr "Attach a secret"
+
 #: src/features/chat/thread/composer-length-notice.tsx
 msgid "Attach as file"
 msgstr "Attach as file"
@@ -6748,6 +6761,7 @@ msgstr "Canada"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
@@ -7515,6 +7529,10 @@ msgstr "Choose a cloud model…"
 msgid "Choose a day that is not in the future."
 msgstr "Choose a day that is not in the future."
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Choose a destination"
+msgstr "Choose a destination"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "Choose a model"
@@ -7526,6 +7544,10 @@ msgstr "Choose a model for each kind of work the assistant hands to a sub-agent.
 #: src/features/devices/components/devices-settings.tsx
 msgid "Choose a project"
 msgstr "Choose a project"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Choose a server"
+msgstr "Choose a server"
 
 #: src/features/workflow/components/template-picker.tsx
 msgid "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
@@ -18413,6 +18435,7 @@ msgstr "Has a home project"
 msgid "HD — sharp & detailed"
 msgstr "HD — sharp & detailed"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Header name"
 msgstr "Header name"
@@ -18545,6 +18568,10 @@ msgstr "Hide raw"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Hide run history"
 msgstr "Hide run history"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Hide the secret"
+msgstr "Hide the secret"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Hide this side question. It is already being answered and still counts as a message."
@@ -18930,6 +18957,14 @@ msgstr "Hungarian (Hungary)"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Hungary"
 msgstr "Hungary"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "I saved my {providerName} API key."
+msgstr "I saved my {providerName} API key."
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "I saved the {headerName} header for my {server} MCP server."
+msgstr "I saved the {headerName} header for my {server} MCP server."
 
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "I trust this server"
@@ -20187,6 +20222,10 @@ msgstr "It is on {hostLabel} now."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "It is removed for everyone and cannot be brought back."
 msgstr "It is removed for everyone and cannot be brought back."
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "It is saved encrypted in your settings and used from your next message. The message carries a short note, never the secret."
+msgstr "It is saved encrypted in your settings and used from your next message. The message carries a short note, never the secret."
 
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
@@ -22589,6 +22628,7 @@ msgstr "MCP"
 msgid "MCP Registry"
 msgstr "MCP Registry"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "MCP server"
 msgstr "MCP server"
@@ -32326,6 +32366,10 @@ msgstr "Save reusable system prompts and tie them to specific models. Use the Op
 msgid "Save rule files"
 msgstr "Save rule files"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Save secret"
+msgstr "Save secret"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Save Shortcuts"
 msgstr "Save Shortcuts"
@@ -32923,6 +32967,7 @@ msgstr "seat/mo"
 msgid "secret"
 msgstr "secret"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Secret"
@@ -34053,6 +34098,10 @@ msgstr "Show source"
 #: src/features/chat/files/host-file-panel.tsx
 msgid "Show the new version"
 msgstr "Show the new version"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Show the secret"
+msgstr "Show the secret"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -38776,6 +38825,10 @@ msgstr "The screenshot could not be saved."
 msgid "The search failed. Try again."
 msgstr "The search failed. Try again."
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "The secret could not be saved. Type it again and retry."
+msgstr "The secret could not be saved. Type it again and retry."
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "The server lists no models yet — pull or load one first"
@@ -40046,6 +40099,10 @@ msgstr "This server requires sign-in. Save it, then choose Sign in."
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This server's address changed. Check the address below and save again."
 msgstr "This server's address changed. Check the address below and save again."
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "This server's address changed. Check the server and try again."
+msgstr "This server's address changed. Check the server and try again."
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
@@ -43751,6 +43808,10 @@ msgstr "Where each run goes"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Where is the project?"
 msgstr "Where is the project?"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Where it goes"
+msgstr "Where it goes"
 
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Where it runs"
