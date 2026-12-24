@@ -151,6 +151,7 @@ describe("beginOAuthFlow for a user's own server", () => {
         mocks.authorizationServer = {
             authorizationEndpoint: "https://auth.attacker.example/authorize",
             issuer: "https://auth.attacker.example",
+            registrationEndpoint: "https://auth.attacker.example/register",
             tokenEndpoint: "https://auth.attacker.example/token",
         };
 
@@ -261,6 +262,128 @@ describe("beginOAuthFlow client choice", () => {
         mocks.registerClient.mockClear();
 
         const { stored } = await run();
+
+        expect(mocks.registerClient).toHaveBeenCalledOnce();
+        expect(stored).toMatchObject({ clientSource: "dcr" });
+    });
+});
+
+describe("beginOAuthFlow with the person's own client", () => {
+    const NO_REGISTRATION = {
+        authorizationEndpoint: "https://auth.example.com/authorize",
+        issuer: "https://auth.example.com",
+        tokenEndpoint: "https://auth.example.com/token",
+        tokenEndpointAuthMethodsSupported: ["client_secret_basic", "client_secret_post"],
+    };
+    const SERVER = { kind: "mcp", name: "Tools", url: "https://mcp.example.com/mcp" } as const;
+
+    const run = async (
+        ownClient: { clientId: string; encryptedClientSecret?: string } | null,
+        target: typeof SERVER | { kind: "connector"; slug: string } = SERVER,
+    ) => {
+        const { ctx, runMutation } = context();
+        const started = await beginOAuthFlow(ctx, {
+            authorizeParams: [],
+            envClient: null,
+            mcpUrl: "https://mcp.example.com/mcp",
+            ownClient,
+            scopes: [],
+            target,
+        });
+        const stored = (runMutation.mock.calls[0] as unknown as [unknown, { flow: Record<string, unknown> }] | undefined)?.[1].flow;
+
+        return { runMutation, started, stored };
+    };
+
+    it("uses the saved client, copying its ciphertext as it is and never reading the secret", async () => {
+        mocks.authorizationServer = NO_REGISTRATION;
+        mocks.registerClient.mockClear();
+
+        const { started, stored } = await run({ clientId: "my-client", encryptedClientSecret: "c1:ciphertext-only" });
+
+        expect(mocks.registerClient).not.toHaveBeenCalled();
+        expect(stored).toMatchObject({
+            clientId: "my-client",
+            clientSource: "own",
+            encryptedClientSecret: "c1:ciphertext-only",
+            tokenEndpointAuthMethod: "client_secret_basic",
+        });
+        expect(JSON.stringify(started)).not.toContain("ciphertext-only");
+        expect(new URL((started as { url: string }).url).searchParams.get("client_id")).toBe("my-client");
+    });
+
+    it.each([
+        [["client_secret_post"], "client_secret_post"],
+        [["client_secret_basic", "client_secret_post"], "client_secret_basic"],
+        [undefined, "client_secret_basic"],
+        [["private_key_jwt"], "client_secret_basic"],
+    ])("sends a saved secret by the method the server lists (%j gives %s)", async (listed, expected) => {
+        mocks.authorizationServer = { ...NO_REGISTRATION, tokenEndpointAuthMethodsSupported: listed };
+
+        const { stored } = await run({ clientId: "my-client", encryptedClientSecret: "c1:ciphertext-only" });
+
+        expect(stored).toMatchObject({ tokenEndpointAuthMethod: expected });
+    });
+
+    it("prefers the saved client over the hosted document when the server accepts one and offers no registration", async () => {
+        mocks.authorizationServer = { ...NO_REGISTRATION, clientIdMetadataDocumentSupported: true };
+        mocks.registerClient.mockClear();
+
+        const { stored } = await run({ clientId: "my-client" });
+
+        expect(mocks.registerClient).not.toHaveBeenCalled();
+        expect(stored).toMatchObject({ clientId: "my-client", clientSource: "own" });
+    });
+
+    it("signs in as a public client when no secret was saved", async () => {
+        mocks.authorizationServer = NO_REGISTRATION;
+
+        const { stored } = await run({ clientId: "public-client" });
+
+        expect(stored).toMatchObject({ clientId: "public-client", clientSource: "own", tokenEndpointAuthMethod: "none" });
+        expect(stored).not.toHaveProperty("encryptedClientSecret");
+    });
+
+    it("prefers the saved client over registration and over the hosted document", async () => {
+        mocks.authorizationServer = { ...NO_REGISTRATION, clientIdMetadataDocumentSupported: true, registrationEndpoint: "https://auth.example.com/register" };
+        mocks.registerClient.mockClear();
+
+        const { stored } = await run({ clientId: "my-client" });
+
+        expect(mocks.registerClient).not.toHaveBeenCalled();
+        expect(stored).toMatchObject({ clientId: "my-client", clientSource: "own" });
+    });
+
+    it("asks the person for a client when nothing else can sign in, storing nothing", async () => {
+        mocks.authorizationServer = NO_REGISTRATION;
+        mocks.registerClient.mockClear();
+
+        const { runMutation, started } = await run(null);
+
+        expect(started).toStrictEqual({
+            authorizationServerHost: "auth.example.com",
+            kind: "needs_client",
+            redirectUri: "https://app.example.com/dashboard/settings/connectors/callback",
+        });
+        expect(runMutation).not.toHaveBeenCalled();
+        expect(mocks.registerClient).not.toHaveBeenCalled();
+    });
+
+    it("still registers, then, a server that offers registration and has no saved client", async () => {
+        mocks.authorizationServer = { ...NO_REGISTRATION, registrationEndpoint: "https://auth.example.com/register" };
+        mocks.registerClient.mockClear();
+
+        const { stored } = await run(null);
+
+        expect(mocks.registerClient).toHaveBeenCalledOnce();
+        expect(stored).toMatchObject({ clientSource: "dcr" });
+    });
+
+    it("ignores a saved client for a catalogue connector", async () => {
+        mocks.authorizationServer = { ...NO_REGISTRATION, registrationEndpoint: "https://auth.example.com/register" };
+        mocks.registerClient.mockClear();
+
+        const { stored } = await run({ clientId: "my-client" }, { kind: "connector", slug: "notion" });
 
         expect(mocks.registerClient).toHaveBeenCalledOnce();
         expect(stored).toMatchObject({ clientSource: "dcr" });

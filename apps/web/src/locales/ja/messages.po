@@ -1260,6 +1260,10 @@ msgstr "{hiddenColumns, plural, other {他 # 列は表示されていません�
 msgid "{hiddenRemoved, plural, one {# invisible character was removed from your message.} other {# invisible characters were removed from your message.}}"
 msgstr "{hiddenRemoved, plural, other {メッセージから # 個の不可視文字を削除しました。}}"
 
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
+msgstr "{host} はアプリを自動登録しないため、このサーバーにはまだサインインできません"
+
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
 msgstr "{hostLabel}がこれらをマージキューに追加しました。まだマージされていません。チェックが通るとキューがマージします。"

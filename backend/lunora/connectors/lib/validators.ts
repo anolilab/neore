@@ -12,7 +12,7 @@ export const vTokenEndpointAuthMethod = v.union(v.literal("client_secret_basic")
 export const oauthClientRecordFields = {
     clientEnvPrefix: v.optional(v.string()),
     clientId: v.string(),
-    clientSource: v.union(v.literal("dcr"), v.literal("env"), v.literal("metadata")),
+    clientSource: v.union(v.literal("dcr"), v.literal("env"), v.literal("metadata"), v.literal("own")),
     encryptedClientSecret: v.optional(v.string()),
     issuer: v.string(),
     resource: v.string(),

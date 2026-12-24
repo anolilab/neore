@@ -682,6 +682,32 @@ export const widenOAuthClientSourceOnStates = defineMigration({
 });
 
 /**
+ * A connector grant's stored OAuth client (`clientSource`) gained the person's own client as a source. Only the union widened,
+ * so every stored client still fits. A no-op for each of the three tables that hold the shape, so `lunora prepare` records the
+ * wider shape in the baseline.
+ */
+export const widenOAuthClientSourceOwnOnConnectors = defineMigration({
+    id: "widen-oauth-client-source-own-on-connectors",
+    table: "userConnectors",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenOAuthClientSourceOwnOnMcpGrants = defineMigration({
+    id: "widen-oauth-client-source-own-on-mcp-grants",
+    table: "mcpServerGrants",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+export const widenOAuthClientSourceOwnOnStates = defineMigration({
+    id: "widen-oauth-client-source-own-on-states",
+    table: "oauthStates",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A steer entry gained the fields of a teammate's held message (`chat/lib/held-steer.ts`: `authorId`, the owner's window and
  * viewing times) and the states `held`, `vetoed` and `lapsed`. Only optional keys and a wider union, so every stored entry still
  * fits and reads as the run user's own, as before. A no-op, so `lunora prepare` records the wider shape in the baseline.
