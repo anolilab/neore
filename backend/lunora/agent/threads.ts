@@ -340,7 +340,7 @@ export const updateThread = internalMutation
     .input({
         /** The run failed in place: a snoozed thread wakes in this same write (`patchThread`). */
         failed: v.optional(v.boolean()),
-        /** A run's end: a chat archived meanwhile stays archived (`patchThread`). */
+        /** A run's status write (its end or its pause): a chat archived meanwhile stays archived (`patchThread`). */
         keepArchived: v.optional(v.boolean()),
         /** A question the thread waits on stays what it waits on: an approval does not overwrite it (a sub-agent's pause). */
         keepQuestion: v.optional(v.boolean()),

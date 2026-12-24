@@ -22,7 +22,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { addMessagesHandler } from "../agent/messages";
-import { insertThread } from "../agent/table-writes";
+import { insertThread, patchThread } from "../agent/table-writes";
 import {
     appendHostChunk,
     bumpedExpiry,
@@ -871,6 +871,7 @@ export const recordOpenedRunner = internalMutation
  * pause answered or ended in the meantime, a stale job, or one run twice writes nothing (the `dedupeKey` keeps a second run
  * from writing a second row). The row names the chat's title only, as a cloud chat's tool approval does, never the tool,
  * command or target, and carries no `approvalId`: the phone's Approve and Deny for it come from its key (`sendPhonePush`).
+ * A chat archived while the turn ran comes back in the same write: an archived chat's push is dropped (`hostPermissionPushNames`).
  */
 export const raiseHostPermissionAlert = internalMutation
     .input({ pauseSeq: v.number(), requestId: v.string().max(MAX_LENGTH.id), streamId: v.id("persistentStreams") })
@@ -888,13 +889,19 @@ export const raiseHostPermissionAlert = internalMutation
             return null;
         }
 
-        await notifyQuietly(ctx, {
+        const alert = await notifyQuietly(ctx, {
             dedupeKey: hostPermissionKey(stream._id, args.pauseSeq),
             link: `/chat/${thread._id}`,
             title: thread.title ?? "Chat",
             type: "tool_approval",
             userId: stream.userId,
         });
+
+        // Only with a new row, so a second run leaves a chat archived again alone. `running`, as the live turn left it: its end gives
+        // the thread back (`releaseThread`).
+        if (alert !== null && thread.status === "archived") {
+            await patchThread(ctx.db, thread._id, { status: "running", updatedAt: ctx.now });
+        }
 
         return null;
     });
