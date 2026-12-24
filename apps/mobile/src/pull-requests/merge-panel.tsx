@@ -1,13 +1,13 @@
 import type { MergeMethod } from "@neore/backend/source-control/types";
-import { useState } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 
 import { fill } from "@/chat/collections/text";
 import { COLORS } from "@/lib/colors";
 import { useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 
-import { mergeBlock, mergeMethods } from "./merge-rules";
+import { CONFIRM_AFTER_MS, mergeBlock, mergeMethods } from "./merge-rules";
 import { mergeText } from "./merge-text";
 import type { PullRequestSnapshot } from "./pull-requests-api";
 import { BUTTON, HEADING, QUIET_BUTTON, SMALL } from "./styles";
@@ -29,13 +29,24 @@ const MergeConfirmation = ({
     snapshot: PullRequestSnapshot;
 }) => {
     const text = mergeText();
-    // The confirmation takes presses once it is on screen: the second tap of a double tap on the button below must not confirm.
+    // The second tap of a double tap on the button below must not confirm: the press counts only after the person could have read it.
     const [isShown, setIsShown] = useState(false);
-    const isDisabled = isOff || !isShown;
+    const [isReady, setIsReady] = useState(false);
+    const isDisabled = isOff || !isReady;
+
+    useEffect(() => {
+        if (!isShown) {
+            return undefined;
+        }
+
+        const timer = setTimeout(setIsReady, CONFIRM_AFTER_MS, true);
+
+        return () => clearTimeout(timer);
+    }, [isShown]);
 
     return (
         <Modal animationType="fade" onRequestClose={onCancel} onShow={() => setIsShown(true)} transparent visible>
-            <View style={{ backgroundColor: "rgba(0, 0, 0, 0.4)", flex: 1, justifyContent: "center", padding: 24 }}>
+            <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }} style={{ backgroundColor: "rgba(0, 0, 0, 0.4)" }}>
                 <View accessibilityViewIsModal style={{ backgroundColor: COLORS.paper, borderRadius: 12, gap: 12, padding: 16 }}>
                     <Text accessibilityRole="header" style={{ ...HEADING, color: COLORS.ink }}>
                         {text.confirmTitle}
@@ -58,7 +69,7 @@ const MergeConfirmation = ({
                         <Text style={{ color: COLORS.paper }}>{text.confirm}</Text>
                     </Pressable>
                 </View>
-            </View>
+            </ScrollView>
         </Modal>
     );
 };

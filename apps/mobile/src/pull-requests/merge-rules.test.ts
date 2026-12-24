@@ -44,7 +44,7 @@ describe("whether a pull request may be merged from the phone", () => {
         // The host's own word does not outweigh a failure: a check whose requirement it withholds counts as required.
         ["checksFailing", snapshot({ rollup: { failing: 1, state: "failing" } })],
         ["checksPending", snapshot({ rollup: { state: "pending", waiting: ["e2e"] } })],
-        ["stack", snapshot({ merge: { stack: "unreadable" } })],
+        ["stackUnread", snapshot({ merge: { stack: "unreadable" } })],
         ["stack", snapshot({ merge: { stack: { baseBranch: "main", baseSha: "b1", members: [], number: 1 } } })],
         ["noMethod", snapshot({ merge: { methods: [] } })],
         ["baseUnknown", snapshot({ info: { baseSha: undefined } })],

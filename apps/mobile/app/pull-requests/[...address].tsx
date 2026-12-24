@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ScrollView, Text } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
+import { fill } from "@/chat/collections/text";
 import { addressFromRoute } from "@/pull-requests/address";
 import { Commits } from "@/pull-requests/commits";
 import { MergePanel } from "@/pull-requests/merge-panel";
@@ -21,7 +22,7 @@ type View = "commits" | "overview";
 const PullRequest = ({ address }: { address: PullRequestRef }) => {
     const text = pullRequestText();
     const [pressed, setPressed] = useState(0);
-    const { host, label } = useHostInfo(pressed);
+    const { host, isUnread, label } = useHostInfo(pressed);
     const pull = usePullRequest(address);
     const refresh = (): void => {
         setPressed((count) => count + 1);
@@ -52,6 +53,13 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
                 ]}
             />
             {status}
+            {isUnread
+                ? (
+                    <Text accessibilityRole="alert" style={{ paddingHorizontal: 16 }}>
+                        {fill(text.abilitiesUnread, { host: label })}
+                    </Text>
+                )
+                : null}
         </>
     );
 

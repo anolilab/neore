@@ -15,6 +15,7 @@ export type MergeBlock
         | "noMethod"
         | "reading"
         | "stack"
+        | "stackUnread"
         | "stale"
         | "unknown"
         | "unread";
@@ -37,6 +38,11 @@ export const mergeBlock = ({ checks, info, merge }: PullRequestSnapshot, isStale
     }
 
     const { methods, stack, state } = merge.value;
+
+    // The server refuses to merge a stack whose listing it cannot trust, on the web too: only the host can.
+    if (stack === "unreadable") {
+        return "stackUnread";
+    }
 
     // Merging one pull request of a stack lands every open one below it: the web lists them and asks for each. The phone does not.
     if (stack !== null) {
@@ -72,6 +78,9 @@ export const mergeBlock = ({ checks, info, merge }: PullRequestSnapshot, isStale
 
     return isStale ? "stale" : undefined;
 };
+
+/** How long the confirmation is on screen before it takes a press. Android reports it as shown when its fade starts, not when it ends. */
+export const CONFIRM_AFTER_MS = 700;
 
 /** The ways the repository allows, and the one to use: the person's choice while it is still allowed. */
 export const mergeMethods = (snapshot: PullRequestSnapshot, chosen: MergeMethod | null): { allowed: ReadonlyArray<MergeMethod>; method: MergeMethod | null } => {

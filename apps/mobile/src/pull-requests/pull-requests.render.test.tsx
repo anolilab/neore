@@ -12,6 +12,7 @@ import type { AuthValue } from "@/auth/auth-state";
 import { AuthContext } from "@/auth/auth-state";
 import { drainMicrotasks } from "@/lib/drain-microtasks";
 import { OfflineContext } from "@/offline/offline-context";
+import { CONFIRM_AFTER_MS } from "@/pull-requests/merge-rules";
 
 import PullRequestScreen from "../../app/pull-requests/[...address]";
 import PullRequestsScreen from "../../app/pull-requests/index";
@@ -283,6 +284,45 @@ describe("the pull request screens", () => {
             await show(PullRequestScreen);
         };
 
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        /** The time a person takes to read the confirmation. */
+        const readConfirmation = async () => {
+            await settle(() => vi.advanceTimersByTime(CONFIRM_AFTER_MS));
+        };
+
+        it("takes no press on a confirmation that has just opened, so a double tap does not merge", async () => {
+            await open(async () => {
+                return { sha: null, status: "ok" };
+            });
+            await press("Merge…");
+            await settle(() => vi.advanceTimersByTime(CONFIRM_AFTER_MS - 1));
+            await press("Merge now");
+
+            expect(harness.merges).toHaveLength(0);
+        });
+
+        it("says the host's abilities could not be read, instead of only leaving the merge out", async () => {
+            await open(async () => {
+                return { sha: null, status: "ok" };
+            });
+            harness.answers["getDevelopHost"] = async () => {
+                throw new TransportError("no envelope");
+            };
+            await show(PullRequestScreen, "u2");
+            harness.answers["getPullRequest"] = async () => pull("Add the thing", "u2");
+            await press("Refresh");
+
+            expect(control("Merge…")).toBeUndefined();
+            expect(container.textContent).toContain("controls such as merging are missing here");
+        });
+
         it("merges only after a second press that was shown the title and the branch, once, at the comparison on screen", async () => {
             await open(async () => {
                 return { sha: null, status: "ok" };
@@ -294,6 +334,8 @@ describe("the pull request screens", () => {
             expect(dialog?.textContent).toContain("Add the thing");
             expect(dialog?.textContent).toContain("Target branch: main");
             expect(harness.merges).toHaveLength(0);
+
+            await readConfirmation();
 
             const confirm = control("Merge now");
 
@@ -337,6 +379,7 @@ describe("the pull request screens", () => {
                 throw new TransportError("no envelope");
             });
             await press("Merge…");
+            await readConfirmation();
             await press("Merge now");
 
             expect(container.textContent).toContain("Look on Host before you try again");
