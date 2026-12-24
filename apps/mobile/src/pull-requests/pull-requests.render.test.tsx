@@ -711,6 +711,10 @@ describe("the pull request screens", () => {
             };
         });
 
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
         const openFile = async () => {
             await press("Files");
             await settle(() => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.startsWith("a.ts"))?.click());
@@ -778,6 +782,103 @@ describe("the pull request screens", () => {
                 { expected: comparison, number: 7, path: "a.ts", repository: "octo/hello", viewed: false },
             ]);
             expect(control("☐ Viewed")).toBeDefined();
+        });
+
+        it("keeps showing what was done when a read from before it lands later, until a newer read answers", async () => {
+            vi.useFakeTimers({ now: 1000, toFake: ["Date"] });
+
+            const threads = harness.answers["getReviewThreads"];
+            const older = Promise.withResolvers<undefined>();
+
+            take("setReviewThreadResolved", async () => {
+                return { status: "ok" };
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            harness.answers["getReviewThreads"] = async (args) => {
+                await older.promise;
+
+                return await threads?.(args);
+            };
+            await press("Refresh");
+            vi.setSystemTime(2000);
+            await press("Resolve");
+            await settle(() => older.resolve(undefined));
+            expect(control("Reopen")).toBeDefined();
+
+            // Reopened on the web since: this read started after the change, so it is the one to believe.
+            vi.setSystemTime(3000);
+            await press("Refresh");
+            expect(control("Resolve")).toBeDefined();
+        });
+
+        it("keeps a mark made while an older read of the marks was out, and reads them again on Refresh", async () => {
+            vi.useFakeTimers({ now: 1000, toFake: ["Date"] });
+
+            const marked = Promise.withResolvers<unknown>();
+
+            take("setFileViewed", async () => await marked.promise);
+            await show(PullRequestScreen);
+            await openFile();
+            await press("☐ Viewed, but changed since");
+            await press("Refresh");
+            vi.setSystemTime(2000);
+            await settle(() => marked.resolve({ status: "ok" }));
+            expect(control("☑ Viewed")).toBeDefined();
+
+            vi.setSystemTime(3000);
+            await press("Refresh");
+            expect(control("☐ Viewed, but changed since")).toBeDefined();
+        });
+
+        const replyAndLeave = async (answer: Answer) => {
+            const slow = Promise.withResolvers<undefined>();
+
+            take("replyToReviewThread", async (args) => {
+                await slow.promise;
+
+                return await answer(args);
+            });
+            await show(PullRequestScreen);
+            await openFile();
+            await press("Reply");
+            await type("Your reply", "Because of that");
+            await press("Send reply");
+            await show(() => null);
+
+            return slow;
+        };
+
+        const reopenReply = async () => {
+            await show(PullRequestScreen);
+            await openFile();
+            await press("Reply");
+        };
+
+        it("does not offer a posted reply again when the screen was left before the answer", async () => {
+            const slow = await replyAndLeave(async () => {
+                return { commentId: "c2", status: "ok" };
+            });
+
+            await settle(() => slow.resolve(undefined));
+            await reopenReply();
+
+            expect(field("Your reply")?.value).toBe("");
+        });
+
+        it("warns about a reply that may have been posted, before and after its answer failed to come", async () => {
+            const slow = await replyAndLeave(async () => {
+                throw new TransportError("no envelope");
+            });
+
+            await reopenReply();
+            expect(field("Your reply")?.value).toBe("Because of that");
+            expect(container.textContent).toContain("may have taken this. Look there");
+
+            await show(() => null);
+            await settle(() => slow.resolve(undefined));
+            await reopenReply();
+            expect(container.textContent).toContain("may have taken this. Look there");
         });
 
         it("offers none of these while offline", async () => {

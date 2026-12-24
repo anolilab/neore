@@ -40,7 +40,7 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
     };
     const merging = useMerge(address, label, pull.refresh);
     const writes = useHostWrites(label);
-    const conversations = useConversations({ address, capabilities: host?.capabilities, read: threads, writes });
+    const conversations = useConversations({ address, capabilities: host?.capabilities, host: label, read: threads, writes });
     const review = useReview(address, label, pull.data?.info.headSha, refresh);
     const [view, setView] = useState<View>("overview");
     const { data: snapshot } = pull;

@@ -236,7 +236,10 @@ export const useReview = (address: PullRequestRef, host: string, headSha: string
                 unsavedText.forget(box, kept);
             }
 
-            setComposer({ body: unsavedText.get(box) ?? body, error: undefined, place });
+            const text = unsavedText.get(box);
+
+            // A save of it may still be out, from before the screen was left: the next save looks in the draft first.
+            setComposer({ body: text ?? body, error: undefined, place, ...text !== undefined && { sentBody: text } });
         },
         remove: async (commentId) =>
             await alone("edit", async () => {

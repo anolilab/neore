@@ -2,17 +2,17 @@ import { api } from "@neore/backend/api";
 import type { HostCapabilityReportInput } from "@neore/backend/source-control/capabilities";
 import { isHostCapabilityAvailable } from "@neore/backend/source-control/capabilities";
 import type { PullRequestRef, ReviewThread } from "@neore/backend/source-control/types";
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { useState } from "react";
 
 import { useAuth } from "@/auth/auth-state";
+import { fill } from "@/chat/collections/text";
 import { getClient } from "@/lib/lunora";
 
-import type { ThreadChanges } from "./conversation-rules";
-import { NO_CHANGES, withChanges } from "./conversation-rules";
+import type { ThreadChange } from "./conversation-rules";
+import { notYetRead, withChanges } from "./conversation-rules";
 import { conversationText } from "./conversation-text";
 import { unsavedText } from "./unsaved-text";
-import type { HostPage, HostPages } from "./use-host-read";
+import type { HostPages } from "./use-host-read";
 import type { HostWrites } from "./use-host-writes";
 
 /** The reply being typed. Held by the screen, so a refresh of the diff under it does not take the text away. */
@@ -40,35 +40,24 @@ export interface Conversations {
     typeReply: (body: string) => void;
 }
 
-type FirstPage = HostPage<ReviewThread, string> | undefined;
-
 /** The review conversations of a pull request, with a reply and resolving. Both are written on the host at once, apart from the review. */
 export const useConversations = ({
     address,
     capabilities,
+    host,
     read,
     writes,
 }: {
     address: PullRequestRef;
     capabilities: HostCapabilityReportInput | undefined;
+    host: string;
     read: HostPages<ReviewThread, string>;
     writes: HostWrites;
 }): Conversations => {
     const userId = useAuth().user?.id;
     const [reply, setReply] = useState<Reply | undefined>();
-    // Kept with the read they were made over: a newer one has them itself.
-    const [changed, setChanged] = useState<{ changes: ThreadChanges; over: FirstPage }>({ changes: NO_CHANGES, over: undefined });
-    const latest = useRef<FirstPage>(undefined);
+    const [changes, setChanges] = useState<ReadonlyArray<ThreadChange>>([]);
     const boxOf = (thread: ReviewThread): string => `${userId ?? ""}:${address.repository}#${String(address.number)}:reply:${thread.id}`;
-
-    useEffect(() => {
-        latest.current = read.data;
-    }, [read.data]);
-
-    const change = (make: (changes: ThreadChanges) => ThreadChanges): void =>
-        setChanged((current) => {
-            return { changes: make(current.over === latest.current ? current.changes : NO_CHANGES), over: latest.current };
-        });
 
     return {
         canReply: (thread) => thread.comments.length > 0 && isHostCapabilityAvailable(capabilities, "review.replies"),
@@ -82,7 +71,11 @@ export const useConversations = ({
             unsavedText.set(boxOf(reply.thread), undefined);
             setReply(undefined);
         },
-        openReply: (thread) => setReply({ body: unsavedText.get(boxOf(thread)) ?? "", error: undefined, thread }),
+        openReply: (thread) => {
+            const box = boxOf(thread);
+
+            setReply({ body: unsavedText.get(box) ?? "", error: unsavedText.warningOf(box), thread });
+        },
         reply,
         sendReply: async () => {
             const [first] = reply?.thread.comments ?? [];
@@ -92,8 +85,15 @@ export const useConversations = ({
             }
 
             const { body, thread } = reply;
+            const box = boxOf(thread);
+            const text = conversationText();
+
+            // Until the host answers it may have the reply: someone who leaves and comes back to the text is told so.
+            unsavedText.warn(box, body, fill(text.unconfirmed, { host }));
+
             const outcome = await writes.send(
                 thread.id,
+                text.replySent,
                 async (signal) =>
                     await getClient().action(api.source_control.review_functions.replyToReviewThread, { ...address, body, commentId: first.id }, { signal }),
             );
@@ -111,33 +111,32 @@ export const useConversations = ({
                 return outcome.words === undefined ? undefined : { ...current, error: outcome.words };
             });
 
-            if (outcome.answer !== undefined) {
-                const { commentId } = outcome.answer;
-                const text = conversationText();
+            if (outcome.answer === undefined) {
+                unsavedText.warn(box, body, outcome.words);
 
-                unsavedText.forget(boxOf(thread), body);
-                change(({ replies, resolved }) => {
-                    const comment = { authorLogin: text.you, body, createdAt: Date.now(), id: commentId };
-
-                    return { replies: { ...replies, [thread.id]: [...replies[thread.id] ?? [], comment] }, resolved };
-                });
-                AccessibilityInfo.announceForAccessibility(text.replySent);
+                return;
             }
+
+            const at = Date.now();
+            const sent = { authorLogin: text.you, body, createdAt: at, id: outcome.answer.commentId };
+
+            unsavedText.forget(box, body);
+            setChanges((current) => [...current, { at, reply: sent, threadId: thread.id }]);
         },
-        threads: withChanges(read.items, changed.over === read.data ? changed.changes : NO_CHANGES),
+        threads: withChanges(read.items, notYetRead(changes, read.readAt)),
         toggle: async (thread) => {
             const isResolved = !thread.isResolved;
             const outcome = await writes.send(
                 thread.id,
+                isResolved ? conversationText().resolvedNow : conversationText().reopenedNow,
                 async (signal) =>
                     await getClient().action(api.source_control.review_functions.setReviewThreadResolved, { resolved: isResolved, threadId: thread.id }, { signal }),
             );
 
             if (outcome?.answer !== undefined) {
-                change(({ replies, resolved }) => {
-                    return { replies, resolved: { ...resolved, [thread.id]: isResolved } };
-                });
-                AccessibilityInfo.announceForAccessibility(isResolved ? conversationText().resolvedNow : conversationText().reopenedNow);
+                const at = Date.now();
+
+                setChanges((current) => [...current, { at, isResolved, threadId: thread.id }]);
             }
         },
         typeReply: (body) => {

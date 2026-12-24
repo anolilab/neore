@@ -1,17 +1,16 @@
 import { api } from "@neore/backend/api";
 import type { PullComparison, PullRequestRef, ViewedFile, ViewedState } from "@neore/backend/source-control/types";
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { useEffect, useState } from "react";
 
 import { getClient } from "@/lib/lunora";
 import { settleQuietly } from "@/offline/quietly";
 
 import type { HostFailure } from "./ask-host";
+import { notYetRead } from "./conversation-rules";
 import { conversationText } from "./conversation-text";
 import { readViewedPage } from "./files-api";
 import { comparisonKey } from "./pull-requests-api";
-import type { HostPage } from "./use-host-read";
-import { useHostPages, useRetryOnRefresh } from "./use-host-read";
+import { useHostPages, useOnRefresh } from "./use-host-read";
 import type { HostWrites } from "./use-host-writes";
 
 export interface ViewedFiles {
@@ -22,7 +21,13 @@ export interface ViewedFiles {
     states: ReadonlyMap<string, ViewedState> | undefined;
 }
 
-type FirstPage = HostPage<ViewedFile, string> | undefined;
+/** A mark made here: when the host took it, and the comparison it was made at. */
+interface Mark {
+    at: number;
+    comparison: string;
+    path: string;
+    state: ViewedState;
+}
 
 /** Which files the person marked as viewed. The marks are the host's own, so they are on its page and on the web too. */
 export const useViewedFiles = ({
@@ -41,8 +46,9 @@ export const useViewedFiles = ({
     shown: PullComparison;
     writes: HostWrites;
 }): ViewedFiles => {
+    const comparison = comparisonKey(shown);
     const read = useHostPages<ViewedFile, string>(
-        `viewed:${String(isOffered)}:${address.repository}#${String(address.number)}:${comparisonKey(shown)}`,
+        `viewed:${String(isOffered)}:${address.repository}#${String(address.number)}:${comparison}`,
         async (after, context) => {
             if (!isOffered) {
                 return { status: "ok", value: { items: [], next: undefined } };
@@ -51,16 +57,11 @@ export const useViewedFiles = ({
             return await readViewedPage(getClient(), address, after, context);
         },
     );
-    // Marks made here, over the read they were made on: a newer one has them itself.
-    const [marked, setMarked] = useState<{ marks: ReadonlyMap<string, ViewedState>; over: FirstPage }>({ marks: new Map(), over: undefined });
-    const latest = useRef<FirstPage>(undefined);
+    const [marks, setMarks] = useState<ReadonlyArray<Mark>>([]);
     const { hasMore, isLoadingMore, loadMore, moreFailure } = read;
 
-    useRetryOnRefresh(pressed, { failure: read.failure ?? moreFailure, refresh: read.refresh });
-
-    useEffect(() => {
-        latest.current = read.data;
-    }, [read.data]);
+    // Marks change on the host's own page and on the web too.
+    useOnRefresh(pressed, read.refresh);
 
     // A file's mark can be on any page, so all of them are read (the host lists a bounded number of files).
     useEffect(() => {
@@ -70,12 +71,13 @@ export const useViewedFiles = ({
     }, [hasMore, isLoadingMore, loadMore, moreFailure]);
 
     const isKnown = isOffered && read.data !== undefined && !hasMore;
-    const marks = marked.over === read.data ? marked.marks : undefined;
+    const own = notYetRead(marks, read.readAt).filter((mark) => mark.comparison === comparison);
 
     return {
         failure: read.failure ?? moreFailure,
         mark: async (path, isViewed) => {
-            const outcome = await writes.send(path, async (signal) => {
+            const done = isViewed ? conversationText().markedViewed : conversationText().markedUnviewed;
+            const outcome = await writes.send(path, done, async (signal) => {
                 const answer = await getClient().action(
                     api.source_control.review_functions.setFileViewed,
                     { ...address, expected: shown, path, viewed: isViewed },
@@ -90,14 +92,11 @@ export const useViewedFiles = ({
             });
 
             if (outcome?.answer !== undefined) {
-                setMarked((current) => {
-                    const before = current.over === latest.current ? current.marks : new Map<string, ViewedState>();
+                const mark = { at: Date.now(), comparison, path, state: isViewed ? "viewed" as const : "unviewed" as const };
 
-                    return { marks: new Map(before).set(path, isViewed ? "viewed" : "unviewed"), over: latest.current };
-                });
-                AccessibilityInfo.announceForAccessibility(isViewed ? conversationText().markedViewed : conversationText().markedUnviewed);
+                setMarks((current) => [...current, mark]);
             }
         },
-        states: isKnown ? new Map([...read.items.map((file) => [file.path, file.state] as const), ...marks ?? []]) : undefined,
+        states: isKnown ? new Map([...read.items, ...own].map(({ path, state }) => [path, state])) : undefined,
     };
 };
