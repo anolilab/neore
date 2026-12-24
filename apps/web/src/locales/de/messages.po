@@ -26404,7 +26404,7 @@ msgstr "Noch nicht gelesen."
 msgid "Not sent"
 msgstr "Nicht senden"
 
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Not sent to {names}."
 msgstr "Nicht an {names} gesendet."
 
@@ -34297,7 +34297,7 @@ msgstr "Während einer Antwort senden"
 msgid "Send: {snippet}"
 msgstr "Senden: {snippet}"
 
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Sending again also repeats the message for the models that already got it."
 msgstr "Erneutes Senden wiederholt die Nachricht auch für die Modelle, die sie schon erhalten haben."
 
@@ -39676,7 +39676,7 @@ msgid "The operating system keychain"
 msgstr "Der Schlüsselbund des Betriebssystems"
 
 #: src/features/chat/core/context/chat-context.tsx
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "In diesem Chat wartet eine offene Anfrage, die nur die Eigentümerin oder der Eigentümer beantworten kann. Deine Nachricht bleibt im Eingabefeld."
 
@@ -41029,7 +41029,7 @@ msgid "This is not a valid branch name."
 msgstr "Das ist kein gültiger Branch-Name."
 
 #: src/features/chat/core/context/chat-context.tsx
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "This is paused, so nothing new starts. Your message is still in the composer."
 msgstr "Dies ist pausiert, daher startet nichts Neues. Deine Nachricht steht noch im Eingabefeld."
 
@@ -46350,7 +46350,7 @@ msgid "Your message changed while the uploads ran, so it was not sent. Press sen
 msgstr "Deine Nachricht hat sich während der Uploads geändert, daher wurde sie nicht gesendet. Drücke auf Senden, um sie zu senden."
 
 #: src/features/chat/core/context/chat-context.tsx
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "Deine Nachricht enthält unangemessene Inhalte und kann nicht gesendet werden."
 
