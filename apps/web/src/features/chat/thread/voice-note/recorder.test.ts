@@ -212,6 +212,24 @@ describe(startVoiceRecorder, () => {
         await expect(finished).resolves.toMatchObject({ isCut: false, text: "First sentence. Second sentence." });
     });
 
+    it("is complete when the server finds nothing left to write down after the last commit", async () => {
+        fetchScribeToken.mockResolvedValue("token");
+
+        const { recorder } = await start();
+
+        speak(1);
+        await vi.waitFor(() => expect(socket().readyState).toBe(FakeSocket.CONNECTING));
+        socket().open();
+        socket().tell({ message_type: "committed_transcript", text: "Move the review." });
+
+        const finished = recorder.finish();
+
+        await vi.waitFor(() => expect(socket().sent.at(-1)?.commit).toBe(true));
+        socket().tell({ error: "too little audio", message_type: "commit_throttled" });
+
+        await expect(finished).resolves.toMatchObject({ isCut: false, text: "Move the review." });
+    });
+
     it("says words may be missing when the connection drops before the last ones", async () => {
         fetchScribeToken.mockResolvedValue("token");
 

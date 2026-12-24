@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
+import { sendVoiceModeEvent } from "@/features/chat/voice-mode/voice-mode-store";
 import { showError, showInfo } from "@/lib/toast";
 
 import type { RecordedNote } from "./recorder";
@@ -90,6 +91,8 @@ export const useVoiceNoteRecording = ({ onClosed, onRecorded }: { onClosed: () =
             return;
         }
 
+        // Hands-free mode would take the microphone back afterwards, and send the draft with the note in it by itself.
+        sendVoiceModeEvent({ type: "STOP" });
         isStartingRef.current = true;
         sessionRef.current?.cancel();
 

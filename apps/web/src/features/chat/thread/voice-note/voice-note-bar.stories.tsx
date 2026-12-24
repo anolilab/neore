@@ -32,8 +32,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Recording: Story = {
     play: async ({ args, canvas, userEvent }) => {
-        // Stop has focus, so Enter ends the recording.
-        await expect(canvas.getByRole("button", { name: "Stop" })).toHaveFocus();
+        // Done has focus, so Enter ends the recording.
+        await expect(canvas.getByRole("button", { name: "Done" })).toHaveFocus();
         await userEvent.keyboard("{Enter}");
         await expect(args.session.finish).toHaveBeenCalledOnce();
         await expect(canvas.getByText("0:24 / 2:00")).toBeVisible();

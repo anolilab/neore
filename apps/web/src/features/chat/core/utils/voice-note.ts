@@ -9,6 +9,9 @@ export interface VoiceNote {
     transcript: string;
 }
 
+/** Whether a stored value is a note's words; storage is read back as untrusted. */
+export const isVoiceNote = (value: unknown): value is VoiceNote => typeof (value as Partial<VoiceNote> | null | undefined)?.transcript === "string";
+
 /** What the model the message goes to gets of a recording. */
 export type NoteReach =
     /** It hears it. */

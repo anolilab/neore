@@ -5,7 +5,7 @@ import { MAX_VOICE_NOTE_SECONDS } from "@neore/backend/document-limits";
 import { Button } from "@neore/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import cn from "@neore/ui/utils/cn";
-import { Loader2Icon, SquareIcon, XIcon } from "lucide-react";
+import { CheckIcon, Loader2Icon, XIcon } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
@@ -29,7 +29,7 @@ const VoiceNoteBar: FC<VoiceNoteBarProps> = ({ onCancel, onRetry, session }) => 
     const { failure, levels, phase, seconds } = useSyncExternalStore(session.subscribe, session.getState, session.getState);
     const mainButtonRef = useRef<HTMLButtonElement>(null);
 
-    // The menu that opened the bar is gone, so focus moves to what a person needs next: stop, or try again.
+    // The menu that opened the bar is gone, so focus moves to what a person needs next: finish, or try again.
     useEffect(() => {
         if (phase === "recording" || phase === "failed") {
             mainButtonRef.current?.focus();
@@ -124,8 +124,9 @@ const VoiceNoteBar: FC<VoiceNoteBarProps> = ({ onCancel, onRetry, session }) => 
                 size="sm"
                 type="button"
             >
-                <SquareIcon aria-hidden="true" className="size-3 fill-current" />
-                {t`Stop`}
+                {/* Not "Stop": a streaming reply's own Stop can be right beside it */}
+                <CheckIcon aria-hidden="true" className="size-3.5" />
+                {t`Done`}
             </Button>
         </div>
     );

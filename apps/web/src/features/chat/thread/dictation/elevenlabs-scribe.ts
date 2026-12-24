@@ -30,9 +30,6 @@ const FLUSH_QUIET_MS = 700;
 /** Audio captured before the socket opens is buffered, up to ~5 s. */
 const MAX_BUFFERED_CHUNKS = 50;
 
-/** The answers to a final commit that say there was nothing left to write down. */
-const NOTHING_LEFT_TYPES = new Set(["commit_throttled", "insufficient_audio_activity"]);
-
 const ERROR_MESSAGE_TYPES = new Set([
     "auth_error",
     "chunk_size_exceeded",
@@ -83,7 +80,7 @@ export interface ScribeConnection {
 }
 
 /** What the server says while a stop waits for the last words. */
-type FinalAnswer = "commit" | "lost" | "nothing-left" | "partial";
+type FinalAnswer = "commit" | "lost" | "partial" | "refused";
 
 type ScribeServerMessage = { error?: string; message?: string; message_type?: string; text?: string };
 
@@ -243,7 +240,7 @@ export const openScribeConnection = ({
             }
             default: {
                 if (data.message_type && ERROR_MESSAGE_TYPES.has(data.message_type)) {
-                    fail(data.error ?? data.message ?? data.message_type, NOTHING_LEFT_TYPES.has(data.message_type) ? "nothing-left" : "lost");
+                    fail(data.error ?? data.message ?? data.message_type, "refused");
                 }
             }
         }
@@ -300,8 +297,9 @@ export const openScribeConnection = ({
                     let timer = setTimeout(resolve, flush ? FLUSH_TIMEOUT_MS : FINAL_COMMIT_TIMEOUT_MS, false);
 
                     onAnswer = (answer) => {
-                        if (answer === "lost" || answer === "nothing-left") {
-                            resolve(answer === "nothing-left");
+                        if (answer === "lost" || answer === "refused") {
+                            // A refused commit (too little to write down, for one) loses nothing unless text was still unfinished.
+                            resolve(answer === "refused" && !hasUncommitted);
                         } else if (flush) {
                             // Not the end yet: a commit for an earlier pause can come first, with more to follow.
                             clearTimeout(timer);

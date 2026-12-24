@@ -24,6 +24,7 @@ import type { ReferenceSelection } from "@/features/chat/components/reference-pi
 import type { MediaRunOverrides } from "@/features/chat/core/context/send-message";
 import type { SearchMode } from "@/features/chat/core/stores/model-store";
 import type { VoiceNote } from "@/features/chat/core/utils/voice-note";
+import { isVoiceNote } from "@/features/chat/core/utils/voice-note";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 
 /**
@@ -313,8 +314,6 @@ interface StoredPromptQueue {
 }
 
 const ATTACHMENT_KINDS: ReadonlySet<string> = new Set(["document", "file", "image"]);
-
-const isVoiceNote = (value: unknown): value is VoiceNote => typeof (value as Partial<VoiceNote> | null | undefined)?.transcript === "string";
 
 /** Storage is read back as untrusted: an entry missing a field, or with a blank file id, is not an attachment. */
 const readStoredAttachment = (value: unknown): StoredAttachment | undefined => {

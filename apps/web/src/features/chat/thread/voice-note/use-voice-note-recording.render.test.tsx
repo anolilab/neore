@@ -4,6 +4,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { sendVoiceModeEvent, useVoiceModeStore } from "@/features/chat/voice-mode/voice-mode-store";
+
 import { useVoiceNoteRecording } from "./use-voice-note-recording";
 import type { VoiceNoteState } from "./voice-note-session";
 
@@ -91,6 +93,16 @@ describe(useVoiceNoteRecording, () => {
 
         expect(createVoiceNoteSession).toHaveBeenCalledOnce();
         expect(options().lang).toBe("de");
+    });
+
+    it("ends hands-free mode for good, so it cannot send the draft with the note by itself afterwards", async () => {
+        sendVoiceModeEvent({ type: "START" });
+
+        expect(useVoiceModeStore.getState().state.phase).not.toBe("idle");
+
+        await start();
+
+        expect(useVoiceModeStore.getState().state.phase).toBe("idle");
     });
 
     it("hands the note over, closes the bar, and says so when it ended by itself", async () => {

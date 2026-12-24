@@ -8,6 +8,7 @@
  */
 
 import { stripHiddenText } from "@neore/ai/utils";
+import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { forgetPdfUrls } from "@neore/ui/utils/pdf-preview-event";
 import { create } from "zustand";
@@ -325,6 +326,8 @@ export const useChatUIStore = create<ChatUIStore>()(
                         name: file.name,
                         status: "pending",
                         type: attachmentKindOf(file.type),
+                        // However it got here (recorded, dropped, from the vault), a recording is a note: its card says what a model gets of it.
+                        ...(file.type === VOICE_NOTE_MIME_TYPE && { voiceNote: { transcript: "" } }),
                     };
 
                     set((state) => {
