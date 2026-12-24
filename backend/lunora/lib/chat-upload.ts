@@ -17,7 +17,7 @@ import { storeFile } from "../agent/client";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "./chat-upload-codes";
 import { isUploadId, STAGING_TTL_MS, stagedPurposeIs, stagingKeyFor, stagingPrefixFor, uploadStatePrefixFor } from "./chat-upload-staging";
 import { contentMatchesType, SNIFF_BYTES } from "./content-sniff";
-import { MAX_EXTRACTION_DOCUMENT_BYTES, VOICE_NOTE_MIME_TYPE, chatAttachmentLimit } from "./document-limits";
+import { chatAttachmentLimit, MAX_EXTRACTION_DOCUMENT_BYTES, VOICE_NOTE_MIME_TYPE } from "./document-limits";
 import { storageLogger } from "./logger";
 import { isServiceBound } from "./services";
 import { UPLOAD_ALLOWED_MIME } from "../vault/lib/file-constants";

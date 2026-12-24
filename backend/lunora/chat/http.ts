@@ -52,6 +52,7 @@ import {
     parseNotTypedDraft,
     withNotTypedMarks,
 } from "../lib/not-typed-text";
+import { isVoiceTranscriptPart } from "../lib/voice-transcript";
 import { documentTextPart, guestNoteIdOfMessage, guestTextPart, outsideAgentTextPart } from "./lib/attached-text";
 import { unsendableGuestText } from "./lib/guest-link-store";
 import { formatPageContextPart, parsePageContext } from "./lib/page-context";
@@ -424,7 +425,7 @@ export interface ChatStartBody {
     threadId?: string;
     /** The passcode proof for a locked thread (`agent/thread-passcode.ts`). Forwarded by the gateway as is. */
     unlockProof?: string;
-    /** The words of the voice note among `fileIds` (`lib/voice-note.ts`), for models that cannot hear it and for people who read. */
+    /** The words of the voice note among `fileIds` (`lib/voice-note.ts`). */
     voiceTranscript?: string;
 }
 
@@ -1086,7 +1087,7 @@ const runChatStartOnShard = async (
     // Marked once the sign-in is read, below: the prompt text the owner may not have typed.
     const promptPart = messageContent[0];
 
-    const transcriptPart = voiceTranscript === undefined || storedTranscriptOf([promptPart]) !== undefined ? undefined : voiceTranscriptPart(voiceTranscript);
+    const transcriptPart = voiceTranscript === undefined || isVoiceTranscriptPart(promptPart) ? undefined : voiceTranscriptPart(voiceTranscript);
 
     if (transcriptPart) {
         messageContent.push(transcriptPart);
