@@ -10,6 +10,8 @@ import { act, render } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
 import type { ThreadViewportRef } from "./thread-viewport";
 import ThreadViewport from "./thread-viewport";
 
@@ -19,7 +21,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
             return { activeStreamId: null };
         },
         useChatMessages: () => {
-            return { loadMore: () => {}, messages: [{ id: "m1" }], messagesReady: true, messagesStatus: "Exhausted" };
+            return { loadMore: () => {}, messages: [{ id: "m1", parts: [], role: "user", text: "Prompt" }], messagesReady: true, messagesStatus: "Exhausted" };
         },
     };
 });
@@ -86,7 +88,8 @@ const playResize = (): void => {
 /** Smooth scrolls the viewport was asked for; they move the view only when the test plays them. */
 const smoothScrolls: number[] = [];
 
-const mount = (ref?: React.RefObject<ThreadViewportRef | null>): HTMLElement => {
+/** `beforeFirstFrame` places the rows on screen before the viewport looks at them. */
+const mount = (ref?: React.RefObject<ThreadViewportRef | null>, beforeFirstFrame?: (viewport: HTMLElement) => void): HTMLElement => {
     render(
         <ThreadViewport ref={ref}>
             <div data-list-message-id="m1">
@@ -125,6 +128,7 @@ const mount = (ref?: React.RefObject<ThreadViewportRef | null>): HTMLElement => 
         },
     });
 
+    beforeFirstFrame?.(viewport);
     // The first scroll to the bottom runs a frame after the messages are ready.
     runFrames(1);
 
@@ -300,6 +304,53 @@ describe("thread viewport while message rows settle", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    describe("opening at the last message the person sent", () => {
+        /** Where the prompt's row is on screen once the chat stands at its end; the browser's `scrollIntoView` moves the view by as much. */
+        const openWith = (rowTop: number, isOn = true): void => {
+            useUIStateStore.setState((state) => {
+                return { preferences: { ...state.preferences, openAtLastMessage: isOn } };
+            });
+
+            mount(undefined, (viewport) => {
+                const row = viewport.querySelector<HTMLElement>('[data-list-message-id="m1"]')!;
+
+                row.getBoundingClientRect = () => new DOMRect(0, rowTop, 600, 100);
+                row.scrollIntoView = () => {
+                    layout.scrollTop += rowTop;
+                };
+            });
+        };
+
+        afterEach(() => {
+            globalThis.location.hash = "";
+            useUIStateStore.setState((state) => {
+                return { preferences: { ...state.preferences, openAtLastMessage: undefined } };
+            });
+        });
+
+        it("puts a prompt that is above the view at its top, and leaves the reader there as the reply grows", () => {
+            openWith(-3000);
+
+            expect(layout.scrollTop).toBe(10_000 - CLIENT_HEIGHT - 3000);
+
+            layout.scrollHeight += 500;
+            playResize();
+
+            expect(layout.scrollTop).toBe(10_000 - CLIENT_HEIGHT - 3000);
+        });
+
+        it.each([
+            ["the setting is off", -3000, false, ""],
+            ["the prompt and its reply fit in the view", 200, true, ""],
+            ["the address names a message", -3000, true, "#message-m0"],
+        ])("opens at the end when %s", (_label, rowTop, isOn, hash) => {
+            globalThis.location.hash = hash;
+            openWith(rowTop, isOn);
+
+            expect(layout.scrollTop).toBe(10_000 - CLIENT_HEIGHT);
+        });
     });
 
     it("follows growth it skipped while a wheel turn went to an inner panel", () => {

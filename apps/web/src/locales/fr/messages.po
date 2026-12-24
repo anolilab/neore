@@ -2347,6 +2347,10 @@ msgstr "Un chat attend votre réponse ou votre approbation"
 msgid "A chat on a custom endpoint cannot start a side chat."
 msgstr "Une conversation sur un point de terminaison personnalisé ne peut pas démarrer une conversation parallèle."
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+msgid "A chat opens with your last message at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
+msgstr "Le chat s’ouvre avec votre dernier message en haut, pour lire la réponse depuis le début. Si cette option est désactivée, il s’ouvre à la fin. Enregistré uniquement dans ce navigateur."
+
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply failed"
 msgstr "Une réponse du chat a échoué"
@@ -6358,6 +6362,10 @@ msgstr "Bots"
 #: src/features/vault/components/site-logins.tsx
 msgid "Bots that may use it"
 msgstr "Bots autorisés à l’utiliser"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "bottom"
+msgstr "bas"
 
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Bottom"
@@ -26970,6 +26978,11 @@ msgstr "Ouvrir la conversation"
 msgid "Open chats"
 msgstr "Chats ouverts"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Open chats at my last message"
+msgstr "Ouvrir les chats à mon dernier message"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Open Code"
 msgstr "Ouvrir Code"
@@ -29054,6 +29067,10 @@ msgstr "Portugais (Portugal)"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Pose Detection"
 msgstr "Détection de pose"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "position"
+msgstr "position"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Position"
@@ -33143,6 +33160,10 @@ msgstr "La capture d’écran a échoué. Veuillez réessayer."
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Screenshot"
 msgstr "Capture d’écran"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "scroll"
+msgstr "défilement"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Scroll"

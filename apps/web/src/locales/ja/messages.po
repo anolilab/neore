@@ -2347,6 +2347,10 @@ msgstr "チャットがあなたの入力または承認を待っています"
 msgid "A chat on a custom endpoint cannot start a side chat."
 msgstr "カスタムエンドポイント上のチャットではサイドチャットを開始できません。"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+msgid "A chat opens with your last message at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
+msgstr "チャットは自分の最後のメッセージが一番上に表示された状態で開き、返信を最初から読めます。オフの場合は末尾で開きます。このブラウザーにのみ保存されます。"
+
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply failed"
 msgstr "チャットの返信が失敗しました"
@@ -6358,6 +6362,10 @@ msgstr "ボット"
 #: src/features/vault/components/site-logins.tsx
 msgid "Bots that may use it"
 msgstr "使用できるボット"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "bottom"
+msgstr "末尾"
 
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Bottom"
@@ -26970,6 +26978,11 @@ msgstr "チャットを開く"
 msgid "Open chats"
 msgstr "開いているチャット"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Open chats at my last message"
+msgstr "自分の最後のメッセージからチャットを開く"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Open Code"
 msgstr "コードを開く"
@@ -29054,6 +29067,10 @@ msgstr "ポルトガル語（ポルトガル）"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Pose Detection"
 msgstr "ポーズ検出"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "position"
+msgstr "位置"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Position"
@@ -33143,6 +33160,10 @@ msgstr "画面のキャプチャに失敗しました。もう一度お試しく
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Screenshot"
 msgstr "スクリーンショット"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "scroll"
+msgstr "スクロール"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Scroll"

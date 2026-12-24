@@ -2347,6 +2347,10 @@ msgstr "Ein Chat braucht deine Eingabe oder Freigabe"
 msgid "A chat on a custom endpoint cannot start a side chat."
 msgstr "Ein Chat auf einem benutzerdefinierten Endpunkt kann keinen Nebenchat starten."
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+msgid "A chat opens with your last message at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only."
+msgstr "Ein Chat öffnet sich mit deiner letzten Nachricht oben, sodass du die Antwort von Anfang an liest. Ist dies aus, öffnet er sich am Ende. Nur in diesem Browser gespeichert."
+
 #: src/features/notifications/hooks/use-chat-run-toasts.ts
 msgid "A chat reply failed"
 msgstr "Eine Chat-Antwort ist fehlgeschlagen"
@@ -6358,6 +6362,10 @@ msgstr "Bots"
 #: src/features/vault/components/site-logins.tsx
 msgid "Bots that may use it"
 msgstr "Bots, die ihn nutzen dürfen"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "bottom"
+msgstr "Ende"
 
 #: src/features/workflow/components/nodes/outpaint-node.tsx
 msgid "Bottom"
@@ -26970,6 +26978,11 @@ msgstr "Chat öffnen"
 msgid "Open chats"
 msgstr "Offene Chats"
 
+#: src/features/settings/components/account/open-at-last-message-setting.tsx
+#: src/features/settings/lib/settings-keywords.ts
+msgid "Open chats at my last message"
+msgstr "Chats bei meiner letzten Nachricht öffnen"
+
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Open Code"
 msgstr "Code öffnen"
@@ -29054,6 +29067,10 @@ msgstr "Portugiesisch (Portugal)"
 #: src/features/workflow/components/nodes/controlnet-node.tsx
 msgid "Pose Detection"
 msgstr "Posenerkennung"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "position"
+msgstr "Position"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Position"
@@ -33143,6 +33160,10 @@ msgstr "Die Bildschirmaufnahme ist fehlgeschlagen. Bitte versuche es erneut."
 #: ../../packages/chat-ui/src/chat/message-content.tsx
 msgid "Screenshot"
 msgstr "Screenshot"
+
+#: src/features/settings/lib/settings-keywords.ts
+msgid "scroll"
+msgstr "Scrollen"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx
 msgid "Scroll"
