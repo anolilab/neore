@@ -33,6 +33,7 @@ import type { FC } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
+import { useCopyFileAction } from "@/features/chat/copy-file/copy-file-action";
 import { useChatError, useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { selectAttachedReferences, selectSetAttachedReferences, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -146,6 +147,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     const secretGuardOn = useFeatureFlagEnabled(SECRET_GUARD_FLAG) === true;
     const looksLikeSecret = (text: string): boolean => secretGuardOn && text.length <= MAX_PROMPT_CHARS && secretSpans(text).length > 0;
     const [selectedItem, setSelectedItem] = useState<MediaItem | null>(null);
+    const renderCopyFile = useCopyFileAction();
     const [dialogOpen, setDialogOpen] = useState(false);
     const [newPrompt, setNewPrompt] = useState("");
     // What the dialog changed, kept here until the person takes it over into the composer: the composer's own settings
@@ -661,6 +663,12 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                     </MediaPreviewSettingsPanel>
                 </MediaPreviewDialogContent>
                 <MediaPreviewDialogFooter>
+                    {selectedItem &&
+                        renderCopyFile?.({
+                            filename: galleryItems.find((item) => item.id === selectedItem.id)?.filename,
+                            showLabel: true,
+                            url: selectedItem.src,
+                        })}
                     <Button
                         disabled={!selectedItem?.prompt}
                         onClick={() => {

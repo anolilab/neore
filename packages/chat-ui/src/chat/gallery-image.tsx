@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import type { FC } from "react";
 
 import cn from "../utils/cn";
+import { useFileAction } from "./file-action-context";
 import { useImageOpener } from "./image-open-context";
 
 /**
@@ -22,6 +23,7 @@ export const GalleryImage: FC<{
 }> = ({ alt, buttonClassName, className, fallbackName, imageKey, src }) => {
     const { t } = useLingui();
     const open = useImageOpener();
+    const renderFileAction = useFileAction();
     const downloadUrl = fallbackName ? safeImageDownloadUrl(src) : undefined;
     const picture = open ? (
         <button
@@ -56,6 +58,12 @@ export const GalleryImage: FC<{
             >
                 <Download aria-hidden="true" className="size-4" />
             </a>
+            {renderFileAction?.({
+                className:
+                    "bg-background/80 hover:bg-background absolute top-2 left-12 border opacity-0 shadow-sm backdrop-blur-sm transition-opacity group-focus-within/gallery-image:opacity-100 group-hover/gallery-image:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+                filename: fallbackName,
+                url: src,
+            })}
         </div>
     );
 };

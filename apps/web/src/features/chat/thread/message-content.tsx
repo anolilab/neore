@@ -7,6 +7,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { FileActionContext } from "@neore/chat-ui/chat/file-action-context";
 import MessageContentUI from "@neore/chat-ui/chat/message-content";
 import { ToolOutputLoaderProvider } from "@neore/chat-ui/chat/tool-output-loader";
 import type { ChatMessage, SandboxOutputs, ToolOutputRef, ToolPart } from "@neore/chat-ui/types";
@@ -18,6 +19,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { lazy, memo, Suspense, useCallback, useMemo } from "react";
 
+import { useCopyFileAction } from "@/features/chat/copy-file/copy-file-action";
 import useMCPToolMeta from "@/features/chat/core/hooks/use-mcp-tool-meta";
 import LinkPreviewSlot from "@/features/chat/link-preview/link-preview-slot";
 import PinnableImage from "@/features/chat/pins/pinnable-image";
@@ -161,6 +163,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ className, isStreaming, 
     const citationLabel = useCallback((index: number) => t`Source ${index}`, [t]);
     const crpc = useCRPC();
     const queryClient = useQueryClient();
+    const copyFileAction = useCopyFileAction();
     // A tool output the thread page left out, fetched on expand through the same access gate as the page.
     const loadToolOutput = useCallback(
         async (ref: ToolOutputRef) => {
@@ -200,13 +203,15 @@ const MessageContent: FC<MessageContentProps> = memo(({ className, isStreaming, 
     return (
         <FetchableOriginsProvider origins={FETCHABLE_ORIGINS}>
             <ToolOutputLoaderProvider value={loadToolOutput}>
-                <MessageContentUI
-                    citationLabel={citationLabel}
-                    className={className}
-                    components={components}
-                    isStreaming={isStreaming}
-                    message={message as unknown as ChatMessage}
-                />
+                <FileActionContext value={copyFileAction}>
+                    <MessageContentUI
+                        citationLabel={citationLabel}
+                        className={className}
+                        components={components}
+                        isStreaming={isStreaming}
+                        message={message as unknown as ChatMessage}
+                    />
+                </FileActionContext>
                 <LinkPreviewSlot isStreaming={isStreaming} message={message} />
             </ToolOutputLoaderProvider>
         </FetchableOriginsProvider>

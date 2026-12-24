@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { useFileAction } from "@neore/chat-ui/chat/file-action-context";
 import type { SandboxOutputFile, SandboxOutputs, SkippedSandboxFile } from "@neore/chat-ui/types";
 import { formatFileSize, isDocx, isEpub, isPdf } from "@neore/ui/components/file-renderers/file-type-utilities";
 import { saveOnClick } from "@neore/ui/utils/save-from-url";
@@ -217,6 +218,7 @@ const OfficePreview: FC<{ file: SandboxOutputFile; kind: OfficeKind }> = ({ file
 
 const SandboxFileChip: FC<{ file: SandboxOutputFile }> = ({ file }) => {
     const { t } = useLingui();
+    const renderFileAction = useFileAction();
     const { name } = file;
     const size = formatFileSize(file.size);
     const [isPreviewing, setIsPreviewing] = useState(false);
@@ -255,6 +257,7 @@ const SandboxFileChip: FC<{ file: SandboxOutputFile }> = ({ file }) => {
                     {body}
                     <DownloadIcon aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
                 </a>
+                {renderFileAction?.({ filename: file.name, url: file.url })}
                 {kind && (
                     <button
                         aria-expanded={isPreviewing}

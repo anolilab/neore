@@ -9767,6 +9767,14 @@ msgstr "Copier les diagnostics"
 msgid "Copy diagnostics for {0}"
 msgstr "Copier les diagnostics de {0}"
 
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file"
+msgstr "Copier le fichier"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file {filename}"
+msgstr "Copier le fichier {filename}"
+
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Copy invite link"
 msgstr "Copier le lien d’invitation"
@@ -10130,6 +10138,10 @@ msgstr "Copie automatique impossible. Lien d'invitation : {inviteLink}"
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "Copie automatique impossible. Lien public : {publicLink}"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Could not copy the file."
+msgstr "Impossible de copier le fichier."
 
 #: src/features/develop/components/copy-link-button.tsx
 msgid "Could not copy the link"
@@ -16465,6 +16477,10 @@ msgstr "Accès aux fichiers et recherche universelle par IA dans vos application
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "File checkpoints are not turned on for this folder."
 msgstr "Les points de contrôle de fichiers ne sont pas activés pour ce dossier."
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "File copied"
+msgstr "Fichier copié"
 
 #. placeholder {0}: shown.title
 #: src/features/chat/thread/composer-project-hint.tsx
@@ -40069,6 +40085,10 @@ msgstr "Ce fichier est trop volumineux ({0} Ko) pour être prévisualisé ou mod
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "Ce fichier est trop volumineux (~{0} tokens) et dépasse la fenêtre de contexte du modèle. Le modèle risque de ne pas pouvoir le traiter efficacement."
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "This file is too large to copy."
+msgstr "Ce fichier est trop volumineux pour être copié."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."
