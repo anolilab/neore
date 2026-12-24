@@ -2,6 +2,7 @@ import type { LunoraClient, ReturnOf, Unsubscribe } from "@lunora/client";
 import { isRateLimitedError } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import type { DiffSide, PullComparison, PullRequestRef, ReviewVerdict } from "@neore/backend/source-control/types";
+import { isPreHostRefusal } from "@neore/client-runtime";
 
 import type { HostClient } from "./ask-host";
 import { sendToHost } from "./send-to-host";
@@ -11,7 +12,7 @@ export type ReviewDraft = NonNullable<ReturnOf<typeof api.source_control.review_
 
 export type DraftComment = ReviewDraft["comments"][number];
 
-export type DraftClient = Pick<LunoraClient, "mutation" | "subscribe">;
+export type DraftClient = Pick<LunoraClient, "mutation" | "query" | "subscribe">;
 
 /** Where a comment goes, with the commit whose lines it counts. `commentId` names the one it replaces. */
 export interface CommentPlace {
@@ -29,7 +30,7 @@ export interface DraftEdit {
     status: DraftOutcome;
 }
 
-export type DraftOutcome = "account_changed" | "changed" | "failed" | "head_moved" | "not_found" | "ok" | "rate_limited" | "submitting" | "too_many";
+export type DraftOutcome = "account_changed" | "changed" | "failed" | "head_moved" | "not_found" | "ok" | "rate_limited" | "submitting" | "too_many" | "unconfirmed";
 
 /** Live: the draft, `null` when there is none. A change made on the web arrives here as it is made. */
 export const watchDraft = (
@@ -50,12 +51,20 @@ export const watchDraft = (
         { onError: (error) => onError(error.message) },
     );
 
-/** Runs one edit of the draft; a refusal or a lost connection comes back as an outcome, never as a throw. */
+/** The draft as the server has it now, asked for directly: a live query may still be behind after a lost connection. Rejects with no answer. */
+export const readDraft = async (client: DraftClient, address: PullRequestRef): Promise<ReviewDraft | null> =>
+    await client.query(api.source_control.review_drafts.getReviewDraft, address);
+
+/** Runs one edit of the draft and answers with an outcome, never by throwing. An answer that never came may have been a save. */
 const editDraft = async (edit: () => Promise<DraftEdit>): Promise<DraftEdit> => {
     try {
         return await edit();
     } catch (error) {
-        return { status: isRateLimitedError(error) ? "rate_limited" : "failed" };
+        if (isRateLimitedError(error)) {
+            return { status: "rate_limited" };
+        }
+
+        return { status: isPreHostRefusal(error) ? "failed" : "unconfirmed" };
     }
 };
 

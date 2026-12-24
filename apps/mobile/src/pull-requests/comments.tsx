@@ -1,5 +1,5 @@
 import type { ReviewThread } from "@neore/backend/source-control/types";
-import { Modal, Pressable, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { fill } from "@/chat/collections/text";
 import { COLORS } from "@/lib/colors";
@@ -96,7 +96,9 @@ export const CommentComposer = ({ review }: { review: ReviewState }) => {
 
     return (
         <Modal animationType="fade" onRequestClose={closeComposer} transparent visible>
-            <View style={{ backgroundColor: "rgba(0, 0, 0, 0.4)", flex: 1, padding: 24, paddingTop: 80 }}>
+            {/* The keyboard is open for as long as the box is: what it covers is taken off the height, and the rest scrolls. */}
+            <KeyboardAvoidingView behavior="padding" style={{ backgroundColor: "rgba(0, 0, 0, 0.4)", flex: 1 }}>
+                <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }} keyboardShouldPersistTaps="handled">
                 <View accessibilityViewIsModal style={{ backgroundColor: COLORS.paper, borderRadius: 12, gap: 12, padding: 16 }}>
                     <Text accessibilityRole="header" numberOfLines={3} style={{ ...HEADING, color: COLORS.ink }}>
                         {placeWords(place)}
@@ -126,7 +128,8 @@ export const CommentComposer = ({ review }: { review: ReviewState }) => {
                         <Text style={{ color: COLORS.ink }}>{text.cancel}</Text>
                     </Pressable>
                 </View>
-            </View>
+                </ScrollView>
+            </KeyboardAvoidingView>
         </Modal>
     );
 };

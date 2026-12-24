@@ -57,6 +57,7 @@ export const nativeStub = (announce: (message: string) => void) => {
                 {slot(ListFooterComponent)}
             </div>
         ),
+        KeyboardAvoidingView: Box,
         Linking: { openURL: async () => {} },
         Modal: Dialog,
         Platform: { OS: "ios", select: (options: { default?: string; ios?: string }) => options.ios ?? options.default },

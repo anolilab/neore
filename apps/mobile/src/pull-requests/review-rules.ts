@@ -5,7 +5,7 @@ import { diffLineTarget, groupByLine, isApprovalFromEarlier, lineKey, numberDiff
 import { fill } from "@/chat/collections/text";
 
 import type { PullRequestSnapshot } from "./pull-requests-api";
-import type { DraftComment, ReviewDraft, SubmitAnswer } from "./review-api";
+import type { CommentPlace, DraftComment, ReviewDraft, SubmitAnswer } from "./review-api";
 import type { ReviewText } from "./review-text";
 import type { PullRequestText } from "./text";
 import { failureWords } from "./words";
@@ -60,6 +60,10 @@ export const stepLine = (rows: ReadonlyArray<DiffRow>, key: string, step: -1 | 1
 
     return keys[keys.indexOf(key) + step] ?? key;
 };
+
+/** The draft's comment at a place with exactly this text: a save whose answer was lost went through when it is there. */
+export const savedComment = (draft: ReviewDraft | null | undefined, { line, path, side }: CommentPlace, body: string): DraftComment | undefined =>
+    draft?.comments.find((comment) => comment.body === body && comment.path === path && comment.side === side && comment.line === line);
 
 /** Why the review cannot be submitted now. */
 export type ReviewBlock = "baseUnknown" | "chooseVerdict" | "earlierApproval" | "stale" | "submitting";

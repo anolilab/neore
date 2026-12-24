@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
+import { withCatch } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import { useLive } from "@/lib/use-live";
 import { useWriteControl } from "@/offline/offline-context";
@@ -11,8 +12,8 @@ import { settleQuietly } from "@/offline/quietly";
 import type { PullRequestSnapshot } from "./pull-requests-api";
 import { comparisonOf } from "./pull-requests-api";
 import type { CommentPlace, DraftEdit, ReviewDraft } from "./review-api";
-import { deleteComment, discardReview, saveComment, saveReview, submitReview, watchDraft } from "./review-api";
-import { submitWords } from "./review-rules";
+import { deleteComment, discardReview, readDraft, saveComment, saveReview, submitReview, watchDraft } from "./review-api";
+import { savedComment, submitWords } from "./review-rules";
 import { reviewText } from "./review-text";
 import { pullRequestText } from "./text";
 import { unsavedText } from "./unsaved-text";
@@ -23,6 +24,8 @@ export interface Composer {
     /** Why the last save did not go through; the text stays. */
     error: string | undefined;
     place: CommentPlace;
+    /** The text of a new comment whose save got no answer: it may be in the draft already, so the next save looks there first. */
+    sentBody?: string;
 }
 
 export interface ReviewState {
@@ -51,18 +54,22 @@ export interface ReviewState {
     typeComment: (body: string) => void;
 }
 
-/** A summary this screen stored, over the draft it held then: shown until the live draft has caught up with it. */
+/** A summary this screen stored, over the live answer it had then: shown until the live draft has caught up with it. */
 interface Stored {
-    over: ReviewDraft | null | undefined;
+    draftId: string | undefined;
+    over: ReadonlyArray<ReviewDraft | null> | undefined;
     revision: number;
     text: string;
 }
 
-/** The stored summary: the live draft's, except for the moment it still lags behind a save made here. */
-const storedSummary = (draft: ReviewDraft | null | undefined, stored: Stored | undefined): string => {
-    const isBehind = stored !== undefined && (draft === stored.over || (draft?.id === stored.over?.id && (draft?.revision ?? 0) < stored.revision));
+/**
+ * Whether the live answer is still from before a save made here: no newer one came, or an older revision of that same draft did. A
+ * newer answer with no draft is not behind: it was submitted or discarded, here or on the web, and its summary went with it.
+ */
+const isBehind = (rows: ReadonlyArray<ReviewDraft | null> | undefined, stored: Stored): boolean => {
+    const draft = rows?.[0];
 
-    return isBehind ? stored.text : draft?.body ?? "";
+    return rows === stored.over || (draft?.id !== undefined && draft.id === stored.draftId && draft.revision < stored.revision);
 };
 
 /**
@@ -89,7 +96,7 @@ export const useReview = (address: PullRequestRef, host: string, headSha: string
     // Answers at the press, before the next render: two presses send one write.
     const isOut = useRef(false);
     const isMounted = useRef(true);
-    const summary = typed ?? storedSummary(draft, stored);
+    const summary = typed ?? (stored !== undefined && isBehind(rows, stored) ? stored.text : draft?.body ?? "");
 
     useEffect(() => {
         isMounted.current = true;
@@ -156,7 +163,7 @@ export const useReview = (address: PullRequestRef, host: string, headSha: string
         const isStored = wasStored(edit);
 
         if (isStored) {
-            setStored({ over: draft, revision: edit.revision ?? 0, text: summary });
+            setStored({ draftId: draft?.id, over: rows, revision: edit.revision ?? 0, text: summary });
             unsavedText.forget(summaryBox, summary);
             // Text typed while this was out stays, and is stored by its own save.
             setTyped((current) => {
@@ -169,6 +176,28 @@ export const useReview = (address: PullRequestRef, host: string, headSha: string
         }
 
         return isStored;
+    };
+
+    /** Saves a comment. After a save with no answer the draft is read first, so a new comment that went through is not added twice. */
+    const sendComment = async ({ body, place, sentBody }: Composer): Promise<DraftEdit> => {
+        if (sentBody === undefined || place.commentId !== undefined) {
+            return await saveComment(getClient(), address, place, body);
+        }
+
+        return await withCatch(
+            async (): Promise<DraftEdit> => {
+                const saved = savedComment(await readDraft(getClient(), address), place, sentBody);
+
+                if (saved?.body === body) {
+                    return { status: "ok" };
+                }
+
+                return await saveComment(getClient(), address, { ...place, ...saved !== undefined && { commentId: saved.id } }, body);
+            },
+            () => {
+                return { status: "unconfirmed" };
+            },
+        );
     };
 
     return {
@@ -198,7 +227,17 @@ export const useReview = (address: PullRequestRef, host: string, headSha: string
         isBusy: out !== undefined,
         isSubmitting: out === "submit",
         notice,
-        openComposer: (place, body) => setComposer({ body: unsavedText.get(commentBox(place)) ?? body, error: undefined, place }),
+        openComposer: (place, body) => {
+            const box = commentBox(place);
+            const kept = unsavedText.get(box);
+
+            // Text kept from a save that got no answer may be a comment by now: it is not offered to be written again.
+            if (kept !== undefined && savedComment(draft, place, kept) !== undefined) {
+                unsavedText.forget(box, kept);
+            }
+
+            setComposer({ body: unsavedText.get(box) ?? body, error: undefined, place });
+        },
         remove: async (commentId) =>
             await alone("edit", async () => {
                 wasStored(await deleteComment(getClient(), address, commentId));
@@ -209,18 +248,23 @@ export const useReview = (address: PullRequestRef, host: string, headSha: string
                     return;
                 }
 
-                const { status } = await saveComment(getClient(), address, composer.place, composer.body);
+                const { status } = await sendComment(composer);
+                const isSaved = status === "ok";
+                const message = isSaved ? reviewText().commentSaved : reviewText().edits[status];
 
-                if (status === "ok") {
+                if (isSaved) {
                     unsavedText.forget(commentBox(composer.place), composer.body);
-                    setComposer(undefined);
-                    AccessibilityInfo.announceForAccessibility(reviewText().commentSaved);
-                } else {
-                    const error = reviewText().edits[status];
-
-                    setComposer({ ...composer, error });
-                    AccessibilityInfo.announceForAccessibility(error);
                 }
+
+                // Only the box this save was pressed in: it may be closed by now, or another line's may be open.
+                setComposer((current) => {
+                    if (current?.place !== composer.place) {
+                        return current;
+                    }
+
+                    return isSaved ? undefined : { ...current, error: message, ...status === "unconfirmed" && { sentBody: composer.body } };
+                });
+                AccessibilityInfo.announceForAccessibility(message);
             }),
         saveSummary: async (snapshot) =>
             await alone("edit", async () => {
@@ -250,9 +294,8 @@ export const useReview = (address: PullRequestRef, host: string, headSha: string
                     return;
                 }
 
-                if (answer.status === "ok") {
-                    setStored(undefined);
-                }
+                // Also when no answer came: the review may be posted, and its summary must not come back into the box.
+                setStored(undefined);
 
                 tell(submitWords(answer, host, reviewText(), pullRequestText()));
                 onSubmitted();
