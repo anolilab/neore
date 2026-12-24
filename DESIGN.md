@@ -231,7 +231,7 @@ The app has three steps: the canvas, a raised panel, and a pressed-in well for c
 Motion answers something the person did. Nothing loops and nothing slides in while scrolling.
 
 - Controls change state in 120ms. Anything done from the keyboard hundreds of times a day does not animate.
-- A band of light opens when it is chosen. The gate opens when the person allows the action.
+- A band of light opens when it is chosen. The gate opens when the person comes in, and shuts when they sign out.
 - With `prefers-reduced-motion`, bands change at once. The grain never moves.
 
 ## Voice & Content Strategy
@@ -250,16 +250,18 @@ Motion answers something the person did. Nothing loops and nothing slides in whi
 - **Focus:** a 2px ring in ink or paper, never a colour. A filled control has a gap between its fill and the ring.
 - **Selected row:** a step of grey and ink text, not a colour.
 
-The spectrum comes in four patterns. Each one has to mean something:
+The spectrum comes in five patterns. Each one has to mean something:
 
 - **Beam:** seven slats side by side. It leads the eye down a page and can split, one slat per line.
 - **Rows:** one band per item, for things of equal rank such as model makers. In the main page's picker the chosen row is open
   and the others are hairlines. Under "What can it make?" on the main page the bands stand upright and are filled, with
   the text on them: ink on every colour, white on violet and blue.
 - **Hour:** hairlines with one open, for the one that matters now.
+- **Gate:** the whole spectrum across the window, open around the form on the sign-in pages. It shuts when someone signs out
+  and opens when they come back.
 - **Wing:** slats that open as they climb. For a cover or a last call to action.
 
-`docs/brand/spectrum.js` draws all four.
+`docs/brand/spectrum.js` draws them, except the gate, which is `gate.tsx` in `apps/web/src/features/auth`.
 
 ## Do's and Don'ts
 

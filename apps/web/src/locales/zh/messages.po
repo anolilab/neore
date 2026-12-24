@@ -2902,8 +2902,12 @@ msgid "Accept \"{title}\""
 msgstr "接受“{title}”"
 
 #: src/features/auth/components/organization/accept-invitation-card.tsx
-msgid "Accept Invitation"
+msgid "Accept invitation"
 msgstr "接受邀请"
+
+#: src/features/auth/components/organization/accept-invitation-card.tsx
+#~ msgid "Accept Invitation"
+#~ msgstr "接受邀请"
 
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Accept Invite"
@@ -5452,6 +5456,9 @@ msgstr "于 {0}"
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "两次检查之间至少间隔 {EVENT_MIN_INTERVAL_MINUTES} 分钟。"
 
+#: src/features/auth/components/auth/convert-anonymous-account.tsx
+#: src/features/auth/components/auth/forms/reset-password-form.tsx
+#: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "At least {minLength} characters"
 msgstr "至少 {minLength} 个字符"
@@ -9625,6 +9632,11 @@ msgstr "在同一对话中继续"
 msgid "Continue where you left off."
 msgstr "从上次中断的地方继续。"
 
+#. placeholder {0}: provider.name
+#: src/features/auth/components/auth/provider-button.tsx
+msgid "Continue with {0}"
+msgstr "使用 {0} 继续"
+
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Continue with authenticator"
 msgstr "使用身份验证器继续"
@@ -9760,13 +9772,17 @@ msgstr "语音转文字"
 msgid "Convert text to speech"
 msgstr "文字转语音"
 
+#: src/features/auth/components/auth/convert-anonymous-account.tsx
+msgid "Convert to a full account"
+msgstr "转换为正式账户"
+
 #: src/features/chat/thread/composer-long-text-prompt.tsx
 msgid "Convert to attachment for better readability?"
 msgstr "转换为附件以便阅读？"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
-msgid "Convert to Full Account"
-msgstr "转换为正式账号"
+#~ msgid "Convert to Full Account"
+#~ msgstr "转换为正式账号"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Convert to permanent"
@@ -10899,6 +10915,10 @@ msgstr "创建标签…"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Create a task, give it success criteria, and run it. You can chain tasks with dependencies and repeat them on a schedule."
 msgstr "创建任务，设定成功标准并运行。你可以通过依赖关系串联任务，并按计划重复执行。"
+
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "Create account"
+msgstr "创建账户"
 
 #: src/components/settings/settings-modal.tsx
 msgid "Create an account"
@@ -14407,8 +14427,8 @@ msgid "Enter your email address"
 msgstr "输入你的邮箱地址"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Enter your email below to login to your account"
-msgstr "在下方输入邮箱以登录你的账号"
+#~ msgid "Enter your email below to login to your account"
+#~ msgstr "在下方输入邮箱以登录你的账号"
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Enter your email or username"
@@ -14431,8 +14451,8 @@ msgid "Enter your full name or display name"
 msgstr "输入你的全名或显示名称"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Enter your information to create an account"
-msgstr "输入你的信息以创建账号"
+#~ msgid "Enter your information to create an account"
+#~ msgstr "输入你的信息以创建账号"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Enter your location"
@@ -17194,12 +17214,12 @@ msgstr "忘记这些记忆？"
 msgid "Forgot authenticator"
 msgstr "忘记身份验证器"
 
-#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/forgot-password-form.tsx
 #: src/routes/auth/forgot-password.tsx
 msgid "Forgot Password"
 msgstr "忘记密码"
 
+#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Forgot password?"
 msgstr "忘记密码？"
@@ -19726,6 +19746,7 @@ msgstr "正在导入记忆…"
 
 #: src/features/marketing/components/gateway-footer.tsx
 #: src/features/marketing/components/landing-footer.tsx
+#: src/routes/auth/route.tsx
 msgid "Imprint"
 msgstr "法律声明"
 
@@ -21426,6 +21447,10 @@ msgstr "左侧：此版本。右侧：当前页面。"
 msgid "legal"
 msgstr "法律"
 
+#: src/routes/auth/route.tsx
+msgid "Legal"
+msgstr "法律信息"
+
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
 msgid "Lens"
@@ -22568,6 +22593,10 @@ msgstr "魔法链接邮件已发送"
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "Main"
 msgstr "主导航"
+
+#: src/features/auth/components/auth/signed-out.tsx
+msgid "Main page"
+msgstr "主页"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Main view"
@@ -27650,8 +27679,8 @@ msgid "Or connect a Text node to provide the prompt"
 msgstr "或连接一个文本节点来提供提示词"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "or continue with"
-msgstr "或使用以下方式继续"
+#~ msgid "or continue with"
+#~ msgstr "或使用以下方式继续"
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "Or fetch from a link"
@@ -27665,9 +27694,21 @@ msgstr "或在终端中："
 msgid "Or install Neore in this browser. It then opens in its own window, like an app."
 msgstr "也可以在此浏览器中安装 Neore。安装后它会像应用一样在独立窗口中打开。"
 
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "or sign in another way"
+msgstr "或用其他方式登录"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Or type your own answer…"
 msgstr "或输入你自己的回答…"
+
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "or with a password"
+msgstr "或使用密码"
+
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "or without a password"
+msgstr "或无需密码"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/tags/thread-tag-color-picker.tsx
@@ -29412,6 +29453,7 @@ msgstr "隐私"
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
+#: src/routes/auth/route.tsx
 msgid "Privacy"
 msgstr "隐私"
 
@@ -30683,13 +30725,14 @@ msgstr "录音"
 msgid "Recording voice input"
 msgstr "正在录制语音输入"
 
+#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Recover account"
 msgstr "恢复账号"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Recover Account"
-msgstr "恢复账号"
+#~ msgid "Recover Account"
+#~ msgstr "恢复账号"
 
 #: src/lib/model-descriptions.ts
 msgid "Recraft V4 Pro — true visual taste for brand systems and production-ready workflows"
@@ -31692,11 +31735,11 @@ msgstr "重置执行状态"
 msgid "Reset models to defaults?"
 msgstr "将模型重置为默认设置？"
 
+#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 msgid "Reset password"
 msgstr "重置密码"
 
-#: src/features/auth/components/auth/auth-card.tsx
 #: src/routes/auth/reset-password.tsx
 msgid "Reset Password"
 msgstr "重置密码"
@@ -34639,6 +34682,7 @@ msgstr "右侧边栏"
 #: src/components/settings/settings-modal.tsx
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
+#: src/features/auth/components/auth/signed-out.tsx
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -34654,6 +34698,10 @@ msgstr "登录"
 #: src/routes/auth/sign-in.tsx
 msgid "Sign In"
 msgstr "登录"
+
+#: src/features/auth/components/auth/signed-out.tsx
+msgid "Sign in again"
+msgstr "重新登录"
 
 #: src/lib/toast.ts
 msgid "Sign In Again"
@@ -34725,8 +34773,8 @@ msgstr "登录你的账户即可使用。"
 
 #. placeholder {0}: provider.name
 #: src/features/auth/components/auth/provider-button.tsx
-msgid "Sign in with {0}"
-msgstr "使用 {0} 登录"
+#~ msgid "Sign in with {0}"
+#~ msgstr "使用 {0} 登录"
 
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
@@ -34757,11 +34805,10 @@ msgid "Sign out of {0}"
 msgstr "退出 {0} 的登录"
 
 #: src/features/auth/components/auth/auth-card.tsx
+#: src/features/auth/components/auth/forms/sign-up-form.tsx
 msgid "Sign up"
 msgstr "注册"
 
-#: src/features/auth/components/auth/auth-card.tsx
-#: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/routes/auth/sign-up.tsx
 msgid "Sign Up"
 msgstr "注册"
@@ -34829,6 +34876,11 @@ msgstr "已登录 · {0}"
 msgid "Signed in. Return to the Neore app — you can close this tab."
 msgstr "已登录。返回 Neore 应用——你可以关闭此标签页。"
 
+#: src/features/auth/components/auth/signed-out.tsx
+#: src/routes/auth/signed-out.tsx
+msgid "Signed out"
+msgstr "已退出登录"
+
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "Signed out of {serverName}"
 msgstr "已退出 {serverName} 的登录"
@@ -34844,6 +34896,10 @@ msgstr "相比 Gemini 3 Pro 显著提升"
 #: src/lib/native/native-bridge.tsx
 msgid "Signing in through your browser did not work. Try again."
 msgstr "通过浏览器登录失败，请重试。"
+
+#: src/features/auth/components/auth/sign-out.tsx
+msgid "Signing out…"
+msgstr "正在退出登录…"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Signing secret from your Slack App's Basic Information page"
@@ -41887,11 +41943,10 @@ msgstr "两位参与者进行多轮正反辩论，然后由汇总者权衡双方
 msgid "Two ways to connect"
 msgstr "两种连接方式"
 
-#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/auth/components/auth/auth-card.tsx
 msgid "Two-factor authentication"
 msgstr "双重验证"
 
-#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 #: src/routes/auth/two-factor/index.tsx
@@ -43213,6 +43268,7 @@ msgid "Verifier: passed"
 msgstr "验证器：已通过"
 
 #: src/components/settings/session-freshness-dialog.tsx
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Verify"
 msgstr "验证"
 
@@ -44067,8 +44123,8 @@ msgid "Weight"
 msgstr "粗细"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Welcome back"
-msgstr "欢迎回来"
+#~ msgid "Welcome back"
+#~ msgstr "欢迎回来"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Welcome to Neore"
@@ -45767,6 +45823,10 @@ msgstr "你在第 {strandedLine} 行的未保存评论写于较早的修订 ({st
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"
 msgstr "你未保存的版本"
+
+#: src/features/auth/components/auth/signed-out.tsx
+msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
+msgstr "未发送的草稿已从此浏览器中清除。你的聊天安全保存在账户中。"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Your watched repositories could not be loaded."

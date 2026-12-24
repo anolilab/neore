@@ -40,10 +40,7 @@ test.describe("Registration", () => {
         // Invite-only: the form reads the token off `?invite=` at submit time.
         await page.goto(await inviteLink(email));
 
-        // "Sign Up" — the submit button is title-case, while the link back to
-        // this page from the sign-in card is lowercase "Sign up". Same words,
-        // different casing, different element.
-        const submit = page.getByRole("button", { exact: true, name: "Sign Up" });
+        const submit = page.getByRole("button", { exact: true, name: "Sign up" });
 
         await expect(submit).toBeEnabled();
         await awaitFormHydrated(page);
@@ -70,10 +67,7 @@ test.describe("Registration", () => {
         // invite gate — without one this passes for the wrong reason.
         await page.goto(await inviteLink(TEST_USER.email));
 
-        // "Sign Up" — the submit button is title-case, while the link back to
-        // this page from the sign-in card is lowercase "Sign up". Same words,
-        // different casing, different element.
-        const submit = page.getByRole("button", { exact: true, name: "Sign Up" });
+        const submit = page.getByRole("button", { exact: true, name: "Sign up" });
 
         await expect(submit).toBeEnabled();
         await awaitFormHydrated(page);

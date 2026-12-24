@@ -10,7 +10,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AuthCard from "./auth-card";
 
 const harness = vi.hoisted(() => {
-    return { canSignUp: true, inviteOnly: false as boolean | undefined };
+    return {
+        canSignUp: true,
+        inviteOnly: false as boolean | undefined,
+        lastSignIn: null as { method: string; socialProvider?: string } | null,
+        social: [] as string[],
+    };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -38,7 +43,15 @@ vi.mock("@/features/auth/hooks/use-invite-only", () => {
 vi.mock("@/features/auth/hooks/use-sign-in-methods", () => {
     return {
         default: () => {
-            return { findProvider: () => undefined, inviteOnly: harness.inviteOnly, isLoading: false, passkey: false, socialProviders: [] };
+            return {
+                findProvider: (id: string) => {
+                    return { name: id, provider: id };
+                },
+                inviteOnly: harness.inviteOnly,
+                isLoading: false,
+                passkey: false,
+                socialProviders: harness.social,
+            };
         },
     };
 });
@@ -46,7 +59,7 @@ vi.mock("@/features/auth/hooks/use-sign-in-methods", () => {
 vi.mock("@/features/auth/hooks/use-last-signin-method", () => {
     return {
         default: () => {
-            return { lastSignIn: null };
+            return { lastSignIn: harness.lastSignIn };
         },
     };
 });
@@ -68,6 +81,10 @@ vi.mock("./auth-form", () => {
     return { default: ({ view }: { view: string }) => <form aria-label={`${view} form`} /> };
 });
 
+vi.mock("./provider-button", () => {
+    return { default: ({ provider }: { provider: { name: string } }) => <button type="button">{provider.name}</button> };
+});
+
 vi.mock("./last-signin-message", () => {
     return { default: () => null };
 });
@@ -80,6 +97,8 @@ describe("AuthCard sign-up offer", () => {
     beforeEach(() => {
         harness.canSignUp = true;
         harness.inviteOnly = false;
+        harness.lastSignIn = null;
+        harness.social = [];
     });
 
     it("links to sign-up from sign-in when registration is open", () => {
@@ -124,5 +143,26 @@ describe("AuthCard sign-up offer", () => {
         expect(screen.getByText("Sign-up needs an invitation")).toBeTruthy();
         expect(screen.queryByRole("form", { name: "SIGN_UP form" })).toBeNull();
         expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
+    });
+
+    it("names the form as the other way in to a visitor who signed in with a provider last", () => {
+        harness.lastSignIn = { method: "social", socialProvider: "github" };
+        harness.social = ["github"];
+
+        render(<AuthCard view="SIGN_IN" />);
+
+        expect(screen.getByRole("button", { name: "github" })).toBeTruthy();
+        expect(screen.getByRole("form", { name: "SIGN_IN form" })).toBeTruthy();
+        expect(screen.getByText("or with a password")).toBeTruthy();
+    });
+
+    it("still shows the form for a new password to a visitor who signed in with a provider last", () => {
+        harness.lastSignIn = { method: "social", socialProvider: "github" };
+        harness.social = ["github"];
+
+        render(<AuthCard view="RESET_PASSWORD" />);
+
+        expect(screen.getByRole("form", { name: "RESET_PASSWORD form" })).toBeTruthy();
+        expect(screen.queryByText("or without a password")).toBeNull();
     });
 });

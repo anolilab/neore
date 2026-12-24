@@ -5,7 +5,7 @@
  */
 
 /** Horizontal shift per pixel down. */
-const LEAN = 0.65;
+export const LEAN = 0.65;
 
 const DIAGONAL = Math.hypot(1, LEAN);
 /** Longer than any window; the drawing clips it. */

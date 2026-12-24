@@ -2902,8 +2902,12 @@ msgid "Accept \"{title}\""
 msgstr "「{title}」を承諾"
 
 #: src/features/auth/components/organization/accept-invitation-card.tsx
-msgid "Accept Invitation"
+msgid "Accept invitation"
 msgstr "招待を承諾"
+
+#: src/features/auth/components/organization/accept-invitation-card.tsx
+#~ msgid "Accept Invitation"
+#~ msgstr "招待を承諾"
 
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Accept Invite"
@@ -5452,6 +5456,9 @@ msgstr "{0} に"
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "チェックの間隔は最低 {EVENT_MIN_INTERVAL_MINUTES} 分です。"
 
+#: src/features/auth/components/auth/convert-anonymous-account.tsx
+#: src/features/auth/components/auth/forms/reset-password-form.tsx
+#: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "At least {minLength} characters"
 msgstr "{minLength} 文字以上"
@@ -9625,6 +9632,11 @@ msgstr "同じスレッドで続ける"
 msgid "Continue where you left off."
 msgstr "前回の続きから再開します。"
 
+#. placeholder {0}: provider.name
+#: src/features/auth/components/auth/provider-button.tsx
+msgid "Continue with {0}"
+msgstr "{0} で続行"
+
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Continue with authenticator"
 msgstr "認証アプリで続行"
@@ -9760,13 +9772,17 @@ msgstr "音声をテキストに変換"
 msgid "Convert text to speech"
 msgstr "テキストを音声に変換"
 
+#: src/features/auth/components/auth/convert-anonymous-account.tsx
+msgid "Convert to a full account"
+msgstr "正式なアカウントに変更"
+
 #: src/features/chat/thread/composer-long-text-prompt.tsx
 msgid "Convert to attachment for better readability?"
 msgstr "読みやすくするために添付ファイルに変換しますか？"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
-msgid "Convert to Full Account"
-msgstr "正式なアカウントに変換"
+#~ msgid "Convert to Full Account"
+#~ msgstr "正式なアカウントに変換"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Convert to permanent"
@@ -10899,6 +10915,10 @@ msgstr "タグを作成…"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Create a task, give it success criteria, and run it. You can chain tasks with dependencies and repeat them on a schedule."
 msgstr "タスクを作成し、成功基準を設定して実行します。依存関係でタスクをつなげたり、スケジュールで繰り返したりできます。"
+
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "Create account"
+msgstr "アカウントを作成"
 
 #: src/components/settings/settings-modal.tsx
 msgid "Create an account"
@@ -14407,8 +14427,8 @@ msgid "Enter your email address"
 msgstr "メールアドレスを入力してください"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Enter your email below to login to your account"
-msgstr "アカウントにサインインするには、下にメールアドレスを入力してください"
+#~ msgid "Enter your email below to login to your account"
+#~ msgstr "アカウントにサインインするには、下にメールアドレスを入力してください"
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Enter your email or username"
@@ -14431,8 +14451,8 @@ msgid "Enter your full name or display name"
 msgstr "氏名または表示名を入力"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Enter your information to create an account"
-msgstr "アカウントを作成するには情報を入力してください"
+#~ msgid "Enter your information to create an account"
+#~ msgstr "アカウントを作成するには情報を入力してください"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Enter your location"
@@ -17194,12 +17214,12 @@ msgstr "これらのメモリを忘れますか？"
 msgid "Forgot authenticator"
 msgstr "認証アプリを使えない場合"
 
-#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/forgot-password-form.tsx
 #: src/routes/auth/forgot-password.tsx
 msgid "Forgot Password"
 msgstr "パスワードを忘れた場合"
 
+#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Forgot password?"
 msgstr "パスワードをお忘れですか？"
@@ -19726,6 +19746,7 @@ msgstr "メモリをインポートしています…"
 
 #: src/features/marketing/components/gateway-footer.tsx
 #: src/features/marketing/components/landing-footer.tsx
+#: src/routes/auth/route.tsx
 msgid "Imprint"
 msgstr "運営者情報"
 
@@ -21426,6 +21447,10 @@ msgstr "左：このバージョン。右：現在のページ。"
 msgid "legal"
 msgstr "法務"
 
+#: src/routes/auth/route.tsx
+msgid "Legal"
+msgstr "法的情報"
+
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
 msgid "Lens"
@@ -22568,6 +22593,10 @@ msgstr "マジックリンクのメールを送信しました"
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "Main"
 msgstr "メイン"
+
+#: src/features/auth/components/auth/signed-out.tsx
+msgid "Main page"
+msgstr "メインページ"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Main view"
@@ -27650,8 +27679,8 @@ msgid "Or connect a Text node to provide the prompt"
 msgstr "または Text ノードを接続してプロンプトを指定"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "or continue with"
-msgstr "または次で続行"
+#~ msgid "or continue with"
+#~ msgstr "または次で続行"
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "Or fetch from a link"
@@ -27665,9 +27694,21 @@ msgstr "またはターミナルから："
 msgid "Or install Neore in this browser. It then opens in its own window, like an app."
 msgstr "または、このブラウザに Neore をインストールできます。インストール後はアプリのように独立したウィンドウで開きます。"
 
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "or sign in another way"
+msgstr "または別の方法でサインイン"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Or type your own answer…"
 msgstr "または自分で回答を入力…"
+
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "or with a password"
+msgstr "またはパスワードで"
+
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "or without a password"
+msgstr "またはパスワードなしで"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/tags/thread-tag-color-picker.tsx
@@ -29412,6 +29453,7 @@ msgstr "プライバシー"
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
+#: src/routes/auth/route.tsx
 msgid "Privacy"
 msgstr "プライバシー"
 
@@ -30683,13 +30725,14 @@ msgstr "音声を録音"
 msgid "Recording voice input"
 msgstr "音声入力を録音しています"
 
+#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Recover account"
 msgstr "アカウントを復旧"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Recover Account"
-msgstr "アカウントを復旧"
+#~ msgid "Recover Account"
+#~ msgstr "アカウントを復旧"
 
 #: src/lib/model-descriptions.ts
 msgid "Recraft V4 Pro — true visual taste for brand systems and production-ready workflows"
@@ -31692,11 +31735,11 @@ msgstr "実行状態をリセット"
 msgid "Reset models to defaults?"
 msgstr "モデルをデフォルトにリセットしますか？"
 
+#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 msgid "Reset password"
 msgstr "パスワードをリセット"
 
-#: src/features/auth/components/auth/auth-card.tsx
 #: src/routes/auth/reset-password.tsx
 msgid "Reset Password"
 msgstr "パスワードをリセット"
@@ -34639,6 +34682,7 @@ msgstr "サイドバーを右に"
 #: src/components/settings/settings-modal.tsx
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
+#: src/features/auth/components/auth/signed-out.tsx
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -34654,6 +34698,10 @@ msgstr "サインイン"
 #: src/routes/auth/sign-in.tsx
 msgid "Sign In"
 msgstr "サインイン"
+
+#: src/features/auth/components/auth/signed-out.tsx
+msgid "Sign in again"
+msgstr "もう一度サインイン"
 
 #: src/lib/toast.ts
 msgid "Sign In Again"
@@ -34725,8 +34773,8 @@ msgstr "利用するにはアカウントにサインインしてください。
 
 #. placeholder {0}: provider.name
 #: src/features/auth/components/auth/provider-button.tsx
-msgid "Sign in with {0}"
-msgstr "{0} でサインイン"
+#~ msgid "Sign in with {0}"
+#~ msgstr "{0} でサインイン"
 
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
@@ -34757,11 +34805,10 @@ msgid "Sign out of {0}"
 msgstr "{0} からサインアウト"
 
 #: src/features/auth/components/auth/auth-card.tsx
+#: src/features/auth/components/auth/forms/sign-up-form.tsx
 msgid "Sign up"
 msgstr "サインアップ"
 
-#: src/features/auth/components/auth/auth-card.tsx
-#: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/routes/auth/sign-up.tsx
 msgid "Sign Up"
 msgstr "サインアップ"
@@ -34829,6 +34876,11 @@ msgstr "サインイン済み · {0}"
 msgid "Signed in. Return to the Neore app — you can close this tab."
 msgstr "サインインしました。Neore アプリに戻ってください。このタブは閉じてかまいません。"
 
+#: src/features/auth/components/auth/signed-out.tsx
+#: src/routes/auth/signed-out.tsx
+msgid "Signed out"
+msgstr "サインアウトしました"
+
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "Signed out of {serverName}"
 msgstr "{serverName} からサインアウトしました"
@@ -34844,6 +34896,10 @@ msgstr "Gemini 3 Pro から大幅に改良"
 #: src/lib/native/native-bridge.tsx
 msgid "Signing in through your browser did not work. Try again."
 msgstr "ブラウザーでのサインインがうまくいきませんでした。もう一度お試しください。"
+
+#: src/features/auth/components/auth/sign-out.tsx
+msgid "Signing out…"
+msgstr "サインアウトしています…"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Signing secret from your Slack App's Basic Information page"
@@ -41887,11 +41943,10 @@ msgstr "2人の参加者が数ラウンドにわたって賛否を論じ、そ�
 msgid "Two ways to connect"
 msgstr "2 つの接続方法"
 
-#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/auth/components/auth/auth-card.tsx
 msgid "Two-factor authentication"
 msgstr "二要素認証"
 
-#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 #: src/routes/auth/two-factor/index.tsx
@@ -43213,6 +43268,7 @@ msgid "Verifier: passed"
 msgstr "検証役：合格"
 
 #: src/components/settings/session-freshness-dialog.tsx
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Verify"
 msgstr "確認"
 
@@ -44067,8 +44123,8 @@ msgid "Weight"
 msgstr "太さ"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Welcome back"
-msgstr "おかえりなさい"
+#~ msgid "Welcome back"
+#~ msgstr "おかえりなさい"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Welcome to Neore"
@@ -45767,6 +45823,10 @@ msgstr "{strandedLine} 行目の未保存のコメントは以前のリビジョ
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"
 msgstr "未保存のバージョン"
+
+#: src/features/auth/components/auth/signed-out.tsx
+msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
+msgstr "未送信の下書きはこのブラウザから削除されました。チャットはアカウントに安全に保存されています。"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Your watched repositories could not be loaded."
