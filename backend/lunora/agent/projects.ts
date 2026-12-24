@@ -2,6 +2,7 @@
  * Project operations.
  * Migrated from `@neore/backend-agent` component.
  */
+import { eraseProjectToolChoiceOf } from "../projects/tool-choice-erase";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
@@ -366,6 +367,11 @@ export const deleteProject = internalMutation
 
         await ctx.db.delete("projects", args.projectId);
         await eraseProjectRuleFiles(ctx, args.projectId);
+
+        // The owner's own choice of servers for it (`projects/tool-choice.ts`); another member's entry is inert once the project is gone.
+        if (project.userId) {
+            await eraseProjectToolChoiceOf(ctx, project.userId, args.projectId);
+        }
 
         if (hadNotes) {
             await ctx.scheduler.runAfter(0, internal.project_notes.gdpr.eraseProjectNotes, { projectId: args.projectId });

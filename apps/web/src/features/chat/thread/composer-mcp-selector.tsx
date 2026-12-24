@@ -1,18 +1,23 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import type { Id } from "@neore/backend/dataModel";
+import { projectChoiceKeepsServer, sharedServerKeys } from "@neore/backend/projects/tool-choice-rules";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "@neore/ui/components/avatar";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import MCPIcon from "@neore/ui/icons/mcp";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { Check } from "lucide-react";
 import type { FC } from "react";
 
-import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
+import { useChatThread } from "@/features/chat/core/context/chat-context";
+import { selectPendingSettings, useModelStore } from "@/features/chat/core/stores/model-store";
 import { getServerFaviconUrl, getServerInitials } from "@/features/chat/core/utils/mcp";
+import { newChatTemporaryFields } from "@/features/chat/core/utils/new-chat-temporary";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 interface MCPServer {
@@ -34,8 +39,24 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
     const mcpServerNames = useModelStore((state) => state.mcpServerNames);
     const setMCPServerNames = useModelStore((state) => state.setMCPServerNames);
 
+    // The project the chat is in, or the one a new chat's draft is for: the person's own choice of servers for it leaves out the rest
+    // (the run applies it too, whatever this list shows). Unknown while it loads, or when it cannot be read: every server shows, and the
+    // run still narrows.
+    const { isNewThread, thread } = useChatThread();
+    const pendingSettings = useModelStore(selectPendingSettings);
+    const { data: userSettings } = useUserSettings();
+    // A temporary new chat is filed in no project, so none narrows it (as `ComposerContext` offers none).
+    const temporary = newChatTemporaryFields(pendingSettings, userSettings?.newChatsTemporary === true) !== undefined;
+    const newChatProjectId = temporary ? undefined : pendingSettings?.projectId;
+    const projectId = isNewThread ? newChatProjectId : thread?.projectId;
+    const { data: projectChoice } = useQuery(
+        crpc.projects.tool_choice.getProjectToolChoice.queryOptions(projectId ? { projectId: projectId as Id<"projects"> } : skipToken, { live: false }),
+    );
+
     const servers: MCPServer[] = (aiPreferences?.mcpServers ?? []) as MCPServer[];
-    const enabledServers = servers.filter((s) => s.enabled);
+    // A server sharing its address with another saved one is left out of a project's choice (the run does the same).
+    const sharedKeys = sharedServerKeys(servers.map((s) => s.url));
+    const enabledServers = servers.filter((s) => s.enabled && projectChoiceKeepsServer(projectChoice, { url: s.url }, sharedKeys));
 
     // Don't render if no MCP servers configured
     if (enabledServers.length === 0) {
@@ -69,8 +90,9 @@ const ComposerMCPSelector: FC<{ disabled?: boolean }> = ({ disabled }) => {
             // Select this server
             const updated = [...mcpServerNames, name];
 
-            // If all are selected now, reset to empty (= all)
-            if (updated.length === enabledServers.length) {
+            // If every server shown is selected now, reset to empty (= all). A name saved for a server this project hides is not
+            // counted: comparing the sizes would take it for one of the visible ones and activate the servers left unselected.
+            if (enabledServers.every((server) => updated.includes(server.name))) {
                 setMCPServerNames([]);
             } else {
                 setMCPServerNames(updated);

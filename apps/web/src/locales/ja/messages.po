@@ -2675,6 +2675,10 @@ msgstr "チャット間でボットが保持するサンドボックス。アイ
 msgid "A server found in a folder's file is added to your whole account, not only to that folder."
 msgstr "フォルダのファイルで見つかったサーバーは、そのフォルダだけでなくアカウント全体に追加されます。"
 
+#: src/features/projects/components/project-tools-option.tsx
+msgid "A server or app you add later is left out until you tick it here."
+msgstr "あとから追加したサーバーやアプリは、ここでチェックするまで除外されたままです。"
+
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A shared or temporary chat cannot start a side chat."
 msgstr "共有チャットまたは一時チャットではサイドチャットを開始できません。"
@@ -7665,6 +7669,10 @@ msgstr "このメッセージを送信する前の状態に戻すファイルを
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Choose which files to show and add to. New uploads go into the collection you pick."
 msgstr "表示するファイルと追加先を選びます。新しくアップロードしたファイルは選んだコレクションに入ります。"
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Choose which of your MCP servers and connected apps the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
+msgstr "このプロジェクトのチャットが使える MCP サーバーと連携アプリを選びます。これはあなた自身の選択で、ほかの人には見えません。チャットが使うものを絞り込むことしかできません。"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #~ msgid "Choose which tools the assistant may use on its own, which need your approval, and which are off."
@@ -14631,6 +14639,10 @@ msgstr "すべてのプロバイダーを。<0>1 つの SDK で。</0>"
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Every request must be signed. Send <0>X-Neore-Timestamp</0> (the current Unix time in seconds) and <1>X-Signature-256: sha256=<hex></1>, the HMAC-SHA256 of <2><timestamp>.<raw body></2> keyed with the secret. Requests more than 5 minutes old, unsigned, or replayed are rejected, as is <3>X-Hub-Signature-256</3>."
 msgstr "すべてのリクエストに署名が必要です。<0>X-Neore-Timestamp</0>（現在の Unix 時間、秒単位）と <1>X-Signature-256: sha256=<hex></1> を送信してください。後者は、シークレットをキーとした <2><timestamp>.<raw body></2> の HMAC-SHA256 です。5 分より古いリクエスト、署名のないリクエスト、リプレイされたリクエストは、<3>X-Hub-Signature-256</3> と同様に拒否されます。"
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Every server and app, including ones I add later"
+msgstr "あとから追加するものを含め、すべてのサーバーとアプリ"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every Sunday at midnight"
@@ -26461,6 +26473,10 @@ msgstr "新しい項目のみ表示しています。"
 msgid "Only the newest runs were scanned, so an older model may be missing."
 msgstr "最新の実行だけを確認したため、古いモデルが含まれていない場合があります。"
 
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Only the ones I tick below"
+msgstr "下でチェックしたものだけ"
+
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only the owner can change who sees this skill."
 msgstr "このスキルの公開範囲を変更できるのはオーナーのみです。"
@@ -33677,6 +33693,10 @@ msgstr "ブランチ機能付きのサーバーレス Postgres データベー�
 msgid "servers"
 msgstr "サーバー"
 
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Servers and apps for this project"
+msgstr "このプロジェクトのサーバーとアプリ"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Servers from this computer"
 msgstr "このコンピュータのサーバー"
@@ -33955,6 +33975,10 @@ msgstr "あなたと共有"
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Shared with your organization"
 msgstr "組織と共有済み"
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Shares its address with another of your servers, so it cannot be chosen on its own. Give it an address of its own to choose it."
+msgstr "このサーバーは別のサーバーとアドレスが同じなので、単独では選べません。選ぶには、専用のアドレスを設定してください。"
 
 #: src/features/marketing/data/models-data.ts
 msgid "sharp detail"
@@ -37896,6 +37920,7 @@ msgstr "このレビューを開始してから、変更に新しいコミット
 msgid "The change is too large to show in full."
 msgstr "変更が大きすぎるため、すべてを表示できません。"
 
+#: src/features/projects/components/project-tools-option.tsx
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The change was not saved. Try again."
 msgstr "変更は保存されませんでした。もう一度お試しください。"
@@ -40843,6 +40868,10 @@ msgstr "メッセージが多すぎます。後でもう一度お試しくださ
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "短時間に新しいコンテキストを開始しすぎました。1分後にもう一度お試しください。"
 
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Too many projects have a choice. Reset it in one first."
+msgstr "選択を持つプロジェクトが多すぎます。先にどれかひとつをリセットしてください。"
+
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "Too many projects have this turned on. Turn it off in one first."
 msgstr "これをオンにしているプロジェクトが多すぎます。先にどれか1つでオフにしてください。"
@@ -40932,6 +40961,10 @@ msgstr "ツール"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Tools for {0}"
 msgstr "{0} のツール"
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Tools for this project"
+msgstr "このプロジェクトのツール"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -41293,6 +41326,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
+#: src/features/projects/components/project-tools-option.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -44569,6 +44603,10 @@ msgstr "グループチャットがありません。"
 msgid "You have no indexed knowledge files yet."
 msgstr "インデックス済みのナレッジファイルはまだありません。"
 
+#: src/features/projects/components/project-tools-option.tsx
+msgid "You have no MCP servers or connected apps yet. Chats in this project use none."
+msgstr "MCP サーバーや連携アプリがまだありません。このプロジェクトのチャットは何も使いません。"
+
 #: src/features/devices/components/device-scope.tsx
 msgid "You have no projects yet."
 msgstr "プロジェクトはまだありません。"
@@ -44809,6 +44847,10 @@ msgstr "自分のチャットと {0}"
 #: src/features/vault/components/site-logins.tsx
 msgid "Your chats and the bots you chose"
 msgstr "自分のチャットと選択したボット"
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Your choice for this project could not be loaded."
+msgstr "このプロジェクトの選択内容を読み込めませんでした。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."

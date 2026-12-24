@@ -68,6 +68,11 @@ const contextFor = (identity: Record<string, unknown>, organizationId: string | 
             return cap;
         }
 
+        // This person keeps no choice of servers for a project: a call naming no chat is not held back by one.
+        if (reference === internal.projects.tool_choice.hasProjectToolChoice) {
+            return false;
+        }
+
         // The member's own tool permissions: none set.
         return {};
     };
