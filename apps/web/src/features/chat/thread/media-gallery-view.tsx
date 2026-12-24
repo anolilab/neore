@@ -146,7 +146,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
     // too, so it is not an unchecked path: such a prompt is not sent, and the dialog says so. No second press: the person removes the secret.
     const secretGuardOn = useFeatureFlagEnabled(SECRET_GUARD_FLAG) === true;
     const looksLikeSecret = (text: string): boolean => secretGuardOn && text.length <= MAX_PROMPT_CHARS && secretSpans(text).length > 0;
-    const [selectedItem, setSelectedItem] = useState<MediaItem | null>(null);
+    const [selectedItem, setSelectedItem] = useState<(MediaItem & Pick<GalleryItem, "filename">) | null>(null);
     const renderCopyFile = useCopyFileAction();
     const [dialogOpen, setDialogOpen] = useState(false);
     const [newPrompt, setNewPrompt] = useState("");
@@ -379,11 +379,12 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
 
     const handleItemClick = useCallback(
         (item: GalleryItem) => {
-            const mediaItem: MediaItem = {
+            const mediaItem: MediaItem & Pick<GalleryItem, "filename"> = {
                 alt: item.alt,
                 aspectRatio: item.aspectRatio,
                 createdAt: item.createdAt,
                 duration: item.duration,
+                filename: item.filename,
                 id: item.id,
                 prompt: item.prompt,
                 src: item.src,
@@ -663,12 +664,7 @@ const MediaGalleryView: FC<MediaGalleryViewProps> = ({ className, composerActive
                     </MediaPreviewSettingsPanel>
                 </MediaPreviewDialogContent>
                 <MediaPreviewDialogFooter>
-                    {selectedItem &&
-                        renderCopyFile?.({
-                            filename: galleryItems.find((item) => item.id === selectedItem.id)?.filename,
-                            showLabel: true,
-                            url: selectedItem.src,
-                        })}
+                    {selectedItem && renderCopyFile?.({ filename: selectedItem.filename, showLabel: true, url: selectedItem.src })}
                     <Button
                         disabled={!selectedItem?.prompt}
                         onClick={() => {

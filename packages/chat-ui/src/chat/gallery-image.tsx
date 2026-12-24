@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import type { FC } from "react";
 
 import cn from "../utils/cn";
+import { IMAGE_CONTROL_CLASS } from "../utils/image-control-class";
 import { useFileAction } from "./file-action-context";
 import { useImageOpener } from "./image-open-context";
 
@@ -46,24 +47,21 @@ export const GalleryImage: FC<{
         <div className="group/gallery-image relative max-w-full">
             {picture}
             {/* Top left, as on a reply's own image. Always shown where nothing can hover. */}
-            <a
-                aria-label={t`Download image`}
-                className="bg-background/80 hover:bg-background absolute top-2 left-2 inline-flex size-8 items-center justify-center rounded-md border opacity-0 shadow-sm backdrop-blur-sm transition-opacity group-focus-within/gallery-image:opacity-100 group-hover/gallery-image:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                download={fallbackName}
-                href={downloadUrl}
-                onClick={saveOnClick(downloadUrl, undefined, fallbackName)}
-                rel="noopener noreferrer"
-                target="_blank"
-                title={t`Download image`}
-            >
-                <Download aria-hidden="true" className="size-4" />
-            </a>
-            {renderFileAction?.({
-                className:
-                    "bg-background/80 hover:bg-background absolute top-2 left-12 border opacity-0 shadow-sm backdrop-blur-sm transition-opacity group-focus-within/gallery-image:opacity-100 group-hover/gallery-image:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
-                filename: fallbackName,
-                url: src,
-            })}
+            <div className="absolute top-2 left-2 flex gap-1 opacity-0 transition-opacity group-focus-within/gallery-image:opacity-100 group-hover/gallery-image:opacity-100 [@media(hover:none)]:opacity-100">
+                <a
+                    aria-label={t`Download image`}
+                    className={cn("inline-flex size-8 items-center justify-center rounded-md", IMAGE_CONTROL_CLASS)}
+                    download={fallbackName}
+                    href={downloadUrl}
+                    onClick={saveOnClick(downloadUrl, undefined, fallbackName)}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                    title={t`Download image`}
+                >
+                    <Download aria-hidden="true" className="size-4" />
+                </a>
+                {renderFileAction?.({ className: IMAGE_CONTROL_CLASS, filename: fallbackName, url: src })}
+            </div>
         </div>
     );
 };

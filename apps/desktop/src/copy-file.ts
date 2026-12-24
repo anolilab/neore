@@ -4,11 +4,15 @@
  * site's and the backend's origins are fetched, without cookies and without following a redirect, and the name cannot leave
  * the folder. The clipboard holds a path, not bytes, so the newest copy stays on disk until the next one or the quit.
  */
-import { rmSync } from "node:fs";
-import { mkdir, mkdtemp, open, rm } from "node:fs/promises";
+import { createWriteStream, rmSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { pathToFileURL } from "node:url";
 
+import { countBytes, TooLargeError } from "./byte-limit.js";
 import { LOOPBACK_HOSTS } from "./site.js";
 
 export type CopyFileResult = "copied" | "failed" | "superseded" | "too-large";
@@ -119,55 +123,6 @@ export interface CopyFileSender {
 
 const SUPERSEDED = "superseded";
 
-/** `false` when the body is larger than `maxBytes`. The abort also ends a read that is waiting for bytes. */
-const writeBody = async (body: ReadableStream<Uint8Array>, file: string, maxBytes: number, signal: AbortSignal): Promise<boolean> => {
-    const reader = body.getReader();
-    const cancel = async (): Promise<void> => {
-        try {
-            await reader.cancel();
-        } catch {
-            // The stream has already failed: there is nothing left to end.
-        }
-    };
-    const onAbort = (): void => {
-        cancel();
-    };
-    const handle = await open(file, "wx");
-
-    signal.addEventListener("abort", onAbort, { once: true });
-
-    try {
-        let received = 0;
-
-        for (;;) {
-            signal.throwIfAborted();
-
-            // eslint-disable-next-line no-await-in-loop -- chunks are read and written in order
-            const { done, value } = await reader.read();
-
-            // A cancelled read ends like a finished one.
-            signal.throwIfAborted();
-
-            if (done) {
-                return true;
-            }
-
-            received += value.byteLength;
-
-            if (received > maxBytes) {
-                return false;
-            }
-
-            // eslint-disable-next-line no-await-in-loop -- chunks are read and written in order
-            await handle.writeFile(value);
-        }
-    } finally {
-        signal.removeEventListener("abort", onAbort);
-        await cancel();
-        await handle.close();
-    }
-};
-
 export const createFileCopier = (dependencies: FileCopierDependencies) => {
     const { deadlineMs = COPY_DEADLINE_MS, directory, log, maxBytes = MAX_COPIED_FILE_BYTES, platform } = dependencies;
     let running: AbortController | undefined;
@@ -182,19 +137,21 @@ export const createFileCopier = (dependencies: FileCopierDependencies) => {
         }
     };
 
-    const copy = async (url: URL, name: unknown, controller: AbortController): Promise<CopyFileResult> => {
+    const download = async (url: URL, name: unknown, controller: AbortController): Promise<CopyFileResult> => {
         const { signal } = controller;
         let folder: string | undefined;
 
         try {
             const response = await dependencies.fetch(url.href, { credentials: "omit", redirect: "error", signal });
 
-            if (!response.ok || response.body === null || Number(response.headers.get("content-length")) > maxBytes) {
+            if (!response.ok || response.body === null) {
                 await response.body?.cancel();
 
-                if (!response.ok || response.body === null) {
-                    throw new Error(`the server answered ${String(response.status)}`);
-                }
+                throw new Error(`the server answered ${String(response.status)}`);
+            }
+
+            if (Number(response.headers.get("content-length")) > maxBytes) {
+                await response.body.cancel();
 
                 return "too-large";
             }
@@ -205,10 +162,8 @@ export const createFileCopier = (dependencies: FileCopierDependencies) => {
 
             const file = path.join(folder, safeFileName(name, response.headers.get("content-type")));
 
-            if (!await writeBody(response.body, file, maxBytes, signal)) {
-                return "too-large";
-            }
-
+            // The signal ends a read that is waiting for bytes, too.
+            await pipeline(Readable.fromWeb(response.body as NodeReadableStream), countBytes(maxBytes), createWriteStream(file, { flags: "wx", mode: 0o600 }), { signal });
             await dependencies.markDownloaded(file);
             signal.throwIfAborted();
             await dependencies.writeClipboard(clipboardFilePayload(platform, pathToFileURL(file).href));
@@ -228,8 +183,15 @@ export const createFileCopier = (dependencies: FileCopierDependencies) => {
                 return "superseded";
             }
 
+            if (error instanceof TooLargeError) {
+                return "too-large";
+            }
+
+            // The deadline's own reason says more than the stream's "aborted".
+            const reason: unknown = signal.aborted ? signal.reason : error;
+
             // Never the URL: a signed one is the file's key.
-            log(`could not copy a file: ${error instanceof Error ? error.message.replaceAll(url.href, "<url>") : "unknown reason"}`);
+            log(`could not copy a file: ${reason instanceof Error ? reason.message.replaceAll(url.href, "<url>") : "unknown reason"}`);
 
             return "failed";
         } finally {
@@ -267,7 +229,7 @@ export const createFileCopier = (dependencies: FileCopierDependencies) => {
             running = controller;
 
             try {
-                return await copy(url, name, controller);
+                return await download(url, name, controller);
             } finally {
                 clearTimeout(deadline);
             }

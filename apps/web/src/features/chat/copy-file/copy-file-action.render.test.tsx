@@ -4,6 +4,7 @@
  * "Copy file" on a message's files and images: offered only in a desktop shell that has the `copy-file` capability and only
  * for a file the shell would fetch, and the person hears whether it worked.
  */
+/* eslint-disable unicorn/prefer-https, sonarjs/no-clear-text-protocols -- which plain-http URLs get no action is what is tested */
 import { FileActionContext } from "@neore/chat-ui/chat/file-action-context";
 import MessageContentUI from "@neore/chat-ui/chat/message-content";
 import type { ChatMessage } from "@neore/chat-ui/types";
@@ -98,6 +99,15 @@ describe("Copy file", () => {
         expect(showError).not.toHaveBeenCalled();
     });
 
+    it("is not offered for a backend that serves plain http off this machine", async () => {
+        vi.stubEnv("VITE_LUNORA_URL", "http://files.internal");
+        installShell(["copy-file"], vi.fn());
+        render(<Chat shown={message(zip("intranet.zip", "http://files.internal/a"), zip("archive.zip", `${globalThis.location.origin}/a`))} />);
+
+        await screen.findByRole("button", { name: "Copy file archive.zip" });
+        expect(screen.getAllByRole("button", { name: COPY_BUTTON })).toHaveLength(1);
+    });
+
     it.each([
         ["failed", "Could not copy the file."],
         ["too-large", "This file is too large to copy."],
@@ -137,9 +147,11 @@ describe("Copy file", () => {
     });
 
     it.each([
-        ["another origin", "https://elsewhere.example/archive.zip"],
-        ["a data URL", "data:application/zip;base64,UEsDBA=="],
-    ])("is not offered for a file on %s", async (_name, url) => {
+        ["on another origin", "https://elsewhere.example/archive.zip"],
+        ["in a data URL", "data:application/zip;base64,UEsDBA=="],
+        ["at a URL with a login in it", "https://someone@files.example/archive.zip"],
+        ["on the backend's host over plain http", "http://files.example/archive.zip"],
+    ])("is not offered for a file %s", async (_name, url) => {
         installShell(["copy-file"], vi.fn());
         // A file the shell would fetch beside it: once its button is up, the other one has had the same chance.
         render(<Chat shown={message(zip("elsewhere.zip", url), zip("archive.zip", ZIP_URL))} />);

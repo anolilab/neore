@@ -1721,12 +1721,13 @@ const start = (): void => {
     drainPendingDeepLinks();
 };
 
-// A second launch forwards its deep link here and exits (`second-instance`).
-if (!app.requestSingleInstanceLock()) {
+// A second launch forwards its deep link here and exits (`second-instance`). `ready` still fires in it, so it must not
+// start: the windows, the tray and the folders under `userData` are the running app's.
+if (app.requestSingleInstanceLock()) {
+    app.on("ready", start);
+} else {
     app.quit();
 }
-
-app.on("ready", start);
 
 // Every window is covered (the main window, thread and preview windows, the device window): whichever closes last ends the app.
 app.on("browser-window-created", (_event, win) => {

@@ -95,10 +95,8 @@
   `focusOnReveal`. A failed load reveals at the recovery page's `did-finish-load` (`ready-to-show` fires once).
   Vibrancy needs a fully transparent `backgroundColor`. The live accent event is `accent-color-changed` on Windows and Linux; macOS needs `subscribeNotification("AppleColorPreferencesChangedNotification")`.
   The pre-paint fill follows `<userData>/appearance.json`. Menu commands wait for the page's `menu-commands-ready` (per document); 2 s after a load without it, New Chat opens a NEW site window and the rest is dropped. ⌘N is `registerAccelerator: false`: the site binds it.
-
-- **Copy file** (`copy-file.ts`, capability `copy-file`): Electron 45 has no `writeBuffer`; a `ClipboardItem` with `text/uri-list` IS the system's copied-files format on all three platforms (Linux also gets `x-special/gnome-copied-files`). The page's URL and name are untrusted: site or backend origin only, no cookies, no redirect. The clipboard names a path, so the newest copy stays in `<userData>/copied-files` until the next copy or the quit, and is marked as downloaded (Zone.Identifier, quarantine) like a browser's.
-
 - **Right-click menu** (`context-menu.ts`, set in `guardSiteWindow`): only while the window shows the site. The open actions (browser, mail app) need the CLICKED frame to pass `isTrustedUrl`; a link in a sandboxed preview can only be copied. The openers keep their own scheme checks.
+- **Copy file** (`copy-file.ts`, capability `copy-file`): the page's URL and name are untrusted: site or backend origin only, no cookies, no redirect. The folder is emptied at the start and quit of the lock holder alone, and a copy is marked as downloaded (`docs/agents/desktop-copy-file.md`).
 
 - **A prompt typed on this computer, and a file-event hook's** (`acp/manager.ts#sendLocal`, `acp/hooks/runner.ts`): asks the backend
   about a fork of the chat (`POST /hosts/fork-hold`, also for a session whose open is not answered yet) and reserves the session as taking a

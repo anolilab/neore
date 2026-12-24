@@ -210,11 +210,23 @@ describe("createFileCopier", () => {
         expect(refused.dependencies.writeClipboard).not.toHaveBeenCalled();
     });
 
-    it.each([
-        ["announced", new Response("hello", { headers: { "content-length": "5" } })],
-        ["streamed", new Response("hello")],
-    ])("refuses a file over the cap, %s, and leaves nothing", async (_name, response) => {
+    it("refuses a file that announces a size over the cap, without reading it", async () => {
+        const pull = vi.fn((stream: ReadableStreamDefaultController<Uint8Array>) => {
+            stream.enqueue(new Uint8Array(5));
+            stream.close();
+        });
+        // A zero high-water mark: `pull` runs only when somebody reads.
+        const response = new Response(new ReadableStream({ pull }, { highWaterMark: 0 }), { headers: { "content-length": "5" } });
         const { copier, dependencies } = setup({ fetch: vi.fn(async () => response), maxBytes: 4 });
+
+        await expect(copier.copy({ name: "a.txt", url: FILE_URL })).resolves.toBe("too-large");
+        expect(pull).not.toHaveBeenCalled();
+        expect(dependencies.writeClipboard).not.toHaveBeenCalled();
+        await expect(folders()).resolves.toStrictEqual([]);
+    });
+
+    it("stops a file that turns out larger than the cap, and leaves nothing", async () => {
+        const { copier, dependencies } = setup({ fetch: vi.fn(async () => new Response("hello")), maxBytes: 4 });
 
         await expect(copier.copy({ name: "a.txt", url: FILE_URL })).resolves.toBe("too-large");
         expect(dependencies.writeClipboard).not.toHaveBeenCalled();
@@ -226,6 +238,7 @@ describe("createFileCopier", () => {
 
         await expect(copier.copy({ name: "a.bin", url: FILE_URL })).resolves.toBe("failed");
         expect(dependencies.writeClipboard).not.toHaveBeenCalled();
+        expect(dependencies.log).toHaveBeenCalledWith("could not copy a file: the download took too long");
         await expect(folders()).resolves.toStrictEqual([]);
     });
 
