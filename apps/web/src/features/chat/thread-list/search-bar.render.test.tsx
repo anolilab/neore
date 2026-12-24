@@ -30,11 +30,12 @@ vi.mock("./hooks/use-thread-list-cache", () => {
 });
 
 const tokens = vi.hoisted(() => {
-    return { listeners: new Set<() => void>() };
+    return { listeners: new Set<() => void>(), subject: "alice" };
 });
 
 vi.mock("@/lib/lunora/crpc", () => {
     const client = {
+        getAuthToken: () => `h.${btoa(JSON.stringify({ sub: tokens.subject }))}.s`,
         onAuthTokenChange: (listener: () => void) => {
             tokens.listeners.add(listener);
 
@@ -367,13 +368,18 @@ describe("SearchBar recent searches", () => {
 
         expect(localStorage.getItem(ALICE_KEY)).toBeNull();
 
-        for (const listener of tokens.listeners) {
-            listener();
+        // Someone else's token is not Alice signing in again.
+        for (const subject of ["bob", "alice"]) {
+            tokens.subject = subject;
+
+            for (const listener of tokens.listeners) {
+                listener();
+            }
+
+            recordCurrentSearch();
+
+            expect(localStorage.getItem(ALICE_KEY)?.includes("late") ?? false).toBe(subject === "alice");
         }
-
-        recordCurrentSearch();
-
-        expect(localStorage.getItem(ALICE_KEY)).toContain("late");
     });
 
     it("starts the next account with an empty field and no list but its own", () => {

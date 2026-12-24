@@ -1,4 +1,5 @@
 import type { RecentSearch } from "@neore/client-runtime";
+import { tokenSubject } from "@neore/client-runtime";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
@@ -39,7 +40,10 @@ const useRecentSearches = (isShared: boolean): RecentSearchesControl => {
         // A sign-out in another tab stopped the keeping. A new token for the same account says it is signed in again.
         const unsubscribe = client.onAuthTokenChange(() => {
             stop();
-            stop = startRecentSearches(userId);
+
+            if (tokenSubject(client.getAuthToken()) === userId) {
+                stop = startRecentSearches(userId);
+            }
         });
 
         return () => {
