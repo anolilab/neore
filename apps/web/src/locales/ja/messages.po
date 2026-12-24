@@ -1017,6 +1017,10 @@ msgstr "{asker} から質問があります"
 msgid "{attachedCount} source(s) attached to this thread"
 msgstr "このスレッドに {attachedCount} 件のソースが添付されています"
 
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "{authorizationServerHost} does not register apps automatically. Register one there yourself, then enter its client ID here."
+msgstr "{authorizationServerHost} はアプリを自動登録しません。そこでご自身でアプリを登録し、そのクライアント ID をここに入力してください。"
+
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "{browser} on {os}"
 msgstr "{os} 上の {browser}"
@@ -1298,8 +1302,8 @@ msgid "{hiddenRemoved, plural, one {# invisible character was removed from your 
 msgstr "{hiddenRemoved, plural, other {メッセージから # 個の不可視文字を削除しました。}}"
 
 #: src/features/settings/components/chat/mcp-settings.tsx
-msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
-msgstr "{host} はアプリを自動登録しないため、このサーバーにはまだサインインできません"
+#~ msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
+#~ msgstr "{host} はアプリを自動登録しないため、このサーバーにはまだサインインできません"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
@@ -2772,6 +2776,14 @@ msgstr "チャット間でボットが保持するサンドボックス。アイ
 msgid "A second folder of this worktree, ending in .undo, is beside it on your computer and holds work. Move that folder somewhere else, then try again."
 msgstr "パソコン上でこのワークツリーの隣に、末尾が .undo の別のフォルダーがあり、作業内容が残っています。そのフォルダーを別の場所に移してから、もう一度お試しください。"
 
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "A secret belongs to its client ID: with a new client ID and no new secret, the saved secret is removed."
+msgstr "シークレットはクライアント ID に紐づきます。クライアント ID を変更して新しいシークレットを入力しない場合、保存済みのシークレットは削除されます。"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "A secret is saved. Type a new one to replace it."
+msgstr "シークレットが保存されています。置き換えるには新しいものを入力してください。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "A server found in a folder's file is added to your whole account, not only to that folder."
 msgstr "フォルダのファイルで見つかったサーバーは、そのフォルダだけでなくアカウント全体に追加されます。"
@@ -2787,6 +2799,10 @@ msgstr "共有チャットまたは一時チャットではサイドチャット
 #: src/features/notifications/components/notification-settings.tsx
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "毎朝、完了したこと、実行中のこと、対応が必要なことを短くまとめます。1日の利用量にカウントされます。"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "A sign-in you already have keeps working. Sign in again to use the change."
+msgstr "すでにあるサインインはそのまま使えます。変更を反映するには、もう一度サインインしてください。"
 
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
@@ -3253,6 +3269,10 @@ msgstr "使用量がしきい値を超えたときに通知を受け取るには
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
 msgstr "二要素認証を有効にして、アカウントのセキュリティを強化しましょう。"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Add an OAuth client for {serverName}"
+msgstr "{serverName} の OAuth クライアントを追加"
 
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Add an SSH server"
@@ -7029,6 +7049,7 @@ msgstr "カナダ"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx
@@ -8156,9 +8177,17 @@ msgstr "クリックして編集..."
 msgid "Clicking element..."
 msgstr "要素をクリックしています..."
 
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Client ID"
+msgstr "クライアント ID"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Client secret (App password) of the bot's app registration"
 msgstr "ボットのアプリ登録のクライアントシークレット（アプリパスワード）"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Client secret (optional)"
+msgstr "クライアントシークレット(任意)"
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Client: {client}"
@@ -10686,6 +10715,10 @@ msgstr "ホストを削除できませんでした。もう一度お試しくだ
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not remove the issue."
 msgstr "Issue を削除できませんでした。"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Could not remove the OAuth client"
+msgstr "OAuth クライアントを削除できませんでした"
 
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not remove the participant"
@@ -13638,6 +13671,7 @@ msgstr "エッジに沿った生成"
 #: src/features/prompts/components/prompt-item.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
+#: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/tasks/components/goal-list.tsx
 #: src/features/tasks/components/task-card.tsx
@@ -13810,6 +13844,11 @@ msgstr "AI で画像の特定の領域を編集"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Edit task"
 msgstr "タスクを編集"
+
+#. placeholder {0}: server.name
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "Edit the OAuth client of {0}"
+msgstr "{0} の OAuth クライアントを編集"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit the reply..."
@@ -18939,6 +18978,7 @@ msgid "Hide run history"
 msgstr "実行履歴を非表示"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Hide the secret"
 msgstr "シークレットを隠す"
 
@@ -26558,6 +26598,28 @@ msgstr "メッセージ数"
 msgid "Numbered list"
 msgstr "番号付きリスト"
 
+#. placeholder {0}: ownClient.clientId
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "OAuth client {0}"
+msgstr "OAuth クライアント {0}"
+
+#. placeholder {0}: ownClient.clientId
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "OAuth client {0} · secret saved"
+msgstr "OAuth クライアント {0} · シークレット保存済み"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "OAuth client for {serverName}"
+msgstr "{serverName} の OAuth クライアント"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "OAuth client removed. A sign-in you already have keeps working."
+msgstr "OAuth クライアントを削除しました。すでにあるサインインはそのまま使えます。"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "OAuth client saved"
+msgstr "OAuth クライアントを保存しました"
+
 #: src/features/workflow/types/index.ts
 msgid "Object Editor"
 msgstr "オブジェクトエディター"
@@ -30998,6 +31060,10 @@ msgstr "赤チャンネル"
 msgid "Reddit"
 msgstr "Reddit"
 
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Redirect URI to register"
+msgstr "登録するリダイレクト URI"
+
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Redirecting to the thread..."
 msgstr "スレッドにリダイレクトしています..."
@@ -31350,6 +31416,7 @@ msgstr "削除"
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/favorite-models-settings.tsx
+#: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
@@ -31606,9 +31673,18 @@ msgstr ""
 #~ msgid "Remove the issue {reference}"
 #~ msgstr "Issue {reference} を削除"
 
+#. placeholder {0}: server.name
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "Remove the OAuth client of {0}"
+msgstr "{0} の OAuth クライアントを削除"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "このチャットを組織と共有するには、パスコードを削除してください。"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Remove the saved secret (a public client)"
+msgstr "保存済みのシークレットを削除(パブリッククライアント)"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Remove the webhook"
@@ -32993,6 +33069,7 @@ msgstr "サウジアラビア"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -33013,6 +33090,10 @@ msgstr "25% お得"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
 msgstr "アラートを保存"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Save and continue"
+msgstr "保存して続行"
 
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Save as eval case"
@@ -34863,6 +34944,7 @@ msgid "Show the new version"
 msgstr "新しいバージョンを表示"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "シークレットを表示"
 
@@ -38821,6 +38903,14 @@ msgstr "チャットの状態を読み取れなかったため、キューのメ
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The chats leave your active list until then. An approval, a question or a failed run brings one back sooner."
 msgstr "それまでの間、チャットはアクティブな一覧から外れます。承認、質問、失敗した実行があると、そのチャットは早めに戻ります。"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "The client could not be saved. Type the secret again and retry."
+msgstr "クライアントを保存できませんでした。シークレットをもう一度入力して再試行してください。"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "The client ID, and the secret if it has one, that you registered at the sign-in site of this server. The secret is stored encrypted and never shown again."
+msgstr "このサーバーのサインインサイトで登録したクライアント ID と、あればシークレットです。シークレットは暗号化して保存され、二度と表示されません。"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "The clone could not be started."
