@@ -1,82 +1,16 @@
 /** The answers are the examples of GitLab's API documentation, cut to the fields read. The cases named as seen come from public gitlab.com projects. */
 import { describe, expect, it } from "vitest";
 
+import { hostCapabilityOf } from "../capabilities";
 import { createBoundRequester, HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
-import { createGitlabReads } from "./gitlab";
+import { createGitlabDriver } from "./gitlab";
+import type { Answer, Call } from "./gitlab-test-support";
+import { fakeHost, graphql, HEAD, LAST, mergeRequest, MR, ORIGIN, page, PROJECT, REF, START } from "./gitlab-test-support";
 
-const ORIGIN = "https://gitlab.example.com";
-const REF = { number: 11, repository: "gitlab.example.com/group/sub/project" };
-const HEAD = "4803c71e6b1833ca72b8b26ef2ecd5adc8a38031";
-const START = "7c9c2ead8a320fb7ba0b4e234bd9529a2614e306";
-const PROJECT = "/api/v4/projects/group%2Fsub%2Fproject";
-const MR = `${PROJECT}/merge_requests/11`;
-
-type Answer = unknown | { body: unknown; headers: Record<string, string> };
-
-const page = (body: unknown[], total: number, next = ""): Answer => {
-    return { body, headers: { "x-next-page": next, "x-total": String(total) } };
-};
-
-/** A server that answers each path from `routes`, and records what was asked. */
-const fakeHost = (routes: Record<string, Answer>) => {
-    const calls: { path: string; query: Record<string, number | string> }[] = [];
-    const request: HostRequest = async (path, options) => {
-        calls.push({ path, query: options?.query ?? {} });
-
-        if (!(path in routes)) {
-            throw new HostApiError(`no route ${path}`, 404);
-        }
-
-        const answer = routes[path] as { body?: unknown; headers?: Record<string, string> };
-
-        return answer.headers ? Response.json(answer.body, { headers: answer.headers }) : Response.json(answer);
-    };
-
-    return { calls, request };
-};
-
-const mergeRequest = (overrides: Record<string, unknown> = {}) => {
-    return {
-        author: { id: 1, username: "root" },
-        created_at: "2026-10-01T10:00:00Z",
-        description: "Fixes the thing",
-        detailed_merge_status: "mergeable",
-        diff_refs: { base_sha: "b".repeat(40), head_sha: HEAD, start_sha: START },
-        draft: false,
-        head_pipeline: { id: 6, project_id: 1, status: "success" },
-        id: 155,
-        iid: 11,
-        merged_at: null,
-        sha: HEAD,
-        source_branch: "fix/thing",
-        source_project_id: 5,
-        state: "opened",
-        target_branch: "main",
-        target_project_id: 5,
-        title: "Fix the thing",
-        updated_at: "2026-10-02T10:00:00Z",
-        web_url: `${ORIGIN}/group/sub/project/-/merge_requests/11`,
-        ...overrides,
-    };
-};
-
-const graphql = (overrides: Record<string, unknown> = {}) => {
-    return {
-        data: {
-            mergeRequest: {
-                commitCount: 2,
-                diffStats: [],
-                diffStatsSummary: { additions: 10, deletions: 4, fileCount: 3 },
-                headPipeline: { id: "gid://gitlab/Ci::Pipeline/6" },
-                ...overrides,
-            },
-        },
-    };
-};
 const STATS = graphql();
 
-const driver = createGitlabReads({ origin: ORIGIN });
+const driver = createGitlabDriver({ origin: ORIGIN });
 
 describe("a merge request", () => {
     it("reads the project by its whole path and takes the counts from GraphQL", async () => {
@@ -126,7 +60,7 @@ describe("a merge request", () => {
 
     it("reads and links a server that sits under a path", async () => {
         const { request } = fakeHost({ "/gitlab/api/graphql": STATS, [`/gitlab${MR}`]: mergeRequest({ web_url: "https://elsewhere.test/1" }) });
-        const mounted = createGitlabReads({ basePath: "/gitlab", origin: ORIGIN });
+        const mounted = createGitlabDriver({ basePath: "/gitlab", origin: ORIGIN });
         const ref = { number: 11, repository: "gitlab.example.com/gitlab/group/sub/project" };
 
         await expect(mounted.getPullRequest(request, ref)).resolves.toMatchObject({ url: `${ORIGIN}/gitlab/group/sub/project/-/merge_requests/11` });
@@ -309,12 +243,19 @@ describe("checks", () => {
 
     // Seen: right after a push the merge request still names the last commit's pipeline.
     it("does not report an earlier commit's pipeline for the new head", async () => {
-        await expect(checksFrom("success", { ...pipeline(6, [job(1, "build", "success")]), "/api/graphql": graphql({ headPipeline: null }) })).resolves.toEqual(
-            {
-                checks: [[null, "Pipeline", "pending", true]],
-                total: 1,
-            },
-        );
+        const pushed = (minutesAgo: number) => {
+            const createdAt = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+
+            return checksFrom("success", {
+                "/api/graphql": graphql({ headPipeline: null }),
+                ...pipeline(6, [job(1, "build", "success")]),
+                [`${MR}/versions`]: [{ created_at: createdAt, head_commit_sha: HEAD }],
+            });
+        };
+
+        await expect(pushed(1)).resolves.toEqual({ checks: [[null, "Pipeline", "pending", true]], total: 1 });
+        // No rule matched the push, so none will come: waiting for one would never end.
+        await expect(pushed(60)).resolves.toEqual({ checks: [], total: 0 });
     });
 
     it("tells pipelines the user may not see from none", async () => {
@@ -430,7 +371,19 @@ describe("threads", () => {
         };
     };
     const threadsOf = async (discussions: unknown[]) => {
-        const { request } = fakeHost({ [`${MR}/discussions`]: page(discussions, discussions.length), [MR]: mergeRequest() });
+        const { request } = fakeHost({
+            "/api/graphql": graphql({
+                discussions: {
+                    nodes: ["abc", "def"].map((id) => {
+                        return { id: `gid://gitlab/Discussion/${id}`, userPermissions: { resolveNote: true } };
+                    }),
+                    pageInfo: LAST,
+                },
+            }),
+            "/api/v4/user": { username: "root" },
+            [`${MR}/discussions`]: page(discussions, discussions.length),
+            [MR]: mergeRequest(),
+        });
 
         return await driver.listThreads(request, REF, null);
     };
@@ -467,7 +420,7 @@ describe("threads", () => {
     });
 
     it("goes on from the page after the last one read", async () => {
-        const { calls, request } = fakeHost({ [`${MR}/discussions`]: page([], 150, "3"), [MR]: mergeRequest() });
+        const { calls, request } = fakeHost({ "/api/v4/user": { username: "root" }, [`${MR}/discussions`]: page([], 150, "3"), [MR]: mergeRequest() });
 
         await expect(driver.listThreads(request, REF, "2")).resolves.toMatchObject({ endCursor: "3", hasMore: true });
         expect(calls.find(({ path }) => path.endsWith("/discussions"))?.query).toMatchObject({ page: 2 });
@@ -509,22 +462,110 @@ it("lists the newest approval first", async () => {
     expect(items.map(({ authorLogin }) => authorLogin)).toEqual(["user3", "user2", "user1"]);
 });
 
-it("lists the merge requests that name the user as a reviewer", async () => {
-    const listed = { ...mergeRequest(), labels: ["bug"], references: { full: "group/sub/project!11" }, user_notes_count: 3 };
-    const { calls, request } = fakeHost({
-        "/api/v4/merge_requests": page([listed, { ...listed, web_url: "https://elsewhere.test/1" }], 2),
-        "/api/v4/user": { username: "user2" },
+describe("the lists of the signed-in user", () => {
+    const LIST = "/api/v4/merge_requests";
+    const listed = (number: number, overrides: Record<string, unknown> = {}) => {
+        return {
+            ...mergeRequest(),
+            id: 1000 + number,
+            iid: number,
+            labels: ["bug"],
+            references: { full: `group/sub/project!${String(number)}` },
+            user_notes_count: 3,
+            ...overrides,
+        };
+    };
+    const reviewed = (ids: number[], next: string | null = null) => {
+        const nodes = ids.map((id) => {
+            return { id: `gid://gitlab/MergeRequest/${String(id)}` };
+        });
+
+        return { data: { currentUser: { all: { count: ids.length }, listed: { nodes, pageInfo: { endCursor: next, hasNextPage: next !== null } } } } };
+    };
+    const me = { "/api/v4/user": { username: "user2" } };
+
+    it("lists what waits for the user's review, without what they have reviewed", async () => {
+        const rows = [listed(11), listed(12), listed(13, { web_url: "https://elsewhere.test/1" })];
+        const { calls, request } = fakeHost({ ...me, "/api/graphql": reviewed([1012]), [LIST]: page(rows, 40, "2") });
+
+        await expect(driver.listInbox(request, "needsMyReview", 1)).resolves.toMatchObject({
+            hasMore: true,
+            items: [{ commentCount: 3, labels: ["bug"], number: 11, repository: REF.repository }],
+            total: 39,
+        });
+        expect(calls.find(({ path }) => path === LIST)?.query).toMatchObject({ reviewer_username: "user2", scope: "all", state: "opened", wip: "no" });
     });
 
-    await expect(driver.listInbox(request, "needsMyReview", 1)).resolves.toMatchObject({
-        items: [{ commentCount: 3, labels: ["bug"], number: 11, repository: REF.repository }],
-        total: 2,
+    it("reads what was reviewed to its end", async () => {
+        const answers = ({ json }: Call) =>
+            (json as { variables: { cursor: string | null } }).variables.cursor === "next" ? reviewed([1012]) : reviewed([1], "next");
+        const { request } = fakeHost({ ...me, "/api/graphql": answers, [LIST]: page([listed(11), listed(12)], 2) });
+
+        await expect(driver.listInbox(request, "needsMyReview", 1)).resolves.toMatchObject({ items: [{ number: 11 }] });
     });
-    expect(calls.at(-1)?.query).toMatchObject({ reviewer_username: "user2", scope: "all", state: "opened", wip: "no" });
 
-    await driver.listInbox(request, "drafts", 1);
+    it("keeps the whole list on a server that cannot filter by review", async () => {
+        const { request } = fakeHost({
+            ...me,
+            "/api/graphql": { errors: [{ message: "Argument 'reviewStates' is not accepted" }] },
+            [LIST]: page([listed(11)], 1),
+        });
 
-    expect(calls.at(-1)?.query).toMatchObject({ scope: "created_by_me", wip: "yes" });
+        await expect(driver.listInbox(request, "needsMyReview", 1)).resolves.toMatchObject({ items: [{ number: 11 }], total: 1 });
+    });
+
+    it("calls ready only what GitLab calls mergeable, and says when more may follow", async () => {
+        const rows = [listed(11), listed(12, { detailed_merge_status: "not_approved" }), listed(13, { detailed_merge_status: "unchecked" })];
+        const { calls, request } = fakeHost({ ...me, [LIST]: page(rows, 130, "2") });
+
+        await expect(driver.listInbox(request, "readyToMerge", 1)).resolves.toMatchObject({ hasMore: true, items: [{ number: 11 }], total: 2 });
+        expect(calls.at(-1)?.query).toMatchObject({ scope: "created_by_me", wip: "no" });
+    });
+
+    it("lists the user's own drafts", async () => {
+        const { calls, request } = fakeHost({ ...me, [LIST]: page([], 0) });
+
+        await driver.listInbox(request, "drafts", 1);
+
+        expect(calls.at(-1)?.query).toMatchObject({ scope: "created_by_me", wip: "yes" });
+    });
+
+    describe("polled for one project", () => {
+        const PROJECT_LIST = `${PROJECT}/merge_requests`;
+        const list = { body: [listed(11), listed(12)], headers: { etag: 'W/"a"' } };
+
+        it("asks once when nothing changed", async () => {
+            const { calls, request } = fakeHost({ [PROJECT_LIST]: () => new Response(null, { status: 304 }) });
+
+            await expect(driver.pollReviewRequests(request, REF.repository, { etag: 'W/"a"', login: "user2" })).resolves.toEqual({ status: "not_modified" });
+            expect(calls.map(({ ifNoneMatch }) => ifNoneMatch)).toEqual(['W/"a"']);
+        });
+
+        it("reads the whole list when the login is not known, and leaves out what is reviewed", async () => {
+            const { calls, request } = fakeHost({ ...me, "/api/graphql": reviewed([1012]), [PROJECT_LIST]: list });
+
+            await expect(driver.pollReviewRequests(request, REF.repository, { etag: 'W/"old"', login: null })).resolves.toMatchObject({
+                etag: 'W/"a"',
+                login: "user2",
+                requested: [{ number: 11, repository: REF.repository }],
+                status: "changed",
+            });
+            expect(calls.map(({ ifNoneMatch, path }) => [path, ifNoneMatch])).toEqual([
+                ["/api/v4/user", undefined],
+                [PROJECT_LIST, undefined],
+                ["/api/graphql", undefined],
+            ]);
+        });
+    });
+});
+
+it("says that GitLab keeps no viewed marks, instead of pretending to keep one", async () => {
+    const { calls, request } = fakeHost({});
+
+    expect(hostCapabilityOf(driver.view.capabilities, "review.viewedMarks")).toEqual({ reason: "not_offered", supported: false });
+    await expect(driver.listViewed(request, REF, null)).resolves.toMatchObject({ hasMore: false, items: [] });
+    await expect(driver.setViewed(request, REF, "a.ts", true)).rejects.toMatchObject({ status: 422 });
+    expect(calls).toEqual([]);
 });
 
 it("lists commits from the oldest on, though the host starts with the newest", async () => {
