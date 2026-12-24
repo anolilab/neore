@@ -852,7 +852,7 @@ export const createThreadWithInitialMessage = internalMutation
  */
 export const gateThreadActionHandler = async (
     context: Pick<QueryContext, "db">,
-    args: { level: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
+    args: { allowOrganization?: boolean; level: ThreadPermission; threadId: Id<"threads">; unlockProof?: string | null; userId: string },
 ): Promise<{ activeAgent?: AgentRef; botId?: Id<"bots">; hostRun?: boolean; isWorker?: boolean; outcome: ThreadGateOutcome; ownerId?: string }> => {
     const outcome = await threadGateOutcome(context, args);
 
@@ -878,6 +878,8 @@ export const gateThreadActionHandler = async (
 
 export const gateThreadAction = internalQuery
     .input({
+        /** Admits an organization reader. Only a read-only caller that projects nothing of the chat to the person sets it (`readerPolicySpace`). */
+        allowOrganization: v.optional(v.boolean()),
         level: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),
         threadId: v.id("threads"),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),

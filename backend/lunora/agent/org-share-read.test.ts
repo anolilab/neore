@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadModeForApp } from "../chat/tool-permissions";
 import { getThreadBrowser } from "../browser/live-view";
 import { canWriteThread } from "../chat/lib/tool-approval-claim";
+import { gateThreadActionHandler } from "../chat/functions";
 import { threadGateOutcome } from "../chat/lib/thread-gate";
 import { getThreadAccess, resolveThreadShard, setThreadOrgShare } from "../chat/sharing";
 import { getThreadCollections } from "../knowledge/collections";
@@ -674,5 +675,39 @@ describe("what ends access to an organization-shared chat", () => {
         await run(async (ctx) => await ctx.runMutation(pruneOrganizationShares, { organizationId: ORG }));
 
         expect(await read(threadId, MEMBER)).toBeNull();
+    });
+});
+
+describe("the read gate an action asks to place a reader's space", () => {
+    const gateAnswer = async (threadId: string, userId: string, allowOrganization?: boolean) =>
+        await run(
+            async (ctx) =>
+                await gateThreadActionHandler(ctx, {
+                    ...(allowOrganization !== undefined && { allowOrganization }),
+                    level: "read",
+                    threadId: threadId as never,
+                    userId,
+                }),
+        );
+
+    it("admits an organization reader only when the caller says it reads nothing out, and still refuses a non-member", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        expect((await gateAnswer(threadId, MEMBER)).outcome).toBe("denied");
+        expect((await gateAnswer(threadId, MEMBER, true)).outcome).toBe("ok");
+        expect((await gateAnswer(threadId, OUTSIDER, true)).outcome).toBe("denied");
+    });
+
+    it("admits nothing for a chat that is not shared, and nothing once the reader left", async () => {
+        const threadId = await newThread();
+
+        expect((await gateAnswer(threadId, MEMBER, true)).outcome).toBe("denied");
+
+        await share(threadId);
+        await dropMember(MEMBER);
+
+        expect((await gateAnswer(threadId, MEMBER, true)).outcome).toBe("denied");
     });
 });
