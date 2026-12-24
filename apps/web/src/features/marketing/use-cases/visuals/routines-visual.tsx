@@ -48,9 +48,9 @@ export const RoutinesVisual = () => {
                     >
                         <span className="text-[11px] font-medium text-white/80">{dayLabel[slot.id]}</span>
                         {slot.skipped ? (
-                            <span className="text-[10px] leading-tight text-amber-200/90">{t`Skipped: still running`}</span>
+                            <span className="text-[10px] leading-tight wrap-anywhere hyphens-auto text-amber-200/90">{t`Skipped: still running`}</span>
                         ) : (
-                            <span className="text-[10px] leading-tight text-emerald-300/90">{t`Passed check`}</span>
+                            <span className="text-[10px] leading-tight wrap-anywhere hyphens-auto text-emerald-300/90">{t`Passed check`}</span>
                         )}
                     </m.div>
                 ))}

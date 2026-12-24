@@ -179,6 +179,9 @@ disagree, `global.css` is what ships: fix one of them.
 - **Quiet text** is #5c5d61 on light and #a6a8ad on dark. It is for labels, times and help, and passes 4.5:1 everywhere it is
   used.
 - **The spectrum** runs violet to red, always in that order. It is art: never a button, a link, a focus ring or a state.
+- **One colour for each kind of public page.** The header and the title stand on it, the content on plain ground: models blue, use
+  cases yellow, tutorials orange, download green, the gateway cyan. The coding page is ink, with the beam. Documentation and legal
+  pages stay plain. `public-page.tsx` in `apps/web/src/features/marketing/components` draws them.
 - **State colours** (error, warning, success, info) mean a state and nothing else.
 - **Chart colours** are five steps taken from the spectrum and checked for colour-vision deficiency. Use them in order and
   label the series. Keep teal and rose apart. For "how much" (a heatmap), use steps of ink instead.

@@ -59,6 +59,7 @@ import { Route as chatChatThreadIdRouteImport } from './routes/(chat)/chat/$thre
 import { Route as chatWorkflowIndexRouteImport } from './routes/(chat)/workflow/index'
 import { Route as chatWorkflowWorkflowIdRouteImport } from './routes/(chat)/workflow/$workflowId'
 import { Route as chatWorkflowGalleryRouteImport } from './routes/(chat)/workflow/gallery'
+import { Route as publicCodingAgentsIndexRouteImport } from './routes/(public)/coding-agents/index'
 import { Route as publicGatewayIndexRouteImport } from './routes/(public)/gateway/index'
 import { Route as publicInviteInviteTokenRouteImport } from './routes/(public)/invite/$inviteToken'
 import { Route as publicModelsIndexRouteImport } from './routes/(public)/models/index'
@@ -332,6 +333,11 @@ const chatWorkflowGalleryRoute = chatWorkflowGalleryRouteImport.update({
   path: '/gallery',
   getParentRoute: () => chatWorkflowRouteRoute,
 } as any)
+const publicCodingAgentsIndexRoute = publicCodingAgentsIndexRouteImport.update({
+  id: '/(public)/coding-agents/',
+  path: '/coding-agents/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const publicGatewayIndexRoute = publicGatewayIndexRouteImport.update({
   id: '/(public)/gateway/',
   path: '/gateway/',
@@ -517,6 +523,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/settings/$': typeof DashboardSettingsSplatRoute
   '/chat/': typeof chatChatIndexRoute
   '/workflow/': typeof chatWorkflowIndexRoute
+  '/coding-agents/': typeof publicCodingAgentsIndexRoute
   '/gateway/': typeof publicGatewayIndexRoute
   '/models/': typeof publicModelsIndexRoute
   '/tutorials/': typeof publicTutorialsIndexRoute
@@ -585,6 +592,7 @@ export interface FileRoutesByTo {
   '/dashboard/settings/$': typeof DashboardSettingsSplatRoute
   '/chat': typeof chatChatIndexRoute
   '/workflow': typeof chatWorkflowIndexRoute
+  '/coding-agents': typeof publicCodingAgentsIndexRoute
   '/gateway': typeof publicGatewayIndexRoute
   '/models': typeof publicModelsIndexRoute
   '/tutorials': typeof publicTutorialsIndexRoute
@@ -662,6 +670,7 @@ export interface FileRoutesById {
   '/dashboard/settings/$': typeof DashboardSettingsSplatRoute
   '/(chat)/chat/': typeof chatChatIndexRoute
   '/(chat)/workflow/': typeof chatWorkflowIndexRoute
+  '/(public)/coding-agents/': typeof publicCodingAgentsIndexRoute
   '/(public)/gateway/': typeof publicGatewayIndexRoute
   '/(public)/models/': typeof publicModelsIndexRoute
   '/(public)/tutorials/': typeof publicTutorialsIndexRoute
@@ -738,6 +747,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/$'
     | '/chat/'
     | '/workflow/'
+    | '/coding-agents/'
     | '/gateway/'
     | '/models/'
     | '/tutorials/'
@@ -806,6 +816,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/$'
     | '/chat'
     | '/workflow'
+    | '/coding-agents'
     | '/gateway'
     | '/models'
     | '/tutorials'
@@ -882,6 +893,7 @@ export interface FileRouteTypes {
     | '/dashboard/settings/$'
     | '/(chat)/chat/'
     | '/(chat)/workflow/'
+    | '/(public)/coding-agents/'
     | '/(public)/gateway/'
     | '/(public)/models/'
     | '/(public)/tutorials/'
@@ -922,6 +934,7 @@ export interface RootRouteChildren {
   publicThreadTokenRoute: typeof publicThreadTokenRoute
   publicUseCasesUseCaseSlugRoute: typeof publicUseCasesUseCaseSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  publicCodingAgentsIndexRoute: typeof publicCodingAgentsIndexRoute
   publicGatewayIndexRoute: typeof publicGatewayIndexRoute
   publicModelsIndexRoute: typeof publicModelsIndexRoute
   publicTutorialsIndexRoute: typeof publicTutorialsIndexRoute
@@ -1279,6 +1292,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/workflow/gallery'
       preLoaderRoute: typeof chatWorkflowGalleryRouteImport
       parentRoute: typeof chatWorkflowRouteRoute
+    }
+    '/(public)/coding-agents/': {
+      id: '/(public)/coding-agents/'
+      path: '/coding-agents'
+      fullPath: '/coding-agents/'
+      preLoaderRoute: typeof publicCodingAgentsIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/(public)/gateway/': {
       id: '/(public)/gateway/'
@@ -1659,6 +1679,7 @@ const rootRouteChildren: RootRouteChildren = {
   publicThreadTokenRoute: publicThreadTokenRoute,
   publicUseCasesUseCaseSlugRoute: publicUseCasesUseCaseSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  publicCodingAgentsIndexRoute: publicCodingAgentsIndexRoute,
   publicGatewayIndexRoute: publicGatewayIndexRoute,
   publicModelsIndexRoute: publicModelsIndexRoute,
   publicTutorialsIndexRoute: publicTutorialsIndexRoute,

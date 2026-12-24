@@ -87,6 +87,11 @@ const WideMenu: FC = () => {
                     </NavigationMenuContent>
                 </NavigationMenuItem>
                 <NavigationMenuItem>
+                    <NavigationMenuLink className={cn(PANEL_LINK, "rounded-md")} closeOnClick render={<Link to="/coding-agents" />}>
+                        {t`Code`}
+                    </NavigationMenuLink>
+                </NavigationMenuItem>
+                <NavigationMenuItem>
                     <NavigationMenuTrigger className={TRIGGER}>{t`Apps`}</NavigationMenuTrigger>
                     <NavigationMenuContent className="w-[22rem] p-3">
                         <ul>
@@ -189,6 +194,9 @@ const NarrowMenu: FC = () => {
                             </AccordionItem>
                         </Accordion>
                     </div>
+                    <Link className={PLAIN_ROW} onClick={close} to="/coding-agents">
+                        {t`Code`}
+                    </Link>
                     <Link
                         className={PLAIN_ROW}
                         hash="pricing"
@@ -213,15 +221,22 @@ const NarrowMenu: FC = () => {
     );
 };
 
-/** The whole site in the bar: what is behind each word opens under it. A phone has no room for the start button in every language, so it is in the menu there. `dark`: ink in both themes, for a page that starts on ink. */
-const SiteHeader: FC<{ dark?: boolean }> = ({ dark = false }) => (
-    <header className={cn(PAGE_MARGIN, dark && "dark", "bg-background text-foreground sticky top-0 z-40 font-sans text-base")}>
+/** The whole site in the bar: what is behind each word opens under it. A phone has no room for the start button in every language, so it is in the menu there. `className` gives the bar the page's own ground. */
+const SiteHeader: FC<{ className?: string }> = ({ className }) => (
+    <header className={cn(PAGE_MARGIN, "bg-background text-foreground sticky top-0 z-40 text-base", className)}>
         <div className={cn(COLUMN, "flex h-16 items-center gap-2")}>
             <HomeLink className="me-auto xl:me-6" />
             <WideMenu />
             <NarrowMenu />
             <LoginButton className="max-xl:hidden" />
-            <StartButton className="max-sm:hidden" />
+            {/* The edge is the text's colour on a coloured ground, where the hairline would not be seen. */}
+            <StartButton
+                className={cn(
+                    "max-sm:hidden",
+                    className &&
+                        "border-current! bg-transparent! hover:bg-muted! focus-visible:ring-ring! focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                )}
+            />
         </div>
     </header>
 );
