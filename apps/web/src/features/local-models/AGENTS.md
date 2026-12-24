@@ -20,3 +20,10 @@
   `http://localhost` from https pages); Chromium and Firefox exempt loopback.
   The Electron desktop shell is Chromium, so the Safari mixed-content check
   (`isSafariUserAgent`) is skipped inside it (`isNativeShell()`).
+- **Images** — only `runLocalTurn` decides: `readLocalModelFacts` asks Ollama (`/api/show`), LM Studio (`/api/v0/models`)
+  and llama.cpp (`/props`), through parsers in `@neore/ai/models` (`local-server.ts`). Known "no" refuses the send before
+  anything leaves the browser; unknown sends the prompt's images but keeps earlier ones out, since a server that takes no
+  images may refuse the whole request. Images go as `data:` URLs (`local-images.ts`; anything but JPEG and PNG is
+  converted, llama.cpp reads no WebP). A file left out leaves a note in the text, never silence. `saveLocalTurn` takes the
+  uploaded `fileIds`; a regenerate and an edit name none, the backend keeps the prompt's own.
+- User docs: `docs/local-models.mdx`.

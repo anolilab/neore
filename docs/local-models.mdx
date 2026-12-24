@@ -1,0 +1,33 @@
+---
+title: Local Models
+description: Chat with a model that runs on your own computer, through Ollama, LM Studio or llama.cpp
+---
+
+# Local Models
+
+Chat with a model that runs on your own computer. Your browser talks to the model server directly, so the prompt and the reply never pass through our AI servers, and nothing is billed.
+
+## Set Up
+
+1. Start your model server: Ollama, LM Studio, or any server with an OpenAI-compatible API.
+2. Open **Settings → Models → Custom Endpoints** and choose **Add Endpoint**.
+3. Choose **On this computer**. The page shows the commands that let this site talk to your server.
+4. Choose **Fetch models**, then save. The models appear in the model picker.
+
+The server must run on the same computer as the browser: only `localhost` and `127.0.0.1` are accepted. Safari cannot be used, because it blocks a secure page from calling `http://localhost`. Chrome and Edge may ask to allow access to your local network.
+
+## What a Local Chat Can Do
+
+- **Images**: attach them when the model reads images (for example LLaVA, Qwen-VL or Gemma 3). If your server says the model cannot read images, the composer tells you before you send. Up to four images from earlier messages go along with a new prompt.
+- **Regenerate and edit** work as in any chat. An edited prompt keeps its images.
+- **Speed and tokens** are shown under each reply, with **Local** where a hosted reply shows its cost. The token counts come from your server; a stopped reply shows only its times.
+
+Web search, tools and files other than images are not available: nothing in this path could run them.
+
+## What Is Saved
+
+The text of each finished turn, and the images you attach, are saved to your chat history like any other chat. The title comes from your prompt and no hosted model reads it.
+
+## When a Reply Stops
+
+A reply is stopped when it repeats itself, when its reasoning runs too long, or when the model sends nothing for two minutes. The thread says which, and **Continue** asks again.

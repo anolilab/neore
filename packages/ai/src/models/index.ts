@@ -70,6 +70,7 @@ export {
     toLocalServerRoot,
     validateLocalEndpointUrl,
 } from "./local-endpoint";
+export { type LocalModelFacts, parseLlamaCppProps, parseLmStudioModel, parseOllamaShow } from "./local-server";
 export {
     dataHandlingRules,
     deriveModelRegions,

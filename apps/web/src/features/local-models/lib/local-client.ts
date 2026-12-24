@@ -9,7 +9,8 @@
  * `middleware/security-middleware.ts`) — and never through our servers.
  * Failures surface as the raw error; `local-errors.ts` turns them into advice.
  */
-import { toLocalServerRoot } from "@neore/ai/models";
+import type { LocalModelFacts } from "@neore/ai/models";
+import { parseLlamaCppProps, parseLmStudioModel, parseOllamaShow, toLocalServerRoot } from "@neore/ai/models";
 
 import { LocalHttpError } from "./local-errors";
 import type { PullProgress } from "./ollama-pull";
@@ -20,8 +21,10 @@ import { createSseParser, parseChatCompletionChunk } from "./openai-sse";
 /** Listing and probing should be instant on loopback; anything slower is not a running server. */
 const PROBE_TIMEOUT_MS = 5000;
 
+export type LocalChatPart = { image_url: { url: string }; type: "image_url" } | { text: string; type: "text" };
+
 export interface LocalChatMessage {
-    content: string;
+    content: LocalChatPart[] | string;
     role: "assistant" | "system" | "user";
 }
 
@@ -99,6 +102,39 @@ export const detectOllama = async (baseUrl: string, fetchImpl: typeof fetch = fe
 
         throw error;
     }
+};
+
+/**
+ * What the server says about `model`, asked on the routes of all three servers at once: whichever knows the model answers.
+ * Never rejects; a server that names nothing leaves every fact unknown.
+ */
+export const readLocalModelFacts = async (baseUrl: string, model: string, fetchImpl: typeof fetch = fetch): Promise<LocalModelFacts> => {
+    const root = toLocalServerRoot(baseUrl);
+    const showModel = async (): Promise<unknown> => {
+        const response = await assertLocalOk(
+            await fetchImpl(`${root}/api/show`, {
+                body: JSON.stringify({ model }),
+                headers: { "content-type": "application/json" },
+                method: "POST",
+                signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+            }),
+        );
+
+        return await response.json();
+    };
+    const answers = await Promise.all([
+        showModel()
+            .then(parseOllamaShow)
+            .catch(() => undefined),
+        getJson(`${root}/api/v0/models`, fetchImpl)
+            .then((body) => parseLmStudioModel(body, model))
+            .catch(() => undefined),
+        getJson(`${root}/props`, fetchImpl)
+            .then(parseLlamaCppProps)
+            .catch(() => undefined),
+    ]);
+
+    return answers.find((facts) => facts !== undefined) ?? {};
 };
 
 /** `GET /api/tags` body → installed models, largest first. */

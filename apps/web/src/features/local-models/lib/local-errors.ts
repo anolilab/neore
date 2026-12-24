@@ -21,6 +21,7 @@ import { msg } from "@lingui/core/macro";
 
 import { isNativeShell } from "@/lib/native/bridge";
 
+import { LocalImageError } from "./local-images";
 import { LocalStreamError } from "./openai-sse";
 import type { ReplyStopKind } from "./reply-guard";
 import { LOCAL_IDLE_TIMEOUT_MS } from "./reply-guard";
@@ -31,7 +32,9 @@ export type LocalErrorKind =
     | "aborted"
     | "cors"
     | "http"
+    | "image-unreadable"
     | "mixed-content"
+    | "no-vision"
     | "not-found"
     | "permission-denied"
     | "stream"
@@ -88,6 +91,10 @@ export const classifyLocalError = (error: unknown, context: ClassifyContext): Lo
 
     if (name === "AbortError") {
         return { kind: "aborted" };
+    }
+
+    if (error instanceof LocalImageError) {
+        return { kind: "image-unreadable" };
     }
 
     if (error instanceof LocalHttpError) {
@@ -190,8 +197,14 @@ export const describeLocalError = (info: LocalErrorInfo): MessageDescriptor => {
         case "idle": {
             return msg`The local model stopped: it sent nothing for ${IDLE_SECONDS} seconds. Continue to ask again.`;
         }
+        case "image-unreadable": {
+            return msg`An attached image could not be read. Remove it, or attach it again as a PNG or JPEG.`;
+        }
         case "mixed-content": {
             return msg`Safari blocks this secure page from calling http://localhost. Use Chrome, Edge or Firefox for local models.`;
+        }
+        case "no-vision": {
+            return msg`This local model cannot read images. Remove them, or pick a model that can.`;
         }
         case "not-found": {
             return msg`The local server does not have this model. Pull it first (Ollama: ollama pull <model>) or pick another one.`;

@@ -11,7 +11,10 @@
  */
 import { parseCustomModelId } from "@neore/ai/models";
 
+import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx as MutationContext, QueryCtx as QueryContext } from "../../_generated/server";
+import { type NotTypedMarks, userTextContent } from "../../lib/not-typed-text";
+import { toStorageRef } from "../../lib/storage-ref";
 import { isLocalBrowserProvider, type StoredCustomProvider } from "./custom-providers";
 
 /** The `provider` stamped on every assistant row a local turn saves. */
@@ -102,6 +105,13 @@ export interface LocalTurnUsage {
     ttftMs?: number;
 }
 
+/** An image the prompt carries: a stored chat file the caller may attach. */
+export interface LocalPromptImage {
+    fileId: Id<"chatFiles">;
+    mediaType: string;
+    storageId: string;
+}
+
 export interface LocalTurnInput {
     error?: string;
     modelId: string;
@@ -112,10 +122,28 @@ export interface LocalTurnInput {
     usage?: LocalTurnUsage;
 }
 
+/** `content` with a prompt's images after its text, as a hosted prompt stores them (`agent/client/files.ts#getFile`). */
+export const withPromptImages = <PART extends { text: string; type: "text" }>(content: PART[] | string, images: ReadonlyArray<LocalPromptImage>) => {
+    if (images.length === 0) {
+        return content;
+    }
+
+    const texts = typeof content === "string" ? [{ text: content, type: "text" as const }] : content;
+
+    return [
+        // A prompt of images alone has no text part.
+        ...texts.filter((part) => part.text.trim() !== ""),
+        ...images.map(({ mediaType, storageId }) => {
+            return { image: toStorageRef(storageId), mediaType, type: "image" as const };
+        }),
+    ];
+};
+
 /** The user row of a local turn. */
-export const buildLocalPromptMessage = (prompt: string) => {
+export const buildLocalPromptMessage = (prompt: string, notTyped: NotTypedMarks = {}, images: ReadonlyArray<LocalPromptImage> = []) => {
     return {
-        message: { content: prompt, role: "user" as const },
+        ...(images.length > 0 && { fileIds: images.map((image) => image.fileId) }),
+        message: { content: withPromptImages(userTextContent(prompt, notTyped), images), role: "user" as const },
         status: "success" as const,
     };
 };

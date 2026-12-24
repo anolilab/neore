@@ -31,8 +31,12 @@ export interface LocalTurnSendOptions {
     branch?: { kind: "edit" | "regenerate"; messageId: string };
     /** The draft's not-typed mark (`draft-origin.ts`), saved on the prompt. */
     draftFrom?: DraftOrigin;
+    /** The uploaded files of `images`, saved on the prompt. A regenerate or an edit names none: the prompt's own stay on it. */
+    fileIds?: ReadonlyArray<string>;
     /** The conversation BEFORE this prompt. */
     history: ReadonlyArray<HistoryMessage>;
+    /** The prompt's images: files of this browser, or links to stored ones. */
+    images?: ReadonlyArray<Blob | string>;
     language?: string;
     /** Never reached the model (or stopped before a token): the caller restores the composer. */
     onNotSaved: (message: string | undefined) => void;
@@ -119,7 +123,20 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
     }, []);
 
     const send = useCallback(
-        async ({ branch, draftFrom, history, language, onNotSaved, onSaved, prompt, systemPrompt, temporary, threadId }: LocalTurnSendOptions) => {
+        async ({
+            branch,
+            draftFrom,
+            fileIds,
+            history,
+            images,
+            language,
+            onNotSaved,
+            onSaved,
+            prompt,
+            systemPrompt,
+            temporary,
+            threadId,
+        }: LocalTurnSendOptions) => {
             if (!target) {
                 return;
             }
@@ -152,6 +169,7 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
                     baseUrl: target.baseUrl,
                     describeError: (info) => i18n._(describeLocalError(info)),
                     history,
+                    images,
                     modelId: target.modelId,
                     onUpdate: (text, reasoning) => {
                         update.push({ reasoning, text });
@@ -162,6 +180,7 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
                             ...input,
                             ...(branch && { branch: { kind: branch.kind, messageId: branch.messageId as Id<"messages"> } }),
                             ...draftFromField(draftFrom),
+                            ...(fileIds && fileIds.length > 0 && { fileIds: fileIds as Id<"chatFiles">[] }),
                             ...(language && { language }),
                             model,
                             ...(!threadId && temporary),

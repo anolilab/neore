@@ -96,6 +96,7 @@ import { useConnectionView } from "@/features/connection/hooks/use-connection";
 import { holdComposerAutofocusOff } from "@/features/keyboard/lib/send-and-next-binding";
 import { useUserPreferences } from "@/features/layout/hooks/use-ui-state";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import LocalComposerNotice from "@/features/local-models/components/local-composer-notice";
 import { trackEvent } from "@/lib/analytics";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
@@ -2862,6 +2863,7 @@ const ComposerInput = ({
                                         ))}
                                     </div>
                                 )}
+                                {hasAttachments && <LocalComposerNotice attachments={attachments} />}
                             </div>
                         )}
                     </>

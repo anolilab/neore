@@ -329,7 +329,7 @@ const CustomProvidersSettings: FC = () => {
                 <div className="space-y-1 py-3">
                     <p className="text-sm font-medium">{t`Two ways to connect`}</p>
                     <p className="text-muted-foreground max-w-2xl text-xs">
-                        {t`OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose "On this computer": your browser then talks to it directly — text only, not billed, and only in this browser.`}
+                        {t`OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose "On this computer": your browser then talks to it directly — no tools, not billed, and only in this browser.`}
                     </p>
                 </div>
 

@@ -7,10 +7,13 @@
  * server was never reached (the prompt goes back to the composer instead of
  * leaving a thread with an unanswered message behind).
  */
-import type { LocalChatMessage } from "./local-client";
-import { streamLocalChat } from "./local-client";
+import type { LocalModelFacts } from "@neore/ai/models";
+
+import type { LocalChatMessage, LocalChatPart } from "./local-client";
+import { readLocalModelFacts, streamLocalChat } from "./local-client";
 import type { LocalErrorInfo } from "./local-errors";
 import { diagnoseLocalError } from "./local-errors";
+import { imageToDataUrl } from "./local-images";
 import type { LocalTokenCounts } from "./openai-sse";
 import type { ReplyStopKind } from "./reply-guard";
 import { createReplyGuard, dropTrailingHighSurrogate, LOCAL_IDLE_TIMEOUT_MS } from "./reply-guard";
@@ -18,7 +21,19 @@ import { createReplyGuard, dropTrailingHighSurrogate, LOCAL_IDLE_TIMEOUT_MS } fr
 /** How many earlier messages go to the local model as context. */
 export const LOCAL_HISTORY_LIMIT = 40;
 
+/** How many images of earlier messages go with a new prompt, newest first: each one costs a small model a large share of its window. */
+export const LOCAL_HISTORY_IMAGE_LIMIT = 4;
+
+/** The parts of a message this path reads: its files. */
+export interface HistoryPart {
+    filename?: string;
+    mediaType?: string;
+    type: string;
+    url?: string;
+}
+
 export interface HistoryMessage {
+    parts?: ReadonlyArray<HistoryPart>;
     role: string;
     text: string;
 }
@@ -46,13 +61,19 @@ export interface RunLocalTurnOptions {
     describeError?: (info: LocalErrorInfo) => string;
     /** Diagnosis is injectable because the real one probes the network. */
     diagnose?: (error: unknown, baseUrl: string) => Promise<LocalErrorInfo>;
+    /** Reads an image into the `data:` URL the server gets; injectable because the real one needs a browser. */
+    encodeImage?: (source: Blob | string, signal?: AbortSignal) => Promise<string>;
     fetchImpl?: typeof fetch;
     history: ReadonlyArray<HistoryMessage>;
+    /** The prompt's own images: files of this browser, or links to stored ones. */
+    images?: ReadonlyArray<Blob | string>;
     modelId: string;
     /** A monotonic clock in milliseconds; injectable for tests. */
     now?: () => number;
     onUpdate: (text: string, reasoning: string) => void;
     prompt: string;
+    /** What the server says about the model, asked only when the turn has images. Defaults to asking it. */
+    readFacts?: () => Promise<LocalModelFacts>;
     save: (input: SaveLocalTurnInput) => Promise<{ threadId: string }>;
     signal: AbortSignal;
     systemPrompt?: string;
@@ -62,25 +83,142 @@ export type RunLocalTurnResult =
     | { error?: LocalErrorInfo; outcome: "aborted" | "complete" | "failed"; saved: true; threadId: string }
     | { error: LocalErrorInfo; saved: false };
 
+/** The link to a file part's image, or `undefined` for any other part. */
+export const imageUrlOf = (part: HistoryPart): string | undefined =>
+    part.type === "file" && part.mediaType?.startsWith("image/") === true && part.url ? part.url : undefined;
+
+/** Whether a turn has an image to send, so the model is asked whether it reads them only then. */
+const holdsImages = (history: ReadonlyArray<HistoryMessage>): boolean =>
+    history.some((message) => message.role === "user" && message.parts?.some((part) => imageUrlOf(part) !== undefined) === true);
+
+const IMAGE_LEFT_OUT = "[Attached image, not included]";
+
+/** Stands in for a file the model does not get, so it does not answer as if nothing was attached. */
+const leftOutNote = (part: HistoryPart): string => {
+    if (imageUrlOf(part) !== undefined) {
+        return IMAGE_LEFT_OUT;
+    }
+
+    return part.filename ? `[Attached file "${part.filename}", not included]` : "[Attached file, not included]";
+};
+
 /**
- * Earlier turns as plain text. Only user/assistant rows with text survive:
- * tool calls, images and empty streaming placeholders mean nothing to a local
- * model that was never offered those tools.
+ * Earlier turns as the local server takes them. Only user/assistant rows with text or files survive: tool calls and empty
+ * streaming placeholders mean nothing to a local model that was never offered those tools. The newest images a person attached go
+ * along as links when `withImages` is set ({@link LOCAL_HISTORY_IMAGE_LIMIT}); every other file leaves a note in its place.
  */
-export const buildLocalHistory = (messages: ReadonlyArray<HistoryMessage>, systemPrompt?: string, limit = LOCAL_HISTORY_LIMIT): LocalChatMessage[] => {
+export const buildLocalHistory = (
+    messages: ReadonlyArray<HistoryMessage>,
+    systemPrompt?: string,
+    { limit = LOCAL_HISTORY_LIMIT, withImages = false }: { limit?: number; withImages?: boolean } = {},
+): LocalChatMessage[] => {
     const turns: LocalChatMessage[] = [];
+    let imagesLeft = withImages ? LOCAL_HISTORY_IMAGE_LIMIT : 0;
 
-    for (const message of messages) {
-        const content = message.text.trim();
+    // Newest first, so the images that fit are the latest ones.
+    for (const message of messages.toReversed()) {
+        if (turns.length === limit) {
+            break;
+        }
 
-        if ((message.role === "user" || message.role === "assistant") && content) {
-            turns.push({ content, role: message.role });
+        if (message.role !== "user" && message.role !== "assistant") {
+            continue;
+        }
+
+        const { parts = [] } = message;
+        const images: LocalChatPart[] = [];
+        const notes: string[] = [];
+
+        for (const part of parts) {
+            if (part.type !== "file") {
+                continue;
+            }
+
+            const url = message.role === "user" ? imageUrlOf(part) : undefined;
+
+            if (url !== undefined && imagesLeft > 0) {
+                imagesLeft -= 1;
+                images.push({ image_url: { url }, type: "image_url" });
+            } else {
+                notes.push(leftOutNote(part));
+            }
+        }
+
+        const text = [message.text.trim(), ...notes].filter(Boolean).join("\n");
+
+        if (images.length > 0) {
+            turns.push({ content: [...(text ? [{ text, type: "text" as const }] : []), ...images], role: message.role });
+        } else if (text) {
+            turns.push({ content: text, role: message.role });
         }
     }
 
-    const recent = turns.slice(-limit);
+    const recent = turns.toReversed();
 
     return systemPrompt?.trim() ? [{ content: systemPrompt.trim(), role: "system" }, ...recent] : recent;
+};
+
+/** Reads the linked images of earlier turns in; one that can no longer be read (an expired link) leaves a note. */
+const inlineHistoryImages = async (
+    messages: ReadonlyArray<LocalChatMessage>,
+    encodeImage: NonNullable<RunLocalTurnOptions["encodeImage"]>,
+    signal: AbortSignal,
+): Promise<LocalChatMessage[]> =>
+    await Promise.all(
+        messages.map(async (message) => {
+            if (typeof message.content === "string") {
+                return message;
+            }
+
+            const content = await Promise.all(
+                message.content.map(async (part): Promise<LocalChatPart> => {
+                    if (part.type === "text") {
+                        return part;
+                    }
+
+                    try {
+                        return { image_url: { url: await encodeImage(part.image_url.url, signal) }, type: "image_url" };
+                    } catch (error) {
+                        if (signal.aborted) {
+                            throw error;
+                        }
+
+                        return { text: IMAGE_LEFT_OUT, type: "text" };
+                    }
+                }),
+            );
+
+            return { ...message, content };
+        }),
+    );
+
+/** The messages of the request: the history, then the prompt with its images read in. */
+const buildRequestMessages = async (
+    { encodeImage = imageToDataUrl, history, images = [], prompt, systemPrompt }: RunLocalTurnOptions,
+    facts: LocalModelFacts,
+    signal: AbortSignal,
+): Promise<LocalChatMessage[]> => {
+    // Earlier images only go to a model known to read them: a server that says nothing may refuse the whole request for one.
+    const earlier = await inlineHistoryImages(buildLocalHistory(history, systemPrompt, { withImages: facts.vision === true }), encodeImage, signal);
+
+    if (images.length === 0) {
+        return [...earlier, { content: prompt, role: "user" }];
+    }
+
+    const encoded = await Promise.all(images.map(async (image) => await encodeImage(image, signal)));
+
+    return [
+        ...earlier,
+        {
+            content: [
+                ...(prompt.trim() ? [{ text: prompt, type: "text" as const }] : []),
+                ...encoded.map((url): LocalChatPart => {
+                    return { image_url: { url }, type: "image_url" };
+                }),
+            ],
+            role: "user",
+        },
+    ];
 };
 
 export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLocalTurnResult> => {
@@ -90,14 +228,22 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         diagnose = diagnoseLocalError,
         fetchImpl,
         history,
+        images = [],
         modelId,
         now = () => performance.now(),
         onUpdate,
         prompt,
         save,
+        readFacts = async () => await readLocalModelFacts(baseUrl, modelId, fetchImpl),
         signal,
-        systemPrompt,
     } = options;
+    const facts = images.length > 0 || holdsImages(history) ? await readFacts() : {};
+
+    // Said before anything is sent: the model would answer without the picture, or the server refuse the request.
+    if (images.length > 0 && facts.vision === false) {
+        return { error: { kind: "no-vision" }, saved: false };
+    }
+
     let text = "";
     let reasoning = "";
     // The reply guard stops the stream through its own controller, so its stop reads as ours and not as the user's.
@@ -112,9 +258,9 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
         failure?: { error: unknown };
         firstTokenAt?: number;
         idleTimer?: ReturnType<typeof setTimeout>;
+        startedAt: number;
         stop?: ReplyStopKind;
-    } = {};
-    const startedAt = now();
+    } = { startedAt: 0 };
 
     const stopWith = (kind: ReplyStopKind) => {
         if (state.stop) {
@@ -138,10 +284,15 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
     }
 
     try {
+        const messages = await buildRequestMessages(options, facts, stream.signal);
+
+        // The reply's own time starts with the request, not with reading the images in.
+        state.startedAt = now();
+
         const result = await streamLocalChat({
             baseUrl,
             fetchImpl,
-            messages: [...buildLocalHistory(history, systemPrompt), { content: prompt, role: "user" }],
+            messages,
             model: modelId,
             // The idle clock starts when the server answers: a request that is still being accepted is not a silent model.
             onDelta: (delta) => {
@@ -189,8 +340,8 @@ export const runLocalTurn = async (options: RunLocalTurnOptions): Promise<RunLoc
     // Taken before the save and any diagnosis: neither is part of the reply.
     const usage: LocalTurnUsage = {
         ...state.counts,
-        durationMs: Math.round(now() - startedAt),
-        ...(state.firstTokenAt !== undefined && { ttftMs: Math.round(state.firstTokenAt - startedAt) }),
+        durationMs: Math.round(now() - state.startedAt),
+        ...(state.firstTokenAt !== undefined && { ttftMs: Math.round(state.firstTokenAt - state.startedAt) }),
     };
 
     // A stream that ends on a repeat with no newline after it is still a loop: the guard checks its last line now.

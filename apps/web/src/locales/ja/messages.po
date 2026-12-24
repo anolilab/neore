@@ -1530,6 +1530,10 @@ msgstr "残り {minutes} 分"
 msgid "{modelCount, plural, one {Ask # model anything...} other {Ask # models anything...}}"
 msgstr "{modelCount, plural, other {# 個のモデルに何でも質問...}}"
 
+#: src/features/local-models/components/local-composer-notice.tsx
+msgid "{modelId} cannot read images. Remove them, or pick a model that can."
+msgstr "{modelId} は画像を読み取れません。画像を削除するか、対応するモデルを選んでください。"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "{months}mo ago"
 msgstr "{months} か月前"
@@ -4572,6 +4576,10 @@ msgstr "外部（MCP）サーバーへの承認済みの呼び出しは、承認
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "An archived chat cannot start a side chat."
 msgstr "アーカイブ済みのチャットではサイドチャットを開始できません。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "An attached image could not be read. Remove it, or attach it again as a PNG or JPEG."
+msgstr "添付画像を読み取れませんでした。削除するか、PNG または JPEG で添付し直してください。"
 
 #: src/features/feedback/components/send-feedback-dialog.tsx
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
@@ -22341,8 +22349,13 @@ msgid "Local"
 msgstr "ローカル"
 
 #: src/features/chat/core/context/chat-context.tsx
-msgid "Local models are text only. Remove the attachments to send."
-msgstr "ローカルモデルはテキストのみに対応しています。送信するには添付ファイルを削除してください。"
+#~ msgid "Local models are text only. Remove the attachments to send."
+#~ msgstr "ローカルモデルはテキストのみに対応しています。送信するには添付ファイルを削除してください。"
+
+#: src/features/chat/core/context/chat-context.tsx
+#: src/features/local-models/components/local-composer-notice.tsx
+msgid "Local models take text and images only. Remove the other files to send."
+msgstr "ローカルモデルはテキストと画像のみ対応しています。送信するには他のファイルを削除してください。"
 
 #. placeholder {0}: info.detail
 #: src/features/local-models/lib/local-errors.ts
@@ -27639,8 +27652,12 @@ msgid "OpenAI reliability at smallest model scale"
 msgstr "最小規模のモデルで OpenAI の信頼性"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
-msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
-msgstr "OpenAI および Anthropic 互換のエンドポイントは当社のサーバーから呼び出されるため、公開された HTTPS URL である必要があります。このコンピューター上の Ollama や LM Studio を使う場合は「このコンピューター上」を選択してください。ブラウザーが直接通信します（テキストのみ、課金なし、このブラウザーのみ）。"
+msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — no tools, not billed, and only in this browser."
+msgstr "OpenAI および Anthropic 互換のエンドポイントは当社のサーバーから呼び出されるため、公開 HTTPS URL である必要があります。このコンピューター上の Ollama や LM Studio には「このコンピューター」を選んでください。ブラウザーが直接通信し、ツールなし、課金なしで、このブラウザーでのみ使えます。"
+
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+#~ msgid "OpenAI- and Anthropic-compatible endpoints are called from our servers, so they must be public HTTPS URLs. For Ollama or LM Studio on this computer, choose \"On this computer\": your browser then talks to it directly — text only, not billed, and only in this browser."
+#~ msgstr "OpenAI および Anthropic 互換のエンドポイントは当社のサーバーから呼び出されるため、公開された HTTPS URL である必要があります。このコンピューター上の Ollama や LM Studio を使う場合は「このコンピューター上」を選択してください。ブラウザーが直接通信します（テキストのみ、課金なし、このブラウザーのみ）。"
 
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "OpenAI-compatible"
@@ -38216,6 +38233,10 @@ msgstr "テキストと AI"
 msgid "Text alignment"
 msgstr "テキストの配置"
 
+#: src/features/local-models/components/local-setup-guide.tsx
+msgid "Text and images, when the model reads images. No web search, tools or other files."
+msgstr "テキストと、モデルが対応していれば画像。ウェブ検索、ツール、その他のファイルは使えません。"
+
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "Text color"
@@ -38251,8 +38272,8 @@ msgid "Text generation with streaming support"
 msgstr "ストリーミング対応のテキスト生成"
 
 #: src/features/local-models/components/local-setup-guide.tsx
-msgid "Text only: no web search, tools, or file and image input."
-msgstr "テキストのみ：Web 検索、ツール、ファイルや画像の入力には対応していません。"
+#~ msgid "Text only: no web search, tools, or file and image input."
+#~ msgstr "テキストのみ：Web 検索、ツール、ファイルや画像の入力には対応していません。"
 
 #: src/features/workflow/templates/index.ts
 msgid "text processing"
@@ -39316,8 +39337,12 @@ msgid "The filters and the signature come from the event. Only the provider's ow
 msgstr "フィルターと署名はイベントから取得されます。そのプロバイダ自身の配信のみが実行されます。"
 
 #: src/features/local-models/components/local-setup-guide.tsx
-msgid "The finished text of each turn is saved to your chat history, like any other chat."
-msgstr "各ターンの完成したテキストは、通常のチャットと同様にチャット履歴に保存されます。"
+#~ msgid "The finished text of each turn is saved to your chat history, like any other chat."
+#~ msgstr "各ターンの完成したテキストは、通常のチャットと同様にチャット履歴に保存されます。"
+
+#: src/features/local-models/components/local-setup-guide.tsx
+msgid "The finished text of each turn, and the images you attach, are saved to your chat history, like any other chat."
+msgstr "各ターンの完成したテキストと添付した画像は、他のチャットと同様にチャット履歴に保存されます。"
 
 #: src/features/chat/group/group-mode-options.tsx
 msgid "The first two other participants debate, for and against, in list order."
@@ -41214,6 +41239,10 @@ msgstr "このリンクは現在メッセージを受け付けていません。
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "This list is full: remove a tool before adding another."
 msgstr "このリストは上限に達しています。別のツールを追加する前に、ツールを1つ削除してください。"
+
+#: src/features/local-models/lib/local-errors.ts
+msgid "This local model cannot read images. Remove them, or pick a model that can."
+msgstr "このローカルモデルは画像を読み取れません。画像を削除するか、対応するモデルを選んでください。"
 
 #: src/features/vault/components/site-logins.tsx
 msgid "This login was changed elsewhere and has been reloaded. Your username, label and sign-in page edits are kept; check its bots, type the password again if you were changing it, and save again."
