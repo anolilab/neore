@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POLICY_SCHEMA_VERSION, serializeOrganizationPolicy } from "./organization-policy";
-import { readOrganizationPermissionCap } from "./permission-cap-read";
+import { organizationAllowsUnattendedRuns, readOrganizationPermissionCap } from "./permission-cap-read";
 
 const logged = vi.hoisted(() => {
     return { errors: [] as unknown[][] };
@@ -85,5 +85,30 @@ describe("readOrganizationPermissionCap", () => {
     it("gives auto for an organization with no policy, without logging", async () => {
         expect(await readOrganizationPermissionCap(contextWith(undefined), "org-a")).toBe("auto");
         expect(logged.errors).toStrictEqual([]);
+    });
+});
+
+describe("organizationAllowsUnattendedRuns", () => {
+    const allowed = async (policy: object | undefined) =>
+        await organizationAllowsUnattendedRuns(
+            contextWith(policy === undefined ? undefined : serializeOrganizationPolicy({ schemaVersion: POLICY_SCHEMA_VERSION, ...policy })),
+            "org-a",
+        );
+
+    it("allows no policy, an auto cap and an auto or absent ceiling", async () => {
+        expect(await allowed(undefined)).toBe(true);
+        expect(await allowed({})).toBe(true);
+        expect(await allowed({ maxThreadMode: "auto", permissionCap: "auto" })).toBe(true);
+    });
+
+    it("refuses a supervised ceiling and a cap below auto", async () => {
+        expect(await allowed({ maxThreadMode: "supervised" })).toBe(false);
+        expect(await allowed({ permissionCap: "ask" })).toBe(false);
+        expect(await allowed({ maxThreadMode: "auto", permissionCap: "off" })).toBe(false);
+    });
+
+    it("refuses a policy that no longer parses, and logs it", async () => {
+        expect(await organizationAllowsUnattendedRuns(contextWith("{not json"), "org-a")).toBe(false);
+        expect(logged.errors).toHaveLength(1);
     });
 });

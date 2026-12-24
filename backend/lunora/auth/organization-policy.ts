@@ -17,6 +17,7 @@ import { getMemberByOrganizationAndUser } from "./lib/better-auth-queries";
 import { parseOrganizationPolicy, serializeOrganizationPolicy } from "./lib/organization-policy";
 import { readOrganizationPermissionCap } from "./lib/permission-cap-read";
 import { modelListOf, readRunPolicy } from "./lib/run-settings";
+import { maxThreadModeOf } from "./lib/thread-mode-ceiling";
 
 const policyLogger = logger.scope("organization-policy");
 
@@ -115,6 +116,7 @@ export const getOrganizationPolicy = authQuery
             organizationId: v.union(v.string(), v.null()),
             policy: v.union(
                 v.object({
+                    maxThreadMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"))),
                     models: v.optional(v.object({ allowed: v.array(v.string()) })),
                     permissionCap: v.optional(v.union(v.literal("off"), v.literal("ask"), v.literal("auto"))),
                     providers: v.optional(v.object({ allowed: v.array(v.string()) })),
@@ -187,6 +189,16 @@ export const getOrganizationModelListQuery = internalQuery
               }
             : state;
     });
+
+/**
+ * The ceiling on the permission mode of a run that reads no thread mode of its own: a headless run (trigger, task, sub-agent,
+ * pull request wake) and an interactive one with no chat, in the space its permission cap was read in. `null` is no ceiling. A policy
+ * that cannot be read, or a lookup that failed, is `supervised` (`maxThreadModeOf`). A person who left the organization is in no policy.
+ */
+export const getThreadModeCeilingQuery = internalQuery
+    .input({ organizationId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.union(v.literal("supervised"), v.literal("auto"), v.null()))
+    .query(async ({ args, ctx: context }) => maxThreadModeOf(await readRunPolicy(context, args.userId, args.organizationId)) ?? null);
 
 /**
  * Whether a user is still a member of an organization. Internal: a headless run (a trigger, task, eval or sub-agent that

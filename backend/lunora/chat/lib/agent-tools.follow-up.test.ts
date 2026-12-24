@@ -81,7 +81,7 @@ const ctx = () =>
                     return false;
                 }
                 case "chat_tool_permissions:getThreadPermissionMode": {
-                    return null;
+                    return { ceiling: null, mode: null };
                 }
                 case "chat_tool_permissions:getToolPermissionsQuery": {
                     return overrides;

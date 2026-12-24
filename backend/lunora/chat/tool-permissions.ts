@@ -42,6 +42,8 @@ import type { AuthMutationCtx } from "../lib/crpc";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { policyOrganizationOf, readRunPolicy, runSetting } from "../auth/lib/run-settings";
+import type { MaxThreadMode } from "../auth/lib/organization-policy";
+import { clampThreadMode, maxThreadModeOf } from "../auth/lib/thread-mode-ceiling";
 import { patchThread } from "../agent/table-writes";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { getConnectorMcpServers, withMcpServerGrants } from "../connectors/lib/grant-runtime";
@@ -329,14 +331,58 @@ export const modeInheritedFrom = async (ctx: QueryCtx, thread: Doc<"threads">, u
 };
 
 /**
+ * The mode a run on `thread` uses, with the ceiling that held it: `modeOfThread` held at the ceiling of the organization the run is in
+ * (`maxThreadMode`). A run reads this, never `modeOfThread`; a path that only COPIES a mode (a switch, a branch) keeps the raw one, so
+ * lifting the ceiling restores what was stored. The ceiling is the thread OWNER's (`userId` can be a collaborator, or empty on a
+ * continuation), in the thread's space or, for a thread with none, the one the run started in (`startedIn`). A host thread has no mode
+ * and no ceiling. One read of the policy, so the caller gets both without a second.
+ */
+export const effectiveThreadMode = async (
+    ctx: QueryCtx,
+    thread: Doc<"threads"> | null,
+    userId: string,
+    startedIn?: string | null,
+): Promise<{ ceiling: MaxThreadMode | null; mode: ThreadPermissionMode | null }> => {
+    const mode = await modeOfThread(ctx, thread, userId);
+
+    if (thread?.runner === "host") {
+        return { ceiling: null, mode };
+    }
+
+    const ceiling = maxThreadModeOf(await readRunPolicy(ctx, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn))) ?? null;
+
+    return { ceiling, mode: clampThreadMode(mode, ceiling ?? undefined) };
+};
+
+/** The mode of `effectiveThreadMode` alone: what the composer shows and the MCP app proxy reads. */
+export const effectiveModeOfThread = async (
+    ctx: QueryCtx,
+    thread: Doc<"threads"> | null,
+    userId: string,
+    startedIn?: string | null,
+): Promise<ThreadPermissionMode | null> => {
+    const { mode } = await effectiveThreadMode(ctx, thread, userId, startedIn);
+
+    return mode;
+};
+
+/**
  * The permission mode a run on this thread builds its tools under (`lib/thread-permission-mode.ts`), or `null` for the
- * default. A host thread has none. In a thread someone else owns only the modes that ask MORE apply: `full` is the
- * owner's to give, so a collaborator's turn is not run under it.
+ * default, and the organization's ceiling that held it (`null`: none). A host thread has neither. In a thread someone else owns only
+ * the modes that ask MORE apply: `full` is the owner's to give, so a collaborator's turn is not run under it.
  */
 export const getThreadPermissionMode = internalQuery
-    .input({ threadId: v.id("threads"), userId: v.string() })
-    .output(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()))
-    .query(async ({ args: { threadId, userId }, ctx }) => await modeOfThread(ctx, await ctx.db.get("threads", threadId), userId));
+    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.id("threads"), userId: v.string() })
+    .output(
+        v.object({
+            ceiling: v.union(v.literal("supervised"), v.literal("auto"), v.null()),
+            mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()),
+        }),
+    )
+    .query(
+        async ({ args: { organizationId, threadId, userId }, ctx }) =>
+            await effectiveThreadMode(ctx, await ctx.db.get("threads", threadId), userId, organizationId),
+    );
 
 /**
  * The mode of the thread an app call runs under, and the connection levels of the teammate it belongs to. The levels are read
@@ -376,7 +422,7 @@ export const threadModeForApp = async (
     return {
         allowed: true,
         connectorAccess,
-        mode: await modeOfThread(ctx, access.thread, userId),
+        mode: await effectiveModeOfThread(ctx, access.thread, userId),
         organizationId: access.thread.organizationId ?? access.thread.capOrganizationId ?? null,
         projectId: await readRunProjectId(ctx, access.thread._id),
         // The selection of the bot the chat runs as, read here on the thread's shard, where its bot lives too.

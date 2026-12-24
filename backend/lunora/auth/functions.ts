@@ -32,7 +32,8 @@ import { getCurrentUserInternal } from "./lib/helper";
 import { resolveActiveMembership } from "./lib/organization-helpers";
 import { readUserRunPlan, resolveUserPlan } from "./lib/plan";
 import roleGuard from "./lib/role-guard";
-import { readThreadPolicy, type RunPolicy, runSetting } from "./lib/run-settings";
+import { readRunPolicy, readThreadPolicy, type RunPolicy, runSetting } from "./lib/run-settings";
+import { MODE_ABOVE_CEILING_CODE, maxThreadModeOf, modeAboveCeilingMessage, refusesModeSave } from "./lib/thread-mode-ceiling";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -1071,6 +1072,18 @@ export const updateUserSettings = authMutation
         // browser extension) may change it, since the default would then reach every chat they start (`callerRestrictsFull`).
         if (options.args.defaultPermissionMode !== undefined && (await callerRestrictsFull(ctx))) {
             throw new LunoraError("FORBIDDEN", "The default permission mode cannot be changed from an impersonated or grant session");
+        }
+
+        // A default raised above the organization's ceiling would reach new chats that can never use it (`maxThreadMode`): refused, not
+        // stored. A save that repeats the stored default or lowers it always goes through, as a thread's mode does.
+        const newDefault = options.args.defaultPermissionMode;
+
+        if (newDefault !== undefined && newDefault !== before?.defaultPermissionMode) {
+            const ceiling = maxThreadModeOf(await readRunPolicy(ctx, userId, ctx.user.activeOrganization?.id));
+
+            if (ceiling !== undefined && refusesModeSave(newDefault, before?.defaultPermissionMode, ceiling)) {
+                throw new LunoraError("FORBIDDEN", modeAboveCeilingMessage(ceiling), { data: { code: MODE_ABOVE_CEILING_CODE } });
+            }
         }
 
         // Turning merged-chat archiving on archives the owner's chats as their pull requests merge: only the owner may turn it on, as

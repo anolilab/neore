@@ -196,6 +196,23 @@ describe("parseOrganizationPolicy", () => {
             }
         });
 
+        it("accepts a thread mode ceiling of supervised or auto, and a policy with none", () => {
+            expect(parse({ maxThreadMode: "supervised", schemaVersion: 1 })).toEqual({ ok: true, policy: { maxThreadMode: "supervised", schemaVersion: 1 } });
+            expect(parse({ maxThreadMode: "auto", permissionCap: "ask", schemaVersion: 1 })).toEqual({
+                ok: true,
+                policy: { maxThreadMode: "auto", permissionCap: "ask", schemaVersion: 1 },
+            });
+            expect(parse({ schemaVersion: 1 })).toEqual({ ok: true, policy: { schemaVersion: 1 } });
+        });
+
+        it("rejects a thread mode ceiling that is not supervised or auto, full included", () => {
+            for (const bad of ["full", "", "Auto", 1, null, ["auto"], { mode: "auto" }]) {
+                expect(parse({ maxThreadMode: bad, schemaVersion: 1 }).ok).toBe(false);
+            }
+
+            expect(rejected({ maxThreadMode: "full", schemaVersion: 1 })).toContain("maxThreadMode must be one of supervised, auto");
+        });
+
         it("rejects settings that are not an object, and a rule that is not an object", () => {
             expect(rejected({ schemaVersion: 1, settings: [] })).toContain("settings must be an object");
             expect(rejected({ schemaVersion: 1, settings: { memoryEnabled: true } })).toContain("settings.memoryEnabled must be an object");
@@ -256,7 +273,7 @@ describe("serializeOrganizationPolicy", () => {
     });
 
     it("round-trips through the parser", () => {
-        const first = parse({ models: { allowed: ["a", "b"] }, permissionCap: "auto", schemaVersion: 1 });
+        const first = parse({ maxThreadMode: "supervised", models: { allowed: ["a", "b"] }, permissionCap: "auto", schemaVersion: 1 });
 
         if (!first.ok) {
             throw new Error("valid policy");

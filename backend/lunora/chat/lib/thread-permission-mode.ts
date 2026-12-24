@@ -18,6 +18,12 @@ export const THREAD_PERMISSION_MODES: ReadonlyArray<ThreadPermissionMode> = ["su
  */
 export const COMPARISON_COLUMN_MODE_CODE = "COMPARISON_COLUMN_MODE";
 
+/**
+ * The error code of a save refused because it would raise a mode above the organization's ceiling (`maxThreadMode`). Nothing was saved,
+ * so the client tells it from a save that failed by this code, as it does {@link COMPARISON_COLUMN_MODE_CODE}.
+ */
+export const MODE_ABOVE_CEILING_CODE = "MODE_ABOVE_ORGANIZATION_CEILING";
+
 /** What an absent value means. */
 export const DEFAULT_THREAD_PERMISSION_MODE: ThreadPermissionMode = "auto";
 

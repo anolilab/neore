@@ -1,6 +1,7 @@
 /**
  * An organization's cap on coding agents on a paired computer. Their tools are approved on the computer, out of the
- * backend's reach, so an organization allows them only at the `auto` cap. Every way an agent is started or sent a turn
+ * backend's reach, so an organization allows them only at the `auto` cap and with no `supervised` thread mode ceiling
+ * (`organizationAllowsUnattendedRuns`). Every way an agent is started or sent a turn
  * checks it: the worker path (`sub-agents/functions.ts`), a start from the web, a send, a switch, a context reset and the
  * pull-request guide. An organization that lists the models its members may use (`models.allowed`) allows no such agent at all.
  */
@@ -8,7 +9,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { getMemberByOrganizationAndUser } from "../../auth/lib/better-auth-queries";
 import { LEFT_ORGANIZATION_MESSAGE } from "../../auth/lib/organization-policy";
-import { readOrganizationPermissionCap } from "../../auth/lib/permission-cap-read";
+import { organizationAllowsUnattendedRuns } from "../../auth/lib/permission-cap-read";
 import { modelListOf, readRunPolicy } from "../../auth/lib/run-settings";
 
 export const HOST_NOT_UNDER_AUTO = "Your organization does not allow agents on your computer.";
@@ -41,7 +42,8 @@ export const hostOrganizationRefusalCode = async (
         return "left_organization";
     }
 
-    if ((await readOrganizationPermissionCap(ctx, organizationId)) !== "auto") {
+    // The `auto` cap with no `supervised` thread mode ceiling: nothing may act without a person at each step otherwise.
+    if (!(await organizationAllowsUnattendedRuns(ctx, organizationId))) {
         return "not_allowed";
     }
 
