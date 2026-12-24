@@ -19,13 +19,13 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
-import { type GithubTokenOutcome, resolveGithubToken } from "../connectors/lib/github-token";
 import { currentUserShard } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { rollupOf } from "./checks-logic";
-import { DEVELOP_DRIVER } from "./develop-driver";
 import type { HostDriver } from "./driver";
-import { signedInLogin } from "./drivers/github";
+import type { HostTokenOutcome } from "./host-token";
+import type { OpenHost } from "./open-host";
+import { openHost } from "./open-host";
 import type { PullRequestObservation } from "./pr-watch-logic";
 import { approvalsOf, decideWatch, isByWatcher, stateOf, storedWatchOf } from "./pr-watch-logic";
 import { HostApiError, type HostRequest } from "./origin-fetch";
@@ -437,9 +437,9 @@ export interface WatchPollSteps {
     /** The watch's target while this poll's lease and watch are still the link's own; null once they are not. */
     read: () => Promise<WatchTarget | null>;
     /** `stillCurrent` is asked before a read that follows a token renewal: a watch stopped meanwhile must not reach the host. */
-    readHost: (target: WatchTarget, token: GithubTokenOutcome, stillCurrent: () => Promise<boolean>) => Promise<PollRead>;
+    readHost: (target: WatchTarget, token: HostTokenOutcome, stillCurrent: () => Promise<boolean>) => Promise<PollRead>;
     record: (observation: PullRequestObservation, loginFailure?: ReadFailure) => Promise<unknown>;
-    token: (userId: string) => Promise<GithubTokenOutcome>;
+    token: (userId: string) => Promise<HostTokenOutcome>;
 }
 
 /**
@@ -478,8 +478,6 @@ export interface ObserveDependencies {
     driver: Pick<HostDriver, "getBranchSha" | "getPullRequest" | "listChecks" | "listReviews" | "reviewSubmittedAt">;
     login: (request: HostRequest) => Promise<string>;
 }
-
-const LIVE: ObserveDependencies = { driver: DEVELOP_DRIVER, login: signedInLogin };
 
 /** The signed-in login, or why it could not be read. Only a refusal other than 401 is told apart; anything else goes up. */
 const readLogin = async (dependencies: ObserveDependencies, request: HostRequest): Promise<{ failure?: ReadFailure; name: string }> => {
@@ -548,7 +546,7 @@ const readBaseKey = async (dependencies: ObserveDependencies, request: HostReque
 export const observeWatched = async (
     request: HostRequest,
     target: WatchTarget,
-    dependencies: ObserveDependencies = LIVE,
+    dependencies: ObserveDependencies,
 ): Promise<{ loginFailure?: ReadFailure; observation: PullRequestObservation }> => {
     const ref = { number: target.number, repository: target.repository };
     const detail = await dependencies.driver.getPullRequest(request, ref);
@@ -619,11 +617,11 @@ export const observeWatched = async (
 /** Thrown inside a host read when the watch changed while a renewed token was being used; the read stops there. */
 class StalePoll extends Error {}
 
-const readObservation = async (target: WatchTarget, token: GithubTokenOutcome, stillCurrent: () => Promise<boolean>): Promise<PollRead> => {
+const readObservation = async (driver: HostDriver, target: WatchTarget, token: HostTokenOutcome, stillCurrent: () => Promise<boolean>): Promise<PollRead> => {
     let attempts = 0;
 
     try {
-        return await readFromHost(DEVELOP_DRIVER, token, async (request) => {
+        return await readFromHost(driver, token, async (request) => {
             // The second attempt follows a forced renewal of the token (`readFromHost`): the watch may have been stopped meanwhile.
             attempts += 1;
 
@@ -631,7 +629,7 @@ const readObservation = async (target: WatchTarget, token: GithubTokenOutcome, s
                 throw new StalePoll();
             }
 
-            return await observeWatched(request, target);
+            return await observeWatched(request, target, { driver, login: driver.readLogin });
         });
     } catch (error) {
         if (error instanceof StalePoll) {
@@ -648,18 +646,33 @@ export const pollWatchedPullRequest = internalAction
     .output(v.null())
     .action(async ({ args, ctx }) => {
         const key = { lease: args.lease, linkId: args.linkId, startedAt: args.startedAt, ...(args.run !== undefined && { run: args.run }) };
+        // Opened once a poll: the token and the driver it is sent through must come from the same answer.
+        let opened: Promise<OpenHost> | undefined;
+        const hostOf = async (userId: string): Promise<OpenHost> => {
+            opened ??= openHost(ctx, userId);
+
+            return await opened;
+        };
 
         await runWatchPoll({
             fail: async (status) => await ctx.runMutation(internal.source_control.pr_watch_poll.recordWatchFailure, { ...key, status }),
             read: async () => await ctx.runQuery(internal.source_control.pr_watch_poll.readWatchForPoll, key),
-            readHost: readObservation,
+            readHost: async (target, token, stillCurrent) => {
+                const { driver } = await hostOf(target.userId);
+
+                return await readObservation(driver, target, token, stillCurrent);
+            },
             record: async (observation, loginFailure) =>
                 await ctx.runMutation(internal.source_control.pr_watch_poll.recordWatchObservation, {
                     ...key,
                     observation,
                     ...(loginFailure !== undefined && { loginFailure }),
                 }),
-            token: async (userId) => await resolveGithubToken(ctx, userId),
+            token: async (userId) => {
+                const { readToken } = await hostOf(userId);
+
+                return await readToken();
+            },
         });
 
         return null;

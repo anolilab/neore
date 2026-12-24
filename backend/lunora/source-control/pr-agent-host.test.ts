@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
-import { DESCRIPTION_CHANGED_REASON, githubDriver } from "./drivers/github";
+import { githubDriver } from "./drivers/github";
 import { HostApiError } from "./origin-fetch";
 import type { LinkedPullRequest, PullRequestAgentDependencies } from "./pr-agent-host";
 import {
@@ -25,7 +25,7 @@ import {
     readThreadsWithin,
     watchPullRequestForAgent,
 } from "./pr-agent-host";
-import { PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
+import { DESCRIPTION_CHANGED_REASON, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
 
 const SHA = "b".repeat(40);
 const API = "https://api.github.com/repos/octo/hello";

@@ -241,6 +241,7 @@ const OWNER_TABLES = [
     "savedSiteLogins",
     "session",
     "skillInvocations",
+    "sourceControlConnections",
     "subAgentRuns",
     "systemPromptPresets",
     "taskRuns",

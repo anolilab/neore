@@ -68,7 +68,7 @@ import {
     stopWhenStopped,
     toolProgressSink,
 } from "./persist-stream";
-import { buildReasoningProviderOptions } from "./reasoning-options";
+import { buildReasoningProviderOptions, effortForRun } from "./reasoning-options";
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { AskUserQuestionAnswer } from "../tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
@@ -1462,7 +1462,7 @@ export const buildRunStreamArgs = (options: {
     // `filterProviderOptions` index. See `reasoning-options.ts` for the three
     // separate reasons the previous flat bag never reached a provider.
     const providerOptions = buildReasoningProviderOptions(
-        reasoningEffort,
+        effortForRun(model, reasoningEffort),
         modelDefinition?.provider?.replace(INTERNAL_PREFIX_RE, "") || "",
         supportsReasoningEffort,
     );

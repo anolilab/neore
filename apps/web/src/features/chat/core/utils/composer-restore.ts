@@ -48,9 +48,9 @@ export const isFileQuoteRequest = (payload: ComposerRestorePayload): boolean => 
 /** What the cloud composer takes from the channel: anything but lines of a file, which only a coding-agent composer takes (`onComposerRestore`'s filter). */
 export const takenByCloudComposer = (payload: ComposerRestorePayload): boolean => !isFileQuoteRequest(payload);
 
-/** The composer text after a restore request: the request's text, or the typed text with it added on a new line. */
-export const textAfterRestore = (current: string, { append, text }: ComposerRestorePayload): string =>
-    append === true && current.trim() !== "" ? `${current.trimEnd()}\n${text}` : text;
+/** The composer text after a restore request: the request's text, or the typed text with it added after `separator` (a new line). */
+export const textAfterRestore = (current: string, { append, text }: ComposerRestorePayload, separator = "\n"): string =>
+    append === true && current.trim() !== "" ? `${current.trimEnd()}${separator}${text}` : text;
 
 interface RestorableMessage {
     parts: ReadonlyArray<{ filename?: string; mediaType?: string; providerMetadata?: unknown; text?: string; type: string; url?: string }>;

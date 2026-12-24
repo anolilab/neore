@@ -31,6 +31,7 @@ vi.mock("@lingui/react/macro", () => {
 interface Props {
     activeStreamId: string | null;
     error: AppError | null;
+    isSideChat: boolean;
     messages: ReadonlyArray<ToastMessage>;
     messagesReady: boolean;
     settings: ChatToastSettings | null | undefined;
@@ -39,7 +40,7 @@ interface Props {
 
 // A thread with its first message in it: a call can only start waiting after that.
 const userMessage: Props["messages"] = [{ parts: [{ text: "hello", type: "text" }] }];
-const idle: Props = { activeStreamId: null, error: null, messages: userMessage, messagesReady: true, settings: {}, threadId: "thread-1" };
+const idle: Props = { activeStreamId: null, error: null, isSideChat: false, messages: userMessage, messagesReady: true, settings: {}, threadId: "thread-1" };
 const streaming = (props: Props): Props => {
     return { ...props, activeStreamId: "stream-1" };
 };
@@ -498,5 +499,29 @@ describe("useChatRunToasts: the other toasts still show", () => {
         expect(toastSuccess).toHaveBeenCalledTimes(1);
         expect(toastError).toHaveBeenCalledTimes(1);
         expect(toastWarning).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("useChatRunToasts: a side chat", () => {
+    const side: Props = { ...idle, isSideChat: true };
+
+    it("says it is the side chat whose reply finished or failed", () => {
+        finishRun(setup(side).rerender, side);
+
+        expect(toastSuccess).toHaveBeenCalledExactlyOnceWith("Side chat reply ready");
+
+        failRun(setup(side).rerender, side);
+
+        expect(toastError).toHaveBeenCalledExactlyOnceWith("Side chat failed");
+    });
+
+    it("stays behind the same toggles", () => {
+        const off = { ...side, settings: { chatFailedToastEnabled: false, chatFinishedToastEnabled: false } };
+
+        finishRun(setup(off).rerender, off);
+        failRun(setup(off).rerender, off);
+
+        expect(toastSuccess).not.toHaveBeenCalled();
+        expect(toastError).not.toHaveBeenCalled();
     });
 });

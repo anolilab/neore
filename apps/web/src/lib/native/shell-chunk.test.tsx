@@ -63,6 +63,21 @@ describe("a lazily loaded shell chunk", () => {
         expect(load).toHaveBeenCalledTimes(3);
     });
 
+    it("hands the loaded chunk the props it is rendered with", async () => {
+        const Named = ({ name, reload }: { name: string; reload: string }): JSX.Element => <span>{`${name} ${reload}`}</span>;
+        const Chunk = lazyShellChunk(async () => {
+            return { default: Named };
+        });
+
+        render(
+            <Suspense fallback={null}>
+                <Chunk name="bridge" reload="kept" />
+            </Suspense>,
+        );
+
+        expect(await screen.findByText("bridge kept")).toBeTruthy();
+    });
+
     it("loads again once the window is back online, after every retry failed", async () => {
         let online = false;
         const load = vi.fn(async (): Promise<{ default: ComponentType }> => {

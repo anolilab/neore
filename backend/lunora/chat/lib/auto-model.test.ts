@@ -102,7 +102,7 @@ describe("registryModelForRoute", () => {
     });
 
     it("maps the gateway's short id onto the registry's vendor-prefixed one", () => {
-        expect(registryModelForRoute({ ...route("claude-sonnet-4"), modelApiId: "anthropic/claude-sonnet-4" })?.id).toBe("anthropic/claude-sonnet-4");
+        expect(registryModelForRoute({ ...route("claude-sonnet-5.6"), modelApiId: "anthropic/claude-sonnet-5.6" })?.id).toBe("anthropic/claude-sonnet-5.6");
     });
 
     it("does not match a name on another provider (Google's own model is not the OpenRouter entry)", () => {

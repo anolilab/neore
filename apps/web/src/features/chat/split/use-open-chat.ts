@@ -33,7 +33,8 @@ const showPaneQuietly = async (threadId: string, isLatest: () => boolean): Promi
 };
 
 /**
- * The click handler for a link to a chat (a sub-agent's, for now). It subscribes to the setting, the split view and the breakpoint, so
+ * The click handler for any link to a chat; a `Link` takes it through `useOpenChatLinkProps`. The place setting keeps its
+ * old stored key, `subAgentOpenPlace`. It subscribes to the setting, the split view and the breakpoint, so
  * a link re-renders when any of them changes. `originThreadId` is the chat the link sits in: its pane is where the side panel opens.
  */
 export const useOpenChatClick = (): ((threadId: string, click: ChatClick, originThreadId?: string) => void) => {

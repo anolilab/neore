@@ -2,8 +2,8 @@ import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
-import type { PendingAttachment } from "@/features/chat/core/stores/chat-ui-store";
-import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import type { ComposerAddition, PendingAttachment } from "@/features/chat/core/stores/chat-ui-store";
+import { draftWithAddition, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { fromStoredAttachment, toStoredAttachment } from "@/features/chat/core/stores/prompt-queue-store";
 import type { StoredAttachment } from "@/features/chat/core/utils/prompt-queue";
 
@@ -15,6 +15,7 @@ import {
     hasDraftContent,
     peekComposerDraft,
     pruneClearMarkers,
+    saveComposerDraft,
     setRestoreAfterSend,
     useParkedDraftStore,
     useSplitViewMountedStore,
@@ -223,6 +224,8 @@ interface Binding {
 }
 
 const state = {
+    /** Set while this module adds to the composer: that is no edit of the person's. */
+    adding: false,
     binding: undefined as Binding | undefined,
 
     /**
@@ -442,21 +445,95 @@ export const lockStoredDraft = (owner: string): void => {
     }
 };
 
+/** A stored draft as the composer holds one; an empty one for none. */
+const contentOf = (stored: StoredDraft | undefined): Content => {
+    return {
+        attachedReferences: stored?.r ?? [],
+        composerAttachments: (stored?.a ?? []).map((attachment, index) => fromStoredAttachment(attachment, index)),
+        composerDraftFrom: stored?.o,
+        composerText: stored?.t ?? "",
+    };
+};
+
 /** Fills an empty composer with `owner`'s stored draft, unless the chat has one parked in split view (which is the newer). */
 const restore = (owner: string, userId: string): void => {
     const ui = useChatUIStore.getState();
     const entry = readEntry(draftKey(userId, owner));
 
     if (entry && !hasDraftContent(ui) && !hasDraftContent(peekComposerDraft(owner))) {
-        ui.restoreComposer({
-            attachedReferences: entry.v.r ?? [],
-            composerAttachments: (entry.v.a ?? []).map((attachment, index) => fromStoredAttachment(attachment, index)),
-            composerDraftFrom: entry.v.o,
-            composerText: entry.v.t,
-        });
+        ui.restoreComposer(contentOf(entry.v));
         // Restored here: sent or emptied before the next write, it is removed.
         state.mine.set(owner, { content: JSON.stringify(entry.v), w: entry.w });
     }
+};
+
+/** Writes `content` as `owner`'s saved draft now, and records it as restored: unchanged, it is not written again. */
+const writeDraft = (userId: string, owner: string, content: Content): void => {
+    const draft = toStoredDraft(content);
+    const store = storage();
+
+    if (!draft || !store || state.locked.has(owner)) {
+        return;
+    }
+
+    const w = newWriteId();
+
+    try {
+        store.setItem(draftKey(userId, owner), JSON.stringify({ t: Date.now(), v: draft, w }));
+        state.mine.set(owner, { content: JSON.stringify(draft), w });
+    } catch {
+        // Full: the copy in memory stays, and the next write tries again.
+    }
+};
+
+/** Whether what the shared composer holds is `owner`'s draft: its own, carried on to another chat, or left by a composer that went. */
+const composerHoldsDraftOf = (userId: string, owner: string): boolean => {
+    if (state.binding?.userId !== userId || state.prefill) {
+        return false;
+    }
+
+    if (state.carried) {
+        return state.carriedFrom === owner;
+    }
+
+    return state.isReleased ? state.released === owner && hasDraftContent(useChatUIStore.getState()) : state.binding.owner === owner;
+};
+
+/**
+ * Adds to the shared composer when it holds `owner`'s draft without being surely that chat's (`holdsComposerOf`): parked behind
+ * it instead, the addition would stay hidden and the composer's older text be written over it. False when it holds no such draft.
+ */
+export const addToShownDraft = (userId: string, owner: string, addition: ComposerAddition): boolean => {
+    forgetIfCleared();
+
+    if (!composerHoldsDraftOf(userId, owner)) {
+        return false;
+    }
+
+    state.adding = true;
+    useChatUIStore.getState().appendComposer(addition);
+    state.adding = false;
+    // Now, not on the next write: nothing is written for a composer that went.
+    writeDraft(userId, owner, useChatUIStore.getState());
+
+    return true;
+};
+
+/**
+ * Adds to the draft of a chat this page has none parked for: the saved one is read, added to, parked and written back in one
+ * step. Parked on its own, the addition would be written over the saved draft (`snapshot`); read now, another tab's newer save
+ * is added to rather than replaced.
+ */
+export const addToStoredDraft = (userId: string, owner: string, addition: ComposerAddition): void => {
+    // A draft sent or emptied here leaves storage first, so it is not read back.
+    flushStoredDrafts();
+
+    const saved = contentOf(readEntry(draftKey(userId, owner))?.v);
+    const merged = { ...saved, ...draftWithAddition(saved, addition) };
+
+    saveComposerDraft(owner, merged);
+    // At once: an unchanged parked copy is not written again over what another tab saves later.
+    writeDraft(userId, owner, merged);
 };
 
 /** A route's message is in the composer: the chat it lands on keeps its stored draft, which is not this page's to remove. */
@@ -516,6 +593,13 @@ const listen = (): void => {
             // The mark is set just after its text: written with it, but no edit on its own.
             next.composerDraftFrom === previous.composerDraftFrom
         ) {
+            return;
+        }
+
+        // Added for the chat whose draft the composer holds (`addToShownDraft`): whose draft it is stays.
+        if (state.adding) {
+            schedule();
+
             return;
         }
 

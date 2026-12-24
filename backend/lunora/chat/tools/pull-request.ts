@@ -92,7 +92,7 @@ const explain = <T extends { status: string }>(outcome: T): T & { message?: stri
  * The person's connection for this call, or nothing. A turn someone other than the owner started (a member of a group,
  * a guest) never gets the owner's connection; the thread itself is checked by every call (`pullRequestToolsAllowed`).
  */
-const dependenciesOf = (context: ToolContext): PullRequestAgentDependencies | undefined => {
+const dependenciesOf = async (context: ToolContext): Promise<PullRequestAgentDependencies | undefined> => {
     if (!context.userId || !context.threadId) {
         return undefined;
     }
@@ -101,7 +101,7 @@ const dependenciesOf = (context: ToolContext): PullRequestAgentDependencies | un
         return undefined;
     }
 
-    return agentDependenciesFor(context, context.userId, context.threadId);
+    return await agentDependenciesFor(context, context.userId, context.threadId);
 };
 
 const signedOut = { message: MESSAGES.signed_out, status: "signed_out" as const };
@@ -115,7 +115,7 @@ export const readPullRequestTool = createTool<Target & { reviewCursor?: string }
 Reviews come newest first. Every list that is cut short says so with "truncated, N more": the reviews, each thread's comments (its first and latest are shown), and the review threads. When reviewComments.nextCursor is set, call again with it as reviewCursor for the threads after these.
 ${UNTRUSTED}`,
     execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
+        const dependencies = await dependenciesOf(context);
 
         return dependencies ? explain(await readPullRequestForAgent(dependencies, wantedOf(input), input.reviewCursor)) : signedOut;
     },
@@ -139,7 +139,7 @@ export const readFailingChecksTool = createTool<Target, object, ToolContext>({
 logStatus says why a check has no log: "not_read" (past the first few, past the read's time budget, or a status that has none), "unavailable" (reading it failed) or "none" (the host has no log or output for it). A log with endRead false was cut before its end, so its failure may come later. A list cut short says "truncated, N more": checks past the ones named, and unlisted checks the host did not list at all.
 ${UNTRUSTED}`,
     execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
+        const dependencies = await dependenciesOf(context);
 
         return dependencies ? explain(await readFailingChecksForAgent(dependencies, wantedOf(input))) : signedOut;
     },
@@ -152,7 +152,7 @@ export const replyToReviewCommentTool = createTool<Target & { body: string; comm
     description: `Reply to a review comment on a linked pull request, in that comment's thread, as the person. The person approves the reply first unless they allowed it.
 - commentId: the id of a comment in the thread, from readPullRequest.`,
     execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
+        const dependencies = await dependenciesOf(context);
 
         return dependencies ? explain(await replyForAgent(dependencies, wantedOf(input), input.commentId, input.body)) : signedOut;
     },
@@ -173,7 +173,7 @@ export const replyToReviewCommentTool = createTool<Target & { body: string; comm
 export const rerunFailedChecksTool = createTool<Target & { checkIds?: string[] }, object, ToolContext>({
     description: `Re-run checks on a linked pull request's head commit: the failed ones, or the failed or cancelled ones named. A check named that is neither is skipped. At most ten run per call; the rest come back in notRerun, to ask for in another call. The person approves the re-run first unless they allowed it.`,
     execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
+        const dependencies = await dependenciesOf(context);
 
         return dependencies ? explain(await rerunFailedForAgent(dependencies, wantedOf(input), input.checkIds)) : signedOut;
     },
@@ -199,7 +199,7 @@ export const editPullRequestTool = createTool<Target & { body?: string; descript
 - descriptionRevision: required with body, and only then. Read the pull request first and pass the descriptionRevision it returned. The edit is refused when the description changed since that read.
 Name at least one of title and body.`,
     execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
+        const dependencies = await dependenciesOf(context);
 
         return dependencies
             ? explain(
@@ -266,7 +266,7 @@ export const mergePullRequestTool = createTool<Target & { headSha: string; metho
             return { message: MESSAGES.headless, status: "headless" };
         }
 
-        const dependencies = dependenciesOf(context);
+        const dependencies = await dependenciesOf(context);
 
         return dependencies ? explain(await mergeForAgent(dependencies, wantedOf(input), input.headSha, input.method, input.stack)) : signedOut;
     },
@@ -286,7 +286,7 @@ export const mergePullRequestTool = createTool<Target & { headSha: string; metho
 export const watchPullRequestTool = createTool<Target, object, ToolContext>({
     description: `Watch a linked pull request: this thread is woken, with a short note of what happened, when its checks fail, pass, or finish after a failure, it conflicts with its base, the base branch moves, someone else reviews it, its approvals change, or it is merged. Watching costs a run each time, so at most five wakes happen per watch, at least ten minutes apart. Whatever is already so when the watch starts is not reported. The person is asked before it starts.`,
     execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
+        const dependencies = await dependenciesOf(context);
 
         return dependencies ? explain(await watchPullRequestForAgent(dependencies, wantedOf(input), true)) : signedOut;
     },
@@ -298,7 +298,7 @@ export const watchPullRequestTool = createTool<Target, object, ToolContext>({
 export const unwatchPullRequestTool = createTool<Target, object, ToolContext>({
     description: `Stop watching a linked pull request: this thread is no longer woken for it.`,
     execute: async (context, input) => {
-        const dependencies = dependenciesOf(context);
+        const dependencies = await dependenciesOf(context);
 
         return dependencies ? explain(await watchPullRequestForAgent(dependencies, wantedOf(input), false)) : signedOut;
     },

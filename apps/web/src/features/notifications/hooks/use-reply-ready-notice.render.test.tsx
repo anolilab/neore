@@ -9,23 +9,37 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const notifyNative = vi.hoisted(() => vi.fn());
 
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
 vi.mock("@/lib/native/bridge", () => {
     return { notifyNative, shouldNotifyReplyFinished: () => true };
 });
 
 const { default: useReplyReadyNotice } = await import("./use-reply-ready-notice");
 
-type Props = { messages: { role: string; status: string }[]; settings?: Record<string, boolean>; threadId?: string };
+type Props = { isSideChat?: boolean; messages: { role: string; status: string }[]; settings?: Record<string, boolean>; threadId?: string };
 
-const copy = { body: "done", title: "Reply ready" };
+const ready = { body: "Your answer in Neore has finished.", title: "Reply ready" };
 const streaming = [{ role: "assistant", status: "streaming" }];
 const failed = [{ role: "assistant", status: "error" }];
 const finished = [{ role: "assistant", status: "success" }];
 
 const setup = (initial: Props) =>
-    renderHook((props: Props) => useReplyReadyNotice({ copy, messages: props.messages, settings: props.settings, threadId: props.threadId ?? "t1" }), {
-        initialProps: initial,
-    });
+    renderHook(
+        (props: Props) =>
+            useReplyReadyNotice({
+                isSideChat: props.isSideChat ?? false,
+                messages: props.messages,
+                settings: props.settings,
+                threadId: props.threadId ?? "t1",
+            }),
+        { initialProps: initial },
+    );
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -41,7 +55,7 @@ describe("useReplyReadyNotice", () => {
 
         act(() => result.current(1000));
 
-        expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ body: "done", path: "/chat/t1", title: "Reply ready" });
+        expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ ...ready, path: "/chat/t1" });
     });
 
     it("is silent for a finished reply once finished is off", () => {
@@ -90,6 +104,31 @@ describe("useReplyReadyNotice", () => {
         expect(notifyNative).toHaveBeenCalledTimes(1);
     });
 
+    describe("the words", () => {
+        const errored = "The reply ended with an error.";
+
+        it.each([
+            { isSideChat: false, messages: failed, notice: { body: errored, path: "/chat/t1", title: "Reply failed" } },
+            { isSideChat: true, messages: failed, notice: { body: errored, path: "/chat/t1", title: "Side chat failed" } },
+            { isSideChat: true, messages: finished, notice: { ...ready, path: "/chat/t1", title: "Side chat reply ready" } },
+        ])("says $notice.title", ({ isSideChat, messages, notice }) => {
+            const { result } = setup({ isSideChat, messages });
+
+            act(() => result.current(1000));
+
+            expect(notifyNative).toHaveBeenCalledExactlyOnceWith(notice);
+        });
+
+        it("keeps the words of the chat the notice belongs to when the chat changes", () => {
+            const { rerender, result } = setup({ isSideChat: true, messages: streaming });
+
+            act(() => result.current(1000));
+            rerender({ messages: finished, threadId: "t2" });
+
+            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ ...ready, path: "/chat/t1", title: "Side chat reply ready" });
+        });
+    });
+
     describe("when the chat changes while the notice waits", () => {
         it("raises it at once for the chat it belongs to, never with the other chat's id", () => {
             const { rerender, result } = setup({ messages: streaming });
@@ -98,7 +137,7 @@ describe("useReplyReadyNotice", () => {
 
             rerender({ messages: finished, threadId: "t2" });
 
-            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ body: "done", path: "/chat/t1", title: "Reply ready" });
+            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ ...ready, path: "/chat/t1" });
 
             act(() => {
                 vi.advanceTimersByTime(5000);
@@ -116,13 +155,13 @@ describe("useReplyReadyNotice", () => {
             act(() => result.current(1000));
             rerender({ messages: failed, settings, threadId: "t2" });
 
-            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ body: "done", path: "/chat/t1", title: "Reply ready" });
+            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ ...ready, path: "/chat/t1" });
         });
 
         it("keeps a chat that had no id yet, and uses the id it gets", () => {
             const { rerender, result } = renderHook(
                 (props: Props & { threadId: string | undefined }) =>
-                    useReplyReadyNotice({ copy, messages: props.messages, settings: props.settings, threadId: props.threadId }),
+                    useReplyReadyNotice({ isSideChat: false, messages: props.messages, settings: props.settings, threadId: props.threadId }),
                 { initialProps: { messages: streaming, threadId: undefined } as Props & { threadId: string | undefined } },
             );
 
@@ -133,7 +172,7 @@ describe("useReplyReadyNotice", () => {
 
             rerender({ messages: finished, threadId: "t9" });
 
-            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ body: "done", path: "/chat/t9", title: "Reply ready" });
+            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ ...ready, path: "/chat/t9" });
         });
     });
 
@@ -144,7 +183,7 @@ describe("useReplyReadyNotice", () => {
             act(() => result.current(1000));
             unmount();
 
-            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ body: "done", path: "/chat/t1", title: "Reply ready" });
+            expect(notifyNative).toHaveBeenCalledExactlyOnceWith({ ...ready, path: "/chat/t1" });
 
             act(() => {
                 vi.advanceTimersByTime(5000);

@@ -46,7 +46,7 @@ export const siteOrigin = (raw: string | undefined = process.env.NEORE_SITE_URL 
     return origin;
 };
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
 
 /**
  * An origin the main process sends private data to, fixed at BUILD time (`name` is the build variable) and never taken from the page: a page that could pick

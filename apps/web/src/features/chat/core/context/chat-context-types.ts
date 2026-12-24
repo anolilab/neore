@@ -79,6 +79,8 @@ export interface ThreadData extends ThreadOwnerState {
 // --- Split Context Types ---
 
 export interface ChatThreadContextValue {
+    /** The chat whose composer serves these messages, where that is not `threadId` itself (a comparison column). */
+    composerThreadId?: string;
     isNewThread: boolean;
     model: string;
     thread: ThreadData | null | undefined;
@@ -86,6 +88,10 @@ export interface ChatThreadContextValue {
     /** Where the thread's read stands (`threadLoadOf`); absent where there is no such read (a stand-in provider): ready. */
     threadLoad?: ThreadLoad;
 }
+
+/** The chat whose composer takes what comes out of these messages. */
+export const composerOwnerOf = (context: Pick<ChatThreadContextValue, "composerThreadId" | "threadId">): string | undefined =>
+    context.composerThreadId ?? context.threadId;
 
 export type ChatThreadIdentity = Pick<ChatThreadContextValue, "isNewThread" | "model" | "threadId">;
 

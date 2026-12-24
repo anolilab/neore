@@ -14,7 +14,6 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { encryptKey } from "../lib/encryption";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
@@ -24,6 +23,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { DEVELOP_DRIVER } from "./develop-driver";
 import { MAX_WATCHED_REPOSITORIES } from "./freshness-logic";
 import { hostPoll, runRepoPoll } from "./freshness-poll";
+import { openHost } from "./open-host";
 import { vCachedRequest, vPollStatus } from "./validators";
 
 const vWatched = v.object({
@@ -230,7 +230,8 @@ export const refreshWatchedRepositories = authAction
             return { polled: 0, status: "ok" as const };
         }
 
-        const poll = hostPoll(DEVELOP_DRIVER, await resolveGithubToken(ctx, userId));
+        const { driver, readToken } = await openHost(ctx, userId);
+        const poll = hostPoll(driver, await readToken());
 
         for (const { lease, watchId } of leased) {
             await runRepoPoll(

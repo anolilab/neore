@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import type { PushEventSettings } from "@neore/backend/notifications/push-events";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -9,16 +10,28 @@ import { ownReplyOutcome, replyAlertWanted } from "../lib/chat-toasts";
 /** How long a stream's end waits for its reply to be written before the notice is decided anyway (as `use-chat-run-toasts.ts`). */
 const SETTLE_MS = 2000;
 
+interface NoticeWords {
+    body: string;
+    title: string;
+}
+
+/** The notice's words: `failed` for a reply known to have failed, `finished` for any other end. */
+interface ReplyNoticeCopy {
+    failed: NoticeWords;
+    finished: NoticeWords;
+}
+
 interface ReplyReadyNoticeInput {
-    /** The notice's words, translated in render by the caller. */
-    copy: { body: string; title: string };
+    /** The thread is a side chat: the notice says so. */
+    isSideChat: boolean;
     messages: ReadonlyArray<ToastMessage>;
     settings: PushEventSettings | null | undefined;
     threadId: string | undefined;
 }
 
-/** The notice a stream's end owes: the chat it belongs to and that chat's messages as last seen, so a switch to another chat cannot change either. */
+/** The notice a stream's end owes: the chat it belongs to, with that chat's messages and words as last seen, so a switch to another chat changes none of them. */
 interface PendingNotice {
+    copy: ReplyNoticeCopy;
     messages: ReadonlyArray<ToastMessage>;
     threadId: string | undefined;
 }
@@ -36,7 +49,13 @@ interface PendingNotice {
  *
  * Returns `announce(durationMs)`, which the caller invokes when a stream ends.
  */
-const useReplyReadyNotice = ({ copy, messages, settings, threadId }: ReplyReadyNoticeInput): ((durationMs: number) => void) => {
+const useReplyReadyNotice = ({ isSideChat, messages, settings, threadId }: ReplyReadyNoticeInput): ((durationMs: number) => void) => {
+    const { t } = useLingui();
+    // Translated here, in render, and only the strings are kept: the notice can be raised outside any render.
+    const copy: ReplyNoticeCopy = {
+        failed: { body: t`The reply ended with an error.`, title: isSideChat ? t`Side chat failed` : t`Reply failed` },
+        finished: { body: t`Your answer in Neore has finished.`, title: isSideChat ? t`Side chat reply ready` : t`Reply ready` },
+    };
     const latest = useRef({ copy, messages, settings, threadId });
     const pending = useRef<PendingNotice | undefined>(undefined);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -53,9 +72,9 @@ const useReplyReadyNotice = ({ copy, messages, settings, threadId }: ReplyReadyN
 
         pending.current = undefined;
 
-        const { copy: words, settings: chosen } = latest.current;
+        if (replyAlertWanted(latest.current.settings, notice.messages)) {
+            const words = ownReplyOutcome(notice.messages) === "failed" ? notice.copy.failed : notice.copy.finished;
 
-        if (replyAlertWanted(chosen, notice.messages)) {
             void notifyNative({ body: words.body, path: notice.threadId ? `/chat/${notice.threadId}` : undefined, title: words.title });
         }
     }, []);
@@ -75,7 +94,7 @@ const useReplyReadyNotice = ({ copy, messages, settings, threadId }: ReplyReadyN
             return;
         }
 
-        pending.current = { messages, threadId: notice.threadId ?? threadId };
+        pending.current = { copy, messages, threadId: notice.threadId ?? threadId };
 
         if (ownReplyOutcome(messages) !== undefined) {
             fire();
@@ -91,7 +110,7 @@ const useReplyReadyNotice = ({ copy, messages, settings, threadId }: ReplyReadyN
             }
 
             fire();
-            pending.current = { messages: latest.current.messages, threadId: latest.current.threadId };
+            pending.current = { copy: latest.current.copy, messages: latest.current.messages, threadId: latest.current.threadId };
 
             if (ownReplyOutcome(latest.current.messages) !== undefined) {
                 fire();

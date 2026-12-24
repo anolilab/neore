@@ -461,23 +461,60 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         strengths: [msg`Latest generation from Alibaba`, msg`Continued quality improvements over 2.5`, msg`Reliable for diverse video subjects`],
         tags: [msg`latest generation`, msg`Alibaba`, msg`general purpose`],
     },
-    "claude-haiku-4-5": {
-        bestFor: msg`High-throughput tasks requiring fast responses at the lowest Claude cost`,
+    "claude-fable-5-2": {
+        bestFor: msg`The hardest reasoning and long-running agent work, where Anthropic's most capable model pays off`,
         strengths: [
-            msg`Fastest Claude response times for high-volume tasks`,
+            msg`Anthropic's most capable widely released model`,
+            msg`Built for long-horizon agentic tasks and deep analysis`,
+            msg`1M-token context and 128K-token output`,
+        ],
+        tags: [msg`reasoning`, msg`frontier`, msg`latest`, msg`vision`],
+    },
+    "claude-opus-5-6": {
+        bestFor: msg`Long-running coding and knowledge work that needs Anthropic's flagship Opus`,
+        strengths: [
+            msg`Anthropic's recommended starting model for most work`,
+            msg`Strong at agentic coding across large codebases`,
+            msg`1M-token context and 128K-token output`,
+        ],
+        tags: [msg`reasoning`, msg`frontier`, msg`coding`, msg`latest`],
+    },
+    "claude-sonnet-5-6": {
+        bestFor: msg`Everyday coding, writing and analysis that need speed and intelligence in balance`,
+        strengths: [
+            msg`Anthropic's best balance of speed and intelligence`,
+            msg`Half the price of Claude Opus 5.6`,
+            msg`1M-token context and 128K-token output`,
+        ],
+        tags: [msg`balanced`, msg`coding`, msg`vision`, msg`latest`],
+    },
+    "claude-opus-5-5": {
+        bestFor: msg`Long-running coding and knowledge work on the Opus model before 5.6`,
+        strengths: [msg`The same price as Claude Opus 5.6`, msg`Strong at agentic coding across large codebases`, msg`1M-token context and 128K-token output`],
+        tags: [msg`reasoning`, msg`frontier`, msg`coding`],
+    },
+    "claude-sonnet-5-5": {
+        bestFor: msg`Everyday coding, writing and analysis on the Sonnet model before 5.6`,
+        strengths: [msg`Speed and capability for everyday work`, msg`Half the price of Claude Opus 5.6`, msg`1M-token context and 128K-token output`],
+        tags: [msg`balanced`, msg`coding`, msg`vision`],
+    },
+    "claude-haiku-5-5": {
+        bestFor: msg`High-volume tasks such as classification, extraction and routing at the lowest Claude cost`,
+        strengths: [
+            msg`Fastest model in the current Claude lineup`,
+            msg`Lowest price of any current Claude model`,
+            msg`1M-token context and 128K-token output`,
+        ],
+        tags: [msg`fast`, msg`affordable`, msg`lightweight`],
+    },
+    "claude-haiku-4-5": {
+        bestFor: msg`High-throughput tasks on a fast, low-cost Claude 4.5 model`,
+        strengths: [
+            msg`Fast responses for high-volume tasks`,
             msg`Most affordable model in the Claude 4.x family`,
             msg`Reliable Anthropic quality for simple tasks and automation`,
         ],
         tags: [msg`fast`, msg`affordable`, msg`lightweight`],
-    },
-    "claude-sonnet-4": {
-        bestFor: msg`Teams needing a balanced, capable Claude model for everyday production workloads`,
-        strengths: [
-            msg`Best balance of speed and intelligence in the Claude 4 family`,
-            msg`Strong code generation, analysis, and vision capabilities`,
-            msg`Widely trusted for production workloads`,
-        ],
-        tags: [msg`balanced`, msg`versatile`, msg`vision`, msg`coding`],
     },
     "claude-sonnet-4-5": {
         bestFor: msg`Developers who need an updated, capable Claude model with refined reasoning`,
@@ -487,15 +524,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
             msg`Strong instruction following across diverse domains`,
         ],
         tags: [msg`balanced`, msg`versatile`, msg`vision`],
-    },
-    "claude-opus-4": {
-        bestFor: msg`Complex analytical tasks requiring frontier intelligence with deep extended thinking`,
-        strengths: [
-            msg`Frontier-level intelligence from Anthropic`,
-            msg`Extended thinking for deep, transparent reasoning chains`,
-            msg`Exceptional performance on complex analysis and coding`,
-        ],
-        tags: [msg`reasoning`, msg`frontier`, msg`extended thinking`, msg`vision`],
     },
     "claude-opus-4-1": {
         bestFor: msg`Demanding tasks where maximum AI capability and refined reasoning matter most`,
@@ -507,27 +535,27 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
         tags: [msg`reasoning`, msg`frontier`, msg`extended thinking`],
     },
     "claude-sonnet-4-6": {
-        bestFor: msg`Developers who need Anthropic's latest updated Sonnet with improved performance`,
+        bestFor: msg`Developers who want the Sonnet of the 4.6 generation`,
         strengths: [
-            msg`Latest Sonnet update with improved instruction following`,
+            msg`Improved instruction following over Sonnet 4.5`,
             msg`Strong vision and code generation`,
             msg`Best balance of speed and capability in the 4.6 generation`,
         ],
-        tags: [msg`balanced`, msg`versatile`, msg`vision`, msg`latest`],
+        tags: [msg`balanced`, msg`versatile`, msg`vision`],
     },
     "claude-opus-4-6": {
-        bestFor: msg`The most demanding tasks requiring Anthropic's latest frontier reasoning and capabilities`,
+        bestFor: msg`Demanding tasks on the Opus of the 4.6 generation`,
         strengths: [
-            msg`Anthropic's latest and most capable Opus model`,
+            msg`Opus of the 4.6 generation with a 1M-token context`,
             msg`Advanced extended thinking for the hardest AI tasks`,
             msg`Top-tier frontier performance with 4.6 generation improvements`,
         ],
-        tags: [msg`reasoning`, msg`frontier`, msg`extended thinking`, msg`latest`],
+        tags: [msg`reasoning`, msg`frontier`, msg`extended thinking`],
     },
     "claude-opus-4-5": {
-        bestFor: msg`Mission-critical AI applications requiring Anthropic's most capable and premium model`,
+        bestFor: msg`Premium work on the Opus of the 4.5 generation`,
         strengths: [
-            msg`Anthropic's most capable Claude model`,
+            msg`Strong Opus reasoning of the 4.5 generation`,
             msg`Advanced extended thinking for the hardest AI tasks`,
             msg`Premium enterprise-grade performance and reliability`,
         ],
@@ -921,42 +949,6 @@ const SEO_EXTRAS: Record<string, SeoExtras> = {
             msg`Strong multi-file editing and debugging`,
         ],
         tags: [msg`coding`, msg`fast`, msg`reasoning`],
-    },
-    "claude-sonnet-4-5-thinking": {
-        bestFor: msg`Tasks requiring Anthropic's balanced model with transparent chain-of-thought reasoning`,
-        strengths: [
-            msg`Thinking mode reveals Anthropic's reasoning process`,
-            msg`Strong balance of speed and intelligence`,
-            msg`Excellent for complex multi-step analysis`,
-        ],
-        tags: [msg`reasoning`, msg`balanced`, msg`vision`],
-    },
-    "claude-sonnet-4-6-thinking": {
-        bestFor: msg`Latest Sonnet with transparent reasoning for complex analytical tasks`,
-        strengths: [
-            msg`Anthropic's latest Sonnet with thinking capability`,
-            msg`Improved instruction following with reasoning transparency`,
-            msg`Strong vision and coding with chain-of-thought`,
-        ],
-        tags: [msg`reasoning`, msg`balanced`, msg`vision`, msg`latest`],
-    },
-    "claude-opus-4-5-thinking": {
-        bestFor: msg`The most demanding analytical tasks requiring Anthropic's premium reasoning`,
-        strengths: [
-            msg`Extended thinking on Anthropic's most capable Opus`,
-            msg`Premium-tier reasoning transparency`,
-            msg`Best-in-class for complex multi-step problems`,
-        ],
-        tags: [msg`reasoning`, msg`frontier`, msg`premium`],
-    },
-    "claude-opus-4-6-thinking": {
-        bestFor: msg`Frontier reasoning tasks requiring Anthropic's latest and most advanced thinking capabilities`,
-        strengths: [
-            msg`Anthropic's latest Opus with full thinking transparency`,
-            msg`Most advanced extended reasoning in the Claude family`,
-            msg`Top-tier performance on the hardest AI benchmarks`,
-        ],
-        tags: [msg`reasoning`, msg`frontier`, msg`latest`],
     },
     "deepseek-v3-2-thinking": {
         bestFor: msg`Complex problems requiring DeepSeek V3.2's reasoning with transparent chain-of-thought`,

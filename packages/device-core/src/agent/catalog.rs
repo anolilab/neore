@@ -19,7 +19,7 @@ const MIN_WINDOW: u64 = 1_000;
 /// Models this build's own tests expect the catalog to list. The agent has no default model (it takes the typed one or its
 /// provider's list), so this pin is the build's own, not a list from anywhere else.
 #[cfg(test)]
-pub(super) const NAMED_MODELS: [&str; 2] = ["claude-sonnet-4", "gpt-4.1"];
+pub(super) const NAMED_MODELS: [&str; 2] = ["claude-sonnet-5-6", "gpt-4.1"];
 
 /// The file: only the fields the agent reads (the gateway's own names, so S5 reads the live list in the same shape).
 #[derive(Deserialize)]

@@ -64,10 +64,8 @@ import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/c
 import { cleanPromptText, decideAutoSend, deliveredSteerItems, settledProposals, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { isForkAttempt } from "@/features/chat/fork/fork-logic";
-import { useBoundDraftStore } from "@/features/chat/split/composer-drafts";
-import { isOwnerLive, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
+import { holdsComposerOf, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
-import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 
@@ -210,20 +208,6 @@ const useSendQueuedPrompt = () => {
             useChatUIStore.setState({ attachedReferences, composerAttachments, composerDraftFrom, composerText });
         },
         [chatModel, sendMessage, threadId],
-    );
-};
-
-/**
- * Whether the live composer is surely `threadId`'s to write into. `isOwnerLive` lets a late write through while the model
- * store describes no chat (on `/chat`), and a composer whose stored draft is not back yet would be filled ahead of it.
- */
-const holdsComposerOf = (threadId: string): boolean => {
-    const splitView = useUIStateStore.getState().preferences.splitViewEnabled === true;
-
-    return (
-        isOwnerLive(threadId) &&
-        (splitView || useModelStore.getState().selectedModelThreadId === threadId) &&
-        useBoundDraftStore.getState().owners.has(threadId)
     );
 };
 

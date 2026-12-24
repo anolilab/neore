@@ -5,10 +5,9 @@
  */
 import { internal } from "../../_generated/internal";
 import type { ActionCtx } from "../../_generated/server";
+import type { HostTokenOutcome } from "../../source-control/host-token";
 import type { ConnectorGrant } from "./grant-runtime";
 import { obtainAccessToken } from "./grant-runtime";
-
-export type GithubTokenOutcome = { accessToken: string; renew: () => Promise<GithubTokenOutcome> } | { problem: "expired" | "not_connected" | "unavailable" };
 
 type TokenResult = Awaited<ReturnType<typeof obtainAccessToken>>;
 
@@ -19,14 +18,14 @@ const readGithubGrant = async (ctx: Pick<ActionCtx, "runQuery">, userId: string)
 };
 
 /** Tells "never connected" from "connected, but the grant no longer yields a token". */
-export const resolveGithubToken = async (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string): Promise<GithubTokenOutcome> => {
+export const resolveGithubToken = async (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string): Promise<HostTokenOutcome> => {
     const grant = await readGithubGrant(ctx, userId);
 
     if (!grant) {
         return { problem: "not_connected" };
     }
 
-    const outcomeOf = (result: TokenResult): GithubTokenOutcome => {
+    const outcomeOf = (result: TokenResult): HostTokenOutcome => {
         if ("error" in result) {
             return { problem: result.expired ? "expired" : "unavailable" };
         }
@@ -36,7 +35,7 @@ export const resolveGithubToken = async (ctx: Pick<ActionCtx, "runMutation" | "r
 
     // Forces a refresh, for a token the host refused before its stored expiry. The grant is read again: a refresh
     // earlier in this request stored new tokens, and refreshing from the old ones would hand back the refused token.
-    const renew = async (): Promise<GithubTokenOutcome> => {
+    const renew = async (): Promise<HostTokenOutcome> => {
         const current = await readGithubGrant(ctx, userId);
 
         return current ? outcomeOf(await obtainAccessToken(ctx, current, undefined, { force: true })) : { problem: "not_connected" };
