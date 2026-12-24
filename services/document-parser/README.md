@@ -27,6 +27,9 @@ ingestion.
   comes back as `pages: [{ pageNumber, content }]` with an empty `content`.
   Absent or `plain` is the plain-text response; any other value, or a repeated
   `format`, is a 400.
+- The SmartArt text of a DOCX is appended to `content` under a `Diagram text:`
+  line, one diagram point per line, in part-number order (`src/diagrams.rs`, at
+  most 4 MB of diagram XML). xberg already reads a PPTX diagram into its slide.
 - The 25 MB cap is one number in three places: `MAX_DOCUMENT_BYTES` in
   `src/shape.rs`, and `backend/lunora/lib/document-limits.ts` (also used by the
   composer through `@neore/backend/document-limits`).

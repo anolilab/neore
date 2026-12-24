@@ -9,6 +9,7 @@
 //! `SERVICE_DOCUMENT_PARSER` service binding is the only way in, and there is no
 //! auth here.
 
+mod diagrams;
 mod shape;
 
 use futures_util::{Stream, StreamExt};
@@ -21,8 +22,9 @@ use xberg::{
 
 use crate::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractedPage, ExtractedTable, MAX_DOCUMENT_BYTES,
-    body_capacity, declared_length, declared_length_exceeds, is_paged, is_slides, normalize_mime,
-    parse_format, prune_nulls, retry_as_plain_text, strip_heading_attributes, too_large,
+    append_diagram_text, body_capacity, declared_length, declared_length_exceeds, is_docx,
+    is_paged, is_slides, normalize_mime, parse_format, prune_nulls, retry_as_plain_text,
+    strip_heading_attributes, too_large,
 };
 
 /// Linear memory size in bytes. Wasm memory only grows, so this is the isolate's
@@ -149,6 +151,12 @@ pub async fn extract_document(
     mime_type: String,
     format: ContentFormat,
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
+    // Read before xberg takes the body, so a 25 MB document is never copied.
+    let diagrams = if is_docx(&mime_type) {
+        diagrams::docx_diagram_text(&body)
+    } else {
+        None
+    };
     let result = run_xberg(body, mime_type.clone(), format)
         .await
         .map_err(ExtractFailure::Xberg)?;
@@ -163,7 +171,7 @@ pub async fn extract_document(
     // out, not copied: a paged document's text is held once.
     let markdown = format == ContentFormat::Markdown && !is_slides(&mime_type);
     let paged = format == ContentFormat::Markdown && is_paged(&mime_type);
-    let (content, pages) = match document.pages.take() {
+    let (mut content, pages) = match document.pages.take() {
         Some(pages) if paged && !pages.is_empty() => (
             String::new(),
             Some(
@@ -184,6 +192,11 @@ pub async fn extract_document(
         _ if markdown => (document.content, None),
         _ => (strip_heading_attributes(&document.content), None),
     };
+
+    // A DOCX is never paged, so its whole text is in `content`.
+    if let Some(diagrams) = diagrams {
+        append_diagram_text(&mut content, &diagrams);
+    }
 
     Ok(ExtractResponse {
         content,
@@ -311,6 +324,7 @@ mod tests {
     use futures_util::stream;
 
     use super::*;
+    use crate::diagrams::fixtures::{self, data_part};
 
     /// xberg runs without a runtime here (`tokio-runtime` is off), so polling
     /// to completion is enough.
@@ -542,6 +556,85 @@ mod tests {
                 .contains("The second page mentions the ibex.")
         );
         assert!(!pages[1].content.contains("otter"));
+    }
+
+    const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+    fn extract_bytes(body: Vec<u8>, mime: &str, format: ContentFormat) -> ExtractResponse {
+        block_on(extract_document(body, mime.to_owned(), format)).unwrap()
+    }
+
+    /// What the code-built DOCX reads as with no diagram text in it.
+    const PLAIN_DOCX: &str = "Release plan\nThe diagram shows the steps.";
+    const MARKDOWN_DOCX: &str = "# Release plan\n\nThe diagram shows the steps.\n";
+
+    #[test]
+    fn appends_the_smartart_text_of_a_docx() {
+        let diagram = data_part(&[&[], &["Draft"], &[""], &["Review"]]);
+        let body = fixtures::docx(&[("word/diagrams/data1.xml", &diagram)]);
+
+        for (format, text) in [
+            (ContentFormat::Plain, PLAIN_DOCX),
+            (ContentFormat::Markdown, MARKDOWN_DOCX),
+        ] {
+            assert_eq!(
+                extract_bytes(body.clone(), DOCX, format).content,
+                format!("{}\n\nDiagram text:\nDraft\nReview", text.trim_end())
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_a_docx_without_smartart_text_as_it_was() {
+        let empty = data_part(&[&[], &[""]]);
+
+        for body in [
+            fixtures::docx(&[]),
+            fixtures::docx(&[("word/diagrams/data1.xml", &empty)]),
+        ] {
+            for (format, text) in [
+                (ContentFormat::Plain, PLAIN_DOCX),
+                (ContentFormat::Markdown, MARKDOWN_DOCX),
+            ] {
+                assert_eq!(extract_bytes(body.clone(), DOCX, format).content, text);
+            }
+        }
+    }
+
+    // xberg reads a slide's diagram itself; this pins it, so nothing appends it twice.
+    #[test]
+    fn keeps_the_smartart_text_of_a_pptx_on_its_slide_once() {
+        let body = fixtures::pptx_with_diagram_on_slide_2(&data_part(&[
+            &[],
+            &["Gather"],
+            &[""],
+            &["Publish"],
+        ]));
+        let plain = extract_bytes(body.clone(), PPTX, ContentFormat::Plain);
+
+        assert_eq!(
+            plain.content.matches("Gather").count(),
+            1,
+            "{}",
+            plain.content
+        );
+        assert_eq!(
+            plain.content.matches("Publish").count(),
+            1,
+            "{}",
+            plain.content
+        );
+        assert!(!plain.content.contains("Diagram text:"));
+
+        let response = extract_bytes(body, PPTX, ContentFormat::Markdown);
+        let pages = pages_of(&response);
+
+        assert_eq!(pages.len(), 2);
+        assert!(!pages[0].content.contains("Gather"), "{pages:?}");
+        assert_eq!(pages[1].page_number, 2);
+        assert!(pages[1].content.contains("Process slide"), "{pages:?}");
+        assert!(pages[1].content.contains("Gather"), "{pages:?}");
+        assert!(pages[1].content.contains("Publish"), "{pages:?}");
     }
 
     #[test]
