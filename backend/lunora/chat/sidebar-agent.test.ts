@@ -58,8 +58,11 @@ describe("the agent and the owner's sidebar", () => {
             { id: asleep, snoozed: "until_woken", title: "Tax return" },
         ]);
         expect(listing.chats).toHaveLength(3);
-        expect((await list({ titleContains: "INVOICE" })).chats.map(({ id }) => id)).toEqual([pinned]);
-        expect((await list({ archived: true })).chats).toMatchObject([{ archived: true, id: archived }]);
+        const found = await list({ titleContains: "INVOICE" });
+        const old = await list({ archived: true });
+
+        expect(found.chats.map(({ id }) => id)).toEqual([pinned]);
+        expect(old.chats).toMatchObject([{ archived: true, id: archived }]);
     });
 
     it.each([
@@ -82,7 +85,9 @@ describe("the agent and the owner's sidebar", () => {
     });
 
     it("pins, files, snoozes and archives, and undoes each", async () => {
-        const [a = "", b = "", c = ""] = await Promise.all(["A", "B", "C"].map(async (title) => await chat(title)));
+        const a = await chat("A");
+        const b = await chat("B");
+        const c = await chat("C");
         const until = new Date(Date.now() + 86_400_000).toISOString();
         const answer = await arrange([
             { chatIds: [a], move: "pin" },
@@ -161,18 +166,19 @@ describe("the agent and the owner's sidebar", () => {
     });
 
     it("names the chats of a call for its card, to their owner only, without a locked chat's title", async () => {
-        const [mine, locked] = [await chat("Mine"), await chat("Salary", { lockedAt: 1 })];
-        const describe_ = async (userId: string) =>
+        const mine = await chat("Mine");
+        const locked = await chat("Salary", { lockedAt: 1 });
+        const namesFor = async (userId: string) =>
             await harness.withIdentity({ userId } as never).query(describeArrangement as never, { chatIds: [mine, locked, "nothing"], collectionIds: [] } as never);
 
-        expect(await describe_(OWNER)).toEqual({
+        expect(await namesFor(OWNER)).toEqual({
             chats: expect.arrayContaining([
                 { id: mine, isLocked: false, title: "Mine" },
                 { id: locked, isLocked: true, title: "" },
             ]),
             collections: [],
         });
-        expect(await describe_(OTHER)).toEqual({ chats: [], collections: [] });
+        expect(await namesFor(OTHER)).toEqual({ chats: [], collections: [] });
     });
 });
 
