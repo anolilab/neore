@@ -20,8 +20,10 @@ type ThreadOrganizations = Parameters<typeof policyOrganizationOf>[0];
 /** Notification types whose title is never a subject someone wrote: kept when a row cannot be placed. */
 const SUBJECTLESS_TYPES: ReadonlySet<string> = new Set(["connector_sign_in", "data_export", "device_paired", "usage_alert"]);
 
+const CHAT_LINK = /^\/chat\/([^/?#]+)/;
+
 /** The chat a notification's link names, if it names one. */
-const chatOfLink = (link: string | undefined): string | undefined => /^\/chat\/([^/?#]+)/.exec(link ?? "")?.[1];
+const chatOfLink = (link: string | undefined): string | undefined => CHAT_LINK.exec(link ?? "")?.[1];
 
 export interface BriefOrganizationFilter {
     /** The overview with every item of a withheld organization removed. */
@@ -85,7 +87,9 @@ export const withholdOrganizationContent = async (
     let anyOrganizationLimits = withheld.size > 0;
 
     if (!anyOrganizationLimits && unplaced.length > 0) {
-        for (const member of await getMembersByUserId(ctx as never, userId)) {
+        const memberships = await getMembersByUserId(ctx as never, userId);
+
+        for (const member of memberships) {
             anyOrganizationLimits = (await isWithheld(member.organizationId)) || anyOrganizationLimits;
         }
     }

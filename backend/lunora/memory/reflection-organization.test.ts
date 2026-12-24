@@ -152,15 +152,20 @@ describe("what the reflection reads", () => {
 
         await joinOrganization("{not json");
 
-        expect((await inputs()).memories.find((memory) => memory.id === filedMemory)?.held).toBe(true);
+        const { memories } = await inputs();
+
+        expect(memories.find((memory) => memory.id === filedMemory)?.held).toBe(true);
     });
 
     it("leaves an organization with no list, or no policy, as it was", async () => {
         const { filedMemory } = await seed();
 
         await joinOrganization(NO_LIST);
-        expect((await inputs()).memories.find((memory) => memory.id === filedMemory)).not.toHaveProperty("held");
-        expect((await inputs()).threadTitles).toContain("Acme merger");
+
+        const read = await inputs();
+
+        expect(read.memories.find((memory) => memory.id === filedMemory)).not.toHaveProperty("held");
+        expect(read.threadTitles).toContain("Acme merger");
 
         await harness.run(async (ctx: any) => {
             const row = await ctx.db.organizationPolicies.findFirst({ where: { organizationId: ORG } });
@@ -168,7 +173,9 @@ describe("what the reflection reads", () => {
             await ctx.db.delete("organizationPolicies", row._id);
         });
 
-        expect((await inputs()).memories.find((memory) => memory.id === filedMemory)).not.toHaveProperty("held");
+        const after = await inputs();
+
+        expect(after.memories.find((memory) => memory.id === filedMemory)).not.toHaveProperty("held");
     });
 
     it("makes no policy read for a person with no organization chat", async () => {

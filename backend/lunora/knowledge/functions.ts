@@ -38,7 +38,11 @@ export const getFile = internalQuery
 export const getCollectionOrganization = internalQuery
     .input({ collectionId: v.id("knowledgeCollections") })
     .output(v.union(v.string(), v.null()))
-    .query(async ({ args, ctx }) => (await ctx.db.knowledgeCollections.findFirst({ where: { _id: args.collectionId } }))?.organizationId ?? null);
+    .query(async ({ args, ctx }) => {
+        const collection = await ctx.db.knowledgeCollections.findFirst({ where: { _id: args.collectionId } });
+
+        return collection?.organizationId ?? null;
+    });
 
 export const getIndexedFileIds = internalQuery.input({ userId: v.string() }).query(async ({ args: { userId }, ctx }) => {
     const files = await ctx.db

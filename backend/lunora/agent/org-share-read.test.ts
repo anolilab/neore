@@ -679,8 +679,8 @@ describe("what ends access to an organization-shared chat", () => {
 });
 
 describe("the read gate an action asks to place a reader's space", () => {
-    const gateAnswer = async (threadId: string, userId: string, allowOrganization?: boolean) =>
-        await run(
+    const gateAnswer = async (threadId: string, userId: string, allowOrganization?: boolean) => {
+        const answer = await run(
             async (ctx) =>
                 await gateThreadActionHandler(ctx, {
                     ...(allowOrganization !== undefined && { allowOrganization }),
@@ -690,24 +690,27 @@ describe("the read gate an action asks to place a reader's space", () => {
                 }),
         );
 
+        return answer.outcome;
+    };
+
     it("admits an organization reader only when the caller says it reads nothing out, and still refuses a non-member", async () => {
         const threadId = await newThread();
 
         await share(threadId);
 
-        expect((await gateAnswer(threadId, MEMBER)).outcome).toBe("denied");
-        expect((await gateAnswer(threadId, MEMBER, true)).outcome).toBe("ok");
-        expect((await gateAnswer(threadId, OUTSIDER, true)).outcome).toBe("denied");
+        expect(await gateAnswer(threadId, MEMBER)).toBe("denied");
+        expect(await gateAnswer(threadId, MEMBER, true)).toBe("ok");
+        expect(await gateAnswer(threadId, OUTSIDER, true)).toBe("denied");
     });
 
     it("admits nothing for a chat that is not shared, and nothing once the reader left", async () => {
         const threadId = await newThread();
 
-        expect((await gateAnswer(threadId, MEMBER, true)).outcome).toBe("denied");
+        expect(await gateAnswer(threadId, MEMBER, true)).toBe("denied");
 
         await share(threadId);
         await dropMember(MEMBER);
 
-        expect((await gateAnswer(threadId, MEMBER, true)).outcome).toBe("denied");
+        expect(await gateAnswer(threadId, MEMBER, true)).toBe("denied");
     });
 });

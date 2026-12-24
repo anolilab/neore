@@ -85,6 +85,22 @@ const briefs = async (): Promise<{ body?: string; type: string }[]> =>
         return rows.filter((row: any) => row.type === "daily_brief");
     });
 
+type BriefInputsRead = {
+    events: { title: string; type: string }[];
+    needsYou: { kind: string; title: string }[];
+    running: { kind: string; title: string }[];
+    threads: string[];
+};
+
+const inputsSince = async (since: number): Promise<BriefInputsRead> =>
+    await harness.run(
+        async (ctx: any) =>
+            await (loadDailyBriefInputs as unknown as { handler: (ctx: unknown, args: unknown) => Promise<BriefInputsRead> }).handler(ctx, {
+                since,
+                userId: USER,
+            }),
+    );
+
 beforeAll(async () => {
     registerModule(registry, "chat_sensitive_terms_store", await import("../chat/sensitive-terms-store"));
     registerModule(registry, "notifications_daily_brief", await import("./daily-brief"));
@@ -144,14 +160,6 @@ describe("daily brief billing", () => {
 });
 
 describe("the summarizer's input", () => {
-    type Inputs = { events: { title: string; type: string }[] };
-
-    const inputsSince = async (since: number): Promise<Inputs> =>
-        await harness.run(
-            async (ctx: any) =>
-                await (loadDailyBriefInputs as unknown as { handler: (ctx: unknown, args: unknown) => Promise<Inputs> }).handler(ctx, { since, userId: USER }),
-        );
-
     it("names a notification of a chat locked after it was written by the generic title only", async () => {
         await harness.run(async (ctx: any) => {
             const threadId = await ctx.db.insert("threads", { status: "regular", title: "Salary", updatedAt: NOW, userId: USER });
@@ -280,22 +288,11 @@ describe("a claim outside the morning window", () => {
 });
 
 describe("what an organization that limits models owns", () => {
-    type Inputs = {
-        events: { title: string; type: string }[];
-        needsYou: { kind: string; title: string }[];
-        running: { kind: string; title: string }[];
-        threads: string[];
-    };
-
     const ORG = "org-1";
     const LIST = JSON.stringify({ models: { allowed: ["some/model"] }, schemaVersion: 1 });
     const NO_LIST = JSON.stringify({ permissionCap: "ask", schemaVersion: 1 });
 
-    const inputs = async (since = NOW - 60_000): Promise<Inputs> =>
-        await harness.run(
-            async (ctx: any) =>
-                await (loadDailyBriefInputs as unknown as { handler: (ctx: unknown, args: unknown) => Promise<Inputs> }).handler(ctx, { since, userId: USER }),
-        );
+    const inputs = async (since = NOW - 60_000) => await inputsSince(since);
 
     /** The user is a member of ORG, whose policy is `document` (none: no row). */
     const joinOrganization = async (document?: string) =>
@@ -339,7 +336,7 @@ describe("what an organization that limits models owns", () => {
             await ctx.db.insert("notifications", { createdAt: NOW - 300, link: "/tasks", title: "Acme audit", type: "task", userId: USER });
         });
 
-    const everything = (result: Inputs): string => JSON.stringify(result);
+    const everything = (result: BriefInputsRead): string => JSON.stringify(result);
 
     it("leaves out the titles of its chats, tasks, runs and notifications when it lists models", async () => {
         await seedContent();
@@ -405,7 +402,9 @@ describe("what an organization that limits models owns", () => {
         });
         await joinOrganization(LIST);
 
-        expect((await inputs()).events).toContainEqual({ title: "Usage at 80%", type: "usage_alert" });
+        const { events } = await inputs();
+
+        expect(events).toContainEqual({ title: "Usage at 80%", type: "usage_alert" });
     });
 
     it("judges the policy by the person's own membership: one who left it is no longer held to it", async () => {

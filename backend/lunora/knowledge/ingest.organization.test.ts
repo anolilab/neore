@@ -5,6 +5,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Id } from "../_generated/dataModel";
+
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { ingestFile } from "./ingest";
 import { knowledgeFileSpace } from "./file-space";
@@ -40,7 +42,12 @@ vi.mock("../chat/lib/embedding-policy", () => {
     };
 });
 vi.mock("../chat/lib/gateway-embedding-model", () => {
-    return { createGatewayEmbeddingModel: () => ({}), embeddingModelAllowed: () => true };
+    return {
+        createGatewayEmbeddingModel: () => {
+            return {};
+        },
+        embeddingModelAllowed: () => true,
+    };
 });
 vi.mock("../agent/client/search", () => {
     return {
@@ -60,12 +67,16 @@ vi.mock("ai", async (importOriginal) => {
         generateText: async (options: { prompt: string }) => {
             state.prompts.push(options.prompt);
 
-            return { output: { documentType: "other", summary: "s", topics: [], overview: "o", mainTopics: [], totalFiles: 1 }, usage: {} };
+            return { output: { documentType: "other", mainTopics: [], overview: "o", summary: "s", topics: [], totalFiles: 1 }, usage: {} };
         },
     };
 });
 vi.mock("../lib/utility-model", () => {
-    return { getUtilityModel: async () => ({}) };
+    return {
+        getUtilityModel: async () => {
+            return {};
+        },
+    };
 });
 vi.mock("../chat/lib/sensitive-terms-read", () => {
     return { withUserSensitiveTerms: async (_ctx: unknown, _userId: string, model: unknown) => model };
@@ -74,18 +85,22 @@ vi.mock("../lib/services", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/services")>()), gatewayFetch: () => vi.fn() };
 });
 vi.mock("../lib/storage-read", () => {
-    return { readStoredObject: async () => ({ bytes: new TextEncoder().encode("hello world").buffer }) };
+    return {
+        readStoredObject: async () => {
+            return { bytes: new TextEncoder().encode("hello world").buffer };
+        },
+    };
 });
 vi.mock("./sources", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("./sources")>()), documentToText: async () => "hello world, some text to chunk" };
 });
 
 const OWNER = "owner";
-const COLLECTION = "collection-1";
+const COLLECTION = "collection-1" as Id<"knowledgeCollections">;
 
 interface FileRow {
     _id: string;
-    collectionId?: string;
+    collectionId?: Id<"knowledgeCollections">;
     mimeType: string;
     name: string;
     organizationId?: string;
@@ -272,6 +287,7 @@ describe("summaries", () => {
         const shared = fileRow({ _id: "shared", collectionId: COLLECTION, name: "org-secret.txt" });
         const own = fileRow({ _id: "own", name: "mine.txt" });
         const { ctx } = fakeContext({ collectionOrganization: "org-1", file: shared, others: [own] });
+
         await (summarizeCollection as unknown as { handler: (context: unknown, args: unknown) => Promise<unknown> }).handler(ctx, { userId: OWNER });
 
         expect(state.prompts).toHaveLength(1);

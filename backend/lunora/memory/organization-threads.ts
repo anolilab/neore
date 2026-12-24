@@ -36,12 +36,14 @@ export const threadsOfLimitedOrganizations = async (
     // A person with more organization chats than one read holds: the chats not found there are read one by one, so none goes unplaced.
     if (filed.length === ORGANIZATION_THREADS_READ) {
         for (const id of threadIds) {
-            if (!organizationOf.has(id)) {
-                const organizationId = policyOrganizationOf(await ctx.db.get("threads", id as Id<"threads">), null);
+            if (organizationOf.has(id)) {
+                continue;
+            }
 
-                if (organizationId !== null) {
-                    organizationOf.set(id, organizationId);
-                }
+            const organizationId = policyOrganizationOf(await ctx.db.get("threads", id as Id<"threads">), null);
+
+            if (organizationId !== null) {
+                organizationOf.set(id, organizationId);
             }
         }
     }

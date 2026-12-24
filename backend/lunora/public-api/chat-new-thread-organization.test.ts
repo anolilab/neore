@@ -18,6 +18,8 @@ vi.mock("../chat/http", () => {
 
 const chatRoute = ROUTES.find((candidate) => candidate.operationId === "createChat");
 
+const NAMES_CONTENT = /organization|project|bot|skill/iu;
+
 describe("POST /chat on a new thread", () => {
     beforeEach(() => {
         vi.stubEnv("LLM_GATEWAY_SIGNING_SECRET", "test-secret");
@@ -42,7 +44,7 @@ describe("POST /chat on a new thread", () => {
 
         const [, body, , options] = runChatStart.mock.calls[0] as [unknown, Record<string, unknown>, string, Record<string, unknown>];
 
-        expect(Object.keys(body).toSorted()).toEqual(["mode", "model", "prompt"]);
+        expect(Object.keys(body).toSorted((a, b) => a.localeCompare(b))).toEqual(["mode", "model", "prompt"]);
         expect(options).toMatchObject({ origin: "outside_agent" });
     });
 
@@ -50,6 +52,6 @@ describe("POST /chat on a new thread", () => {
         const fields = Object.keys(zChatRequestSchema.shape);
 
         expect(fields.length).toBeGreaterThan(0);
-        expect(fields.filter((field) => /organization|project|bot|skill/iu.test(field))).toEqual([]);
+        expect(fields.filter((field) => NAMES_CONTENT.test(field))).toEqual([]);
     });
 });
