@@ -6,6 +6,7 @@ import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { Suspense } from "react";
 
 import { DocsContent } from "@/lib/docs-client-loader";
+import { docsHead } from "@/lib/docs-seo";
 // Static import — TanStack Start's Vite plugin tree-shakes this from the client bundle
 // because it's only referenced inside a createServerFn handler.
 import docsSource from "@/lib/source";
@@ -52,4 +53,5 @@ export const Route = createFileRoute("/docs/")({
         return data;
     },
     component: DocsIndexComponent,
+    head: ({ loaderData }) => docsHead(loaderData, "/docs"),
 });

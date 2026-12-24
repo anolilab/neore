@@ -2664,8 +2664,8 @@ msgid "A model's answer to your own message counts as a reply. In a thread you a
 msgstr "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
 
 #: src/routes/(public)/index.tsx
-msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
-msgstr "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
+#~ msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
+#~ msgstr "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
@@ -9659,13 +9659,13 @@ msgstr "Connect Telegram"
 msgid "Connect Telegram, Slack, or Discord bots to chat with AI directly from your messaging apps."
 msgstr "Connect Telegram, Slack, or Discord bots to chat with AI directly from your messaging apps."
 
-#: src/routes/auth/extension.tsx
-msgid "Connect the Anole browser extension"
-msgstr "Connect the Anole browser extension"
-
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Connect the host to keep this fresh."
 msgstr "Connect the host to keep this fresh."
+
+#: src/routes/auth/extension.tsx
+msgid "Connect the Neore browser extension"
+msgstr "Connect the Neore browser extension"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Connect this server first."
@@ -23439,6 +23439,14 @@ msgstr "Managed Postgres with schema migrations and backups"
 msgid "Manual Edit"
 msgstr "Manual Edit"
 
+#: src/routes/(public)/index.tsx
+msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
+msgstr "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
+
+#: src/routes/(public)/index.tsx
+msgid "Many models. One chat."
+msgstr "Many models. One chat."
+
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Many models.<0/>One chat."
 msgstr "Many models.<0/>One chat."
@@ -25316,8 +25324,8 @@ msgid "Neore Chat is a modern AI chat application. Chat with the latest AI model
 msgstr "Neore Chat is a modern AI chat application. Chat with the latest AI models, organise your conversations, and stay productive."
 
 #: src/routes/(public)/index.tsx
-msgid "Neore Chat is a modern AI chat application. Chat with the latest models — Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools."
-msgstr "Neore Chat is a modern AI chat application. Chat with the latest models — Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools."
+#~ msgid "Neore Chat is a modern AI chat application. Chat with the latest models — Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools."
+#~ msgstr "Neore Chat is a modern AI chat application. Chat with the latest models — Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools."
 
 #: src/routes/(public)/tutorials/index.tsx
 msgid "Neore Chat Tutorials"
@@ -35783,6 +35791,7 @@ msgstr "Sidebar Right"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/signed-out.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -46646,6 +46655,10 @@ msgstr "You are acting as this account, so saving changes the text without locki
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "You are adding documents too quickly. Wait a moment and try again."
 msgstr "You are adding documents too quickly. Wait a moment and try again."
+
+#: src/features/auth/components/organization/accept-invitation-card.tsx
+msgid "You are browsing as a guest. Sign in with the email address this invitation was sent to."
+msgstr "You are browsing as a guest. Sign in with the email address this invitation was sent to."
 
 #: src/features/auth/components/device-approval.tsx
 msgid "You are browsing as a guest. Sign in with your account to approve this code."

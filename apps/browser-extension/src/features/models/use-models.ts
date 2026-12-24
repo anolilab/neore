@@ -50,7 +50,7 @@ export function useModels(): GatewayModel[] {
                     setModels(loaded);
                 }
             } catch (error: unknown) {
-                console.warn("[anole] could not load models", error);
+                console.warn("[neore] could not load models", error);
             }
         };
 

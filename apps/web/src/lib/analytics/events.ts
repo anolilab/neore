@@ -172,6 +172,15 @@ export interface PageLoadTimingProperties {
 
 // ── Event map ───────────────────────────────────────────────────────────────
 
+/** The ways on from a public page. Names only: an address can hold what the person wrote (`/chat?prompt=`). */
+export type PublicPageTarget = "chat" | "download" | "message" | "sales" | "sign_in" | "sign_up";
+
+export interface PublicPageClickedProperties {
+    /** The page's section (`coding-agents`), `main` for the main page. */
+    page: string;
+    target: PublicPageTarget;
+}
+
 export interface AnalyticsEventMap {
     anonymous_converted: AnonymousConvertedProperties;
     anonymous_session_started: AnonymousSessionStartedProperties;
@@ -201,6 +210,7 @@ export interface AnalyticsEventMap {
     onboarding_started: Record<string, never>;
     onboarding_step_completed: OnboardingStepCompletedProperties;
     page_load_timing: PageLoadTimingProperties;
+    public_page_clicked: PublicPageClickedProperties;
     settings_changed: SettingsChangedProperties;
     signed_in: SignedInProperties;
     signed_out: Record<string, never>;

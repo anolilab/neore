@@ -23,6 +23,7 @@ const harness = vi.hoisted(() => {
         acceptInvitation: vi.fn(),
         invitation: undefined as Invitation | null | undefined,
         invitationId: "inv_1" as string | undefined,
+        isAnonymous: false,
         rejectInvitation: vi.fn(),
         replace: vi.fn(),
         toast: vi.fn(),
@@ -60,7 +61,7 @@ vi.mock("@/features/auth/lib/auth-ui-provider", () => {
 vi.mock("@/features/auth/hooks/session-user-management", () => {
     return {
         useSession: () => {
-            return { data: { session: {}, user: { id: "user_1" } } };
+            return { data: { session: {}, user: { id: "user_1", isAnonymous: harness.isAnonymous } } };
         },
     };
 });
@@ -105,6 +106,7 @@ const reject = () => screen.getByRole("button", { name: "Reject" });
 beforeEach(() => {
     harness.invitation = pendingInvitation();
     harness.invitationId = "inv_1";
+    harness.isAnonymous = false;
     harness.acceptInvitation.mockResolvedValue({});
     harness.rejectInvitation.mockResolvedValue({});
 });
@@ -114,6 +116,15 @@ afterEach(() => {
 });
 
 describe("AcceptInvitationCard", () => {
+    it("asks a guest to sign in, and comes back to the invitation", () => {
+        harness.isAnonymous = true;
+        render(<AcceptInvitationCard />);
+
+        expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/auth/sign-in?redirectTo=%2Fauth%2Faccept-invitation%2Finv_1");
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(harness.toast).not.toHaveBeenCalled();
+    });
+
     it("shows the organization and the role the invitation offers", async () => {
         render(<AcceptInvitationCard />);
 

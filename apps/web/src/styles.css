@@ -232,17 +232,6 @@
     text-decoration-color: currentcolor;
 }
 
-/* The marketing pages have sections that stay white in dark mode. The accent and the focus ring there are the light ones, or they would be white on white. */
-[data-nav-theme="light"],
-[data-header-theme="light"] {
-    --primary: var(--brand-ink);
-    --primary-foreground: var(--brand-white);
-    --primary-label: var(--brand-white);
-    --primary-hover: color-mix(in oklab, var(--primary) 80%, transparent);
-    --primary-text: var(--brand-ink);
-    --ring: var(--brand-ink);
-}
-
 /* The cookie banner and its dialog, in the app's own colours. Our tokens follow the theme, so one block does for light and dark;
    the selector is repeated to win over the library's `:root.dark`. */
 :root:root:root,
