@@ -601,6 +601,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     const activeStreamId = activeStream?.streamId ?? null;
     const pause = activeStream?.pause ?? null;
     const startedBy = activeStream?.startedBy;
+    const takesTeammates = activeStream?.takesTeammates === true;
     const pauseRequested = activeStream?.pauseRequested === true;
     const isPausable = activeStream?.pausable !== false;
 
@@ -1249,6 +1250,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
             pendingStreamId: gatewayInfo.streamId,
             startedBy,
             streamingMessageId,
+            takesTeammates,
             streamToken: gatewayInfo.streamToken,
         };
     }, [
@@ -1265,6 +1267,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         pauseRequested,
         isPausable,
         startedBy,
+        takesTeammates,
     ]);
 
     const actionsContextValue = useMemo((): ChatActionsContextValue => {

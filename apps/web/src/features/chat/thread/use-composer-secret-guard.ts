@@ -1,8 +1,10 @@
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
-import { removeSecretSpans, secretSpans } from "@neore/ai/utils";
+import { containsSecret, removeSecretSpans, secretSpans } from "@neore/ai/utils";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
+
+import { offeredSecret } from "./attach-secret";
 
 export const SECRET_GUARD_FLAG = "composer-secret-guard";
 
@@ -87,5 +89,12 @@ export const useComposerSecretGuard = ({ setText, text }: ComposerSecretGuardOpt
         setText(removeSecretSpans(text, secretSpans(text)));
     }, [setText, text]);
 
-    return { allow, hasSecret: spans.length > 0, holdsSend, notePaste, remove };
+    // Read from the draft as it is now, like `remove`: the text the attach dialog starts with (the person confirms or edits it there).
+    const flaggedText = useCallback((): string => {
+        const [span] = secretSpans(text);
+
+        return span === undefined ? "" : offeredSecret(text.slice(span.start, span.end), containsSecret);
+    }, [text]);
+
+    return { allow, flaggedText, hasSecret: spans.length > 0, holdsSend, notePaste, remove };
 };

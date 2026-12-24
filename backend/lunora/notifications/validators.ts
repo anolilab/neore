@@ -22,6 +22,7 @@ export const vNotificationType = v.union(
     v.literal("review_request"),
     v.literal("device_paired"),
     v.literal("connector_sign_in"),
+    v.literal("teammate_message"),
 );
 
 export const vNotificationOutcome = v.union(v.literal("success"), v.literal("failure"));

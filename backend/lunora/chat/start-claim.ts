@@ -38,7 +38,9 @@ import { patchRow } from "../lib/patch";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { MAX_LENGTH } from "../lib/validators";
+import { withoutSender } from "./lib/held-steer";
 import { savePromptInTransaction } from "./lib/save-prompt";
+import type { SteerEntry } from "./lib/steer-queue";
 import { threadGateOutcome } from "./lib/thread-gate";
 import type { StartTitleJob } from "./lib/start-title-jobs";
 import { startTitleJobs } from "./lib/start-title-jobs";
@@ -409,8 +411,11 @@ export const tombstoneStartClaimsOfThread = async (ctx: Pick<MutationCtx, "db">,
 const isSenderErased = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<boolean> =>
     (await isErasing(ctx, userId)) || (await getUser(ctx, userId)) === null;
 
-/** Records that `userId` has claims on `ownerId`'s shard, for the account erasure's sweep. Idempotent. */
-const ensureStartClaimRoute = async (ctx: Pick<MutationCtx, "db" | "now">, ownerId: string, userId: string): Promise<void> => {
+/**
+ * Records that `userId` has rows on `ownerId`'s shard, for the account erasure's sweep: saved send claims, or a message
+ * held on one of the owner's replies (`teammate-steering.ts`). Idempotent.
+ */
+export const ensureStartClaimRoute = async (ctx: Pick<MutationCtx, "db" | "now">, ownerId: string, userId: string): Promise<void> => {
     const route = await ctx.db.startClaimRoutes.findFirst({ consistency: "primary", where: { ownerId, userId } });
 
     if (route === null) {
@@ -440,6 +445,28 @@ export const eraseStartClaimsOfUser = internalMutation
 
         await Promise.all(rows.map((row) => ctx.db.delete("idempotencyClaims", row._id)));
 
+        // What they still have waiting on a live reply here. Entries of ended replies hold no text and go with the stream.
+        // Every page in this call: the sweep drops the route once no claim is left, and nothing would come back for the rest.
+        let cursor: string | undefined;
+
+        do {
+            const live = await ctx.db.persistentStreams.findMany({
+                cursor,
+                limit: ERASE_CLAIMS_BATCH,
+                where: { status: { in: ["pending", "streaming"] } },
+            });
+
+            for (const stream of live.page) {
+                const steers = withoutSender(stream.steers as SteerEntry[] | undefined, userId);
+
+                if (steers) {
+                    await patchRow(ctx.db, "persistentStreams", stream, { steers });
+                }
+            }
+
+            cursor = live.isDone ? undefined : (live.continueCursor ?? undefined);
+        } while (cursor !== undefined);
+
         return { hasMore: rows.length === ERASE_CLAIMS_BATCH };
     });
 
@@ -456,6 +483,33 @@ export const listStartClaimRoutes = internalQuery
         return page.map((route) => {
             return { ownerId: route.ownerId, senderId: route.userId };
         });
+    });
+
+/** The same routes for the account's data export, every one, a page at a time: nothing is dropped as they are read. */
+export const listStartClaimRoutesForExport = internalQuery
+    .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            page: v.array(v.object({ ownerId: v.string(), senderId: v.string() })),
+        }),
+    )
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const result = await ctx.db.startClaimRoutes.findMany({
+            consistency: "primary",
+            cursor: cursor ?? undefined,
+            limit: 100,
+            where: { accountId: userId },
+        });
+
+        return {
+            continueCursor: result.continueCursor ?? null,
+            isDone: result.isDone,
+            page: result.page.map((route) => {
+                return { ownerId: route.ownerId, senderId: route.userId };
+            }),
+        };
     });
 
 /**

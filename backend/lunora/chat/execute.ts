@@ -40,6 +40,7 @@ import {
     buildRunStreamArgs,
     continuationFailureMessage,
     createRunSteering,
+    declareRunTeammateState,
     discardRunSecrets,
     endStoppedRun,
     failRun,
@@ -100,7 +101,12 @@ import { PROCEDURE_READ_TOOL } from "./lib/person-tools";
 import { pauseOnRateLimit } from "./lib/pause-run";
 import { scheduleRepliesUsage } from "./lib/pause-usage";
 import { runStreamingAgentFields } from "./lib/streaming-run-args";
+import { type RunLatch, toolsUnderLatch } from "./lib/run-latch";
 import { toUserFacingError } from "./lib/user-facing-error";
+import { isTeammateSteerPrompt } from "../lib/guest-text";
+import { TEAMMATE_STEERING } from "../env";
+
+const LATCHED_GROUP_MESSAGE = "This message was added by another person and cannot be answered by a group. Send your own message instead.";
 
 export const runStreamingAgent = internalAction
     .input(runStreamingAgentFields)
@@ -273,6 +279,9 @@ export const runStreamingAgent = internalAction
                     return;
                 }
 
+                // A reply to a row that holds a teammate's message starts latched (`lib/run-latch.ts`); a take sets it later.
+                const latch: RunLatch = { teammate: isTeammateSteerPrompt(sseMessages?.[0]?.message) };
+
                 // A goal's later round was queued with the verdict; one that ended since (a new message, Stop) closes its stream and never runs.
                 if (
                     sseMessages?.[0]?.agentName === GOAL_CONTINUATION_AGENT &&
@@ -281,6 +290,21 @@ export const runStreamingAgent = internalAction
                     streamLogger.warn(`[BgAgent] Stream ${streamId} belongs to a goal that ended — not run`);
 
                     return;
+                }
+
+                // A goal's next round would run unlatched right after the teammate's text, and a group turn has no latch.
+                if (latch.teammate) {
+                    await ctx.runMutation(internal.chat.goals.internal.endGoalsForThread, {
+                        reason: "unsupported",
+                        streamId: streamId as Id<"persistentStreams">,
+                        threadId: threadId as Id<"threads">,
+                    });
+
+                    if (groupConfig) {
+                        await failRun(ctx, { runEpoch, safeMessage: LATCHED_GROUP_MESSAGE, streamId, threadId, threadStatus: "active" });
+
+                        return;
+                    }
                 }
 
                 if (groupConfig) {
@@ -630,7 +654,7 @@ export const runStreamingAgent = internalAction
                 // The project's `auto` rule files are listed only while the run still offers `instruction_read` to read them: the
                 // cap, a bot's selection, a skill or the user's permissions may have removed it like any other tool.
                 const instructions = Object.hasOwn(toolResult.tools, INSTRUCTION_READ_TOOL) ? runContext.projectInstructions : [];
-                const tools = toolRuns.wrap(toolResult.tools, new Set(toolResult.repeatable));
+                const tools = toolRuns.wrap(toolsUnderLatch(toolResult.tools, latch), new Set(toolResult.repeatable));
                 const { prefs, researchDepth: effectiveResearchDepth, threadSettings: appThread } = runContext;
                 const contextParts = instructions.length > 0 ? runContext.contextParts : runContext.contextPartsWithoutInstructions;
                 // Likewise only while the run still offers `procedure_read`, so the block never lists what the model cannot read.
@@ -688,7 +712,8 @@ export const runStreamingAgent = internalAction
                 });
                 // A resumed run continues stored rows, so it keeps the stateful mode it registered with: a thread switched to
                 // stateless meanwhile would otherwise send the original prompt alone and restart the reply.
-                const threadStatelessMode = resumedFrom === undefined ? (appThread?.statelessMode ?? statelessMode) : false;
+                // Nor is a latched run: stateless saves its prompt anew as the run user's own, without the guest mark that keeps it latched.
+                const threadStatelessMode = resumedFrom === undefined && !latch.teammate ? (appThread?.statelessMode ?? statelessMode) : false;
 
                 // Reasoning provider options and, for auto-continue, step compression.
                 const streamTextArgs: any = buildRunStreamArgs({
@@ -766,7 +791,11 @@ export const runStreamingAgent = internalAction
                 }
 
                 // Messages the user sends into the reply while it streams (`chat/steering.ts`).
-                const steering = createRunSteering(ctx, { streamId, threadId, userId });
+                // Only the owner's own turn takes a teammate's message: started by them (not an outside agent's key, not an admin
+                // acting as them; a job that does not say is not known to be theirs), with rows to deliver into.
+                const opensToTeammates =
+                    TEAMMATE_STEERING && !threadStatelessMode && userId === thread.userId && origin !== "outside_agent" && impersonated === false;
+                const steering = createRunSteering(ctx, { latch, runEpoch, streamId, takesTeammates: opensToTeammates, threadId, userId });
 
                 // The job's own arguments: what a pause or an interrupted run's resume re-enters the job with.
                 const runArgs = {
@@ -822,6 +851,8 @@ export const runStreamingAgent = internalAction
                     }
                 }
 
+                await declareRunTeammateState(ctx, { latched: latch.teammate, open: opensToTeammates, runEpoch, streamId });
+
                 // Stream text
                 // Admitted by `streamRunThread` above: the run reads its context without a proof.
                 // Aborted only after a sidebar stop's reply is saved (see the catch below).
@@ -842,7 +873,7 @@ export const runStreamingAgent = internalAction
                     ...stopWhenStopped(ctx, streamId, maxSteps),
                     async () => {
                         // A delivered steer cannot be resumed from, and a stateless run keeps no rows: both run on to their end.
-                        if (!threadStatelessMode && steering.steered().length === 0) {
+                        if (!threadStatelessMode && !steering.delivered()) {
                             pauseAsked = await ctx
                                 .runQuery(internal.chat.streaming.persistent.library.isPauseRequested, { streamId: streamId as Id<"persistentStreams"> })
                                 .catch(() => false);
@@ -1171,7 +1202,8 @@ export const runStreamingAgent = internalAction
                 // Record the approval snapshot (if the run paused) and flush. The
                 // snapshot is what the continuation rebuilds this exact run from.
                 // A locked chat, a goal round and a guest's note the owner sent on are never mined (`mayExtractMemory`).
-                const extractMemory = mayExtractMemory(runContext.memoryEnabled, thread, message);
+                // Nothing of a latched reply is mined: it was shaped by another person's text, whoever's words are quoted.
+                const extractMemory = !latch.teammate && mayExtractMemory(runContext.memoryEnabled, thread, message);
 
                 let finished: Awaited<ReturnType<typeof finishRun>>;
 
@@ -1206,6 +1238,7 @@ export const runStreamingAgent = internalAction
                             searchMode: effectiveSearchMode,
                             shouldAutoContinue: isAutoContinue,
                             startedBy: userId,
+                            ...(latch.teammate && { teammateSteered: true }),
                             systemContext,
                             toolNames: Object.keys(tools),
                             toolPermissionKeys: toolResult.permissionKeys,
@@ -1249,7 +1282,12 @@ export const runStreamingAgent = internalAction
                     // A reply paused on an approval is captured by none of its legs: its continuation carries no prompt. A resumed
                     // invocation (a rate limit or an interrupted run) holds only its own steers, not the earlier invocation's, so a
                     // privacy marker in one of those would go unread. A run the repeated-call guard ended was a loop, no procedure.
-                    learnedSkills: runContext.prefs.learnedSkillsEnabled && !finished.paused && resumedFrom === undefined && loopGuard.finding === undefined,
+                    learnedSkills:
+                        runContext.prefs.learnedSkillsEnabled &&
+                        !latch.teammate &&
+                        !finished.paused &&
+                        resumedFrom === undefined &&
+                        loopGuard.finding === undefined,
                     ...(appThread?.projectId && { projectId: appThread.projectId }),
                     prompt,
                     // Only the user's own words are quoted: not a prompt an outside agent wrote (its origin, or the mark it was saved with, since a

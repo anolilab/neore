@@ -68,6 +68,8 @@ export const userFixtures = (
     return [
         lunora(api.auth.functions.getAIUserPreferences, () => ownedBy(preferencesRow)),
         lunora(api.auth.functions.getUserSettings, () => ownedBy(settingsRow)),
+        // A deployment that takes no teammate messages: the settings page offers no wait for them.
+        lunora(api.chat.teammate_steering.getTeammateSteeringEnabled, false),
         // No organization policy, in the space the persona is in: the settings switches show the stored values. An answer for another
         // space than the page's would keep them read-only.
         lunora(api.auth.organization_policy.getOrganizationPolicy, () => {

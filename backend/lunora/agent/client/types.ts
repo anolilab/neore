@@ -692,7 +692,13 @@ export type Options = {
 };
 
 /** See {@link Options.takeSteer}. `null` when there is nothing to deliver. */
-export type TakeSteer = (at: { pendingMessageId: string }) => Promise<{ messageId: string; notTyped?: NotTypedMarks; text: string } | null>;
+export type TakeSteer = (at: { pendingMessageId: string }) => Promise<{
+    messageId: string;
+    notTyped?: NotTypedMarks;
+    /** The text is a teammate's, or was steered in after one: the model reads it as guest text (`chat/lib/run-latch.ts`). */
+    teammate?: boolean;
+    text: string;
+} | null>;
 
 export type SyncStreamsReturnValue = { kind: "list"; messages: StreamMessage[] } | { deltas: StreamDelta[]; kind: "deltas" } | undefined;
 

@@ -166,6 +166,11 @@ export const userSettingsFieldsWithoutUserId = {
     sendBehavior: v.optional(v.union(v.literal("enter"), v.literal("shiftEnter"), v.literal("modEnter"), v.literal("button"))),
     snoozeUntilUsageLimitReset: v.optional(v.boolean()), // A chat whose reply is paused by a usage limit is snoozed until the reset. OPT-IN: absent means off.
     taskEmailEnabled: v.optional(v.boolean()), // Opt-in email when a task or trigger run finishes with a result. OPT-IN: absent means off.
+    // Seconds a teammate's message into this person's running reply waits for their veto (`chat/lib/held-steer.ts`). Absent = 8,
+    // 0 = never without their accept.
+    teammateSteerWindowSeconds: v.optional(
+        v.number().check((value) => Number.isSafeInteger(value) && value >= 0 && value <= 60, { message: "The wait must be 0 to 60 seconds" }),
+    ),
     temporaryChatRetentionHours: v.optional(v.number()), // Default: 24 hours
     threadSummariesEnabled: v.optional(v.boolean()), // Summarise a long thread's older turns while it sits idle. OPT-IN: absent means off.
     threadTitleInstructions: v.optional(v.string().max(MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH)), // How the user wants thread titles worded; appended to the title prompt. "" or absent = none.

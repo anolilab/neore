@@ -21,14 +21,20 @@ folder stores them, decides access and erases them; nothing here puts a note in 
 - **Read access, then write.** A `.global()` write does not roll back: a mutation reads the level first, writes last, and takes
   an insert back when the project went meanwhile (`createNoteRow`).
 - **Levels**: hidden (nothing), read (active rows), suggest (read, plus their own suggestions), edit (create; change and retire
-  only their own; replace only their own decision), owner (everything, the switch and the levels). An author may retire their own
-  note at any level that still reaches the project. A decision is never changed: retire it or write a newer one that replaces it
-  (`supersedesId`: the new row first, then the old one retired; a reader treats a decision an ACTIVE newer one names as replaced).
-  Suggestions are not written by any procedure yet; only the list and the erase read them.
+  only their own; replace only their own decision; accept and reject suggestions), owner (everything, the switch and the levels).
+  An author may retire their own row at any level that still reaches the project. An active decision is never changed: retire it
+  or write a newer one that replaces it (`supersedesId`: the new row first, then the old one retired; a reader treats a row an
+  ACTIVE newer one names as replaced).
+- **Suggestions** (`suggestions.ts`) are `suggested` rows: listed to their author, `edit` and the owner, never in a run. A change
+  to another person's row is a suggestion that names it (`supersedesId`), so a second person sees it: an accept names the versions
+  read of both rows, and a member who is not the owner cannot accept their own replacement of someone else's row. A conditional
+  write that did not apply to a `suggested` row is a CONFLICT, never success: an accept may have made it active.
+- **Only the author or the owner is named on a row** (`actorStamp`): an erased account is found by `authorId` and `ownerId`, so
+  an accept or reject by anyone else writes "" in `updatedById`/`retiredById`; who did it is in the `project_notes.write` log.
 - **Text** (`text.ts`, for every write): hidden characters (tag block, variation selectors, zero width, bidi) removed, other
   control characters, the block's own frame text and any secret (`containsSecret`) REFUSED with a `data.code` (`limits.ts`),
   never redacted; byte caps; the clean text is what is stored. Logs carry ids, level and sizes, never text.
-- **Caps** (`limits.ts`): 120 active rows, 40 decisions, 3 standing, 60 suggested. Checked by one indexed read before
+- **Caps** (`limits.ts`): 120 active rows, 40 decisions, 3 standing, 60 suggested (5 a person). Checked by one indexed read before
   the insert and soft under a race (nothing locks). `count()` scans the table: do not use it.
 - **Budget**: a Worker invocation has 50 `.global()` statements (a read one, a write two). Every write path is planned at 25 or
   fewer and measured in `notes.test.ts` (a member's create is 16, a replace 22, the owner's first write 16). `revision` is bumped by
@@ -52,5 +58,5 @@ folder stores them, decides access and erases them; nothing here puts a note in 
 
 ## STILL TO BUILD
 
-Reading notes into a run, a page, suggestions and the agent's proposals, the grant prune on member removal, and the orphan sweep
+Reading notes into a run, a page, the agent's proposals, the grant prune on member removal, and the orphan sweep
 (a deleted organization's rows). Until then the switch has no way to be turned on from the app, and a row that exists is erasable.
