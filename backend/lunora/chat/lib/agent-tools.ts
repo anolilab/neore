@@ -39,7 +39,7 @@ import type { MCPServerConfig } from "./mcp-tools";
 import { mcpToolOrigin } from "./mcp-tool-fingerprint";
 import { closeMCPClients, getMCPTools } from "./mcp-tools";
 import { isSafeToRepeat } from "./repeatable-tools";
-import { type DeferredTool, deferServerTools } from "./tool-discovery";
+import { type DeferredTool, deferServerTools, deferToCore } from "./tool-discovery";
 import { connectorTrustId, mcpTrustId } from "./low-risk-trust";
 import type { ToolProgressSink } from "./mcp-progress";
 import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
@@ -59,7 +59,7 @@ import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-inpu
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
 import { CREATE_AGENT_TOOL_NAME } from "../../skills/agent-creation-input";
-import { getToolsForModelAndMode, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
+import { getToolsForModelAndMode, LEAN_CORE_TOOLS, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
 import { readRunCeiling, readRunPermissionSpace } from "./run-permission-cap";
 import type { ToolDescriptor, ToolPermissionOverrides } from "./tool-permissions";
 import type { RunOrigin } from "./tool-run-config";
@@ -117,6 +117,8 @@ export interface BuildAgentToolsOptions {
      * files come with the run's context, which loads while the tools are built.
      */
     instructions?: Promise<ReadonlyArray<RunInstruction>> | ReadonlyArray<RunInstruction>;
+    /** Offer a short core and let the model find the rest: the endpoint's owner said its models do better with few tools (`leanTools`). */
+    lean?: boolean;
     /** Interactive runs: where a long MCP call's progress is shown. Omitted, none is relayed. */
     mcpProgress?: ToolProgressSink;
     /** Restrict MCP servers to these names; empty/undefined means every enabled server. */
@@ -340,6 +342,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         headlessCanAsk,
         headlessMayQuestion,
         instructions,
+        lean,
         mcpProgress,
         mcpServerNames,
         model,
@@ -776,21 +779,35 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                   requiresApproval: new Set(requiresApproval),
               });
 
+    // Beside the delegate tools of a run a person is in: a headless run never waits, so a child's queue cannot hold itself
+    // up, and it follows whatever removed those tools (permissions, a cap, a bot, an API-key run).
+    const waitTool: ToolSet =
+        !headless && threadId !== undefined && (SUB_AGENT_TOOL_NAME in permitted || MESSAGE_WORKER_TOOL_NAME in permitted)
+            ? { [WAIT_FOR_SUB_AGENTS_TOOL_NAME]: waitForSubAgentsTool(Date.now() + WAIT_FOR_SUB_AGENTS_BUDGET_MS) as ToolSet[string] }
+            : {};
+    const serverTools = new Map([...mcpResult.descriptors].map(([name, mcp]) => [name, mcp.connectorSlug ?? mcp.serverName] as const));
+    const connectorTools = [...mcpResult.descriptors].flatMap(([name, mcp]) => (mcp.connectorSlug ? [name] : []));
+
     // Over the permitted tools only, so one the run may not use is never found.
-    const { deferred, tools } = await deferServerTools(
-        permitted,
-        new Map([...mcpResult.descriptors].map(([name, mcp]) => [name, mcp.connectorSlug ?? mcp.serverName])),
-        new Set([...mcpResult.descriptors].flatMap(([name, mcp]) => (mcp.connectorSlug ? [name] : []))),
-    );
+    const offered = lean
+        ? deferToCore(
+              { ...permitted, ...waitTool },
+              // What an invoked skill adds is named in its instructions, and the two readers in the run's context: all stay in sight.
+              new Set([...LEAN_CORE_TOOLS, ...(skillTools?.additionalTools ?? []), INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL]),
+              serverTools,
+              // A device's and a user's server's tools describe themselves; every other name and description is ours.
+              new Set([
+                  ...Object.keys(permitted).filter((name) => !serverTools.has(name) && !deviceResult.descriptors.has(name)),
+                  ...connectorTools,
+                  WAIT_FOR_SUB_AGENTS_TOOL_NAME,
+              ]),
+          )
+        : await deferServerTools(permitted, serverTools, new Set(connectorTools));
+    const { deferred } = offered;
+    const tools: ToolSet = lean ? offered.tools : { ...offered.tools, ...waitTool };
 
     if (removed.length > 0 || requiresApproval.length > 0) {
         toolsLogger.debug(`[TOOLS] Permissions: ${removed.length} removed, ${requiresApproval.length} require approval`, { removed, requiresApproval });
-    }
-
-    // Beside the delegate tools of a run a person is in: a headless run never waits, so a child's queue cannot hold itself
-    // up, and it follows whatever removed those tools (permissions, a cap, a bot, an API-key run).
-    if (!headless && threadId !== undefined && (SUB_AGENT_TOOL_NAME in tools || MESSAGE_WORKER_TOOL_NAME in tools)) {
-        tools[WAIT_FOR_SUB_AGENTS_TOOL_NAME] = waitForSubAgentsTool(Date.now() + WAIT_FOR_SUB_AGENTS_BUDGET_MS) as ToolSet[string];
     }
 
     const permissionKeys = Object.fromEntries(Object.keys(tools).map((name) => [name, describe(name)?.key ?? toolPermissionKey("builtin", name)]));

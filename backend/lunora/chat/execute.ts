@@ -592,7 +592,7 @@ export const runStreamingAgent = internalAction
 
                 // A custom endpoint gets no tools (built-in or MCP) unless the user
                 // said its models support them.
-                const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, runRules, autoPlan);
+                const { allowTools, customProvider, leanTools } = await resolveRunModel(ctx, model, userId, runRules, autoPlan);
 
                 // Built-ins + MCP tools, with the user's per-tool permissions applied
                 // (`off` removed, `ask` gated behind a tool-approval request) — and
@@ -620,6 +620,7 @@ export const runStreamingAgent = internalAction
                               // Offered as a candidate like any built-in, only to a model that calls tools. A failed context read
                               // fails the run through `runContextPromise` below, and makes `buildAgentTools` close what it connected.
                               ...(modelSupportsTools(model) && { instructions: projectInstructions }),
+                              ...(leanTools && { lean: true }),
                               mcpProgress: toolProgressSink(ctx, streamId, runEpoch),
                               mcpServerNames: streamingConfig.mcpServerNames,
                               model,

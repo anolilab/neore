@@ -374,7 +374,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
     const modelFilterRules = await loadModelFilterRules(ctx, userId, runSpace);
     // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
     const model = isDefaultChatModel(options.model) ? defaultModelUnderRules(options.model, modelFilterRules, readsImagesAndCallsTools) : options.model;
-    const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId, modelFilterRules);
+    const { allowTools, customProvider, leanTools } = await resolveRunModel(ctx, model, userId, modelFilterRules);
     const [prefs, userProviderKeys] = await Promise.all([
         ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(options.organizationId && { organizationId: options.organizationId }), userId }),
         loadUserProviderKeys(ctx, userId),
@@ -404,6 +404,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               // The same bot whose mode applies: its tool selection narrows the run like a chat with it.
               botLookup: { botId: options.botId, threadId: modeThreadId },
               headless: true,
+              ...(leanTools && { lean: true }),
               ...(continuedThreadId !== undefined && { threadId: continuedThreadId }),
               // Only for a model that calls tools: the list without the tool would name files nothing can read.
               ...(modelSupportsTools(model) && options.projectInstructions && { instructions: options.projectInstructions.instructions }),
