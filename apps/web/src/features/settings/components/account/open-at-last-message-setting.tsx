@@ -31,10 +31,10 @@ const OpenAtLastMessageSetting: FC = () => {
                     }}
                 />
             }
-            description={t`A chat opens with your last message at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only.`}
+            description={t`A chat opens with the last message sent to the assistant at the top, so you read the reply from its start. When this is off, it opens at the end. Saved in this browser only.`}
             descriptionId="open-at-last-message-description"
             htmlFor="open-at-last-message"
-            title={t`Open chats at my last message`}
+            title={t`Open chats at the last message sent`}
         />
     );
 };

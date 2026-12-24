@@ -15,13 +15,19 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { ThreadViewportRef } from "./thread-viewport";
 import ThreadViewport from "./thread-viewport";
 
+const chat = vi.hoisted(() => {
+    const messages = [{ id: "m1", parts: [], role: "user", text: "Prompt" }];
+
+    return { listThreadId: "t1" as string | undefined, messages, redraw: (): void => {} };
+});
+
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatIsStreaming: () => {
             return { activeStreamId: null };
         },
         useChatMessages: () => {
-            return { loadMore: () => {}, messages: [{ id: "m1", parts: [], role: "user", text: "Prompt" }], messagesReady: true, messagesStatus: "Exhausted" };
+            return { loadMore: () => {}, messages: chat.messages, messagesReady: true, messagesStatus: "Exhausted" };
         },
     };
 });
@@ -90,13 +96,16 @@ const smoothScrolls: number[] = [];
 
 /** `beforeFirstFrame` places the rows on screen before the viewport looks at them. */
 const mount = (ref?: React.RefObject<ThreadViewportRef | null>, beforeFirstFrame?: (viewport: HTMLElement) => void): HTMLElement => {
-    render(
-        <ThreadViewport ref={ref}>
+    const ui = () => (
+        <ThreadViewport listThreadId={chat.listThreadId} ref={ref}>
             <div data-list-message-id="m1">
                 <button type="button">Show output</button>
             </div>
-        </ThreadViewport>,
+        </ThreadViewport>
     );
+    const { rerender } = render(ui());
+
+    chat.redraw = () => rerender(ui());
 
     const viewport = document.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
 
@@ -308,12 +317,12 @@ describe("thread viewport while message rows settle", () => {
 
     describe("opening at the last message the person sent", () => {
         /** Where the prompt's row is on screen once the chat stands at its end; the browser's `scrollIntoView` moves the view by as much. */
-        const openWith = (rowTop: number, isOn = true): void => {
+        const openWith = (rowTop: number, isOn = true): HTMLElement => {
             useUIStateStore.setState((state) => {
                 return { preferences: { ...state.preferences, openAtLastMessage: isOn } };
             });
 
-            mount(undefined, (viewport) => {
+            return mount(undefined, (viewport) => {
                 const row = viewport.querySelector<HTMLElement>('[data-list-message-id="m1"]')!;
 
                 row.getBoundingClientRect = () => new DOMRect(0, rowTop, 600, 100);
@@ -325,6 +334,8 @@ describe("thread viewport while message rows settle", () => {
 
         afterEach(() => {
             globalThis.location.hash = "";
+            chat.listThreadId = "t1";
+            chat.messages = chat.messages.slice(0, 1);
             useUIStateStore.setState((state) => {
                 return { preferences: { ...state.preferences, openAtLastMessage: undefined } };
             });
@@ -339,6 +350,32 @@ describe("thread viewport while message rows settle", () => {
             playResize();
 
             expect(layout.scrollTop).toBe(10_000 - CLIENT_HEIGHT - 3000);
+        });
+
+        it("goes to the end when the person sends from there, not once they have scrolled themselves", () => {
+            const send = (id: string): void => {
+                chat.messages = [...chat.messages, { id, parts: [], role: "user", text: "Next" }];
+                layout.scrollHeight += 200;
+                act(() => chat.redraw());
+            };
+            const viewport = openWith(-3000);
+
+            send("optimistic-1");
+            expect(gap()).toBe(0);
+
+            act(() => {
+                viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -100 }));
+            });
+            scrolledTo(viewport, 2000);
+            send("optimistic-2");
+            expect(layout.scrollTop).toBe(2000);
+        });
+
+        it("opens a media gallery, which has no message list, at its end", () => {
+            chat.listThreadId = undefined;
+            openWith(-3000);
+
+            expect(gap()).toBe(0);
         });
 
         it.each([
