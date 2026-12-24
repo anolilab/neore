@@ -163,6 +163,8 @@ const LOCKED_STUB_KEYS = [
     "lastViewedAt",
     "lockedAt",
     "pinnedAt",
+    // Metadata, no content: whether it runs on a computer, for the owner's "Runs on" filter.
+    "runner",
     "snoozedUntil",
     "status",
     "updatedAt",

@@ -9,17 +9,24 @@ export interface RunnerMatch {
     threadIds?: ReadonlySet<string>;
 }
 
+interface RunnerRow {
+    children?: ReadonlyArray<RunnerRow>;
+    runner?: string;
+    threadId: string;
+}
+
 /** Whether a chat runs where the filter asks. Until the computer's chats are known, every chat on any computer stays. */
-export const matchesRunner = (thread: { runner?: string; threadId: string }, { filter, threadIds }: RunnerMatch): boolean => {
-    if (filter === undefined) {
-        return true;
-    }
-
-    const isOnComputer = thread.runner === "host";
-
+const runsThere = (thread: RunnerRow, { filter, threadIds }: RunnerMatch): boolean => {
     if (filter === CLOUD_RUNNER) {
-        return !isOnComputer;
+        return thread.runner !== "host";
     }
 
-    return isOnComputer && (threadIds === undefined || threadIds.has(thread.threadId));
+    return threadIds === undefined ? thread.runner === "host" : threadIds.has(thread.threadId);
 };
+
+/**
+ * Whether a row belongs in the filtered list: it runs there, or a chat under it does. A chat handed to a computer goes on in a chat of
+ * its own under the first one, so its row is the way to it.
+ */
+export const matchesRunner = (thread: RunnerRow, match: RunnerMatch): boolean =>
+    match.filter === undefined || runsThere(thread, match) || (thread.children ?? []).some((child) => matchesRunner(child, match));

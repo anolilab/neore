@@ -129,7 +129,7 @@ const useThreadGroups = (
         .filter((thread: any) => thread.runner === "host")
         .map((thread: any) => thread._id)
         .join(",");
-    const { filter: runnerFilter, threadIds: computerThreadIds, threads: computerThreads } = useRunnerFilter(hostThreadKey);
+    const { filter: runnerFilter, isPending: isRunnerPending, threadIds: computerThreadIds, threads: computerThreads } = useRunnerFilter(hostThreadKey);
     // Use relationships from composite query when available, fall back to prop
     const effectiveRelationships = compositeData?.relationships ?? threadRelationships;
 
@@ -213,7 +213,19 @@ const useThreadGroups = (
         const linkedRootIds = new Set<string>(isSearching ? threadsToUse.filter((thread: any) => isLinkedHit(thread)).map((thread: any) => thread._id) : []);
 
         // Find root threads (threads without parent relationships; a side chat is a child, so it is never one)
-        const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id) || linkedRootIds.has(thread._id));
+        // A chat handed to the chosen computer goes on under the one it came from: with that one past the page, it is a row of its own.
+        const handedOverIds = new Set<string>(
+            computerThreads
+                .map((thread) => String(thread._id))
+                .filter((threadId) => {
+                    const relationship = relationshipMap.get(threadId);
+
+                    return relationship?.branchType === "continuation" && !threadMap.has(relationship.parentThreadId ?? "");
+                }),
+        );
+        const rootThreads = threadsToUse.filter(
+            (thread: any) => !relationshipMap.has(thread._id) || linkedRootIds.has(thread._id) || handedOverIds.has(thread._id),
+        );
 
         // Build temporary root threads
         const temporaryRootThreads = temporaryThreadsPage.filter((thread: any) => !relationshipMap.has(thread._id));
@@ -813,7 +825,7 @@ const useThreadGroups = (
         t,
     ]);
 
-    return { isPlaceholderData, pinnedThreads, threadGroups, threadsData };
+    return { isPlaceholderData, isRunnerPending, pinnedThreads, threadGroups, threadsData };
 };
 
 export default useThreadGroups;

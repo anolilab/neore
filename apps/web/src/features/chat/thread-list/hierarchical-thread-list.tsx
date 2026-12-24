@@ -50,6 +50,7 @@ import useThreadGroups from "./hooks/use-thread-groups";
 import useThreadHandlers from "./hooks/use-thread-handlers";
 import useThreadListKeyboard from "./hooks/use-thread-list-keyboard";
 import { recordCurrentSearch } from "./lib/recent-searches";
+import { CLOUD_RUNNER } from "./lib/runner-filter";
 import { ancestorsOf, countSections, EMPTY_SECTION_COUNTS, filterGroupsBySection, groupsToOpenOnPick, sameSectionCounts } from "./lib/section-filter";
 import { renameFocusTarget } from "./rename-focus-target";
 import RenameThreadDialog from "./rename-thread-dialog";
@@ -515,6 +516,7 @@ const HierarchicalThreadList: FC<
 
     const {
         isPlaceholderData,
+        isRunnerPending,
         threadGroups: allThreadGroups,
         threadsData,
         pinnedThreads,
@@ -1211,10 +1213,25 @@ const HierarchicalThreadList: FC<
 
     // Nor is a computer with no chats, or an account that only works on computers.
     if (threadGroups.length === 0 && !searchQuery.trim() && runnerFilter !== undefined) {
+        // "Cloud" looks only through the chats the sidebar has loaded: an older one may still run there.
+        const emptyText = runnerFilter === CLOUD_RUNNER && threadsData?.isDone === false ? t`None of your latest chats run here` : t`No chats run here`;
+
+        if (isRunnerPending) {
+            return (
+                <>
+                    <div className="text-muted-foreground flex items-center justify-center gap-2 px-3 py-8" role="status">
+                        <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                        <span className="text-sm">{t`Loading threads...`}</span>
+                    </div>
+                    {threadHandlers.confirmDialog}
+                </>
+            );
+        }
+
         return (
             <>
                 <div className="text-muted-foreground flex flex-col items-center gap-2 px-3 py-8 text-center text-sm">
-                    <p>{t`No chats run here`}</p>
+                    <p>{emptyText}</p>
                     <Button onClick={() => useThreadListUIStore.getState().setSelectedRunner(undefined)} size="sm" variant="outline">
                         {t`Show all chats`}
                     </Button>

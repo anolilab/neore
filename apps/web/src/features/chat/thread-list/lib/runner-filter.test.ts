@@ -12,6 +12,14 @@ describe("matchesRunner", () => {
         expect([cloudChat, laptopChat].filter((chat) => matchesRunner(chat, { filter: CLOUD_RUNNER }))).toEqual([cloudChat]);
     });
 
+    it("keeps a chat for the computer it was handed to, whose chat is listed under it", () => {
+        const handedOver = { children: [laptopChat], threadId: "d" };
+
+        expect(matchesRunner(handedOver, { filter: "laptop", threadIds: new Set(["b"]) })).toBe(true);
+        expect(matchesRunner(handedOver, { filter: "server", threadIds: new Set(["c"]) })).toBe(false);
+        expect(matchesRunner({ children: [cloudChat], runner: "host", threadId: "e" }, { filter: CLOUD_RUNNER })).toBe(true);
+    });
+
     it("keeps one computer's chats, and any computer's while that list is on its way", () => {
         const all = [cloudChat, laptopChat, serverChat];
 
