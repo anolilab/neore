@@ -6,6 +6,8 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { MAX_CHAT_EDIT_BODY_BYTES, MAX_CHAT_SEND_BODY_BYTES, MAX_OPTIMIZER_BODY_BYTES, MAX_SAVED_PROMPT_BODY_BYTES } from "./chat/lib/body-limits";
+
 const chatStartHttpAction = vi.fn(async () => new Response("chat started", { status: 202 }));
 const handleUploadRequest = vi.fn(async () => new Response(null, { status: 201 }));
 
@@ -52,6 +54,19 @@ describe("lazy HTTP routes", () => {
         expect(context).toBe(lunoraCtx);
         expect(new URL(request.url).pathname).toBe("/chat/start");
         await expect(request.json()).resolves.toStrictEqual({ prompt: "hi" });
+    });
+
+    it.each([
+        ["/chat/media", MAX_CHAT_SEND_BODY_BYTES],
+        ["/chat/edit", MAX_CHAT_EDIT_BODY_BYTES],
+        ["/chat/improve-prompt", MAX_OPTIMIZER_BODY_BYTES],
+        ["/chat/optimize-system-prompt", MAX_OPTIMIZER_BODY_BYTES],
+        ["/chat/iterate-prompt", MAX_OPTIMIZER_BODY_BYTES],
+        ["/prompts/optimize", MAX_SAVED_PROMPT_BODY_BYTES],
+    ])("answers 413 for a body past the cap on %s", async (path, cap) => {
+        const response = await send(path, { body: "x".repeat(cap + 1), method: "POST" });
+
+        expect(response.status).toBe(413);
     });
 
     it("loads the upload module on the first TUS create and passes the FILES bucket", async () => {

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 
 import type { HonoEnv } from "../env.js";
-import { chatRouter, MAX_FORWARDED_BODY_BYTES } from "../routes/v1/chat.js";
+import { chatRouter, FORWARDED_PATHS, MAX_FORWARDED_BODY_BYTES } from "../routes/v1/chat.js";
 
 const app = new Hono<HonoEnv>();
 
@@ -36,14 +36,22 @@ describe("chat forwarding body limit", () => {
         expect(res.status).toBe(401);
     });
 
-    it.each(["/v1/chat", "/v1/chat/media", "/v1/chat/edit", "/v1/chat/improve-prompt", "/v1/prompts/optimize"])(
-        "answers 413 past the cap on %s",
-        async (path) => {
-            const res = await post(path, edit("a".repeat(MAX_FORWARDED_BODY_BYTES)));
+    it.each(FORWARDED_PATHS)("answers 413 past the cap on %s", async (path) => {
+        const res = await post(path, edit("a".repeat(MAX_FORWARDED_BODY_BYTES)));
 
-            expect(res.status).toBe(413);
-        },
-    );
+        expect(res.status).toBe(413);
+    });
+
+    const references = Array.from({ length: 4 }, () => `data:image/png;base64,${"A".repeat(2_000_000 - 22)}`);
+
+    it.each([
+        ["/v1/chat", { model: "openai/gpt", prompt: "a".repeat(100_000), referenceImages: references }],
+        ["/v1/chat/media", { messageId: "m1", streamingConfig: { model: "openai/gpt", referenceImages: references } }],
+    ])("lets four maximum-size data: references through on %s", async (path, body) => {
+        const res = await post(path, JSON.stringify(body));
+
+        expect(res.status).toBe(401);
+    });
 
     it("counts a body that declares no length", async () => {
         const chunk = new Uint8Array(1024 * 1024).fill(97);
@@ -52,7 +60,7 @@ describe("chat forwarding body limit", () => {
             pull(controller) {
                 sent += 1;
 
-                if (sent > 9) {
+                if (sent > 14) {
                     controller.close();
                 } else {
                     controller.enqueue(chunk);

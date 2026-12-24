@@ -3,7 +3,7 @@ import type { HttpActionCtx } from "lunorash/server";
 
 import { internal } from "../../_generated/internal";
 import { systemRunners } from "../../lib/http-shard";
-import { requestWithin, verifySignedRequest } from "../../lib/sign-request";
+import { readSignedBody } from "../../lib/sign-request";
 
 interface UsageReport {
     billingMode?: unknown;
@@ -31,22 +31,20 @@ export const MAX_USAGE_REPORT_BODY_BYTES = 64 * 1024;
 export const gatewayUsageReportHttpAction = async (_context: HttpActionCtx, request: Request): Promise<Response> => {
     // Verify HMAC signature
     const secret = process.env.LLM_GATEWAY_SIGNING_SECRET!;
-    const capped = await requestWithin(request, MAX_USAGE_REPORT_BODY_BYTES);
+    const signed = await readSignedBody(request, secret, MAX_USAGE_REPORT_BODY_BYTES);
 
-    if (capped === null) {
+    if (signed.status === "too_large") {
         return Response.json({ error: "Request body too large" }, { status: 413 });
     }
 
-    const valid = await verifySignedRequest(capped, secret);
-
-    if (!valid) {
+    if (signed.status === "invalid") {
         return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     let report: UsageReport;
 
     try {
-        report = await capped.json();
+        report = JSON.parse(new TextDecoder().decode(signed.body));
     } catch {
         return Response.json({ error: "Invalid JSON body" }, { status: 400 });
     }

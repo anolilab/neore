@@ -13,13 +13,13 @@ import { ATTACH_WINDOW_EXPIRED_MESSAGE, attachCountWithinCap, attachWindowOpen, 
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
+import { MAX_CHAT_SEND_BODY_BYTES } from "./lib/body-limits";
 import { pausedSendRefusal } from "./lib/pause-gate-http";
 import { assertPaidModel } from "./lib/enabled-model";
 import { MEDIA_RUN_STAMP_MAX_IMAGES } from "./lib/media-run-stamp";
 import { isMessageReferenceKind, mergeReferences, splitReferences } from "./reference-message";
 import { OWNER_REQUEST_OPEN_CODE } from "./lib/owner-guard-codes";
 import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
-import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "../lib/crypto";
 import { signedReadUrl } from "../lib/storage-read";
 import type { Signer } from "../lib/storage-sign";
 import { httpScheduler } from "../lib/http-scheduler";
@@ -27,7 +27,7 @@ import { enqueueJob } from "../lib/job-queue";
 import { inShard } from "../lib/http-shard";
 import { chatLogger } from "../lib/logger";
 import { getUserTier } from "../lib/rate-limiter";
-import { readBodyWithin, SERVICE_REQUEST_WINDOW_MS } from "../lib/sign-request";
+import { readSignedBody } from "../lib/sign-request";
 import { threadShardFor } from "../lib/thread-shard";
 import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import { parseSkillCommand } from "../skills/slash-command";
@@ -337,16 +337,6 @@ export const iteratePromptHttpAction = async (context: HttpActionCtx, request: R
 };
 
 /**
- * The largest `/chat/start` body read. At JSON's worst 6 bytes per character
- * (`\uXXXX`): prompt 100,000 (the gateway's limit) is 600 KB, `negativePrompt`
- * the same (no limit of its own), `customSystemPrompt` 4,000 is 24 KB,
- * `pageContext` (`PAGE_CONTEXT_LIMITS`) 256 KB, four reference URLs of
- * `MAX_LENGTH.url` 200 KB, ids and settings a few KB: under 2 MB together.
- * Attached files arrive as ids, not bytes.
- */
-export const MAX_CHAT_START_BODY_BYTES = 4 * 1024 * 1024;
-
-/**
  * Gateway-first entry point for chat requests.
  *
  * Called by the LLM Gateway after it has validated input, checked content safety,
@@ -365,36 +355,18 @@ export const chatStartHttpAction = async (context: HttpActionCtx, request: Reque
         return Response.json({ error: "Gateway not configured" }, { status: 500 });
     }
 
-    const signature = request.headers.get("X-Signature");
-    const timestamp = request.headers.get("X-Timestamp");
+    const signed = await readSignedBody(request, signingSecret, MAX_CHAT_SEND_BODY_BYTES);
 
-    if (!signature || !timestamp) {
-        return Response.json({ error: "Missing HMAC auth headers" }, { status: 401 });
-    }
-
-    // Replay protection
-    if (Math.abs(Date.now() - Number(timestamp)) > SERVICE_REQUEST_WINDOW_MS) {
-        return Response.json({ error: "Request timestamp expired" }, { status: 401 });
-    }
-
-    // Capped: the signature can only be checked over a body already read.
-    const bytes = await readBodyWithin(request.body, MAX_CHAT_START_BODY_BYTES);
-
-    if (bytes === null) {
+    if (signed.status === "too_large") {
         return Response.json({ error: "Request body too large" }, { status: 413 });
     }
 
-    const bodyHash = await sha256Hex(bytes);
-    const path = new URL(request.url).pathname;
-    const message = `${request.method}\n${path}\n${timestamp}\n${bodyHash}`;
-    const expected = await hmacSha256Hex(signingSecret, message);
-
-    if (!timingSafeEqual(signature, expected)) {
-        return Response.json({ error: "Invalid HMAC signature" }, { status: 401 });
+    if (signed.status === "invalid") {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     // Parse request body (already validated by gateway)
-    const body = JSON.parse(new TextDecoder().decode(bytes)) as ChatStartBody;
+    const body = JSON.parse(new TextDecoder().decode(signed.body)) as ChatStartBody;
 
     return await runChatStart(context, body, signingSecret);
 };

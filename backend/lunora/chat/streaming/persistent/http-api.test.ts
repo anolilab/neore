@@ -1,6 +1,7 @@
 import type { HttpActionCtx } from "lunorash/server";
 import { describe, expect, it, vi } from "vitest";
 
+import signRequest from "../../../lib/sign-request";
 import { THREAD_LOCKED_CODE } from "../../../lib/thread-lock";
 import type { ChunkRead } from "./http-api";
 import {
@@ -13,12 +14,16 @@ import {
     toChunkWaitMs,
 } from "./http-api";
 
-// The signature is not what these tests are about (the unsigned case sets `signed`).
-const signed = { valid: true };
+const SECRET = "test-signing-secret";
 
-vi.mock("../../../lib/sign-request", async (importOriginal) => {
-    return { ...(await importOriginal()), verifySignedRequest: async () => signed.valid };
-});
+vi.stubEnv("LLM_GATEWAY_SIGNING_SECRET", SECRET);
+
+const signedRequest = async (body: string): Promise<Request> => {
+    const url = "https://backend.test/chat/chunks";
+    const headers = await signRequest("POST", url, new TextEncoder().encode(body).buffer as ArrayBuffer, SECRET);
+
+    return new Request(url, { body, headers, method: "POST" });
+};
 
 const crossings: { args: unknown; shardKey: string }[] = [];
 
@@ -147,10 +152,7 @@ describe(getChunksHttpAction, () => {
 
             return { chunks: [], locked: args.checkLock && reads > 1, status: "streaming", totalChunks: 0 };
         });
-        const request = new Request("https://backend.test/chat/chunks", {
-            body: JSON.stringify({ afterIndex: 0, streamId: "stream-1", waitMs: 250 }),
-            method: "POST",
-        });
+        const request = await signedRequest(JSON.stringify({ afterIndex: 0, streamId: "stream-1", waitMs: 250 }));
 
         const response = await getChunksHttpAction({ runQuery } as unknown as HttpActionCtx, request);
 
@@ -163,10 +165,7 @@ describe(getChunksHttpAction, () => {
     it("reads the largest poll the gateway sends", async () => {
         crossings.length = 0;
         const id = "\u{1}".repeat(128);
-        const request = new Request("https://backend.test/chat/chunks", {
-            body: JSON.stringify({ afterIndex: Number.MAX_SAFE_INTEGER, streamId: id, threadId: id, userId: id, waitMs: 0 }),
-            method: "POST",
-        });
+        const request = await signedRequest(JSON.stringify({ afterIndex: Number.MAX_SAFE_INTEGER, streamId: id, threadId: id, userId: id, waitMs: 0 }));
 
         const response = await getChunksHttpAction({ forShard: vi.fn(), runQuery: vi.fn() } as unknown as HttpActionCtx, request);
 
@@ -176,7 +175,7 @@ describe(getChunksHttpAction, () => {
     it("answers 413 for a body past the cap, and reads no stream", async () => {
         crossings.length = 0;
         const runQuery = vi.fn();
-        const request = new Request("https://backend.test/chat/chunks", { body: "x".repeat(MAX_CHUNKS_BODY_BYTES + 1), method: "POST" });
+        const request = await signedRequest("x".repeat(MAX_CHUNKS_BODY_BYTES + 1));
 
         const response = await getChunksHttpAction({ forShard: vi.fn(), runQuery } as unknown as HttpActionCtx, request);
 
@@ -186,31 +185,23 @@ describe(getChunksHttpAction, () => {
     });
 
     it("never reaches a shard for an unsigned request", async () => {
-        signed.valid = false;
         crossings.length = 0;
 
-        try {
-            const request = new Request("https://backend.test/chat/chunks", {
-                body: JSON.stringify({ afterIndex: 0, streamId: "s", userId: "victim" }),
-                method: "POST",
-            });
-            const runQuery = vi.fn();
-            const response = await getChunksHttpAction({ forShard: vi.fn(), runQuery } as unknown as HttpActionCtx, request);
+        const request = new Request("https://backend.test/chat/chunks", {
+            body: JSON.stringify({ afterIndex: 0, streamId: "s", userId: "victim" }),
+            method: "POST",
+        });
+        const runQuery = vi.fn();
+        const response = await getChunksHttpAction({ forShard: vi.fn(), runQuery } as unknown as HttpActionCtx, request);
 
-            expect(response.status).toBe(401);
-            expect(crossings).toStrictEqual([]);
-            expect(runQuery).not.toHaveBeenCalled();
-        } finally {
-            signed.valid = true;
-        }
+        expect(response.status).toBe(401);
+        expect(crossings).toStrictEqual([]);
+        expect(runQuery).not.toHaveBeenCalled();
     });
 
     it("reads a verified user's stream on their shard as the system, naming the user and thread so another user's stream finds nothing", async () => {
         crossings.length = 0;
-        const request = new Request("https://backend.test/chat/chunks", {
-            body: JSON.stringify({ afterIndex: 0, streamId: "stream-1", threadId: "default", userId: "user-1" }),
-            method: "POST",
-        });
+        const request = await signedRequest(JSON.stringify({ afterIndex: 0, streamId: "stream-1", threadId: "default", userId: "user-1" }));
         const forShard = vi.fn();
 
         const response = await getChunksHttpAction({ forShard, runQuery: vi.fn() } as unknown as HttpActionCtx, request);
@@ -223,10 +214,7 @@ describe(getChunksHttpAction, () => {
     });
 
     it("refuses an id that is not a bounded string", async () => {
-        const request = new Request("https://backend.test/chat/chunks", {
-            body: JSON.stringify({ afterIndex: 0, streamId: "s", userId: { $ne: 1 } }),
-            method: "POST",
-        });
+        const request = await signedRequest(JSON.stringify({ afterIndex: 0, streamId: "s", userId: { $ne: 1 } }));
 
         const response = await getChunksHttpAction({ forShard: vi.fn(), runQuery: vi.fn() } as unknown as HttpActionCtx, request);
 

@@ -28,18 +28,15 @@ import { consumeRateLimit, secondsUntilNextMinute } from "../../middleware/nativ
 const chatRouter = new OpenAPIHono<HonoEnv>();
 
 /**
- * The largest body these routes read. The biggest legitimate one is an edit
- * (`/v1/chat/edit`), which has no character limit of its own, but the saved
- * message is one database row of at most 2 MB; this is four times that. A new
- * send is far smaller (the backend's `MAX_CHAT_START_BODY_BYTES`).
+ * The largest body these routes read: above every backend cap behind them
+ * (`backend/lunora/chat/lib/body-limits.ts`, 12 MiB at most), where each is
+ * derived. A send or a media request may carry four `data:` reference images of
+ * 2,000,000 characters each.
  */
-export const MAX_FORWARDED_BODY_BYTES = 8 * 1024 * 1024;
+export const MAX_FORWARDED_BODY_BYTES = 13 * 1024 * 1024;
 
-// Ahead of the input validation below, which reads the whole body. Named one by
-// one: `/v1/chat/*` also matches `/v1/chat/completions`, which has its own, larger limit.
-const forwardedBodyLimit = bodyLimit({ maxSize: MAX_FORWARDED_BODY_BYTES, onError: (c) => c.json({ error: "Request body too large" }, 413) });
-
-for (const path of [
+/** The routes this router forwards, named one by one: `/v1/chat/*` also matches `/v1/chat/completions`, which has its own, larger limit. */
+export const FORWARDED_PATHS = [
     "/v1/chat",
     "/v1/chat/media",
     "/v1/chat/edit",
@@ -47,7 +44,12 @@ for (const path of [
     "/v1/chat/optimize-system-prompt",
     "/v1/chat/iterate-prompt",
     "/v1/prompts/optimize",
-]) {
+] as const;
+
+// Ahead of the input validation below, which reads the whole body.
+const forwardedBodyLimit = bodyLimit({ maxSize: MAX_FORWARDED_BODY_BYTES, onError: (c) => c.json({ error: "Request body too large" }, 413) });
+
+for (const path of FORWARDED_PATHS) {
     chatRouter.use(path, forwardedBodyLimit);
 }
 

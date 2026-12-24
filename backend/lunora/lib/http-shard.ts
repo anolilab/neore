@@ -28,6 +28,7 @@ import { internal } from "../_generated/internal";
 import { callOnShard } from "./cross-shard";
 import { runInShard } from "./shard-context";
 import type { ShardRouteKind } from "./shard-routes";
+import { readBodyWithin } from "./sign-request";
 import { threadShardFor } from "./thread-shard";
 
 /** `context` with its `run*` trio aimed at `shardKey`. Everything else is unchanged. */
@@ -105,6 +106,21 @@ export const onCallerShard =
         const { userId } = context.auth;
 
         return userId ? await inShard(context, userId, async (shardCtx) => await handler(shardCtx, request)) : await handler(context, request);
+    };
+
+/**
+ * Refuse a body past `maxBytes` with 413 before anything reads it whole, and hand
+ * `handler` the request with its body buffered. Outermost on a route:
+ * {@link onThreadShard} reads the body itself.
+ */
+export const withBodyLimit =
+    (maxBytes: number, handler: (context: HttpActionCtx, request: Request) => Promise<Response>) =>
+    async (context: HttpActionCtx, request: Request): Promise<Response> => {
+        const body = await readBodyWithin(request.body, maxBytes);
+
+        return body === null
+            ? Response.json({ error: "Request body too large" }, { status: 413 })
+            : await handler(context, new Request(request.url, { body, headers: request.headers, method: request.method }));
     };
 
 /** The `threadId` a JSON request body names, read from a clone so the handler still reads the body. */

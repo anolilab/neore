@@ -3,7 +3,7 @@ import type { HttpActionCtx } from "lunorash/server";
 import { internal } from "../../../_generated/internal";
 import type { Id } from "../../../_generated/dataModel";
 import { inSystemShard, systemRunners } from "../../../lib/http-shard";
-import { requestWithin, verifySignedRequest } from "../../../lib/sign-request";
+import { readSignedBody } from "../../../lib/sign-request";
 import { threadShardFor } from "../../../lib/thread-shard";
 import { streamLogger } from "../../../lib/logger";
 import { THREAD_LOCKED_CODE } from "../../../lib/thread-lock";
@@ -106,15 +106,13 @@ export const MAX_CHUNKS_BODY_BYTES = 16 * 1024;
 export const getChunksHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
     // Verify HMAC authentication
     const signingSecret = process.env.LLM_GATEWAY_SIGNING_SECRET!;
-    const capped = await requestWithin(request, MAX_CHUNKS_BODY_BYTES);
+    const signed = await readSignedBody(request, signingSecret, MAX_CHUNKS_BODY_BYTES);
 
-    if (capped === null) {
+    if (signed.status === "too_large") {
         return Response.json({ error: "Request body too large" }, { status: 413 });
     }
 
-    const valid = await verifySignedRequest(capped, signingSecret);
-
-    if (!valid) {
+    if (signed.status === "invalid") {
         return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -124,7 +122,7 @@ export const getChunksHttpAction = async (context: HttpActionCtx, request: Reque
     let body: { afterIndex: number; streamId: string; threadId?: unknown; userId?: unknown; waitMs?: unknown };
 
     try {
-        body = await capped.json();
+        body = JSON.parse(new TextDecoder().decode(signed.body));
     } catch {
         return Response.json({ error: "Invalid JSON body" }, { status: 400 });
     }
