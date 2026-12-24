@@ -8,7 +8,7 @@ import { servesUser } from "../../lib/shard-context";
  * Pieces of the system prompt that someone other than the person may have written, by the kinds the run records
  * (`lib/system-context-kinds.ts`): knowledge-base excerpts (a collection another member shared fills them), the notes the assistant
  * wrote from earlier chats, a project another member owns (`project-shared`: an organization project's context and rule files can be
- * edited only by its owner, who may not be the person), the thread's stored instructions and response language (a former editor of the
+ * edited only by its owner, who may not be the person), a project's team notes (`team-notes`: other members write them), the thread's stored instructions and response language (a former editor of the
  * chat may have set them), and anything the run never recorded. Text an admin wrote while acting as the owner has kinds ending in
  * `-impersonated`. The person's own memories, own project, personalization and bot do not refuse.
  */
@@ -16,6 +16,7 @@ const UNTRUSTED_PROMPT_KINDS: ReadonlySet<string> = new Set([
     "knowledge",
     "learned-procedures",
     "project-shared",
+    "team-notes",
     "thread-instructions",
     "thread-language",
     "unrecorded",

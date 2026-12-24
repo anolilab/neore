@@ -55,6 +55,7 @@ import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows"
 import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount } from "./files";
 import { isStoppedMedia } from "../chat/lib/media-run-stamp";
+import { rowsForViewer } from "./connector-state-shape";
 import { orgReaderMessageRow } from "./org-reader-projection";
 import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
@@ -1175,7 +1176,7 @@ export const listMessagesByThreadId = query
         // session reads no person's terms (`getSensitiveTerms` refuses it too), so it gets the label.
         const session = identity ? await getSession(ctx, identity.sessionId) : null;
         const viewer = identity && !session?.impersonatedBy ? identity.userId : null;
-        const page = await viewRowsFor(ctx, viewer, messages.page as unknown as Doc<"messages">[]);
+        const page = rowsForViewer(await viewRowsFor(ctx, viewer, messages.page as unknown as Doc<"messages">[]), identity?.userId ?? null);
 
         const shown = (item: Doc<"messages">) => {
             const row = publicMessage(isOwner ? item : withoutSwitchIds(item));

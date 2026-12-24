@@ -22,6 +22,7 @@ export const vNotificationType = v.union(
     v.literal("review_request"),
     v.literal("device_paired"),
     v.literal("connector_sign_in"),
+    v.literal("teammate_message"),
 );
 
 export const vNotificationOutcome = v.union(v.literal("success"), v.literal("failure"));
@@ -42,6 +43,11 @@ export const notificationInputFields = {
     title: v.string(),
     type: vNotificationType,
     userId: v.string(),
+    /**
+     * The run stopped for the person to act (a task round that needs review). Its `outcome` may still read `failure`, which
+     * is what the inbox shows; the push follows the "needs you" switch, not "failed" (`push-events.ts`).
+     */
+    waitsForPerson: v.optional(v.boolean()),
 };
 
 /** The same fields as one validator, for the writer's argument type (`notify.ts`). */
@@ -56,4 +62,5 @@ export const vNotificationView = v.object({
     read: v.boolean(),
     title: v.string(),
     type: vNotificationType,
+    waitsForPerson: v.optional(v.boolean()),
 });

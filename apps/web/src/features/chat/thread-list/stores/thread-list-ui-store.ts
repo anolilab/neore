@@ -25,6 +25,7 @@ interface EditingProject {
     defaultReasoningEffort?: number;
     description?: string;
     icon?: string;
+    organizationId?: string;
     title: string;
 }
 

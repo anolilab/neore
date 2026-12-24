@@ -11,6 +11,7 @@ import {
     commitAuthorFor,
     commitAuthorOf,
     completePullRequest,
+    CODING_AGENT_MODEL_LIST_MESSAGE,
     createRun,
     expirePullRequest,
     isPullRequestStale,
@@ -333,6 +334,53 @@ describe("createRun hidden characters", () => {
         );
 
         expect(result).toStrictEqual({ error: expect.stringMatching(TASK_LENGTH_ERROR) });
+    });
+});
+
+describe("createRun in an organization that lists its models", () => {
+    let harness: ReturnType<typeof lunoraTest>;
+
+    beforeEach(() => {
+        harness = lunoraTest(schema as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    const start = async (document: string | null) =>
+        await harness.run(async (ctx: any) => {
+            const userId = await ctx.db.insert("user", { createdAt: 1, email: "dana@example.com", emailVerified: true, name: "Dana Tester", updatedAt: 1 });
+            const threadId = await ctx.db.insert("threads", { organizationId: "org-1", status: "active", title: "T", userId });
+
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "org-1", role: "member", userId });
+
+            if (document !== null) {
+                await ctx.db.insert("organizationPolicies", { document, organizationId: "org-1", revision: 1, schemaVersion: 1, updatedAt: 1 });
+            }
+
+            return await ctx.runMutation(createRun, {
+                agent: "claude_code",
+                openPr: false,
+                prompt: "fix the failing test",
+                repoUrl: "https://github.com/a/b.git",
+                threadId,
+                userId,
+            });
+        });
+
+    it("refuses a run while the policy lists the models, and when the policy cannot be read", async () => {
+        expect(await start(JSON.stringify({ models: { allowed: ["openai/gpt-4.1-mini"] }, schemaVersion: 1 }))).toStrictEqual({
+            error: CODING_AGENT_MODEL_LIST_MESSAGE,
+        });
+    });
+
+    it("refuses a run in an organization whose policy cannot be read", async () => {
+        expect(await start("{ not json")).toStrictEqual({ error: CODING_AGENT_MODEL_LIST_MESSAGE });
+    });
+
+    it("does not refuse a run in an organization that lists no models", async () => {
+        expect(await start(JSON.stringify({ schemaVersion: 1 }))).not.toStrictEqual({ error: CODING_AGENT_MODEL_LIST_MESSAGE });
     });
 });
 
@@ -1028,6 +1076,52 @@ describe("setup fix", () => {
         const claim = await harness.run(async (ctx: any) => await ctx.runMutation(claimRun, { runId }));
 
         expect(claim).toMatchObject({ fixesSetupStep: "repo-setup" });
+    });
+
+    it("holds a task's setup fix to its organization's model list, which the failed run's task still names", async () => {
+        const result = await harness.run(async (ctx: any) => {
+            const userId = await ctx.db.insert("user", { createdAt: 1, email: "dana@example.com", emailVerified: true, name: "Dana Tester", updatedAt: 1 });
+
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "org-1", role: "member", userId });
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ models: { allowed: ["openai/gpt-4.1-mini"] }, schemaVersion: 1 }),
+                organizationId: "org-1",
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: 1,
+            });
+            await ctx.db.insert("aiUserPreferences", { providerApiKeys: { anthropic: { enabled: true, encryptedKey: "x" } }, userId });
+
+            const taskId = await ctx.db.insert("tasks", {
+                createdAt: 1,
+                instructions: "i",
+                organizationId: "org-1",
+                status: "failed",
+                title: "t",
+                updatedAt: 1,
+                userId,
+            });
+            const runId = await ctx.db.insert("codingAgentRuns", {
+                agent: "claude_code",
+                createdAt: 1,
+                log: "",
+                openPr: false,
+                prompt: "Fix it",
+                repoUrl: "https://github.com/a/b.git",
+                setupFailure: { logTail: "pnpm: not found", step: "repo-setup" },
+                status: "failed",
+                taskId,
+                updatedAt: 1,
+                userId,
+            });
+
+            return { runId, userId };
+        });
+        const outcome = await harness
+            .withIdentity({ userId: result.userId } as never)
+            .mutation(startSetupFix as never, { prompt: "Fix", runId: result.runId } as never);
+
+        expect(outcome).toStrictEqual({ error: CODING_AGENT_MODEL_LIST_MESSAGE });
     });
 
     it("answers NOT_FOUND for another user's run", async () => {

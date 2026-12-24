@@ -121,7 +121,13 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
      * resolves `fromMessageIndex` along the displayed path. Neither forks the
      * whole thread (the thread list's "Create branch").
      */
-    const createBranch = async (fromThreadId: string, fromMessageIndex: number | undefined, branchName?: string, fromMessageId?: string): Promise<string> => {
+    const createBranch = async (
+        fromThreadId: string,
+        fromMessageIndex: number | undefined,
+        branchName?: string,
+        fromMessageId?: string,
+        unlockProof?: string,
+    ): Promise<string> => {
         if (fromMessageIndex !== undefined && fromMessageIndex < 0) {
             throw new Error(`Invalid message index ${fromMessageIndex}`);
         }
@@ -133,6 +139,7 @@ export const useThreadManager = (enabled: boolean = true, currentThreadId?: stri
             branchPoint: fromMessageIndex,
             messageId: fromMessageId,
             threadId: fromThreadId as Id<"threads">,
+            unlockProof,
         });
 
         // Set metadata synchronously BEFORE navigation so the thread route has data immediately

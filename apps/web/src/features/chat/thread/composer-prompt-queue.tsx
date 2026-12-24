@@ -61,14 +61,21 @@ import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from 
 import type { HeldSend } from "@/features/chat/core/stores/queue-edit-store";
 import { selectThreadEdit, useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store";
 import type { QueuedOverrides, QueuedSteer, SteerWithdrawal } from "@/features/chat/core/utils/prompt-queue";
-import { cleanPromptText, decideAutoSend, deliveredSteerItems, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
+import { cleanPromptText, decideAutoSend, deliveredSteerItems, settledProposals, takeNextToSend } from "@/features/chat/core/utils/prompt-queue";
 import { isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { isForkAttempt } from "@/features/chat/fork/fork-logic";
+import { useBoundDraftStore } from "@/features/chat/split/composer-drafts";
+import { isOwnerLive, restoreLiveComposerFor } from "@/features/chat/split/pane-state";
 import { useConnectionView } from "@/features/connection/hooks/use-connection";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
 
 import { permissionModeSaveKey, usePermissionModeSaving } from "./composer-permission-mode";
+import { useChatOwnerName } from "./message-author";
 import QueueChipOptions from "./queue-chip-options";
+import type { OwnerWait } from "./teammate-wait-label";
+import TeammateWaitLabel from "./teammate-wait-label";
 import useQueuedModelChoice, { useQueuedModelChoiceState } from "./use-queued-model-choice";
 import { skillSlugOf } from "./use-queued-skill-controls";
 
@@ -207,6 +214,46 @@ const useSendQueuedPrompt = () => {
 };
 
 /**
+ * Whether the live composer is surely `threadId`'s to write into. `isOwnerLive` lets a late write through while the model
+ * store describes no chat (on `/chat`), and a composer whose stored draft is not back yet would be filled ahead of it.
+ */
+const holdsComposerOf = (threadId: string): boolean => {
+    const splitView = useUIStateStore.getState().preferences.splitViewEnabled === true;
+
+    return (
+        isOwnerLive(threadId) &&
+        (splitView || useModelStore.getState().selectedModelThreadId === threadId) &&
+        useBoundDraftStore.getState().owners.has(threadId)
+    );
+};
+
+/**
+ * A proposed message the reply's owner kept out is never sent by itself: it goes back into its chat's draft while that is
+ * the live one, else it waits in its chat's paused queue. Asked at the time of writing, never of an earlier render.
+ */
+const returnToSender = (threadId: string, prompt: QueuedChatPrompt): void => {
+    if (holdsComposerOf(threadId)) {
+        // The chat's parked draft first, or writing into the empty composer would hide it.
+        restoreLiveComposerFor(threadId);
+
+        const { composerText, setComposerDraftFrom, setComposerText } = useChatUIStore.getState();
+
+        setComposerText(composerText.trim() === "" ? prompt.text : `${composerText}\n\n${prompt.text}`);
+
+        if (prompt.draftFrom !== undefined) {
+            setComposerDraftFrom(prompt.draftFrom);
+        }
+
+        return;
+    }
+
+    const { enqueueNext, setPaused } = usePromptQueueStore.getState();
+
+    enqueueNext(threadId, { attachments: [], ...(prompt.draftFrom !== undefined && { draftFrom: prompt.draftFrom }), text: prompt.text });
+    setPaused(threadId, true);
+};
+
+/**
  * The queue's two actions that may have to ask the server first: sending the
  * next prompt and removing a chip. A steered prompt is withdrawn from its run
  * (`chat_steering.withdrawSteer`) before either — it may sit in the run's queue
@@ -229,6 +276,8 @@ const useQueueActions = () => {
     const { error } = useChatError();
     const queryClient = useQueryClient();
     const { mutateAsync: withdrawSteer } = useMutation(crpc.chat.steering.withdrawSteer.mutationOptions());
+    const { mutateAsync: withdrawHeldSteer } = useMutation(crpc.chat.teammate_steering.withdrawHeldSteer.mutationOptions());
+    const ownerName = useChatOwnerName();
     const offline = useConnectionView() === "offline";
     const busyRef = useRef(false);
     // What an `await` in here must re-read afterwards, not close over.
@@ -337,7 +386,8 @@ const useQueueActions = () => {
 
     const withdraw = useCallback(
         async (threadId: string, steer: QueuedSteer): Promise<SteerWithdrawal> => {
-            const { outcome } = await withdrawSteer({
+            const call = steer.teammate ? withdrawHeldSteer : withdrawSteer;
+            const { outcome } = await call({
                 steerId: steer.id,
                 streamId: steer.streamId as Id<"persistentStreams">,
                 threadId: threadId as Id<"threads">,
@@ -345,7 +395,23 @@ const useQueueActions = () => {
 
             return outcome;
         },
-        [withdrawSteer],
+        [withdrawHeldSteer, withdrawSteer],
+    );
+
+    /** Hands back a proposed message the reply's owner kept out, and says so. */
+    const giveBack = useCallback(
+        (threadId: string, prompt: QueuedChatPrompt) => {
+            returnToSender(threadId, prompt);
+            // The name read is the shown chat's, so a message handed back to another chat names no one.
+            const name = threadId === currentThreadId ? ownerName : undefined;
+
+            showInfo(
+                name === undefined
+                    ? t`The chat's owner did not add your message to their reply, so it was not sent.`
+                    : t`${name} did not add your message to their reply, so it was not sent.`,
+            );
+        },
+        [currentThreadId, ownerName, t],
     );
 
     /** Once `busyRef` is free: runs the send that was asked for meanwhile, if the thread still allows one. */
@@ -487,6 +553,9 @@ const useQueueActions = () => {
                         }
                     },
                     remove: (id) => remove(threadId, id),
+                    vetoed: (prompt) => {
+                        giveBack(threadId, prompt);
+                    },
                     withdraw: async (steer) => await withdraw(threadId, steer),
                 });
 
@@ -525,7 +594,18 @@ const useQueueActions = () => {
                 }
             }
         },
-        [deferBehindStartingSend, holdOffline, queryClient, removeRequestedMeanwhile, replayOfflineHold, sendQueuedPrompt, sendRequestedMeanwhile, t, withdraw],
+        [
+            deferBehindStartingSend,
+            giveBack,
+            holdOffline,
+            queryClient,
+            removeRequestedMeanwhile,
+            replayOfflineHold,
+            sendQueuedPrompt,
+            sendRequestedMeanwhile,
+            t,
+            withdraw,
+        ],
     );
 
     useEffect(() => {
@@ -604,7 +684,7 @@ const useQueueActions = () => {
         removePromptRef.current = removePrompt;
     }, [removePrompt]);
 
-    return { removePrompt, sendNextPrompt };
+    return { giveBack, removePrompt, sendNextPrompt };
 };
 
 const QueueChip: FC<{
@@ -625,6 +705,7 @@ const QueueChip: FC<{
     onEditStop: (id: string) => void;
     onMove: (id: string, step: -1 | 1) => void;
     onRemove: (id: string) => void;
+    ownerWait: OwnerWait | undefined;
     position: number;
     prompt: QueuedChatPrompt;
 }> = ({
@@ -641,6 +722,7 @@ const QueueChip: FC<{
     onEditStop,
     onMove,
     onRemove,
+    ownerWait,
     position,
     prompt,
 }) => {
@@ -687,6 +769,13 @@ const QueueChip: FC<{
             return;
         }
 
+        // `/fork` is a command, never a message: the editor stays open with the typed text, and says why it was not saved.
+        if (isForkAttempt(draft)) {
+            showInfo(t`/fork cannot be queued. Remove it from the message to save your edit.`, { id: "queue-fork-edit" });
+
+            return;
+        }
+
         // The stop comes first: a saved change hands the message a new id, and focus follows the id the message has then.
         onEditStop(prompt.id);
         onEdit(prompt.id, draft, editOverrides ?? {});
@@ -715,7 +804,7 @@ const QueueChip: FC<{
             {prompt.steer && (
                 <span className="text-muted-foreground flex items-center">
                     <CornerDownRightIcon aria-hidden="true" className="size-3" />
-                    <span className="sr-only">{t`Steering:`}</span>
+                    {prompt.steer.teammate ? <TeammateWaitLabel wait={ownerWait} /> : <span className="sr-only">{t`Steering:`}</span>}
                 </span>
             )}
             {editing ? (
@@ -868,14 +957,35 @@ const ComposerPromptQueue: FC = () => {
     const headEditing = editOpen && queue.items[0]?.id === edit.id;
     // Kept with its thread: a switch of chats must not read the previous thread's edit as this one's close.
     const wasHeadEditing = useRef<{ editing: boolean; threadId: string | undefined }>({ editing: edit !== undefined, threadId });
-    const { removePrompt, sendNextPrompt } = useQueueActions();
+    const { giveBack, removePrompt, sendNextPrompt } = useQueueActions();
     const modeSaving = usePermissionModeSaving(threadId);
     const wasModeSaving = useRef(modeSaving);
     const crpc = useCRPC();
     // The same query (and key) the chat context reads, so no second subscription.
-    const { data: activeStream } = useQuery(
+    const { data: activeStream, dataUpdatedAt } = useQuery(
         crpc.chat.streaming.getActiveStreamForThread.queryOptions(threadId && threadId !== "default" ? { threadId: threadId as Id<"threads"> } : skipToken),
     );
+
+    // The veto window of a message still waiting for the reply's owner; `dataUpdatedAt` is when its time left was read.
+    const ownerWaitOf = (prompt: QueuedChatPrompt): OwnerWait | undefined => {
+        const { steer } = prompt;
+
+        if (!steer?.teammate || steer.streamId !== activeStream?.streamId) {
+            return undefined;
+        }
+
+        const state = activeStream.ownSteers?.find((own) => own.steerId === steer.id);
+
+        if (state?.status !== "held" || !state.windowMs) {
+            return undefined;
+        }
+
+        return {
+            ...(state.remainingMs !== undefined && { deadline: dataUpdatedAt + state.remainingMs }),
+            ...(state.freshForMs !== undefined && { expiresAt: dataUpdatedAt + state.freshForMs }),
+            windowMs: state.windowMs,
+        };
+    };
 
     // Not before Lunora confirms the session: the chat layout paints before that (`OptimisticAuthGate`), and a queue
     // left by a session that has since ended is not this visitor's to read.
@@ -905,6 +1015,31 @@ const ComposerPromptQueue: FC = () => {
             remove(threadId, id);
         }
     }, [activeStream, queue.items, threadId]);
+
+    // What the owner of someone else's reply did with a message proposed for it: taken, kept out, or no longer takeable.
+    useEffect(() => {
+        const states = activeStream?.ownSteers;
+
+        if (!threadId || !activeStream || !states?.length) {
+            return;
+        }
+
+        const { gone, plain, vetoed } = settledProposals(queue.items, activeStream.streamId, states);
+        const { remove, settleSteer } = usePromptQueueStore.getState();
+
+        for (const id of gone) {
+            remove(threadId, id);
+        }
+
+        for (const steerId of plain) {
+            settleSteer(threadId, steerId, "refused");
+        }
+
+        for (const prompt of vetoed) {
+            remove(threadId, prompt.id);
+            giveBack(threadId, prompt);
+        }
+    }, [activeStream, giveBack, queue.items, threadId]);
 
     // Runner: act only on a streaming -> idle transition within the same thread.
     const observedRef = useRef({ isStreaming, threadId });
@@ -1354,6 +1489,7 @@ const ComposerPromptQueue: FC = () => {
                                 onEditStop={handleEditStop}
                                 onMove={handleMove}
                                 onRemove={handleRemove}
+                                ownerWait={ownerWaitOf(prompt)}
                                 position={index + 1}
                                 prompt={prompt}
                             />

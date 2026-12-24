@@ -98,6 +98,8 @@ export interface QueuedSteer {
      */
     pending?: boolean;
     streamId: string;
+    /** Proposed for someone else's reply (`chat_teammate_steering.proposeSteer`): it waits for that reply's owner. */
+    teammate?: boolean;
 }
 
 export interface PromptQueueState<A> {
@@ -227,7 +229,7 @@ export const settleQueuedSteer = <A>(state: PromptQueueState<A>, steerId: string
         return state;
     }
 
-    const { id, streamId } = target.steer;
+    const { id, streamId, teammate } = target.steer;
 
     return {
         ...state,
@@ -240,7 +242,7 @@ export const settleQueuedSteer = <A>(state: PromptQueueState<A>, steerId: string
 
             delete plain.steer;
 
-            return outcome === "refused" ? plain : { ...plain, steer: { id, streamId } };
+            return outcome === "refused" ? plain : { ...plain, steer: { id, streamId, ...(teammate && { teammate }) } };
         }),
     };
 };
@@ -356,7 +358,7 @@ export const serializePromptQueue = <A>(
                 ...(item.media !== undefined && { media: item.media }),
                 ...(item.model !== undefined && { model: item.model }),
                 ...(item.searchMode !== undefined && { searchMode: item.searchMode }),
-                ...(item.steer && { steer: { id: item.steer.id, streamId: item.steer.streamId } }),
+                ...(item.steer && { steer: { id: item.steer.id, streamId: item.steer.streamId, ...(item.steer.teammate && { teammate: true }) } }),
                 text: item.text,
                 ...(item.tried && { tried: true as const }),
             },
@@ -417,9 +419,9 @@ const readMedia = (value: unknown): MediaRunOverrides | undefined => {
 };
 
 const readSteer = (value: unknown): QueuedSteer | undefined => {
-    const { id, streamId } = (value ?? {}) as { id?: unknown; streamId?: unknown };
+    const { id, streamId, teammate } = (value ?? {}) as { id?: unknown; streamId?: unknown; teammate?: unknown };
 
-    return typeof id === "string" && typeof streamId === "string" ? { id, streamId } : undefined;
+    return typeof id === "string" && typeof streamId === "string" ? { id, streamId, ...(teammate === true && { teammate: true }) } : undefined;
 };
 
 /**
@@ -430,8 +432,44 @@ const readSteer = (value: unknown): QueuedSteer | undefined => {
 export const deliveredSteerItems = <A>(items: ReadonlyArray<QueuedPrompt<A>>, streamId: string, deliveredIds: ReadonlyArray<string>): string[] =>
     items.filter((item) => item.steer?.streamId === streamId && deliveredIds.includes(item.steer.id)).map((item) => item.id);
 
-/** `chat_steering.withdrawSteer`'s answer. */
-export type SteerWithdrawal = "delivered" | "unknown" | "withdrawn";
+/**
+ * `chat_steering.withdrawSteer`'s answer, or `chat_teammate_steering.withdrawHeldSteer`'s for a proposed message:
+ * `vetoed` when the reply's owner kept it out, `lapsed` when the reply ended without taking it.
+ */
+export type SteerWithdrawal = "accepted" | "delivered" | "lapsed" | "unknown" | "vetoed" | "withdrawn";
+
+/** What a reply says about the viewer's proposed messages (`getActiveStreamForThread`'s `ownSteers`). */
+export interface ProposedSteerState {
+    /** How long `remainingMs` stays true without another confirmation from the owner. */
+    freshForMs?: number;
+    /** Left of the owner's veto window when this was read; absent while no time is running. */
+    remainingMs?: number;
+    status: "delivered" | "held" | "lapsed" | "vetoed" | "withdrawn";
+    steerId: string;
+    /** The owner's veto window; `0` or absent when only their accept adds the message. */
+    windowMs?: number;
+}
+
+/**
+ * The queued chips a running reply has settled for their sender: `gone` it took, `vetoed` its owner kept out, `plain`
+ * (by steer id) it will not take, so they are ordinary queued messages again.
+ */
+export const settledProposals = <A>(
+    items: ReadonlyArray<QueuedPrompt<A>>,
+    streamId: string,
+    states: ReadonlyArray<ProposedSteerState>,
+): { gone: string[]; plain: string[]; vetoed: QueuedPrompt<A>[] } => {
+    const statusOf = (item: QueuedPrompt<A>): ProposedSteerState["status"] | undefined =>
+        item.steer?.teammate === true && !item.steer.pending && item.steer.streamId === streamId
+            ? states.find((state) => state.steerId === item.steer?.id)?.status
+            : undefined;
+
+    return {
+        gone: items.filter((item) => statusOf(item) === "delivered").map((item) => item.id),
+        plain: items.flatMap((item) => (statusOf(item) === "lapsed" && item.steer ? [item.steer.id] : [])),
+        vetoed: items.filter((item) => statusOf(item) === "vetoed"),
+    };
+};
 
 /**
  * The next prompt to send. A plain one leaves the queue and goes. A steered one
@@ -459,12 +497,15 @@ export const takeNextToSend = async <A>({
     peek,
     plain,
     remove,
+    vetoed,
     withdraw,
 }: {
     canSend?: () => boolean;
     peek: () => QueuedPrompt<A> | undefined;
     plain: (head: QueuedPrompt<A>) => void;
     remove: (id: string) => void;
+    /** A proposed message the reply's owner kept out: it leaves the queue and is never sent by itself. */
+    vetoed?: (head: QueuedPrompt<A>) => void;
     withdraw: (steer: QueuedSteer) => Promise<SteerWithdrawal>;
 }): Promise<{ kind: "blocked" } | { kind: "failed" } | { kind: "send"; prompt: QueuedPrompt<A> } | undefined> => {
     for (let next = peek(); next; next = peek()) {
@@ -490,6 +531,13 @@ export const takeNextToSend = async <A>({
 
         if (outcome === "delivered") {
             remove(next.id);
+
+            continue;
+        }
+
+        if (outcome === "vetoed") {
+            remove(next.id);
+            vetoed?.(next);
 
             continue;
         }

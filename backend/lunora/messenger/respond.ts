@@ -27,6 +27,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import { internalAction } from "../_generated/server";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { threadPolicySpace } from "../chat/lib/policy-space";
 import { digestCandidates, formatMemoryDigest, MEMORY_DIGEST_SOURCE_CHECKS, MEMORY_OFF_DIGEST } from "../memory/export-format";
 import { readBotLabels, readExportMemories } from "../memory/markdown-export";
 import { MESSENGER_RUN_SCOPE, MESSENGER_RUN_TTL_MS } from "../lib/claim-once";
@@ -201,7 +202,7 @@ const generateReply = async (
     const media = await ctx.runQuery(internal.messenger.functions.threadRecentMedia, { threadId });
     const tools = replyTools !== null;
     // Only the file or media/tool model can move under the owner's rules (`chooseReplyModel`); the text model is the chat default.
-    const rules = media !== "none" || tools ? await loadModelFilterRules(ctx, userId) : undefined;
+    const rules = media !== "none" || tools ? await loadModelFilterRules(ctx, userId, await threadPolicySpace(ctx, threadId)) : undefined;
     const result = await runHeadlessAgent(ctx, {
         maxSteps: replyTools ? MESSENGER_TOOL_REPLY_MAX_STEPS : MESSENGER_TEXT_REPLY_MAX_STEPS,
         memory: false,

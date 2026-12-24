@@ -148,6 +148,9 @@ const NEVER_LIVE: ReadonlySet<string> = new Set<ApiPath>([
     "feedback_admin:listFeedback",
     "gdpr_functions:getDataAccessSummary",
     "pages_functions:searchPages",
+    // A project's team notes are `.global()` rows other members write from their own shards: the panel refetches.
+    "project_notes_functions:listMemberNoteLevels",
+    "project_notes_functions:listProjectNotes",
     "projects_functions:listProjectRepos",
     "projects_functions:listProjectRuleFiles",
     "skills_marketplace:browseSkills",

@@ -2,6 +2,8 @@
  * The in-app toasts a chat run raises, and the settings that gate each one. A toast is shown unless its
  * setting is explicitly `false`: an absent setting (every account before the toggles existed) keeps the toast.
  */
+import type { PushEventSettings } from "@neore/backend/notifications/push-events";
+import { isPushEventOn } from "@neore/backend/notifications/push-events";
 
 /** A chat event that raises an in-app toast: the run failed, finished, or waits for the person's input or approval. */
 export type ChatToastEvent = "failed" | "finished" | "input";
@@ -96,3 +98,55 @@ export const waitingCalls = (messages: ReadonlyArray<ToastMessage>): WaitingCall
 
 /** The ids of the tool calls that wait for the person, see {@link waitingCalls}. */
 export const waitingApprovalIds = (messages: ReadonlyArray<ToastMessage>): string[] => waitingCalls(messages).map((call) => call.toolCallId);
+
+/** How the reply of the turn that just ended came out. */
+export type ReplyOutcome = "failed" | "finished";
+
+/**
+ * The reply of the newest turn: the newest assistant message that comes after the last user message. `undefined` while that turn
+ * has no reply in the thread yet, which is when a stream has ended but its reply is not written: the newest assistant message
+ * before the user's is an earlier turn's, and says nothing about this one.
+ */
+const newestTurnReply = (messages: ReadonlyArray<ToastMessage>): ToastMessage | undefined => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+        const role = messages[index]?.role;
+
+        if (role === "assistant") {
+            return messages[index];
+        }
+
+        if (role === "user") {
+            return undefined;
+        }
+    }
+
+    return undefined;
+};
+
+/** How the newest turn's reply ended, or `undefined` while that reply is missing from the thread, pending or still streaming. */
+export const ownReplyOutcome = (messages: ReadonlyArray<ToastMessage>): ReplyOutcome | undefined => {
+    const reply = newestTurnReply(messages);
+
+    if (reply === undefined || reply.status === "streaming" || reply.status === "pending") {
+        return undefined;
+    }
+
+    return reply.status === "error" || reply.status === "failed" ? "failed" : "finished";
+};
+
+/**
+ * Whether the desktop shell's "reply ready" notice is wanted when a stream ends: a reply that failed is the person's "failed"
+ * alert switch, any other end their "finished" one (`backend/lunora/notifications/push-events.ts`). When the reply's outcome is
+ * not known (it was never written in the time given, or the chat went away first) the notice is wanted if either switch is
+ * on, since staying silent could hide a failure and a notice nobody wanted is the cheaper mistake. Settings that have not
+ * loaded count as on.
+ */
+export const replyAlertWanted = (settings: PushEventSettings | null | undefined, messages: ReadonlyArray<ToastMessage>): boolean => {
+    const outcome = ownReplyOutcome(messages);
+
+    if (outcome === undefined) {
+        return isPushEventOn(settings, "finished") || isPushEventOn(settings, "failed");
+    }
+
+    return isPushEventOn(settings, outcome === "failed" ? "failed" : "finished");
+};

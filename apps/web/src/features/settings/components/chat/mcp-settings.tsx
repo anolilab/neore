@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
+import { urlCarriesLogin } from "@neore/backend/url-login";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Plus } from "lucide-react";
@@ -174,6 +175,16 @@ const MCPSettings: FC = () => {
 
         if (!isValidUrl(formData.url) || (formData.setup && hasUnresolvedPlaceholder(formData.url))) {
             toast.error(t`Invalid URL format`);
+
+            return;
+        }
+
+        // Before the sign-in is revoked below: a refused address must not end it. A saved address left as it is passes (the server leaves a
+        // stored entry alone too), so an unrelated edit of an older entry still saves.
+        const saved = editingIndex === null ? undefined : servers[editingIndex];
+
+        if (urlCarriesLogin(formData.url.trim()) && saved?.url !== formData.url.trim()) {
+            toast.error(t`Put the login in a header, not in the server URL`);
 
             return;
         }

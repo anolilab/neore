@@ -23,7 +23,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Separator } from "@neore/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
 import { clsx } from "clsx";
-import { CornerDownRightIcon, ListPlusIcon, Loader2Icon, MonitorIcon, PencilIcon, PlusIcon, SendIcon, Square, UploadIcon } from "lucide-react";
+import { CornerDownRightIcon, KeyRoundIcon, ListPlusIcon, Loader2Icon, MonitorIcon, PencilIcon, PlusIcon, SendIcon, Square, UploadIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useId, useImperativeHandle, useRef } from "react";
 
@@ -102,6 +102,8 @@ interface ComposerInputAreaProps {
     onAddAttachment?: () => void;
     /** Moves an over-the-cap draft into a text attachment; the length notice offers it. Leave out where it would not fit. */
     onAttachDraftAsFile?: () => void;
+    /** Called when "Attach a secret" is chosen; omit where it is not offered */
+    onAttachSecret?: () => void;
     /** Called when cancel/stop is clicked */
     onCancel?: () => void;
     /** Called when "Capture screen" is chosen; omit where screen capture is unsupported */
@@ -110,6 +112,8 @@ interface ComposerInputAreaProps {
     onChange: (value: string) => void;
     /** Called when the draw button is clicked */
     onDraw?: () => void;
+    /** Runs `/fork`, see `ComposerTiptapEditor`. */
+    onFork?: () => Promise<boolean>;
     /** Prompt-history navigation, see `ComposerTiptapEditor` */
     onHistoryNavigate?: (direction: PromptHistoryDirection) => string | null;
     /** Called on paste */
@@ -122,6 +126,7 @@ interface ComposerInputAreaProps {
     onSelectChat?: (chat: ChatReference) => void;
     /** Called when "Upload new file" is selected from the @ popup */
     onSelectFileUpload?: () => void;
+
     /** Called when a vault file is selected from the @ popup */
     onSelectVaultFile?: (file: VaultFileRef) => void;
 
@@ -161,6 +166,7 @@ const ComposerInputArea = ({
     bannedWordError,
     bannedWordMatches,
     onAttachDraftAsFile,
+    onAttachSecret,
     beforeInput,
     canQueueWhileStreaming = false,
     onQueue,
@@ -187,6 +193,7 @@ const ComposerInputArea = ({
     onSelectChat,
     onSelectFileUpload,
     onSelectVaultFile,
+    onFork,
     onSendAndNext,
     onSteer,
     onSubmit,
@@ -243,7 +250,7 @@ const ComposerInputArea = ({
                 {onAddAttachment && (
                     <>
                         {/* When draw or screen capture is available, fold the actions into a dropdown */}
-                        {onDraw || onCaptureScreen ? (
+                        {onDraw || onCaptureScreen || onAttachSecret ? (
                             <Tooltip>
                                 <DropdownMenu>
                                     {/* TooltipTrigger wraps DropdownMenuTrigger — Base UI merges
@@ -283,6 +290,12 @@ const ComposerInputArea = ({
                                             <DropdownMenuItem onClick={onCaptureScreen}>
                                                 <MonitorIcon aria-hidden="true" />
                                                 {t`Capture screen`}
+                                            </DropdownMenuItem>
+                                        )}
+                                        {onAttachSecret && (
+                                            <DropdownMenuItem onClick={onAttachSecret}>
+                                                <KeyRoundIcon aria-hidden="true" />
+                                                {t`Attach a secret`}
                                             </DropdownMenuItem>
                                         )}
                                     </DropdownMenuContent>
@@ -333,6 +346,7 @@ const ComposerInputArea = ({
                         nextPromptSuggestion={nextPromptSuggestion}
                         onCancel={onCancel}
                         onChange={onChange}
+                        onFork={onFork}
                         onHistoryNavigate={onHistoryNavigate}
                         onPaste={onPaste}
                         onPromptSearch={onPromptSearch}

@@ -263,6 +263,31 @@ describe("repair loop", () => {
         expect(await getTask(taskId)).toMatchObject({ resultSummary: "answer", status: "needs_review" });
     });
 
+    /** The `waitsForPerson` marker of each task notification: what the push filter reads (`notifications/push-events.ts`). */
+    const waitMarkers = async (): Promise<unknown[]> =>
+        await harness.run(async (ctx: any) => {
+            const rows = await ctx.db.query("notifications").collect();
+
+            return rows.filter((row: any) => row.type === "task").map((row: any) => row.waitsForPerson);
+        });
+
+    it("tells the push a round that needs review waits for the person", async () => {
+        const taskId = await insertTask({ activeCycle: "c1", status: "queued" });
+        const claimed = await claim(taskId, 0);
+
+        expect(await complete({ outcome: { finalAnswer: "answer", kind: "unverified" }, runId: claimed.runId })).toBe("needs_review");
+        expect(await waitMarkers()).toStrictEqual([true]);
+    });
+
+    it("does not mark a round that errored as waiting for the person", async () => {
+        const taskId = await insertTask({ activeCycle: "c1", status: "queued" });
+        const claimed = await claim(taskId, 0);
+
+        await complete({ outcome: { error: "boom", kind: "error" }, runId: claimed.runId });
+
+        expect(await waitMarkers()).toStrictEqual([undefined]);
+    });
+
     it("fails the task on a run error", async () => {
         const taskId = await insertTask({ activeCycle: "c1", status: "queued" });
         const claimed = await claim(taskId, 0);

@@ -11,18 +11,30 @@
  * are ordered: whichever runs first wins, and the other sees the result.
  */
 
+import { lapseHeldSteers } from "./held-steer";
+
 export interface SteerEntry {
+    /** The owner accepted a teammate's held message (`held-steer.ts`). */
+    acceptedAt?: number;
+    /** The latest time the owner's client confirmed showing a teammate's held message. */
+    ackedAt?: number;
+    /** A teammate's message (`held-steer.ts`); absent for the run's own user's steers, the only ones this file queues. */
+    authorId?: string;
     id: string;
     /** The row the entry was delivered as. */
     messageId?: string;
     /** The run's pending row the delivery moved under `messageId`. */
     pendingMessageId?: string;
+    /** Since when the owner has been seeing a teammate's held message without a break. */
+    seenAt?: number;
     /** When the user sent it; a memory quoting it is dated by this. Absent on entries queued before it was kept. */
     sentAt?: number;
-    status: "delivered" | "queued" | "withdrawn";
+    status: "delivered" | "held" | "lapsed" | "queued" | "vetoed" | "withdrawn";
     text?: string;
     /** Set on delivery: the length of its text, which splits the combined row back into the steers it held. */
     textLength?: number;
+    /** The owner's veto window when a teammate's message was held; `0` needs an accept. */
+    windowMs?: number;
 }
 
 /** Waiting at once: bounds the stream row (each text is up to `MAX_LENGTH.text`). */
@@ -33,9 +45,11 @@ export const MAX_STEERS_PER_RUN = 20;
 
 /** `undefined` when the run already holds its maximum. */
 export const queueSteer = (entries: ReadonlyArray<SteerEntry>, entry: { id: string; sentAt: number; text: string }): SteerEntry[] | undefined => {
-    const queued = entries.filter((item) => item.status === "queued").length;
+    // A teammate's entries have their own caps, so they cannot use up the owner's.
+    const own = entries.filter((item) => item.authorId === undefined);
+    const queued = own.filter((item) => item.status === "queued").length;
 
-    if (queued >= MAX_QUEUED_STEERS || entries.length >= MAX_STEERS_PER_RUN) {
+    if (queued >= MAX_QUEUED_STEERS || own.length >= MAX_STEERS_PER_RUN) {
         return undefined;
     }
 
@@ -105,12 +119,13 @@ export const withdrawQueuedSteer = (
     id: string,
     { live = false }: { live?: boolean } = {},
 ): { changed: boolean; entries: SteerEntry[]; outcome: SteerWithdrawal } => {
-    const entry = entries.find((item) => item.id === id);
+    // A teammate's entry is never the run user's to withdraw: theirs is vetoed (`held-steer.ts`).
+    const entry = entries.find((item) => item.id === id && item.authorId === undefined);
 
     if (!entry) {
         // The call that would queue it may still be on its way (a restored chip, a request that outlived its
         // page): on a live run the id is closed for good. At the cap `queueSteer` refuses anyway.
-        const marked = live && entries.length < MAX_STEERS_PER_RUN;
+        const marked = live && entries.filter((item) => item.authorId === undefined).length < MAX_STEERS_PER_RUN;
 
         return { changed: marked, entries: marked ? [...entries, { id, status: "withdrawn" }] : [...entries], outcome: "unknown" };
     }
@@ -123,16 +138,18 @@ export const withdrawQueuedSteer = (
         return { changed: false, entries: [...entries], outcome: "unknown" };
     }
 
-    return { changed: true, entries: entries.map((item) => (item.id === id ? { id, status: "withdrawn" } : item)), outcome: "withdrawn" };
+    return { changed: true, entries: entries.map((item) => (item === entry ? { id, status: "withdrawn" } : item)), outcome: "withdrawn" };
 };
 
 /**
- * The entries of a run that has ended, without the text (or send time) of any that is still queued: nothing will take
+ * The entries of a run that has ended, without the text (or send time) of any that is still waiting: nothing will take
  * it, and a message the user typed has no business staying on the row. The client still has the text and
- * sends it after `withdrawSteer` answers. `undefined` when there is nothing to drop.
+ * sends it after `withdrawSteer` answers. A teammate's held message lapses. `undefined` when there is nothing to drop.
  */
 export const withoutQueuedText = (entries: ReadonlyArray<SteerEntry> | undefined): SteerEntry[] | undefined =>
-    entries?.some((item) => item.text !== undefined) ? entries.map(({ sentAt: _sentAt, text: _text, ...rest }) => rest) : undefined;
+    entries?.some((item) => item.text !== undefined)
+        ? (lapseHeldSteers(entries) ?? entries).map(({ sentAt: _sentAt, text: _text, ...rest }) => rest)
+        : undefined;
 
 /** The ids the run has taken, for the client to retire their chips. */
 export const deliveredSteerIds = (entries: ReadonlyArray<SteerEntry> | undefined): string[] =>

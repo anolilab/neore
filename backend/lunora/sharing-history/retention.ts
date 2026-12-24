@@ -1,5 +1,5 @@
 /**
- * The history keeps a row for 24 months (`SHARING_EVENT_RETENTION_MS`), then this daily sweep deletes it, a page at a time and one row
+ * The history keeps a row for 12 months (`SHARING_EVENT_RETENTION_MS`), then this daily sweep deletes it, a page at a time and one row
  * at a time, like the other history tables. Safe to run twice: a deleted row is not read again.
  */
 import { v } from "lunorash/server";

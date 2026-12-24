@@ -16,6 +16,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { patchThread } from "../agent/table-writes";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { jobPolicySpace } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
@@ -177,6 +178,9 @@ export const getThreadMemoriesForCompression = internalQuery
 export const maybeCompressThreadMemories = internalAction
     .input({
         botId: v.optional(v.string()),
+        /** The space the extraction resolved (`organizationId`) and the chat's owner (`policyUserId`): this job runs where the chat may not be. */
+        organizationId: v.optional(v.string()),
+        policyUserId: v.optional(v.string()),
         threadId: v.id("threads"),
         userId: v.string(),
     })
@@ -206,6 +210,8 @@ export const maybeCompressThreadMemories = internalAction
 
         await ctx.runAction(internal.memory.compress.compressThreadMemories, {
             botId: args.botId,
+            ...(args.organizationId && { organizationId: args.organizationId }),
+            ...(args.policyUserId && { policyUserId: args.policyUserId }),
             threadId: args.threadId,
             userId: args.userId,
         });
@@ -214,6 +220,9 @@ export const maybeCompressThreadMemories = internalAction
 export const compressThreadMemories = internalAction
     .input({
         botId: v.optional(v.string()),
+        /** The space the extraction resolved and the chat's owner: this job runs where the chat may not be (`jobPolicySpace`). */
+        organizationId: v.optional(v.string()),
+        policyUserId: v.optional(v.string()),
         threadId: v.id("threads"),
         userId: v.string(),
     })
@@ -254,7 +263,7 @@ export const compressThreadMemories = internalAction
                 ctx,
                 args.userId,
                 await getUtilityModel(gatewayFetch(ctx), {
-                    rules: await loadModelFilterRules(ctx, args.userId),
+                    rules: await loadModelFilterRules(ctx, args.userId, await jobPolicySpace(ctx, args.threadId, args)),
                     threadId: args.threadId,
                     userId: args.userId,
                 }),

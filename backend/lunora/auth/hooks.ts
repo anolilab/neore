@@ -33,6 +33,7 @@ import { ADMIN } from "../env";
 import { dropMergeGeneration, dropPinsLeft, firstTableWithGuestRows, mergeGenerationCurrent, onGuestShard } from "../lib/account-merge";
 import { patchBetterAuthRow } from "../lib/better-auth-dates";
 import { authLogger } from "../lib/logger";
+import { scheduleNotePrune } from "../project-notes/sweep";
 import { noteShardActivity } from "../lib/shard-housekeeping";
 import { deleteShardRoute, deleteShardRoutesOf } from "../lib/shard-routes";
 import { dropPushDevicesOf } from "../notifications/push-device-writes";
@@ -161,6 +162,7 @@ const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> 
 
     for (const organizationId of organizationIds) {
         await schedulePrune(ctx, organizationId);
+        await scheduleNotePrune(ctx, organizationId);
     }
 
     const twoFactorDocument = await ctx.db.twoFactor.findFirst({ where: { userId: args.userId as Id<"user"> } });

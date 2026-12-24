@@ -1,6 +1,8 @@
 import { api } from "@neore/backend/api";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import { ORIGINAL_IMAGE_MAX_BYTES, ORIGINAL_IMAGE_MAX_EDGE } from "@/lib/upload/original-image-limits";
 import { UploadFailedError } from "@/lib/upload/upload-error";
 
 import {
@@ -69,6 +71,13 @@ beforeEach(() => {
         return UPLOAD_ID;
     });
     isSafariUserAgent.mockReturnValue(true);
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    useUIStateStore.setState((state) => {
+        return { preferences: { ...state.preferences, resizeOffUsers: undefined } };
+    });
 });
 
 describe(uploadChatAttachment, () => {
@@ -246,6 +255,173 @@ describe(createLunoraAttachmentAdapter, () => {
         await adapter.upload({ file });
 
         expect(downscaleOversizedImage).toHaveBeenCalledWith(file);
+    });
+
+    describe("with image resizing switched off", () => {
+        const USER = "user-1";
+
+        /** An adapter for the signed-in `USER`: the account's own choice is the one it reads. */
+        const asUser = (userId: string | null = USER) => createLunoraAttachmentAdapter(client().lunora, () => userId ?? undefined);
+
+        const switchOff = () => {
+            useUIStateStore.setState((state) => {
+                return { preferences: { ...state.preferences, resizeOffUsers: { [USER]: true } } };
+            });
+        };
+
+        /** A PNG of the given pixel size: the signature and an IHDR chunk, then `bytes` of filler (judged by header and weight alone). */
+        const pngOf = (width: number, height: number, bytes = 64): File => {
+            const data = new Uint8Array(Math.max(bytes, 33));
+            const view = new DataView(data.buffer);
+
+            data.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+            view.setUint32(16, width);
+            view.setUint32(20, height);
+
+            return new File([data], "photo.png", { type: "image/png" });
+        };
+
+        /** An opaque PNG: its first chunks end at the image data, so the resizer would re-encode it when it is heavy enough. */
+        const opaquePngOf = (width: number, height: number, bytes: number): File => {
+            const data = new Uint8Array(bytes);
+            const view = new DataView(data.buffer);
+
+            data.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+            view.setUint32(8, 13);
+            data.set([...new TextEncoder().encode("IHDR")], 12);
+            view.setUint32(16, width);
+            view.setUint32(20, height);
+            data[24] = 8;
+            data[25] = 2;
+            view.setUint32(33, bytes - 45);
+            data.set([...new TextEncoder().encode("IDAT")], 37);
+
+            return new File([data], "photo.png", { type: "image/png" });
+        };
+
+        it("still downscales when the setting was never touched", async () => {
+            const adapter = asUser();
+            const file = pngOf(4000, 3000);
+
+            await adapter.upload({ file });
+
+            expect(downscaleOversizedImage).toHaveBeenCalledWith(file);
+        });
+
+        it("uploads the original and never calls the downscaler", async () => {
+            switchOff();
+
+            const adapter = asUser();
+            const file = pngOf(1600, 1200);
+
+            await adapter.upload({ file });
+
+            expect(downscaleOversizedImage).not.toHaveBeenCalled();
+            expect(uploadFile).toHaveBeenCalledWith(file, expect.anything());
+        });
+
+        it("reads the setting when the photo is added, not when the adapter was built", async () => {
+            const adapter = asUser();
+
+            switchOff();
+            await adapter.upload({ file: pngOf(800, 600) });
+
+            expect(downscaleOversizedImage).not.toHaveBeenCalled();
+        });
+
+        it("refuses an image over the provider weight limit and names that limit", async () => {
+            switchOff();
+
+            const adapter = asUser();
+            const error = await adapter.upload({ file: pngOf(1000, 1000, ORIGINAL_IMAGE_MAX_BYTES + 1) }).catch((error_: unknown) => error_);
+
+            expect(error).toBeInstanceOf(AttachmentTooLargeError);
+            expect(error).toMatchObject({ fileName: "photo.png", refusal: { limit: "bytes", maxBytes: ORIGINAL_IMAGE_MAX_BYTES } });
+            expect(uploadFile).not.toHaveBeenCalled();
+            expect(downscaleOversizedImage).not.toHaveBeenCalled();
+        });
+
+        it("refuses an image over the provider side limit and names that limit", async () => {
+            switchOff();
+
+            const adapter = asUser();
+            const error = await adapter.upload({ file: pngOf(ORIGINAL_IMAGE_MAX_EDGE + 1, 800) }).catch((error_: unknown) => error_);
+
+            expect(error).toBeInstanceOf(AttachmentTooLargeError);
+            expect(error).toMatchObject({ refusal: { limit: "edge", maxEdge: ORIGINAL_IMAGE_MAX_EDGE } });
+            expect(uploadFile).not.toHaveBeenCalled();
+        });
+
+        it("accepts an image exactly at both limits", async () => {
+            switchOff();
+
+            const adapter = asUser();
+
+            await expect(adapter.upload({ file: pngOf(ORIGINAL_IMAGE_MAX_EDGE, 100, ORIGINAL_IMAGE_MAX_BYTES) })).resolves.toBeDefined();
+        });
+
+        it("applies the limits to an image whose header cannot be read only by weight", async () => {
+            switchOff();
+
+            const adapter = asUser();
+
+            await expect(adapter.upload({ file: new File(["not an image header"], "odd.png", { type: "image/png" }) })).resolves.toBeDefined();
+        });
+
+        it("still converts a HEIC photo, then judges the JPEG by the same limits without shrinking it", async () => {
+            isSafariUserAgent.mockReturnValue(true);
+            heicToJpegBlob.mockResolvedValueOnce(new Blob([new Uint8Array(ORIGINAL_IMAGE_MAX_BYTES + 1)], { type: "image/jpeg" }));
+            switchOff();
+
+            const adapter = asUser();
+            const error = await adapter.upload({ file: new File(["heic"], "IMG_12.HEIC", { type: "image/heic" }) }).catch((error_: unknown) => error_);
+
+            expect(heicToJpegBlob).toHaveBeenCalledOnce();
+            expect(error).toBeInstanceOf(AttachmentTooLargeError);
+            expect(error).toMatchObject({ fileName: "IMG_12.jpg" });
+            expect(downscaleOversizedImage).not.toHaveBeenCalled();
+        });
+
+        it("keeps resizing on for another account on the same browser, and for no signed-in account", async () => {
+            switchOff();
+
+            await asUser("user-2").upload({ file: pngOf(800, 600) });
+            await asUser(null).upload({ file: pngOf(800, 600) });
+
+            expect(downscaleOversizedImage).toHaveBeenCalledTimes(2);
+        });
+
+        it("sends a 4032 px photo as it is, as resizing on does for one under the resize threshold", async () => {
+            switchOff();
+
+            const file = pngOf(4032, 3024);
+
+            await asUser().upload({ file });
+
+            expect(uploadFile).toHaveBeenCalledWith(file, expect.anything());
+        });
+
+        it("tells a refusal that resizing cannot fix from one it can", async () => {
+            switchOff();
+            vi.stubGlobal("createImageBitmap", vi.fn());
+
+            const gif = new File([new Uint8Array(ORIGINAL_IMAGE_MAX_BYTES + 1)], "loop.gif", { type: "image/gif" });
+            const photo = opaquePngOf(1000, 1000, ORIGINAL_IMAGE_MAX_BYTES + 1);
+
+            await expect(asUser().upload({ file: gif })).rejects.toMatchObject({ refusal: { limit: "bytes", resizable: false } });
+            await expect(asUser().upload({ file: photo })).rejects.toMatchObject({ refusal: { limit: "bytes", resizable: true } });
+        });
+
+        it("leaves documents alone", async () => {
+            switchOff();
+
+            const adapter = asUser();
+            const file = new File(["%PDF-1.7"], "report.pdf", { type: "application/pdf" });
+
+            Object.defineProperty(file, "size", { value: ORIGINAL_IMAGE_MAX_BYTES + 1 });
+
+            await expect(adapter.upload({ file })).resolves.toBeDefined();
+        });
     });
 
     it("offers the text-preview suffixes in the accept list the composer's file picker uses", () => {

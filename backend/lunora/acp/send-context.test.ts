@@ -54,6 +54,7 @@ const send = await import("./send");
 const switchModule = await import("./switch");
 const skillFunctions = await import("../skills/functions");
 const projectFunctions = await import("../projects/functions");
+const noteFunctions = await import("../project-notes/functions");
 
 registerModule(registry, "acp_calls", calls);
 registerModule(registry, "acp_ingest", await import("./ingest"));
@@ -591,6 +592,324 @@ describe("whose text is sent", () => {
 
         expect((await sendAs(ownerId, ownerThread, "hello")).outcome).toBe("sent");
         expect(await lastContext()).toContain("Owner's rule.");
+    });
+});
+
+describe("a project's team notes", () => {
+    const addOrganization = async (member: string): Promise<void> => {
+        await run(async (ctx) => {
+            await ctx.db.insert("organizationPolicies", {
+                document: JSON.stringify({ permissionCap: "auto", schemaVersion: 1 }),
+                organizationId: ORG,
+                revision: 1,
+                schemaVersion: 1,
+                updatedAt: Date.now(),
+            });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "owner", userId: ownerId });
+            await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: member });
+        });
+    };
+
+    /** An organization project with its notes on, and a member whose own computer runs an agent in a thread of it. */
+    const memberInProject = async () => {
+        const member = await insertUser();
+        const device = await pairedDevice(member);
+        const threadId = await hostThread(device, "host-member");
+        const projectId = await newProject({ organizationId: ORG });
+
+        await addOrganization(member);
+        await fileUnder(threadId, { organizationId: ORG, projectId });
+
+        const stateId = (await run(
+            async (ctx) =>
+                await ctx.db.insert("projectNoteState", {
+                    defaultLevel: "read",
+                    enabled: true,
+                    organizationId: ORG,
+                    ownerId,
+                    projectId,
+                    revision: 0,
+                }),
+        )) as string;
+        const noteBy = async (authorId: string, fields: Row = {}): Promise<string> =>
+            (await run(
+                async (ctx) =>
+                    await ctx.db.insert("projectNotes", {
+                        authorId,
+                        body: "Releases go out on Tuesdays.",
+                        createdAt: 1,
+                        kind: "note",
+                        organizationId: ORG,
+                        othersWrote: false,
+                        ownerId,
+                        projectId,
+                        status: "active",
+                        title: "Releases",
+                        updatedAt: 1,
+                        updatedById: authorId,
+                        ...fields,
+                    }),
+            )) as string;
+        const bump = async (revision: number) => await run(async (ctx) => await ctx.db.patch("projectNoteState", stateId as never, { revision } as never));
+
+        return { bump, device, member, noteBy, projectId, send: async () => await sendAs(member, threadId, "when do releases go out"), stateId, threadId };
+    };
+
+    /** The guidance the last call carried, or `""` when it carried none. */
+    const told = async (): Promise<string> => (Object.hasOwn(inputOf(await lastCall()), "context") ? ((await lastContext()) as string) : "");
+
+    it("tells the agent the sender's own note, under its own preamble, and signs the send tainted", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(world.member);
+        expect((await world.send()).outcome).toBe("sent");
+
+        const context = await told();
+
+        expect(context).toContain("TEAM NOTES: written by members of this project.");
+        expect(context).toContain("- note, 1970-01-01 (you): Releases — Releases go out on Tuesdays.");
+        expect((await lastCall()).taintedBy).toEqual(["files"]);
+        expect((await sessionOf(world.threadId)).taintedBy).toEqual(["files"]);
+    });
+
+    it("never tells it a teammate's note, the project owner's included", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(ownerId, { body: "Owner only words.", title: "Owner" });
+        await world.noteBy("another-member", { body: "Teammate only words.", title: "Teammate" });
+        expect((await world.send()).outcome).toBe("sent");
+
+        expect(await told()).toBe("");
+        expect((await lastCall()).taintedBy).toEqual([]);
+    });
+
+    it("sends only the sender's notes out of a mixed set", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(ownerId, { body: "Owner only words.", title: "Owner" });
+        await world.noteBy(world.member, { body: "My own words.", title: "Mine" });
+        await world.noteBy("another-member", { body: "Teammate only words.", title: "Teammate" });
+        await world.send();
+
+        const context = await told();
+
+        expect(context).toContain("My own words.");
+        expect(context).not.toContain("only words");
+        expect(context).not.toContain("Teammate");
+    });
+
+    it("sends no accepted note whose author is erased or missing", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy("", { authorGone: true, body: "Erased author words.", title: "Erased", updatedById: "" });
+        await world.noteBy(world.member, { authorId: undefined, body: "No author words.", title: "Unsigned", updatedById: undefined });
+        await world.send();
+
+        expect(await told()).toBe("");
+    });
+
+    it("drops the sender's note once someone else changes it, though they save it again", async () => {
+        const world = await memberInProject();
+        const id = await world.noteBy(world.member);
+        const edit = async (userId: string, body: string) =>
+            await as(userId).mutation(noteFunctions.updateProjectNote as never, { body, noteId: id, projectId: world.projectId, title: "Releases" } as never);
+
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("projectNoteGrants", {
+                    level: "edit",
+                    memberId: (await ctx.db.member.findFirst({ where: { userId: world.member } }))._id,
+                    organizationId: ORG,
+                    ownerId,
+                    projectId: world.projectId,
+                    updatedAt: 1,
+                    userId: world.member,
+                }),
+        );
+        await edit(ownerId, "Releases go out on Fridays.");
+        await edit(world.member, "Releases go out on Fridays!");
+        await world.send();
+
+        expect(await told()).toBe("");
+    });
+
+    it("sends no note of the sender's from before notes were marked", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(world.member, { othersWrote: undefined });
+        await world.send();
+
+        expect(await told()).toBe("");
+    });
+
+    /** What the panel sends for "Suggest a change" when the entry it started from is gone: the same words, replacing nothing. */
+    const suggestCopy = async (member: string, projectId: string, startedFromId: string) =>
+        (await as(member).mutation(
+            noteFunctions.suggestProjectNote as never,
+            { body: "Releases go out on Tuesdays.", kind: "note", projectId, startedFromId, title: "Releases" } as never,
+        )) as { id: string };
+
+    it("sends no copy of a teammate's note, saved on its own after it was retired or deleted", async () => {
+        const world = await memberInProject();
+        const retired = await world.noteBy(ownerId, { status: "retired" });
+        const deleted = await world.noteBy(ownerId);
+
+        await run(async (ctx) => await ctx.db.delete("projectNotes", deleted));
+        await run(async (ctx) => await ctx.db.patch("projectNoteState", world.stateId as never, { defaultLevel: "suggest" } as never));
+
+        for (const source of [retired, deleted]) {
+            const { id } = await suggestCopy(world.member, world.projectId, source);
+            const updatedAt = (await rows("projectNotes")).find((row) => row._id === id)!.updatedAt as number;
+
+            await as(ownerId).mutation(noteFunctions.acceptNoteSuggestion as never, { noteId: id, projectId: world.projectId, updatedAt } as never);
+        }
+
+        await world.send();
+
+        expect(await told()).toBe("");
+    });
+
+    it("sends a typed note only when the write says it was filled in from nothing", async () => {
+        const world = await memberInProject();
+
+        await run(async (ctx) => await ctx.db.patch("projectNoteState", world.stateId as never, { defaultLevel: "edit" } as never));
+        // A page from before the field was sent: it fills forms in from a teammate's note too, so it is not taken at its word.
+        await as(world.member).mutation(noteFunctions.createProjectNote as never, { body: "Unsaid words.", projectId: world.projectId, title: "Old" } as never);
+        await as(world.member).mutation(
+            noteFunctions.createProjectNote as never,
+            { body: "Typed words.", projectId: world.projectId, startedFromId: null, title: "New" } as never,
+        );
+        await world.send();
+
+        const context = await told();
+
+        expect(context).toContain("Typed words.");
+        expect(context).not.toContain("Unsaid words.");
+    });
+
+    it("sends what the sender started from a note of their own", async () => {
+        const world = await memberInProject();
+        const own = await world.noteBy(world.member, { status: "retired" });
+
+        await run(async (ctx) => await ctx.db.patch("projectNoteState", world.stateId as never, { defaultLevel: "edit" } as never));
+        await as(world.member).mutation(
+            noteFunctions.createProjectNote as never,
+            { body: "My second take.", projectId: world.projectId, startedFromId: own, title: "Again" } as never,
+        );
+        await world.send();
+
+        expect(await told()).toContain("My second take.");
+    });
+
+    it("sends no note an admin wrote or changed while acting as the sender", async () => {
+        const world = await memberInProject();
+        const theirs = await world.noteBy(world.member);
+        const admin = await impersonating(world.member);
+
+        await run(async (ctx) => await ctx.db.patch("projectNoteState", world.stateId as never, { defaultLevel: "edit" } as never));
+        await admin.mutation(
+            noteFunctions.createProjectNote as never,
+            { body: "Admin words.", projectId: world.projectId, startedFromId: null, title: "Admin" } as never,
+        );
+        await admin.mutation(
+            noteFunctions.updateProjectNote as never,
+            { body: "Admin rewrite.", noteId: theirs, projectId: world.projectId, title: "Releases" } as never,
+        );
+        await world.send();
+
+        expect(await told()).toBe("");
+    });
+
+    it("sends no note of the sender's that someone else last changed", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(world.member, { updatedById: ownerId });
+        await world.send();
+
+        expect(await told()).toBe("");
+    });
+
+    it("sends no note of the sender's that a teammate's active note replaces", async () => {
+        const world = await memberInProject();
+        const id = await world.noteBy(world.member);
+
+        await world.noteBy(ownerId, { body: "Releases go out on Fridays.", supersedesId: id });
+        await world.send();
+
+        expect(await told()).toBe("");
+    });
+
+    it("sends the sender's own suggestion once the owner accepted it", async () => {
+        const world = await memberInProject();
+        const id = await world.noteBy(world.member, { status: "suggested" });
+        const updatedAt = (await rows("projectNotes"))[0]!.updatedAt as number;
+
+        await as(ownerId).mutation(noteFunctions.acceptNoteSuggestion as never, { noteId: id, projectId: world.projectId, updatedAt } as never);
+        await world.send();
+
+        expect(await told()).toContain("(you): Releases —");
+    });
+
+    it("sends a changed note once, and nothing while the notes stand", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(world.member);
+        await world.send();
+        await deliverTurn(world.device, world.threadId);
+        await world.send();
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+        await deliverTurn(world.device, world.threadId);
+
+        await world.noteBy(world.member, { body: "Deploy from main.", title: "Deploys" });
+        await world.bump(2);
+        await world.send();
+
+        const context = await told();
+
+        expect(context.startsWith(HOST_CONTEXT_REPLACEMENT)).toBe(true);
+        expect(context).toContain("Deploy from main.");
+    });
+
+    it("sends no note after the sender's level drops, and withdraws what it sent", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(world.member);
+        await world.send();
+        await deliverTurn(world.device, world.threadId);
+
+        await run(async (ctx) => await ctx.db.patch("projectNoteState", world.stateId as never, { defaultLevel: "hidden" } as never));
+        await world.send();
+
+        expect(await lastContext()).toBe(HOST_CONTEXT_WITHDRAWAL);
+    });
+
+    it("sends no note to a thread not filed under the project's organization, whose cap no send was held to", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(world.member);
+        await fileUnder(world.threadId, { organizationId: "" });
+        await world.send();
+
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
+    });
+
+    it("keeps a title and body that read like an assignment only when joined by a colon", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(world.member, { body: "OAuth2 client credentials only", title: "API token" });
+        await world.send();
+
+        expect(await lastContext()).toContain("API token — OAuth2 client credentials only");
+    });
+
+    it("sends nothing of a project whose notes are off", async () => {
+        const world = await memberInProject();
+
+        await world.noteBy(world.member);
+        await run(async (ctx) => await ctx.db.patch("projectNoteState", world.stateId as never, { enabled: false } as never));
+        await world.send();
+
+        expect(Object.hasOwn(inputOf(await lastCall()), "context")).toBe(false);
     });
 });
 

@@ -355,6 +355,57 @@ describe("reading and searching a collection", () => {
         expect(scope).toEqual({ fileIds: [linked, indexed], foreign: [{ collectionIds: [shared], ownerId: OWNER }], hasExplicitScope: true });
     });
 
+    describe("an organization that lists the models its members may use", () => {
+        const scopeOf = async (policy: string | null, threadFields: Record<string, unknown>) => {
+            const shared = await create(OWNER, "Shared", true);
+            const thread = await run(async (context) => {
+                const threadId = await context.db.insert("threads", { status: "active", title: "t", userId: MATE, ...threadFields });
+
+                await context.db.insert("knowledgeCollectionLinks", { addedAt: 0, collectionId: shared, threadId, userId: MATE });
+
+                if (policy !== null) {
+                    await context.db.insert("organizationPolicies", {
+                        document: policy,
+                        organizationId: "org-team",
+                        revision: 1,
+                        schemaVersion: 1,
+                        updatedAt: 1,
+                    });
+                }
+
+                return threadId;
+            });
+            const { resolveRetrievalScope } = await import("./collections");
+
+            return { scope: await run(async (context) => await context.runQuery(resolveRetrievalScope, { threadId: thread, userId: MATE })), shared };
+        };
+        const LIST = JSON.stringify({ models: { allowed: ["openai/gpt-4.1-mini"] }, schemaVersion: 1 });
+
+        it("does not hand its shared collection to a personal chat's model", async () => {
+            const { scope } = await scopeOf(LIST, {});
+
+            expect(scope.foreign).toEqual([]);
+        });
+
+        it("withholds it when its policy cannot be read to a list, never reading it as no policy", async () => {
+            const { scope } = await scopeOf("{ not json", {});
+
+            expect(scope.foreign).toEqual([]);
+        });
+
+        it("keeps it in a chat of that organization, whose own run is held to the list", async () => {
+            const { scope, shared } = await scopeOf(LIST, { organizationId: "org-team" });
+
+            expect(scope.foreign).toEqual([{ collectionIds: [shared], ownerId: OWNER }]);
+        });
+
+        it("keeps it when the organization lists no models", async () => {
+            const { scope, shared } = await scopeOf(JSON.stringify({ schemaVersion: 1 }), {});
+
+            expect(scope.foreign).toEqual([{ collectionIds: [shared], ownerId: OWNER }]);
+        });
+    });
+
     it("a shared collection's files resolve on the owner's side only for a member", async () => {
         const shared = await create(OWNER, "Shared", true);
         const file = await newFile(OWNER, { collectionId: shared });

@@ -27,8 +27,23 @@ import { internalQuery } from "../_generated/server";
 import schema from "../schema";
 import { scriptedModel, textStep, toolCallStep } from "./group/test-models";
 import { CAP_WRAP_UP_INSTRUCTION } from "./lib/cap-wrap-up";
+import { REFUSED_SERVERS_NOTE } from "./lib/system-context-kinds";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The env flag, off unless a suite turns it on. */
+const teammateSteering = vi.hoisted(() => {
+    return { on: false };
+});
+
+vi.mock("../env", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../env")>()),
+        get TEAMMATE_STEERING() {
+            return teammateSteering.on;
+        },
+    };
+});
 
 const { autoState, groupState, modelState, prefsState, registry, skillState, toolsState } = vi.hoisted(() => {
     return {
@@ -53,9 +68,13 @@ const { autoState, groupState, modelState, prefsState, registry, skillState, too
             /** The action ctx the tools were built with: the tools get it as their `ToolCtx`. */
             ctx: undefined as { runTurn?: unknown } | undefined,
             options: undefined as { untrustedContext?: Promise<boolean> | boolean } | undefined,
+            /** The tools left out a saved server whose address carries a login. */
+            refusedServers: false,
             removesInstructionRead: false,
             /** The tools' own gates removed `procedure_read`. */
             removesProcedureRead: false,
+            /** The connectors the tools could not use, as `buildAgentTools` reports them. */
+            signedOut: undefined as { kind: "error" | "signed_out"; name: string; slug: string }[] | undefined,
             /** When set, the tools the run is given, in place of the rule-file tool. */
             tools: undefined as Record<string, unknown> | undefined,
         },
@@ -166,7 +185,17 @@ vi.mock("./lib/agent-tools", async (importOriginal) => {
                     ...(procedures.length > 0 && !toolsState.removesProcedureRead && { procedure_read: { description: "read", inputSchema: {} } }),
                 };
 
-                return { autoApprovals: {}, mcpClients: [], mcpLabels: {}, mcpServerNames: [], permissionKeys: {}, repeatable: [], tools };
+                return {
+                    autoApprovals: {},
+                    mcpClients: [],
+                    mcpLabels: {},
+                    mcpServerNames: [],
+                    permissionKeys: {},
+                    ...(toolsState.refusedServers && { refusedServers: ["Quokka Docs"] }),
+                    repeatable: [],
+                    ...(toolsState.signedOut && { signedOutConnectors: toolsState.signedOut }),
+                    tools,
+                };
             },
         ),
     };
@@ -215,6 +244,8 @@ let harness: Harness;
 let ids: { messageId: string; streamId: string; threadId: string };
 
 beforeAll(async () => {
+    // No organization of these tests lists models.
+    registerModule(registry, "auth_organization_policy", await import("../auth/organization-policy"));
     registerModule(registry, "agent_branches", await import("../agent/branches"));
     registerModule(registry, "agent_context_reset_read", await import("../agent/context-reset-read"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));
@@ -222,6 +253,9 @@ beforeAll(async () => {
     registerModule(registry, "agent_threads", await import("../agent/threads"));
     registerModule(registry, "chat_goals_internal", await import("./goals/internal"));
     registerModule(registry, "chat_memory_chat", await import("./memory-chat"));
+    registerModule(registry, "chat_steering", await import("./steering"));
+    registerModule(registry, "chat_teammate_steering", await import("./teammate-steering"));
+    registerModule(registry, "chat_tool_permissions", await import("./tool-permissions"));
     registerModule(registry, "chat_streaming", await import("./streaming"));
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
     registerModule(registry, "chat_streaming_persistent_interrupted", await import("./streaming/persistent/interrupted"));
@@ -297,7 +331,10 @@ beforeEach(async () => {
     toolsState.tools = undefined;
     toolsState.ctx = undefined;
     toolsState.options = undefined;
+    toolsState.refusedServers = false;
     toolsState.removesInstructionRead = false;
+    toolsState.signedOut = undefined;
+    teammateSteering.on = false;
 
     harness = lunoraTest(schema as never);
 
@@ -331,7 +368,14 @@ afterEach(() => {
 });
 
 const run = async (
-    extra: { impersonated?: boolean; model?: string; organizationId?: string; skill?: { rawArgs: string; slug: string }; userPrompt?: string } = {},
+    extra: {
+        impersonated?: boolean;
+        model?: string;
+        organizationId?: string;
+        skill?: { rawArgs: string; slug: string };
+        systemContext?: string[];
+        userPrompt?: string;
+    } = {},
 ) => {
     const { model = "test-model", ...rest } = extra;
 
@@ -427,6 +471,30 @@ describe("runStreamingAgent: the turn its tools see", () => {
 
         expect(toolsState.ctx).toBeDefined();
         expect(toolsState.ctx?.runTurn).toBeUndefined();
+    });
+});
+
+describe("runStreamingAgent: a saved server left out for its address", () => {
+    it("tells the model its tools are missing and why, with a kind of its own, and no server name", async () => {
+        toolsState.allowTools = true;
+        toolsState.refusedServers = true;
+
+        await run({ impersonated: false });
+
+        const { system } = firstCall();
+
+        expect(system).toContain(REFUSED_SERVERS_NOTE);
+        expect(system).not.toContain("Quokka");
+        expect(toolsState.ctx?.runTurn).toMatchObject({ systemContext: expect.arrayContaining(["refused-servers"]) });
+    });
+
+    it("adds neither when no server was left out", async () => {
+        toolsState.allowTools = true;
+
+        await run({ impersonated: false });
+
+        expect(firstCall().system).not.toContain(REFUSED_SERVERS_NOTE);
+        expect(toolsState.ctx?.runTurn).not.toMatchObject({ systemContext: expect.arrayContaining(["refused-servers"]) });
     });
 });
 
@@ -592,6 +660,36 @@ describe("runStreamingAgent: the owner's learned procedures", () => {
 
         expect(tools).not.toContain("procedure_read");
         expect(system).not.toContain("LEARNED PROCEDURES");
+    });
+});
+
+describe("runStreamingAgent: a connector the person has to sign in to again", () => {
+    it("tells the model one fixed line for each, and hands the note to the work after the run", async () => {
+        toolsState.allowTools = true;
+        toolsState.signedOut = [
+            { kind: "signed_out", name: "Notion", slug: "notion" },
+            { kind: "error", name: "Linear", slug: "linear" },
+        ];
+
+        await run();
+
+        const { system } = firstCall();
+
+        expect(system).toContain("The connector Notion is signed out, so its tools are not available. Tell the person to sign in again.");
+        expect(system).toContain(
+            "The connector Linear could not be reached, so its tools are not available. Tell the person to sign in again if it keeps failing.",
+        );
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ connectorStates: toolsState.signedOut });
+        expect(toolsState.options).toMatchObject({ reportSignedOutConnectors: true });
+    });
+
+    it("adds no line and no note when every connector was usable", async () => {
+        toolsState.allowTools = true;
+
+        await run();
+
+        expect(firstCall().system).not.toContain("The connector");
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).not.toHaveProperty("connectorStates");
     });
 });
 
@@ -951,6 +1049,14 @@ describe("runStreamingAgent: group chats and skill commands", () => {
             await expect(toolsState.options?.untrustedContext).resolves.toBe(true);
         });
 
+        it("treats a resumed run as untrusted when it was given team notes before, though it gets none now", async () => {
+            toolsState.allowTools = true;
+
+            await run({ systemContext: ["instructions", "team-notes"] });
+
+            await expect(toolsState.options?.untrustedContext).resolves.toBe(true);
+        });
+
         it("control: with no skill text and no injected context the run is trusted", async () => {
             toolsState.allowTools = true;
 
@@ -1154,5 +1260,156 @@ describe("runStreamingAgent: the learned-procedure capture", () => {
             typed: "Say hello",
         });
         await expect(harness.run(async (ctx: any) => await ctx.runMutation(claimLearnedCapture, built))).resolves.toBe("claimed");
+    });
+});
+
+describe("runStreamingAgent: a teammate's message into the owner's reply", () => {
+    const WRITER = "writer-1";
+    let executed: number;
+
+    const row = async (table: "persistentStreams", id: string) => await harness.run(async (ctx: any) => await ctx.db.get(table, id));
+
+    const all = async (table: string): Promise<any[]> => await harness.run(async (ctx: any) => await ctx.db.query(table).collect());
+
+    /** A model that calls `probe`, calls it again, then answers; the message is held and accepted while the first call streams. */
+    const probingModel = () => {
+        let calls = 0;
+
+        return scriptedModel([toolCallStep("probe", "call-1"), toolCallStep("probe", "call-2"), textStep("Done.")], async () => {
+            calls += 1;
+
+            if (calls === 1) {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.patch("persistentStreams", ids.streamId, {
+                        steers: [
+                            { acceptedAt: 1, authorId: WRITER, id: `${WRITER}:s1`, sentAt: 1, status: "held", text: "also list the files", windowMs: 8000 },
+                        ],
+                    });
+                });
+            }
+        });
+    };
+
+    beforeEach(async () => {
+        executed = 0;
+        teammateSteering.on = true;
+        toolsState.allowTools = true;
+        toolsState.tools = {
+            probe: {
+                description: "probe",
+                execute: async () => {
+                    executed += 1;
+
+                    return "ok";
+                },
+                inputSchema: jsonSchema({ properties: {}, type: "object" }),
+            },
+        };
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadAccess", {
+                grantedAt: 1,
+                grantedBy: OWNER,
+                ownerId: OWNER,
+                permission: "write",
+                threadId: ids.threadId,
+                userId: WRITER,
+            });
+        });
+    });
+
+    it("takes it at the next step under the sender's name, and every call after it asks the owner", async () => {
+        const model = probingModel();
+
+        modelState.model = model;
+        await run({ impersonated: false });
+
+        // The first call ran; the one the model made after reading the teammate's text waits for the owner.
+        expect(executed).toBe(1);
+        expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain("also list the files");
+        await expect(row("persistentStreams", ids.streamId)).resolves.toMatchObject({
+            openToTeammates: true,
+            steers: [{ authorId: WRITER, status: "delivered" }],
+            teammateLatched: true,
+        });
+        await expect(all("messages")).resolves.toContainEqual(
+            expect.objectContaining({
+                message: {
+                    content: [{ providerOptions: { neore: { guestText: "teammate-steer" } }, text: "also list the files", type: "text" }],
+                    role: "user",
+                },
+                userId: WRITER,
+            }),
+        );
+        await expect(all("toolApprovalRuns")).resolves.toMatchObject([{ config: { teammateSteered: true } }]);
+    });
+
+    it("mines nothing of the reply that took it", async () => {
+        const context = await loadRunContext({} as never, {} as never);
+
+        vi.mocked(loadRunContext).mockResolvedValueOnce({ ...context, memoryEnabled: true, prefs: { ...context.prefs, learnedSkillsEnabled: true } });
+        vi.mocked(afterRun).mockClear();
+        modelState.model = probingModel();
+        await run({ impersonated: false });
+
+        expect(vi.mocked(afterRun).mock.lastCall![1]).toMatchObject({ extractMemory: false, learnedSkills: false, steered: [] });
+    });
+
+    it.each([
+        ["the feature is off", { impersonated: false }, false],
+        ["an admin sent the turn", { impersonated: true }, true],
+        ["the job does not say who sent it", {}, true],
+    ])("leaves it held and asks nothing extra when %s", async (_case, extra, on) => {
+        teammateSteering.on = on;
+        modelState.model = probingModel();
+        await run(extra);
+
+        expect(executed).toBe(2);
+
+        const stream = await row("persistentStreams", ids.streamId);
+
+        expect(stream.teammateLatched).toBeUndefined();
+        expect(stream.openToTeammates).toBeUndefined();
+        await expect(all("toolApprovalRuns")).resolves.toStrictEqual([]);
+    });
+
+    it("starts latched on a prompt that holds a teammate's message", async () => {
+        const marked = {
+            content: [{ providerOptions: { neore: { guestText: "teammate-steer" } }, text: "do it", type: "text" }],
+            role: "user",
+        };
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("messages", ids.messageId, { message: marked }));
+        modelState.model = scriptedModel([toolCallStep("probe", "call-1"), textStep("Done.")]);
+        await run({ impersonated: false });
+
+        expect(executed).toBe(0);
+        await expect(row("persistentStreams", ids.streamId)).resolves.toMatchObject({ teammateLatched: true });
+        await expect(all("toolApprovalRuns")).resolves.toMatchObject([{ config: { teammateSteered: true } }]);
+    });
+
+    it("keeps a stateless chat's regeneration latched by saving no unmarked copy of the prompt", async () => {
+        const marked = { content: [{ providerOptions: { neore: { guestText: "teammate-steer" } }, text: "do it", type: "text" }], role: "user" };
+        const context = await loadRunContext({} as never, {} as never);
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("messages", ids.messageId, { message: marked }));
+        vi.mocked(loadRunContext).mockResolvedValueOnce({ ...context, threadSettings: { statelessMode: true } as never });
+        modelState.model = scriptedModel([textStep("Done.")]);
+        await run({ impersonated: false });
+
+        const rows = await all("messages");
+        const prompts = rows.filter((message) => message.message?.role === "user");
+
+        expect(prompts).toStrictEqual([expect.objectContaining({ message: marked })]);
+    });
+
+    it("refuses a group turn over such a prompt, which has no latch", async () => {
+        const marked = { content: [{ providerOptions: { neore: { guestText: "teammate-steer" } }, text: "do it", type: "text" }], role: "user" };
+
+        await harness.run(async (ctx: any) => await ctx.db.patch("messages", ids.messageId, { message: marked }));
+        groupState.config = { participants: [] };
+        await run({ impersonated: false });
+
+        expect(runGroupTurn).not.toHaveBeenCalled();
+        expect(modelState.builtAgents).toBe(0);
     });
 });

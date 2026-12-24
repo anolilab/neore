@@ -148,11 +148,17 @@ vi.mock("@/lib/lunora/crpc", async () => {
 
     return {
         useCRPC: () => node([]),
-        // The fork is an action; the composer tests do not run it.
+        // The fork is an action: a test scripts its answer (`forkResult`) or its refusal (`forkError`).
         useLunoraActionOptions: () => {
             return {
-                mutationFn: async () => {
-                    return { started: true };
+                mutationFn: async (args: unknown) => {
+                    harness.calls.push(["fork", args]);
+
+                    if (harness.data.forkError !== undefined) {
+                        throw harness.data.forkError;
+                    }
+
+                    return harness.data.forkResult ?? { started: true };
                 },
             };
         },
@@ -2811,6 +2817,245 @@ describe("the agent's slash commands", () => {
 
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]).toEqual(["send", expect.objectContaining({ text: "/compact" })]);
+    });
+});
+
+describe("/fork in the coding-agent composer", () => {
+    const forks = { groups: { sessions: { fork: { degradation: "none", supported: true } } }, reportedAt: 1, version: 1 };
+    const COMMANDS = [
+        { description: "Compact the context", name: "compact" },
+        { description: "Review the changes", name: "review" },
+    ];
+    // A session that can fork: the agent forks sessions, listed its commands, and has ended a turn.
+    const forkable = (fields: Record<string, unknown> = {}) =>
+        session({ agentLabel: "Example agent", agentState: { availableCommands: COMMANDS }, capabilities: forks, lastEndReason: "finished", ...fields });
+    const typeInto = (box: HTMLTextAreaElement, value: string) => {
+        fireEvent.focus(box);
+        fireEvent.change(box, { target: { selectionStart: value.length, value } });
+    };
+    // Enter with the menu closed: the typed command goes through the send path, as a message would.
+    const submitTyped = (box: HTMLTextAreaElement, value: string) => {
+        typeInto(box, value);
+        fireEvent.keyDown(box, { key: "Escape" });
+        fireEvent.keyDown(box, { key: "Enter" });
+    };
+    const FORK_DIALOG = "Fork this chat?";
+
+    beforeEach(() => {
+        Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: vi.fn(), writable: true });
+        vi.mocked(toast.info).mockClear();
+    });
+
+    it("is listed in the menu beside the agent's own commands, with no agent badge", async () => {
+        mount(forkable());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "/fo");
+
+        const [option] = screen.getAllByRole("option");
+
+        expect(screen.getAllByRole("option")).toHaveLength(1);
+        expect(option?.textContent).toContain("/fork");
+        expect(option?.textContent).toContain("Fork this chat from its last reply into a new chat");
+        expect(option?.textContent).not.toContain("Example agent");
+    });
+
+    it("opens the fork confirmation when picked from the menu, keeping the draft, and sends nothing", async () => {
+        mount(forkable());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "/fo");
+        fireEvent.keyDown(box, { key: "Enter" });
+
+        expect(await screen.findByText(FORK_DIALOG)).toBeTruthy();
+        expect(box.value).toBe("/fork ");
+        expect(sendCalls()).toEqual([]);
+    });
+
+    it("opens the same confirmation for a typed /fork sent with Enter, which is never sent to the agent", async () => {
+        mount(forkable());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        submitTyped(box, "/fork");
+
+        expect(await screen.findByText(FORK_DIALOG)).toBeTruthy();
+        expect(box.value).toBe("/fork");
+        expect(sendCalls()).toEqual([]);
+        expect(harness.calls.filter(([name]) => name === "fork")).toEqual([]);
+    });
+
+    it("forks only once the confirmation is accepted, then takes the command from the draft", async () => {
+        mount({ ...forkable(), forkResult: { started: true, threadId: "fork-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        submitTyped(box, "/fork");
+        await screen.findByText(FORK_DIALOG);
+
+        fireEvent.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
+
+        await waitFor(() => expect(box.value).toBe(""));
+        expect(harness.calls.filter(([name]) => name === "fork")).toEqual([["fork", expect.objectContaining({ threadId: "thread-1" })]]);
+        expect(sendCalls()).toEqual([]);
+    });
+
+    it("keeps the draft when the server refuses the fork", async () => {
+        mount({
+            ...forkable(),
+            forkError: Object.assign(new Error("This chat is still replying. Fork it once the reply has finished."), { code: "CONFLICT" }),
+        });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        submitTyped(box, "/fork");
+        await screen.findByText(FORK_DIALOG);
+        fireEvent.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
+
+        await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith("This chat is still replying. Fork it once the reply has finished."));
+        expect(box.value).toBe("/fork");
+    });
+
+    it("leaves text typed after the command alone, runs nothing and says so", async () => {
+        mount(forkable());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        submitTyped(box, "/fork try another way");
+
+        await waitFor(() => expect(toast.info).toHaveBeenCalledWith("/fork takes no text after it. Remove the text to fork this chat."));
+        expect(box.value).toBe("/fork try another way");
+        expect(screen.queryByText(FORK_DIALOG)).toBeNull();
+        expect(sendCalls()).toEqual([]);
+    });
+
+    it("is not offered while a turn runs, and a typed /fork is neither sent nor queued", async () => {
+        mount({ ...forkable(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
+        typeInto(box, "/fo");
+        expect(screen.queryByRole("option")).toBeNull();
+
+        submitTyped(box, "/fork");
+
+        await waitFor(() => expect(toast.info).toHaveBeenCalledWith("Wait for the reply to finish, then try again."));
+        expect(box.value).toBe("/fork");
+        expect(sendCalls()).toEqual([]);
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toEqual([]);
+    });
+
+    it("is not queued or used to stop the reply by the Interrupt and send button: it says to wait, and the draft stays", async () => {
+        mount({ ...forkable(), "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "/fork");
+        fireEvent.keyDown(box, { key: "Escape" });
+        fireEvent.click(await screen.findByRole("button", { name: "Interrupt and send" }));
+
+        await waitFor(() => expect(toast.info).toHaveBeenCalledWith("Wait for the reply to finish, then try again."));
+        expect(box.value).toBe("/fork");
+        expect(harness.calls.some(([name]) => name === "acp.remote.cancelHostTurn")).toBe(false);
+        expect(usePromptQueueStore.getState().queues["thread-1"]?.items ?? []).toEqual([]);
+        expect(sendCalls()).toEqual([]);
+    });
+
+    describe("a queued message edited into /fork", () => {
+        const QUEUE_EDIT = "Edit queued message";
+        const QUEUED_MESSAGE = "then run the tests";
+        const queueOne = async (running: Record<string, unknown>) => {
+            mount({ ...running, "chat.streaming.getActiveStreamForThread": { streamId: "stream-1" } });
+
+            const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+            fireEvent.change(box, { target: { value: QUEUED_MESSAGE } });
+            fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+            fireEvent.click(await screen.findByRole("button", { name: EDIT_BUTTON }));
+            fireEvent.change(screen.getByLabelText(QUEUE_EDIT), { target: { value: "/fork" } });
+            fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        };
+        const queuedTexts = () => usePromptQueueStore.getState().queues["thread-1"]?.items.map((item) => item.text);
+
+        it("is refused with a message and the editor stays open with the typed text", async () => {
+            await queueOne(forkable());
+
+            await waitFor(() => expect(toast.info).toHaveBeenCalledWith("/fork cannot be queued. Remove it from the message to save your edit."));
+            expect(queuedTexts()).toEqual([QUEUED_MESSAGE]);
+            expect((screen.getByLabelText(QUEUE_EDIT) as HTMLTextAreaElement).value).toBe("/fork");
+        });
+
+        it("is saved when the agent lists a fork command of its own", async () => {
+            await queueOne(forkable({ agentState: { availableCommands: [{ description: "The agent's own fork", name: "fork" }] } }));
+
+            await waitFor(() => expect(queuedTexts()).toEqual(["/fork"]));
+            expect(toast.info).not.toHaveBeenCalled();
+        });
+    });
+
+    it("is not listed before the session has ended a turn, but a typed /fork still reaches the server's answer, never the agent", async () => {
+        mount(session({ agentLabel: "Example agent", agentState: { availableCommands: COMMANDS }, capabilities: forks }));
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "/fo");
+        expect(screen.queryByRole("option")).toBeNull();
+
+        submitTyped(box, "/fork");
+
+        expect(await screen.findByText(FORK_DIALOG)).toBeTruthy();
+        expect(box.value).toBe("/fork");
+        expect(sendCalls()).toEqual([]);
+    });
+
+    it("is not offered to an agent that cannot fork a session", async () => {
+        mount(forkable({ capabilities: { groups: {}, reportedAt: 0, version: 1 } }));
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "/fo");
+        expect(screen.queryByRole("option")).toBeNull();
+
+        submitTyped(box, "/fork");
+
+        await waitFor(() => expect(toast.info).toHaveBeenCalledWith("This agent cannot fork a session."));
+        expect(sendCalls()).toEqual([]);
+    });
+
+    it("leaves an agent's own fork command to the agent: listed as its own, and sent to it as before", async () => {
+        mount(forkable({ agentState: { availableCommands: [...COMMANDS, { description: "The agent's own fork", name: "fork" }] } }));
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "/fo");
+
+        const options = screen.getAllByRole("option");
+
+        expect(options).toHaveLength(1);
+        expect(options[0]?.textContent).toContain("The agent's own fork");
+        expect(options[0]?.textContent).toContain("Example agent");
+
+        submitTyped(box, "/fork");
+
+        await waitFor(() => expect(sendCalls()).toHaveLength(1));
+        expect(screen.queryByText(FORK_DIALOG)).toBeNull();
+    });
+
+    it("is offered to an agent that has not listed commands: it has no fork of its own to keep", async () => {
+        mount(session({ capabilities: forks, lastEndReason: "finished" }));
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        typeInto(box, "/fo");
+        expect(screen.getAllByRole("option")).toHaveLength(1);
+
+        submitTyped(box, "/fork");
+
+        expect(await screen.findByText(FORK_DIALOG)).toBeTruthy();
+        expect(sendCalls()).toEqual([]);
     });
 });
 

@@ -56,6 +56,8 @@ export interface BeginOAuthFlowOptions {
     /** A pre-registered client, or `null` to register one dynamically (or use the hosted metadata document). */
     envClient: (EnvOAuthClient & { prefix: string }) | null;
     mcpUrl: string;
+    /** A chat path (`lib/return-to.ts`) the callback page returns to; the caller has already judged it. */
+    returnTo?: string;
     /** Scopes to request; empty means "whatever the server advertises". */
     scopes: string[];
     /** What completion stores the grant against. */
@@ -159,6 +161,7 @@ export const beginOAuthFlow = async (
             tokenEndpoint: authorizationServer.tokenEndpoint,
             tokenEndpointAuthMethod: client.tokenEndpointAuthMethod,
         },
+        ...(options.returnTo !== undefined && { returnTo: options.returnTo }),
         stateHash: await hashOAuthState(state),
         target,
         userId: ctx.user.userId,

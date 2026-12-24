@@ -162,8 +162,8 @@ export const improvePromptHttpAction = async (context: HttpActionCtx, request: R
         );
     }
 
-    // From the sign-in, never from the body: the space a thread with none of its own is read in. No thread, no idle notes to read.
-    const sessionOrganization = threadId ? sessionOrganizationArgs(await readSessionOrganization(context, userId)) : {};
+    // From the sign-in, never from the body: the space a thread with none of its own is read in, and the one whose model list applies.
+    const sessionOrganization = sessionOrganizationArgs(await readSessionOrganization(context, userId));
 
     try {
         const result = await context.runAction(internal.chat.functions.improvePrompt, {
@@ -209,7 +209,6 @@ const respondWithUserError = (error: unknown, fallback: string) => {
 
 const authenticateOptimizerRequest = async (
     context: HttpActionCtx,
-    threadId: string | undefined,
 ): Promise<Response | { sessionOrganization: ReturnType<typeof sessionOrganizationArgs>; userId: string; userPlan?: "free" | "premium" }> => {
     let user: BetterAuthUser | undefined;
 
@@ -237,7 +236,7 @@ const authenticateOptimizerRequest = async (
     }
 
     return {
-        sessionOrganization: threadId ? sessionOrganizationArgs(await readSessionOrganization(context, userId)) : {},
+        sessionOrganization: sessionOrganizationArgs(await readSessionOrganization(context, userId)),
         userId,
         userPlan: getUserTier({ plan: user.plan ?? null }) === "premium" ? "premium" : "free",
     };
@@ -263,7 +262,7 @@ export const optimizeSystemPromptHttpAction = async (context: HttpActionCtx, req
         return Response.json({ error: "Invalid thread ID format" }, { headers: { "Content-Type": "application/json" }, status: 400 });
     }
 
-    const auth = await authenticateOptimizerRequest(context, threadId);
+    const auth = await authenticateOptimizerRequest(context);
 
     if (auth instanceof Response) {
         return auth;
@@ -312,7 +311,7 @@ export const iteratePromptHttpAction = async (context: HttpActionCtx, request: R
         return Response.json({ error: "Invalid thread ID format" }, { headers: { "Content-Type": "application/json" }, status: 400 });
     }
 
-    const auth = await authenticateOptimizerRequest(context, threadId);
+    const auth = await authenticateOptimizerRequest(context);
 
     if (auth instanceof Response) {
         return auth;
@@ -2488,6 +2487,8 @@ const editMessageAttached = async (
                 model: model as string,
                 parentId: editedMessageId, // Use the edited message as parent
                 ...(hasNotTypedMarks(notTyped) && { notTyped }),
+                // From the sign-in, never from the body: the space of a chat with none of its own, whose model list holds for the reply.
+                ...sessionOrganizationArgs(await readSessionOrganization(context, userId)),
                 prompt: editedTextContent,
                 reasoningEffort: appThread?.reasoningEffort,
                 statelessMode: appThread?.statelessMode,
@@ -2902,6 +2903,9 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
         charge = mediaLimit.receipt;
     }
 
+    // The organization the sign-in is in, read by the server: the media model is held to its model list on a chat with none of its own.
+    const policyOrganizationId = sessionOrganizationArgs(await readSessionOrganization(context, authenticatedUserId)).organizationId;
+
     // Claimed once on the jobs queue (`lib/job-queue.ts`); if a delivery dies
     // mid-run, its pending row is failed rather than left spinning.
     // The lapse handler gets what it needs to give the charge back when the delivery died or never came (`chat/media-refund.ts`); the
@@ -2960,6 +2964,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                     referenceImages: streamingConfig.referenceImages === undefined ? undefined : referenceUrls,
                     requestedAt,
                     seed,
+                    ...(policyOrganizationId && { policyOrganizationId }),
                     threadId,
                     userId: authenticatedUserId,
                     // Note: quality and style are provider-specific and would need to be handled
@@ -2994,6 +2999,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                     // A reply to this prompt: a regenerate lands beside the earlier reply.
                     promptMessageId: messageId as Id<"messages">,
                     requestedAt,
+                    ...(policyOrganizationId && { policyOrganizationId }),
                     threadId,
                     userId: authenticatedUserId,
                 },
@@ -3029,6 +3035,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                     // A reply to this prompt: a regenerate lands beside the earlier reply.
                     promptMessageId: messageId as Id<"messages">,
                     requestedAt,
+                    ...(policyOrganizationId && { policyOrganizationId }),
                     threadId,
                     userId: authenticatedUserId,
                 },

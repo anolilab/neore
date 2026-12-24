@@ -93,6 +93,28 @@ describe("consumeOAuthState", () => {
         });
     });
 
+    it("returns the chat the flow was started from, as it was stored", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await call(harness, createOAuthState, {
+                expiresAt: Date.now() + OAUTH_STATE_TTL_MS,
+                flow,
+                returnTo: "/chat/abc123",
+                stateHash: "with-return",
+                target: { kind: "connector", slug: "notion" },
+                userId: "alice",
+            });
+
+            await expect(call(harness, consumeOAuthState, { stateHash: "with-return", userId: "alice" })).resolves.toMatchObject({
+                ok: true,
+                returnTo: "/chat/abc123",
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
     it("keeps the advertised RFC 9207 iss flag on the flow it returns", async () => {
         const harness = lunoraTest(schema as never);
 

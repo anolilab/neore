@@ -18,8 +18,8 @@
  * A reference is spent during the reply that received it: the ciphertext is dropped when a reply ends for good
  * (`discardSecretsOfThread`, by the reply's key; see `discardThreadSecrets` for what a missed end leaves until the sweep).
  *
- * The value is an argument of exactly one client procedure — this one — and is
- * never passed to a log call, an event or a job.
+ * The value is an argument of this client procedure and of `saveComposerSecret` (`composer-secret.ts`: a secret the person
+ * typed in the composer, saved by them for themselves with no reference) and is never passed to a log call, an event or a job.
  */
 import { MAX_LENGTH } from "../lib/validators";
 import { v } from "lunorash/server";

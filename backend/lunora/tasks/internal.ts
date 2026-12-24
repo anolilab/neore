@@ -751,7 +751,18 @@ export const isRoundRunning = internalQuery
 /** What the verifier needs of a task, for a round completed after its claim (`finishCodingAgentRound`). */
 export const getTaskForVerification = internalQuery
     .input({ taskId: v.id("tasks") })
-    .output(v.union(v.object({ instructions: v.string(), successCriteria: v.optional(v.string()), title: v.string(), userId: v.string() }), v.null()))
+    .output(
+        v.union(
+            v.object({
+                instructions: v.string(),
+                organizationId: v.optional(v.string()),
+                successCriteria: v.optional(v.string()),
+                title: v.string(),
+                userId: v.string(),
+            }),
+            v.null(),
+        ),
+    )
     .query(async ({ args, ctx }) => {
         const task = await ctx.db.get("tasks", args.taskId);
 
@@ -761,6 +772,7 @@ export const getTaskForVerification = internalQuery
 
         return {
             instructions: task.instructions,
+            ...(task.organizationId && { organizationId: task.organizationId }),
             ...(task.successCriteria !== undefined && { successCriteria: task.successCriteria }),
             title: task.title,
             userId: task.userId,
@@ -796,6 +808,8 @@ const notifyTaskRound = async (
     outcome: "failure" | "success",
     detail: string | undefined,
     threadId: string | undefined,
+    // A round that stopped for the person's review reads `failure` in the inbox but is not a failure to push: it waits for them.
+    waitsForPerson = false,
 ): Promise<void> => {
     await notifyQuietly(ctx, {
         dedupeKey: `task:${run._id}`,
@@ -808,6 +822,7 @@ const notifyTaskRound = async (
         type: "task",
         userId: task.userId,
         ...(detail && { body: detail }),
+        ...(waitsForPerson && { waitsForPerson }),
     });
 
     // Only a finished run that has a chat; the link and name are generic (`notifications/messenger-delivery.ts`). A round settles
@@ -914,7 +929,7 @@ export const completeRound = internalMutation
                 status: "needs_review",
                 updatedAt: now,
             });
-            await notifyTaskRound(ctx, task, run, "failure", summarise(finalAnswer), args.threadId ?? run.threadId);
+            await notifyTaskRound(ctx, task, run, "failure", summarise(finalAnswer), args.threadId ?? run.threadId, true);
 
             return "needs_review";
         }

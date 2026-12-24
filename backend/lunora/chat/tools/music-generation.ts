@@ -62,6 +62,8 @@ Typical generation time: 10–30 seconds.`,
                 duration,
                 model,
                 negativePrompt,
+                // The run's space (set by the server, never the model): an unfiled chat is held to the organization the run started in.
+                ...(context.organizationId && { organizationId: context.organizationId }),
                 prompt,
                 threadId: context.threadId!,
                 userId: context.userId!,

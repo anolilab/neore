@@ -34,6 +34,7 @@ import { chargeRound, loadTaskAccount, taskAccessProblem } from "../../tasks/acc
 import { maskRowsOnThisShard } from "../sensitive-terms-store";
 import { insertPersistentStream } from "../streaming/persistent/library";
 import { recordStartGoal, recordStartRefused, startedGoalOf, vStartClaim } from "../start-claim";
+import { type SteerEntry, withoutQueuedText } from "../lib/steer-queue";
 import {
     buildGoalContinuationPrompt,
     buildGoalTranscript,
@@ -232,7 +233,10 @@ export const closeStaleGoalRound = internalMutation
             return true;
         }
 
-        await ctx.db.patch("persistentStreams", stream._id, { status: "done" });
+        // The run is over: no text waiting for it stays on the row (`withoutQueuedText`).
+        const steers = withoutQueuedText(stream.steers as SteerEntry[] | undefined);
+
+        await ctx.db.patch("persistentStreams", stream._id, { status: "done", ...(steers && { steers }) });
 
         if (!(await hasLiveStream(ctx, threadId))) {
             await giveThreadBack(ctx, threadId);
@@ -248,7 +252,7 @@ export const closeStaleGoalRound = internalMutation
  */
 export const claimGoalRound = internalMutation
     .input({ goalId: v.id("threadGoals"), round: v.number() })
-    .output(v.union(v.object({ text: v.string(), threadId: v.id("threads"), userId: v.string() }), v.null()))
+    .output(v.union(v.object({ organizationId: v.optional(v.string()), text: v.string(), threadId: v.id("threads"), userId: v.string() }), v.null()))
     .mutation(async ({ args, ctx }) => {
         const goal = await ctx.db.get("threadGoals", args.goalId);
 
@@ -265,7 +269,12 @@ export const claimGoalRound = internalMutation
 
         await ctx.db.patch("threadGoals", goal._id, { claimedRound: args.round, updatedAt: ctx.now });
 
-        return { text: goal.text, threadId: goal.threadId, userId: goal.userId };
+        return {
+            ...(goal.organizationId !== undefined && { organizationId: goal.organizationId }),
+            text: goal.text,
+            threadId: goal.threadId,
+            userId: goal.userId,
+        };
     });
 
 /**

@@ -150,6 +150,10 @@ export const userSettingsFieldsWithoutUserId = {
     nickname: v.optional(v.string().max(MAX_LENGTH.short)), // User's preferred name for the AI to call them (max 50 chars)
     onboardingCompleted: v.optional(v.boolean()),
     profession: v.optional(v.string().max(MAX_LENGTH.short)), // User's profession (e.g., "Product Designer", "Software Developer") (max 100 chars)
+    // Which events push to the phone, the desktop shell and the browser (`notifications/push-events.ts`). Absent means ON.
+    pushFailedEnabled: v.optional(v.boolean()),
+    pushFinishedEnabled: v.optional(v.boolean()),
+    pushInputEnabled: v.optional(v.boolean()),
     resumeAfterUsageLimit: v.optional(v.boolean()), // A reply paused by a provider's usage limit resumes when the limit resets. Absent means on (`chat/lib/usage-limit-settings.ts`).
     resumeInterruptedRuns: v.optional(v.boolean()), // A run whose worker died resumes from its last saved row (max 3 times). Absent means on.
     resumeLastChat: v.optional(v.boolean()), // Open /chat on the most recent thread instead of a blank one. OPT-IN: absent means off.
@@ -162,6 +166,11 @@ export const userSettingsFieldsWithoutUserId = {
     sendBehavior: v.optional(v.union(v.literal("enter"), v.literal("shiftEnter"), v.literal("modEnter"), v.literal("button"))),
     snoozeUntilUsageLimitReset: v.optional(v.boolean()), // A chat whose reply is paused by a usage limit is snoozed until the reset. OPT-IN: absent means off.
     taskEmailEnabled: v.optional(v.boolean()), // Opt-in email when a task or trigger run finishes with a result. OPT-IN: absent means off.
+    // Seconds a teammate's message into this person's running reply waits for their veto (`chat/lib/held-steer.ts`). Absent = 8,
+    // 0 = never without their accept.
+    teammateSteerWindowSeconds: v.optional(
+        v.number().check((value) => Number.isSafeInteger(value) && value >= 0 && value <= 60, { message: "The wait must be 0 to 60 seconds" }),
+    ),
     temporaryChatRetentionHours: v.optional(v.number()), // Default: 24 hours
     threadSummariesEnabled: v.optional(v.boolean()), // Summarise a long thread's older turns while it sits idle. OPT-IN: absent means off.
     threadTitleInstructions: v.optional(v.string().max(MAX_THREAD_TITLE_INSTRUCTIONS_LENGTH)), // How the user wants thread titles worded; appended to the title prompt. "" or absent = none.

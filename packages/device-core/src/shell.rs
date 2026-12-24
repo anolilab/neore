@@ -377,7 +377,8 @@ fn command(
             }
         };
 
-        // Its own process group, so a timeout kills everything it started.
+        // Its own process group, so a timeout kills everything it started. The lifeline depends on it too: its watchdog
+        // ([`LIFELINE_WATCHDOG`], set up in `spawn`) runs `kill 0`, which without this would kill this process's own group.
         command.process_group(0);
 
         // A subreaper keeps what the command double-forks in its tree, for `kill_descendants`, instead of handing it to init.
@@ -979,6 +980,54 @@ pub const WINDOWS_ENV: &[&str] = &[
 #[doc(hidden)]
 pub const WINDOWS_ENV: &[&str] = &[];
 
+/// What a command starts with, so that this process's end, however it comes (a crash or a kill that no handler sees), ends
+/// the command too: a subshell in the command's own process group reads descriptor 3 until this process's end of the pipe is
+/// gone and then kills the group (`kill -s KILL 0` signals the sender's own group). It is forked twice, so it is not a job
+/// of the command's shell and a `wait` in the command does not wait for it; `read` is built in, so no `PATH` can fail it;
+/// and it holds none of the command's output. The shell then closes its own descriptor 3.
+///
+/// Two things it relies on. The command leads its own process group (`process_group(0)` in [`command`]), or `kill 0` reaches
+/// this process. And descriptor 3 reaches the shell: without it `read` fails at once and the command is killed as it starts,
+/// so a sandbox step that closes descriptors, before or during `exec`, must leave 3 open.
+#[cfg(unix)]
+const LIFELINE_WATCHDOG: &str =
+    "( ( read -r _ <&3; kill -s KILL 0 ) & ) >/dev/null 2>&1; exec 3<&-";
+
+/// The line with the watchdog in front, and the pipe it reads: its write end stays with the run (close-on-exec, so no
+/// command inherits it), its read end becomes descriptor 3 of the shell.
+#[cfg(unix)]
+fn lifeline_for(
+    line: &str,
+    wanted: bool,
+) -> Result<(String, Option<(std::io::PipeReader, std::io::PipeWriter)>), String> {
+    if !wanted {
+        return Ok((line.to_owned(), None));
+    }
+
+    let pipe = std::io::pipe().map_err(|error| format!("could not make the lifeline: {error}"))?;
+
+    Ok((format!("{LIFELINE_WATCHDOG}\n{line}"), Some(pipe)))
+}
+
+/// In the child, before `exec`: the read end of the lifeline as descriptor 3, open across `exec`.
+#[cfg(unix)]
+fn give_lifeline(fd: std::os::fd::RawFd) -> std::io::Result<()> {
+    // SAFETY: plain system calls on descriptors this process owns.
+    let done = unsafe {
+        if fd == 3 {
+            libc::fcntl(3, libc::F_SETFD, 0)
+        } else {
+            libc::dup2(fd, 3)
+        }
+    };
+
+    if done < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    Ok(())
+}
+
 /// A started command and what must outlive it: its temp folder, the network filter and the sandbox guard. Each is
 /// dropped only after the command (and its process group) has ended.
 struct Spawned {
@@ -1077,47 +1126,6 @@ impl Spawned {
     }
 }
 
-/// What a shell run in the background starts with, so that the agent's end, however it comes (a kill that no handler sees), ends
-/// the command too: a subshell in the command's own process group reads descriptor 3 until the agent's end of the pipe is
-/// gone and then kills the group (`kill -s KILL 0` signals the sender's own group).
-#[cfg(unix)]
-const LIFELINE_WATCHDOG: &str = "( cat <&3 >/dev/null 2>&1; kill -s KILL 0 ) &";
-
-/// The line with the watchdog in front, and the pipe it reads: its write end stays with the run (close-on-exec, so no
-/// command inherits it), its read end becomes descriptor 3 of the shell.
-#[cfg(unix)]
-fn lifeline_for(
-    line: &str,
-    wanted: bool,
-) -> Result<(String, Option<(std::io::PipeReader, std::io::PipeWriter)>), String> {
-    if !wanted {
-        return Ok((line.to_owned(), None));
-    }
-
-    let pipe = std::io::pipe().map_err(|error| format!("could not make the lifeline: {error}"))?;
-
-    Ok((format!("{LIFELINE_WATCHDOG}\n{line}"), Some(pipe)))
-}
-
-/// In the child, before `exec`: the read end of the lifeline as descriptor 3, open across `exec`.
-#[cfg(unix)]
-fn give_lifeline(fd: std::os::fd::RawFd) -> std::io::Result<()> {
-    // SAFETY: plain system calls on descriptors this process owns.
-    let done = unsafe {
-        if fd == 3 {
-            libc::fcntl(3, libc::F_SETFD, 0)
-        } else {
-            libc::dup2(fd, 3)
-        }
-    };
-
-    if done < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-
-    Ok(())
-}
-
 /// The variables a cleared run keeps, with the values this process has: [`SANDBOX_ENV`], and on Windows [`WINDOWS_ENV`].
 fn cleared_environment() -> Vec<(&'static str, std::ffi::OsString)> {
     SANDBOX_ENV
@@ -1180,14 +1188,14 @@ fn spawn(
         policy.proxy_port = proxy.as_ref().map(egress::Proxy::port);
         policy
     });
-    // Holds the Landlock ruleset open until the child has it; closed with the run.
-    let cleared = sandbox.is_some() || clear_env;
     #[cfg(unix)]
     let (line, lifeline) = lifeline_for(line, lifeline)?;
     #[cfg(unix)]
     let line = line.as_str();
     #[cfg(not(unix))]
     let _ = lifeline;
+    // Holds the Landlock ruleset open until the child has it; closed with the run.
+    let cleared = sandbox.is_some() || clear_env;
     let (mut command, guard, launch) = command(line, policy.as_ref(), dialect, cleared)?;
     let program = command.get_program().to_string_lossy().into_owned();
 
@@ -1563,7 +1571,7 @@ impl Drop for Member<'_> {
 
 /// [`run`] with every option. A run its [`Owner`] ended returns `Err("cancelled")`.
 pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOutput, String> {
-    let (mut spawned, note) = spawn_or_fall_back(line, cwd, &options.spawn, &[], false)?;
+    let (mut spawned, note) = spawn_or_fall_back(line, cwd, &options.spawn, &[], true)?;
     let buffer = Arc::new(Mutex::new(Capture::default()));
     let stop = Arc::new(AtomicBool::new(false));
     let readers = read_output(&mut spawned, &buffer, options.cap, &stop, store)?;

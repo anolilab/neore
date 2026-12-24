@@ -29,7 +29,7 @@ import { isSendAndNextKeyPress } from "@/features/keyboard/lib/send-and-next-bin
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 import type { ComposerSlashState, SlashCommandMatch } from "./extensions/slash-command";
-import { clearedCommandRange, isBareCommand, isPrefixOfCommand } from "./extensions/slash-command";
+import { clearedCommandRange, isBareCommand, isBareCommandId, isPrefixOfCommand } from "./extensions/slash-command";
 import { POPUP_ENTER_MOTION, POPUP_ROW_MOTION } from "./popup-motion";
 
 /** A prompt row as the backend sends it: an unset optional column is absent, never `null`. */
@@ -55,6 +55,8 @@ interface SlashCommandPopupProps {
     models: GatewayModel[];
     /** Called to dismiss the popup (e.g., after selecting a model) */
     onDismiss: () => void;
+    /** Runs `/fork` and resolves to whether the chat was forked. Present only while the chat can be forked, which is when the menu lists it. */
+    onFork?: () => Promise<boolean>;
     /** Reports whether the menu is showing. A slash with nothing to list shows none, so the composer may open another list. */
     onOpenChange?: (open: boolean) => void;
     /** Called to replace the slash text range in the editor */
@@ -75,6 +77,7 @@ const COMMANDS = [
     { description: msg`Invoke a skill`, id: "skill", label: "skill" },
     { description: msg`Condense older messages for the model`, id: "compact", label: "compact" },
     { description: msg`Start a new context: earlier messages are no longer sent to the model`, id: "clear", label: "clear" },
+    { description: msg`Fork this chat from its last reply into a new chat`, id: "fork", label: "fork" },
 ] as const;
 
 const MENU_WIDTH = 300;
@@ -156,6 +159,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
     match,
     models,
     onDismiss,
+    onFork,
     onOpenChange,
     onReplace,
     readDraft,
@@ -263,20 +267,26 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
         latestRef.current = { match, threadId: currentThreadId };
     }, [match, currentThreadId]);
 
+    // `/fork` is listed only while the chat can be forked: no completed reply, a reply still streaming or a chat that is not the
+    // person's leaves it out, and the typed command then says why when it is sent.
+    const forkOffered = onFork !== undefined;
+
     // Determine menu type and items
     const { items, type } = useMemo((): { items: ReadonlyArray<unknown>; type: MenuType } => {
         if (!match) return { items: [], type: undefined };
 
         if (match.command === undefined) {
-            return { items: COMMANDS, type: "commands" };
+            return { items: forkOffered ? COMMANDS : COMMANDS.filter((item) => item.id !== "fork"), type: "commands" };
         }
 
-        // `/compact` and `/clear` take no argument: once typed in full each is the one entry, so Enter runs it instead of
-        // sending the text. With text after it the menu stays closed, and Enter sends that text.
+        // `/compact`, `/clear` and `/fork` take no argument: once typed in full each is the one entry, so Enter runs it instead of
+        // sending the text. With text after it the menu stays closed, and Enter sends that text (for `/fork`, the composer refuses it).
         const { command } = match;
 
-        if (command === "compact" || command === "clear") {
-            return isBareCommand(match, command) ? { items: COMMANDS.filter((item) => item.id === command), type: "commands" } : { items: [], type: undefined };
+        if (isBareCommandId(command)) {
+            return isBareCommand(match, command) && (command !== "fork" || forkOffered)
+                ? { items: COMMANDS.filter((item) => item.id === command), type: "commands" }
+                : { items: [], type: undefined };
         }
 
         if (match.command === "model") {
@@ -292,7 +302,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
         }
 
         return { items: [], type: undefined };
-    }, [match, models, favoriteModelIds, isProUser, prompts, skills]);
+    }, [match, models, favoriteModelIds, isProUser, prompts, skills, forkOffered]);
 
     const itemCount = items.length;
     const isOpen = match !== null && itemCount > 0;
@@ -329,20 +339,24 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                 return;
             }
 
-            if (commandId === "compact" || commandId === "clear") {
-                // Never drop typed text: the menu runs `/compact` or `/clear` only from a draft that is nothing but the
+            if (isBareCommandId(commandId)) {
+                // Never drop typed text: the menu runs `/compact`, `/clear` or `/fork` only from a draft that is nothing but the
                 // slash text, typed as the start of that command (`/c`, `/cle`), never from `/m` or with other text.
                 if (!match.wholeDraft || match.query !== "" || !isPrefixOfCommand(match.text, commandId)) {
                     return;
                 }
 
-                // The command leaves the draft only once the reset is written; a refused clear keeps it, and the hook says why.
+                // The command leaves the draft only once the reset (or the fork) is written; a refused one keeps it, and its hook says why.
                 // It is removed where the editor holds it then, and only while the draft is still the bare command: text
                 // typed during the request stays.
-                if (commandId === "clear") {
+                if (commandId === "clear" || commandId === "fork") {
+                    if (commandId === "fork" && onFork === undefined) {
+                        return;
+                    }
+
                     const selected: ComposerSlashState = { match, threadId: currentThreadId };
-                    const finishClear = async () => {
-                        if (!(await clear())) {
+                    const finishCommand = async () => {
+                        if (!(await (commandId === "clear" ? clear() : onFork?.()))) {
                             return;
                         }
 
@@ -356,7 +370,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                         onDismiss();
                     };
 
-                    void finishClear();
+                    void finishCommand();
 
                     return;
                 }
@@ -379,7 +393,7 @@ const SlashCommandPopup: FC<SlashCommandPopupProps> = ({
                 onReplace(match.from, match.to, `/${commandId} `);
             }
         },
-        [clear, compact, currentThreadId, match, onReplace, onDismiss, openModelPickerPopup, readDraft, selectedModel, setSelectedModel],
+        [clear, compact, currentThreadId, match, onFork, onReplace, onDismiss, openModelPickerPopup, readDraft, selectedModel, setSelectedModel],
     );
 
     const handleSelectModel = useCallback(

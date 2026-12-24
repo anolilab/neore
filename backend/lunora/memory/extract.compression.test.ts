@@ -20,6 +20,18 @@ vi.mock("ai", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("ai")>()), generateText };
 });
 // The user's model filters are not what this suite drives: none are set.
+// The thread's space is not what these tests are about: a personal one, so no organization's model list is read.
+vi.mock("../chat/lib/policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
+        threadPolicySpace: async () => {
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../chat/lib/model-filter-rules", () => {
     return {
         loadModelFilterRules: async () => {
@@ -50,12 +62,13 @@ const MESSAGE = "My name is Dana and I work as a nurse in Hamburg, please rememb
 let harness: ReturnType<typeof lunoraTest>;
 let threadId: string;
 
-const extract = async () =>
+const extract = async (space: { organizationId?: string; policyUserId?: string } = {}) =>
     await harness.action(
         async (ctx: any) =>
             await ctx.runAction(extractMemories, {
                 assistantResponse: "Nice to meet you, Dana.",
                 quotablePrompt: MESSAGE,
+                ...space,
                 threadId,
                 userId: USER,
                 userMessage: MESSAGE,
@@ -102,6 +115,16 @@ describe("compression after extraction", () => {
         expect(memories).toHaveLength(1);
         expect(jobs).toHaveLength(1);
         expect(jobs[0]?.args).toMatchObject({ threadId, userId: USER });
+    });
+
+    it("carries the space the run resolved to the job, which runs where the chat may not be", async () => {
+        expect.assertions(1);
+
+        await extract({ organizationId: "org-1", policyUserId: "owner" });
+
+        const job = harness.scheduler.list().find((entry) => entry.args.threadId === threadId);
+
+        expect(job?.args).toMatchObject({ organizationId: "org-1", policyUserId: "owner", threadId, userId: USER });
     });
 
     it("schedules nothing when no memory was saved", async () => {

@@ -124,6 +124,12 @@ export interface ComposerTiptapEditorProps {
     onChange: (value: string) => void;
 
     /**
+     * Runs `/fork` from the slash menu, resolving to whether the chat was forked. Omit where the command is not offered: the menu then
+     * lists no `/fork`.
+     */
+    onFork?: () => Promise<boolean>;
+
+    /**
      * Prompt-history navigation (ArrowUp at the start / ArrowDown at the end /
      * Escape). Returns the text to show, or `null` to let the key through.
      */
@@ -137,11 +143,11 @@ export interface ComposerTiptapEditorProps {
      * (or return `false`) and Ctrl+R stays the browser's reload.
      */
     onPromptSearch?: () => boolean;
-
     /** Called when a chat is selected from the @ popup, to attach its text */
     onSelectChat?: (chat: ChatReference) => void;
     /** Called when "Upload new file" is selected from the @ popup */
     onSelectFileUpload?: () => void;
+
     /** Called when a vault file is selected from the @ popup */
     onSelectVaultFile?: (file: VaultFileRef) => void;
 
@@ -232,6 +238,7 @@ const ComposerTiptapEditor = ({
     onSelectChat,
     onSelectFileUpload,
     onSelectVaultFile,
+    onFork,
     onSendAndNext,
     onSubmit,
     placeholder: placeholderProp,
@@ -983,6 +990,7 @@ const ComposerTiptapEditor = ({
                 match={slashMatch}
                 models={models}
                 onDismiss={handleDismissSlash}
+                onFork={onFork}
                 onOpenChange={setSlashOpen}
                 onReplace={handleReplace}
                 readDraft={readDraft}

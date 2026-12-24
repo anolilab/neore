@@ -121,6 +121,8 @@ export const checkThreadAccessWithData = internalQuery
 const vGetThreadAccessOutput = v.object({
     isOwner: v.boolean(),
     isPublic: v.boolean(),
+    /** The owner's name, for a grantee: the owner is not one of `users`. */
+    ownerName: v.optional(v.string()),
     permission: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),
     publicAccessToken: v.optional(v.string()),
     users: v.array(
@@ -182,9 +184,16 @@ export const getThreadAccess = authQuery
             };
         });
 
+        // Told to those admitted by a grant alone, as `users` is: the list of chats shared with them already names the owner.
+        const owner =
+            isOwner || access.via === "organization" || thread.userId === undefined
+                ? undefined
+                : await context.db.user.findFirst({ where: { _id: thread.userId as Id<"user"> } });
+
         return {
             isOwner,
             isPublic: thread.isPublic || false,
+            ...(typeof owner?.name === "string" && { ownerName: owner.name }),
             // What the caller's access was decided as: a grant's level, or an organization share's (`read`), never a guess.
             permission: isOwner ? "admin" : access.permission,
             publicAccessToken: thread.publicAccessToken,

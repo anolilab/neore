@@ -13,6 +13,8 @@ import { internal } from "../_generated/internal";
 import { resolveGithubToken } from "../connectors/lib/github-token";
 import { chargeDailyLimit } from "../chat/lib/daily-limit";
 import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "../chat/lib/model-filter-rules";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "../chat/lib/policy-space";
+import { sessionPolicySpace } from "../chat/lib/session-space";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { enqueueJob } from "../lib/job-queue";
 import { NO_ALLOWED_UTILITY_MODEL_MESSAGE, pickUtilityModelId } from "../lib/utility-model";
@@ -99,10 +101,18 @@ export const generateGuide = authAction
 
         // The job needs a model the user's filters allow. Settled here, before the quota is charged: there is no way to
         // give a unit back, so a settings read that fails (or filters that allow no model) must not cost one.
-        const rules = await loadModelFilterRules(ctx, userId).catch(() => undefined);
+        // The space is the session's, and goes to the job: it works for the person but must be held to the same organization's model list.
+        let space: Awaited<ReturnType<typeof sessionPolicySpace>>;
+        let rules: Awaited<ReturnType<typeof loadModelFilterRules>>;
 
-        if (rules === undefined) {
-            throw new LunoraError("BAD_REQUEST", MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE);
+        try {
+            space = await sessionPolicySpace(ctx, userId);
+            rules = await loadModelFilterRules(ctx, userId, space);
+        } catch (error) {
+            throw new LunoraError(
+                "BAD_REQUEST",
+                error instanceof OrganizationModelPolicyError ? ORGANIZATION_MODEL_POLICY_MESSAGE : MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE,
+            );
         }
 
         if (pickUtilityModelId(rules) === undefined) {
@@ -141,7 +151,7 @@ export const generateGuide = authAction
         try {
             await enqueueJob(
                 internal.source_control.guide_job.runCloudGuide,
-                { guideId: begun.guideId, userId },
+                { guideId: begun.guideId, ...(space.organizationId && { organizationId: space.organizationId }), userId },
                 {
                     once: {
                         jobId,

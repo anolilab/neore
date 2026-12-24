@@ -67,6 +67,7 @@ export const normalizeNotification = (input: NotificationInput) => {
         ...(input.dedupeKey && { dedupeKey: input.dedupeKey.slice(0, DEDUPE_KEY_MAX) }),
         ...(link && { link }),
         ...(input.outcome && { outcome: input.outcome }),
+        ...(input.waitsForPerson === true && { waitsForPerson: true }),
     };
 };
 

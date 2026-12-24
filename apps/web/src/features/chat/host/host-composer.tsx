@@ -9,6 +9,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
 import { useUnlockProof } from "@neore/client-runtime";
@@ -26,6 +27,7 @@ import { onComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messages";
+import { isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
@@ -38,6 +40,7 @@ import { caretAfterRemoval } from "./host-caret";
 import HostClone from "./host-clone";
 import HostContextRow from "./host-context-row";
 import HostFork from "./host-fork";
+import { agentAdvertisesFork, hostForkRefusal } from "./host-fork-command";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
 import type { HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
@@ -61,6 +64,9 @@ import useHostSendErrorMessages from "./host-send-errors";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";
 import { formatReportedCost } from "./reported-cost";
+
+/** A command of the `/` menu: the agent's own, or the app's `/fork` (`builtin`), which the agent did not list. */
+type MenuCommand = AgentCommand & { builtin?: boolean };
 
 /** The keys the open `/` menu takes for itself. */
 const SLASH_KEYS: ReadonlySet<string> = new Set(["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab"]);
@@ -229,6 +235,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const [closedFor, setClosedFor] = useState<{ start: number; text: string } | undefined>(undefined);
     // The menu belongs to the draft being typed in: leaving the box closes it, as Escape does.
     const [focused, setFocused] = useState(false);
+    // The confirmation of `/fork`, the same dialog as the "Fork here" button's.
+    const [forkOpen, setForkOpen] = useState(false);
     const pendingCursor = useRef<number | undefined>(undefined);
     const list = useRef<HTMLUListElement>(null);
     const listId = useId();
@@ -759,8 +767,59 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             .then((outcome) => dispatch({ outcome, type: "stop-answered" }));
     };
 
+    const commands = session?.agentState?.availableCommands;
+    // `/fork` is the app's own command, so one the agent lists itself wins: its command is shown as it is and its text is sent to it.
+    // An agent that has not listed commands (yet) has none to keep, so the app takes the word: sent to it, `/fork` would only be a message.
+    const ownsFork = commands === undefined || !agentAdvertisesFork(commands);
+    const forkSupported = isAvailable(capabilityOf(session?.capabilities, "sessions.fork"));
+    // Why `/fork` cannot be offered now. The server still decides what the session read does not show (a session it has no id for yet).
+    // `no_reply` is read off the session's own turns, which a fresh fork has none of although its chat holds the copied history: it only
+    // keeps the menu entry away, and a typed `/fork` goes on to the confirmation, where the server answers for the chat.
+    const forkRefusal = hostForkRefusal({
+        busy: running || sending || interrupting,
+        hasFinishedTurn: session?.lastEndStreamId !== undefined,
+        hasText: isForkAttempt(text) && !isForkCommand(text),
+        starting,
+        supported: forkSupported,
+    });
+    const forkMessages = {
+        busy: t`Wait for the reply to finish, then try again.`,
+        has_text: t`/fork takes no text after it. Remove the text to fork this chat.`,
+        no_reply: t`There is no finished reply to fork from yet.`,
+        starting: t`Wait for the agent to be ready, then try again.`,
+        unsupported: t`This agent cannot fork a session.`,
+    };
+
+    /** A typed `/fork`: opens the confirmation, or says why not. The draft stays either way; it goes once the fork is made. */
+    const runForkCommand = () => {
+        if (forkRefusal !== undefined && forkRefusal !== "no_reply") {
+            toast.info(forkMessages[forkRefusal]);
+
+            return;
+        }
+
+        setForkOpen(true);
+    };
+
+    /** The fork is made: the command leaves the draft, unless the person has typed something else since. */
+    const forkMade = () => {
+        if (!isForkCommand(boxText.current)) {
+            return;
+        }
+
+        boxText.current = "";
+        setText("");
+    };
+
     /** Interrupt and send: the text goes to the head of the queue, then the running reply is stopped, so it goes next. */
     const interrupt = () => {
+        // The same command check as the send's: both buttons reach the queue through here, and `/fork` must never be queued.
+        if (ownsFork && isForkAttempt(text)) {
+            runForkCommand();
+
+            return;
+        }
+
         const wasPaused = usePromptQueueStore.getState().queues[threadId]?.paused === true;
 
         // Not the id of a direct send whose answer was lost: the reply stopped here may be that very send, and a resend under
@@ -844,6 +903,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     /** Enter and the primary button do the same: interrupt while steering, otherwise queue or send. */
     const sendOrInterrupt = () => {
+        // `/fork` is never sent to the agent, queued or steered in: it forks or says why it cannot.
+        if (ownsFork && isForkAttempt(text)) {
+            runForkCommand();
+
+            return;
+        }
+
         if (steering) {
             interrupt();
 
@@ -858,11 +924,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     };
 
     const slash = slashAtCursor(text, cursor);
-    const commands = session?.agentState?.availableCommands;
-    const choices: AgentCommand[] =
-        slash === null || commands === undefined || (closedFor?.text === text && closedFor.start === slash.start)
+    const forkChoice: MenuCommand = { builtin: true, description: t`Fork this chat from its last reply into a new chat`, name: "fork" };
+    const choices: MenuCommand[] =
+        slash === null || (closedFor?.text === text && closedFor.start === slash.start)
             ? []
-            : matchingCommands(commands, slash.query);
+            : [
+                  ...matchingCommands(commands ?? [], slash.query),
+                  ...(ownsFork && forkRefusal === undefined && "fork".startsWith(slash.query.toLowerCase()) ? [forkChoice] : []),
+              ];
     // A session that has ended disables the input, so its menu must not stay open over a control nobody can use.
     const menuOpen = !blocked && focused && slash !== null && choices.length > 0;
     const active = Math.min(activeIndex, Math.max(choices.length - 1, 0));
@@ -885,7 +954,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
     }, [active, menuOpen]);
 
-    const pick = (command: AgentCommand) => {
+    const pick = (command: MenuCommand) => {
         if (slash === null) {
             return;
         }
@@ -899,6 +968,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             return;
         }
 
+        // The app's `/fork`, picked from a draft that is nothing but it: the command is typed in and its confirmation opens.
+        const opensFork = command.builtin === true && slash.start === 0 && text.slice(slash.end).trim() === "";
+
         setCursor(next.cursor);
         setActiveIndex(0);
         boxRef.current?.focus();
@@ -907,6 +979,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             // The text does not change, so the effect above would not run: the caret is placed now, or it would wait for a later edit.
             pendingCursor.current = undefined;
             boxRef.current?.setSelectionRange(next.cursor, next.cursor);
+            setForkOpen((current) => current || opensFork);
 
             return;
         }
@@ -914,6 +987,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         pendingCursor.current = next.cursor;
         boxText.current = next.text;
         setText(next.text);
+        setForkOpen((current) => current || opensFork);
     };
 
     // A fix prompt from the header's pull request chip (`composer-prefill.ts`): added after the draft, never sent, cleaned of
@@ -1063,6 +1137,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         const next = cleanPromptText(editing.text);
+
+        // `/fork` is the app's command here, so a queued message may not become one: the editor stays open with the typed text.
+        // An agent that lists a `fork` command of its own keeps it, and its text can be queued as any other.
+        if (ownsFork && isForkAttempt(next)) {
+            toast.info(t`/fork cannot be queued. Remove it from the message to save your edit.`);
+
+            return;
+        }
+
         const position = queue.items.findIndex((item) => item.id === editing.id);
         const original = queue.items[position]?.text;
 
@@ -1314,7 +1397,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 state={session?.agentState}
                 threadId={threadId}
             />
-            <HostFork capabilities={session?.capabilities} disabled={starting} inWorktree={session?.worktree?.state === "active"} threadId={threadId} />
+            <HostFork
+                capabilities={session?.capabilities}
+                disabled={starting}
+                inWorktree={session?.worktree?.state === "active"}
+                onForked={forkMade}
+                onOpenChange={setForkOpen}
+                open={forkOpen}
+                threadId={threadId}
+            />
             <HostQuoteChips
                 onRemove={(quoteId) => {
                     dropQuotes([quoteId]);
@@ -1353,7 +1444,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                                         {command.hint !== undefined && command.hint !== "" && (
                                             <span className="text-muted-foreground font-mono text-xs">{command.hint}</span>
                                         )}
-                                        <span className="text-muted-foreground ml-auto shrink-0 rounded border px-1 text-xs">{agentLabel}</span>
+                                        {command.builtin !== true && (
+                                            <span className="text-muted-foreground ml-auto shrink-0 rounded border px-1 text-xs">{agentLabel}</span>
+                                        )}
                                     </span>
                                     {command.description !== undefined && command.description !== "" && (
                                         <span className="text-muted-foreground text-xs">{command.description}</span>

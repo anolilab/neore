@@ -51,6 +51,9 @@ export type UserSettingsPatch = Partial<
         | "dailyBriefOfferDismissedAt"
         | "projectRunnerDefaults"
         | "projectWorktrees"
+        | "pushFailedEnabled"
+        | "pushFinishedEnabled"
+        | "pushInputEnabled"
         | "setupStepsSkipped"
         | "taskEmailEnabled"
     >
