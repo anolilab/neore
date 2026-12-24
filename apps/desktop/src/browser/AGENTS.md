@@ -6,8 +6,19 @@ A web browser docked in the main window. Off until the person switches it on in 
 
 ## INVARIANTS
 
-- **A page in a tab is hostile.** No preload, no Node, `sandbox`, its profile's own session (`session.ts`): no permission, device or
-  download, no client certificate, no dialog of the system's (it would pass as ours). What it says (title, address, error) is shown as text.
+- **A page in a tab is hostile.** No preload, no Node, `sandbox`, its profile's own session (`session.ts`): no device, no client
+  certificate, no permission but the ones below. What it says (title, address, error, a dialog) is shown as text.
+- **The panel asks, never the system** (`questions.ts`): camera and microphone, a login, a page's dialog, a file to save. The heading
+  names the site from the browser's own record; the page's words come after it, in quotes, cut and without control characters. A question
+  goes with its page, one of a kind waits at a time, an answer in its first half second is dropped (a click meant for the page), and the
+  keyboard leaves with the question it was in (what is still being typed must not reach the next site that asks).
+  - Camera and microphone: for the page itself, never a frame of another site; per site and profile until the app quits
+    (`site-access.ts`, memory only). "Stop" ends the process of every tab of the site (`restart`): a reload alone leaves the camera on for as
+    long as the page's server likes. A refusal holds until another page is there.
+  - Login (HTTP authentication): for the page and its own server. Without "Remember" Chromium's copy is dropped when the tab leaves the site,
+    and before another login is given. A proxy's is kept until the quit, and says so.
+  - Dialogs: Electron's own `-run-dialog` listener is replaced (`routeDialogs`); `disableDialogs` stays as the fallback, a refusal.
+  - Downloads (`downloads.ts`): only in the person's profile. Bytes wait paused in the app's folder, are marked as downloaded, then moved.
 - **The site has no channel to the panel**, and a page in a tab has none to anything. Only the controls page (`window/`, own preload,
   own in-memory session that loads its own files alone) reaches `BROWSER_CHANNEL`; every handler checks `isOwnFrame`.
 - **One rule file decides what may load**: `address.ts`, on parsed URLs. A page from the internet reaches nothing on this computer or

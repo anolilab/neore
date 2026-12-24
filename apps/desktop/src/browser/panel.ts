@@ -8,6 +8,7 @@ import type { Box, Size } from "./layout.js";
 import { clampPanelWidth, panelLayout } from "./layout.js";
 import type { PageShortcut, PageState, PageView } from "./page-view.js";
 import { PERSON_PROFILE } from "./profile.js";
+import type { SiteAnswer } from "./questions.js";
 
 export const MAX_TABS = 20;
 /** A tab nobody has looked at for this long is put away: its page is closed, and opens again on its address. */
@@ -17,6 +18,8 @@ export const IDLE_TAB_MS = 30 * 60_000;
 export interface PanelWindow {
     /** Gives the keyboard to the panel's controls, on the address field. */
     focusAddress: () => void;
+    /** Opens the find bar. */
+    focusFind: () => void;
     hide: () => void;
     /** Puts the controls and a page (or none) on screen, and tells the site how much room is left. */
     show: (layout: { controls: Box; page: Box; site: Size }, page: PageView | undefined) => void;
@@ -27,6 +30,8 @@ export interface PanelOptions {
     now: () => number;
     onChange: () => void;
     openPage: (profile: string) => PageView;
+    /** Takes the camera and microphone back from a site. */
+    revokeAccess: (profile: string, origin: string) => void;
     /** Keeps the width the person dragged. */
     saveWidth: (width: number) => void;
     width: () => number;
@@ -53,7 +58,7 @@ interface Tab {
     seenAt: number;
 }
 
-const EMPTY: PageState = { canGoBack: false, canGoForward: false, loading: false, title: "", url: "" };
+const EMPTY: PageState = { access: { camera: false, microphone: false }, canGoBack: false, canGoForward: false, loading: false, title: "", url: "" };
 
 /** Closes a tab's page and keeps what is needed to open it again. */
 const putAway = (tab: Tab): void => {
@@ -71,6 +76,8 @@ const putAway = (tab: Tab): void => {
 
 export class BrowserPanel {
     private activeId: string | undefined;
+
+    private controlsHeight: number | undefined;
 
     private dragged: number | undefined;
 
@@ -169,6 +176,47 @@ export class BrowserPanel {
         this.find(id)?.page?.go(action);
     }
 
+    /** Answers what the tab's page asked. */
+    public answer(id: string, questionId: string, answer: SiteAnswer): void {
+        this.find(id)?.page?.answer(questionId, answer);
+    }
+
+    public search(id: string, text: string, forward: boolean): void {
+        const tab = this.find(id);
+
+        tab?.page?.search(text, forward);
+    }
+
+    public revokeAccess(id: string): void {
+        const site = this.find(id);
+        const origin = URL.parse(site?.page?.state().url ?? "")?.origin;
+
+        if (site === undefined || origin === undefined) {
+            return;
+        }
+
+        this.options.revokeAccess(site.profile, origin);
+
+        // Every tab of the site: any of them may hold the camera.
+        const ends = this.tabs.flatMap((tab) =>
+            tab.page !== undefined && tab.profile === site.profile && URL.parse(tab.page.state().url)?.origin === origin ? [tab.page.restart()] : [],
+        );
+
+        for (const end of ends) {
+            end();
+        }
+    }
+
+    /** The controls need more or less room for what they show. */
+    public setControlsHeight(height: number): void {
+        if (!Number.isFinite(height) || Math.round(height) === this.controlsHeight) {
+            return;
+        }
+
+        this.controlsHeight = Math.round(height);
+        this.refresh();
+    }
+
     public closeTab(id: string): void {
         const index = this.tabs.findIndex((tab) => tab.id === id);
         const [tab] = index === -1 ? [] : this.tabs.splice(index, 1);
@@ -221,7 +269,7 @@ export class BrowserPanel {
         const window = this.options.window();
 
         if (window !== undefined && this.isOpen) {
-            window.show(panelLayout(window.size(), this.dragged ?? this.options.width()), this.active()?.page);
+            window.show(panelLayout(window.size(), this.dragged ?? this.options.width(), this.controlsHeight), this.active()?.page);
         }
 
         this.options.onChange();
@@ -233,8 +281,10 @@ export class BrowserPanel {
 
         for (const tab of this.tabs) {
             const onScreen = this.isOpen && tab.id === this.activeId;
+            // One that waits for the person is not idle: putting it away would answer for them.
+            const isAsking = tab.page?.state().question !== undefined;
 
-            if (!onScreen && tab.page !== undefined && tab.seenAt <= before) {
+            if (!onScreen && !isAsking && tab.page !== undefined && tab.seenAt <= before) {
                 putAway(tab);
             }
         }
@@ -311,6 +361,10 @@ export class BrowserPanel {
         switch (shortcut) {
             case "close-tab": {
                 this.closeTab(tab.id);
+                break;
+            }
+            case "find": {
+                this.options.window()?.focusFind();
                 break;
             }
             case "focus-address": {

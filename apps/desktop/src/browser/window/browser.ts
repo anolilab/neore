@@ -3,6 +3,7 @@
  * and errors come from web pages, so all of it is set as text.
  */
 import type { PanelView, TabView } from "../panel";
+import type { OpenQuestion } from "../questions";
 import type { BrowserControlsApi } from "./api";
 
 const api = (globalThis as unknown as { neoreBrowser: BrowserControlsApi }).neoreBrowser;
@@ -109,6 +110,10 @@ const renderTabs = (tabs: ReadonlyArray<TabView>): void => {
 };
 
 const statusOf = (tab: TabView): string => {
+    if (tab.notice !== undefined) {
+        return tab.notice;
+    }
+
     if (tab.loading) {
         return "Loading…";
     }
@@ -116,12 +121,153 @@ const statusOf = (tab: TabView): string => {
     return tab.url.startsWith("http://") ? "This connection is not encrypted." : "";
 };
 
+interface Words {
+    allow: string;
+    detail: string;
+    heading: string;
+    refuse: string;
+}
+
+const loginWords = (question: Extract<OpenQuestion, { kind: "login" }>): Words => {
+    const lines = [
+        question.retry ? "That user name or password was not accepted." : "",
+        question.realm === "" ? "" : `It calls itself “${question.realm}”.`,
+        question.encrypted ? "" : "This connection is not encrypted: others on the network can read the password.",
+        question.proxy ? "You stay signed in to it until you quit Neore." : "",
+    ];
+
+    return {
+        allow: "Sign in",
+        detail: lines.filter((line) => line !== "").join("\n"),
+        heading: `${question.proxy ? "The proxy " : ""}${question.site} asks for a user name and password`,
+        refuse: "Cancel",
+    };
+};
+
+/** What each kind of question says. The site comes from the browser; a page's own words are only ever in quotes under its name. */
+const wordsOf = (question: OpenQuestion): Words => {
+    switch (question.kind) {
+        case "dialog": {
+            return { allow: "OK", detail: `“${question.message}”`, heading: `${question.site} says`, refuse: question.type === "confirm" ? "Cancel" : "" };
+        }
+        case "download": {
+            return {
+                allow: "Save…",
+                detail: `${question.file}${question.from === undefined ? "" : `, from ${question.from}`}\nFiles from the internet can harm this computer. Save it only if you trust this site.`,
+                heading: `${question.site} wants to save a file`,
+                refuse: "Don't save",
+            };
+        }
+        case "login": {
+            return loginWords(question);
+        }
+        default: {
+            const devices = [question.camera ? "camera" : "", question.microphone ? "microphone" : ""].filter((device) => device !== "").join(" and ");
+
+            return {
+                allow: "Allow",
+                detail: "It can use this until you stop it here or quit Neore.",
+                heading: `${question.site} wants to use your ${devices}`,
+                refuse: "Don't allow",
+            };
+        }
+    }
+};
+
+/** The fields of a login question. */
+const login = { name: $<HTMLInputElement>("username"), remember: $<HTMLInputElement>("remember"), secret: $<HTMLInputElement>("password") };
+
+/** A question that appeared under a click or a keystroke meant for the page before it is not answered by it. */
+const ANSWER_DELAY_MS = 500;
+
+const asked: { at: number; id?: string } = { at: 0 };
+
+const renderQuestion = (question: OpenQuestion | undefined): void => {
+    $("question").hidden = question === undefined;
+
+    if (question?.id === asked.id) {
+        return;
+    }
+
+    // The keyboard leaves with the question it was in: what is still being typed is not for the next one, which another site may ask.
+    if (document.activeElement instanceof HTMLElement && $("question").contains(document.activeElement)) {
+        document.activeElement.blur();
+    }
+
+    asked.id = question?.id;
+    asked.at = performance.now();
+    login.name.value = "";
+    login.secret.value = "";
+    login.remember.checked = false;
+
+    if (question === undefined) {
+        return;
+    }
+
+    const words = wordsOf(question);
+    const isLogin = question.kind === "login";
+
+    $("question-heading").textContent = words.heading;
+    $("question-detail").textContent = words.detail;
+    $("question-login").hidden = !isLogin;
+    $("remember-row").hidden = question.kind === "login" && question.proxy;
+    $("allow").textContent = words.allow;
+    $("refuse").textContent = words.refuse;
+    $("refuse").hidden = words.refuse === "";
+};
+
+const answer = (allow: boolean): void => {
+    const question = page.active?.question;
+
+    const isTooSoon = performance.now() - asked.at < ANSWER_DELAY_MS;
+
+    if (isTooSoon || question === undefined || page.active === undefined) {
+        return;
+    }
+
+    api.answer(page.active.id, question.id, { allow, password: login.secret.value, remember: login.remember.checked, username: login.name.value });
+    login.secret.value = "";
+};
+
+const findText = $<HTMLInputElement>("find");
+
+const search = (forward: boolean): void => {
+    if (page.active !== undefined) {
+        api.find(page.active.id, findText.value, forward);
+    }
+};
+
+const closeFind = (): void => {
+    $("find-bar").hidden = true;
+    findText.value = "";
+    search(true);
+};
+
+const renderFind = (tab: TabView | undefined): void => {
+    const { active = 0, matches = 0 } = tab?.find ?? {};
+
+    $("find-count").textContent = findText.value === "" ? "" : `${String(active)}/${String(matches)}`;
+};
+
+const renderAccess = (tab: TabView | undefined): void => {
+    const used = [tab?.access.camera === true ? "camera" : "", tab?.access.microphone === true ? "microphone" : ""].filter((device) => device !== "");
+
+    $("access").hidden = used.length === 0;
+    $("access-text").textContent = `This site may use your ${used.join(" and ")}.`;
+};
+
 const render = (view: PanelView): void => {
     const active = view.tabs.find((tab) => tab.active);
 
+    if (active?.id !== page.active?.id) {
+        // The search belongs to the page that was searched.
+        $("find-bar").hidden = true;
+        findText.value = "";
+    }
+
     // Another tab, or another page while nobody is typing: what was typed is not this page's address. A page that keeps changing its
     // address must not take the words from under the person's fingers.
-    if (active?.id !== page.active?.id || (active?.url !== page.active?.url && document.activeElement !== address)) {
+    if (active?.id !== page.active?.id || (document.activeElement !== address && active?.url !== page.active?.url)) {
         page.editing = false;
     }
 
@@ -143,6 +289,9 @@ const render = (view: PanelView): void => {
     buttons.reload.textContent = loading ? "×" : "↻";
     buttons.reload.setAttribute("aria-label", loading ? "Stop loading" : "Reload");
     buttons.reload.title = loading ? "Stop loading" : "Reload";
+    renderQuestion(active?.question);
+    renderFind(active);
+    renderAccess(active);
     show(active?.error ?? (active === undefined ? "" : statusOf(active)), active?.error !== undefined);
 };
 
@@ -241,7 +390,45 @@ edge.addEventListener("keydown", (event) => {
     }
 });
 
+$("question").addEventListener("submit", (event) => {
+    event.preventDefault();
+    answer(true);
+});
+$("refuse").addEventListener("click", () => answer(false));
+$("question").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        answer(false);
+    }
+});
+$("access-revoke").addEventListener("click", () => {
+    if (page.active !== undefined) {
+        api.revokeAccess(page.active.id);
+    }
+});
+findText.addEventListener("input", () => search(true));
+findText.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        closeFind();
+    }
+});
+$("find-bar").addEventListener("submit", (event) => {
+    event.preventDefault();
+    search(true);
+});
+$("find-previous").addEventListener("click", () => search(false));
+$("find-close").addEventListener("click", closeFind);
+
+// The page below moves down for what the controls show, so a question never covers it or is covered by it.
+new ResizeObserver(() => {
+    api.setHeight($("root").offsetHeight);
+}).observe($("root"));
+
 api.onChanged(update);
+api.onFind(() => {
+    $("find-bar").hidden = false;
+    findText.focus();
+    findText.select();
+});
 api.onFocusAddress(() => address.focus());
 // eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
 update();
