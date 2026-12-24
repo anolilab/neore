@@ -7,6 +7,7 @@
  */
 import { execFile } from "node:child_process";
 import { writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -20,12 +21,21 @@ import { addressToUrl, parsePageUrl } from "./address.js";
 import { BROWSER_CHANNEL, BROWSER_EVENT, GO_ACTIONS } from "./channels.js";
 import type { DownloadIo } from "./downloads.js";
 import { clearDownloads } from "./downloads.js";
+import type { ImportResult } from "./import/import-cookies.js";
+import { CookieImporter, readImportRequest } from "./import/import-cookies.js";
+import { clearCookieCopies, readCookies } from "./import/read-cookies.js";
+import { readSafeStorage } from "./import/safe-storage.js";
+import { cookieSources } from "./import/sources.js";
 import type { Size } from "./layout.js";
 import type { PageView } from "./page-view.js";
 import { isCommand, openPage } from "./page-view.js";
 import type { PanelWindow } from "./panel.js";
 import { BrowserPanel } from "./panel.js";
+import { isProfileId } from "./profile.js";
+import type { ProfileView } from "./profiles.js";
+import { clearProfile, listProfiles } from "./profiles.js";
 import { readAnswer } from "./questions.js";
+import { profileSession } from "./session.js";
 import { createSettingsStore } from "./settings.js";
 import { siteAccess } from "./site-access.js";
 
@@ -38,15 +48,24 @@ const SWEEP_MS = 60_000;
 const MAX_FIND = 500;
 
 export interface Browser {
+    /** Signs a profile out everywhere and empties it, after the person confirms. `false` when they do not. */
+    clearProfile: (profile: unknown) => Promise<boolean>;
     /** Whether the person has switched the panel on. */
     enabled: () => boolean;
+    /** Copies the person's login for one site from another browser here, after they confirm; undefined when they do not. */
+    importCookies: (request: unknown) => Promise<ImportResult | undefined>;
+    /** The browsers a login can be copied from. */
+    importSources: () => { id: string; label: string }[];
     /** Opens a web page in a new tab of the person's profile. `false` when the panel is off, so the caller uses the system browser. */
     open: (url: URL) => boolean;
+    profiles: () => ProfileView[];
     setEnabled: (enabled: boolean) => void;
     toggle: () => void;
 }
 
 export interface BrowserOptions {
+    /** A native question with Cancel as its default. */
+    confirm: (question: { accept: string; detail: string; message: string }) => Promise<boolean>;
     /** Shows the main window; the panel opens in it. */
     focusMain: () => void;
     log: (message: string) => void;
@@ -210,6 +229,31 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         window: () => current?.panel,
     });
 
+    const cookieCopies = path.join(app.getPath("userData"), "browser-import");
+    const profiles = (): ProfileView[] => listProfiles(app.getPath("userData"), {});
+    const profileLabel = (id: string): string => profiles().find((profile) => profile.id === id)?.label ?? id;
+
+    clearCookieCopies(cookieCopies);
+    app.on("will-quit", () => {
+        clearCookieCopies(cookieCopies);
+        clearDownloads(downloads.folder);
+    });
+
+    const importer = new CookieImporter({
+        confirm: options.confirm,
+        now: Date.now,
+        profileLabel,
+        read: async (source, site) => await readCookies(source, site, { folder: cookieCopies, password: readSafeStorage, platform: process.platform }),
+        session: (profile) => profileSession(profile, downloads),
+        sources: () => cookieSources({ home: homedir(), platform: process.platform }),
+    });
+
+    const requireEnabled = (): void => {
+        if (!settings.get().enabled) {
+            throw new Error("switch on the browser panel first");
+        }
+    };
+
     const closeActiveTab = (): void => {
         const active = panel.view().tabs.find((tab) => tab.active);
 
@@ -333,9 +377,44 @@ export const createBrowser = (options: BrowserOptions): Browser => {
     });
 
     return {
+        clearProfile: async (profile) => {
+            requireEnabled();
+
+            if (!isProfileId(profile)) {
+                throw new TypeError("that is not a profile");
+            }
+
+            const label = profileLabel(profile);
+            const agreed = await options.confirm({
+                accept: "Sign out and clear",
+                detail: "Its open tabs close, and every site there forgets it. This cannot be undone.",
+                message: `Clear the browser profile “${label}”?`,
+            });
+
+            if (agreed) {
+                panel.closeProfile(profile);
+                await clearProfile(profile, profileSession(profile, downloads));
+            }
+
+            return agreed;
+        },
         enabled: () => settings.get().enabled,
+        importCookies: async (request) => {
+            requireEnabled();
+
+            const result = await importer.run(readImportRequest(request));
+
+            if (result !== undefined) {
+                // A count, and no site: a log is read by more people than the window is.
+                options.log(`[browser] a login was copied: ${String(result.imported)} cookies`);
+            }
+
+            return result;
+        },
+        importSources: () => importer.sources(),
         // An address the panel would refuse is the caller's to open elsewhere.
         open: (url) => parsePageUrl(url.href) !== undefined && ready() && panel.newTab(url) !== undefined,
+        profiles,
         setEnabled: (enabled) => {
             settings.update({ enabled });
 

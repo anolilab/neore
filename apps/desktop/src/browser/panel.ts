@@ -290,6 +290,18 @@ export class BrowserPanel {
         }
     }
 
+    /** Closes the profile's tabs: what they are signed in with is about to go. */
+    public closeProfile(profile: string): void {
+        // A copy: closing a tab takes it out of the list.
+        const tabs = [...this.tabs];
+
+        for (const tab of tabs) {
+            if (tab.profile === profile) {
+                this.closeTab(tab.id);
+            }
+        }
+    }
+
     /** Closes every page: the panel was switched off, or the window is gone. */
     public closeAll(): void {
         const pages = this.tabs.flatMap((tab) => tab.page ?? []);

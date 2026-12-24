@@ -30,6 +30,10 @@ A web browser docked in the main window. Off until the person switches it on in 
 - **Profiles** (`profile.ts`): `person`, and `agent-<id>` for each agent, each its own `persist:` partition. Never the default
   session, which holds the Neore sign-in. A popup stays in its opener's profile.
 - A tab opened from another outlives it (`outlivesOpener`), or putting an idle opener away would close the tab being read.
+- **Copying a login from another browser** (`import/`): local device window only, one site at a time, a native question before any file is
+  opened, the profile chosen by the person. Only rows a browser would send to that exact site are selected (`cookieHosts`); another site's
+  are never read or decrypted. Values stay in this process: no error, log or window carries one, and errors are our own words
+  (`CookieImportError`), never the cause's. The copy of the store waits in a 0700 folder and is deleted before the function returns.
 - **The address shown is the page that is shown** (`getURL`), never one still loading.
 - The site gives the panel room through a viewport override (`enableDeviceEmulation`), because a `BrowserWindow`'s own contents always
   fill the window. The override ends with each document, so `did-navigate` applies it again. Never call it on a site whose

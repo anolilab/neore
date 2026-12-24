@@ -36,6 +36,12 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
   the person did not want remembered is cleared (`clearAuthCache`, which takes the profile's others along; kept ones are supplied again).
 - **Camera.** macOS ends an app that asks for the camera without `NSCameraUsageDescription`, and refuses one without the entitlement: both are in
   the packaging files. The system's own question comes after the panel's.
+- **Logins from other browsers.** Chromium's store (`Cookies`, SQLite) holds values encrypted with AES-128-CBC under a key derived from a
+  password in the macOS keychain or the Linux secret service; reading it makes the system ask the person. From store version 24 each value
+  starts with the SHA-256 of its host, which is checked. On Windows Chromium locks cookies to its own program, so only Firefox, which
+  stores them as plain text, can be read there. Partitioned and container cookies are left out. "Exactly as you use it there" matters: a
+  cookie of `www.example.com` alone is not sent to `example.com`, and matching subdomains would need the public suffix list to stop
+  someone typing `co.uk`.
 - **Idle tabs** (30 minutes off screen) lose their page and keep their address.
 
 ## Checked in a real Electron
