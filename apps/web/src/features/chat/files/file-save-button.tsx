@@ -9,6 +9,8 @@ import { showError } from "@/lib/toast";
 
 import { attempt, useFilesClient } from "./files-client";
 import { baseName } from "./files-model";
+import type { FilesWords } from "./use-files-words";
+import { useFileRefusedWords, useFilesBlockWords } from "./use-files-words";
 
 interface FileSaveButtonProps {
     className?: string;
@@ -24,6 +26,8 @@ interface FileSaveButtonProps {
 const FileSaveButton: FC<FileSaveButtonProps> = ({ className, rel, threadId }) => {
     const { t } = useLingui();
     const client = useFilesClient(threadId);
+    const blockWords = useFilesBlockWords();
+    const refusedWords = useFileRefusedWords(0);
     const [isSaving, setIsSaving] = useState(false);
     // A second press while the first read is on its way would save twice; state is a render late.
     const isSavingRef = useRef(false);
@@ -31,6 +35,16 @@ const FileSaveButton: FC<FileSaveButtonProps> = ({ className, rel, threadId }) =
     if (!supportsHostFileSave()) {
         return null;
     }
+
+    /** The same words the panel uses for a file or folder it cannot show, so the person knows what to do about it. */
+    const say = ({ detail, title }: FilesWords): void => {
+        showError(
+            <div>
+                <p>{title}</p>
+                <p className="text-xs">{detail}</p>
+            </div>,
+        );
+    };
 
     const save = async (): Promise<void> => {
         if (isSavingRef.current) {
@@ -45,12 +59,14 @@ const FileSaveButton: FC<FileSaveButtonProps> = ({ className, rel, threadId }) =
         isSavingRef.current = false;
         setIsSaving(false);
 
-        if (result.value?.bytes) {
+        if (result.block !== undefined) {
+            say(blockWords[result.block]);
+        } else if (result.value.bytes) {
             saveBlob(new Blob([result.value.bytes as BlobPart]), baseName(rel));
-        } else if (result.value?.refused === "too_large") {
+        } else if (result.value.refused === "too_large") {
             showError(t`This file is too large to save from here. Copy it from the folder on your computer.`);
         } else {
-            showError(t`This file could not be saved.`);
+            say(refusedWords[result.value.refused]);
         }
     };
 

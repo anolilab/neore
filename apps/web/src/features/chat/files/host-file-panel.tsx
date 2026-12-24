@@ -3,7 +3,7 @@ import { formatFileSize } from "@neore/ui/components/file-renderers/file-type-ut
 import cn from "@neore/ui/utils/cn";
 import { X } from "lucide-react";
 import type { FC } from "react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorBoundary } from "@/components/error-boundary";
 import type { LineSelection } from "@/features/canvas/editors/selection-lines";
@@ -145,7 +145,7 @@ const FileBody: FC<{ name: string; readAt: number; rel: string; threadId: string
 };
 
 /** One file, read when it opens and again when the folder may have changed: a different copy is offered, never swapped in under the reader. */
-const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
+const HostFileBody: FC<{ file: HostPreviewFile; onView: (view: FileView) => void }> = ({ file, onView }) => {
     const { t } = useLingui();
     const client = useFilesClient(file.threadId);
     const epoch = useFilesEpoch(file.threadId);
@@ -157,7 +157,11 @@ const HostFileBody: FC<{ file: HostPreviewFile }> = ({ file }) => {
 
     useEffect(() => {
         shownReference.current = shown;
-    }, [shown]);
+
+        if (shown.status === "ready") {
+            onView(shown.view);
+        }
+    }, [onView, shown]);
 
     useEffect(() => {
         let cancelled = false;
@@ -242,6 +246,11 @@ const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ clas
     const { t } = useLingui();
     const { closeCanvas } = useCanvasState();
 
+    // The file whose view was refused for good. One that is only too large to show may still be small enough to save.
+    const [refusedRel, setRefusedRel] = useState<string>();
+    const { rel } = file;
+    const onView = useCallback((view: FileView) => setRefusedRel(view.kind === "refused" && view.reason !== "too_large" ? rel : undefined), [rel]);
+
     useFilesTurnEnd(file.threadId);
 
     const headingReference = useRef<HTMLHeadingElement>(null);
@@ -281,7 +290,7 @@ const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ clas
                     </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                    <FileSaveButton className={ICON_BUTTON} key={file.rel} rel={file.rel} threadId={file.threadId} />
+                    {refusedRel !== file.rel && <FileSaveButton className={ICON_BUTTON} key={file.rel} rel={file.rel} threadId={file.threadId} />}
                     <button aria-label={t`Close`} className={ICON_BUTTON} onClick={closeCanvas} type="button">
                         <X aria-hidden="true" className="size-4" />
                     </button>
@@ -296,7 +305,7 @@ const HostFilePanel: FC<{ className?: string; file: HostPreviewFile }> = ({ clas
                 key={file.rel}
                 showToast={false}
             >
-                <HostFileBody file={file} />
+                <HostFileBody file={file} onView={onView} />
             </ErrorBoundary>
         </div>
     );

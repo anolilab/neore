@@ -409,6 +409,28 @@ describe("the Files tab", () => {
         expect(click).toHaveBeenCalledTimes(1);
     });
 
+    it("says why the computer gave no copy, and offers none of a file it never opens", async () => {
+        installShell(["host-files", "host-files-save"]);
+
+        const { unmount } = mount(<HostFilePanel file={{ rel: "src/a.ts", threadId: "t1" } as never} />);
+
+        expect(await screen.findByTestId("editor")).toBeTruthy();
+        hostFiles.mockRejectedValueOnce(new Error("Error invoking remote method: you declined showing files of this folder"));
+        fireEvent.click(screen.getByRole("button", { name: "Save a copy" }));
+        await waitFor(() => expect(toasts.showError).toHaveBeenCalled());
+
+        const { container } = render(toasts.showError.mock.calls.at(-1)?.[0]);
+
+        expect(container.textContent).toContain("Showing files was declined");
+        unmount();
+
+        hostFiles.mockResolvedValueOnce({ meta: { kind: "refused", reason: "secret", size: 1 } } as never);
+        mount(<HostFilePanel file={{ rel: ".env", threadId: "t1" } as never} />);
+
+        expect(await screen.findByText("This file is kept private")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+    });
+
     it("offers no copy in an app that cannot hand over a whole file", async () => {
         mount(<HostFilePanel file={{ rel: "src/a.ts", threadId: "t1" } as never} />);
 
