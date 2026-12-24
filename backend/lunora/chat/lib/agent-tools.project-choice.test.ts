@@ -110,6 +110,9 @@ const { buildAgentTools } = await import("./agent-tools");
 let chatProject: Record<string, "fail" | string | null>;
 /** The caller's choice per project (`getProjectToolKeys`); `"fail"` throws, absent = no choice. */
 let choices: Record<string, "fail" | string[]>;
+/** The entries turned off for each chat (`getRunOffServers`); `"fail"` throws, absent = nothing off. */
+let threadOff: Record<string, "fail" | string[]>;
+let offReads: unknown[];
 let projectReads: unknown[];
 let settingsReads: unknown[];
 let includeNewServer: boolean;
@@ -133,6 +136,17 @@ const ctx = () =>
                 }
                 case "bots_functions:getBotToolSelectionForRun": {
                     return null;
+                }
+                case "chat_thread_servers:getRunOffServers": {
+                    offReads.push(args);
+
+                    const found = threadOff[args.threadId ?? ""] ?? [];
+
+                    if (found === "fail") {
+                        throw new Error("read failed");
+                    }
+
+                    return found;
                 }
                 case "chat_tool_permissions:getLowRiskApprovalContext": {
                     return false;
@@ -194,6 +208,8 @@ beforeEach(() => {
     signInsUsed.length = 0;
     projectReads = [];
     settingsReads = [];
+    threadOff = {};
+    offReads = [];
     includeNewServer = false;
     includeDuplicate = false;
     bigToolSets.on = false;
@@ -425,5 +441,79 @@ describe("buildAgentTools with a person's choice of servers for the project", ()
             expect(Object.keys(tools).filter((name) => name.startsWith("mcp_") || name === "findTools")).toStrictEqual([]);
             expect(deferred).toStrictEqual([]);
         });
+    });
+});
+
+describe("buildAgentTools with servers the owner turned off for the chat", () => {
+    it("keeps every server when nothing is turned off", async () => {
+        expect(await toolNames()).toStrictEqual(EVERYTHING);
+        expect(connectorsSetUp).toStrictEqual([null]);
+    });
+
+    it("leaves out a saved server by its name, and connects to and signs in to the others only", async () => {
+        threadOff = { "thread-1": ["server:mail"] };
+
+        const { mcpServerNames, tools } = await chat();
+
+        expect(names(tools)).toStrictEqual(["dateTime", "mcp_docs__read", "webSearch"]);
+        expect(connected).toStrictEqual([["Docs (renamed)"]]);
+        expect(signInsUsed).toStrictEqual([["Docs (renamed)"]]);
+        expect(mcpServerNames).toStrictEqual(["Docs (renamed)"]);
+    });
+
+    it("sets up no token for a connected app turned off, and only for the others", async () => {
+        threadOff = { "thread-1": ["connector:gmail"] };
+
+        await chat();
+
+        expect(connectorsSetUp).toStrictEqual([["slack"]]);
+    });
+
+    it("does not let an app's slug switch off a saved server of the same name, nor the reverse", async () => {
+        threadOff = { "thread-1": ["connector:mail", "server:gmail"] };
+
+        expect(await toolNames()).toStrictEqual(EVERYTHING);
+        expect(connectorsSetUp).toStrictEqual([["gmail", "slack"]]);
+    });
+
+    it("narrows together with the project's choice, and never widens it", async () => {
+        choices = { "project-1": [DOCS, GMAIL] };
+        threadOff = { "thread-1": ["server:Docs (renamed)"] };
+
+        expect(await toolNames()).toStrictEqual(["dateTime", "webSearch"]);
+        expect(connectorsSetUp).toStrictEqual([["gmail"]]);
+    });
+
+    it("leaves another chat of the same person alone", async () => {
+        threadOff = { "thread-1": ["server:mail", "connector:gmail"] };
+
+        const { tools } = await chat({ threadId: "thread-2" });
+
+        expect(names(tools)).toStrictEqual(EVERYTHING);
+        expect(connectorsSetUp).toStrictEqual([null]);
+        expect(offReads).toStrictEqual([{ threadId: "thread-2" }]);
+    });
+
+    it("narrows a snapshot rebuild too", async () => {
+        threadOff = { "thread-1": ["server:mail"] };
+
+        const { tools } = await chat({ snapshot: { mcpServerNames: ["Docs (renamed)", "mail"], toolNames: ["dateTime", "mcp_docs__read", "mcp_mail__send"] } });
+
+        expect(names(tools)).toStrictEqual(["dateTime", "mcp_docs__read"]);
+    });
+
+    it("offers no external server when the list cannot be read", async () => {
+        threadOff = { "thread-1": "fail" };
+
+        expect(await toolNames()).toStrictEqual(["dateTime", "webSearch"]);
+        expect(connected).toStrictEqual([[]]);
+        expect(connectorsSetUp).toStrictEqual([[]]);
+    });
+
+    it("reads the list server-side for the run's chat, and makes no read for a run in no chat", async () => {
+        await chat();
+        await buildAgentTools(ctx(), { model: "m", organizationId: null, searchMode: "web", userId: "person" });
+
+        expect(offReads).toStrictEqual([{ threadId: "thread-1" }]);
     });
 });

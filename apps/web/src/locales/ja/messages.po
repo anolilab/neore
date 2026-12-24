@@ -961,7 +961,7 @@ msgstr "{activeCount, plural, other {# 件アクティブ}}"
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, other {# 件のメッセンジャーが接続されています}}"
 
-#. placeholder {0}: enabledServers.length
+#. placeholder {0}: enabledServers.length + connectorRows.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{0} 個中 {activeCount} 個の MCP サーバーが有効"
@@ -1580,6 +1580,10 @@ msgstr "{name} が応答中です"
 #: src/features/chat/thread/connector-state-card.tsx
 msgid "{name} is signed in again"
 msgstr "{name}に再度サインインしました"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is turned off for this chat"
+msgstr "{name}はこのチャットでオフになっています"
 
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "{name} needs you to sign in again"
@@ -9250,6 +9254,10 @@ msgstr "接続済み（{0} ms）"
 msgid "Connected Accounts"
 msgstr "接続済みのアカウント"
 
+#: src/features/chat/thread/composer-mcp-selector.tsx
+msgid "Connected apps"
+msgstr "接続済みのアプリ"
+
 #. placeholder {0}: connection.accountLabel
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Connected to {0}"
@@ -10023,6 +10031,10 @@ msgstr "Autoを変更できませんでした。もう一度お試しくださ�
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Could not change push notifications. Try again."
 msgstr "プッシュ通知を変更できませんでした。もう一度お試しください。"
+
+#: src/features/chat/thread/use-thread-connector-off.ts
+msgid "Could not change the apps this chat uses"
+msgstr "このチャットで使うアプリを変更できませんでした"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not change the bot's permission mode."
@@ -41619,9 +41631,18 @@ msgstr "トルコ語"
 msgid "Turkish (Turkey)"
 msgstr "トルコ語（トルコ）"
 
+#: src/features/chat/thread/composer-mcp-selector.tsx
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "Turn {name} back on for this chat"
+msgstr "このチャットで{name}を再びオンにする"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "任意の GitHub リポジトリをリモート MCP エンドポイントに変換"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "Turn back on"
+msgstr "再びオンにする"
 
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Turn it on"
@@ -41635,6 +41656,11 @@ msgstr "オフにする"
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
 msgstr ""
 
+#: src/features/chat/thread/composer-mcp-selector.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Turn off {name} for this chat"
+msgstr "このチャットで{name}をオフにする"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Turn off auto-merge"
 msgstr "自動マージをオフにする"
@@ -41642,6 +41668,10 @@ msgstr "自動マージをオフにする"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Turn off auto-merge?"
 msgstr "自動マージをオフにしますか？"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Turn off for this chat"
+msgstr "このチャットでオフにする"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
@@ -41662,6 +41692,10 @@ msgstr "Neore アプリのコンピューターウィンドウの「フォルダ
 #: src/features/chat/host/host-worktree.tsx
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
 msgstr "そのコンピューターの Neore デスクトップアプリの「フォルダー機能」で、このフォルダーのワークツリーをオンにしてください。それまでは、ワークツリーを求めるプロジェクトの新しいスレッドはそこで開始できません。"
+
+#: src/features/chat/thread/composer-mcp-selector.tsx
+msgid "Turned off for this chat"
+msgstr "このチャットではオフ"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Turns these tools off:"
@@ -42717,6 +42751,10 @@ msgstr "{toolName} を使用"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "ボタン、ハイライト、フォーカスリングに使用されます。どのオプションもライトモードとダークモードでテキストの読みやすさを保ちます。"
+
+#: src/features/chat/thread/composer-mcp-selector.tsx
+msgid "Used in this chat"
+msgstr "このチャットで使用中"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "user"

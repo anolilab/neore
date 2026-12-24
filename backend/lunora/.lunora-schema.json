@@ -36664,6 +36664,18 @@
           "optional": true,
           "unique": false
         },
+        "disabledConnectors": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
         "enabledFeatures": {
           "kind": "array",
           "nullable": false,

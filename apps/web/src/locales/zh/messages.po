@@ -961,7 +961,7 @@ msgstr "{activeCount, plural, other {# 个活跃}}"
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, other {你已连接 # 个即时通讯平台}}"
 
-#. placeholder {0}: enabledServers.length
+#. placeholder {0}: enabledServers.length + connectorRows.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount}/{0} 个 MCP 服务器已启用"
@@ -1580,6 +1580,10 @@ msgstr "{name} 正在回复"
 #: src/features/chat/thread/connector-state-card.tsx
 msgid "{name} is signed in again"
 msgstr "{name} 已重新登录"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is turned off for this chat"
+msgstr "{name} 已在此聊天中关闭"
 
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "{name} needs you to sign in again"
@@ -9250,6 +9254,10 @@ msgstr "已连接（{0} 毫秒）"
 msgid "Connected Accounts"
 msgstr "已关联账号"
 
+#: src/features/chat/thread/composer-mcp-selector.tsx
+msgid "Connected apps"
+msgstr "已连接的应用"
+
 #. placeholder {0}: connection.accountLabel
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Connected to {0}"
@@ -10023,6 +10031,10 @@ msgstr "无法更改 Auto。请重试。"
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Could not change push notifications. Try again."
 msgstr "无法更改推送通知，请重试。"
+
+#: src/features/chat/thread/use-thread-connector-off.ts
+msgid "Could not change the apps this chat uses"
+msgstr "无法更改此聊天使用的应用"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not change the bot's permission mode."
@@ -41619,9 +41631,18 @@ msgstr "土耳其语"
 msgid "Turkish (Turkey)"
 msgstr "土耳其语（土耳其）"
 
+#: src/features/chat/thread/composer-mcp-selector.tsx
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "Turn {name} back on for this chat"
+msgstr "在此聊天中重新开启 {name}"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "将任意 GitHub 仓库变成远程 MCP 端点"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "Turn back on"
+msgstr "重新开启"
 
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Turn it on"
@@ -41635,6 +41656,11 @@ msgstr "关闭"
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
 msgstr ""
 
+#: src/features/chat/thread/composer-mcp-selector.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Turn off {name} for this chat"
+msgstr "在此聊天中关闭 {name}"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Turn off auto-merge"
 msgstr "关闭自动合并"
@@ -41642,6 +41668,10 @@ msgstr "关闭自动合并"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Turn off auto-merge?"
 msgstr "要关闭自动合并吗？"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Turn off for this chat"
+msgstr "在此聊天中关闭"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
@@ -41662,6 +41692,10 @@ msgstr "请在 Neore 应用的电脑窗口中，于“文件夹功能”下为�
 #: src/features/chat/host/host-worktree.tsx
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
 msgstr "请在那台电脑的 Neore 桌面应用的“文件夹功能”中，为此文件夹开启工作树。在此之前，要求使用工作树的项目中的新对话无法在那里启动。"
+
+#: src/features/chat/thread/composer-mcp-selector.tsx
+msgid "Turned off for this chat"
+msgstr "已在此聊天中关闭"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Turns these tools off:"
@@ -42717,6 +42751,10 @@ msgstr "使用了 {toolName}"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "用于按钮、高亮和焦点环。每个选项在浅色和深色模式下都能保持文字清晰可读。"
+
+#: src/features/chat/thread/composer-mcp-selector.tsx
+msgid "Used in this chat"
+msgstr "在此聊天中使用"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "user"

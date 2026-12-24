@@ -98,6 +98,8 @@ const OWNER_STATE_KEYS = [
     "capOrganizationId",
     // The id of one of the owner's private collections (`chat/collections/`): no one else may learn that it exists.
     "collectionId",
+    // The servers the owner turned off for this chat (`chat/thread-servers.ts`): their choice of accounts, not a reader's to see.
+    "disabledConnectors",
     "lastReplyAt",
     "lastViewedAt",
     "permissionMode",

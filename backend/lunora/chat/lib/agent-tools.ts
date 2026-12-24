@@ -40,6 +40,7 @@ import { isSafeToRepeat } from "./repeatable-tools";
 import { type DeferredTool, deferServerTools } from "./tool-discovery";
 import { connectorTrustId, mcpTrustId } from "./low-risk-trust";
 import type { ToolProgressSink } from "./mcp-progress";
+import { readRunThreadOffServers } from "./run-thread-off";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { SearchMode } from "./tool-builder";
 import { ToolName } from "../tools";
@@ -381,10 +382,13 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         userId,
     });
 
+    // The servers the owner turned off for this chat narrow the run the same way, and are read beside the project's choice.
+    const threadOffRead = readRunThreadOffServers(ctx, choiceThreadId);
+
     const [allMcpServers, overrides, timedGrants] = await preferences;
 
     const selectionRead = readBotToolSelection(ctx, botLookup, userId);
-    const [quickCheckOn, connectorRun, pullRequestTools, threadMode, runToolSelection, ownerChatTools, projectChoice] = await Promise.all([
+    const [quickCheckOn, connectorRun, pullRequestTools, threadMode, runToolSelection, ownerChatTools, projectChoice, threadOff] = await Promise.all([
         // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
         // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
         headless || origin === "outside_agent" || threadId === undefined || permissionCap !== "auto"
@@ -403,14 +407,15 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                   }),
         // A broken connector must never take the run down with it. A connector the bot could keep no tool of is not set up at
         // all: no token is obtained or refreshed for it, and a failed refresh is not recorded against its grant.
-        Promise.all([selectionRead, projectChoiceRead])
-            .then(async ([read, choice]) => {
+        Promise.all([selectionRead, projectChoiceRead, threadOffRead])
+            .then(async ([read, choice, off]) => {
                 const picked = read?.selection;
-                // The bot's pick and the person's choice for the run's project narrow the same set: a connector either leaves out is not set up,
-                // and not reported as signed out either.
+                // The bot's pick, the person's choice for the run's project and the servers turned off for the chat narrow the same set:
+                // a connector any of them leaves out is not set up, and not reported as signed out either.
                 const keep =
-                    picked || choice.narrows
-                        ? (slug: string) => (!picked || selectionMayKeepServer(picked, connectorServerKey(slug))) && choice.keepsConnector(slug)
+                    picked || choice.narrows || off.narrows
+                        ? (slug: string) =>
+                              (!picked || selectionMayKeepServer(picked, connectorServerKey(slug))) && choice.keepsConnector(slug) && off.keepsConnector(slug)
                         : undefined;
                 const built = await getConnectorMcpServers(ctx, userId, keep);
 
@@ -453,6 +458,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         selectionRead,
         offeredOwnerChatTools(ctx, { headless, origin, snapshot, threadId, userId }),
         projectChoiceRead,
+        threadOffRead,
     ]);
 
     const { servers: connectorServers, signedOut: signedOutConnectors } = connectorRun;
@@ -471,8 +477,10 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // A server none of whose tools the bot could keep is not connected to: nothing is listed only to be dropped below. Judged by
     // the key its tools are matched by below, so a server that keeps none of them (`""`) is not connected to either.
     // Nor one the person left out of this project's chats (`projectChoice`): the same test decides which servers get a token below.
+    // Nor one the owner turned off for this chat (`threadOff`): a connected app by its slug, a saved server by its name.
     const botMayKeep = (server: MCPServerConfig): boolean =>
         projectChoice.keepsServer(server, sharedKeys) &&
+        threadOff.keepsServer(server) &&
         (!botToolSelection || selectionMayKeepServer(botToolSelection, selectionServerKey(botToolSelection, server, savedUrls, selectionOwner)));
 
     // Bearer tokens for servers the user signed in to. The FULL list, so a grant whose server was removed is recognised as

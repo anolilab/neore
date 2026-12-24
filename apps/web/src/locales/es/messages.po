@@ -961,7 +961,7 @@ msgstr "{activeCount, plural, one {# activo} other {# activos}}"
 msgid "{activeCount, plural, one {You have # messenger connected} other {You have # messengers connected}}"
 msgstr "{activeCount, plural, one {Tienes # mensajería conectada} other {Tienes # mensajerías conectadas}}"
 
-#. placeholder {0}: enabledServers.length
+#. placeholder {0}: enabledServers.length + connectorRows.length
 #: src/features/chat/thread/composer-mcp-selector.tsx
 msgid "{activeCount} of {0} MCP servers active"
 msgstr "{activeCount} de {0} servidores MCP activos"
@@ -1580,6 +1580,10 @@ msgstr "{name} está respondiendo"
 #: src/features/chat/thread/connector-state-card.tsx
 msgid "{name} is signed in again"
 msgstr "Se volvió a iniciar sesión en {name}"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is turned off for this chat"
+msgstr "{name} está desactivado en este chat"
 
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "{name} needs you to sign in again"
@@ -9250,6 +9254,10 @@ msgstr "Conectado ({0} ms)"
 msgid "Connected Accounts"
 msgstr "Cuentas conectadas"
 
+#: src/features/chat/thread/composer-mcp-selector.tsx
+msgid "Connected apps"
+msgstr "Aplicaciones conectadas"
+
 #. placeholder {0}: connection.accountLabel
 #: src/features/settings/connectors/connector-card.tsx
 msgid "Connected to {0}"
@@ -10023,6 +10031,10 @@ msgstr "No se pudo cambiar Auto. Inténtalo de nuevo."
 #: src/features/notifications/components/notification-settings.tsx
 msgid "Could not change push notifications. Try again."
 msgstr "No se pudieron cambiar las notificaciones push. Inténtalo de nuevo."
+
+#: src/features/chat/thread/use-thread-connector-off.ts
+msgid "Could not change the apps this chat uses"
+msgstr "No se pudieron cambiar las aplicaciones de este chat"
 
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Could not change the bot's permission mode."
@@ -41619,9 +41631,18 @@ msgstr "Turco"
 msgid "Turkish (Turkey)"
 msgstr "Turco (Turquía)"
 
+#: src/features/chat/thread/composer-mcp-selector.tsx
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "Turn {name} back on for this chat"
+msgstr "Volver a activar {name} en este chat"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Turn any GitHub repository into a remote MCP endpoint"
 msgstr "Convierte cualquier repositorio de GitHub en un endpoint MCP remoto"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "Turn back on"
+msgstr "Volver a activar"
 
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Turn it on"
@@ -41635,6 +41656,11 @@ msgstr "Desactivar"
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
 msgstr ""
 
+#: src/features/chat/thread/composer-mcp-selector.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Turn off {name} for this chat"
+msgstr "Desactivar {name} en este chat"
+
 #: src/features/develop/components/merge-panel.tsx
 msgid "Turn off auto-merge"
 msgstr "Desactivar la fusión automática"
@@ -41642,6 +41668,10 @@ msgstr "Desactivar la fusión automática"
 #: src/features/develop/components/merge-panel.tsx
 msgid "Turn off auto-merge?"
 msgstr "¿Desactivar la fusión automática?"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Turn off for this chat"
+msgstr "Desactivar en este chat"
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
@@ -41662,6 +41692,10 @@ msgstr "Activa la vista de archivos de esta carpeta en la ventana del equipo de 
 #: src/features/chat/host/host-worktree.tsx
 msgid "Turn on Worktrees for this folder under Folder features, in the Neore desktop app on that computer. Until then, new threads in a project that asks for worktrees cannot start there."
 msgstr "Activa los worktrees de esta carpeta en «Funciones de carpeta», en la app de escritorio de Neore de ese ordenador. Hasta entonces, los hilos nuevos de un proyecto que pide worktrees no pueden iniciarse allí."
+
+#: src/features/chat/thread/composer-mcp-selector.tsx
+msgid "Turned off for this chat"
+msgstr "Desactivado en este chat"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Turns these tools off:"
@@ -42717,6 +42751,10 @@ msgstr "Se usó {toolName}"
 #: src/features/appearance/components/appearance-controls.tsx
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "Se usa en botones, resaltados y anillos de foco. Todas las opciones mantienen el texto legible en modo claro y oscuro."
+
+#: src/features/chat/thread/composer-mcp-selector.tsx
+msgid "Used in this chat"
+msgstr "Se usa en este chat"
 
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "user"
