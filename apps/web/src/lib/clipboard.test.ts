@@ -22,8 +22,8 @@ describe("copyTextWhenReady", () => {
 
         let resolve: (value: string) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- not in this project's lib target
-        const promise = new Promise<string>((done) => {
-            resolve = done;
+        const promise = new Promise<string>((_resolve) => {
+            resolve = _resolve;
         });
         const copied = copyTextWhenReady(promise);
 
