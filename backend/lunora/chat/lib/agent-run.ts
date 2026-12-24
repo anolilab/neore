@@ -45,6 +45,7 @@ import type { GatewayCustomProviderConfig } from "./gateway-language-model";
 import { DEFAULT_USAGE_LIMIT_PREFERENCES, type UsageLimitPreferences, usageLimitPreferencesOf } from "./usage-limit-settings";
 import { gatewayFetch } from "../../lib/services";
 import getAgent from "./get-agent";
+import type { ConnectorSignInCalls } from "./connector-sign-in-pause";
 import type { AutoApprovals } from "./low-risk-approval";
 import { sharedBatchMaskFor } from "./shared-thread-mask";
 import { countSearchWords, MIN_SEARCH_WORDS } from "./search-words";
@@ -72,7 +73,7 @@ import { buildReasoningProviderOptions, effortForRun } from "./reasoning-options
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { AskUserQuestionAnswer } from "../tools/ask-user-constants";
 import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
-import { collectApprovalRequestIds, collectAskUserApprovalIds } from "./tool-approval-claim";
+import { collectApprovalRequestIds, collectAskUserApprovalIds, collectConnectorSignIns } from "./tool-approval-claim";
 import type { SearchMode } from "./tool-builder";
 import type { ToolRunConfig } from "./tool-run-config";
 import { policyOrganizationOf } from "../../auth/lib/run-settings";
@@ -1709,6 +1710,8 @@ export const finishRun = async (
     args: {
         /** Calls the quick check let run unasked (`BuildAgentToolsResult.autoApprovals`), stamped onto the saved calls. */
         autoApprovals?: AutoApprovals;
+        /** Calls the run paused as a connector sign-in request (`BuildAgentToolsResult.connectorSignInCalls`), recorded with their approval rows. */
+        connectorSignInCalls?: ConnectorSignInCalls;
         keepOpenUnlessPaused?: boolean;
         mcpLabels: McpToolLabels;
         /**
@@ -1732,6 +1735,7 @@ export const finishRun = async (
 ): Promise<{ awaitingInput: AwaitingInput | undefined; paused: boolean; subAgentWaits?: boolean }> => {
     const {
         autoApprovals = {},
+        connectorSignInCalls,
         keepOpenUnlessPaused,
         mcpLabels,
         noStepLeft = false,
@@ -1773,11 +1777,13 @@ export const finishRun = async (
 
     if (approvalIds.length > 0) {
         const secretApprovalIds = collectAskUserApprovalIds(savedMessages, REQUEST_SECRET_TOOL_NAME);
+        const connectorSignIns = collectConnectorSignIns(savedMessages, connectorSignInCalls);
 
         const recorded = await ctx.runMutation(internal.chat.tool_permissions.recordPendingToolApprovals, {
             approvalIds,
             ...(askUserApprovalIds.length > 0 && { askUserApprovalIds }),
             config: snapshot,
+            ...(connectorSignIns.length > 0 && { connectorSignIns }),
             ...(run && { run }),
             streamId: streamId as Id<"persistentStreams">,
             ...(secretApprovalIds.length > 0 && { secretApprovalIds }),
@@ -2113,6 +2119,8 @@ export const resumeApprovedRun = async (
             }),
             mcpProgress: toolProgressSink(ctx, streamId),
             model: config.model,
+            // The person's own chat answering, not a group speaker or a sub-agent child.
+            ...(config.group === undefined && !subAgentChild && { pauseForConnectorSignIn: true }),
             // The paused run's organization, for a thread that has no stored one (see BuildAgentToolsOptions.organizationId).
             // A group speaker's snapshot keeps it under `group`.
             organizationId: runOrganizationId,
@@ -2473,6 +2481,7 @@ export const resumeApprovedRun = async (
 
             ({ awaitingInput, paused, subAgentWaits } = await finishRun(ctx, {
                 autoApprovals: toolResult.autoApprovals,
+                connectorSignInCalls: toolResult.connectorSignInCalls,
                 keepOpenUnlessPaused: options.keepOpenUnlessPaused,
                 mcpLabels: toolResult.mcpLabels,
                 noStepLeft: stepsLeft === 0,

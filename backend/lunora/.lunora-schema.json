@@ -38771,6 +38771,27 @@
             }
           }
         },
+        "connectorSignIn": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "slug": {
+              "kind": "string",
+              "nullable": false,
+              "optional": false,
+              "unique": false
+            },
+            "source": {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"connector\""
+            }
+          }
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,

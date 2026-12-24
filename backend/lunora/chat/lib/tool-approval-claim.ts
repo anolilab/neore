@@ -13,6 +13,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { loadActivePathTail } from "../../agent/branch-rows";
 import { isToolApprovalRunExpired } from "./tool-approval-cleanup";
+import type { ConnectorSignInCalls } from "./connector-sign-in-pause";
 import type { ToolRunConfig } from "./tool-run-config";
 import { admitOwnedThread, resolveThreadReadAccess } from "../../agent/thread-read-access";
 import { findLiveGrant } from "../../agent/live-grant";
@@ -22,7 +23,15 @@ export type ToolApprovalDecision = "always" | "approve" | "deny" | "hour" | "tod
 
 export type ClaimResult =
     | { kind: "already-resolved"; status: "approved" | "denied" | "pending"; streamId: string | null }
-    | { config: ToolRunConfig; kind: "claimed"; ownerId: string; runId: Id<"toolApprovalRuns">; toolName: string | null };
+    | {
+          config: ToolRunConfig;
+          /** Set when the request waits for a connector's sign-in: `respondToToolApproval` approves it only once that connector is signed in. */
+          connectorSignIn?: { slug: string; source: "connector" };
+          kind: "claimed";
+          ownerId: string;
+          runId: Id<"toolApprovalRuns">;
+          toolName: string | null;
+      };
 
 /** How far back the "is this still the latest assistant turn" check looks. */
 const LATEST_MESSAGE_WINDOW = 20;
@@ -297,7 +306,14 @@ export const claimToolApproval = async (
     // Only ever widened to `true`: a further pause spreads this config, so every later continuation keeps it.
     const config = answeredByImpersonator ? { ...run.config, impersonated: true } : run.config;
 
-    return { config, kind: "claimed", ownerId: run.userId, runId: run._id, toolName: pending.toolName };
+    return {
+        config,
+        ...(run.connectorSignIn !== undefined && { connectorSignIn: run.connectorSignIn }),
+        kind: "claimed",
+        ownerId: run.userId,
+        runId: run._id,
+        toolName: pending.toolName,
+    };
 };
 
 /** Approval ids requested by a run, read from the messages it saved. */
@@ -321,6 +337,41 @@ export const collectApprovalRequestIds = (savedMessages: ReadonlyArray<{ message
     }
 
     return ids;
+};
+
+/** The requests among a run's saved ones that wait for a connector's sign-in (`calls`: tool call id → connector slug, from the run's own record). */
+export const collectConnectorSignIns = (
+    savedMessages: ReadonlyArray<{ message?: { content?: unknown; role?: string } }> | undefined,
+    calls: Readonly<ConnectorSignInCalls> | undefined,
+): { approvalId: string; slug: string }[] => {
+    const found: { approvalId: string; slug: string }[] = [];
+
+    if (!calls) {
+        return found;
+    }
+
+    const messages = savedMessages ?? [];
+
+    for (const saved of messages) {
+        const content = saved.message?.role === "assistant" ? saved.message.content : undefined;
+
+        if (!Array.isArray(content)) {
+            continue;
+        }
+
+        for (const part of content as StoredPart[]) {
+            const slug =
+                part.type === "tool-approval-request" && part.toolCallId !== undefined && Object.hasOwn(calls, part.toolCallId)
+                    ? calls[part.toolCallId]
+                    : undefined;
+
+            if (part.approvalId && slug !== undefined) {
+                found.push({ approvalId: part.approvalId, slug });
+            }
+        }
+    }
+
+    return found;
 };
 
 /** The approval ids among a run's saved requests that are `askUser` questions — what the notification calls a question. */
