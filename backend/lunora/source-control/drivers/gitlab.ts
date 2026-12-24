@@ -1,5 +1,5 @@
 /**
- * The GitLab driver's reads: a merge request, its files, commits, jobs, threads and reviews. One driver per server, since
+ * The GitLab driver, as far as it goes: a merge request, its files, commits, jobs, threads and reviews. One driver per server, since
  * a self-managed one has its own origin and may sit under a path (`https://example.com/gitlab`). Every call goes through
  * the `HostRequest` the caller bound to that origin, so the token reaches nowhere else.
  *
@@ -9,16 +9,14 @@
 import z from "zod/v4";
 
 import type { HostDriver } from "../driver";
-import { graphqlRequest } from "../graphql";
-import { HostApiError } from "../origin-fetch";
 import type { HostRequest } from "../origin-fetch";
-import { pathOnServer, serverAddressOf } from "../repo-address";
+import { HostApiError } from "../origin-fetch";
+import { pathOnServer } from "../repo-address";
 import { discard, parse, readJson } from "../response";
 import type {
     CheckRun,
     CheckState,
     CheckSummary,
-    CursorPage,
     FileStatus,
     InboxPage,
     InboxSection,
@@ -28,99 +26,53 @@ import type {
     PullRequestRef,
     PullRequestReview,
     PullRequestSummary,
-    ReviewThread,
 } from "../types";
+import { gitlabComments } from "./gitlab-comments";
+import type { GitlabServer, MergeRequest } from "./gitlab-host";
+import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, readable, readList, totalOf, userSchema } from "./gitlab-host";
 import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
 
 /** Files a merge request's diff holds, by GitLab's default. */
 const GITLAB_FILE_LIMIT = 1000;
 /** Commits read for one merge request: ours, the host sets none. */
 const GITLAB_COMMIT_LIMIT = 1000;
-const GITLAB_PAGE_SIZE = 100;
 
 const INBOX_PAGE_SIZE = 30;
 const MAX_INBOX_PAGE = 100;
 const MAX_FILE_PAGE = GITLAB_FILE_LIMIT / GITLAB_PAGE_SIZE;
 const MAX_COMMIT_PAGE = GITLAB_COMMIT_LIMIT / GITLAB_PAGE_SIZE;
-const THREAD_PAGE_SIZE = 50;
-const MAX_THREAD_PAGE = 100;
 /** Child pipelines (and theirs) whose jobs one read lists; past them, a child shows as one check. */
 const MAX_CHILD_PIPELINES = 10;
 /** The host lets one merge request have 200 reviewers. */
 const MAX_REVIEWER_PAGES = 2;
-const COMMENT_MAX_CHARS = 20_000;
 
 /** The members of the interface this driver has so far. */
-type GitlabReads = Pick<
+type GitlabDriver = Pick<
     HostDriver,
     | "apiOrigin"
     | "compareWithBase"
+    | "editComment"
     | "getBranchSha"
     | "getPullRequest"
     | "headers"
     | "kind"
     | "listChecks"
     | "listCommits"
+    | "listDiscussions"
     | "listFiles"
     | "listInbox"
     | "listReviews"
     | "listThreads"
     | "normalizeRepository"
+    | "postComment"
     | "pullRequestUrl"
     | "readComparison"
     | "readLogin"
+    | "replyToThread"
     | "reviewSubmittedAt"
+    | "setThreadResolved"
     | "webOrigin"
 >;
-
-interface GitlabServer {
-    /** The folder the server is mounted under, `/gitlab`; empty or unset at the root of its origin. */
-    basePath?: string;
-    /** `https://gitlab.com`. */
-    origin: string;
-}
-
-// A name may start with a dot (`.dotfiles`) but is never a dot segment, and never starts with a dash: `/-/` ends the project's path
-// in a web address.
-const SEGMENT = /^(?!\.{1,2}$)[\w.][\w.-]{0,254}$/u;
-const MAX_SEGMENTS = 21;
-
-/** Whether this is a project's full path, subgroups included (`group/sub/project`). */
-const isProject = (project: string): boolean => {
-    const segments = project.split("/");
-
-    return segments.length >= 2 && segments.length <= MAX_SEGMENTS && segments.every((segment) => SEGMENT.test(segment));
-};
-
-const userSchema = z.object({ id: z.int(), username: z.string() });
-
-const mergeRequestSchema = z.object({
-    author: userSchema.nullable(),
-    created_at: z.string(),
-    description: z.string().nullable(),
-    detailed_merge_status: z.string().optional(),
-    // Empty right after a merge request is created, until the host has made its diff.
-    diff_refs: z.object({ head_sha: z.string().nullable(), start_sha: z.string().nullable() }).nullable().optional(),
-    diverged_commits_count: z.number().optional(),
-    draft: z.boolean().optional(),
-    // Null when there is none, left out when the user may not see the project's pipelines.
-    head_pipeline: z.object({ id: z.int(), project_id: z.int(), status: z.string(), web_url: z.string().nullable().optional() }).nullable().optional(),
-    id: z.int(),
-    iid: z.int(),
-    merged_at: z.string().nullable().optional(),
-    sha: z.string().nullable(),
-    source_branch: z.string(),
-    // Null once a fork is deleted.
-    source_project_id: z.int().nullable(),
-    state: z.string(),
-    target_branch: z.string(),
-    target_project_id: z.int(),
-    title: z.string(),
-    updated_at: z.string(),
-    web_url: z.string(),
-});
-
-type MergeRequest = z.infer<typeof mergeRequestSchema>;
 
 const listedSchema = z.object({
     author: userSchema.nullable(),
@@ -232,58 +184,9 @@ const diffSchema = z.object({
     too_large: z.boolean().nullable().optional(),
 });
 
-const lineSchema = z.object({ new_line: z.int().nullable().optional(), old_line: z.int().nullable().optional() });
-
-const positionSchema = lineSchema.extend({
-    head_sha: z.string().nullable().optional(),
-    line_range: z.object({ start: lineSchema }).nullable().optional(),
-    new_path: z.string().nullable().optional(),
-    old_path: z.string().nullable().optional(),
-});
-
-const discussionSchema = z.object({
-    id: z.string(),
-    notes: z.array(
-        z.object({
-            author: userSchema.nullable(),
-            body: z.string(),
-            created_at: z.string(),
-            id: z.int(),
-            position: positionSchema.nullable().optional(),
-            resolvable: z.boolean().optional(),
-            resolved: z.boolean().optional(),
-            system: z.boolean(),
-        }),
-    ),
-});
-
 const approvalsSchema = z.object({ approved_by: z.array(z.object({ approved_at: z.string().nullable().optional(), user: userSchema })) });
 
 const reviewersSchema = z.array(z.object({ state: z.string(), user: userSchema }));
-
-/** The entries of a list that have the shape this reads: one odd row does not hide the rest. */
-const readable = <T>(schema: z.ZodType<T>, values: unknown[]): T[] =>
-    values.flatMap((value) => {
-        const parsed = schema.safeParse(value);
-
-        return parsed.success ? [parsed.data] : [];
-    });
-
-const readList = async (response: Response): Promise<unknown[]> => parse(z.array(z.unknown()), await readJson(response));
-
-const hasNextPage = (response: Response): boolean => (response.headers.get("x-next-page") ?? "") !== "";
-
-/** How many rows the host says a list has. It leaves that out past 10,000 rows: then `seen`, and one more when a page follows. */
-const totalOf = (response: Response, seen: number): number => {
-    const header = response.headers.get("x-total");
-    const total = header === null ? NaN : Number(header);
-
-    if (Number.isSafeInteger(total) && total >= 0) {
-        return total;
-    }
-
-    return hasNextPage(response) ? seen + 1 : seen;
-};
 
 /** The number of commits, which has to be exact: their order and the count ahead of the target branch are read from it. */
 const commitTotalOf = (response: Response, seen: number): number => {
@@ -333,9 +236,6 @@ const toFile = (file: z.infer<typeof diffSchema>): PullRequestFile => {
     };
 };
 
-/** Lines of the new file where the comment has one, else of the old: a comment on an unchanged line names both. */
-const lineOf = (line: z.infer<typeof lineSchema>, side: "new" | "old"): number | null => (side === "new" ? line.new_line : line.old_line) ?? null;
-
 const SECTION_QUERY: Partial<Record<InboxSection, (login: string) => Record<string, string>>> = {
     // `wip` is deprecated since 19.0 for `draft`, which older servers ignore: they would then list every merge request here.
     drafts: () => {
@@ -354,61 +254,11 @@ const SECTION_QUERY: Partial<Record<InboxSection, (login: string) => Record<stri
 /** `approved:<user>:<time>` or `requested_changes:<user>:0`: GitLab gives a review no id, and this names one standing verdict. */
 const reviewIdOf = (state: "approved" | "requested_changes", user: number, at: number): string => `${state}:${String(user)}:${String(at)}`;
 
-export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): GitlabReads => {
-    const webRoot = `${origin}${basePath}`;
-    const api = `${basePath}/api/v4`;
-    const server = serverAddressOf({ basePath, origin });
-    const logins = new WeakMap<HostRequest, Promise<string>>();
-
-    /** The project's path in GitLab's own form: a repository's address without the server in front of it. */
-    const projectOf = (address: string): string => {
-        const project = pathOnServer(address, server);
-
-        if (project === null || !isProject(project)) {
-            throw new HostApiError("Not a GitLab project address", 404);
-        }
-
-        return project;
-    };
-
-    const projectPath = (address: string): string => `${api}/projects/${encodeURIComponent(projectOf(address))}`;
-
-    const mergeRequestPath = (ref: PullRequestRef): string => {
-        if (!Number.isSafeInteger(ref.number) || ref.number < 1) {
-            throw new HostApiError("Not a GitLab merge request address", 404);
-        }
-
-        return `${projectPath(ref.repository)}/merge_requests/${String(ref.number)}`;
-    };
-
-    /** A link the host sent, kept only when it leads to this server. */
-    const webUrl = (url: string | null | undefined): string | null => (url?.startsWith(`${webRoot}/`) ? url : null);
-
-    const pullRequestUrl = (ref: PullRequestRef): string => `${webRoot}/${projectOf(ref.repository)}/-/merge_requests/${String(ref.number)}`;
-
-    const readMergeRequest = async (request: HostRequest, ref: PullRequestRef, query?: Record<string, string>): Promise<MergeRequest> =>
-        parse(mergeRequestSchema, await readJson(await request(mergeRequestPath(ref), { query })));
-
+export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
+    const host = createGitlabHost(gitlab);
+    const { api, mergeRequestPath, projectPath, pullRequestUrl, readLogin, readMergeRequest, server, webUrl } = host;
     const askGraphql = async <T>(request: HostRequest, query: string, mergeRequest: MergeRequest, schema: z.ZodType<T>): Promise<T> =>
-        await graphqlRequest(request, query, { id: `gid://gitlab/MergeRequest/${String(mergeRequest.id)}` }, schema, `${basePath}/api/graphql`);
-
-    const headOf = (mergeRequest: MergeRequest): string => mergeRequest.sha ?? mergeRequest.diff_refs?.head_sha ?? "";
-
-    const readLogin = async (request: HostRequest): Promise<string> => {
-        const known = logins.get(request);
-
-        if (known) {
-            return await known;
-        }
-
-        const read = (async () => parse(z.object({ username: z.string() }), await readJson(await request(`${api}/user`))).username)();
-
-        logins.set(request, read);
-        // A failed read is not kept, so a retry asks again.
-        read.catch(() => logins.delete(request));
-
-        return await read;
-    };
+        await host.askGraphql(request, query, byId(mergeRequest), schema);
 
     const toSummary = (item: z.infer<typeof listedSchema>): PullRequestSummary[] => {
         const url = webUrl(item.web_url);
@@ -615,62 +465,6 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
         return explained ? { checks, required, total } : { checks: [...checks, whole(state, webUrl(newest.web_url))], required, total: total + 1 };
     };
 
-    const listThreads = async (request: HostRequest, ref: PullRequestRef, after: string | null): Promise<CursorPage<ReviewThread>> => {
-        const page = clampPage(after === null ? 1 : Number(after), MAX_THREAD_PAGE);
-        const path = mergeRequestPath(ref);
-        const [mergeRequest, response] = await Promise.all([
-            readMergeRequest(request, ref),
-            request(`${path}/discussions`, { query: { page, per_page: THREAD_PAGE_SIZE } }),
-        ]);
-        const items = readable(discussionSchema, await readList(response)).flatMap((discussion): ReviewThread[] => {
-            const notes = discussion.notes.filter((note) => !note.system);
-            const position = notes[0]?.position;
-            const file = position?.new_path ?? position?.old_path;
-
-            // A thread on the overview belongs to no file.
-            if (position == null || file == null) {
-                return [];
-            }
-
-            // The host moves a thread's position along with a push until its lines change; then the lines are of an earlier commit.
-            const isOutdated = position.head_sha !== headOf(mergeRequest);
-            const side = position.new_line == null && position.old_line != null ? "old" : "new";
-            // Null for a thread on a whole file or an image, too: it has no line to show it at.
-            const line = isOutdated ? null : lineOf(position, side);
-            const start = line === null || position.line_range == null ? null : lineOf(position.line_range.start, side);
-            const resolvable = notes.some((note) => note.resolvable === true);
-            const isResolved = resolvable && notes.every((note) => note.resolvable !== true || note.resolved === true);
-
-            return [
-                {
-                    canResolve: resolvable && !isResolved,
-                    canUnresolve: isResolved,
-                    commentCount: notes.length,
-                    comments: notes.map((note) => {
-                        return {
-                            authorLogin: note.author?.username ?? "ghost",
-                            body: note.body.slice(0, COMMENT_MAX_CHARS),
-                            createdAt: toMs(note.created_at),
-                            // A reply is posted to the discussion, so a comment's id names both.
-                            id: `${discussion.id}:${String(note.id)}`,
-                            url: `${pullRequestUrl(ref)}#note_${String(note.id)}`,
-                        };
-                    }),
-                    id: discussion.id,
-                    isOutdated,
-                    isResolved,
-                    line,
-                    path: file,
-                    side,
-                    startLine: start === line ? null : start,
-                },
-            ];
-        });
-        const hasMore = hasNextPage(response) && page < MAX_THREAD_PAGE;
-
-        return { endCursor: hasMore ? String(page + 1) : null, hasMore, items };
-    };
-
     const listReviewers = async (request: HostRequest, ref: PullRequestRef): Promise<z.infer<typeof reviewersSchema>> => {
         const reviewers: z.infer<typeof reviewersSchema> = [];
 
@@ -725,7 +519,8 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
     };
 
     return {
-        apiOrigin: origin,
+        apiOrigin: host.origin,
+        ...gitlabComments(host),
         compareWithBase: async (request, ref, baseBranch, headSha) => {
             const path = mergeRequestPath(ref);
             const [mergeRequest, commits] = await Promise.all([
@@ -799,7 +594,6 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
 
             return { items, total: items.length };
         },
-        listThreads,
         normalizeRepository: (input) => {
             const project = pathOnServer(input.trim(), server);
 
@@ -822,6 +616,6 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
 
             return review.submittedAt;
         },
-        webOrigin: webRoot,
+        webOrigin: host.webRoot,
     };
 };

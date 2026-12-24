@@ -1,0 +1,137 @@
+/** Threads, comments on the merge request as a whole, and the person's own words on GitLab. */
+import { describe, expect, it } from "vitest";
+
+import { createGitlabDriver } from "./gitlab";
+import { fakeHost, graphql, HEAD, mergeRequest, MR, ORIGIN, page, REF } from "./gitlab-test-support";
+
+const driver = createGitlabDriver({ origin: ORIGIN });
+const THREAD = "6a9c1750b37d513a43987b574953fceb50b03ce7";
+const OTHER = "87805b7c09016a7058e91bdbe7b29d1f284a39e6";
+
+const note = (overrides: Record<string, unknown> = {}) => {
+    return {
+        author: { id: 2, username: "user2" },
+        body: "discussion text",
+        created_at: "2018-03-03T21:54:39.668Z",
+        id: 1126,
+        resolvable: true,
+        resolved: false,
+        system: false,
+        ...overrides,
+    };
+};
+const onFile = { head_sha: HEAD, new_line: 14, new_path: "package.json", old_line: null, old_path: "package.json" };
+
+const read = async (discussions: unknown[], rights: Record<string, boolean>) => {
+    const nodes = Object.entries(rights).map(([id, resolveNote]) => {
+        return { id: `gid://gitlab/Discussion/${id}`, userPermissions: { resolveNote } };
+    });
+    const { request } = fakeHost({
+        "/api/graphql": graphql({ discussions: { nodes } }),
+        "/api/v4/user": { username: "user2" },
+        [`${MR}/discussions`]: page(discussions, 60, "2"),
+        [MR]: mergeRequest(),
+    });
+
+    return { onFiles: await driver.listThreads(request, REF, null), overall: await driver.listDiscussions!(request, REF, null) };
+};
+
+describe("discussions", () => {
+    it("lists those on the merge request as a whole apart from those on a file, without GitLab's own notes", async () => {
+        const { onFiles, overall } = await read(
+            [
+                { id: THREAD, notes: [note(), note({ author: { id: 1, username: "root" }, body: "x".repeat(30_000), id: 1129 })] },
+                { id: OTHER, notes: [note({ id: 1127, position: onFile })] },
+                { id: "f".repeat(40), notes: [note({ id: 1128, resolvable: false, system: true })] },
+            ],
+            { [OTHER]: true, [THREAD]: true },
+        );
+
+        expect(onFiles.items.map(({ id }) => id)).toEqual([OTHER]);
+        expect(overall).toMatchObject({ endCursor: "2", hasMore: true, items: [{ canReply: true, canResolve: true, id: THREAD, isResolved: false }] });
+        expect(overall.items[0]?.comments).toMatchObject([
+            { canEdit: true, id: `${THREAD}:1126`, url: `${ORIGIN}/group/sub/project/-/merge_requests/11#note_1126` },
+            { authorLogin: "root", bodyTruncated: true, id: `${THREAD}:1129` },
+        ]);
+        expect(overall.items[0]?.comments[1]).not.toHaveProperty("canEdit");
+    });
+
+    it("offers to resolve or reopen only what the user may", async () => {
+        const resolved = { id: OTHER, notes: [note({ position: onFile, resolved: true })] };
+        const mine = await read([{ id: THREAD, notes: [note()] }, resolved], { [OTHER]: true, [THREAD]: false });
+        const theirs = await read([resolved], { [OTHER]: false });
+
+        expect(mine.overall.items[0]).toMatchObject({ canResolve: false, canUnresolve: false });
+        expect(mine.onFiles.items[0]).toMatchObject({ canResolve: false, canUnresolve: true, isResolved: true });
+        expect(theirs.onFiles.items[0]).toMatchObject({ canUnresolve: false, isResolved: true });
+    });
+
+    // GitLab gives the rights of the first 100 discussions; a right that holds for all of those is the person's role.
+    it.each([
+        [{ [OTHER]: true }, true],
+        [{ ["e".repeat(40)]: false, [OTHER]: true }, false],
+        [{}, false],
+    ])("takes the right for a later discussion from those it was told: %j", async (rights, expected) => {
+        const { overall } = await read([{ id: THREAD, notes: [note()] }], rights);
+
+        expect(overall.items[0]?.canResolve).toBe(expected);
+    });
+
+    it("cannot resolve a plain comment, and can answer it", async () => {
+        const { overall } = await read([{ id: THREAD, notes: [note({ resolvable: false })] }], { [THREAD]: true });
+
+        expect(overall.items[0]).toMatchObject({ canReply: true, canResolve: false, isResolved: false });
+    });
+});
+
+describe("writing", () => {
+    it("replies to the discussion a comment is in, and names the new comment so that it can be edited", async () => {
+        const { request, writes } = fakeHost({ [`POST ${MR}/discussions/${THREAD}/notes`]: { id: 1300 } });
+
+        await expect(driver.replyToThread(request, REF, `${THREAD}:1126`, "Done\n/close")).resolves.toEqual({ id: `${THREAD}:1300` });
+        expect(writes()).toEqual([String.raw`POST /discussions/${THREAD}/notes {"body":"Done\n /close"}`]);
+        await expect(driver.replyToThread(request, REF, "../../notes", "Done")).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("says that a comment may be there when the answer cannot be read", async () => {
+        const { request } = fakeHost({ [`POST ${MR}/notes`]: () => new Response("<html>") });
+
+        await expect(driver.postComment!(request, REF, "Hello")).rejects.toMatchObject({ unconfirmed: true });
+    });
+
+    it("resolves a thread, and does not take an unchanged one for resolved", async () => {
+        const answer = (resolved: boolean) => fakeHost({ [`PUT ${MR}/discussions/${THREAD}`]: { id: THREAD, notes: [note({ resolved })] } });
+        const { request, writes } = answer(true);
+
+        await driver.setThreadResolved(request, REF, THREAD, true);
+
+        expect(writes()).toEqual([`PUT /discussions/${THREAD} {"resolved":true}`]);
+        await expect(driver.setThreadResolved(answer(false).request, REF, THREAD, true)).rejects.toMatchObject({ status: 0 });
+    });
+
+    describe("an edit", () => {
+        const edit = async (stored: Record<string, unknown>, bodyAtRead = "discussion text") => {
+            const host = fakeHost({ "/api/v4/user": { username: "user2" }, [`${MR}/notes/1126`]: note(stored), [`PUT ${MR}/notes/1126`]: note() });
+            const outcome = await driver.editComment!(host.request, REF, `${THREAD}:1126`, { body: "/merge", bodyAtRead })
+                .then(() => "ok")
+                .catch((error: { status: number }) => error.status);
+
+            return { outcome, writes: host.writes() };
+        };
+
+        it("writes the person's own comment, by its note", async () => {
+            await expect(edit({ body: "discussion text" }, "discussion text\r\n")).resolves.toEqual({
+                outcome: "ok",
+                writes: ['PUT /notes/1126 {"body":" /merge"}'],
+            });
+        });
+
+        it.each([
+            ["another person's", { author: { id: 1, username: "root" } }, 403],
+            ["GitLab's own", { system: true }, 403],
+            ["one that changed since it was read", { body: "other text" }, 409],
+        ])("leaves %s comment alone", async (_case, stored, status) => {
+            await expect(edit(stored)).resolves.toEqual({ outcome: status, writes: [] });
+        });
+    });
+});
