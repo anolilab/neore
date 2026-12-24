@@ -31319,11 +31319,15 @@ msgstr "Reply"
 msgid "Reply complete"
 msgstr "Reply complete"
 
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Reply failed"
+msgstr "Reply failed"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "Reply paused"
 msgstr "Reply paused"
 
-#: src/features/chat/core/context/chat-context.tsx
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "Reply ready"
 msgstr "Reply ready"
 
@@ -34404,9 +34408,19 @@ msgstr "shrink"
 msgid "Side chat"
 msgstr "Side chat"
 
+#: src/features/notifications/hooks/use-chat-run-toasts.ts
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Side chat failed"
+msgstr "Side chat failed"
+
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Side chat of {title}"
 msgstr "Side chat of {title}"
+
+#: src/features/notifications/hooks/use-chat-run-toasts.ts
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Side chat reply ready"
+msgstr "Side chat reply ready"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Side panel"
@@ -39054,6 +39068,10 @@ msgstr "The refinement did not change any field."
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "The region where you enabled model access in the Bedrock console."
 msgstr "The region where you enabled model access in the Bedrock console."
+
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "The reply ended with an error."
+msgstr "The reply ended with an error."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
@@ -45132,7 +45150,7 @@ msgstr "Your answer"
 msgid "Your answer could not be saved. Try again."
 msgstr "Your answer could not be saved. Try again."
 
-#: src/features/chat/core/context/chat-context.tsx
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "Your answer in Neore has finished."
 msgstr "Your answer in Neore has finished."
 

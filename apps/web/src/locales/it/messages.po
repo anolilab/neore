@@ -31320,11 +31320,15 @@ msgstr "Rispondi"
 msgid "Reply complete"
 msgstr "Risposta completata"
 
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Reply failed"
+msgstr "Risposta non riuscita"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "Reply paused"
 msgstr "Risposta in pausa"
 
-#: src/features/chat/core/context/chat-context.tsx
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "Reply ready"
 msgstr "Risposta pronta"
 
@@ -34405,9 +34409,19 @@ msgstr "riduci"
 msgid "Side chat"
 msgstr "Chat laterale"
 
+#: src/features/notifications/hooks/use-chat-run-toasts.ts
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Side chat failed"
+msgstr "La chat laterale non è riuscita"
+
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Side chat of {title}"
 msgstr "Chat laterale di {title}"
+
+#: src/features/notifications/hooks/use-chat-run-toasts.ts
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Side chat reply ready"
+msgstr "Risposta della chat laterale pronta"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Side panel"
@@ -39055,6 +39069,10 @@ msgstr "Il perfezionamento non ha modificato alcun campo."
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "The region where you enabled model access in the Bedrock console."
 msgstr "La regione in cui hai abilitato l'accesso ai modelli nella console di Bedrock."
+
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "The reply ended with an error."
+msgstr "La risposta è terminata con un errore."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
@@ -45133,7 +45151,7 @@ msgstr "La tua risposta"
 msgid "Your answer could not be saved. Try again."
 msgstr "Non è stato possibile salvare la tua risposta. Riprova."
 
-#: src/features/chat/core/context/chat-context.tsx
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "Your answer in Neore has finished."
 msgstr "La risposta in Neore è pronta."
 

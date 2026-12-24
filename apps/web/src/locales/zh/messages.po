@@ -31320,11 +31320,15 @@ msgstr "回复"
 msgid "Reply complete"
 msgstr "回复完成"
 
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Reply failed"
+msgstr "回复失败"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "Reply paused"
 msgstr "回复已暂停"
 
-#: src/features/chat/core/context/chat-context.tsx
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "Reply ready"
 msgstr "回复已就绪"
 
@@ -34405,9 +34409,19 @@ msgstr "缩小"
 msgid "Side chat"
 msgstr "侧边聊天"
 
+#: src/features/notifications/hooks/use-chat-run-toasts.ts
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Side chat failed"
+msgstr "侧边聊天失败"
+
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Side chat of {title}"
 msgstr "{title} 的侧边聊天"
+
+#: src/features/notifications/hooks/use-chat-run-toasts.ts
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Side chat reply ready"
+msgstr "侧边聊天回复已就绪"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Side panel"
@@ -39055,6 +39069,10 @@ msgstr "此次优化没有改变任何字段。"
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "The region where you enabled model access in the Bedrock console."
 msgstr "你在 Bedrock 控制台中启用模型访问的区域。"
+
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "The reply ended with an error."
+msgstr "回复因错误而结束。"
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
@@ -45133,7 +45151,7 @@ msgstr "你的回答"
 msgid "Your answer could not be saved. Try again."
 msgstr "无法保存你的回答。请重试。"
 
-#: src/features/chat/core/context/chat-context.tsx
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "Your answer in Neore has finished."
 msgstr "你在 Neore 中的回复已生成完毕。"
 

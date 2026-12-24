@@ -30,9 +30,11 @@ import useInviteOnly from "@/features/auth/hooks/use-invite-only";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { openLoginPrompt } from "@/features/auth/stores/login-prompt-store";
 import { liftQueuePauseOnRefusal, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
+import { useThreadPaneState } from "@/features/chat/thread/use-thread-pane-state";
 import useLocalModelTurn from "@/features/local-models/hooks/use-local-model-turn";
 import useChatRunToasts, { LOCAL_BROWSER_REPLY_RUN, THREAD_REPLY_RUN } from "@/features/notifications/hooks/use-chat-run-toasts";
 import useReplyReadyNotice from "@/features/notifications/hooks/use-reply-ready-notice";
+import useAfterFirstPaint from "@/hooks/use-after-first-paint";
 import type { UIMessage } from "@/lib/agent";
 import { trackEvent } from "@/lib/analytics";
 import type { AppError } from "@/lib/errors";
@@ -652,6 +654,12 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
         setIsRegenerating(false);
     }
 
+    // A side chat's reply is announced as one. The pane's shared read gives the relation to the owner alone, so anyone else gets
+    // the plain words.
+    const afterFirstPaint = useAfterFirstPaint();
+    const { data: paneState } = useThreadPaneState(threadId, { enabled: threadId !== "default" && isAuthenticated && afterFirstPaint });
+    const isSideChat = paneState?.relationship?.branchType === "side";
+
     // Track stream completion when activeStreamId transitions from non-null to null
     const { t } = useLingui();
     const toastStopError = useStopErrorToast();
@@ -660,12 +668,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     // The chat the stream being tracked belongs to. `activeStreamId` follows the open chat, so leaving a streaming chat for an idle
     // one also reads as "no stream": that is a switch, not the stream's end, and must not announce a reply for the chat just opened.
     const streamThreadRef = useRef<string | undefined>(undefined);
-    const announceReplyReady = useReplyReadyNotice({
-        copy: { body: t`Your answer in Neore has finished.`, title: t`Reply ready` },
-        messages,
-        settings: userSettings,
-        threadId,
-    });
+    const announceReplyReady = useReplyReadyNotice({ isSideChat, messages, settings: userSettings, threadId });
 
     useEffect(() => {
         if (activeStreamId && activeStreamId !== previousStreamIdRef.current) {
@@ -738,7 +741,7 @@ export const ChatProvider = ({ children, initialThread, jwtToken, model: modelPr
     // A local reply in a chat without a thread yet has no thread id to be streaming in, so its marker is taken on its own.
     const runId = activeStreamId ?? localRunId ?? (isThreadStreaming ? THREAD_REPLY_RUN : null);
 
-    useChatRunToasts({ activeStreamId: runId, error, messages, messagesReady: isMessagesReady, settings: userSettings, threadId });
+    useChatRunToasts({ activeStreamId: runId, error, isSideChat, messages, messagesReady: isMessagesReady, settings: userSettings, threadId });
 
     const { mutateAsync: abortStreamMutation } = useMutation(crpc.chat.functions.abortStreamByMessageId.mutationOptions());
     const { mutateAsync: abortThreadStreamMutation } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
