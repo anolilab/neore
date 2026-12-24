@@ -119,10 +119,11 @@ impl Agent {
     /// The system prompt of the session and the tools: what every request carries beside the conversation.
     pub(super) fn preamble(&mut self, turn: &Turn) -> (String, Vec<ToolSpec>) {
         let tools = self.cfg.tools.iter().map(|tool| tool.spec()).collect();
+        let closing_check = self.cfg.closing_check;
         let session = self.session(turn);
 
         (
-            system_prompt(&session.cwd, &session.mode) + &session.context,
+            system_prompt(&session.cwd, &session.mode, closing_check) + &session.context,
             tools,
         )
     }

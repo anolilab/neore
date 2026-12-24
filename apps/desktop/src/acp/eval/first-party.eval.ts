@@ -305,8 +305,8 @@ const expectComparedByCommand = async (arm: ArmName, ids: string[], set: SetName
     expect(file.agents.map((agent) => ("firstParty" in agent ? agent.firstParty?.arms : undefined))).toEqual([[], [arm]]);
     expect(file.comparisons.filter((entry) => entry.baseline === "first-party" && entry.feature === armIdOf(arm) && entry.set === set)).toHaveLength(1);
     expect(file.comparisons.some((entry) => entry.set === "all")).toBe(true);
-    // Another arm's comparison is not judged by the loop guard's rule, whatever set it covers.
-    expect(file.comparisons.every((entry) => (arm === "s6" ? true : entry.judgedAs === undefined))).toBe(true);
+    // Another arm's comparison is not judged by an arm's own rule, whatever set it covers.
+    expect(file.comparisons.every((entry) => (ARMS[arm].judgedAs === undefined ? entry.judgedAs === undefined : entry.judgedAs === undefined || entry.set === ARMS[arm].set))).toBe(true);
 };
 
 describe("the s4a arm against the real agent", () => {

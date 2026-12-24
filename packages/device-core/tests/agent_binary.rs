@@ -135,6 +135,51 @@ fn the_loop_guard_is_on_only_when_the_starter_names_the_arm() {
     }
 }
 
+/// The text of the system prompt of a request to the Anthropic API, whether it is a string or a list of blocks.
+fn system_text(request: &Value) -> String {
+    match &request["system"] {
+        Value::String(text) => text.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str())
+            .collect(),
+        _ => String::new(),
+    }
+}
+
+/// The closing check is the starter's switch: `NEORE_AGENT_ARMS=s7` adds one paragraph to the system prompt, and without it
+/// the prompt is what it always was.
+#[test]
+fn the_closing_check_paragraph_is_in_the_prompt_only_when_the_starter_names_the_arm() {
+    let mut prompts = Vec::new();
+
+    for arms in [None, Some("s7")] {
+        let mock = Mock::start(vec![a_text("done", "end_turn")]);
+        let mut env = vec![
+            ("ANTHROPIC_API_KEY", KEY.to_owned()),
+            ("ANTHROPIC_BASE_URL", mock.url.clone()),
+        ];
+
+        if let Some(arms) = arms {
+            env.push(("NEORE_AGENT_ARMS", arms.to_owned()));
+        }
+
+        let mut run = Run::start(Start {
+            env,
+            policy: Some(json!({ "roots": [std::env::temp_dir()], "dataDir": null })),
+            ..Start::default()
+        });
+        let session = run.open(Path::new("/work"));
+
+        run.prompt(&session, "say hi");
+        prompts.push(system_text(&mock.posts()[0]));
+    }
+
+    assert!(!prompts[0].contains("Before you finish"), "{}", prompts[0]);
+    assert!(prompts[1].contains("Before you finish, read the task again"));
+    assert!(prompts[1].len() > prompts[0].len());
+}
+
 /// The resident memory of a process in KiB, as `ps` reports it.
 #[cfg(unix)]
 fn resident_kib(pid: u32) -> Option<u64> {
