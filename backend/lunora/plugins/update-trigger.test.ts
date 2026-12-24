@@ -7,7 +7,7 @@ import { createPluginTrigger, dropTriggerRoute, writeTriggerRoute } from "../tri
 import { triggerRowHash } from "./entry-hash";
 import { createInstallRow, finishInstall, recordCreated, recordIntent } from "./install-steps";
 import { markerFor } from "./logic";
-import { detachChild, dropChildLink, removeChild, updateTriggerChild } from "./update-apply";
+import { beginUpdate, detachChild, dropChildLink, failUpdate, removeChild, updateTriggerChild } from "./update-apply";
 
 // The route table is `.global()` (D1), which the harness cannot store; routing is not under test here.
 const routes = vi.hoisted(() => {
@@ -476,6 +476,42 @@ describe("rewriting a trigger of any type", () => {
         await run(async (context) => await context.runMutation(step, { ...ids, userId: OWNER }));
         await drop();
         expect(await link()).toBeNull();
+    });
+
+    it("drops the link of a removed trigger when the update fails before the link's own step, and keeps a remaining trigger's", async () => {
+        const link = async (installId: string) =>
+            await run(async (context) => await context.db.pluginItems.findFirst({ where: { entryKey: INSTALL_KEY, installId } }));
+        const { installId } = await installedWith(HOOK);
+        const generation = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: 1, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+        const fail = async (heldGeneration: number) =>
+            await run(
+                async (context) =>
+                    await context.runMutation(failUpdate, {
+                        contentHash: HASH,
+                        createKeys: [],
+                        generation: heldGeneration,
+                        installId,
+                        keepForRepair: false,
+                        partial: true,
+                        removeKeys: [INSTALL_KEY],
+                    }),
+            );
+
+        // Failed before the removal: the trigger is still the plugin's.
+        await fail(generation);
+        expect(await link(installId)).not.toBeNull();
+
+        const again = await run(
+            async (context) => await context.runMutation(beginUpdate, { expectedGeneration: generation, installId, targetVersion: "1.1.0", userId: OWNER }),
+        );
+
+        await run(async (context) => await context.runMutation(removeChild, { entryKey: INSTALL_KEY, generation: again, installId, userId: OWNER }));
+        await fail(again);
+
+        // No link is left to read as the owner's removal, so a version that brings the key back creates the trigger.
+        expect(await link(installId)).toBeNull();
     });
 
     it("keeps the route of a trigger that still exists when the route job runs", async () => {

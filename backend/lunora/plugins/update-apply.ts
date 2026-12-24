@@ -325,6 +325,8 @@ export const failUpdate = internalMutation
         keepForRepair: v.boolean(),
         /** Some child was rewritten, removed, kept, detached or created before the failure, so the old version no longer describes every child. */
         partial: v.boolean(),
+        /** The entry keys this update set out to remove or detach. A link among them whose child is gone is dropped, as the step that failed would have. */
+        removeKeys: v.optional(v.array(v.string().max(256))),
     })
     // `next` and `nextId` are set while links are left: the caller calls again with them as `after` and `afterId`, and `partial` as the new `partial`.
     .output(v.object({ next: v.optional(v.string()), nextId: v.optional(v.string()), partial: v.boolean() }))
@@ -393,9 +395,11 @@ export const failUpdate = internalMutation
                 }
             }
 
-            // Only the links of this attempt: its intents (an intent has no child yet) and the links of the children it created whose
-            // rollback removed the child. The install is released afterwards, so no new update can record links while this runs.
-            if (!args.createKeys.includes(row.entryKey)) {
+            // Only the links of this attempt: its intents (an intent has no child yet), the links of the children it created whose
+            // rollback removed the child, and those of the children it removed. A link left with no child would read as the owner's
+            // removal, and a later version that brings the key back would skip it. The install is released afterwards, so no new
+            // update can record links while this runs.
+            if (!args.createKeys.includes(row.entryKey) && args.removeKeys?.includes(row.entryKey) !== true) {
                 continue;
             }
 

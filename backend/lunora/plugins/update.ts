@@ -821,6 +821,7 @@ export const updatePlugin = authAction
                         // Skills still set aside keep the install for repair, which puts them back (or removes them with the new file).
                         keepForRepair: keepForRepair || restoreIncomplete,
                         partial: failedPartial,
+                        removeKeys: removals.map((step) => step.entryKey),
                     })
                     .catch(() => undefined);
 
