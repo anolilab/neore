@@ -130,14 +130,22 @@ const requireValidName = (rawName: string): string => {
     return name;
 };
 
+/** A lucide icon's name: the web draws a name it does not know as the plain dot, so only its shape is checked. */
+const ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const vCollectionIcon = v
+    .string()
+    .max(MAX_LENGTH.short)
+    .check((value) => ICON_NAME.test(value), { message: "Invalid icon name" });
+
 export const createThreadCollection = authMutation
     .use(rateLimit("chat/update"))
     .input({
         color: v.from(vCollectionColor),
+        icon: v.optional(vCollectionIcon),
         name: v.string().max(MAX_LENGTH.short),
     })
     .output(v.object({ collectionId: v.string() }))
-    .mutation(async ({ args: { color, name: rawName }, ctx: context }) => {
+    .mutation(async ({ args: { color, icon, name: rawName }, ctx: context }) => {
         refuseImpersonation(context);
 
         const { userId } = context.user;
@@ -153,7 +161,14 @@ export const createThreadCollection = authMutation
         }
 
         const { now } = context;
-        const collectionId = await context.db.insert("threadCollections", { color, createdAt: now, name, updatedAt: now, userId });
+        const collectionId = await context.db.insert("threadCollections", {
+            color,
+            createdAt: now,
+            ...(icon !== undefined && { icon }),
+            name,
+            updatedAt: now,
+            userId,
+        });
 
         context.log.event("chat.create_thread_collection", { collectionCount: existing.length + 1 });
 
@@ -165,18 +180,21 @@ export const updateThreadCollection = authMutation
     .input({
         collectionId: v.id("threadCollections"),
         color: v.optional(v.from(vCollectionColor)),
+        /** `null` takes the icon off: the dot shows again. */
+        icon: v.optional(v.union(vCollectionIcon, v.null())),
         name: v.optional(v.string().max(MAX_LENGTH.short)),
         pinned: v.optional(v.boolean()),
+        tinted: v.optional(v.boolean()),
     })
     .output(v.null())
-    .mutation(async ({ args: { collectionId, color, name: rawName, pinned }, ctx: context }) => {
+    .mutation(async ({ args: { collectionId, color, icon, name: rawName, pinned, tinted }, ctx: context }) => {
         refuseImpersonation(context);
 
         const { userId } = context.user;
         const collection = await requireOwnedCollection(context, collectionId, userId);
         const { now } = context;
         // An absent key leaves the column as it is; `pinnedAt: undefined` removes it (`patchRow`).
-        const changes: Partial<Pick<Doc<"threadCollections">, "color" | "name" | "pinnedAt" | "updatedAt">> = { updatedAt: now };
+        const changes: Partial<Pick<Doc<"threadCollections">, "color" | "icon" | "name" | "pinnedAt" | "tinted" | "updatedAt">> = { updatedAt: now };
 
         if (rawName !== undefined) {
             const name = requireValidName(rawName);
@@ -192,6 +210,14 @@ export const updateThreadCollection = authMutation
             changes.color = color;
         }
 
+        if (icon !== undefined) {
+            changes.icon = icon ?? undefined;
+        }
+
+        if (tinted !== undefined) {
+            changes.tinted = tinted || undefined;
+        }
+
         if (pinned !== undefined) {
             changes.pinnedAt = pinned ? (collection.pinnedAt ?? now) : undefined;
         }
@@ -200,8 +226,10 @@ export const updateThreadCollection = authMutation
 
         context.log.event("chat.update_thread_collection", {
             colorChanged: color !== undefined,
+            iconChanged: icon !== undefined,
             nameChanged: rawName !== undefined,
             pinChanged: pinned !== undefined,
+            tintChanged: tinted !== undefined,
         });
 
         return null;

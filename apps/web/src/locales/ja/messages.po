@@ -7222,6 +7222,10 @@ msgstr "変化（ポイント）"
 msgid "Change colors"
 msgstr "色を変更"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Change icon: {icon}"
+msgstr "アイコンを変更: {icon}"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Change it in settings"
 msgstr "設定で変更"
@@ -7724,6 +7728,10 @@ msgstr "Token を決め、EncodingAESKey を生成し、メッセージの暗号
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Choose a unique username"
 msgstr "一意のユーザー名を選んでください"
+
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Choose an icon"
+msgstr "アイコンを選択"
 
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Choose at least one permission"
@@ -10604,8 +10612,8 @@ msgid "Could not remove the participant"
 msgstr "参加者を削除できませんでした"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Could not rename the collection. Please try again."
-msgstr "コレクション名を変更できませんでした。もう一度お試しください。"
+#~ msgid "Could not rename the collection. Please try again."
+#~ msgstr "コレクション名を変更できませんでした。もう一度お試しください。"
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not rename the device."
@@ -10810,6 +10818,7 @@ msgstr "元に戻せませんでした。もう一度お試しください。"
 msgid "Could not unsnooze the thread. Please try again."
 msgstr "スレッドのスヌーズを解除できませんでした。もう一度お試しください。"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 msgid "Could not update the collection. Please try again."
 msgstr "コレクションを更新できませんでした。もう一度お試しください。"
@@ -13578,6 +13587,7 @@ msgstr "ケースを編集"
 msgid "Edit case {0}"
 msgstr "ケース {0} を編集"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Edit collection"
@@ -19255,6 +19265,7 @@ msgstr "アイスランド語"
 msgid "Icelandic (Iceland)"
 msgstr "アイスランド語（アイスランド）"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Icon"
 msgstr "アイコン"
@@ -24362,6 +24373,10 @@ msgstr "名前"
 #: src/components/model-picker/model-picker.tsx
 msgid "Name (A to Z)"
 msgstr "名前（A から Z）"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Name and icon"
+msgstr "名前とアイコン"
 
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -31324,6 +31339,10 @@ msgstr "スターを外す"
 msgid "Remove header"
 msgstr "ヘッダーを削除"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Remove icon"
+msgstr "アイコンを削除"
+
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Remove it"
 msgstr "削除する"
@@ -31475,14 +31494,13 @@ msgstr "削除："
 msgid "Removing the host…"
 msgstr "ホストを削除しています…"
 
-#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
 msgstr "名前を変更"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Rename collection"
-msgstr "コレクション名を変更"
+#~ msgid "Rename collection"
+#~ msgstr "コレクション名を変更"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Rename thread"
@@ -41320,6 +41338,10 @@ msgstr "タイムゾーン"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Timezone updated"
 msgstr "タイムゾーンを更新しました"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Tint the whole section"
+msgstr "セクション全体に色を付ける"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx

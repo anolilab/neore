@@ -28,3 +28,29 @@ export const THREAD_TAG_DOT_CLASSES: Record<ThreadTagColor, string> = {
     teal: "bg-teal-500",
     violet: "bg-violet-500",
 };
+
+/** The colour as an icon's own, per palette key. */
+export const THREAD_TAG_ICON_CLASSES: Record<ThreadTagColor, string> = {
+    amber: "text-amber-600 dark:text-amber-400",
+    blue: "text-blue-600 dark:text-blue-400",
+    gray: "text-zinc-600 dark:text-zinc-400",
+    green: "text-green-600 dark:text-green-400",
+    orange: "text-orange-600 dark:text-orange-400",
+    pink: "text-pink-600 dark:text-pink-400",
+    red: "text-red-600 dark:text-red-400",
+    teal: "text-teal-600 dark:text-teal-400",
+    violet: "text-violet-600 dark:text-violet-400",
+};
+
+/** A light shade behind a whole section, per palette key: light enough that its rows read as they do without it. */
+export const THREAD_TAG_TINT_CLASSES: Record<ThreadTagColor, string> = {
+    amber: "bg-amber-500/7 dark:bg-amber-500/10",
+    blue: "bg-blue-500/7 dark:bg-blue-500/10",
+    gray: "bg-zinc-500/7 dark:bg-zinc-500/10",
+    green: "bg-green-500/7 dark:bg-green-500/10",
+    orange: "bg-orange-500/7 dark:bg-orange-500/10",
+    pink: "bg-pink-500/7 dark:bg-pink-500/10",
+    red: "bg-red-500/7 dark:bg-red-500/10",
+    teal: "bg-teal-500/7 dark:bg-teal-500/10",
+    violet: "bg-violet-500/7 dark:bg-violet-500/10",
+};

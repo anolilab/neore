@@ -23,7 +23,7 @@ import {
 import type { FC } from "react";
 
 import CollectionHeaderMenu from "@/features/chat/collections/collection-header-menu";
-import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
+import CollectionIcon from "@/features/chat/collections/collection-icon";
 
 import ProjectIcon from "./project-icon";
 import type { GroupType, ThreadGroup } from "./types";
@@ -130,7 +130,7 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
 
     const renderLeading = () => {
         if (collection) {
-            return <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", THREAD_TAG_DOT_CLASSES[collection.color])} />;
+            return <CollectionIcon color={collection.color} icon={collection.icon} />;
         }
 
         if (group.projectId) {

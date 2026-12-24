@@ -765,7 +765,7 @@ export const SharedChats: Story = {
 const COLLECTION_IDS = { empty: "0193c1b2-7d1e-7a3c-9f00-0000000000c2", release: "0193c1b2-7d1e-7a3c-9f00-0000000000c1" } as const;
 
 const COLLECTIONS = [
-    { _id: COLLECTION_IDS.release, color: "blue", createdAt: ago(5 * DAY), name: "Release", updatedAt: ago(DAY) },
+    { _id: COLLECTION_IDS.release, color: "blue", createdAt: ago(5 * DAY), icon: "rocket", name: "Release", tinted: true, updatedAt: ago(DAY) },
     { _id: COLLECTION_IDS.empty, color: "violet", createdAt: ago(4 * DAY), name: "Later", updatedAt: ago(4 * DAY) },
 ] as ReturnOf<typeof api.chat.composite.getThreadListData>["threadCollections"];
 

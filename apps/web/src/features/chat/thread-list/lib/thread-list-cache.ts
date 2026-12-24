@@ -252,6 +252,7 @@ const FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
     color: (value) => typeof value === "string",
     createdAt: (value) => typeof value === "number",
     expiresAt: (value) => typeof value === "number",
+    icon: (value) => typeof value === "string",
     lastReplyAt: (value) => typeof value === "number",
     lastUserMessageAt: (value) => typeof value === "number",
     lockedAt: (value) => typeof value === "number",
@@ -267,6 +268,7 @@ const FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
     status: (value) => typeof value === "string",
     tagIds: isStringArray,
     threadId: (value) => typeof value === "string",
+    tinted: (value) => typeof value === "boolean",
     title: (value) => typeof value === "string",
     updatedAt: (value) => typeof value === "number",
 };

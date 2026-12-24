@@ -7222,6 +7222,10 @@ msgstr "Variation (points)"
 msgid "Change colors"
 msgstr "Changer les couleurs"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Change icon: {icon}"
+msgstr "Changer l’icône : {icon}"
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Change it in settings"
 msgstr "Le modifier dans les paramètres"
@@ -7724,6 +7728,10 @@ msgstr "Choisissez un Token, générez une EncodingAESKey et réglez le mode de 
 #: src/features/auth/components/settings/account/update-username-card.tsx
 msgid "Choose a unique username"
 msgstr "Choisissez un nom d’utilisateur unique"
+
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Choose an icon"
+msgstr "Choisir une icône"
 
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Choose at least one permission"
@@ -10604,8 +10612,8 @@ msgid "Could not remove the participant"
 msgstr "Impossible de retirer le participant"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Could not rename the collection. Please try again."
-msgstr "Impossible de renommer la collection. Veuillez réessayer."
+#~ msgid "Could not rename the collection. Please try again."
+#~ msgstr "Impossible de renommer la collection. Veuillez réessayer."
 
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not rename the device."
@@ -10810,6 +10818,7 @@ msgstr "Impossible d’annuler. Veuillez réessayer."
 msgid "Could not unsnooze the thread. Please try again."
 msgstr "Impossible de réactiver le fil. Veuillez réessayer."
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/chat/collections/collection-menu-items.tsx
 msgid "Could not update the collection. Please try again."
 msgstr "Impossible de mettre à jour la collection. Veuillez réessayer."
@@ -13578,6 +13587,7 @@ msgstr "Modifier le cas"
 msgid "Edit case {0}"
 msgstr "Modifier le cas {0}"
 
+#: src/features/chat/collections/collection-dialogs.tsx
 #: src/features/knowledge/components/collection-dialog.tsx
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Edit collection"
@@ -19255,6 +19265,7 @@ msgstr "Islandais"
 msgid "Icelandic (Iceland)"
 msgstr "Islandais (Islande)"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
 #: src/features/projects/components/project-form-dialog.tsx
 msgid "Icon"
 msgstr "Icône"
@@ -24362,6 +24373,10 @@ msgstr "Nom"
 #: src/components/model-picker/model-picker.tsx
 msgid "Name (A to Z)"
 msgstr "Nom (A à Z)"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Name and icon"
+msgstr "Nom et icône"
 
 #. placeholder {0}: bot.name
 #: src/features/settings/components/chat/bots-settings.tsx
@@ -31324,6 +31339,10 @@ msgstr "Retirer l’étoile"
 msgid "Remove header"
 msgstr "Retirer l’en-tête"
 
+#: src/features/chat/collections/collection-form-dialog.tsx
+msgid "Remove icon"
+msgstr "Retirer l’icône"
+
 #: src/features/chat/thread/composer-secret-notice.tsx
 msgid "Remove it"
 msgstr "Le retirer"
@@ -31475,14 +31494,13 @@ msgstr "Retiré :"
 msgid "Removing the host…"
 msgstr "Suppression de l'hôte…"
 
-#: src/features/chat/collections/collection-menu-items.tsx
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Rename"
 msgstr "Renommer"
 
 #: src/features/chat/collections/collection-dialogs.tsx
-msgid "Rename collection"
-msgstr "Renommer la collection"
+#~ msgid "Rename collection"
+#~ msgstr "Renommer la collection"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "Rename thread"
@@ -41320,6 +41338,10 @@ msgstr "Fuseau horaire"
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Timezone updated"
 msgstr "Fuseau horaire mis à jour"
+
+#: src/features/chat/collections/collection-menu-items.tsx
+msgid "Tint the whole section"
+msgstr "Teinter toute la section"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx

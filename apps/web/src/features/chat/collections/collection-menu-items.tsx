@@ -47,9 +47,9 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, shown }
 
     return (
         <>
-            <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "rename" })}>
+            <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "edit" })}>
                 <Pencil aria-hidden="true" />
-                {t`Rename`}
+                {t`Name and icon`}
             </DropdownMenuItem>
             <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
@@ -63,6 +63,10 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, shown }
                             {colorLabels[color]}
                         </DropdownMenuCheckboxItem>
                     ))}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuCheckboxItem checked={collection.tinted === true} onClick={() => update({ tinted: collection.tinted !== true })}>
+                        {t`Tint the whole section`}
+                    </DropdownMenuCheckboxItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuItem onClick={() => update({ pinned: !isPinned })}>

@@ -8,6 +8,7 @@ import { resolveRetiredModelId } from "@neore/ai/models";
 import type { Id } from "@neore/backend/dataModel";
 import { Button } from "@neore/ui/components/button";
 import MOBILE_BREAKPOINT_QUERY from "@neore/ui/utils/breakpoints";
+import cn from "@neore/ui/utils/cn";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -21,6 +22,8 @@ import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import CollectionDialogs from "@/features/chat/collections/collection-dialogs";
 import SelectionCollectionMenu from "@/features/chat/collections/selection-collection-menu";
 import { useCollectionActions } from "@/features/chat/collections/use-collection-actions";
+import { THREAD_TAG_TINT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
+import type { ThreadTagColor } from "@/features/chat/tags/thread-tag-logic";
 import { PullRequestCountsProvider } from "@/features/develop/components/pull-request-counts";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import {
@@ -239,7 +242,12 @@ const SortableProjectGroup: FC<{ children: (listeners: any) => ReactNode; projec
  * One row of the virtualized list. A thread row carries the project of its section: it renders apart from the section's wrapper,
  * so the row could not otherwise tell that the section already names its project.
  */
-type VirtualItem = { group: ThreadGroup; groupType: GroupType; type: "group" } | { groupProjectId?: string; index: number; thread: BranchNode; type: "thread" };
+/** The colour a section is shaded in, when its collection asks for it. */
+const tintOf = (group: ThreadGroup): ThreadTagColor | undefined => (group.collection?.tinted ? group.collection.color : undefined);
+
+type VirtualItem =
+    | { group: ThreadGroup; groupType: GroupType; type: "group" }
+    | { groupProjectId?: string; groupTint?: ThreadTagColor; index: number; thread: BranchNode; type: "thread" };
 
 // Separate component for virtualized rendering to isolate useVirtualizer from React Compiler
 // This allows the main component to be optimized while keeping virtualization working
@@ -405,7 +413,11 @@ const VirtualizedThreadList: FC<{
 
                                     // A collection's header takes drops; its members are rows of their own below it, which take them too.
                                     if (item.group.collection) {
-                                        return <CollectionDropTarget collectionId={item.group.collection.id}>{header}</CollectionDropTarget>;
+                                        return (
+                                            <CollectionDropTarget collectionId={item.group.collection.id} tint={tintOf(item.group)}>
+                                                {header}
+                                            </CollectionDropTarget>
+                                        );
                                     }
 
                                     return (
@@ -416,7 +428,7 @@ const VirtualizedThreadList: FC<{
                                 })()
                             ) : (
                                 <GroupProjectContext value={item.groupProjectId}>
-                                    <div className="pb-1.5">
+                                    <div className={cn("pb-1.5", item.groupTint && THREAD_TAG_TINT_CLASSES[item.groupTint])}>
                                         <SortableThreadItem
                                             expandedThreads={props.expandedThreads}
                                             handleCreateBranch={props.handleCreateBranch}
@@ -1125,7 +1137,13 @@ const HierarchicalThreadList: FC<
 
             if (!group.isCollapsed) {
                 group.threads.forEach((thread, index) => {
-                    items.push({ groupProjectId: groupType === "project" ? group.projectId : undefined, index, thread, type: "thread" });
+                    items.push({
+                        groupProjectId: groupType === "project" ? group.projectId : undefined,
+                        groupTint: tintOf(group),
+                        index,
+                        thread,
+                        type: "thread",
+                    });
                 });
             }
         });
@@ -1309,7 +1327,7 @@ const HierarchicalThreadList: FC<
                 // Keyed by what names the section: a collection can be called "Today" or "Pinned".
                 if (group.collection) {
                     return (
-                        <CollectionDropTarget collectionId={group.collection.id} key={`collection:${group.collection.id}`}>
+                        <CollectionDropTarget collectionId={group.collection.id} key={`collection:${group.collection.id}`} tint={tintOf(group)}>
                             {section}
                         </CollectionDropTarget>
                     );
