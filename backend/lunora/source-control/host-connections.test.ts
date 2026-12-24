@@ -8,11 +8,16 @@ import schema from "../schema";
 import { connectHost, listHostConnections, removeHostConnection } from "./host-connections";
 import { MAX_HOST_CONNECTIONS } from "./host-connections-internal";
 
-const { registry, sessionFrom } = vi.hoisted(() => {
+const { registry, sessionFrom, state } = vi.hoisted(() => {
+    const shared = { impersonatedBy: undefined as string | undefined };
+
     return {
         registry: new Map<string, unknown>(),
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId ? { activeOrganization: { id: "org-1" }, id: context.auth.userId, userId: context.auth.userId } : null,
+            context.auth.userId
+                ? { activeOrganization: { id: "org-1" }, id: context.auth.userId, impersonatedBy: shared.impersonatedBy, userId: context.auth.userId }
+                : null,
+        state: shared,
     };
 });
 
@@ -51,6 +56,7 @@ const host = vi.fn<typeof fetch>(async (input) =>
 beforeEach(() => {
     harness = lunoraTest(schema as never);
     scopes = ["api"];
+    state.impersonatedBy = undefined;
     host.mockClear();
     vi.stubGlobal("fetch", host);
 });
@@ -130,6 +136,20 @@ describe("connecting a Git server", () => {
 
         await expect(connect(USER, "https://one-more.example.com")).resolves.toEqual({ status: "limit" });
         await expect(connect(USER, "https://git0.example.com", "glpat-two")).resolves.toEqual({ login: "ada", status: "ok" });
+    });
+});
+
+describe("an admin acting as the person", () => {
+    it("neither connects nor removes a server", async () => {
+        await connect(USER, "gitlab.com");
+
+        const { connections } = await list(USER);
+
+        state.impersonatedBy = "admin";
+
+        await expect(connect(USER, "gitlab.com", "glpat-admin")).rejects.toThrow("while impersonating");
+        await expect(as(USER).mutation(removeHostConnection as never, { id: connections[0]?.id } as never)).rejects.toThrow("while impersonating");
+        await expect(rows()).resolves.toHaveLength(1);
     });
 });
 

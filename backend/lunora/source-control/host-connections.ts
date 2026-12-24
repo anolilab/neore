@@ -5,7 +5,7 @@
  * again with one, so nobody holding a session can point a stored token at a server of theirs. It is tried on the host
  * before it is stored, encrypted, and never returned.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import type { Doc } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
@@ -24,6 +24,13 @@ const TOKEN_CHECKS: Record<Doc<"sourceControlConnections">["kind"], (input: Host
 
 /** What may travel in a header: anything else is no token, and `fetch` would report it as an unreachable host. */
 const TOKEN = /^(?:(?![\s\p{Cc}])\p{ASCII})+$/u;
+
+/** A token is the person's own sign-in on another service: an admin acting as them neither sets nor removes it. */
+const refuseImpersonation = (impersonatedBy: string | null | undefined): void => {
+    if (impersonatedBy) {
+        throw new LunoraError("FORBIDDEN", "Git servers cannot be changed while impersonating");
+    }
+};
 
 export const listHostConnections = authQuery
     .input({})
@@ -71,7 +78,7 @@ export const connectHost = authAction
     .input({
         address: v.string().max(MAX_LENGTH.url),
         kind: vConnectedHostKind,
-        token: v.string().max(MAX_LENGTH.url),
+        token: v.sensitive(v.string().max(MAX_LENGTH.url)),
     })
     .output(
         v.union(
@@ -95,6 +102,8 @@ export const connectHost = authAction
         ),
     )
     .action(async ({ args, ctx }) => {
+        refuseImpersonation(ctx.user.impersonatedBy);
+
         const address = parseHostAddress(args.address);
 
         if ("problem" in address) {
@@ -134,6 +143,8 @@ export const removeHostConnection = authMutation
     .input({ id: v.id("sourceControlConnections") })
     .output(v.object({ removed: v.boolean() }))
     .mutation(async ({ args, ctx }) => {
+        refuseImpersonation(ctx.user.impersonatedBy);
+
         const row = await ctx.db.get("sourceControlConnections", args.id);
 
         if (row?.userId !== ctx.user.userId) {
