@@ -248,8 +248,8 @@ The rules are in `backend/lunora/chat/AGENTS.md`; this is how they work and why.
   (`org-reader-projection.ts`).
 - An image, video or speech model has no chat model: `getAgent(model, { media: true })` returns its client as `agent.options.mediaModel` (its
   `languageModel` is the id). Without `media` a text run gets "is not a text model". Callers that only save or list with the thread's own model
-  (`createThread`, `updateThread`, `getThreadMessages`, `getFullThreadForExport`, the `/chat/start` prompt save) pass `media`, so an image or
-  video chat can be renamed, archived, listed and exported; every caller that runs a model keeps the refusal.
+  (`createThread`, `updateThread`, `getThreadMessages`, the `/chat/start` prompt save) pass `media`, so an image or
+  video chat can be renamed, archived and listed; every caller that runs a model keeps the refusal.
 
 ## Media prompt check
 

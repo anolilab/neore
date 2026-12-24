@@ -58,6 +58,7 @@ import type { MessageDoc, ThreadDoc } from "../agent/validators";
 import { restoreOwnTexts, viewRowsFor } from "./sensitive-terms-store";
 import type { UIMessage } from "../agent/ui-messages";
 import { docsToModelMessages, listMessagesByThreadIdHandler, storeFile, toUIMessages } from "../agent/client";
+import { publicMessage } from "../agent/messages";
 import { discardUnsavedFiles } from "../agent/client/tool-approval";
 import { autoRepairJsonMiddleware } from "../agent/client/middleware";
 import { listActivePathPage, withBranchInfo } from "../agent/branches";
@@ -123,7 +124,7 @@ import { byokPaysFor, paidModelRefusal } from "./lib/paid-model";
 import { TEXT_TO_VIDEO_PROVIDERS } from "./lib/video-providers";
 import { viewText } from "./lib/sensitive-terms";
 import { callModelFor, holdsSensitiveTerm, mediaMaskFor } from "./lib/sensitive-terms-read";
-import { gatewayFetch, NO_SERVICE_FETCH, type ServiceFetch } from "../lib/services";
+import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { assertPaidModel, requireEnabledModel } from "./lib/enabled-model";
 import getAgent from "./lib/get-agent";
 import { claimFence, claimRow, holdTtlFrom, recordClaimResult } from "../lib/claim-once";
@@ -2871,8 +2872,7 @@ export const createThreadRelationshipPublic = authMutation
         threadId: v.id("threads"),
     })
     .mutation(async ({ args, ctx: context }) => {
-        // Both ends must be the caller's: readers (`getFullThreadForExport`,
-        // `getChildThreads`) follow a relationship into the OTHER thread, so a
+        // Both ends must be the caller's: readers (`getChildThreads`) follow a relationship into the OTHER thread, so a
         // link to a stranger's thread would be a read grant on it.
         await Promise.all([
             requireOwnedThread(context, args.parentThreadId, context.user.userId),
@@ -3559,6 +3559,8 @@ export const searchMessages = authQuery
                         threadId as Id<"threads">,
                         thread.activeLeafMessageId,
                         searchResults.filter((message) => message.threadId === threadId),
+                        // A hit further up than the walk reaches is shown: leaving it out would hide a chat's older turns from the search.
+                        { beyond: "on" },
                     );
                 }),
             );
@@ -4161,13 +4163,20 @@ export const iteratePrompt = internalAction
         return { improvedPrompt };
     });
 
-export const getFullThreadForExport = authQuery
+/** The rows one export page holds. */
+const EXPORT_PAGE_ROWS = 100;
+
+/**
+ * One page of a chat for its owner's download: every row of the thread, regenerated alternatives included, newest first. The
+ * client pages until `isDone`. A branch or side chat holds its own copy of the history it started from, so its parent is not read.
+ */
+export const getThreadExportPage = authQuery
     .input({
-        model: v.string().max(MAX_LENGTH.short),
+        cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
         threadId: v.id("threads"),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
     })
-    .query(async ({ args: { model, threadId, unlockProof }, ctx: context }) => {
+    .query(async ({ args: { cursor, threadId, unlockProof }, ctx: context }) => {
         const { userId } = context.user;
 
         const thread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
@@ -4183,62 +4192,20 @@ export const getFullThreadForExport = authQuery
         // Owner, admitted for the rows below; a locked thread needs its proof.
         await requireOwnedThread(context, threadId, userId, unlockProof);
 
-        // A query: the agent only reads the thread here, it never generates.
-        const agent = await getAgent(model as string, { gateway: NO_SERVICE_FETCH, media: true });
-
-        const threadRelationship = await context.runQuery(internal.chat.functions.getThreadRelationship, {
+        const listed = await listMessagesByThreadIdHandler(context, {
+            order: "desc",
+            paginationOpts: { cursor: cursor ?? null, numItems: EXPORT_PAGE_ROWS },
             threadId,
             unlockProof,
         });
 
-        let allMessages: MessageDoc[];
-
-        // The parent's messages are read only when the caller owns the parent too:
-        // a relationship row is not a read grant on the other thread.
-        const parentThread = threadRelationship
-            ? await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadRelationship.parentThreadId as Id<"threads"> })
-            : null;
-
-        // A locked parent is not exported: the proof covers this thread only. A side chat already holds its own copy of the
-        // parent's settled history (`side-chat.ts`), so its parent is not prefixed again.
-        if (threadRelationship && threadRelationship.branchType !== "side" && parentThread?.userId === userId && !isThreadLocked(parentThread)) {
-            const parentMessages = await agent.listMessages(context, {
-                paginationOpts: { cursor: null, numItems: 10_000 },
-                threadId: threadRelationship.parentThreadId,
-            });
-
-            const currentMessages = await agent.listMessages(context, {
-                paginationOpts: { cursor: null, numItems: 10_000 },
-                threadId,
-                unlockProof,
-            });
-
-            // `branchPoint` is a DISPLAY position on the parent's active path
-            // (`branchThread`), so cut there, not at a raw row index that would
-            // also count off-path siblings and tool rows.
-            const forkContextIds = new Set<string>(
-                await context.runQuery(internal.agent.branches.getForkContextIds, {
-                    index: threadRelationship.branchPoint ?? 0,
-                    threadId: threadRelationship.parentThreadId as Id<"threads">,
-                }),
-            );
-            const parentMessagesUpToBranch = parentMessages.page
-                .filter((message) => forkContextIds.has(message._id))
-                .toSorted((a, b) => a.order - b.order || a.stepOrder - b.stepOrder);
-
-            allMessages = [...parentMessagesUpToBranch, ...currentMessages.page];
-        } else {
-            const messages = await agent.listMessages(context, {
-                paginationOpts: { cursor: null, numItems: 10_000 }, // Fetch all
-                threadId,
-                unlockProof,
-            });
-
-            allMessages = messages.page;
-        }
-
-        // Derived data is not exported: the palette-search vector ids (`agent/thread-search.ts`) are rebuilt from the text.
-        return { messages: allMessages, thread: withoutSearchVectors(thread) };
+        return {
+            continueCursor: listed.continueCursor,
+            isDone: listed.isDone,
+            messages: listed.page.map((row) => publicMessage(row)),
+            // Derived data is not exported: the palette-search vector ids (`agent/thread-search.ts`) are rebuilt from the text.
+            thread: withoutSearchVectors(thread),
+        };
     });
 
 export const branchThread = authAction
@@ -4355,8 +4322,7 @@ export const branchThread = authAction
 
         // Create the relationship record (for UI display of branch hierarchy)
         await context.runMutation(internal.chat.functions.createThreadRelationship, {
-            // The fork's DISPLAY position on the parent's active path, which
-            // `getForkContextIds` resolves back to exactly the copied rows.
+            // The fork's DISPLAY position on the parent's active path (`resolveForkEnd` maps it back to the last copied row).
             branchPoint: forkEnd?.index ?? 0,
             branchType: "branch",
             parentThreadId: threadId,
