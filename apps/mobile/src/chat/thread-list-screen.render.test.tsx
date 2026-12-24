@@ -20,7 +20,13 @@ interface ListedThread {
 }
 
 const harness = vi.hoisted(() => {
-    return { alerts: [] as { onPress?: () => void; text?: string }[][], calls: [] as unknown[], threads: [] as unknown[] };
+    return { alerts: [] as { onPress?: () => void; text?: string }[][], calls: [] as unknown[],
+        /** Holds each action until the test lets it go. */
+        gate: undefined as (() => Promise<void>) | undefined,
+        /** Whether the first page is the whole list. */
+        isDone: true,
+        /** Whether a read of the list waits, and what lets it go. */
+        readGate: undefined as (() => Promise<void>) | undefined, refuse: false, threads: [] as unknown[] };
 });
 
 const stable = vi.hoisted(() => {
@@ -28,6 +34,11 @@ const stable = vi.hoisted(() => {
         client: {
             action: async (_reference: unknown, args: unknown) => {
                 harness.calls.push(args);
+                await harness.gate?.();
+
+                if (harness.refuse) {
+                    throw Object.assign(new Error("Too many requests"), { code: "TOO_MANY_REQUESTS" });
+                }
 
                 return "ok";
             },
@@ -37,7 +48,11 @@ const stable = vi.hoisted(() => {
                 return args.threadIds ? { deletedCount: args.threadIds.length, success: true } : { applied: true };
             },
             query: async () => {
-                return { collectedThreads: [], threadCollections: [], threads: { continueCursor: null, isDone: true, page: harness.threads } };
+                const { isDone, threads: page } = harness;
+
+                await harness.readGate?.();
+
+                return { collectedThreads: [], threadCollections: [], threads: { continueCursor: isDone ? null : "more", isDone, page } };
             },
         },
         offline: { cache: undefined, isOffline: false, refreshTick: 0, reportRead: () => {} },
@@ -55,6 +70,12 @@ vi.mock(import("react-native"), () => ({
         alert: (_title: string, _body: string, buttons: { onPress?: () => void; text?: string }[]) => {
             harness.alerts.push(buttons);
         },
+    },
+    AppState: {
+        addEventListener: () => {
+            return { remove: () => {} };
+        },
+        currentState: "active",
     },
     FlatList: ({ data, keyExtractor, ListHeaderComponent, renderItem }: { data: unknown[]; keyExtractor: (item: unknown) => string; ListHeaderComponent: ReactNode; renderItem: (info: { item: unknown }) => ReactNode }) => (
             <div>
@@ -117,7 +138,8 @@ vi.mock(import("@/offline/offline-context"), () => ({ useOffline: () => stable.o
 vi.mock(import("@/offline/use-host-statuses"), () => ({ useHostStatuses: () => stable.statuses } as never));
 
 const chat = (id: string, over: Partial<ListedThread> = {}): ListedThread => {
-    return { _creationTime: 1, _id: id, status: "active", title: `Chat ${id}`, ...over };
+    // The first letters are the newest.
+    return { _creationTime: 1000 - (id.codePointAt(0) ?? 0), _id: id, status: "active", title: `Chat ${id}`, ...over };
 };
 
 describe("the chat list's swipes", () => {
@@ -149,6 +171,10 @@ describe("the chat list's swipes", () => {
         Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
         harness.alerts = [];
         harness.calls = [];
+        harness.gate = undefined;
+        harness.isDone = true;
+        harness.readGate = undefined;
+        harness.refuse = false;
         mounted.container = document.createElement("div");
         mounted.root = createRoot(mounted.container);
     });
@@ -198,5 +224,92 @@ describe("the chat list's swipes", () => {
 
         expect(content()).not.toContain("Chat a");
         expect(content()).toContain("Chat b");
+    });
+
+    it("keeps a snooze over a read that began before it, on a list that goes on past its first page", async () => {
+        harness.isDone = false;
+        await open(chat("a"), chat("b"));
+
+        const read = Promise.withResolvers<void>();
+
+        harness.readGate = async () => await read.promise;
+        stable.offline = { ...stable.offline, refreshTick: stable.offline.refreshTick + 1 };
+        act(() => {
+            mounted.root.render(createElement(ThreadListScreen));
+        });
+        await press("swipe right", () => expect(content()).toContain("Snooze: Chat a"));
+        await press("Until I wake it", () => expect(content()).toContain("Snoozed: 1"));
+        // The read answers with the chat as it was before.
+        read.resolve();
+        await until(() => expect(content()).toContain("Chat b"));
+
+        expect(content()).toContain("Snoozed: 1");
+        expect(content()).not.toContain("Chat a");
+    });
+
+    it("brings a chat back on Undo though the first page does not hold it", async () => {
+        harness.isDone = false;
+        await open(chat("a"), chat("b"));
+        harness.threads = [chat("b")];
+        await press("swipe left", () => expect(content()).toContain("Archived 1 chat."));
+        await press("Undo", () => expect(content()).toContain("Restored 1 chat."));
+
+        expect(content()).toContain("Chat a");
+    });
+
+    it("offers Undo again when it did not go through", async () => {
+        await open(chat("a"));
+        await press("swipe left", () => expect(content()).toContain("Undo"));
+        harness.refuse = true;
+        await press("Undo", () => expect(content()).toContain("Too many changes at once"));
+
+        harness.refuse = false;
+        await press("Undo", () => expect(content()).toContain("Chat a"));
+    });
+
+    it("runs a second swipe after the first, and loses neither", async () => {
+        const first = Promise.withResolvers<void>();
+
+        await open(chat("a"), chat("b"));
+        harness.gate = async () => await first.promise;
+
+        const swipes = [...mounted.container.querySelectorAll("button")].filter((button) => button.textContent === "swipe left");
+
+        act(() => {
+            swipes[0]?.click();
+            swipes[1]?.click();
+        });
+        await until(() => expect(harness.calls).toHaveLength(1));
+        harness.gate = undefined;
+        first.resolve();
+        await until(() => expect(harness.calls).toHaveLength(2));
+        await until(() => expect(content()).not.toContain("Chat b"));
+
+        expect(content()).not.toContain("Chat a");
+    });
+
+    it("takes a chat out of the fold when its time has come", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+
+        try {
+            harness.threads = [chat("a", { snoozedUntil: Date.now() + 60_000 }), chat("b")];
+            act(() => {
+                mounted.root.render(createElement(ThreadListScreen));
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(10);
+            });
+
+            expect(content()).toContain("Snoozed: 1");
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(60_000);
+            });
+
+            expect(content()).toContain("Chat a");
+            expect(content()).not.toContain("Snoozed: 1");
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

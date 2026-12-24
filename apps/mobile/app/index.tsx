@@ -14,6 +14,8 @@ import { useCollectionControls } from "@/chat/collections/use-collection-control
 import { useExpiring } from "@/chat/collections/use-expiring";
 import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
+import type { ListChanges } from "@/chat/list-changes";
+import { withListChanges, withRowsBack } from "@/chat/list-changes";
 import { returnedPrompts, useUnsavedChats } from "@/chat/returned-prompts";
 import { searchText } from "@/chat/search/text";
 import { SwipeRow } from "@/chat/swipe/swipe-row";
@@ -33,9 +35,11 @@ import type { BarAction } from "@/chat/thread-selection-bar";
 import { ThreadSelectionBar } from "@/chat/thread-selection-bar";
 import { snoozedWords, threadText } from "@/chat/thread-text";
 import { UnsavedChatRow } from "@/chat/unsaved-chat-row";
+import { useSnoozeClock } from "@/chat/use-snooze-clock";
 import { computersText } from "@/computers/text";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
+import { createSerialQueue } from "@/lib/serial-queue";
 import { listReady } from "@/lib/splash-gate";
 import { isNetworkFailure } from "@/offline/connectivity";
 import { displayStatus } from "@/offline/labels";
@@ -51,6 +55,11 @@ import { pullRequestText } from "@/pull-requests/text";
 
 /** How long an archive can be undone from the list. */
 const UNDO_MS = 10_000;
+
+/** The same after an Undo that did not bring every chat back: long enough for the server's request limit to end. */
+const UNDO_AGAIN_MS = 90_000;
+
+const NO_ROWS: ReadonlyArray<ThreadRow> = [];
 
 /** Threads per request. The list asks for the next page when its end comes into view. */
 const PAGE_SIZE = 100;
@@ -160,9 +169,9 @@ const ThreadList = () => {
     // The chat a swipe asked the snooze choices for.
     const [sheet, setSheet] = useState<{ kind: ThreadSheet; thread: ThreadRow }>();
     // The chats the last archive put away, while it can be undone.
-    const [undoable, setUndoable] = useExpiring<ReadonlyArray<string>>(UNDO_MS);
+    const [undoable, setUndoable] = useExpiring<ReadonlyArray<ThreadRow>>(UNDO_MS);
     // When the list was last read, for the snoozes that have ended by then.
-    const [readAt, setReadAt] = useState(() => Date.now());
+    const [readAt, setReadAt] = useSnoozeClock(threads);
     // Once live data is in, a late read of the cache must not touch the list.
     const hasLiveData = useRef(false);
     // The same fact for the render: until live data is in, every row is a saved copy and a running one reads "Last seen".
@@ -181,6 +190,10 @@ const ThreadList = () => {
     const [rereadTick, setRereadTick] = useState(0);
     // When each chat was removed here, so a read that started before then does not bring it back.
     const removedAt = useRef(new Map<string, number>());
+    // The same for a chat snoozed, woken or restored here.
+    const changes = useRef<ListChanges>(new Map());
+    // The actions on chats run one after another: a second swipe made while the first is out waits for it.
+    const [inTurn] = useState(createSerialQueue);
     // Set once the person picks a row: the launch reopen must not push a chat over a selection begun meanwhile.
     const hasPicked = useRef(false);
     // Moves on with every first-page read: a page still coming from before it belongs to a list that is gone.
@@ -242,7 +255,7 @@ const ThreadList = () => {
                         return;
                     }
 
-                    const { removed, shown } = splitRemoved(read, removedAt.current);
+                    const { removed, shown } = splitRemoved(withListChanges(read, changes.current), removedAt.current);
 
                     if (removed.length > 0) {
                         // The read was saved before the removal: take the removed chats out of the saved copy again.
@@ -294,7 +307,7 @@ const ThreadList = () => {
         return () => {
             isCancelled = true;
         };
-    }, [cache, hasToken, refreshTick, reportRead, rereadTick, status]);
+    }, [cache, hasToken, refreshTick, reportRead, rereadTick, setReadAt, status]);
 
     // The list is in front on launch, so this is where the last chat reopens: once per launch. A chat opened from a link
     // claims the launch first (see the chat screen), so the list does not reopen one after it.
@@ -341,7 +354,7 @@ const ThreadList = () => {
                 return;
             }
 
-            const page = { ...read, rows: splitRemoved(read.rows, removedAt.current).shown };
+            const page = { ...read, rows: splitRemoved(withListChanges(read.rows, changes.current), removedAt.current).shown };
 
             // A chat the page now shows as archived, newer than the row held, is no longer picked: restored later, it is not picked again.
             const hidden = page.rows
@@ -450,59 +463,103 @@ const ThreadList = () => {
         threads,
     });
 
-    // What an action did to the chats shows here at once, whether it ran on this screen or from a chat's title.
-    const settleAction = async ({ action, result }: ThreadChange) => {
-        const done = new Set(result.done);
+    // The saved copies follow, or the next partial read would paint the old state from them. A locked chat has none.
+    const keepSaved = (rows: ReadonlyArray<ThreadRow>) => {
+        const saved = withListChanges(rows, changes.current).filter((row) => !row.isLocked);
 
-        if (shouldDropFromList(action) && done.size > 0) {
-            markRemoved(removedAt.current, done);
-            setThreads((current) => current.filter((thread) => !done.has(thread.id)));
+        settleQuietly(cache?.saveThreads(saved));
+    };
 
-            // An archived chat keeps its saved messages (it still opens): the next read saves it as archived. A deleted one is
-            // forgotten; a cache that cannot forget is pruned by the next complete list read.
-            if (action.kind === "delete") {
-                await withCatch(
-                    async () => {
-                        // Refused first: a cache write that fails must not leave the deleted chat's prompts to reopen.
-                        for (const deletedId of result.done) {
-                            returnedPrompts.forget(deletedId, undefined, { isGone: true });
-                        }
+    // Nothing of a deleted chat stays to reopen. A cache that cannot forget is pruned by the next complete list read.
+    const forgetDeleted = async (ids: ReadonlyArray<string>) => {
+        await withCatch(
+            async () => {
+                // Refused first: a cache write that fails must not leave the deleted chat's prompts to reopen.
+                for (const id of ids) {
+                    returnedPrompts.forget(id, undefined, { isGone: true });
+                }
 
-                        await cache?.forgetThreads(result.done);
-                    },
-                    () => undefined,
-                );
-            }
+                await cache?.forgetThreads(ids);
+            },
+            () => undefined,
+        );
 
-            // A deleted chat is not the one to reopen on the next launch (an archived one still opens).
-            if (userId && action.kind === "delete") {
-                await withCatch(
-                    async () => {
-                        await Promise.all(result.done.map((threadId) => forgetLastThread({ threadId, userId })));
-                    },
-                    () => undefined,
-                );
-            }
-        }
-
-        if (action.kind === "snooze" || action.kind === "unsnooze") {
-            const snoozedUntil = action.kind === "snooze" ? action.until : undefined;
-
-            setThreads((current) =>
-                current.map((thread) => {
-                    return { ...thread, ...done.has(thread.id) && { snoozedUntil } };
-                }),
+        if (userId) {
+            await withCatch(
+                async () => {
+                    await Promise.all(ids.map((threadId) => forgetLastThread({ threadId, userId })));
+                },
+                () => undefined,
             );
         }
+    };
 
-        // The server's list is read again when it may hold what this one does not: which chats a short delete left, a restored chat's row,
-        // and the saved copy of a snooze.
-        if (result.deletedCount !== undefined || action.kind === "restore" || action.kind === "snooze" || action.kind === "unsnooze") {
+    const settleSnooze = (ids: ReadonlyArray<string>, snoozedUntil: number | undefined) => {
+        const at = Date.now();
+
+        for (const id of ids) {
+            changes.current.set(id, { at, patch: { ...changes.current.get(id)?.patch, snoozedUntil } });
+        }
+
+        setThreads((current) => withListChanges(current, changes.current));
+        keepSaved(threads.filter((thread) => ids.includes(thread.id)));
+    };
+
+    // `asked`: the rows of the chats an Undo asked back; none for a chat restored from its title, which the next read brings.
+    const settleRestore = (ids: ReadonlyArray<string>, asked: ReadonlyArray<ThreadRow>) => {
+        const at = Date.now();
+        const back = asked.filter((row) => ids.includes(row.id));
+
+        for (const row of back) {
+            removedAt.current.delete(row.id);
+            changes.current.set(row.id, { at, patch: { ...changes.current.get(row.id)?.patch, status: row.status } });
+        }
+
+        setThreads((current) => withRowsBack(current, withListChanges(back, changes.current)));
+        keepSaved(back);
+
+        if (asked.length === 0) {
             setRereadTick((tick) => tick + 1);
         }
 
-        setUndoable(action.kind === "archive" && result.done.length > 0 ? result.done : undefined);
-        setPicked((current) => without(current, result.done));
+        // What an Undo did not bring back can be asked for again: the list shows no archived chat to do it from.
+        const missing = asked.filter((row) => !ids.includes(row.id));
+
+        setUndoable(missing.length > 0 ? missing : undefined, UNDO_AGAIN_MS);
+    };
+
+    // What an action did to the chats shows here at once, whether it ran on this screen or from a chat's title.
+    const settleAction = async ({ action, result }: ThreadChange, asked: ReadonlyArray<ThreadRow> = NO_ROWS) => {
+        const { done } = result;
+
+        if (shouldDropFromList(action) && done.length > 0) {
+            markRemoved(removedAt.current, done);
+            setThreads((current) => current.filter((thread) => !done.includes(thread.id)));
+        }
+
+        if (action.kind === "restore") {
+            settleRestore(done, asked);
+        } else {
+            // An archived chat keeps its saved messages (it still opens), and stays the one to reopen on the next launch.
+            const archived = action.kind === "archive" ? threads.filter((thread) => done.includes(thread.id)) : NO_ROWS;
+
+            setUndoable(archived.length > 0 ? archived : undefined);
+        }
+
+        if (action.kind === "snooze" || action.kind === "unsnooze") {
+            settleSnooze(done, action.kind === "snooze" ? action.until : undefined);
+        }
+
+        if (action.kind === "delete" && done.length > 0) {
+            await forgetDeleted(done);
+        }
+
+        // Which chats a short delete left is not known: the server's list is read again.
+        if (result.deletedCount !== undefined) {
+            setRereadTick((tick) => tick + 1);
+        }
+
+        setPicked((current) => without(current, done));
         tell(describeResult(action, result));
     };
 
@@ -512,16 +569,13 @@ const ThreadList = () => {
 
     useEffect(() => threadChanges.subscribe((change) => onThreadChange(change)), []);
 
-    const runAction = async (action: ThreadAction, threadIds: ReadonlyArray<string>) => {
-        if (isActing) {
-            return;
-        }
-
-        setIsActing(true);
-        setActionNotice(undefined);
-        await settleAction({ action, result: await applyThreadAction(getClient(), action, threadIds) });
-        setIsActing(false);
-    };
+    const runAction = (action: ThreadAction, threadIds: ReadonlyArray<string>, undoneRows?: ReadonlyArray<ThreadRow>) =>
+        inTurn(async () => {
+            setIsActing(true);
+            setActionNotice(undefined);
+            await settleAction({ action, result: await applyThreadAction(getClient(), action, threadIds) }, undoneRows);
+            setIsActing(false);
+        });
 
     // Always asked, by the bar and by a swipe.
     const confirmDelete = (threadIds: ReadonlyArray<string>) => {
@@ -548,6 +602,10 @@ const ThreadList = () => {
     };
 
     const onBarAction = (action: BarAction) => {
+        if (isActing) {
+            return;
+        }
+
         if (action.kind === "snooze") {
             runAction({ kind: "snooze", until: snoozeUntil(action.choice, new Date()) }, [...selection]);
 
@@ -576,7 +634,7 @@ const ThreadList = () => {
     };
 
     const isSelecting = selection.size > 0;
-    const canSwipe = !isSelecting && !isActing && !manageChats.disabled;
+    const canSwipe = !isSelecting && !manageChats.disabled;
     const words = threadText();
     const syncedAt = listed.length === 0 ? undefined : Math.max(...listed.map((thread) => thread.syncedAt));
     const notice = listNotice({ cacheChecked, isOffline, loadError, rowCount: listed.length });
@@ -598,7 +656,7 @@ const ThreadList = () => {
                     disabled={isActing}
                     onPress={() => {
                         setUndoable(undefined);
-                        runAction({ kind: "restore" }, undoable);
+                        runAction({ kind: "restore" }, undoable.map((row) => row.id), undoable);
                     }}
                     style={{ justifyContent: "center", minHeight: 44, paddingHorizontal: 16 }}
                 >

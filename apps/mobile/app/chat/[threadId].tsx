@@ -234,6 +234,15 @@ const newestSyncedAt = (rows: Row[]): number | undefined => {
     return newest;
 };
 
+/** Back to where the chat was opened from; a chat opened by an alert or a link has the list to go to. */
+const backToList = (router: Pick<ReturnType<typeof useRouter>, "back" | "canGoBack" | "replace">): void => {
+    if (router.canGoBack()) {
+        router.back();
+    } else {
+        router.replace("/");
+    }
+};
+
 /** A steer starts a new row. The row before it stays unless it has no text yet: then it is not part of the reply. */
 const withSteeredRow = (rows: Row[], previousId: string, steered: Row): Row[] => [
     ...rows.filter((row) => row.id !== previousId || row.text !== ""),
@@ -1374,11 +1383,12 @@ const Chat = () => {
     const leavePutAway = () => {
         settleQuietly(accountId && threadId ? forgetLastThread({ threadId, userId: accountId }) : undefined);
 
-        if (router.canGoBack()) {
-            router.back();
-        } else {
-            router.replace("/");
+        // The answer can come after the person left: then the screen in front is another one, and nothing closes it.
+        if (!isFocusedRef.current) {
+            return;
         }
+
+        backToList(router);
     };
 
     return (
@@ -1388,7 +1398,7 @@ const Chat = () => {
                 canWrite={!manageControl.disabled}
                 client={getClient}
                 onPutAway={leavePutAway}
-                threadId={status === "signed-in" && hasToken ? threadId : undefined}
+                threadId={readableThreadId}
             />
             <OfflineBanner syncedAt={syncedAt} />
             {/* Keyed by the account too: another account's sign-in starts the link afresh, with none of the last one's answers. */}
