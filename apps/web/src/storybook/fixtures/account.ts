@@ -311,6 +311,28 @@ export const organizationFixtures = ({ billingOwner = false }: { billingOwner?: 
         creemSubscriptionId: null,
         isOwner: billingOwner,
     } as never),
+    lunora(api.sharing_history.functions.listSharingHistory, {
+        continueCursor: null,
+        page: [
+            {
+                actor: { type: "you" },
+                at: ago(2 * DAY),
+                id: "event_1",
+                itemId: "thread_1",
+                itemKind: "thread",
+                itemTitle: "Quarterly planning",
+                kind: "thread.org_shared",
+            },
+            {
+                actor: { name: "Grace Hopper", type: "person" },
+                at: ago(9 * DAY),
+                id: "event_2",
+                itemId: "thread_2",
+                itemKind: "thread",
+                kind: "thread.org_unshared",
+            },
+        ],
+    }),
 ];
 
 /** better-auth REST lists the account and security tabs read: sessions, linked accounts, device sessions, passkeys. */

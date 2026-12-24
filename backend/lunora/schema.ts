@@ -4004,6 +4004,7 @@ export const schema = defineSchema({
         .index("by_actor_and_at", ["actorId", "at"])
         .index("by_subject_and_at", ["subjectId", "at"])
         .index("by_owner_and_at", ["ownerId", "at"])
+        .index("by_item_and_at", ["itemId", "at"])
         .index("by_at", ["at"]),
 
     /**
