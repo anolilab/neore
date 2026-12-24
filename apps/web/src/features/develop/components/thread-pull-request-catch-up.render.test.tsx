@@ -61,7 +61,7 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
-// Mirrors the real TooltipTrigger: with `render`, the element is the trigger and its children are not forwarded into it.
+// With `render`, the element is the trigger; this call site gives it no trigger children, so the element renders as it is.
 vi.mock("@neore/ui/components/tooltip", () => {
     return {
         Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,

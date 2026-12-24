@@ -47,17 +47,8 @@ const Tooltip = ({ delayDuration, onOpenChange, onOpenChangeWithDetails, ...prop
     );
 };
 
-const TooltipTrigger = ({ children, render, ...props }: TooltipPrimitive.Trigger.Props) => {
-    if (render) {
-        return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" render={render} {...props} />;
-    }
-
-    return (
-        <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props}>
-            {children}
-        </TooltipPrimitive.Trigger>
-    );
-};
+// A plain pass-through: the children reach the `render` element too, so a trigger made with `render` keeps its label.
+const TooltipTrigger = (props: TooltipPrimitive.Trigger.Props) => <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
 
 const TooltipContent = ({
     align = "center",
