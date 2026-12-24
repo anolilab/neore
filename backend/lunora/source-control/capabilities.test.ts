@@ -6,6 +6,7 @@ import { GITHUB_CAPABILITIES } from "./drivers/github";
 
 /** `Record<HostCapabilityKey, …>` makes this exhaustive: a member added to the type fails the type check here. */
 const KEYS: Record<HostCapabilityKey, true> = {
+    "checks.approveRuns": true,
     "checks.requiredState": true,
     "checks.rerun": true,
     "freshness.conditionalPolling": true,
@@ -20,6 +21,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "merge.stack": true,
     "pullRequest.checks": true,
     "pullRequest.commits": true,
+    "pullRequest.conversation": true,
     "pullRequest.create": true,
     "pullRequest.description": true,
     "pullRequest.diff": true,
@@ -28,6 +30,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "pullRequest.guide": true,
     "pullRequest.revert": true,
     "review.batchedSubmit": true,
+    "review.editComments": true,
     "review.lineComments": true,
     "review.replies": true,
     "review.resolveThreads": true,

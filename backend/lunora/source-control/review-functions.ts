@@ -62,6 +62,11 @@ const vRef = {
     repository: v.string().max(MAX_LENGTH.short),
 };
 
+const vRefOptional = {
+    number: v.optional(v.number()),
+    repository: v.optional(v.string().max(MAX_LENGTH.short)),
+};
+
 const requireText = (text: string): void => {
     if (text.trim() === "") {
         throw new LunoraError("BAD_REQUEST", "A reply needs some text");
@@ -172,13 +177,14 @@ export const replyToReviewThread = authAction
 
 export const setReviewThreadResolved = authAction
     .use(rateLimit("sourceControl/write"))
-    .input({ resolved: v.boolean(), threadId: v.string().max(MAX_LENGTH.id) })
+    // The pull request the thread is on: it names the host. Optional, since an earlier client did not send it; its host is the connector's.
+    .input({ ...vRefOptional, resolved: v.boolean(), threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
         const { driver, readToken } = await openHost(ctx, ctx.user.userId);
         const token = await readToken();
         const outcome = await writeToHost(driver, token, async (request) => {
-            await driver.setThreadResolved(request, args.threadId, args.resolved);
+            await driver.setThreadResolved(request, { number: args.number ?? 0, repository: args.repository ?? "" }, args.threadId, args.resolved);
 
             return {};
         });
