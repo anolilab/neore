@@ -553,7 +553,15 @@ describe("MCP write tools", () => {
         expect(byName["create_thread"].required).toEqual(["prompt"]);
         expect(Object.keys(byName["create_thread"].properties)).toEqual(["clientMessageId", "model", "prompt", "reasoningEffort", "idempotencyKey"]);
         expect(byName["send_message"].required).toEqual(["prompt", "threadId"]);
-        expect(Object.keys(byName["send_message"].properties)).toEqual(["clientMessageId", "model", "prompt", "reasoningEffort", "threadId", "idempotencyKey"]);
+        expect(Object.keys(byName["send_message"].properties)).toEqual([
+            "clientMessageId",
+            "fresh",
+            "model",
+            "prompt",
+            "reasoningEffort",
+            "threadId",
+            "idempotencyKey",
+        ]);
         expect(byName["send_message"].additionalProperties).toBe(false);
     });
 

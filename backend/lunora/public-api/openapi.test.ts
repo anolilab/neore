@@ -150,6 +150,15 @@ describe("OpenAPI document", () => {
         expect(body.every((schema) => !(schema.required ?? []).includes("reasoningEffort"))).toBe(true);
     });
 
+    it("carries an optional boolean fresh in the POST /chat body", () => {
+        const operation = paths["/chat"]!["post"]! as { requestBody: { content: Record<string, { schema: unknown }> } };
+        const body = objectSchemas(operation.requestBody.content["application/json"]!.schema);
+        const fresh = body.find((schema) => schema.properties?.["fresh"])?.properties?.["fresh"] as { type?: string } | undefined;
+
+        expect(fresh).toMatchObject({ type: "boolean" });
+        expect(body.every((schema) => !(schema.required ?? []).includes("fresh"))).toBe(true);
+    });
+
     it("carries clientMessageId in the POST /chat body, and duplicate with the first send's ids in its 200", () => {
         const operation = paths["/chat"]!["post"]! as {
             requestBody: { content: Record<string, { schema: unknown }> };

@@ -48,7 +48,9 @@ Chat
 
 Threads
   thread start [prompt] [-m MODEL] [--effort 0-100] [--wait]
-  thread send <thread-id> [prompt] [-m MODEL] [--effort 0-100] [--wait]
+  thread send <thread-id> [prompt] [-m MODEL] [--effort 0-100] [--fresh] [--wait]
+                                      --fresh: clear the model's context first, as /clear
+                                      in the app; the thread keeps its messages.
                                       The prompt is read from stdin when piped. Without
                                       --wait: print the thread id and exit; the run
                                       continues on the server. With --wait: block (up to 5
