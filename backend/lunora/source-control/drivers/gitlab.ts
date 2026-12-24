@@ -304,9 +304,9 @@ const hunksOf = (file: z.infer<typeof diffSchema>): string | null => {
         return null;
     }
 
-    const start = file.diff.startsWith("@@") ? 0 : file.diff.indexOf("\n@@") + 1;
+    const start = `\n${file.diff}`.indexOf("\n@@");
 
-    return start === 0 && !file.diff.startsWith("@@") ? null : file.diff.slice(start);
+    return start === -1 ? null : file.diff.slice(start);
 };
 
 const toFile = (file: z.infer<typeof diffSchema>): PullRequestFile => {
@@ -735,16 +735,14 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
             const newest = await readPage(1);
             const pages = Math.max(1, Math.ceil(totalOf(newest, 0) / GITLAB_PAGE_SIZE));
 
-            if (current > pages) {
-                await discard(newest);
-
-                return { commits: [], hasMore: false, page: current };
-            }
-
             const at = pages - current + 1;
 
             if (at !== 1) {
                 await discard(newest);
+            }
+
+            if (at < 1) {
+                return { commits: [], hasMore: false, page: current };
             }
 
             const response = at === 1 ? newest : await readPage(at);

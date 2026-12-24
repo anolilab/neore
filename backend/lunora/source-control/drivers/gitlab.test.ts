@@ -203,7 +203,13 @@ describe("checks", () => {
     it("keeps the starting job of a child that never got a job", async () => {
         await expect(
             checksFrom("failed", { ...pipeline(6, [job(1, "build", "success")], [starts(9, "deploy", "failed", { id: 7 })]), ...pipeline(7, []) }),
-        ).resolves.toMatchObject({ checks: [["1/1"], [null, "deploy", "failure", true]].map((check) => expect.arrayContaining(check)), total: 2 });
+        ).resolves.toEqual({
+            checks: [
+                ["1/1", "build", "success", true],
+                [null, "deploy", "failure", true],
+            ],
+            total: 2,
+        });
     });
 
     // Seen: a pipeline whose file was refused, and one an outside CI reports, have a result and no jobs.
