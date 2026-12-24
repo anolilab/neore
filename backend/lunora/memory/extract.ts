@@ -28,6 +28,7 @@ import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import { type ActionCtx as ActionContext, internalAction } from "../_generated/server";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
+import { sha256Hex } from "../lib/crypto";
 import { cacheKeyFor } from "../lib/action-cache";
 import {
     buildClassifierPrompt,
@@ -42,7 +43,7 @@ import {
     truncateUserMessage,
 } from "./gate";
 import { withoutQuotedLines } from "../chat/lib/attached-text";
-import { organizationAllowsEmbeddings } from "../chat/lib/embedding-policy";
+import { OrganizationPolicyUnreadableError, organizationAllowsEmbeddingsOrThrow } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
 import type { PolicySpace } from "../chat/lib/policy-space";
 import { jobPolicySpace, OrganizationModelPolicyError, PERSONAL_SPACE } from "../chat/lib/policy-space";
@@ -1424,6 +1425,8 @@ export const regenerateMemoryEmbedding = internalAction
         /** Whose membership decides that organization's policy: the owner of the chat the run was in. */
         policyUserId: v.optional(v.string()),
         userId: v.string(),
+        /** A digest of the wording this job was queued for, which its organization's permission covers: a row reworded since is left to the job queued for that wording. */
+        wording: v.optional(v.string()),
     })
     .action(async ({ args, ctx }) => {
         type MemoryRow = { botId?: string | null; embeddingId?: string | null; memory: string; projectId?: string | null; userId: string };
@@ -1443,6 +1446,12 @@ export const regenerateMemoryEmbedding = internalAction
             return;
         }
 
+        // The permission read below is for the wording this job was queued for, and the text sent is the row's own: a row reworded
+        // since (another run, another organization) is left to the job queued for that wording.
+        if (args.wording !== undefined && args.wording !== (await sha256Hex(memory.memory))) {
+            return;
+        }
+
         try {
             const rules = await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE);
             const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
@@ -1453,7 +1462,7 @@ export const regenerateMemoryEmbedding = internalAction
                 ...(args.organizationId && args.policyUserId && { policyUserId: args.policyUserId }),
             };
 
-            if (!embeddingModelAllowed(rules) || !(await organizationAllowsEmbeddings(ctx, space, args.userId))) {
+            if (!embeddingModelAllowed(rules) || !(await organizationAllowsEmbeddingsOrThrow(ctx, space, args.userId))) {
                 return;
             }
 
@@ -1503,6 +1512,11 @@ export const regenerateMemoryEmbedding = internalAction
                 );
             }
         } catch (error) {
+            // A policy read that failed is no answer: it ends the job as a failure, which the scheduler retries (`REEMBED_RETRY`).
+            if (error instanceof OrganizationPolicyUnreadableError) {
+                throw error;
+            }
+
             console.error("[memory/extract] Embedding regeneration failed:", error);
         }
     });

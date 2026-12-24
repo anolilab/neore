@@ -14,7 +14,6 @@ import { type Infer, LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction, internalMutation, internalQuery } from "../_generated/server";
-import { policyOrganizationOf } from "../auth/lib/run-settings";
 import { organizationAllowsEmbeddingsOrThrow, sessionEmbeddingSpace } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import type { PolicySpace } from "../chat/lib/policy-space";
@@ -38,6 +37,7 @@ import {
     MEANING_MIN_CHARS,
     MEANING_MIN_SCORE,
     MEANING_RESULT_LIMIT,
+    searchOrganizationOf,
     MEANING_SEARCH_REFUSED,
     MEANING_TOP_K,
     planThreadSearch,
@@ -95,7 +95,7 @@ export const readThreadSearchState = internalQuery
             eligible: isSearchEligible(thread),
             // The count the messages triggers keep on the thread (`agent/thread-search-triggers.ts`): no message scan.
             enoughTurns: hasEnoughTurns(thread.userTurnCount ?? 0),
-            organizationId: policyOrganizationOf(thread),
+            organizationId: searchOrganizationOf(thread),
             summary: { text: nullable(thread.summary), vectorId: nullable(thread.summaryVectorId) },
             title: { text: nullable(thread.title), vectorId: nullable(thread.titleVectorId) },
             userId: thread.userId,
@@ -109,14 +109,18 @@ export const readThreadSearchState = internalQuery
  */
 const EMBEDDING_SPACE = PERSONAL_SPACE;
 
-/** Whether the owner's model rules and the chat's organization (`null`: none, no policy read) allow the embedding model. */
-const embeddingAllowedFor = async (ctx: ActionCtx, userId: string, organizationId: string | null): Promise<boolean> => {
+/**
+ * Why the embedding model may not see a chat's text: the owner's own rules refuse it, or the chat's organization (`null`: none, no
+ * policy read) does not list it. `null` when it may.
+ */
+const embeddingRefusal = async (ctx: ActionCtx, userId: string, organizationId: string | null): Promise<"organization" | "rules" | null> => {
     const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
-    return (
-        embeddingModelAllowed(await loadModelFilterRules(ctx, userId, EMBEDDING_SPACE)) &&
-        (await organizationAllowsEmbeddingsOrThrow(ctx, { organizationId, policyUserId: userId }, userId))
-    );
+    if (!embeddingModelAllowed(await loadModelFilterRules(ctx, userId, EMBEDDING_SPACE))) {
+        return "rules";
+    }
+
+    return (await organizationAllowsEmbeddingsOrThrow(ctx, { organizationId, policyUserId: userId }, userId)) ? null : "organization";
 };
 
 /**
@@ -156,7 +160,8 @@ const textsStillWanted = async <T extends { kind: SearchKind; text: string }>(
 ): Promise<T[]> => {
     const fresh = await ctx.runQuery(internal.agent.thread_search.readThreadSearchState, { threadId });
 
-    if (fresh === null || !fresh.eligible || !fresh.enoughTurns) {
+    // A thread moved to another organization since the check was made is not sent under the old one's permission: the move queues its own sync.
+    if (fresh === null || !fresh.eligible || !fresh.enoughTurns || fresh.organizationId !== state.organizationId) {
         return [];
     }
 
@@ -171,7 +176,7 @@ const textsStillWanted = async <T extends { kind: SearchKind; text: string }>(
 const embedAndCommit = async (
     ctx: ActionCtx,
     threadId: Id<"threads">,
-    { archived, userId }: { archived: boolean; userId: string },
+    { archived, organizationId, userId }: { archived: boolean; organizationId: string | null; userId: string },
     plan: SearchPlan,
     texts: { kind: SearchKind; text: string }[],
 ): Promise<void> => {
@@ -235,6 +240,7 @@ const embedAndCommit = async (
         await ctx.runMutation(internal.agent.thread_search.commitThreadSearch, {
             clear: plan.clear,
             embedded,
+            organizationId,
             threadId,
         });
     } catch (error) {
@@ -251,7 +257,7 @@ const embedAndCommit = async (
  * commit. A failed embed leaves the stored vectors as they are and throws, so the
  * scheduler retries the sync (`SYNC_RETRY` in `thread-search-triggers.ts`).
  */
-export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: SearchKind[]; threadId: Id<"threads"> }): Promise<void> => {
+export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: SearchKind[]; recheck?: boolean; threadId: Id<"threads"> }): Promise<void> => {
     const state = await ctx.runQuery(internal.agent.thread_search.readThreadSearchState, { threadId: args.threadId });
 
     if (!state) {
@@ -263,6 +269,28 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
         title: { text: embedInput(state.title.text), vectorId: defined(state.title.vectorId) },
     };
     const plan: SearchPlan = planThreadSearch({ eligible: state.eligible, slots }, args.changed, state.enoughTurns);
+    const held = SEARCH_KINDS.flatMap((kind) => {
+        const { vectorId } = slots[kind];
+
+        return vectorId === undefined ? [] : [{ kind, vectorId }];
+    });
+
+    // A chat moved into an organization (`recheck`) keeps no vector its lists refuse, whatever the plan would change.
+    if (
+        args.recheck === true &&
+        held.length > 0 &&
+        state.organizationId !== null &&
+        (await embeddingRefusal(ctx, state.userId, state.organizationId)) === "organization"
+    ) {
+        await ctx.runMutation(internal.agent.thread_search.commitThreadSearch, {
+            clear: held,
+            embedded: [],
+            organizationId: state.organizationId,
+            threadId: args.threadId,
+        });
+
+        return;
+    }
 
     if (plan.embed.length === 0 && plan.clear.length === 0) {
         return;
@@ -276,8 +304,20 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
 
     // A model the owner's rules refuse embeds nothing. Checked here, before the gateway and the
     // commit, and recorded on the thread so the replies re-sync it at most daily (`searchKindsChanged`).
-    if (texts.length > 0 && !(await embeddingAllowedFor(ctx, state.userId, state.organizationId))) {
+    const refusal = texts.length > 0 ? await embeddingRefusal(ctx, state.userId, state.organizationId) : null;
+
+    if (refusal !== null) {
         await ctx.runMutation(internal.agent.thread_search.markThreadSearchRefused, { threadId: args.threadId });
+
+        // The organization's refusal also takes the vectors the chat still holds: they were embedded under another one's permission.
+        if (refusal === "organization" && held.length > 0) {
+            await ctx.runMutation(internal.agent.thread_search.commitThreadSearch, {
+                clear: held,
+                embedded: [],
+                organizationId: state.organizationId,
+                threadId: args.threadId,
+            });
+        }
 
         texts = [];
     }
@@ -314,7 +354,7 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
     }
 
     try {
-        await embedAndCommit(ctx, args.threadId, { archived: state.archived, userId: state.userId }, plan, texts);
+        await embedAndCommit(ctx, args.threadId, { archived: state.archived, organizationId: state.organizationId, userId: state.userId }, plan, texts);
     } finally {
         if (claimId !== undefined) {
             await ctx.runMutation(internal.agent.thread_search.releaseThreadSearch, { claimId, threadId: args.threadId });
@@ -322,9 +362,16 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
     }
 };
 
-export const syncThreadSearch = internalAction.input({ changed: v.array(vSearchKind), threadId: v.id("threads") }).action(async ({ args, ctx }) => {
-    await runThreadSearchSync(ctx, { changed: args.changed, threadId: args.threadId });
-});
+export const syncThreadSearch = internalAction
+    .input({
+        changed: v.array(vSearchKind),
+        /** The chat was moved to another organization: its vectors are judged again under the new one's lists. */
+        recheck: v.optional(v.boolean()),
+        threadId: v.id("threads"),
+    })
+    .action(async ({ args, ctx }) => {
+        await runThreadSearchSync(ctx, { changed: args.changed, ...(args.recheck && { recheck: true }), threadId: args.threadId });
+    });
 
 /** Records that the owner's model rules refused the embedding model for this thread, for the replies' daily recheck. */
 export const markThreadSearchRefused = internalMutation
@@ -387,14 +434,17 @@ export const commitThreadSearch = internalMutation
     .input({
         clear: v.array(v.object({ kind: vSearchKind, vectorId: v.string() })),
         embedded: v.array(v.object({ kind: vSearchKind, text: v.string(), vectorId: v.string() })),
+        /** The organization the embedded texts were judged under: a chat moved since keeps none of them, as its new one's lists were not asked. */
+        organizationId: v.optional(v.union(v.string(), v.null())),
         threadId: v.id("threads"),
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const thread = (await ctx.db.get("threads", args.threadId)) as Doc<"threads"> | null;
+        const movedSince = thread !== null && args.organizationId !== undefined && searchOrganizationOf(thread) !== args.organizationId;
         // A thread that is gone, no longer eligible, or below the turn gate keeps none of what was embedded for it. The gate is read
         // here, in the commit, so a job that finished embedding before a turn was deleted cannot restore vectors after that delete's check.
-        const keep = thread && isSearchEligible(thread) && hasEnoughTurns(thread.userTurnCount ?? 0) ? args.embedded : [];
+        const keep = thread && !movedSince && isSearchEligible(thread) && hasEnoughTurns(thread.userTurnCount ?? 0) ? args.embedded : [];
         const decision = decideCommit(
             {
                 summary: { text: thread?.summary, vectorId: thread?.summaryVectorId },

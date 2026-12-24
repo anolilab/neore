@@ -88,6 +88,14 @@ export const organizationAllowsEmbeddings = async (ctx: Pick<ActionCtx, "runQuer
     return access.embeddings;
 };
 
+/** The organization's model policy could not be read: no answer, so a job the scheduler retries fails with it instead of recording a refusal. */
+export class OrganizationPolicyUnreadableError extends Error {
+    constructor() {
+        super("The organization's model policy could not be read");
+        this.name = "OrganizationPolicyUnreadableError";
+    }
+}
+
 /**
  * As {@link organizationAllowsEmbeddings}, but a policy that could not be read throws, for a job the scheduler retries: an
  * organization's "no" is an answer to record, a failed read is not.
@@ -96,7 +104,7 @@ export const organizationAllowsEmbeddingsOrThrow = async (ctx: Pick<ActionCtx, "
     const access = await organizationModelAccess(ctx, space, userId);
 
     if (access.unreadable) {
-        throw new Error("The organization's model policy could not be read");
+        throw new OrganizationPolicyUnreadableError();
     }
 
     return access.embeddings;

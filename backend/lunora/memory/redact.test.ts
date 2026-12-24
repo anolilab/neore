@@ -292,7 +292,7 @@ describe("memory writes", () => {
         );
 
         expect(await readMemory(id)).toBe(`User drinks green tea, CI token ${REDACTED}`);
-        expect(jobs()).toStrictEqual([{ memoryId: id, userId: "user-1" }]);
+        expect(jobs()).toStrictEqual([{ memoryId: id, userId: "user-1", wording: expect.any(String) }]);
     });
 
     it("keeps a row's text and its sources when reflection writes only a secret", async () => {
@@ -348,6 +348,6 @@ describe("memory writes", () => {
         expect(result.supersededIds).toEqual([absorbed]);
         expect(result.written).toEqual([{ memory: `User likes black tea, CI token ${REDACTED}`, memoryId: survivor }]);
         // Each written row is re-embedded from the write itself.
-        expect(harness.scheduler.list().map((job) => job.args)).toEqual([{ memoryId: survivor, userId: "user-1" }]);
+        expect(harness.scheduler.list().map((job) => job.args)).toEqual([{ memoryId: survivor, userId: "user-1", wording: expect.any(String) }]);
     });
 });

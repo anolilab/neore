@@ -120,6 +120,35 @@ describe("commitThreadSearch", () => {
     });
 });
 
+describe("commitThreadSearch for a chat that may have moved", () => {
+    const commitUnder = async (organizationId: string | null) =>
+        await run(async (ctx) => {
+            const threadId = await insertThread(ctx, "active");
+
+            await ctx.db.patch("threads", threadId, { userTurnCount: 5 });
+            const vectorId = await insertVector(ctx, threadId);
+
+            await ctx.runMutation(commitThreadSearch, { clear: [], embedded: [{ kind: "title", text: "Invoice bug", vectorId }], organizationId, threadId });
+
+            const thread = await ctx.db.get("threads", threadId);
+
+            return { stored: thread?.titleVectorId, vector: await ctx.db.get("embeddings_1024", vectorId), vectorId };
+        });
+
+    it("keeps the vector embedded under the organization the chat still has", async () => {
+        const { stored, vectorId } = await commitUnder(null);
+
+        expect(stored).toBe(vectorId);
+    });
+
+    it("stores no vector embedded under an organization the chat has left, and deletes it", async () => {
+        const { stored, vector } = await commitUnder("org-former");
+
+        expect(stored).toBeUndefined();
+        expect(vector).toBeNull();
+    });
+});
+
 describe("the backfill", () => {
     const claim = async () =>
         await run(

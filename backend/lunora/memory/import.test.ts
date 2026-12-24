@@ -721,7 +721,7 @@ describe("importing another assistant's memory", () => {
             alreadyKnown: 0,
             updated: 1,
         });
-        expect(harness.scheduler.list().map((job) => job.args)).toStrictEqual([{ memoryId: rowId, userId: USER }]);
+        expect(harness.scheduler.list().map((job) => job.args)).toStrictEqual([{ memoryId: rowId, userId: USER, wording: expect.any(String) }]);
     });
 
     it("schedules one new vector for a row two facts merge into", async () => {

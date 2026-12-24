@@ -7,6 +7,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
+import { sha256Hex } from "../lib/crypto";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { memoryLogger } from "../lib/logger";
 import { noteShardDue } from "../lib/shard-housekeeping";
@@ -797,6 +798,12 @@ const resumeVectorDelete = async (context: MutationCtx, orphan: OrphanedVector, 
     return done;
 };
 
+/**
+ * How a re-embed whose model policy could not be read is retried: the worker throws for that case alone (a refusal, a superseded wording
+ * and a failed embed end the job), so a transient read failure does not leave the row without a vector for good.
+ */
+const REEMBED_RETRY = { backoff: "exponential", baseMs: 60_000, maxAttempts: 5 } as const;
+
 /** The space a reworded memory's run was in, for its re-embed to judge: the organization, and whose membership decides its policy (the chat's owner). */
 interface RunSpaceArgs {
     organizationId?: string | null;
@@ -807,7 +814,14 @@ interface RunSpaceArgs {
  * Schedules a fresh vector for a memory whose wording changed, on the owner's shard: the row and its vector live
  * there, and a job without a shard key would run where neither does.
  */
-export const scheduleMemoryReembed = async (scheduler: unknown, memoryId: Id<"memories">, userId: string, space?: RunSpaceArgs): Promise<void> => {
+export const scheduleMemoryReembed = async (
+    scheduler: unknown,
+    memoryId: Id<"memories">,
+    userId: string,
+    space?: RunSpaceArgs,
+    /** A digest of the wording this re-embed covers: the job embeds the row only while it still reads so (`regenerateMemoryEmbedding`). */
+    wording?: string,
+): Promise<void> => {
     await runAfterOnShard(
         scheduler,
         0,
@@ -816,8 +830,10 @@ export const scheduleMemoryReembed = async (scheduler: unknown, memoryId: Id<"me
             memoryId,
             ...(space?.organizationId && { organizationId: space.organizationId, ...(space.policyUserId && { policyUserId: space.policyUserId }) }),
             userId,
+            ...(wording !== undefined && { wording }),
         },
         userId,
+        REEMBED_RETRY,
     );
 };
 
@@ -832,7 +848,8 @@ export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memo
         await dropMemoryVector(ctx, row, userId);
     }
 
-    await scheduleMemoryReembed(ctx.scheduler, memoryId, userId, space);
+    // Permission goes with the wording this write left, not with whatever the row reads when the job runs.
+    await scheduleMemoryReembed(ctx.scheduler, memoryId, userId, space, row ? await sha256Hex(row.memory) : undefined);
 };
 
 /** Clears a row's vector link and deletes the vector it named, through the retrying delete; the row stays. */

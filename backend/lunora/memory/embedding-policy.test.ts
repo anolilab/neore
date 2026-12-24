@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { sha256Hex } from "../lib/crypto";
 import schema from "../schema";
 import { embedMemoryFacts } from "./dedup";
 import { regenerateMemoryEmbedding } from "./extract";
@@ -137,10 +138,6 @@ describe("regenerateMemoryEmbedding", () => {
         organizationList.mockResolvedValue(ONLY_THE_RERANKER);
         await regenerate(ORG);
         expect(embedMany).not.toHaveBeenCalled();
-
-        organizationList.mockRejectedValue(new Error("policy read failed"));
-        await regenerate(ORG);
-        expect(embedMany).not.toHaveBeenCalled();
     });
 
     it("reads the policy for the chat owner's membership, as the fresh fact was judged", async () => {
@@ -148,6 +145,45 @@ describe("regenerateMemoryEmbedding", () => {
         await regenerate(ORG, "chat-owner");
 
         expect(organizationList).toHaveBeenCalledWith(expect.anything(), { organizationId: ORG, policyUserId: "chat-owner" }, USER);
+    });
+
+    describe("bound to the wording it was queued for", () => {
+        const regenerateFor = async (wording: string, text = "likes tea") => {
+            const memoryId = await harness.run(
+                async (ctx: any) => await ctx.db.insert("memories", { memory: text, source: "auto", type: "preference", updatedAt: 1, userId: USER }),
+            );
+
+            await harness.action(
+                async (ctx: any) =>
+                    await ctx.runAction(regenerateMemoryEmbedding, { memoryId, organizationId: ORG, userId: USER, wording: await sha256Hex(wording) }),
+            );
+        };
+
+        it("embeds a row that still reads as the wording the job covers", async () => {
+            organizationList.mockResolvedValue(WITH_THE_EMBEDDER);
+            await regenerateFor("likes tea");
+
+            expect(embedMany).toHaveBeenCalledTimes(1);
+        });
+
+        it("leaves a row reworded since to the job queued for that wording: nothing is read or sent for it", async () => {
+            organizationList.mockResolvedValue(WITH_THE_EMBEDDER);
+            await regenerateFor("likes tea", "likes green tea, said in another organization");
+
+            expect(organizationList).not.toHaveBeenCalled();
+            expect(embedMany).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("when the policy cannot be read", () => {
+        it("fails the job for the scheduler to retry, and not for a refusal or a superseded wording", async () => {
+            organizationList.mockRejectedValue(new Error("policy read failed"));
+            await expect(regenerate(ORG)).rejects.toThrow("could not be read");
+            expect(embedMany).not.toHaveBeenCalled();
+
+            organizationList.mockResolvedValue(PROVIDERS_WITHOUT_CLOUDFLARE);
+            await expect(regenerate(ORG)).resolves.toBeUndefined();
+        });
     });
 
     it("embeds when the organization lists bge-m3 and cloudflare", async () => {
@@ -198,6 +234,18 @@ describe("a revision's re-embed", () => {
         const [withOrganization] = await revise(ORG, "chat-owner");
 
         expect(withOrganization?.args).toMatchObject({ organizationId: ORG, policyUserId: "chat-owner", userId: USER });
+    });
+
+    it("covers the wording the revision left: a digest of the new text", async () => {
+        const [job] = await revise(ORG, "chat-owner");
+
+        expect(job?.args).toMatchObject({ wording: await sha256Hex("likes green tea") });
+    });
+
+    it("covers the wording of a personal write too, so no job sends a text another write queued permission for", async () => {
+        const [job] = await revise();
+
+        expect(job?.args).toMatchObject({ wording: await sha256Hex("likes green tea") });
     });
 
     it("schedules a re-embed with no organization for a personal run", async () => {

@@ -145,6 +145,7 @@ describe(runThreadSearchSync, () => {
         expect((ctx as unknown as MockRunContext).runMutation).toHaveBeenCalledWith(internal.agent.thread_search.commitThreadSearch, {
             clear: [{ kind: "title", vectorId: "stored-title" }],
             embedded: [],
+            organizationId: null,
             threadId: THREAD,
         });
     });
@@ -205,6 +206,82 @@ describe(runThreadSearchSync, () => {
             expect(mocks.embedMany).toHaveBeenCalledOnce();
         });
 
+        it("sends nothing when the chat moved to another organization between the check and the send", async () => {
+            mocks.organizationList.mockResolvedValue({ allowed: ["bge-m3"], kind: "list", providers: ["cloudflare"] });
+            const runQuery = vi
+                .fn()
+                .mockResolvedValueOnce(readyThread({ organizationId: "org-a" }))
+                .mockResolvedValueOnce(readyThread({ organizationId: "org-b" }));
+            const runMutation = vi.fn(async () => null);
+
+            await runThreadSearchSync({ runMutation, runQuery } as never, { changed: ["title"], threadId: THREAD });
+
+            expect(mocks.embedMany).not.toHaveBeenCalled();
+            expect(runMutation).not.toHaveBeenCalledWith(internal.agent.vector.insertBatch, expect.anything());
+        });
+
+        it("hands the organization its texts were judged under to the commit, which keeps no vector for a chat moved since", async () => {
+            mocks.organizationList.mockResolvedValue({ kind: "none" });
+
+            const { runMutation } = await sync("org-a");
+            const commit = runMutation.mock.calls.find(([reference]) => reference === internal.agent.thread_search.commitThreadSearch);
+
+            expect(commit?.[1]).toMatchObject({ organizationId: "org-a" });
+        });
+
+        describe("a chat moved to another organization", () => {
+            const held = { summary: { text: null, vectorId: null }, title: { text: "PDF totals off by one", vectorId: "stored-title" } };
+            const recheck = async (organization: object) => {
+                mocks.organizationList.mockResolvedValue(organization);
+                const ctx = makeCtx({ readThreadSearchState: readyThread({ ...held, organizationId: "org-b" }) });
+
+                await runThreadSearchSync(ctx as never, { changed: [], recheck: true, threadId: THREAD });
+
+                return ctx as unknown as MockRunContext;
+            };
+
+            it("keeps no vector the new organization's lists refuse", async () => {
+                const { runMutation } = await recheck({ kind: "list", providers: ["openai"] });
+
+                expect(runMutation).toHaveBeenCalledWith(internal.agent.thread_search.commitThreadSearch, {
+                    clear: [{ kind: "title", vectorId: "stored-title" }],
+                    embedded: [],
+                    organizationId: "org-b",
+                    threadId: THREAD,
+                });
+                expect(mocks.embedMany).not.toHaveBeenCalled();
+            });
+
+            it("keeps its vectors when the new organization lists the model", async () => {
+                const { runMutation } = await recheck({ allowed: ["bge-m3"], kind: "list", providers: ["cloudflare"] });
+
+                expect(runMutation).not.toHaveBeenCalledWith(internal.agent.thread_search.commitThreadSearch, expect.anything());
+            });
+
+            it("asks nothing of a sync that is no recheck, so an ordinary one reads no policy for held vectors", async () => {
+                mocks.organizationList.mockResolvedValue({ kind: "list", providers: ["openai"] });
+                const ctx = makeCtx({ readThreadSearchState: readyThread({ ...held, organizationId: "org-b" }) });
+
+                await runThreadSearchSync(ctx as never, { changed: [], threadId: THREAD });
+
+                expect(mocks.organizationList).not.toHaveBeenCalled();
+            });
+
+            it("also drops the vectors a title change would replace, when the organization refuses the model", async () => {
+                mocks.organizationList.mockResolvedValue({ kind: "list", providers: ["openai"] });
+                const ctx = makeCtx({ readThreadSearchState: readyThread({ ...held, organizationId: "org-b" }) });
+
+                await runThreadSearchSync(ctx as never, { changed: ["title"], threadId: THREAD });
+
+                expect((ctx as unknown as MockRunContext).runMutation).toHaveBeenCalledWith(internal.agent.thread_search.commitThreadSearch, {
+                    clear: [{ kind: "title", vectorId: "stored-title" }],
+                    embedded: [],
+                    organizationId: "org-b",
+                    threadId: THREAD,
+                });
+            });
+        });
+
         it("fails the sync for the scheduler to retry when the policy cannot be read, and does not park the chat", async () => {
             mocks.organizationList.mockRejectedValue(new Error("policy read failed"));
             const ctx = makeCtx({ readThreadSearchState: readyThread({ organizationId: "org-a" }) });
@@ -227,6 +304,7 @@ describe(runThreadSearchSync, () => {
             expect(runMutation).toHaveBeenCalledWith(internal.agent.thread_search.commitThreadSearch, {
                 clear: [{ kind: "title", vectorId: "stored-title" }],
                 embedded: [],
+                organizationId: "org-a",
                 threadId: THREAD,
             });
         });
