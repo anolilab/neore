@@ -10,9 +10,13 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { readUserRunPlan } from "../auth/lib/plan";
+import type { ModelListState } from "../auth/lib/run-settings";
+import { modelListOf, policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
 import { backupFilterRejection } from "../chat/lib/backup-model";
 import type { StoredCustomProvider } from "../chat/lib/custom-providers";
-import { isLocalBrowserProvider } from "../chat/lib/custom-providers";
+import { isLocalBrowserProvider, ORGANIZATION_ENDPOINT_MESSAGE } from "../chat/lib/custom-providers";
+import { withOrganizationModelList } from "../chat/lib/model-filter-rules";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE } from "../chat/lib/policy-space";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "../chat/lib/paid-model";
 import { authQuery } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
@@ -32,7 +36,9 @@ const userRoles = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<Sub
 };
 
 /** The rows {@link roleModelRefusal} reads for a user, each read once however many models it checks. */
-interface RoleCheckReads {
+export interface RoleCheckReads {
+    /** The model list of the organization the run is in (`none` for a personal run, which reads no policy). */
+    organizationList: () => Promise<ModelListState>;
     plan: () => ReturnType<typeof readUserRunPlan>;
     preferences: () => Promise<Doc<"aiUserPreferences"> | null>;
 }
@@ -47,8 +53,13 @@ const once = <T>(read: () => Promise<T>): (() => Promise<T>) => {
     };
 };
 
-const roleCheckReads = (ctx: QueryCtx | MutationCtx, userId: string): RoleCheckReads => {
+/**
+ * The reads for `userId`'s role checks in the organization `organizationId` names (the delegating chat's, else the one the run started
+ * in; `null` is a personal run, which reads no policy). The person is the chat's owner, whose membership decides the policy.
+ */
+export const roleCheckReads = (ctx: QueryCtx | MutationCtx, userId: string, organizationId: string | null = null): RoleCheckReads => {
     return {
+        organizationList: once(async () => (organizationId === null ? { kind: "none" } : modelListOf(await readRunPolicy(ctx, userId, organizationId)))),
         plan: once(async () => await readUserRunPlan(ctx, userId)),
         preferences: once(
             async () =>
@@ -63,7 +74,9 @@ const roleCheckReads = (ctx: QueryCtx | MutationCtx, userId: string): RoleCheckR
 /**
  * Why `userId`'s runs cannot use `modelId` for a role, or `undefined` when they can: the sub-agent rule, then the
  * checks a run makes before it calls the model (the user's model filters, and a paid model needing a plan or the
- * user's own key), so a role is refused when it is saved or named, never after the run was charged.
+ * user's own key), so a role is refused when it is saved or named, never after the run was charged. In an organization its model
+ * and provider lists hold here too (`reads`' organization), so a role is refused at admission and not when the run starts; a policy that
+ * cannot be read refuses.
  */
 export const roleModelRefusal = async (
     ctx: QueryCtx | MutationCtx,
@@ -76,7 +89,18 @@ export const roleModelRefusal = async (
     }
 
     const preferences = await reads.preferences();
+    const list = await reads.organizationList();
+
+    if (list.kind === "refused") {
+        return ORGANIZATION_MODEL_POLICY_MESSAGE;
+    }
+
     const custom = parseCustomModelId(modelId);
+
+    // The user's own endpoint is outside every list an organization sets, as `resolveRunModel` holds it.
+    if (custom && list.kind === "list") {
+        return ORGANIZATION_ENDPOINT_MESSAGE;
+    }
 
     // The user's own endpoint, under the checks `resolveRunModel` makes: theirs, on, and one the server can call.
     if (custom) {
@@ -95,7 +119,8 @@ export const roleModelRefusal = async (
         return `${modelId} is not a known model.`;
     }
 
-    const excluded = backupFilterRejection(definition, preferences?.modelFilterRules ?? undefined);
+    // The organization's lists intersect with the member's own, as a run's rules do.
+    const excluded = backupFilterRejection(definition, withOrganizationModelList(preferences?.modelFilterRules ?? {}, list));
 
     if (excluded) {
         return `Your model filters exclude ${definition.name ?? modelId}: ${excluded}`;
@@ -205,7 +230,9 @@ export const getRoleCatalogForRun = internalQuery
     .output(v.union(v.string(), v.null()))
     .query(async ({ args: { threadId, userId }, ctx }) => {
         const { roles } = await effectiveRoleSettings(ctx, userId, await delegationProjectId(ctx, threadId));
-        const reads = roleCheckReads(ctx, userId);
+        // The chat's organization, as admission judges it (`resolveRunRole`): the catalog never offers a role admission would refuse.
+        const thread = await ctx.db.get("threads", threadId as Id<"threads">);
+        const reads = roleCheckReads(ctx, userId, policyOrganizationOf(thread, null));
         const refused = new Set<string | undefined>(
             await Promise.all(
                 activeRoles(roles).map(async (name) => {
