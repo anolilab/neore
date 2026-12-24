@@ -52,7 +52,7 @@ impl Tool for Builtin {
             ),
             Kind::Write => (
                 "write_file",
-                "Creates a file, or replaces one you have read whole in this session and that has not changed since. To change part of a file use edit_file.",
+                "Creates a file, or replaces one you have read whole with read_file in this session and that has not changed since (a file printed by a shell command does not count). To change part of a file use edit_file.",
                 json!({ "type": "object", "properties": {
                     "path": { "type": "string" },
                     "content": { "type": "string" },

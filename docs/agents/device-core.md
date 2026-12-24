@@ -687,6 +687,26 @@ for the failure sentence the saved-session and eval code read back (`turnFailure
 **How the eval judges it.** A 30% bar cannot gate this arm (a stop at the fifth repeat against a run to the cap is about an 80%
 reduction); `arms.ts` holds the rule that judges it instead, once.
 
+## Where the tools say what they do
+
+Two refusals the model met without a way to know in advance, in a measured set of 182 runs, are now answered in the tools' own words (no arm: the
+words changed, what is allowed did not).
+
+**Where a shell command may write.** 51 of 182 runs got "Operation not permitted" from a command that wrote to `/tmp` or `/var/folders`, or
+kept a file in `$TMPDIR` and found it gone. The shell tool's description (`toolkit/mod.rs#SHELL_DESCRIPTION`; on Windows
+`powershell::DESCRIPTION`, which the Windows confinement backs: approved folders and the run's own temp folder are writable, the person's home
+is not) now says it: a command can write only in the approved folders and in a temp folder that is new for each command and gone when it ends
+(the folder is made in `spawn` and dropped with the run, so it is per command, not per session); `/tmp` is not writable, the rest of the home folder
+is hidden, and a file a later command needs belongs in the working folder.
+
+**A file read through the shell.** `write_file` replaces an existing file only when the session read it whole with `read_file`, and the text it
+read is the text on disk now (`Toolkit::was_read`: a digest of what the read returned, whole, complete, unchanged). 8 of 182 runs read the starter
+with `cat` in the shell and were refused. Counting that read was **not** done: it would need the command line parsed to know which file a
+command meant (`cat a b > c`, `head`, a pipe, a heredoc), and a command's output is cut in the middle, scrubbed of secrets, and whatever the command
+chose to print, so it cannot stand in for the file the write replaces. That would change what is allowed. Instead the tool's description and the
+refusal say that a file a shell command printed does not count, and to read it with `read_file` first and write it again (or change part of it with
+`edit_file`), which the model can do in the one next call.
+
 ## The closing check arm
 
 `s7` adds no tool and changes no behaviour of the loop (`NEORE_AGENT_ARMS`, as for `apply_patch`; `Config::closing_check`, set in `equip`, off

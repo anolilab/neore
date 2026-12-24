@@ -67,6 +67,31 @@ fn list_shows_folders_with_a_slash() {
     );
 }
 
+// --- what the tools say about themselves ------------------------------------------------------------------------------
+
+#[test]
+fn the_shell_and_write_descriptions_say_where_a_command_may_write_and_what_counts_as_a_read() {
+    let dir = folder("tools-descriptions");
+    let kit = kit(&dir);
+    let shell = tool(&kit, "bash").spec().description;
+    let write = tool(&kit, "write_file").spec().description;
+
+    assert!(
+        shell.contains("can write only in the approved folders")
+            && shell.contains("$TMPDIR")
+            && shell.contains("new for each command")
+            && shell.contains("/tmp is not writable")
+            && shell.contains("home folder is hidden")
+            && shell.contains("Keep any file a later command needs in the working folder"),
+        "{shell}"
+    );
+    assert!(
+        write.contains("read whole with read_file")
+            && write.contains("printed by a shell command does not count"),
+        "{write}"
+    );
+}
+
 // --- (a) paths outside the folder -----------------------------------------------------------------------------------
 
 #[test]
@@ -233,6 +258,28 @@ fn write_file_replaces_only_a_file_that_was_read_whole_and_has_not_changed() {
     ));
 
     assert!(error.contains("read it with read_file first"), "{error}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("g.txt")).unwrap(),
+        "theirs\n1\n2\n3\n"
+    );
+
+    // A file printed by a shell command is not a read: the output of a command is cut, scrubbed and anything the command
+    // chooses to print, so it never stands in for the file. The refusal says what does count and what to do.
+    ok(call(&kit, &dir, "bash", json!({ "command": "cat g.txt" })));
+
+    let after_cat = refused(call(
+        &kit,
+        &dir,
+        "write_file",
+        json!({ "path": "g.txt", "content": "mine" }),
+    ));
+
+    assert!(
+        after_cat.contains("not read whole with read_file")
+            && after_cat.contains("shell command does not count")
+            && after_cat.contains("read it with read_file first and write it again"),
+        "{after_cat}"
+    );
     assert_eq!(
         std::fs::read_to_string(dir.join("g.txt")).unwrap(),
         "theirs\n1\n2\n3\n"

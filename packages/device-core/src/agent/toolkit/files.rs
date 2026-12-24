@@ -264,7 +264,7 @@ impl Toolkit {
 
             if !empty && !known {
                 return Err(format!(
-                    "{} already has content that was not read whole in this session, or has changed since; read it with read_file first, or change part of it with edit_file",
+                    "{} already has content that was not read whole with read_file in this session (a file printed by a shell command does not count), or has changed since; read it with read_file first and write it again, or change part of it with edit_file",
                     path.display()
                 ));
             }

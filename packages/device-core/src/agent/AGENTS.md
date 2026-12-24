@@ -42,7 +42,7 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 - **A model-supplied `cwd` or root is ignored.**
 - **`bash`** is `actions::run_as` with the session's `shell::Group`.
 - **Cut output** of `bash` is kept whole in a folder under the person's home (hidden from sandboxed commands), which `read_file` alone may read.
-- **A file the agent cannot know whole** (the scrubber would change its text, or a read cannot show it whole) is refused by `write_file`, which points to `edit_file`.
+- **A file the agent cannot know whole** (the scrubber would change its text, or a read cannot show it whole) is refused by `write_file`, which points to `edit_file`. A file a shell command printed is never a read of it (output is cut, scrubbed and the command's choice): the refusal says to use `read_file` first ("Where the tools say what they do").
 - **A secret-looking file** (`looks_secret`) is read only after a permission request.
 - **The agent's own git** is `git.rs`: cleared environment, fsmonitor off, hooks path null, bare repositories explicit, plumbing only.
 - **Recording**: `NEORE_AGENT_RECORD` writes the session as scrubbed lines that `replay.rs` replays against a mock model; a replay cannot measure turns or tokens saved.
