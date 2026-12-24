@@ -1,9 +1,9 @@
-//! Minimal OOXML packages, written in code, for the tests in `lib.rs` and
-//! `diagrams.rs`.
+//! Minimal OOXML packages, written in code, for the tests in `lib.rs`,
+//! `diagrams.rs` and `slides.rs`.
 
 use std::io::{Cursor, Write};
 
-use zip::{ZipWriter, write::SimpleFileOptions};
+use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
@@ -16,11 +16,15 @@ pub fn writer(parts: &[(&str, &str)]) -> ZipWriter<Cursor<Vec<u8>>> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
 
     for (path, content) in parts {
-        zip.start_file(*path, SimpleFileOptions::default()).unwrap();
-        zip.write_all(content.as_bytes()).unwrap();
+        add(&mut zip, path, content);
     }
 
     zip
+}
+
+fn add(zip: &mut ZipWriter<Cursor<Vec<u8>>>, path: &str, content: &str) {
+    zip.start_file(path, SimpleFileOptions::default()).unwrap();
+    zip.write_all(content.as_bytes()).unwrap();
 }
 
 /// A diagram data part with one point per entry; each entry is the point's
@@ -71,39 +75,255 @@ pub fn docx(extra: &[(&str, &str)]) -> Vec<u8> {
     zip(&parts)
 }
 
+fn slide(body: &str) -> String {
+    format!(
+        r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="{RELATIONSHIPS}"><p:cSld><p:spTree>{body}</p:spTree></p:cSld></p:sld>"#
+    )
+}
+
+fn text_shape(text: &str) -> String {
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>"#
+    )
+}
+
+fn graphic_frame(uri: &str, reference: &str) -> String {
+    format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="3" name="Frame"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/{uri}">{reference}</a:graphicData></a:graphic></p:graphicFrame>"#
+    )
+}
+
+/// A frame showing the SmartArt diagram of the slide's relationship `id`.
+pub fn diagram_frame(id: &str) -> String {
+    graphic_frame(
+        "diagram",
+        &format!(
+            r#"<dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="{id}"/>"#
+        ),
+    )
+}
+
+/// A frame showing the chart of the slide's relationship `id`.
+pub fn chart_frame(id: &str) -> String {
+    graphic_frame(
+        "chart",
+        &format!(
+            r#"<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="{id}"/>"#
+        ),
+    )
+}
+
+fn relationships(entries: &[(&str, &str, &str)]) -> String {
+    let entries: String = entries
+        .iter()
+        .map(|(id, kind, target)| {
+            format!(r#"<Relationship Id="{id}" Type="{RELATIONSHIPS}/{kind}" Target="{target}"/>"#)
+        })
+        .collect();
+
+    format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{entries}</Relationships>"#
+    )
+}
+
+/// A presentation that lists `listed` (slide numbers, in order) and holds one
+/// slide per entry of `slides`, numbered from 1. On every slide `rId2` is
+/// `ppt/diagrams/data1.xml` and `rId3` is `ppt/charts/chart1.xml`; `extra`
+/// holds those parts.
+pub fn deck(
+    listed: &[usize],
+    slides: &[String],
+    extra: &[(&str, &str)],
+) -> ZipWriter<Cursor<Vec<u8>>> {
+    let listing: Vec<(String, String)> = listed
+        .iter()
+        .enumerate()
+        .map(|(index, number)| {
+            (
+                format!("rId{}", index + 1),
+                format!("slides/slide{number}.xml"),
+            )
+        })
+        .collect();
+    let presentation_rels = relationships(
+        &listing
+            .iter()
+            .map(|(id, target)| (id.as_str(), "slide", target.as_str()))
+            .collect::<Vec<_>>(),
+    );
+    let slide_rels = relationships(&[
+        ("rId2", "diagramData", "../diagrams/data1.xml"),
+        ("rId3", "chart", "../charts/chart1.xml"),
+    ]);
+    let root_rels = package_rels("ppt/presentation.xml");
+    let mut package = writer(&[
+        ("[Content_Types].xml", content_types()),
+        ("_rels/.rels", &root_rels),
+        ("ppt/presentation.xml", "<presentation/>"),
+        ("ppt/_rels/presentation.xml.rels", &presentation_rels),
+    ]);
+
+    for (index, body) in slides.iter().enumerate() {
+        let number = index + 1;
+
+        add(
+            &mut package,
+            &format!("ppt/slides/slide{number}.xml"),
+            &slide(body),
+        );
+        add(
+            &mut package,
+            &format!("ppt/slides/_rels/slide{number}.xml.rels"),
+            &slide_rels,
+        );
+    }
+
+    for (path, content) in extra {
+        add(&mut package, path, content);
+    }
+
+    package
+}
+
+/// A deck of `slides` slides, each saying its number, the one at `number` with the speaker notes
+/// its relationship `target(number)` names; `extra` holds those parts.
+pub fn deck_with_notes(
+    slides: usize,
+    target: impl Fn(usize) -> String,
+    extra: &[(&str, &str)],
+) -> ZipWriter<Cursor<Vec<u8>>> {
+    let listed: Vec<usize> = (1..=slides).collect();
+    let mut package = deck(&listed, &[], extra);
+
+    for number in listed {
+        let target = target(number);
+        let rels = relationships(&[("rId1", "notesSlide", &target)]);
+
+        add(
+            &mut package,
+            &format!("ppt/slides/slide{number}.xml"),
+            &slide(&text_shape(&format!("Slide {number}"))),
+        );
+        add(
+            &mut package,
+            &format!("ppt/slides/_rels/slide{number}.xml.rels"),
+            &rels,
+        );
+    }
+
+    package
+}
+
+/// A speaker notes part saying `text`.
+pub fn notes_part(text: &str) -> String {
+    format!(
+        r#"<p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree>{}</p:spTree></p:cSld></p:notes>"#,
+        text_shape(text)
+    )
+}
+
+/// `parts` as one archive, each entry's content as given.
+pub fn zip_of(parts: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut package = writer(&[]);
+
+    for (path, content) in parts {
+        package
+            .start_file(*path, SimpleFileOptions::default())
+            .unwrap();
+        package.write_all(content).unwrap();
+    }
+
+    package.finish().unwrap().into_inner()
+}
+
 /// Two slides; the second holds a diagram with the given data part, and the
 /// rendered copy PowerPoint keeps beside it.
 pub fn pptx_with_diagram_on_slide_2(data: &str) -> Vec<u8> {
-    let slide = |body: &str| {
-        format!(
-            r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="{RELATIONSHIPS}"><p:cSld><p:spTree>{body}</p:spTree></p:cSld></p:sld>"#
-        )
-    };
-    let text = |text: &str| {
-        format!(
-            r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>"#
-        )
-    };
-    let frame = r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="3" name="Diagram"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rId2"/></a:graphicData></a:graphic></p:graphicFrame>"#;
-    let presentation_rels = format!(
-        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{RELATIONSHIPS}/slide" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="{RELATIONSHIPS}/slide" Target="slides/slide2.xml"/></Relationships>"#
-    );
-    let slide_rels = format!(
-        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="{RELATIONSHIPS}/diagramData" Target="../diagrams/data1.xml"/></Relationships>"#
+    let slides = [
+        text_shape("Opening slide"),
+        format!("{}{}", text_shape("Process slide"), diagram_frame("rId2")),
+    ];
+    let package = deck(
+        &[1, 2],
+        &slides,
+        &[
+            ("ppt/diagrams/data1.xml", data),
+            ("ppt/diagrams/drawing1.xml", data),
+        ],
     );
 
-    zip(&[
-        ("[Content_Types].xml", content_types()),
-        ("_rels/.rels", &package_rels("ppt/presentation.xml")),
-        ("ppt/presentation.xml", "<presentation/>"),
-        ("ppt/_rels/presentation.xml.rels", &presentation_rels),
-        ("ppt/slides/slide1.xml", &slide(&text("Opening slide"))),
-        (
-            "ppt/slides/slide2.xml",
-            &slide(&format!("{}{frame}", text("Process slide"))),
-        ),
-        ("ppt/slides/_rels/slide2.xml.rels", &slide_rels),
-        ("ppt/diagrams/data1.xml", data),
-        ("ppt/diagrams/drawing1.xml", data),
-    ])
+    package.finish().unwrap().into_inner()
+}
+
+/// `package` with one more entry, `name`, whose compressed data is `content` in
+/// stored deflate blocks followed by `empty_blocks` that yield nothing, and whose
+/// headers say it inflates to `declared` bytes. A real writer produces neither.
+pub fn with_deflated_entry(
+    mut package: ZipWriter<Cursor<Vec<u8>>>,
+    name: &str,
+    content: &[u8],
+    empty_blocks: usize,
+    declared: usize,
+) -> Vec<u8> {
+    let mut stream = Vec::new();
+
+    for chunk in content.chunks(usize::from(u16::MAX)) {
+        let length = u16::try_from(chunk.len()).unwrap();
+
+        stream.push(0);
+        stream.extend_from_slice(&length.to_le_bytes());
+        stream.extend_from_slice(&(!length).to_le_bytes());
+        stream.extend_from_slice(chunk);
+    }
+
+    for _ in 0..empty_blocks {
+        stream.extend_from_slice(&[0, 0, 0, 0xff, 0xff]);
+    }
+
+    stream.extend_from_slice(&[1, 0, 0, 0xff, 0xff]);
+
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    package.start_file(name, stored).unwrap();
+    package.write_all(&stream).unwrap();
+
+    let mut bytes = package.finish().unwrap().into_inner();
+    let crc = crc32(content);
+
+    // (signature, offset of the method, offset of the CRC, offset of the name)
+    for (signature, method, checksum, name_at) in
+        [(b"PK\x03\x04", 8, 14, 30), (b"PK\x01\x02", 10, 16, 46)]
+    {
+        let header = (0..bytes.len())
+            .find(|&at| {
+                bytes[at..].starts_with(signature)
+                    && bytes[at + name_at..].starts_with(name.as_bytes())
+            })
+            .unwrap();
+        let declared = u32::try_from(declared).unwrap();
+
+        bytes[header + method] = 8;
+        bytes[header + checksum..header + checksum + 4].copy_from_slice(&crc.to_le_bytes());
+        // The compressed size is between the two, and is right already.
+        bytes[header + checksum + 8..header + checksum + 12]
+            .copy_from_slice(&declared.to_le_bytes());
+    }
+
+    bytes
+}
+
+fn crc32(content: &[u8]) -> u32 {
+    let mut package = writer(&[]);
+
+    package
+        .start_file("content", SimpleFileOptions::default())
+        .unwrap();
+    package.write_all(content).unwrap();
+
+    let bytes = package.finish().unwrap().into_inner();
+
+    ZipArchive::new(Cursor::new(bytes))
+        .unwrap()
+        .by_name("content")
+        .unwrap()
+        .crc32()
 }

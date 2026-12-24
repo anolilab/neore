@@ -1,5 +1,5 @@
 import type { AcpView, AcpWorktree } from "./types";
-import { inspectWorktree } from "./worktree";
+import { bringBack, inspectWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import type { WorktreeKeeps } from "./worktree-keeps";
 import type { WorktreeLocks } from "./worktree-locks";
 import { worktreeKey } from "./worktree-locks";
@@ -285,11 +285,15 @@ export class WorktreeSweep {
 
     /** Commits the unsaved work of one worktree, when it holds any. The phrase to refuse with, or `undefined` when the folder is ready to be removed. */
     private async save(worktree: AcpWorktree, folderPath: string): Promise<string | undefined> {
-        const inspection = await (this.options.inspect ?? inspectWorktree)({
-            container: { dev: worktree.containerDev, ino: worktree.containerIno },
-            folderPath,
-            id: worktree.id,
-        });
+        const request = { container: { dev: worktree.containerDev, ino: worktree.containerIno }, folderPath, id: worktree.id };
+
+        try {
+            await bringBack(request);
+        } catch (error) {
+            return error instanceof WorktreeRefused ? error.message : WORKTREE_PHRASES.git_failed;
+        }
+
+        const inspection = await (this.options.inspect ?? inspectWorktree)(request);
 
         if (inspection.status === "unreadable") {
             return keptMessage(inspection);

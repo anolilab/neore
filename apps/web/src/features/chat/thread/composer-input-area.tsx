@@ -447,7 +447,7 @@ const ComposerInputArea = ({
                                         onClick={onCancel}
                                         type="button"
                                     >
-                                        <Square className="size-4 animate-pulse text-white" />
+                                        <Square className="size-4 animate-pulse" />
                                     </button>
                                 }
                             />

@@ -1,7 +1,10 @@
+import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
+
 import type { MessageRow } from "../offline/types";
 
 /** A row on the chat screen; `finished` marks a local row whose send completed, which no server read has confirmed yet. */
-export type ShownRow = MessageRow & { finished?: boolean };
+/** `hostQuestions` is what a coding agent asked during that reply: shown read-only, never saved to the offline copy. */
+export type ShownRow = MessageRow & { finished?: boolean; hostQuestions?: SavedHostQuestion[] };
 
 /**
  * Adds each row's text from `texts` to the end of that row. Rows with no text in `texts` keep their identity, so a

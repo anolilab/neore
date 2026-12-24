@@ -87,6 +87,25 @@ export declare class DeviceCore {
   hostBrowse(deviceId: string, path: string, after?: string | undefined | null): Promise<string>
   /** Creates an absolute folder on a connected server (`{ path, created, … }`, JSON). */
   hostMakeDir(deviceId: string, path: string): Promise<string>
+  /**
+   * Deletes the saved sessions of Neore's own agent on THIS computer that have these ids. Resolves how many went. Local
+   * window and the unpair only; the mechanism and its limits are those of `agent_sessions::delete`. On the blocking pool: a
+   * file that something holds is retried a moment apart.
+   */
+  agentSessionsForget(ids: Array<string>): Promise<number>
+  /**
+   * Deletes every saved session of Neore's own agent on THIS computer, whoever opened it: only the local window's explicit
+   * button asks for this.
+   */
+  agentSessionsForgetAll(): Promise<number>
+  /**
+   * The same for the ids named, on a connected server, through its host connection (`forget_sessions`). Nothing is connected
+   * for it: a server that is not connected rejects with `unreachable`, an older host with `outdated` and a host that could not
+   * delete with `failed` (the whole message, no path).
+   */
+  hostForgetSessions(deviceId: string, ids: Array<string>): Promise<number>
+  /** Every saved session on a connected server, whoever opened it (same rejections). */
+  hostForgetAllSessions(deviceId: string): Promise<number>
   /** A file of a connected server as text (`{ text, truncated, host, path }`, JSON). */
   hostFileRead(deviceId: string, path: string): Promise<string>
   /**
@@ -187,6 +206,22 @@ export declare class DeviceCore {
   /** Removes a folder a restore emptied; one that holds anything stays. */
   checkpointRemoveEmptyDir(folderId: string, worktreeId: string | undefined | null, rel: string): void
   /**
+   * What `rel` is in the approved folder (no `worktree_id`) or in one of its registered worktrees, as JSON (`kind`, `mode`, `size`,
+   * `sha256`, `hardLinked`), or the text `null` when nothing is there. Never follows a link; on a worker thread (it reads the file to hash
+   * it). Only while the folder's worktrees switch is on. Throws a fixed phrase.
+   */
+  acpMoveObserveAsync(folderId: string, worktreeId: string | undefined | null, rel: string): Promise<string>
+  /**
+   * Copies one file or link from the approved folder into its registered worktree, byte for byte and mode for mode, with no link followed
+   * at any component of either, and only while the source looks as `expect` (the JSON of the plan's look of it: `size`, `mtimeNs`, `ino`, `mode`) says;
+   * the JSON of what was read from the source comes back. On a worker thread. Throws a fixed phrase.
+   */
+  acpMoveCopyAsync(folderId: string, worktreeId: string, rel: string, expect: string): Promise<string>
+  /** Removes a file or link from a registered worktree, never from the approved folder. */
+  acpMoveRemove(folderId: string, worktreeId: string, rel: string): void
+  /** Removes a folder of a registered worktree when it is empty. */
+  acpMoveRemoveEmptyDir(folderId: string, worktreeId: string, rel: string): void
+  /**
    * Where a session of this agent works, by the ids the offers name: the approved folder, or its registered worktree when
    * `worktree_id` is given and the folder's switch is on. The core alone makes this step; it refuses what it does not cover.
    */
@@ -222,8 +257,12 @@ export declare class DeviceCore {
   /**
    * `acpSpawnPlan` on a worker thread: an installed npm agent's files are hashed first, which can take long
    * on a big dependency tree, so the app's main thread must not do it.
+   *
+   * `gatewayToken` and `gatewayUrl` are the token a mint gave this session and the gateway's address (the desktop's
+   * build-time constant), both or neither, for Neore's own agent in a folder on the gateway route: the core refuses
+   * them anywhere else. The token comes back only in the plan's `secrets` and `secretsLine`.
    */
-  acpSpawnPlanAsync(agentKey: string, folder?: string | undefined | null): Promise<string>
+  acpSpawnPlanAsync(agentKey: string, folder?: string | undefined | null, gatewayToken?: string | undefined | null, gatewayUrl?: string | undefined | null): Promise<string>
   /**
    * Registers, changes or removes a coding agent of a server, or approves it for a folder shared with the server
    * (an `acpUpdate` operation, JSON; JSON back: `{ agents, consents }` of that server). Local window only.
@@ -235,10 +274,19 @@ export declare class DeviceCore {
    */
   acpHostSpawnPlan(deviceId: string, agentKey: string, folder: string): string
   /**
+   * Checks, off the calling thread, that the host binary on a server is the one this build ships, when the agent there
+   * is Neore's own (for any other agent it answers at once). It runs ssh and never asks the person anything. A pass
+   * lets the one `hostAgentStart` for that agent through that follows; `hostAgentStart` itself runs no ssh.
+   */
+  hostAgentCheckAsync(deviceId: string, agentKey: string, folder: string): Promise<string>
+  /**
    * Starts an approved agent on a connected server under `handle`, a number the caller chose and has not used. Its
    * output and end arrive as `hostAgent` and `hostAgentEnded` events. Returns the plan (JSON).
+   *
+   * `gatewayToken` and `gatewayUrl`: as for `acpSpawnPlanAsync`; they go to the server in fields of the start request of
+   * their own and are refused for any agent but Neore's own on the gateway route.
    */
-  hostAgentStart(deviceId: string, handle: number, agentKey: string, folder: string): string
+  hostAgentStart(deviceId: string, handle: number, agentKey: string, folder: string, gatewayToken?: string | undefined | null, gatewayUrl?: string | undefined | null): string
   /** Bytes for the agent's stdin; an empty buffer closes it. */
   hostAgentWrite(handle: number, bytes: Buffer): void
   /** Stops the agent's whole process group on its server. Its end arrives as an event. */

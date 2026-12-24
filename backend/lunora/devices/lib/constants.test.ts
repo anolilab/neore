@@ -9,11 +9,12 @@ import {
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
+    MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
     NO_SUCH_JOB_ERROR,
 } from "./constants";
-import { isCheckpointCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
+import { isCheckpointCapable, isMoveCapable, isWorktreeCapable, isWorktreeCommitCapable } from "./state";
 
 const REPORTED = /pub const BACKEND_PROTOCOL_VERSION: u32 = (\d+);/;
 
@@ -124,5 +125,24 @@ describe("checkpoint protocol floor", () => {
         expect(isCheckpointCapable({})).toBe(false);
         expect(isCheckpointCapable({ hostProtocol: MIN_CHECKPOINT_PROTOCOL, viaDeviceId: "d" as never })).toBe(false);
         expect(isCheckpointCapable({ hostProtocol: MIN_CHECKPOINT_PROTOCOL, transport: "headless" })).toBe(false);
+    });
+});
+
+describe("move protocol floor", () => {
+    it("is the protocol of the desktop release that answers `acp_move`, not above what that desktop reports, and above the checkpoint release", () => {
+        const envelope = readFileSync(join(import.meta.dirname, "../../../../packages/device-core/src/envelope.rs"), "utf8");
+        const reported = Number(REPORTED.exec(envelope)?.[1]);
+
+        // A build that reports 9 never signs a result for `acp_move`, so a call sent to it would run to its deadline.
+        expect(MIN_MOVE_PROTOCOL).toBeLessThanOrEqual(reported);
+        expect(MIN_MOVE_PROTOCOL).toBeGreaterThan(MIN_CHECKPOINT_PROTOCOL);
+    });
+
+    it("counts only the desktop app itself that reported it: not an older one, not an unreported one, not a server, not a machine paired by code", () => {
+        expect(isMoveCapable({ hostProtocol: MIN_MOVE_PROTOCOL })).toBe(true);
+        expect(isMoveCapable({ hostProtocol: MIN_MOVE_PROTOCOL - 1 })).toBe(false);
+        expect(isMoveCapable({})).toBe(false);
+        expect(isMoveCapable({ hostProtocol: MIN_MOVE_PROTOCOL, viaDeviceId: "d" as never })).toBe(false);
+        expect(isMoveCapable({ hostProtocol: MIN_MOVE_PROTOCOL, transport: "headless" })).toBe(false);
     });
 });

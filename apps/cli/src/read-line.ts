@@ -1,0 +1,106 @@
+/**
+ * One line of input from a terminal or a pipe. Split from `bin.ts` so it can be driven with streams in tests.
+ */
+import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+import { Writable } from "node:stream";
+
+export interface ReadLineOptions {
+    /**
+     * Throw away what was typed or piped before the prompt is shown, and count only a line that arrives after it was
+     * written: for a question whose answer must be given to that question and no other (a permission request).
+     */
+    discardTyped?: boolean;
+    /** Typed characters are not echoed (the prompt still is). */
+    secret?: boolean;
+    /** Ends the read with `null` and moves the cursor off the prompt line. */
+    signal?: AbortSignal;
+}
+
+type Input = Readable & { isTTY?: boolean };
+
+/** Lets the stream deliver what is already buffered: a read happens in the poll phase, so one loop turn is enough. */
+const settle = async (): Promise<void> => {
+    await new Promise<void>((resolve) => {
+        setImmediate(() => {
+            setImmediate(resolve);
+        });
+    });
+};
+
+export const readLineFrom = async (
+    input: Input,
+    stderr: { write: (text: string) => unknown },
+    prompt: string,
+    options: ReadLineOptions = {},
+): Promise<string | null> => {
+    if (options.signal?.aborted) {
+        return null;
+    }
+
+    let isVisible = !options.discardTyped;
+    const output = new Writable({
+        write(chunk: Buffer | string, _encoding, callback) {
+            if (isVisible && !options.secret) {
+                stderr.write(chunk.toString());
+            }
+
+            callback();
+        },
+    });
+    const isTerminal = input.isTTY === true;
+    const rl = createInterface({ input, output, terminal: isTerminal });
+
+    if (options.discardTyped) {
+        // Nothing typed yet counts: lines that arrive while the stream settles have no listener, and a half-typed line is cleared.
+        await settle();
+
+        // Withdrawn while it settled: there is no question to show.
+        if (options.signal?.aborted) {
+            rl.close();
+
+            return null;
+        }
+
+        if (isTerminal) {
+            rl.write(null, { ctrl: true, name: "u" });
+        }
+
+        isVisible = true;
+    }
+
+    stderr.write(prompt);
+
+    return await new Promise<string | null>((resolve) => {
+        let isAnswered = false;
+
+        options.signal?.addEventListener(
+            "abort",
+            () => {
+                stderr.write("\n");
+                rl.close();
+            },
+            { once: true },
+        );
+        rl.once("line", (line) => {
+            isAnswered = true;
+            rl.close();
+
+            if (options.secret) {
+                stderr.write("\n");
+            }
+
+            resolve(line);
+        });
+        // Ctrl-C at a prompt ends input (the REPL exits) instead of pausing readline.
+        rl.once("SIGINT", () => {
+            stderr.write("\n");
+            rl.close();
+        });
+        rl.once("close", () => {
+            if (!isAnswered) {
+                resolve(null);
+            }
+        });
+    });
+};

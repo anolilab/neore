@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import SettingsCard from "@/components/settings/settings-card";
 import { useAction, useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
+import { OwnClientDialog } from "./mcp/own-client-dialog";
 import { consumeMcpInstallRequests } from "./mcp/pending-install";
 import { MCPServerCatalog } from "./mcp/server-catalog";
 import { MCPServerForm } from "./mcp/server-form";
@@ -43,6 +44,12 @@ const MCPSettings: FC = () => {
         mutateAsync: startSignIn,
         variables: signInVariables,
     } = useMutation(useLunoraActionOptions(api.connectors.mcp_servers.startMcpServerOAuth));
+    const { data: ownClients } = useQuery(crpc.connectors.mcp_oauth_clients.listMcpOAuthClients.queryOptions({}));
+    const {
+        isPending: isRemovingOwnClient,
+        mutateAsync: removeOwnClient,
+        variables: removeVariables,
+    } = useMutation(crpc.connectors.mcp_oauth_clients.deleteMcpOAuthClient.mutationOptions());
     const { mutateAsync: signOut } = useMutation(useLunoraActionOptions(api.connectors.mcp_servers.signOutMcpServer));
     const queryClient = useQueryClient();
 
@@ -72,6 +79,19 @@ const MCPSettings: FC = () => {
     // ── OAuth sign-in ──────────────────────────────────────────────────────
 
     const signInsByName = useMemo(() => new Map((signIns ?? []).map((signIn) => [signIn.serverName, signIn])), [signIns]);
+    // Keyed by name AND url, as a sign-in is: a client saved for a server before it was re-pointed is not this server's.
+    const ownClientsByKey = useMemo(
+        () => new Map((ownClients?.clients ?? []).map((client) => [serverKey({ name: client.serverName, url: client.serverUrl }), client])),
+        [ownClients],
+    );
+
+    // The dialog for a server's own OAuth client: opened by a sign-in that needs one (it carries the redirect address and goes on to
+    // sign in once saved) or from the server's row, to edit.
+    const [ownClientRequest, setOwnClientRequest] = useState<
+        | { kind: "edit"; server: MCPServerConfig }
+        | { authorizationServerHost: string; kind: "needs_client"; redirectUri: string; server: MCPServerConfig; trustAuthorizationServerHosts?: string[] }
+        | null
+    >(null);
 
     // A server whose sign-in lives on another site waits here for the user to trust it.
     const [pendingTrust, setPendingTrust] = useState<{ authorizationServerHosts: string[]; mcpServerHost: string; server: MCPServerConfig } | null>(null);
@@ -88,9 +108,15 @@ const MCPSettings: FC = () => {
                 }
 
                 if (started.kind === "needs_client") {
-                    const host = started.authorizationServerHost;
-
-                    toast.error(t`${host} does not register apps automatically, so this server cannot be signed in to yet`);
+                    // The person registers a client at the redirect address and brings its id back; the sign-in then starts again,
+                    // with the same trust they just gave.
+                    setOwnClientRequest({
+                        authorizationServerHost: started.authorizationServerHost,
+                        kind: "needs_client",
+                        redirectUri: started.redirectUri,
+                        server,
+                        ...(trustAuthorizationServerHosts && { trustAuthorizationServerHosts }),
+                    });
 
                     return;
                 }
@@ -102,6 +128,38 @@ const MCPSettings: FC = () => {
             }
         },
         [startSignIn, t],
+    );
+
+    // ── Own OAuth client ───────────────────────────────────────────────────
+
+    const handleOwnClientSaved = useCallback(() => {
+        setOwnClientRequest(null);
+        queryClient.invalidateQueries({ queryKey: crpc.connectors.mcp_oauth_clients.listMcpOAuthClients.queryKey({}) }).catch(() => undefined);
+
+        if (ownClientRequest?.kind !== "needs_client") {
+            toast.success(t`OAuth client saved`);
+
+            return;
+        }
+
+        beginSignIn(ownClientRequest.server, ownClientRequest.trustAuthorizationServerHosts).catch(() => undefined);
+    }, [beginSignIn, crpc, ownClientRequest, queryClient, t]);
+
+    const handleEditOwnClient = useCallback((server: MCPServerConfig) => {
+        setOwnClientRequest({ kind: "edit", server });
+    }, []);
+
+    const handleRemoveOwnClient = useCallback(
+        async (server: MCPServerConfig) => {
+            try {
+                await removeOwnClient({ serverName: server.name });
+                await queryClient.invalidateQueries({ queryKey: crpc.connectors.mcp_oauth_clients.listMcpOAuthClients.queryKey({}) });
+                toast.success(t`OAuth client removed. A sign-in you already have keeps working.`);
+            } catch (error) {
+                toast.error(error instanceof Error && error.message ? error.message : t`Could not remove the OAuth client`);
+            }
+        },
+        [crpc, queryClient, removeOwnClient, t],
     );
 
     const handleSignIn = useCallback(
@@ -458,10 +516,14 @@ const MCPSettings: FC = () => {
                     editingIndex={editingIndex}
                     onDelete={handleDelete}
                     onEdit={handleEdit}
+                    onEditOwnClient={handleEditOwnClient}
+                    onRemoveOwnClient={handleRemoveOwnClient}
                     onSignIn={handleSignIn}
                     onSignOut={handleSignOut}
                     onTest={handleTestExistingServer}
                     onToggle={handleToggle}
+                    ownClients={ownClientsByKey}
+                    removingOwnClient={isRemovingOwnClient ? removeVariables?.serverName : undefined}
                     servers={servers}
                     signingIn={isStartingSignIn ? signInVariables?.serverName : undefined}
                     signIns={signInsByName}
@@ -470,6 +532,23 @@ const MCPSettings: FC = () => {
             </SettingsCard>
 
             <MCPServerCatalog configuredUrls={configuredUrls} disabled={isAdding} onInstall={handleInstall} />
+
+            {ownClientRequest && (
+                <OwnClientDialog
+                    authorizationServerHost={ownClientRequest.kind === "needs_client" ? ownClientRequest.authorizationServerHost : undefined}
+                    existing={ownClientsByKey.get(serverKey(ownClientRequest.server))}
+                    // A request for another server starts a fresh form: what was typed for one server is never kept for another.
+                    key={serverKey(ownClientRequest.server)}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setOwnClientRequest(null);
+                        }
+                    }}
+                    onSaved={handleOwnClientSaved}
+                    redirectUri={ownClientRequest.kind === "needs_client" ? ownClientRequest.redirectUri : undefined}
+                    serverName={ownClientRequest.server.name}
+                />
+            )}
 
             <ConfirmDialog
                 confirmLabel={t`I trust this server`}

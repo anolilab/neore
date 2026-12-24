@@ -706,6 +706,17 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                     { dedupId: stepDedupId(scope, "delete-user-devices", round) },
                 ),
         );
+        // The gateway's own rows for the user (their tokens, reservations, usage, jobs and cached replies) go in pages, each its own retried
+        // step, until the gateway says it is complete; the ledger rows that name those tokens go with the sessions below.
+        await drain(
+            "delete-user-gateway-rows",
+            async (round) =>
+                await context.run(
+                    internal.gdpr.gateway_erasure.eraseUserGatewayPage,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-user-gateway-rows", round) },
+                ),
+        );
         await drain(
             "delete-user-acp-sessions",
             async (round) =>

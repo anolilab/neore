@@ -24,6 +24,7 @@ export interface RunLatch {
 export const isRefusedWhenLatched = (name: string): boolean =>
     [
         "delegateToCodingAgent",
+        "linkIssue",
         MESSAGE_WORKER_TOOL_NAME,
         REQUEST_SECRET_TOOL_NAME,
         SAVE_SECRET_AS_PROVIDER_KEY_TOOL_NAME,

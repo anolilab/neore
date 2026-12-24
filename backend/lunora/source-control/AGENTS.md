@@ -84,12 +84,13 @@
   a row or at once on a terminal error. The claim refuses a chat model that is no longer available (noted once on `watchWakeFailure`, no job). The turn is fenced to its lease: before every tool call and after every step `wakeFenceHolds` must still say the lease is its own, in the future, the watch running and the chat takable, else the turn stops (`fencedWatchWake`: nothing counted, lease released, reasons pending, occurrence kept model-reached). Locking, deleting or REPLYING in the chat waits while a lease is held (`pr-watch-wake-lease.ts`, `chat/http.ts`). The agent
   tools `watchPullRequest` and `unwatchPullRequest` (both ask by default, never always-allow) use the same linked-pull-request gate.
 
-- **Issue links** (`threadIssueLinks`, `issue-links.ts`, `issue-reference.ts`) — `addMessagesHandler` links the issue links in a
-  user row's `typedText` when the row is a person's send (`linkIssues`, default `fromUser`): the owner's, in their own lasting
-  thread, never a row `promptCannotBeQuoted` refuses. It reads nothing without a link and never fails the message. `url` is
-  BUILT from the parsed parts and is the identity; 5 a message, 20 a thread. An edit links only what the message did not hold
-  before, whoever wrote it, so a removed issue stays removed; earlier links stay. A comparison links its parent, a copy or fork
-  carries none. The row has no copy of the thread's state: search asks the thread. The export stores them as one object.
+- **Issue links** (`threadIssueLinks`, `issue-links.ts`, `issue-reference.ts`) — `addMessagesHandler` links the issues in a user row's `typedText` when
+  a person sent it (`linkIssues`, default `fromUser`): the owner's, in their own lasting thread, never a row `promptCannotBeQuoted` refuses. It reads
+  nothing without a link and never fails the message. `url` is BUILT from the parsed parts and is the identity; 5 a message, 20 a thread. An edit links
+  only what the message did not hold before, so a removed issue stays removed. A comparison links its parent, a copy or fork carries none. No copy of
+  the thread's state: search asks the thread. The export stores the links as one object. An agent links through `linkIssue` (`issue-agent.ts`): the
+  pull request tools' thread rule, asked again in the write, minus temporary and sub-agent chats; hosted trackers only (`readAgentIssueLink`), since it
+  reads strangers' text and a link is clicked; never in a run nobody is at (`BUILTIN_TOOLS_NOT_HEADLESS`), nor for an admin acting as the owner.
 
 - **Issues** (`issue-functions.ts`, `issue-reader.ts`, `drivers/github-issues.ts`) — reads only, stored nowhere. A driver offers them whole or not at all
   (`HostDriver.issues`, capability `issues.read`). The filters become the host's search text, so nothing a person or an address can set enters it raw:

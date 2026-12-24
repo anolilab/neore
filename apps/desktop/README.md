@@ -21,14 +21,15 @@ outside the shell. Background: `desktop-and-mobile-apps.md` (desktop-and-mobile-
 
 ## Build-time origins
 
-The site and backend origins are baked in at build time. There is no runtime
+The site, backend and gateway origins are baked in at build time. There is no runtime
 override, because the site origin is the only one granted IPC and the page must
-not be able to choose where turn output goes.
+not be able to choose where turn output, or a gateway token, goes.
 
 | Variable            | Default                 | Purpose                                                            |
 | ------------------- | ----------------------- | ------------------------------------------------------------------ |
 | `NEORE_SITE_URL`    | `http://localhost:5173` | The deployment the shell loads, and the only origin given IPC      |
 | `NEORE_BACKEND_URL` | `http://localhost:8788` | Where the main process posts coding-agent output (`/hosts/ingest`) |
+| `NEORE_GATEWAY_URL` | `http://localhost:8787` | The gateway a minted token is handed to the core for (optional in a release: absent means no gateway route; https only in a release; the release workflow reads the repository variable `DESKTOP_GATEWAY_URL`) |
 | `NEORE_RELEASE`     | unset                   | `1` makes both URLs required and `NEORE_BACKEND_URL` https-only    |
 
 The defaults match `pnpm dev`, so a local run needs nothing set.
@@ -67,13 +68,13 @@ recogniser.
 ## Package
 
 ```bash
-export NEORE_SITE_URL=https://app.example.com NEORE_BACKEND_URL=https://api.example.com
+export NEORE_SITE_URL=https://app.example.com NEORE_BACKEND_URL=https://api.example.com NEORE_GATEWAY_URL=https://gateway.example.com
 pnpm --filter @neore/desktop run pack        # unpacked app in release/
 pnpm --filter @neore/desktop run dist        # installers via electron-builder, never publishes
 pnpm --filter @neore/desktop run smoke:artifacts
 ```
 
-Both set `NEORE_RELEASE=1`, so a missing URL, or an http backend, fails the build.
+Both set `NEORE_RELEASE=1`, so a missing site or backend URL, an http backend, or an http gateway, fails the build.
 
 Packaging is `electron-builder.yml`; the `desktop-v*` tag workflow
 (`.github/workflows/desktop.yml`) builds macOS, Windows and Linux and attaches

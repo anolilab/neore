@@ -50,11 +50,13 @@ describe("the thread mode ceiling holds every run and every self-approving codin
     });
 
     it("opens an agent on a paired computer in four places only, each behind the organization's refusal", () => {
-        expect(filesCalling("openHostSession(")).toStrictEqual(["acp/lib/fork-reopen.ts", "acp/remote.ts", "acp/switch.ts", "sub-agents/functions.ts"]);
+        expect(filesCalling("openHostSession(")).toStrictEqual(["acp/lib/session-reopen.ts", "acp/remote.ts", "acp/switch.ts", "sub-agents/functions.ts"]);
 
         expect(textOf("acp/remote.ts")).toContain("hostOrganizationRefusal(");
         expect(textOf("acp/switch.ts")).toContain("hostOrganizationRefusal");
-        // A reopened fork is started by a send, which asks first.
+        // A move into a worktree switches from a scheduled job through `acp/switch.ts`, and the job asks again itself.
+        expect(textOf("acp/move.ts")).toContain("hostOrganizationRefusalCode(");
+        // A chat whose agent never opened is reopened by a send, which asks first.
         expect(textOf("acp/send.ts")).toContain("hostOrganizationRefusalCode(");
         expect(textOf("sub-agents/functions.ts")).toContain("hostOrganizationRefusal(");
         expect(textOf("source-control/guide-host.ts")).toContain("hostOrganizationRefusal(");

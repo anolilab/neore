@@ -313,6 +313,10 @@ export const detachDropped = async (
             if (trigger && trigger.userId === userId) {
                 await ctx.db.patch("triggers", trigger._id as Id<"triggers">, { enabled: false, pluginInstallId: "", pluginMarker: "" });
                 kept.push(row.entryKey);
+
+                // The link stays for the next call, which finds the trigger gone and deletes it: the link is a `.global()` row, so its
+                // delete would outlive a rollback of this shard's patch.
+                continue;
             }
         }
 

@@ -8,7 +8,7 @@ import { beginCommitInRoot, commitFolder, coveredFolders, coveredPaths, covering
 import type { AcpApprovals, AcpWorktree } from "./types";
 import { folderKey, worktreeKey, WorktreeLocks } from "./worktree-locks";
 
-const agent = { args: [], command: "x", envNames: [], install: null, key: "claude", label: "Claude" };
+const agent = { args: [], command: "x", envNames: [], firstParty: false, install: null, key: "claude", label: "Claude" };
 const consent = { agentKey: "claude", folderId: "f1", folderLabel: "repo", folderPath: "/code/repo" };
 const worktree = (overrides: Partial<AcpWorktree> = {}): AcpWorktree => {
     return {

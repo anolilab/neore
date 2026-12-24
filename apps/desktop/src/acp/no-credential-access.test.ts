@@ -84,6 +84,13 @@ const OPEN_LINK_CALL = /openLink\(/gu;
 const OPENS_AN_ADDRESS = /\bopenLink\b|\bopenExternal\b|\bshell\.open/u;
 const OPEN_SIGNATURE = /acpSignInOpen: \(agentKey: string\) =>/u;
 const START_SIGNATURE = /acpSignInStart: \(agentKey: string, methodId: string\) =>/u;
+/** Reading what a terminal prints, or typing into one. */
+const TERMINAL_IO = [/\bonData\b/u, /TERMINAL_(?:CHANNEL|EVENT)/u, /\bstartSession\b/u, /terminal\/session/u, /\bwriteInput\b/u];
+const LOGIN_TERMINAL = /export interface LoginTerminal \{([^}]*)\}/u;
+const MEMBER = /^[ \t]*(\w+):/gmu;
+const ON_DATA = /\bonData:/gu;
+const AUTH_TERMINAL = /\bauthTerminal\b/u;
+const OPEN_LOGIN = /\bopenLogin\b/u;
 
 const allSources = (): string[] => SCANNED_ROOTS.flatMap((root) => sourceFiles(join(REPO_ROOT, root)));
 
@@ -137,5 +144,37 @@ describe("the agent sign-in flow", () => {
         // The window can name an agent and a method id, never an address.
         expect(desktopFile("device/window/api.ts")).toMatch(OPEN_SIGNATURE);
         expect(desktopFile("device/window/api.ts")).toMatch(START_SIGNATURE);
+    });
+});
+
+/**
+ * An agent's own login command runs in the app's terminal window, which is the person's: Neore learns when it ended and can close it,
+ * and nothing else. Its output never reaches Neore's code and nothing is written to its input, so a login code the person pastes goes
+ * from their keyboard to the agent's own prompt.
+ */
+describe("the agent's login command in a terminal", () => {
+    it("gives the sign-in code no way to read the terminal's output or write to its input", () => {
+        const found = SIGN_IN_FILES.flatMap((name) => TERMINAL_IO.filter((pattern) => pattern.test(desktopFile(name))).map((pattern) => `${name}: ${String(pattern)}`));
+
+        expect(found).toStrictEqual([]);
+
+        // The handle the terminal gives back has two members: when it ended, and a way to end it.
+        const handle = LOGIN_TERMINAL.exec(desktopFile("terminal/index.ts"))?.[1] ?? "";
+
+        expect(Array.from(handle.matchAll(MEMBER), (member) => String(member[1])).toSorted((left, right) => left.localeCompare(right))).toStrictEqual(["close", "ended"]);
+    });
+
+    it("sends what the terminal prints to its own window and nowhere else", () => {
+        expect(desktopFile("terminal/index.ts").match(ON_DATA)).toHaveLength(1);
+    });
+
+    it("offers `auth.terminal` and opens a login terminal only from the sign-in code", () => {
+        const named = (pattern: RegExp): string[] =>
+            allSources()
+                .filter((file) => pattern.test(readFileSync(file, "utf8")))
+                .map((file) => relative(REPO_ROOT, file));
+
+        expect(named(AUTH_TERMINAL)).toStrictEqual(["apps/desktop/src/acp/manager.ts", "apps/desktop/src/acp/protocol.ts", "apps/desktop/src/acp/sign-in.ts"]);
+        expect(named(OPEN_LOGIN)).toStrictEqual(["apps/desktop/src/device/index.ts", "apps/desktop/src/terminal/index.ts"]);
     });
 });

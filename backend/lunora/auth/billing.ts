@@ -404,6 +404,7 @@ export const deductCreditsFromGateway = internalMutation
         modelId: v.string(),
         orgId: v.optional(v.string()),
         requestId: v.string(),
+        tokenRef: v.optional(v.string()),
         userId: v.string(),
     })
     .mutation(async ({ args, ctx: context }) => {

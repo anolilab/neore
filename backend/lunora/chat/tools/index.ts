@@ -39,6 +39,7 @@ import imageEditingTool from "./image-editing";
 import imageGenerationTool from "./image-generation";
 import imageSearchTool from "./image-search";
 import knowledgeSearchTool from "./knowledge-search";
+import { linkIssueTool } from "./link-issue";
 import { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
 import movieTvSearchTool from "./movie-tv-search";
 import messageWorkerTool from "./message-worker";
@@ -113,6 +114,7 @@ export { default as imageEditingTool } from "./image-editing";
 export { default as imageGenerationTool } from "./image-generation";
 export { default as imageSearchTool } from "./image-search";
 export { default as knowledgeSearchTool } from "./knowledge-search";
+export { linkIssueTool } from "./link-issue";
 export type { GeocodingResult, NearbyPlace } from "./map-tools";
 export { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
 export type { MessageWorkerOutput } from "./message-worker";
@@ -245,6 +247,8 @@ export enum ToolName {
 
     // Knowledge Base Tools
     KnowledgeSearch = "knowledgeSearch",
+    // Linking the chat to the issue it works on
+    LinkIssue = "linkIssue",
     ListCurrencies = "listCurrencies",
 
     ListLanguages = "listLanguages",
@@ -390,6 +394,7 @@ export const getAllTools = () => {
         [ToolName.ImageGeneration]: imageGenerationTool,
         [ToolName.ImageSearch]: imageSearchTool,
         [ToolName.KnowledgeSearch]: knowledgeSearchTool,
+        [ToolName.LinkIssue]: linkIssueTool,
         [ToolName.ListCurrencies]: listCurrenciesTool,
         [ToolName.ListLanguages]: listLanguagesTool,
         [ToolName.MergePullRequest]: mergePullRequestTool,

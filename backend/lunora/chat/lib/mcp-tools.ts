@@ -44,6 +44,8 @@ export interface MCPServerConfig {
 export interface MCPServerOAuth {
     /** Declare the grant dead (a fresh token was refused too). */
     markExpired: () => Promise<void>;
+    /** Whether the grant's stored state says the person must sign in again: a row read. Absent on a server that cannot say. */
+    needsSignIn?: () => Promise<boolean>;
     /** The user-facing way out, e.g. "Reconnect Notion in Settings → Connectors". */
     reconnectHint: string;
     /** Force a token refresh. The new access token, or `null` when the grant cannot be revived (already marked). */

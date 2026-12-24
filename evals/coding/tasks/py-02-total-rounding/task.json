@@ -1,0 +1,13 @@
+{
+  "id": "py-02-total-rounding",
+  "repo": "py-inventory",
+  "prompts": [
+    "`Stock.total_value` returns values like 0.30000000000000004. Round the total to 2 decimal places."
+  ],
+  "tags": [
+    "py",
+    "shared"
+  ],
+  "check": "check.py",
+  "timeoutMs": 60000
+}

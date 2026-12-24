@@ -17,6 +17,7 @@ import type { SubAgentOutcome } from "../../sub-agents/functions";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import type { HostChanges } from "./changes";
 import { newestHostStream } from "./host-streams";
+import { readTurnQuestions } from "./question-record";
 import {
     addMediaToTranscript,
     appendChildEvent,
@@ -30,7 +31,7 @@ import {
     hostResultText,
 } from "./reply";
 import { sessionOfThread, touchSession } from "./sessions";
-import { withdrawPermissionAnswers, withdrawSend } from "./withdraw";
+import { withdrawPermissionAnswers, withdrawQuestionAnswers, withdrawSend } from "./withdraw";
 import { recordWorkCheckpoint } from "./work-checkpoint";
 
 type Stream = Doc<"persistentStreams">;
@@ -162,7 +163,8 @@ const saveHostReply = async (
     }
 
     const session = await sessionOfThread(ctx, threadId);
-    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, reason, transcript, usageLimit });
+    const questions = await readTurnQuestions(ctx, stream);
+    const reply = buildHostReply({ agentKey: session?.agentKey ?? "host", changes, error, questions, reason, transcript, usageLimit });
 
     if (!reply) {
         return hostResultText(transcript, false);
@@ -245,6 +247,7 @@ export const endHostTurn = async (
     const text = await saveHostReply(ctx, stream, end.reason, end.error, end.changes, end.usageLimit);
 
     await withdrawPermissionAnswers(ctx, stream, now);
+    await withdrawQuestionAnswers(ctx, stream, now);
 
     if (!(await endHostStream(ctx, stream, { reason: end.reason, status: STATUS_OF[end.reason] }, now))) {
         return false;

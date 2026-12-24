@@ -133,6 +133,53 @@ export const ToolApproval: Story = {
     },
 };
 
+// The hidden connector name follows the visible text after a space, so match the name's start and end.
+const SIGN_IN_NOTION = /^Sign in\s*, Notion$/u;
+const WITHOUT_NOTION = /^Continue without it\s*, Notion$/u;
+const CONTINUE_NOTION = /^Continue\s*, Notion$/u;
+
+/** A connector tool paused because its sign-in went bad mid-run: the card asks for the sign-in, or to go on without the connector. */
+const signInRequest = (signedIn: boolean) => {
+    return {
+        featureFlags: ["connector-sign-in-card"],
+        ...withMessages(
+            [
+                userMessage("Find the launch notes in Notion.", 0),
+                reply("I will search Notion for them.", 0, [
+                    {
+                        approval: { id: "approval_sign_in" },
+                        input: { query: "launch notes" },
+                        state: "approval-requested",
+                        toolCallId: "call_sign_in",
+                        type: "tool-mcp_Notion__search",
+                    },
+                ]),
+            ],
+            lunora(api.chat.connector_sign_in_request.getConnectorSignInRequest, { name: "Notion", signedIn, slug: "notion", state: "open" }),
+            lunora(api.connectors.signed_out.listMySignedOutConnectors, signedIn ? [] : [{ kind: "signed_out", name: "Notion", slug: "notion" }]),
+            lunora(api.connectors.user_connectors.listConnectorCatalog, []),
+        ),
+    };
+};
+
+export const ConnectorSignInRequest: Story = {
+    parameters: signInRequest(false),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("group", { name: "Notion needs you to sign in again" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(canvas.getByRole("button", { name: SIGN_IN_NOTION })).toBeInTheDocument();
+        await expect(canvas.getByRole("button", { name: WITHOUT_NOTION })).toBeInTheDocument();
+    },
+};
+
+/** The same request after the person signed in again: the card says so and offers Continue. */
+export const ConnectorSignedInAgain: Story = {
+    parameters: signInRequest(true),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("button", { name: CONTINUE_NOTION }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(canvas.getByText("Signed in. Continue when you are ready")).toBeInTheDocument();
+    },
+};
+
 /** Finished tool calls: one the quick check let run, one that read a page, one that failed. */
 export const ToolCalls: Story = {
     play: async ({ canvas }) => {

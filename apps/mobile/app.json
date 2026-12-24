@@ -5,13 +5,18 @@
         "version": "0.0.0",
         "scheme": "neore-mobile",
         "orientation": "portrait",
+        "icon": "./assets/icon.png",
         "userInterfaceStyle": "automatic",
         "ios": {
             "bundleIdentifier": "ai.neore.mobile",
             "supportsTablet": false
         },
         "android": {
-            "package": "ai.neore.mobile"
+            "package": "ai.neore.mobile",
+            "adaptiveIcon": {
+                "foregroundImage": "./assets/adaptive-icon.png",
+                "backgroundColor": "#0e0f11"
+            }
         },
         "plugins": [
             "expo-router",

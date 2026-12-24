@@ -109,6 +109,8 @@ const ComposerAudioSettings = lazy(() => import("./composer-audio-settings"));
 interface ComposerProps {
     /** Plays the entrance animation when the composer mounts. The split view turns it off so moving focus does not replay it. */
     animateEntrance?: boolean;
+    /** Takes focus when it mounts. Off where the composer is only a part of a page: focus would scroll the page to it. */
+    autoFocus?: boolean;
     className?: string;
     /** Compact mode - hides bottom toolbar for minimal appearance (used by sticky bar) */
     compact?: boolean;
@@ -120,9 +122,9 @@ interface ComposerProps {
      * Override submit to fan-out to all child threads (used by comparison parent).
      * When set, normal sendMessage/sendComparisonMessage are bypassed.
      */
-    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<void>;
-    /** Custom placeholder for the text input (e.g. "Ask 2 models anything...") */
-    placeholder?: string;
+    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<boolean | undefined>;
+    /** The hint in the empty input: one for every mode (e.g. "Ask 2 models anything..."), or one for each. */
+    placeholder?: Record<ComposerMode, string> | string;
     /** A split pane's composer remounts on every focus change, so its initial message is written once per chat. */
     splitPane?: boolean;
 
@@ -148,7 +150,7 @@ const COMPOSER_MODE_OPTIONS: ComposerModeOption[] = [
 const MODE_ICON_COLOR: Record<ComposerMode, string> = {
     audio: "text-rose-500 dark:text-rose-400",
     image: "text-violet-500 dark:text-violet-400",
-    text: "text-lime-600 dark:text-[#caff00]",
+    text: "text-foreground",
     video: "text-sky-500 dark:text-sky-400",
 };
 
@@ -210,38 +212,23 @@ export const ComposerDisclaimer: FC<{ className?: string }> = ({ className }) =>
     );
 };
 
-const CYCLING_PLACEHOLDER_INTERVAL_MS = 4000;
-
-/** Cycles through a set of example prompts when the composer has no explicit placeholder. */
-const useCyclingPlaceholder = (): string => {
+/** What to write, by mode, where the composer is given no hint of its own. */
+const useModeHints = (): Record<ComposerMode, string> => {
     const { t } = useLingui();
-    const placeholders = [
-        t`Ask me anything...`,
-        t`Write some code for me...`,
-        t`Summarize a document or URL...`,
-        t`Plan a project or brainstorm ideas...`,
-        t`Draft an email, report, or essay...`,
-        t`Research a topic in depth...`,
-        t`Debug an error or review my code...`,
-        t`Explain a concept in simple terms...`,
-        t`Translate text to another language...`,
-        t`Generate an image or video...`,
-    ];
-    const [index, setIndex] = useState(0);
 
-    useEffect(() => {
-        const id = setInterval(() => setIndex((i) => (i + 1) % placeholders.length), CYCLING_PLACEHOLDER_INTERVAL_MS);
-
-        return () => clearInterval(id);
-    }, [placeholders.length]);
-
-    return placeholders[index] ?? "";
+    return {
+        audio: t`Write what the voice should say...`,
+        image: t`Describe the image you want...`,
+        text: t`Ask me anything...`,
+        video: t`Describe the clip you want...`,
+    };
 };
 
 /**
  * Internal composer input that's wrapped by slash commands.
  */
 const ComposerInputWrapper: FC<{
+    autoFocus: boolean;
     compact?: boolean;
     disabled?: boolean;
     /** Whether the improve-prompt button may show here: text and image mode, where its panel is mounted. */
@@ -251,37 +238,46 @@ const ComposerInputWrapper: FC<{
     inputRef?: RefObject<ComposerInputRef | null>;
     onOpenDraw?: () => void;
     onSubmit: () => void;
-    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<void>;
+    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<boolean | undefined>;
     placeholder?: string;
     /** Whether the suggested next prompt may show here: text chats only. */
     suggestPrompt?: boolean;
-}> = ({ compact, disabled, improvePrompt = true, improveStyle, inputRef, onOpenDraw, onSubmit, onSubmitOverride, placeholder, suggestPrompt = true }) => {
-    const cyclingPlaceholder = useCyclingPlaceholder();
-
-    return (
-        <ComposerInput
-            autoFocus
-            compact={compact}
-            data-composer-input
-            disabled={disabled}
-            improvePrompt={improvePrompt}
-            improveStyle={improveStyle}
-            maxRows={5}
-            onOpenDraw={onOpenDraw}
-            onSubmit={onSubmit}
-            onSubmitOverride={onSubmitOverride}
-            placeholder={placeholder ?? cyclingPlaceholder}
-            ref={inputRef}
-            suggestPrompt={suggestPrompt}
-        />
-    );
-};
+}> = ({
+    autoFocus,
+    compact,
+    disabled,
+    improvePrompt = true,
+    improveStyle,
+    inputRef,
+    onOpenDraw,
+    onSubmit,
+    onSubmitOverride,
+    placeholder,
+    suggestPrompt = true,
+}) => (
+    <ComposerInput
+        autoFocus={autoFocus}
+        compact={compact}
+        data-composer-input
+        disabled={disabled}
+        improvePrompt={improvePrompt}
+        improveStyle={improveStyle}
+        maxRows={5}
+        onOpenDraw={onOpenDraw}
+        onSubmit={onSubmit}
+        onSubmitOverride={onSubmitOverride}
+        placeholder={placeholder}
+        ref={inputRef}
+        suggestPrompt={suggestPrompt}
+    />
+);
 
 // Tailwind's `max-sm:` (below 40rem), which the toolbar's touch sizing uses: the two switch together at any browser font size.
 const PHONE_QUERY = "(width < 40rem)";
 
 const Composer: FC<ComposerProps> = ({
     animateEntrance = true,
+    autoFocus = true,
     className,
     compact = false,
     initialMessage,
@@ -295,6 +291,7 @@ const Composer: FC<ComposerProps> = ({
     const queryClient = useQueryClient();
     // Phones fold the toolbar's rarely used controls into one button (below Tailwind's `sm`, as the toolbar's touch sizing; the header's overflow has its own pixel query).
     const isPhone = useMediaMatch(PHONE_QUERY);
+    const modeHints = useModeHints();
     const [isDrawOpen, setIsDrawOpen] = useState(false);
     const composerInputRef = useRef<ComposerInputRef>(null);
 
@@ -848,6 +845,7 @@ const Composer: FC<ComposerProps> = ({
                     touchToolbar
                 >
                     <ComposerInputWrapper
+                        autoFocus={autoFocus}
                         compact={compact}
                         // The thread composer stays editable while a turn streams —
                         // submitting then QUEUES (see ComposerPromptQueue). The
@@ -859,7 +857,7 @@ const Composer: FC<ComposerProps> = ({
                         onOpenDraw={compact ? undefined : () => setIsDrawOpen(true)}
                         onSubmit={() => {}}
                         onSubmitOverride={onSubmitOverride}
-                        placeholder={placeholder}
+                        placeholder={typeof placeholder === "string" ? placeholder : (placeholder ?? modeHints)[composerMode]}
                         suggestPrompt={composerMode === "text" && !minimal}
                     />
                 </ComposerBase>

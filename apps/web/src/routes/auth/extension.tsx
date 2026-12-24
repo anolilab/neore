@@ -4,6 +4,7 @@ import { Button } from "@neore/ui/components/button";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { AUTH_TITLE } from "@/features/auth/components/auth/auth-styles";
 import useAuthenticate from "@/features/auth/hooks/use-authenticate";
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import type { AppSignInRefusal } from "@/features/auth/lib/app-sign-in-refusal";
@@ -56,7 +57,7 @@ const ExtensionAuthorize = () => {
 
     if (!codeChallenge || !redirectUri || !state) {
         return (
-            <p className="text-destructive text-center text-sm" role="alert">
+            <p className="text-destructive text-base" role="alert">
                 {t`This sign-in link is incomplete. Start signing in from the extension again.`}
             </p>
         );
@@ -64,7 +65,7 @@ const ExtensionAuthorize = () => {
 
     if (isPending || !data?.user) {
         return (
-            <p className="text-muted-foreground text-center text-sm" role="status">
+            <p className="text-muted-foreground text-base" role="status">
                 {t`Loading…`}
             </p>
         );
@@ -74,9 +75,9 @@ const ExtensionAuthorize = () => {
         const here = globalThis.location.href.replace(globalThis.location.origin, "");
 
         return (
-            <div className="flex flex-col gap-4 text-center">
-                <p className="text-muted-foreground text-sm">{t`You are browsing as a guest. Sign in with your account to connect the extension.`}</p>
-                <a className="text-sm font-medium underline underline-offset-4" href={`/auth/sign-in?redirectTo=${encodeURIComponent(here)}`}>
+            <div className="flex max-w-[34rem] flex-col items-start gap-6">
+                <p className="text-muted-foreground text-base">{t`You are browsing as a guest. Sign in with your account to connect the extension.`}</p>
+                <a className="text-base font-medium underline underline-offset-4" href={`/auth/sign-in?redirectTo=${encodeURIComponent(here)}`}>
                     {t`Sign in`}
                 </a>
             </div>
@@ -87,7 +88,7 @@ const ExtensionAuthorize = () => {
 
     if (isDone) {
         return (
-            <p className="text-muted-foreground text-center text-sm" role="status">
+            <p className="text-muted-foreground text-base" role="status">
                 {isNativeApp ? t`Signed in. Return to the Neore app — you can close this tab.` : t`Connected. You can close this window.`}
             </p>
         );
@@ -130,20 +131,20 @@ const ExtensionAuthorize = () => {
     };
 
     return (
-        <div className="flex flex-col gap-4">
-            <h1 className="text-center text-xl font-semibold">{isNativeApp ? t`Sign in to the Neore desktop app` : t`Connect the Anole browser extension`}</h1>
-            <p className="text-muted-foreground text-center text-sm">
+        <div className="flex max-w-[34rem] flex-col gap-6">
+            <h1 className={AUTH_TITLE}>{isNativeApp ? t`Sign in to the Neore desktop app` : t`Connect the Anole browser extension`}</h1>
+            <p className="text-muted-foreground text-base">
                 {isNativeApp
                     ? t`The Neore app on this device will be signed in as ${data.user.email}. Only continue if you started signing in from the app just now.`
                     : t`The extension will be able to read and send chats as ${data.user.email}. You can disconnect it at any time by signing out in the extension or ending its session in your account settings.`}
             </p>
             {error && (
-                <p className="text-destructive text-center text-sm" role="alert">
+                <p className="text-destructive text-base" role="alert">
                     {error}
                 </p>
             )}
-            <div className="flex justify-center gap-2">
-                <Button disabled={isApproving} onClick={() => globalThis.close()} type="button" variant="outline">
+            <div className="flex gap-3">
+                <Button disabled={isApproving} onClick={() => globalThis.close()} size="xl" type="button" variant="outline">
                     {t`Cancel`}
                 </Button>
                 <Button
@@ -151,6 +152,7 @@ const ExtensionAuthorize = () => {
                     onClick={() => {
                         approve().catch(() => undefined);
                     }}
+                    size="xl"
                     type="button"
                 >
                     {isApproving ? t`Connecting…` : t`Connect`}

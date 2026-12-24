@@ -176,6 +176,43 @@ describe(SessionTerminals, () => {
         expect(terminals.live).toBe(4);
     });
 
+    it("counts the commands that run or are starting, not one that exited and was not released", async () => {
+        let finish: ((exit: { exitCode: number | null; signal: string | null }) => void) | undefined;
+        let next = 20;
+        const host = {
+            kill: vi.fn(),
+            output: vi.fn(),
+            release: vi.fn(),
+            start: vi.fn(async () => {
+                next += 1;
+
+                return next - 1;
+            }),
+            wait: vi.fn(
+                async () =>
+                    await new Promise((resolve) => {
+                        finish ??= resolve;
+                    }),
+            ),
+        };
+        const terminals = new SessionTerminals(host as never, () => {});
+
+        await terminals.create(request);
+        expect(terminals.runningCount).toBe(1);
+
+        finish?.({ exitCode: 0, signal: null });
+        await expect.poll(() => terminals.runningCount).toBe(0);
+        expect(terminals.live).toBe(1);
+
+        const pending = deferredHost();
+        const starting = new SessionTerminals(pending.host as never, () => {});
+        const start = starting.create(request);
+
+        expect(starting.runningCount).toBe(1);
+        pending.resolvers[0]?.(1);
+        await start;
+    });
+
     it("frees a command that finished starting after the session ended", async () => {
         const { host, release, resolvers } = deferredHost();
         const terminals = new SessionTerminals(host as never, () => {});
