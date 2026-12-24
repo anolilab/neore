@@ -1,9 +1,10 @@
+import type { SnoozeChoice } from "@neore/client-runtime";
+import { nextSnoozeChoiceAt, snoozeUntil } from "@neore/client-runtime";
 import { useState } from "react";
 import { Alert } from "react-native";
 
 import { isRateLimited } from "@/browser/browser-view-state";
-import type { SnoozeChoice } from "@/chat/thread-actions";
-import { snoozeUntil } from "@/chat/thread-actions";
+import { SNOOZE_CHOICES, snoozedWords, threadText } from "@/chat/thread-text";
 import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 import type { CollectionRow, ThreadRow } from "@/offline/types";
@@ -36,8 +37,6 @@ type Sheet
         | { kind: "picker" };
 
 const NEW_COLLECTION: { color: CollectionColor; name: string } = { color: "blue", name: "" };
-
-const SNOOZE_CHOICES: ReadonlyArray<SnoozeChoice> = ["hour", "tomorrow", "nextWeek"];
 
 /**
  * Everything a person does with collections on the list screen: the menu of a collection, the picker that files the picked chats, the
@@ -144,10 +143,10 @@ export const useCollectionControls = ({
     const snoozeNow = (collection: CollectionRow, choice: SnoozeChoice) =>
         run(async () => {
             const until = snoozeUntil(choice, new Date());
-            const snoozed = await snoozeAll(getClient(), collection.id, until, Date.now());
+            const snoozed = await snoozeAll(getClient(), collection.id, until, nextSnoozeChoiceAt(Date.now()));
 
             onChange({ kind: "reread" });
-            notify(snoozed.length === 0 ? text.snoozedNone : fill(text.snoozedUntil, { when: new Date(until).toLocaleString() }));
+            notify(snoozed.length === 0 ? text.snoozedNone : snoozedWords(until, threadText()));
         }, text.snoozeFailed);
 
     const saveName = (values: { color: CollectionColor; name: string }, collection: CollectionRow | undefined) => {
@@ -237,7 +236,7 @@ export const useCollectionControls = ({
 
         if (current.kind === "snooze") {
             const { collection } = current;
-            const labels: Record<SnoozeChoice, string> = { hour: text.snoozeHour, nextWeek: text.snoozeNextWeek, tomorrow: text.snoozeTomorrow };
+            const labels = threadText();
 
             return {
                 options: SNOOZE_CHOICES.map((choice) => {
