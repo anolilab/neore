@@ -16,6 +16,8 @@ interface SkillToolPickerProps {
     /** Tool names that are unavailable here (e.g. already chosen in the other list). */
     conflicting?: string[];
     description?: string;
+    /** No choice can be changed. */
+    disabled?: boolean;
     errorMessage?: string;
     legend: string;
     onChange: (value: string[]) => void;
@@ -28,7 +30,7 @@ interface SkillToolPickerProps {
  * group for assistive tech; each checkbox is labelled by its tool name and
  * described by the tool's description.
  */
-const SkillToolPicker = ({ conflicting = NO_TOOLS, description, errorMessage, legend, onChange, tools, value }: SkillToolPickerProps) => {
+const SkillToolPicker = ({ conflicting = NO_TOOLS, description, disabled = false, errorMessage, legend, onChange, tools, value }: SkillToolPickerProps) => {
     const baseId = useId();
     const selected = useMemo(() => new Set(value), [value]);
     const conflictingSet = useMemo(() => new Set(conflicting), [conflicting]);
@@ -73,7 +75,7 @@ const SkillToolPicker = ({ conflicting = NO_TOOLS, description, errorMessage, le
                                     <Checkbox
                                         aria-describedby={`${id}-description`}
                                         checked={isSelected}
-                                        disabled={!isSelected && conflictingSet.has(tool.name)}
+                                        disabled={disabled || (!isSelected && conflictingSet.has(tool.name))}
                                         id={id}
                                         onCheckedChange={(checked) => toggle(tool.name, checked === true)}
                                     />

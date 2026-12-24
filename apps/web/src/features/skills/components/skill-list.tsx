@@ -18,7 +18,7 @@ import { createJsZip } from "@/lib/zip";
 
 import { buildSkillDownload, saveBlob } from "../lib/skill-archive";
 import type { SkillFormValues } from "../lib/skill-form";
-import { toSkillPayload } from "../lib/skill-form";
+import { isPluginManaged, orgAccessToSave, toSkillPayload } from "../lib/skill-form";
 import MarketplaceSkillDetailDialog from "./marketplace-skill-detail-dialog";
 import type { SkillBuilderSaved } from "./skill-builder-dialog";
 import SkillBuilderDialog from "./skill-builder-dialog";
@@ -171,15 +171,46 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
         [setBuilderSetup, t],
     );
 
-    const handleEditSkill = useCallback((skill: SavedSkill) => {
-        setEditingSkill(skill);
-        setIsDialogOpen(true);
-    }, []);
+    // The list is a cached read, and a save is refused when the row moved since the editor opened: it opens on the row as it is now.
+    const handleEditSkill = useCallback(
+        async (skill: SavedSkill) => {
+            try {
+                const current = await crpcClient.query(api.skills.functions.getSkill, { skillId: skill._id });
+
+                if (!current) {
+                    toast.error(t`This skill is no longer available.`);
+                    setLocalReloadKey((key) => key + 1);
+
+                    return;
+                }
+
+                // What a reader who is not the owner is not sent comes from the listed row.
+                setEditingSkill({ ...skill, ...current });
+                setIsDialogOpen(true);
+            } catch (error) {
+                toast.error(error instanceof Error && error.message ? error.message : t`Failed to load skills`);
+            }
+        },
+        [crpcClient, t],
+    );
 
     const handleCloseDialog = useCallback(() => {
         setIsDialogOpen(false);
         setEditingSkill(null);
     }, []);
+
+    // A level saved after the skill. A failure here leaves the skill saved, so it is reported, not thrown: the dialog closes rather
+    // than offering to create the skill a second time.
+    const saveOrgAccess = useCallback(
+        async (skillId: SavedSkill["_id"], access: ReturnType<typeof orgAccessToSave>) => {
+            try {
+                await crpcClient.mutation(api.skills.functions.setSkillOrgAccess, { access, skillId });
+            } catch (error) {
+                toast.error(error instanceof Error && error.message ? error.message : t`The skill was saved, but who may edit it could not be changed.`);
+            }
+        },
+        [crpcClient, t],
+    );
 
     // Errors propagate to the dialog, which reports them and stays open.
     const handleSubmitSkill = useCallback(
@@ -187,25 +218,46 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
             if (editingSkill) {
                 const payload = toSkillPayload(values, editingSkill.config);
                 const isOwner = editingSkill.userId === currentUserId;
+                // The server decides whether the level changes: what this form read may be old.
+                const hasLevel = isOwner && values.visibility === "organization" && editingSkill.organizationId !== undefined && !isPluginManaged(editingSkill);
+                const access = orgAccessToSave(values.orgAccess, editingSkill.orgAccess);
+                // Editing is taken back before the new content is saved, so members never hold it over that content: a failure here
+                // saves nothing. A skill being shared by this save has no level to set until it is.
+                const isTakingEditingBack = hasLevel && values.orgAccess === "view" && editingSkill.visibility === "organization";
+
+                if (isTakingEditingBack) {
+                    await crpcClient.mutation(api.skills.functions.setSkillOrgAccess, { access, skillId: editingSkill._id });
+                }
 
                 await crpcClient.mutation(api.skills.functions.updateSkill, {
                     ...payload,
+                    baseUpdatedAt: editingSkill.updatedAt,
                     skillId: editingSkill._id,
                     // Only the owner may re-scope; sending it unchanged from anyone else is refused.
                     visibility: isOwner ? payload.visibility : undefined,
                 });
                 toast.success(t`Skill updated`);
+
+                if (hasLevel && !isTakingEditingBack) {
+                    await saveOrgAccess(editingSkill._id, access);
+                }
             } else {
-                await crpcClient.mutation(api.skills.functions.createSkill, {
+                const skillId = await crpcClient.mutation(api.skills.functions.createSkill, {
                     ...toSkillPayload(values),
                     source: { type: "editor" },
                 });
+
                 toast.success(t`Skill created`);
+
+                // A new skill has no level, which is view only.
+                if (values.visibility === "organization" && values.orgAccess === "edit") {
+                    await saveOrgAccess(skillId, "edit");
+                }
             }
 
             setLocalReloadKey((key) => key + 1);
         },
-        [crpcClient, currentUserId, editingSkill, t],
+        [crpcClient, currentUserId, editingSkill, saveOrgAccess, t],
     );
 
     const handleConfirmDelete = useCallback(async () => {
@@ -244,7 +296,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
 
                     // A fork is the caller's own, so this is the owner's full row.
                     if (forked?.isOwner) {
-                        handleEditSkill(forked);
+                        await handleEditSkill(forked);
                     }
                 } else {
                     await crpcClient.mutation(api.skills.marketplace.uninstallSkill, { skillId: skill._id });

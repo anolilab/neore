@@ -20,9 +20,10 @@ import VariableDefinitions from "@/features/prompts/components/variable-definiti
 import { syncVariablesWithContent } from "@/features/prompts/lib/prompt-variables";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import type { EditableSkill, SkillFormMessageKey, SkillFormValues, SkillVisibility } from "../lib/skill-form";
+import type { EditableSkill, SkillFormMessageKey, SkillFormValues, SkillOrgAccess, SkillVisibility } from "../lib/skill-form";
 import {
     getSkillFormDefaults,
+    isPluginManaged,
     SKILL_CATEGORIES,
     SKILL_DESCRIPTION_MAX,
     SKILL_NAME_MAX,
@@ -107,6 +108,7 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
     const crpc = useCRPC();
     const messageFor = useMessages();
     const visibilityLabelId = useId();
+    const accessLabelId = useId();
     const modelLabelId = useId();
     const voiceOptionsId = useId();
     const [toolsOpen, setToolsOpen] = useState(() => !!(editingSkill?.config?.additionalTools?.length || editingSkill?.config?.disabledTools?.length));
@@ -150,6 +152,9 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
     });
 
     const submitLabel = editingSkill ? t`Save changes` : t`Create skill`;
+    // At level `edit` nobody reviews a write, so which tools the skill has stays the owner's.
+    const toolsLocked = !isOwner && editingSkill?.visibility === "organization" && editingSkill.orgAccess === "edit";
+    const accessItems: Record<SkillOrgAccess, string> = { edit: t`Can edit`, view: t`View only` };
 
     const applyDraft = (draft: SkillDraft) => {
         form.setFieldValue("name", draft.name);
@@ -411,6 +416,9 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
                                     }
                                 />
                                 <CollapsibleContent className="space-y-6 pt-4">
+                                    {toolsLocked && (
+                                        <p className="text-muted-foreground text-xs">{t`Only the owner can change which tools this skill uses.`}</p>
+                                    )}
                                     <form.Subscribe
                                         selector={(state) => {
                                             return {
@@ -426,6 +434,7 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
                                                         <SkillToolPicker
                                                             conflicting={disabledTools}
                                                             description={t`Tools the skill needs even when the current chat mode would not load them.`}
+                                                            disabled={toolsLocked}
                                                             legend={t`Extra tools`}
                                                             onChange={field.handleChange}
                                                             tools={tools}
@@ -438,6 +447,7 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
                                                         <SkillToolPicker
                                                             conflicting={additionalTools}
                                                             description={t`Tools the assistant must not use while this skill runs.`}
+                                                            disabled={toolsLocked}
                                                             errorMessage={field.state.meta.errors[0] ? String(field.state.meta.errors[0]) : undefined}
                                                             legend={t`Disabled tools`}
                                                             onChange={field.handleChange}
@@ -499,6 +509,40 @@ const SkillFormDialogBody = ({ canShareWithOrganization, editingSkill, isOwner =
                                     </div>
                                 )}
                             </form.AppField>
+
+                            {isOwner && !(editingSkill && isPluginManaged(editingSkill)) && (
+                                <form.Subscribe selector={(state) => state.values.visibility}>
+                                    {(visibility) =>
+                                        visibility === "organization" && (
+                                            <form.AppField name="orgAccess">
+                                                {(field) => (
+                                                    <div className="space-y-2">
+                                                        <Label id={accessLabelId}>{t`Members of the organization`}</Label>
+                                                        <Select
+                                                            items={accessItems}
+                                                            onValueChange={(value) => field.handleChange(value === "edit" ? "edit" : "view")}
+                                                            value={field.state.value}
+                                                        >
+                                                            <SelectTrigger aria-labelledby={accessLabelId}>
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="view">{accessItems.view}</SelectItem>
+                                                                <SelectItem value="edit">{accessItems.edit}</SelectItem>
+                                                            </SelectContent>
+                                                        </Select>
+                                                        <p className="text-muted-foreground text-xs">
+                                                            {field.state.value === "edit"
+                                                                ? t`Every member can change what this skill tells the assistant, without review.`
+                                                                : t`Members can use it. Organization owners and admins can still edit it.`}
+                                                        </p>
+                                                    </div>
+                                                )}
+                                            </form.AppField>
+                                        )
+                                    }
+                                </form.Subscribe>
+                            )}
                         </div>
                     </DialogPanel>
                     <DialogFooter className="border-border/50 border-t" variant="bare">

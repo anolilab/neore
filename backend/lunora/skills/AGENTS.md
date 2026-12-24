@@ -2,6 +2,16 @@
 
 ## INVARIANTS
 
+- **Who writes an organization skill** (`access.ts`): the owner and the organization's admins; at `orgAccess: "edit"` any member of it.
+  The owner alone sets the level (`setSkillOrgAccess`); `none` clears it, never `null` or a removal. A level applies only while the
+  skill is shared with its organization. The `skills` RLS `update` predicate (`lib/rls/policies.ts`) spells the same rule: change both.
+  At `edit` the tool set, `searchMode` included, stays the owner's (`changesSkillTools`): nobody reviews such a write. Unsharing
+  writes `none`, and a level is set only while the row still reads shared. The editor takes `edit` back before it saves content.
+- Every `updateSkill` write is one `patchIf` on the `currentVersion` and `updatedAt` read (on the primary), metadata-only saves
+  included; `baseUpdatedAt` refuses a form opened on an older row, so the editor opens on `getSkill`, not the listed row. The
+  revision is inserted first: a refusal rolls back the shard, never D1. A lost race is CONFLICT.
+- Shares, unshares, level changes and writes by someone else are recorded in the sharing history (`sharing-history/AGENTS.md`) by
+  `recordSkillEvent`, which never fails the write: a skill write spans D1 and shard rows, and only the shard's roll back.
 - **Learned procedures** (`learnedSkills`, `learned.ts`): the user's own procedures, written by the assistant. They are
   never shared or put in `skills`. Each has one scope: the user's own, one bot's or one project's (`botId` / `projectId`,
   never both). Every write goes through `saveLearnedSkill`:

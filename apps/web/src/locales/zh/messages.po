@@ -6725,6 +6725,7 @@ msgstr "可评论"
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/pages/components/page-share-dialog.tsx
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-form-dialog.tsx
 msgid "Can edit"
 msgstr "可编辑"
 
@@ -14565,6 +14566,10 @@ msgstr "每小时，第 {minute} 分钟"
 #: src/features/marketing/components/landing-page.tsx
 msgid "Every leading AI model. One conversation."
 msgstr "所有领先 AI 模型，一场对话。"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Every member can change what this skill tells the assistant, without review."
+msgstr "任何成员都可以在未经审核的情况下修改此技能给助手的指示。"
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Every member can read this chat. They cannot change it."
@@ -22813,9 +22818,21 @@ msgstr "成员"
 msgid "Members by default"
 msgstr "成员默认权限"
 
+#: src/features/skills/components/skill-item.tsx
+msgid "Members can edit"
+msgstr "成员可编辑"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Members can use it. Organization owners and admins can still edit it."
+msgstr "成员可以使用。组织所有者和管理员仍可编辑。"
+
 #: src/features/knowledge/components/collection-dialog.tsx
 msgid "Members of {organizationName} can attach this collection and the AI can cite it for them. Only you can change it."
 msgstr "{organizationName} 的成员可以附加此集合，AI 也可以为他们引用它。只有你可以修改它。"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Members of the organization"
+msgstr "组织成员"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Members of your active organization can use it."
@@ -26432,6 +26449,10 @@ msgstr "仅扫描了最新的运行记录，因此可能缺少较早的模型。
 #: src/features/projects/components/project-tools-option.tsx
 msgid "Only the ones I tick below"
 msgstr "仅限我在下方勾选的"
+
+#: src/features/skills/components/skill-form-dialog.tsx
+msgid "Only the owner can change which tools this skill uses."
+msgstr "只有所有者可以更改此技能使用的工具。"
 
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only the owner can change who sees this skill."
@@ -38932,6 +38953,10 @@ msgstr "无法读取仓库的大小。"
 msgid "The skill could not be imported."
 msgstr "无法导入该技能。"
 
+#: src/features/skills/components/skill-list.tsx
+msgid "The skill was saved, but who may edit it could not be changed."
+msgstr "技能已保存，但无法更改可编辑它的人。"
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "此机器人的聊天会列出并可通过斜杠命令运行的技能，以及其新聊天开始所在的项目。"
@@ -40205,6 +40230,7 @@ msgid "This sign-in link is incomplete. Start signing in from the extension agai
 msgstr "此登录链接不完整。请从扩展中重新开始登录。"
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
+#: src/features/skills/components/skill-list.tsx
 msgid "This skill is no longer available."
 msgstr "此技能已不可用。"
 
@@ -43083,8 +43109,13 @@ msgid "View on Google Maps"
 msgstr "在 Google 地图上查看"
 
 #: src/features/sharing-history/lib/describe-event.ts
+#: src/features/skills/components/skill-form-dialog.tsx
 msgid "View only"
 msgstr "仅查看"
+
+#: src/features/skills/components/skill-item.tsx
+msgid "View only for members"
+msgstr "成员仅可查看"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx
 msgid "View Privacy Policy"

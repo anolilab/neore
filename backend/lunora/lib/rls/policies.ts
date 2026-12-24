@@ -414,7 +414,7 @@ const RULES: Record<string, TableRules> = {
     },
 
     // Owner, public, or shared with the caller's organization (`canReadSkill`);
-    // org admins manage org-shared skills (`canWriteSkill`).
+    // org admins manage org-shared skills, and members edit those at level `edit` (`canWriteSkill`).
     skills: {
         delete: (scope, row) => ownsRow(scope, row) || (row.visibility === "organization" && isOrganizationAdmin(scope, row.organizationId)),
         insert: (scope, row) => ownsRow(scope, row),
@@ -428,7 +428,11 @@ const RULES: Record<string, TableRules> = {
                 ],
             };
         },
-        update: (scope, row) => ownsRow(scope, row) || (row.visibility === "organization" && isOrganizationAdmin(scope, row.organizationId)),
+        update: (scope, row) =>
+            ownsRow(scope, row) ||
+            (row.visibility === "organization" &&
+                (isOrganizationAdmin(scope, row.organizationId) ||
+                    (row.orgAccess === "edit" && typeof row.organizationId === "string" && scope.organizations.includes(row.organizationId)))),
     },
 
     streamingMessages: threadScoped({ hasUserId: true }),

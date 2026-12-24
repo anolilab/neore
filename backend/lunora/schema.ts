@@ -4122,6 +4122,11 @@ export const schema = defineSchema({
         icon: v.optional(v.string()),
         instructions: v.string(),
         name: v.string(),
+        /**
+         * What the other members of the organization a skill is shared with may do, set by its owner (`skills/access.ts`). Absent or
+         * `none` = no level: the owner and the organization's admins edit. Cleared by writing `none`, never `null` or a removal.
+         */
+        orgAccess: v.optional(v.union(v.literal("none"), v.literal("view"), v.literal("edit"))),
         organizationId: v.optional(v.string()),
         pluginInstallId: v.optional(v.string()),
         pluginMarker: v.optional(v.string()),
