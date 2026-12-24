@@ -70,6 +70,17 @@ const firstText = (reason: unknown): string | undefined => {
     return undefined;
 };
 
+/** `message` of a JSON error body that was cut off before its end, as a long one is. */
+const CUT_MESSAGE = /"message":("(?:[^"\\]|\\.)*")/u;
+
+const cutMessageOf = (body: string | undefined): string | undefined => {
+    try {
+        return JSON.parse(CUT_MESSAGE.exec(body ?? "")?.[1] ?? "") as string;
+    } catch {
+        return undefined;
+    }
+};
+
 /** The host's words in a JSON error body: `message`, OAuth's `error_description`, the first of GraphQL's `errors`, else `error`. */
 const messageOf = (body: string | undefined): string | undefined => {
     try {
@@ -98,7 +109,7 @@ const messageOf = (body: string | undefined): string | undefined => {
 
         return typeof parsed.error === "string" ? parsed.error : undefined;
     } catch {
-        return undefined;
+        return cutMessageOf(body);
     }
 };
 
