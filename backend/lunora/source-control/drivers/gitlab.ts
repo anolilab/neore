@@ -1,24 +1,28 @@
 /**
- * The GitLab driver, as far as it goes: a merge request, its files, commits, jobs, threads and reviews. One driver per server, since
- * a self-managed one has its own origin and may sit under a path (`https://example.com/gitlab`). Every call goes through
- * the `HostRequest` the caller bound to that origin, so the token reaches nowhere else.
+ * The GitLab driver: its assembly, and the reads of one merge request, its files and its commits. One driver per server, since a
+ * self-managed one has its own origin and may sit under a path (`https://example.com/gitlab`). Every call goes through the
+ * `HostRequest` the caller bound to that origin, so the token reaches nowhere else.
  *
  * Shapes and limits are from GitLab's REST and GraphQL documentation (read 2026-12-24): lists page by 100, a list past
- * 10,000 rows names no total, and a diff holds 1000 files unless a server's administrator changed that.
+ * 10,000 rows names no total, and a diff holds 1000 files unless a server's administrator changed that. Reading files needs
+ * GitLab 15.7 or later.
  */
 import z from "zod/v4";
 
+import type { HostCapabilityReport } from "../capabilities";
 import type { HostDriver } from "../driver";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import { pathOnServer } from "../repo-address";
 import { discard, readJson } from "../response";
-import type { FileStatus, InboxPage, InboxSection, PullRequestDetail, PullRequestFile, PullRequestRef, PullRequestSummary } from "../types";
-import { gitlabChanges } from "./gitlab-changes";
+import type { FileStatus, PullRequestDetail, PullRequestFile, PullRequestRef } from "../types";
+import { GITLAB_MAX_REVIEWERS_PER_CALL, gitlabChanges } from "./gitlab-changes";
 import { gitlabChecks } from "./gitlab-checks";
 import { gitlabComments } from "./gitlab-comments";
-import type { GitlabServer, MergeRequest } from "./gitlab-host";
-import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, readable, readList, totalOf, userSchema } from "./gitlab-host";
+import type { GitlabServer } from "./gitlab-host";
+import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, readable, readList, refused, totalOf } from "./gitlab-host";
+import { gitlabInbox } from "./gitlab-inbox";
+import { gitlabIssueReader } from "./gitlab-issues";
 import { gitlabMerge, mergeStateOf } from "./gitlab-merge";
 import { gitlabReviews } from "./gitlab-review";
 import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
@@ -27,66 +31,104 @@ import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
 const GITLAB_FILE_LIMIT = 1000;
 /** Commits read for one merge request: ours, the host sets none. */
 const GITLAB_COMMIT_LIMIT = 1000;
-
-const INBOX_PAGE_SIZE = 30;
-const MAX_INBOX_PAGE = 100;
 const MAX_FILE_PAGE = GITLAB_FILE_LIMIT / GITLAB_PAGE_SIZE;
 const MAX_COMMIT_PAGE = GITLAB_COMMIT_LIMIT / GITLAB_PAGE_SIZE;
 
-/** The members of the interface this driver has so far. */
-type GitlabDriver = Pick<
-    HostDriver,
-    | "apiOrigin"
-    | "approveRun"
-    | "compareWithBase"
-    | "createPullRequest"
-    | "editComment"
-    | "editPullRequest"
-    | "findOpenPullRequest"
-    | "getBranchSha"
-    | "getMergeStatus"
-    | "getPullRequest"
-    | "headers"
-    | "isReviewerLogin"
-    | "kind"
-    | "listChecks"
-    | "listCommits"
-    | "listDiscussions"
-    | "listFiles"
-    | "listInbox"
-    | "listReviews"
-    | "listRunsAwaitingApproval"
-    | "listThreads"
-    | "mergePullRequest"
-    | "normalizeRepository"
-    | "postComment"
-    | "pullRequestUrl"
-    | "readCheckLog"
-    | "readComparison"
-    | "readLogin"
-    | "replyToThread"
-    | "requestReviewers"
-    | "rerunCheck"
-    | "revertPullRequest"
-    | "reviewSubmittedAt"
-    | "setAutoMerge"
-    | "setThreadResolved"
-    | "submitReview"
-    | "webOrigin"
->;
+const NATIVE = { degradation: "none", supported: true } as const;
+const NOT_OFFERED = { reason: "not_offered", supported: false } as const;
 
-const listedSchema = z.object({
-    author: userSchema.nullable(),
-    created_at: z.string(),
-    draft: z.boolean().optional(),
-    iid: z.int(),
-    labels: z.array(z.string()).optional(),
-    references: z.object({ full: z.string() }),
-    title: z.string(),
-    updated_at: z.string(),
-    user_notes_count: z.number().optional(),
-    web_url: z.string(),
-});
+/** Declared for every server alike; what needs a newer one says so, and is refused with that reason on an older one. */
+export const GITLAB_CAPABILITIES: HostCapabilityReport = {
+    groups: {
+        checks: {
+            approveRuns: {
+                degradation: "divergent",
+                note: "Lists the merge request pipeline a fork's change has not had in this project, and manual jobs that hold the pipeline. GitLab itself holds nothing back.",
+                supported: true,
+            },
+            requiredState: {
+                degradation: "divergent",
+                note: "GitLab requires a pipeline, not single checks: every job counts unless it may fail.",
+                supported: true,
+            },
+            rerun: NATIVE,
+        },
+        freshness: {
+            conditionalPolling: {
+                degradation: "divergent",
+                note: "An unchanged list answers without its content, but still counts against the server's rate limit.",
+                supported: true,
+            },
+            webhooks: NATIVE,
+        },
+        inbox: {
+            drafts: NATIVE,
+            mine: NATIVE,
+            needsMyReview: { degradation: "synthetic", note: "An older server also lists merge requests you have already reviewed.", supported: true },
+            readyToMerge: {
+                degradation: "synthetic",
+                note: "What GitLab calls mergeable. One it has not checked lately is missing until it has.",
+                supported: true,
+            },
+        },
+        issues: {
+            read: {
+                degradation: "divergent",
+                note: "In a list, the merge requests that would close an issue include closed ones.",
+                supported: true,
+            },
+        },
+        merge: {
+            auto: { degradation: "divergent", note: "Offered only while GitLab has something to wait for.", supported: true },
+            now: {
+                degradation: "divergent",
+                note: "The project decides between a merge commit and a fast-forward; only squashing can be chosen.",
+                supported: true,
+            },
+            stack: NOT_OFFERED,
+        },
+        pullRequest: {
+            checks: NATIVE,
+            commits: NATIVE,
+            conversation: NATIVE,
+            create: NATIVE,
+            description: NATIVE,
+            diff: NATIVE,
+            edit: NATIVE,
+            files: NATIVE,
+            guide: NATIVE,
+            revert: {
+                degradation: "divergent",
+                note: "Makes a branch in the project first. Several commits merged by fast-forward cannot be reverted in one step.",
+                supported: true,
+            },
+        },
+        review: {
+            batchedSubmit: {
+                degradation: "divergent",
+                note: "Comments are staged as drafts and published by one call; an approval follows as a second one.",
+                supported: true,
+            },
+            editComments: NATIVE,
+            lineComments: NATIVE,
+            replies: { degradation: "divergent", note: "A reply is posted at once, not with the rest of the review.", supported: true },
+            resolveThreads: NATIVE,
+            verdictApprove: NATIVE,
+            verdictComment: NATIVE,
+            verdictRequestChanges: {
+                degradation: "divergent",
+                note: "Needs GitLab 19.2 or later, and a reviewer who may approve the merge request.",
+                supported: true,
+            },
+            viewedMarks: NOT_OFFERED,
+        },
+        reviewers: {
+            request: { degradation: "divergent", note: "Projects on GitLab's free tier allow one reviewer.", supported: true },
+        },
+    },
+    reportedAt: 0,
+    version: 1,
+};
 
 const statsSchema = z.object({
     mergeRequest: z
@@ -170,83 +212,14 @@ const toFile = (file: z.infer<typeof diffSchema>): PullRequestFile => {
     };
 };
 
-const SECTION_QUERY: Partial<Record<InboxSection, (login: string) => Record<string, string>>> = {
-    // `wip` is deprecated since 19.0 for `draft`, which older servers ignore: they would then list every merge request here.
-    drafts: () => {
-        return { scope: "created_by_me", wip: "yes" };
-    },
-    mine: () => {
-        return { scope: "created_by_me" };
-    },
-    // By name, not the newer `reviews_for_me` scope, which older servers refuse. One the user already approved stays listed:
-    // the host has no filter that drops it here.
-    needsMyReview: (login) => {
-        return { reviewer_username: login, scope: "all", wip: "no" };
-    },
-};
-
-export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
+export const createGitlabDriver = (gitlab: GitlabServer): HostDriver => {
     const host = createGitlabHost(gitlab);
     const { listReviewers, ...reviews } = gitlabReviews(host);
-    const { api, mergeRequestPath, projectPath, pullRequestUrl, readLogin, readMergeRequest, server, webUrl } = host;
-    const askGraphql = async <T>(request: HostRequest, query: string, mergeRequest: MergeRequest, schema: z.ZodType<T>): Promise<T> =>
-        await host.askGraphql(request, query, byId(mergeRequest), schema);
-
-    const toSummary = (item: z.infer<typeof listedSchema>): PullRequestSummary[] => {
-        const url = webUrl(item.web_url);
-        const [project = ""] = item.references.full.split("!", 1);
-
-        return url === null || !isProject(project)
-            ? []
-            : [
-                  {
-                      authorLogin: item.author?.username ?? "ghost",
-                      commentCount: item.user_notes_count ?? 0,
-                      createdAt: toMs(item.created_at),
-                      draft: item.draft === true,
-                      labels: item.labels ?? [],
-                      number: item.iid,
-                      repository: `${server}/${project}`,
-                      title: item.title,
-                      updatedAt: toMs(item.updated_at),
-                      url,
-                  },
-              ];
-    };
-
-    const listInbox = async (request: HostRequest, section: InboxSection, page: number): Promise<InboxPage> => {
-        const current = clampPage(page, MAX_INBOX_PAGE);
-        const filter = SECTION_QUERY[section];
-
-        // Not declared by the driver: the page never asks for it.
-        if (filter === undefined) {
-            return { hasMore: false, items: [], page: current, total: 0 };
-        }
-
-        const response = await request(`${api}/merge_requests`, {
-            query: {
-                ...filter(await readLogin(request)),
-                non_archived: "true",
-                order_by: "updated_at",
-                page: current,
-                per_page: INBOX_PAGE_SIZE,
-                state: "opened",
-            },
-        });
-        const rows = await readList(response);
-
-        return {
-            hasMore: hasNextPage(response) && current < MAX_INBOX_PAGE,
-            items: readable(listedSchema, rows).flatMap((item) => toSummary(item)),
-            page: current,
-            total: totalOf(response, (current - 1) * INBOX_PAGE_SIZE + rows.length),
-        };
-    };
 
     const getPullRequest = async (request: HostRequest, ref: PullRequestRef): Promise<PullRequestDetail> => {
-        const mergeRequest = await readMergeRequest(request, ref);
+        const mergeRequest = await host.readMergeRequest(request, ref);
         // The REST answer has no line, file or commit count that is a number; GraphQL has them.
-        const { mergeRequest: counted } = await askGraphql(request, STATS_QUERY, mergeRequest, statsSchema);
+        const { mergeRequest: counted } = await host.askGraphql(request, STATS_QUERY, byId(mergeRequest), statsSchema);
 
         if (counted == null) {
             throw new HostApiError("The merge request was not found", 404);
@@ -277,7 +250,7 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
             state: stateOf(mergeRequest.state),
             title: mergeRequest.title,
             updatedAt: toMs(mergeRequest.updated_at),
-            url: webUrl(mergeRequest.web_url) ?? pullRequestUrl(ref),
+            url: host.webUrl(mergeRequest.web_url) ?? host.pullRequestUrl(ref),
         };
     };
 
@@ -286,12 +259,13 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
         ...gitlabChanges(host, listReviewers),
         ...gitlabChecks(host),
         ...gitlabComments(host),
+        ...gitlabInbox(host),
         ...gitlabMerge(host),
         ...reviews,
         compareWithBase: async (request, ref, baseBranch, headSha) => {
-            const path = mergeRequestPath(ref);
+            const path = host.mergeRequestPath(ref);
             const [mergeRequest, commits] = await Promise.all([
-                readMergeRequest(request, ref, { include_diverged_commits_count: "true" }),
+                host.readMergeRequest(request, ref, { include_diverged_commits_count: "true" }),
                 request(`${path}/commits`, { query: { per_page: 1 } }),
             ]);
             const rows = await readList(commits);
@@ -305,17 +279,18 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
         getBranchSha: async (request, repo, branch) => {
             const found = z
                 .object({ commit: z.object({ id: z.string() }) })
-                .safeParse(await readJson(await request(`${projectPath(repo)}/repository/branches/${encodeURIComponent(branch)}`)));
+                .safeParse(await readJson(await request(`${host.projectPath(repo)}/repository/branches/${encodeURIComponent(branch)}`)));
 
             return found.success ? found.data.commit.id : undefined;
         },
         getPullRequest,
         headers: { Accept: "application/json", "User-Agent": "neore-chat" },
+        issues: gitlabIssueReader(host),
         kind: "gitlab",
         listCommits: async (request, ref, page) => {
             const current = clampPage(page, MAX_COMMIT_PAGE);
             const readPage = async (at: number): Promise<Response> =>
-                await request(`${mergeRequestPath(ref)}/commits`, { query: { page: at, per_page: GITLAB_PAGE_SIZE } });
+                await request(`${host.mergeRequestPath(ref)}/commits`, { query: { page: at, per_page: GITLAB_PAGE_SIZE } });
             // The host lists the newest first and this lists the oldest first, so its last page is our first one.
             const newest = await readPage(1);
             const pages = Math.max(1, Math.ceil(commitTotalOf(newest, 0) / GITLAB_PAGE_SIZE));
@@ -341,12 +316,12 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
         },
         listFiles: async (request, ref, page) => {
             const current = clampPage(page, MAX_FILE_PAGE);
-            const response = await request(`${mergeRequestPath(ref)}/diffs`, { query: { page: current, per_page: GITLAB_PAGE_SIZE } });
+            const response = await request(`${host.mergeRequestPath(ref)}/diffs`, { query: { page: current, per_page: GITLAB_PAGE_SIZE } });
             let files = readable(diffSchema, await readList(response)).map((file) => toFile(file));
 
             // A left-out diff has no lines to count, and a file read as unchanged would be passed over in a review.
             if (files.some((file) => file.patch === null)) {
-                const stats = await askGraphql(request, FILE_STATS_QUERY, await readMergeRequest(request, ref), fileStatsSchema);
+                const stats = await host.askGraphql(request, FILE_STATS_QUERY, byId(await host.readMergeRequest(request, ref)), fileStatsSchema);
                 const counts = new Map(stats.mergeRequest?.diffStats?.map(({ additions, deletions, path }) => [path, { additions, deletions }]));
 
                 files = files.map((file) => (file.patch === null ? { ...file, ...counts.get(file.path) } : file));
@@ -354,19 +329,33 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
 
             return { files: fitPatches(files), hasMore: hasNextPage(response) && current < MAX_FILE_PAGE, page: current };
         },
-        listInbox,
-        normalizeRepository: (input) => {
-            const project = pathOnServer(input.trim(), server);
-
-            return project !== null && isProject(project) ? `${server}/${project}` : null;
+        // GitLab keeps no such marks for its API: its own page has them in the browser alone.
+        listViewed: async () => {
+            return { endCursor: null, hasMore: false, items: [] };
         },
-        pullRequestUrl,
+        normalizeRepository: (input) => {
+            const project = pathOnServer(input.trim(), host.server);
+
+            return project !== null && isProject(project) ? `${host.server}/${project}` : null;
+        },
+        pullRequestUrl: host.pullRequestUrl,
         readComparison: async (request, ref) => {
-            const mergeRequest = await readMergeRequest(request, ref);
+            const mergeRequest = await host.readMergeRequest(request, ref);
 
             return { baseBranch: mergeRequest.target_branch, baseSha: mergeRequest.diff_refs?.start_sha ?? "", headSha: headOf(mergeRequest) };
         },
-        readLogin,
+        readLogin: host.readLogin,
+        setViewed: async () => {
+            throw refused("GitLab does not keep which files you have viewed.");
+        },
+        view: {
+            capabilities: GITLAB_CAPABILITIES,
+            connectorSlug: "",
+            label: "GitLab",
+            limits: { commits: GITLAB_COMMIT_LIMIT, files: GITLAB_FILE_LIMIT, reviewers: GITLAB_MAX_REVIEWERS_PER_CALL },
+            requestNoun: "merge request",
+        },
+        webhookScheme: "gitlab-token",
         webOrigin: host.webRoot,
     };
 };
