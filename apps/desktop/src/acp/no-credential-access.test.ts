@@ -81,6 +81,7 @@ const ELICITATION = /elicitation/iu;
 const GIVES_A_HANDLER = /\brequest: /u;
 const OPENS_AN_AGENT = /withAgent\(/u;
 const OPEN_LINK_CALL = /openLink\(/gu;
+const OPENS_AN_ADDRESS = /\bopenLink\b|\bopenExternal\b|\bshell\.open/u;
 const OPEN_SIGNATURE = /acpSignInOpen: \(agentKey: string\) =>/u;
 const START_SIGNATURE = /acpSignInStart: \(agentKey: string, methodId: string\) =>/u;
 
@@ -93,12 +94,25 @@ describe("the agent sign-in flow", () => {
         expect(found).toStrictEqual([]);
     });
 
-    it("is the only code that handles an elicitation", () => {
+    it("is the only code that handles a link elicitation; a form question is the session's and `question.ts`, which open and write nothing", () => {
         const found = allSources()
             .filter((file) => ELICITATION.test(readFileSync(file, "utf8")))
             .map((file) => relative(REPO_ROOT, file));
 
-        expect(found).toStrictEqual(["apps/desktop/src/acp/manager.ts", "apps/desktop/src/acp/protocol.ts", "apps/desktop/src/acp/sign-in.ts"]);
+        expect(found).toStrictEqual([
+            "apps/desktop/src/acp/manager.ts",
+            "apps/desktop/src/acp/protocol.ts",
+            "apps/desktop/src/acp/question.ts",
+            "apps/desktop/src/acp/session.ts",
+            "apps/desktop/src/acp/sign-in.ts",
+        ]);
+
+        // A form's answer goes to the core and the agent; neither file opens an address, and the mapping writes to no file, log or agent input.
+        for (const name of ["acp/question.ts", "acp/session.ts"]) {
+            expect(desktopFile(name)).not.toMatch(OPENS_AN_ADDRESS);
+        }
+
+        expect(WRITES.filter((pattern) => pattern.test(desktopFile("acp/question.ts")))).toStrictEqual([]);
     });
 
     it("gives a request handler to a connection that opens an agent only from the sign-in code", () => {

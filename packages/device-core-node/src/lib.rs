@@ -21,6 +21,7 @@ use device_core::acp::AcpUpdate;
 use device_core::acp_install::InstallRequest;
 use device_core::acp_install_npm::NpmInstallRequest;
 use device_core::acp_permission::PermissionRequest;
+use device_core::acp_question::{Answer as QuestionAnswer, QuestionRequest};
 use device_core::acp_terminal::TerminalRequest;
 use device_core::engine::{FilesRequest, HostSpec, SettingsUpdate};
 use device_core::envelope::Signed;
@@ -1165,10 +1166,17 @@ impl DeviceCore {
         let request: PermissionRequest = serde_json::from_str(&request)
             .map_err(|_| Error::from_reason("invalid permission request"))?;
         let state = Arc::clone(&self.state);
+        // Queued here, on the calling thread: when the promise exists the request is in the queue, so a stop that
+        // follows cannot cancel an empty one. Only the wait runs on the blocking pool.
+        let started = state.acp_permission_start(request);
 
         blocking(env, move || {
-            serde_json::to_string(&state.acp_permission_ask(request))
-                .map_err(|error| error.to_string())
+            let outcome = match started {
+                Ok(waiting) => state.acp_permission_wait(waiting),
+                Err(outcome) => outcome,
+            };
+
+            serde_json::to_string(&outcome).map_err(|error| error.to_string())
         })
     }
 
@@ -1212,6 +1220,96 @@ impl DeviceCore {
     #[napi]
     pub fn acp_permission_cancel_session(&self, session_id: String) {
         self.state.acp_permission_cancel_session(&session_id);
+    }
+
+    /// Registers a form question from a coding agent (a `QuestionRequest`, JSON) and resolves with the outcome (JSON
+    /// `{"outcome":"answered","answers":[…]}`, `declined`, `cancelled` or `expired`) once it is answered in the device
+    /// window or by the backend, the session was cancelled, the window closed, or the wait ran out.
+    #[napi]
+    pub fn acp_question_ask<'env>(
+        &self,
+        env: &'env Env,
+        request: String,
+    ) -> Result<PromiseRaw<'env, String>> {
+        let request: QuestionRequest = serde_json::from_str(&request)
+            .map_err(|_| Error::from_reason("invalid question request"))?;
+        let state = Arc::clone(&self.state);
+        // Queued here, on the calling thread (see `acp_permission_ask`): once the promise exists the question is in
+        // the queue, and only the wait runs on the blocking pool.
+        let started = state.acp_question_start(request);
+
+        blocking(env, move || {
+            serde_json::to_string(&state.acp_question_wait(started))
+                .map_err(|error| error.to_string())
+        })
+    }
+
+    /// The form questions waiting for the device window (JSON).
+    #[napi]
+    pub fn acp_questions(&self) -> Result<String> {
+        to_json(&self.state.acp_questions())
+    }
+
+    /// The window's answer to one question (`answers` is JSON `[{ id, value }]`), checked against the question's own
+    /// fields. Throws `already_answered` when it is gone and a short reason when an answer does not fit, which leaves
+    /// the question waiting.
+    #[napi]
+    pub fn acp_question_answer(&self, id: f64, answers: String) -> Result<()> {
+        let answers: Vec<QuestionAnswer> = serde_json::from_str(&answers)
+            .map_err(|_| Error::from_reason("the answers are not a list of id and value"))?;
+
+        self.state
+            .acp_question_answer(request_id(id)?, answers)
+            .map_err(Error::from_reason)
+    }
+
+    /// The window's "Decline" for one question.
+    #[napi]
+    pub fn acp_question_decline(&self, id: f64) -> Result<()> {
+        self.state
+            .acp_question_decline(request_id(id)?)
+            .map_err(Error::from_reason)
+    }
+
+    /// Answers every waiting question of one session cancelled. Call when the session is cancelled or ends.
+    #[napi]
+    pub fn acp_question_cancel_session(&self, session_id: String) {
+        self.state.acp_question_cancel_session(&session_id);
+    }
+
+    /// The agent withdrew one question of a session: it is answered cancelled. `false` when it is already gone.
+    #[napi]
+    pub fn acp_question_cancel(&self, session_id: String, request_id: String) -> bool {
+        self.state.acp_question_cancel(&session_id, &request_id)
+    }
+
+    /// Answers the question the backend named (`answers` is JSON `[{ id, value }]`). Throws `already_answered` when it
+    /// is no longer waiting, and a short reason naming a field when an answer does not fit.
+    #[napi]
+    pub fn acp_question_answer_remote(
+        &self,
+        session_id: String,
+        request_id: String,
+        answers: String,
+    ) -> Result<()> {
+        let answers: Vec<QuestionAnswer> = serde_json::from_str(&answers)
+            .map_err(|_| Error::from_reason("the answers are not a list of id and value"))?;
+
+        self.state
+            .acp_question_answer_remote(&session_id, &request_id, answers)
+            .map_err(Error::from_reason)
+    }
+
+    /// Declines the question the backend named. Throws `already_answered` when it is no longer waiting.
+    #[napi]
+    pub fn acp_question_decline_remote(
+        &self,
+        session_id: String,
+        request_id: String,
+    ) -> Result<()> {
+        self.state
+            .acp_question_decline_remote(&session_id, &request_id)
+            .map_err(Error::from_reason)
     }
 
     /// Judges a files ticket (`{ payload, signature }`) as a read would and reads nothing: JSON `{ folderId, folderLabel }` of the

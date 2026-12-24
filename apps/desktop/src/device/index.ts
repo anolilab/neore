@@ -34,6 +34,7 @@ import { findNodeTools } from "../acp/node-tools";
 import { coreGate } from "../acp/permission";
 import { openPreviewWindow } from "../acp/preview/window";
 import { acpSupported, spawnAgent } from "../acp/process";
+import { coreQuestionGate } from "../acp/question";
 import { AgentRegistry } from "../acp/registry";
 import { RemoteAgents } from "../acp/remote-process";
 import { runRequestedStart } from "../acp/requested-start";
@@ -41,7 +42,7 @@ import { ServerAgents } from "../acp/servers";
 import { beginCommitInRoot, commitFolder, coveredPaths, coveringFor } from "../acp/session-root";
 import { AgentSignIn } from "../acp/sign-in";
 import { coreTerminals } from "../acp/terminals";
-import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, SpawnPlan } from "../acp/types";
+import type { AcpUpdate, AcpView, AcpWorktree, PermissionView, QuestionView, SpawnPlan } from "../acp/types";
 import { WorktreeKeeps } from "../acp/worktree-keeps";
 import { folderKey, WorktreeLocks } from "../acp/worktree-locks";
 import { registeredWorktree } from "../acp/worktree-registry";
@@ -94,6 +95,7 @@ import {
     readPreviewRequest,
     readPrompt,
     readPromptAnswer,
+    readQuestionAnswers,
     readRequestId,
     readRequestIds,
     readSearchQuery,
@@ -339,6 +341,16 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         }
     };
 
+    // A question has no text here: what the agent asked is for the window, and a notification is read by anyone looking at the screen.
+    const showAgentQuestion = (agent: string): void => {
+        openLocalWindow();
+        send(state.local?.webContents, LOCAL_EVENT.acp);
+
+        if (Notification.isSupported()) {
+            new Notification({ body: agent, title: "A coding agent has a question for you" }).show();
+        }
+    };
+
     const onEvent = (event: CoreEvent): void => {
         switch (event.type) {
             case "acpPermission": {
@@ -347,6 +359,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             }
             case "acpPermissionsChanged": {
                 // A remote answer took a request out of the queue: the window reads the list again.
+                send(state.local?.webContents, LOCAL_EVENT.acp);
+                break;
+            }
+            case "acpQuestion": {
+                showAgentQuestion(event.agent);
+                break;
+            }
+            case "acpQuestionsChanged": {
+                // An answer from the web, a cancel or an expiry took a question out of the queue: the window reads the list again.
                 send(state.local?.webContents, LOCAL_EVENT.acp);
                 break;
             }
@@ -528,6 +549,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             openSessions: { closed: (sessionId) => core.acpSessionClosed(sessionId), opened: (sessionId) => core.acpSessionOpened(sessionId) },
             // Off the main thread: the plan hashes an installed npm agent's files before it answers.
             plan: async (agentKey, folder) => JSON.parse(await core.acpSpawnPlanAsync(agentKey, folder)) as SpawnPlan,
+            questions: coreQuestionGate(core),
             sleepLock,
             spawn: spawnAgent,
             // Run by the core in the shell sandbox, after a once-only prompt in this computer's window.
@@ -585,6 +607,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             guidanceEpoch: (deviceId) => core.guidanceEpoch(deviceId),
             log: (message) => console.error(message),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
+            questions: coreQuestionGate(core),
             remote: state.remote,
             servers: () =>
                 (JSON.parse(core.settingsGet()) as SettingsView).hosts.map((host) => {
@@ -931,6 +954,18 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
                 return "accepted";
             }
+            case "questionAnswer": {
+                // The core judges the answer against the question and throws `already_answered` or a reason naming a field; the answers
+                // are written nowhere here: the receipt keeps the call's id and, for a refusal, that short reason.
+                core.acpQuestionAnswerRemote(command.sessionId, command.requestId, JSON.stringify(command.answers));
+
+                return "accepted";
+            }
+            case "questionDecline": {
+                core.acpQuestionDeclineRemote(command.sessionId, command.requestId);
+
+                return "accepted";
+            }
             case "restore": {
                 return restoreCall(command, call, server !== undefined);
             }
@@ -1043,7 +1078,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
         const work: string[] = [];
 
         if (state.acp?.isWorking() === true || state.servers?.isWorking() === true || state.early?.waiting === true) {
-            work.push("A coding agent is working or waiting for your approval.");
+            work.push("A coding agent is working or waiting for your approval or your answer.");
         }
 
         if (inFlight.calls > 0 || cloneRuns.busy) {
@@ -1702,6 +1737,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpPermissionDecline, (id) => requireCore().acpPermissionDecline(readRequestId(id)));
 
     local(LOCAL_CHANNEL.acpPermissionAnswerBatch, (ids) => requireCore().acpPermissionAnswerBatch(readRequestIds(ids)));
+
+    local(LOCAL_CHANNEL.acpQuestions, () => JSON.parse(requireCore().acpQuestions()) as QuestionView[]);
+
+    // Rust checks every answer against the question that is still waiting; the first one wins, from this window or from the web.
+    local(LOCAL_CHANNEL.acpQuestionAnswer, (id, answers) => requireCore().acpQuestionAnswer(readRequestId(id), JSON.stringify(readQuestionAnswers(answers))));
+
+    local(LOCAL_CHANNEL.acpQuestionDecline, (id) => requireCore().acpQuestionDecline(readRequestId(id)));
 
     local(LOCAL_CHANNEL.acpSessions, () => requireAcp().summaries());
 

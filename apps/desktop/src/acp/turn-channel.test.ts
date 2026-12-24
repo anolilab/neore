@@ -240,6 +240,61 @@ describe("a turn's file checkpoints waiting to be posted", () => {
         expect(logs.some((line) => line.includes("file checkpoint"))).toBe(true);
     });
 
+    it("keeps the turn going when the backend refuses a post that holds only a question's event, posts those apart and in order, and queues no more", async () => {
+        vi.useFakeTimers();
+        const { host: recorded, posts } = recordingHost();
+        const logs: string[] = [];
+        const host: ChannelHost = {
+            ...recorded,
+            log: (message) => {
+                logs.push(message);
+            },
+            // A receiver that does not know the events refuses the whole post that carries one.
+            send: async (channel, firstSeq, events): Promise<PostResult> => {
+                if (events.some((event) => event.kind === "question_request")) {
+                    posts.push(events);
+
+                    return { kind: "refused" };
+                }
+
+                return await recorded.send(channel, firstSeq, events);
+            },
+        };
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+        const request: HostEvent = { fields: [{ id: "f0", kind: "boolean", label: "Ok?", required: false }], kind: "question_request", message: "m", requestId: "q" };
+
+        channel.enqueue({ kind: "turn_start", text: "go" });
+        channel.enqueue({ kind: "text", text: "before" });
+        channel.enqueue(request);
+        channel.enqueue({ kind: "text", text: "after" });
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(channel.enqueue({ kind: "question_resolved", outcome: "cancelled", requestId: "q" })).toBe(false);
+
+        channel.end("finished");
+        await vi.advanceTimersByTimeAsync(10_000);
+        channel.stop();
+
+        // The request went alone, between the output before it and after it.
+        expect(posts.map((post) => post.map((event) => event.kind))).toEqual([["turn_start", "text"], ["question_request"], ["text"], ["turn_end"]]);
+        expect(logs.some((line) => line.includes("form question"))).toBe(true);
+    });
+
+    it("posts a question's events in the order they were queued, each alone, before the turn's end", async () => {
+        vi.useFakeTimers();
+        const { host, posts } = recordingHost();
+        const channel = new TurnChannel(host, "sess-1", "turn-1", "thread-1", false);
+
+        channel.enqueue({ kind: "turn_start", text: "go" });
+        channel.enqueue({ fields: [{ id: "f0", kind: "boolean", label: "Ok?", required: false }], kind: "question_request", message: "m", requestId: "q" });
+        channel.enqueue({ kind: "question_resolved", outcome: "declined", requestId: "q" });
+        channel.end("finished");
+        await vi.advanceTimersByTimeAsync(10_000);
+        channel.stop();
+
+        expect(posts.map((post) => post.map((event) => event.kind))).toEqual([["turn_start"], ["question_request"], ["question_resolved"], ["turn_end"]]);
+    });
+
     it("still ends the channel when the backend refuses a keepalive with nothing in it", async () => {
         vi.useFakeTimers();
         const { host: recorded } = recordingHost();

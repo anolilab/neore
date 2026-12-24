@@ -69,6 +69,10 @@ pub enum Event {
     AcpPermission { agent: String, tool: String },
     /// A remote answer took a coding-agent request out of the queue: the device window should read it again.
     AcpPermissionsChanged,
+    /// A coding agent is asking the person a question: show the device window. Read them with `acp_questions`.
+    AcpQuestion { agent: String },
+    /// A question left the queue (answered from the web, cancelled, expired): the device window should read it again.
+    AcpQuestionsChanged,
     /// Output of a coding agent on a server: `data` is base64 (unpadded) of its stdout or stderr bytes, in order.
     HostAgent {
         data: String,
@@ -111,6 +115,8 @@ pub struct DeviceState {
     /// The `shell_run` commands left running in the background.
     jobs: Jobs,
     pub(crate) acp_permissions: AcpPermissions,
+    /// Form questions from coding agents, kept apart from the permission requests.
+    pub(crate) acp_questions: crate::acp_question::AcpQuestions,
     /// The coding-agent sessions open in this app now, bound to what the core read from their signed start.
     pub(crate) acp_sessions: crate::acp_sessions::OpenSessions,
     audit_path: PathBuf,
@@ -208,6 +214,7 @@ impl DeviceState {
 
         DeviceState {
             acp_permissions: AcpPermissions::default(),
+            acp_questions: crate::acp_question::AcpQuestions::default(),
             acp_sessions: crate::acp_sessions::OpenSessions::default(),
             audit_path: data_dir.join("device-audit.jsonl"),
             files_limiter: folder_files::FilesLimiter::default(),

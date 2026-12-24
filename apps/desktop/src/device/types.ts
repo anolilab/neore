@@ -229,6 +229,8 @@ export interface SettingsView {
 /** What the engine emits, parsed from the addon's JSON event strings. */
 export type CoreEvent =
     | { agent: string; tool: string; type: "acpPermission" }
+    | { agent: string; type: "acpQuestion" }
+    | { type: "acpQuestionsChanged" }
     | { callId: string; deviceId: string; payload: string; signature: string; type: "progress" }
     | { prompt: Prompt; type: "prompt" }
     | { type: "acpPermissionsChanged" }
@@ -257,6 +259,14 @@ export interface DeviceCore {
     acpPermissions: () => string;
     /** A relayed coding-agent command, checked but not acted on (`acp/commands.ts`). */
     acpPrepare: (envelope: string, signature: string) => string;
+    acpQuestionAnswer: (id: number, answers: string) => void;
+    acpQuestionAnswerRemote: (sessionId: string, requestId: string, answers: string) => void;
+    acpQuestionAsk: (request: string) => Promise<string>;
+    acpQuestionCancel: (sessionId: string, requestId: string) => boolean;
+    acpQuestionCancelSession: (sessionId: string) => void;
+    acpQuestionDecline: (id: number) => void;
+    acpQuestionDeclineRemote: (sessionId: string, requestId: string) => void;
+    acpQuestions: () => string;
     /** Reads a file an agent's reply refers to, in Rust: only inside the folder the agent was approved for, only an allowed type. */
     acpReadMedia: (agentKey: string, folder: string, reference: string) => Promise<MediaRead>;
     /** Closes a session in the core's list of open sessions (it ended, or its start failed). Idempotent. */

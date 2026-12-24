@@ -30,6 +30,7 @@ import { mkdir, open, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
 import type { Signed } from "../device/types";
+import type { HostAnswer } from "./question";
 
 /** Receipts outlive their envelope by this much, so clock skew cannot reopen a call. */
 const KEEP_AFTER_EXPIRY_MS = 10 * 60_000;
@@ -66,6 +67,9 @@ export type AcpCommand =
       }
       | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
       | { kind: "permissionDecline"; requestId: string; sessionId: string }
+      /** The person's answer to a form question (`acp_answer`): ids and values only, checked by the core against the question when it is taken. Not replayable and not logged. */
+      | { answers: HostAnswer[]; kind: "questionAnswer"; requestId: string; sessionId: string }
+      | { kind: "questionDecline"; requestId: string; sessionId: string }
       | {
           checkpointId: string;
           dryRun: boolean;

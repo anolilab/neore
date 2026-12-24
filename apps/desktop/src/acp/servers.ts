@@ -18,6 +18,7 @@ import { HostPoster } from "./ingest";
 import type { SleepLock } from "./keep-awake";
 import { AcpManager } from "./manager";
 import type { PermissionGate } from "./permission";
+import type { QuestionGate } from "./question";
 import type { RemoteAgents } from "./remote-process";
 import type { AcpView, SpawnPlan } from "./types";
 
@@ -44,6 +45,8 @@ export interface ServerAgentsOptions {
     guidanceEpoch?: (deviceId: string) => number;
     log?: (message: string) => void;
     onChange: () => void;
+    /** Where the form questions of agents on a server are asked (`question.ts`). Without it no session offers the capability. */
+    questions?: QuestionGate;
     remote: RemoteAgents;
     /** The paired servers. */
     servers: () => ServerRecord[];
@@ -343,6 +346,7 @@ export class ServerAgents {
             appVersion: options.appVersion,
             folderIsRemote: true,
             gate: options.gate,
+            ...(options.questions !== undefined && { questions: options.questions }),
             hostInfo: (agentKey, folder) => {
                 const consent = this.record(deviceId).acpConsents.find((candidate) => candidate.agentKey === agentKey && candidate.folderPath === folder);
 
