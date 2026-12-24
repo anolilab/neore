@@ -49,7 +49,9 @@ const Tooltip = ({ delayDuration, onOpenChange, onOpenChangeWithDetails, ...prop
 
 const TooltipTrigger = ({ children, render, ...props }: TooltipPrimitive.Trigger.Props) => {
     if (render) {
-        return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" render={render} {...props} />;
+        // Children go to the rendered element too: dropped, a trigger made with `render` is an empty, unnamed control.
+        // Passing `children: undefined` would wipe the element's own children.
+        return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" render={render} {...props} {...(children === undefined ? {} : { children })} />;
     }
 
     return (
