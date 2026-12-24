@@ -58,7 +58,7 @@ const mappedV4 = (address: string): number[] | undefined => {
  * names that always mean one of them. A public name that resolves to such an address is not seen here (no name is resolved).
  */
 export const isLocalHost = (hostname: string): boolean => {
-    const host = hostname.toLowerCase().replace(TRAILING_DOT, "");
+    const host = hostOf(hostname);
 
     if (host.startsWith("[")) {
         const address = host.slice(1, -1);
@@ -107,27 +107,40 @@ export const addressToUrl = (text: string): URL | undefined => {
     return url.hostname.includes(".") ? parsePageUrl(`https://${typed}`) : undefined;
 };
 
-/** Names that only a private network answers: one word (`nas`), and the endings kept for them. */
-const PRIVATE_ENDINGS = [".home.arpa", ".internal", ".lan", ".netbird.cloud", ".netbird.selfhosted", ".ts.net"];
+/** Endings kept for private networks: no page on the internet has such a name. */
+const PRIVATE_ENDINGS = [".home.arpa", ".internal", ".lan", ".netbird.selfhosted"];
 
-/** Wider than `isLocalHost`, which decides how a typed address is opened: one typed word is not a site. */
-const isPrivateHost = (hostname: string): boolean => {
-    const host = hostname.toLowerCase().replace(TRAILING_DOT, "");
+/** Names of the person's own machines on an overlay network, which that network can also publish to the whole internet. */
+const OVERLAY_ENDINGS = [".netbird.cloud", ".ts.net"];
 
-    // No host at all is a page with no address of its own (`about:blank`): it is no private one.
-    return isLocalHost(host) || (host !== "" && !host.startsWith("[") && !host.includes(".")) || PRIVATE_ENDINGS.some((ending) => host.endsWith(ending));
-};
+const hostOf = (hostname: string): string => hostname.toLowerCase().replace(TRAILING_DOT, "");
 
-/** Whether a page reaches from the internet into this computer or its network. A page with no address of its own counts as the internet. */
+const isPrivateName = (host: string): boolean => PRIVATE_ENDINGS.some((ending) => host.endsWith(ending));
+
+/** What a page from the internet must not reach. Wider than `isLocalHost`, which decides how a typed address is opened: one typed word is no site. */
+const isPrivateTarget = (host: string): boolean =>
+    isLocalHost(host) || isPrivateName(host) || (!host.startsWith("[") && !host.includes(".")) || OVERLAY_ENDINGS.some((ending) => host.endsWith(ending));
+
+/**
+ * Whether a page reaches from the internet into this computer or its network. A page with no address of its own counts as the internet,
+ * and so does one whose name only looks private (a single word, or an overlay name anyone may be shown): it reaches its own host alone.
+ */
 const reachesIn = (page: string, target: URL): boolean => {
-    if (!isPrivateHost(target.hostname)) {
+    const host = hostOf(target.hostname);
+
+    if (!isPrivateTarget(host)) {
         return false;
     }
 
-    const from = URL.parse(page);
+    const from = hostOf(URL.parse(page)?.hostname ?? "");
 
-    return from === null || !isPrivateHost(from.hostname);
+    return from !== host && !isLocalHost(from) && !isPrivateName(from);
 };
+
+/** Chromium's own PDF viewer: the frame that draws a PDF, and the parts it is made of. */
+const PDF_VIEWER = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+
+export const isPdfViewer = (raw: string): boolean => raw === PDF_VIEWER || raw.startsWith(`${PDF_VIEWER}/`);
 
 /**
  * Where a page may send its own tab: another web page. In a person's profile that includes a page on this computer, as in any browser (a
@@ -141,7 +154,7 @@ export const allowsNavigation = (page: string, raw: string, mayEnterLocal: boole
 
 /** Where a frame inside a page may go: inline content of the page itself, or another web page, never into this computer from the internet. */
 export const allowsFrameNavigation = (page: string, raw: string): boolean =>
-    INLINE_PROTOCOLS.has(URL.parse(raw)?.protocol ?? "") || allowsNavigation(page, raw, false);
+    INLINE_PROTOCOLS.has(URL.parse(raw)?.protocol ?? "") || isPdfViewer(raw) || allowsNavigation(page, raw, false);
 
 /** What a page may load. One from the internet reaches nothing on this computer or its network. */
 export const allowsRequest = (page: string, raw: string): boolean => {
@@ -151,5 +164,5 @@ export const allowsRequest = (page: string, raw: string): boolean => {
         return false;
     }
 
-    return INLINE_PROTOCOLS.has(url.protocol) || (NETWORK_PROTOCOLS.has(url.protocol) && !reachesIn(page, url));
+    return INLINE_PROTOCOLS.has(url.protocol) || isPdfViewer(raw) || raw.startsWith("chrome://resources/") || (NETWORK_PROTOCOLS.has(url.protocol) && !reachesIn(page, url));
 };

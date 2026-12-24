@@ -39,6 +39,9 @@ vi.mock("electron", () => {
                 onBeforeRequest: (filter: unknown) => {
                     ses.filter = filter;
                 },
+                onBeforeSendHeaders: (filter: unknown) => {
+                    ses.headers = filter;
+                },
             },
         };
 
@@ -49,6 +52,8 @@ vi.mock("electron", () => {
 
     return { session: { fromPartition } };
 });
+
+type Handler = (...args: unknown[]) => unknown;
 
 const contentsAt = (url: string) => {
     return { getURL: () => url, isDestroyed: () => false };
@@ -104,6 +109,17 @@ describe("a profile's session", () => {
                 webContents: contentsAt("http://localhost:3000/"),
             }),
         ).toBe(true);
+        // The PDF viewer speaks for the page it is in, no more and no less.
+        const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+
+        expect(cancelled({ initiatorOrigin: viewer, resourceType: "xhr", url: "http://localhost:3000/a.pdf", webContents: contentsAt("http://localhost:3000/a.pdf") })).toBe(false);
+        expect(cancelled({ initiatorOrigin: viewer, resourceType: "xhr", url: "http://localhost:3000/a.pdf", webContents: web })).toBe(true);
+        // No service worker is ever registered: its sockets would pass this hook unseen.
+        const headers = vi.fn();
+
+        (ses.headers as Handler)({ requestHeaders: { "Service-Worker": "script" } }, headers);
+        (ses.headers as Handler)({ requestHeaders: { Accept: "*/*" } }, headers);
+        expect(headers.mock.calls).toEqual([[{ cancel: true }], [{ cancel: false }]]);
         // A worker's request has no tab: it is judged by the origin that made it, and by nothing when there is none.
         expect(cancelled({ initiatorOrigin: "https://example.com", resourceType: "xhr", url: "http://localhost:3000/" })).toBe(true);
         expect(cancelled({ initiatorOrigin: "http://localhost:3000", resourceType: "xhr", url: "http://localhost:3000/a" })).toBe(false);

@@ -82,13 +82,34 @@ describe("what a page may reach", () => {
     });
 
     it.each(["nas", "router", "nas.lan", "host.docker.internal", "box.home.arpa", "gpu.tail1234.ts.net", "gpu.netbird.cloud"])(
-        "counts the private name %s as this network, but opens no typed word",
+        "keeps the internet out of %s, but opens no typed word",
         (host) => {
             expect(allowsRequest(PUBLIC, `http://${host}:3000/`)).toBe(false);
-            expect(allowsRequest(`http://${host}/`, "http://localhost:3000/")).toBe(true);
             expect(isLocalHost(host)).toBe(false);
         },
     );
+
+    it("lets a page with an overlay name, which may be published to the internet, reach its own host alone", () => {
+        const page = "https://evil.tail1234.ts.net/";
+
+        expect(allowsRequest(page, "https://evil.tail1234.ts.net/app.js")).toBe(true);
+        expect(allowsRequest(page, "http://127.0.0.1:8788/")).toBe(false);
+        expect(allowsRequest(page, "https://gpu.tail1234.ts.net/")).toBe(false);
+        expect(allowsRequest("http://nas/", "http://127.0.0.1:8788/")).toBe(false);
+        expect(allowsRequest("http://nas.lan/", "http://printer.lan/")).toBe(true);
+    });
+
+    it("lets Chromium draw a PDF, and nothing else use its schemes", () => {
+        const viewer = "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai";
+
+        expect(allowsFrameNavigation(PUBLIC, `${viewer}/index.html`)).toBe(true);
+        expect(allowsRequest(PUBLIC, `${viewer}/pdf_viewer.js`)).toBe(true);
+        expect(allowsRequest(PUBLIC, "chrome://resources/js/util.js")).toBe(true);
+        expect(allowsNavigation(PUBLIC, `${viewer}/index.html`, true)).toBe(false);
+        expect(allowsFrameNavigation(PUBLIC, `${viewer}.evil.example/`)).toBe(false);
+        expect(allowsFrameNavigation(PUBLIC, "chrome://settings/")).toBe(false);
+        expect(allowsRequest(PUBLIC, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/x.js")).toBe(false);
+    });
 
     it("lets a local page use local services, and any page the web", () => {
         expect(allowsRequest(LOCAL, "http://127.0.0.1:8788/api")).toBe(true);

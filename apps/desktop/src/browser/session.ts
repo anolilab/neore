@@ -5,7 +5,7 @@
 import type { OnBeforeRequestListenerDetails, Session } from "electron";
 import { session as electronSession } from "electron";
 
-import { allowsRequest, parsePageUrl } from "./address.js";
+import { allowsRequest, isPdfViewer, parsePageUrl } from "./address.js";
 import { partitionOf } from "./profile.js";
 
 /** Sites judge the browser by this string: Chromium's own, without the app's and Electron's names, which many refuse. */
@@ -17,7 +17,8 @@ export const browserUserAgent = (raw: string): string => raw.replaceAll(/ (?:Ele
  */
 const askersOf = ({ initiatorOrigin, webContents }: OnBeforeRequestListenerDetails): string[] => {
     const page = webContents === undefined || webContents.isDestroyed() ? undefined : webContents.getURL();
-    const askers = [page, initiatorOrigin].filter((asker) => asker !== undefined);
+    // The PDF viewer asks for the page it is drawn in.
+    const askers = [page, initiatorOrigin].filter((asker) => asker !== undefined && !isPdfViewer(asker)) as string[];
 
     return askers.length === 0 ? [""] : askers;
 };
@@ -31,6 +32,12 @@ const lockDown = (ses: Session): void => {
                 : askersOf(details).every((asker) => allowsRequest(asker, details.url));
 
         callback({ cancel: !allowed });
+    });
+    // A service worker's sockets pass the hook above unseen, so none is ever registered: its script is asked for with this header.
+    ses.webRequest.onBeforeSendHeaders((details, callback) => {
+        const isServiceWorker = Object.keys(details.requestHeaders).some((name) => name.toLowerCase() === "service-worker");
+
+        callback({ cancel: isServiceWorker });
     });
     ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     ses.setPermissionCheckHandler(() => false);

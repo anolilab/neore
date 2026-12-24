@@ -44,6 +44,20 @@ test.beforeAll(async () => {
             return;
         }
 
+        if (request.url === "/worker.js") {
+            response.setHeader("content-type", "text/javascript");
+            response.end("");
+
+            return;
+        }
+
+        if (request.url === "/file.pdf") {
+            response.setHeader("content-type", "application/pdf");
+            response.end("%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 99 99]>>endobj trailer<</Root 1 0 R>>");
+
+            return;
+        }
+
         if (request.url?.startsWith("/embed") === true) {
             const target = decodeURIComponent(request.url.split("?", 2)[1] ?? "");
             const script = `fetch("${target}").then(() => "reached", () => "refused").then((answer) => parent.postMessage(answer, "*"))`;
@@ -186,10 +200,19 @@ test("a page in the panel shares nothing with the site, and the site gives it ro
         ).toEqual(["undefined", "undefined"]);
         expect(await page.evaluate(() => navigator.userAgent)).not.toMatch(APP_NAMES);
 
+        // Their sockets would pass the rules unseen.
+        expect(await page.evaluate("typeof SharedWorker")).toBe("undefined");
+        expect(await page.evaluate("navigator.serviceWorker.register('/worker.js').then(() => 'registered', () => 'refused')")).toBe("refused");
+
         // The site's cookie is on the same host name, but in another session.
         await expect(page.locator("p")).toHaveText("no cookie");
         // The site has no way to reach the panel.
         expect(await site.evaluate(() => typeof (globalThis as { neoreBrowser?: unknown }).neoreBrowser)).toBe("undefined");
+
+        await go(controls, `${web}/file.pdf`);
+        await expect
+            .poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().flatMap((contents) => contents.mainFrame.framesInSubtree.map((frame) => frame.url))))
+            .toContainEqual(expect.stringContaining("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/"));
 
         // A reload gives the site its full width for a moment; the panel takes its room again.
         await site.reload();

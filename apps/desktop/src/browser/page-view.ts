@@ -137,6 +137,8 @@ const pagePreferences = (profile: string): WebPreferences => {
     return {
         allowRunningInsecureContent: false,
         contextIsolation: true,
+        // A shared worker's sockets pass the session's request hook unseen, and could read a server on this computer.
+        disableBlinkFeatures: "SharedWorker",
         // The system draws a page's alert as a dialog of the main window with only the page's words in it: it would pass as ours.
         disableDialogs: true,
         nodeIntegration: false,

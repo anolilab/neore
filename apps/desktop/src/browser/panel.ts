@@ -231,7 +231,7 @@ export class BrowserPanel {
         for (const tab of this.tabs) {
             const onScreen = this.isOpen && tab.id === this.activeId;
 
-            if (tab.page !== undefined && !onScreen && tab.seenAt <= before) {
+            if (!onScreen && tab.page !== undefined && tab.seenAt <= before) {
                 putAway(tab);
             }
         }

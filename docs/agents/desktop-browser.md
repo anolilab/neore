@@ -16,10 +16,15 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
   local address is not caught: nothing here resolves names.
 - **Who asks.** A request is allowed only if both the tab's page and the origin that made it may make it. Judged by the page alone, a frame
   from the internet inside a local dev page could read every other local port (shown in a real Electron, and in the e2e test).
-- **WebRTC is the one gap.** `disable_non_proxied_udp` stops UDP, but a page can still make the browser open a TCP connection to a local
+- **No shared and no service workers.** Electron never calls `onBeforeRequest` for a WebSocket either kind opens, so a page could read a
+  local WebSocket server through one (shown in a real Electron). Shared workers are switched off (`disableBlinkFeatures`) and a service
+  worker's script request is cancelled. Sites lose offline use here.
+- **WebRTC and WebTransport can still knock.** WebTransport sends its first packets to a local UDP port. For WebRTC, `disable_non_proxied_udp` stops UDP, but a page can still make the browser open a TCP connection to a local
   port as a "TURN server", which tells it whether the port is open; it reads nothing. Every Chromium browser allows this. Tried and
   dropped: deleting `RTCPeerConnection` from a preload (a blank frame still has it), Chromium's local-network-access features (no effect in
   Electron 45), and a proxy rule for loopback (works, but replaces the person's own proxy settings and breaks intranet names).
+- **PDFs** need Chromium's viewer let through: its extension address as a frame and as a request, and `chrome://resources/`. It is judged as
+  the page it is drawn in.
 - **Page dialogs are off** (`disableDialogs`): the system draws `alert` as a sheet of the main window with only the page's words.
 - **Idle tabs** (30 minutes off screen) lose their page and keep their address.
 

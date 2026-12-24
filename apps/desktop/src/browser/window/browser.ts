@@ -119,8 +119,9 @@ const statusOf = (tab: TabView): string => {
 const render = (view: PanelView): void => {
     const active = view.tabs.find((tab) => tab.active);
 
-    // Another tab, or another page in it: what was typed for the last one is not this one's address.
-    if (active?.id !== page.active?.id || active?.url !== page.active?.url) {
+    // Another tab, or another page while nobody is typing: what was typed is not this page's address. A page that keeps changing its
+    // address must not take the words from under the person's fingers.
+    if (active?.id !== page.active?.id || (active?.url !== page.active?.url && document.activeElement !== address)) {
         page.editing = false;
     }
 
@@ -192,6 +193,10 @@ address.addEventListener("input", () => {
     page.editing = true;
 });
 address.addEventListener("focus", () => address.select());
+address.addEventListener("blur", () => {
+    page.editing = false;
+    address.value = page.active?.url ?? "";
+});
 address.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") {
         return;
