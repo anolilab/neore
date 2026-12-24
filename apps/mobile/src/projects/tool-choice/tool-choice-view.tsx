@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 
+import { COLORS } from "../../lib/colors";
 import { isOptionOn } from "./catalog";
 import { toolChoiceText } from "./text";
 import { useToolChoice } from "./use-tool-choice";
@@ -21,7 +22,7 @@ export const ToolChoiceView = ({ projectId }: { projectId: string }) => {
     if (choice.status === "error") {
         return (
             <View accessibilityRole="alert" style={{ gap: 8, padding: 16 }}>
-                <Text style={{ color: "#b00020" }}>{text.loadFailed}</Text>
+                <Text style={{ color: COLORS.error }}>{text.loadFailed}</Text>
                 <Pressable accessibilityRole="button" onPress={choice.retry} style={{ alignItems: "center", justifyContent: "center", minHeight: 44, minWidth: 44 }}>
                     <Text style={{ fontWeight: "600" }}>{text.retry}</Text>
                 </Pressable>
@@ -34,7 +35,7 @@ export const ToolChoiceView = ({ projectId }: { projectId: string }) => {
 
     return (
         <ScrollView contentContainerStyle={{ gap: 12, padding: 16 }}>
-            <Text style={{ color: "#555" }}>{text.description}</Text>
+            <Text style={{ color: COLORS.quiet }}>{text.description}</Text>
             <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
                 {([["all", text.all, !isOnly], ["only", text.only, isOnly]] as const).map(([mode, label, isSelected]) => (
                     <Pressable
@@ -50,8 +51,8 @@ export const ToolChoiceView = ({ projectId }: { projectId: string }) => {
                     </Pressable>
                 ))}
             </View>
-            {choice.reason ? <Text accessibilityRole="alert" style={{ color: "#555", fontSize: 12 }}>{choice.reason}</Text> : null}
-            {isOnly && choice.options.length === 0 ? <Text style={{ color: "#555" }}>{text.nothingToChoose}</Text> : null}
+            {choice.reason ? <Text accessibilityRole="alert" style={{ color: COLORS.quiet, fontSize: 12 }}>{choice.reason}</Text> : null}
+            {isOnly && choice.options.length === 0 ? <Text style={{ color: COLORS.quiet }}>{text.nothingToChoose}</Text> : null}
             {isOnly
                 ? choice.options.map((option) => (
                     <View key={option.key} style={{ gap: 2 }}>
@@ -64,12 +65,12 @@ export const ToolChoiceView = ({ projectId }: { projectId: string }) => {
                                 value={isOptionOn(choice.shown, option)}
                             />
                         </View>
-                        {option.isShared ? <Text style={{ color: "#555", fontSize: 12 }}>{text.shared}</Text> : null}
+                        {option.isShared ? <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{text.shared}</Text> : null}
                     </View>
                 ))
                 : null}
-            {isOnly && choice.options.length > 0 ? <Text style={{ color: "#555", fontSize: 12 }}>{text.laterNote}</Text> : null}
-            {choice.failure ? <Text accessibilityRole="alert" style={{ color: "#b00020" }}>{failureText[choice.failure]}</Text> : null}
+            {isOnly && choice.options.length > 0 ? <Text style={{ color: COLORS.quiet, fontSize: 12 }}>{text.laterNote}</Text> : null}
+            {choice.failure ? <Text accessibilityRole="alert" style={{ color: COLORS.error }}>{failureText[choice.failure]}</Text> : null}
         </ScrollView>
     );
 };
