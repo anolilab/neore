@@ -35,12 +35,14 @@ import { createCitationMarker, safeHttpUrl } from "../utils/citation-marker";
 import cn from "../utils/cn";
 import { resolveDeviceToolName } from "../utils/device-tool-name";
 import { isHostRunText } from "../utils/host-run-text";
+import { IMAGE_CONTROL_CLASS } from "../utils/image-control-class";
 import { imageOrdinals } from "../utils/image-ordinals";
 import { mcpToolMetaKey, resolveMcpToolName } from "../utils/mcp-tool-name";
 import { getPageContextInfo } from "../utils/page-context";
 import { SANDBOX_FILE_TOOL_TYPES, sandboxOutputsOf } from "../utils/sandbox-files";
 import { browserImageKey, codeImageKey } from "../utils/thread-images";
 import { toolImageSource } from "../utils/tool-image-source";
+import { useFileAction } from "./file-action-context";
 import { GalleryImage } from "./gallery-image";
 import PageContextChip from "./page-context-chip";
 import PdfPart from "./pdf-part";
@@ -385,6 +387,7 @@ const FilePartView: FC<ImagePlace & { generationPrompt?: string; Image: FC<Image
     const { filename, mediaType, nsfwStatus } = part;
     const fileUrl = part.url || part.data;
     const type = fileUrl ? getFileRendererType(mediaType, filename) : "generic";
+    const renderFileAction = useFileAction();
 
     if (type === "image") {
         return (
@@ -408,6 +411,7 @@ const FilePartView: FC<ImagePlace & { generationPrompt?: string; Image: FC<Image
                     <LazyGenericFileCard filename={filename} mediaType={mediaType} />
                 )}
             </Suspense>
+            {fileUrl && renderFileAction?.({ className: "mb-2 self-start", filename, showLabel: true, url: fileUrl })}
         </div>
     );
 };
@@ -452,6 +456,7 @@ NsfwBlockedPlaceholder.displayName = "NsfwBlockedPlaceholder";
  */
 export const DefaultImage: FC<ImageRendererProps> = memo(({ part }) => {
     const { t } = useLingui();
+    const renderFileAction = useFileAction();
 
     // Show placeholder for blocked or checking images
     if (part.nsfwStatus === "blocked" || part.nsfwStatus === "checking") {
@@ -471,20 +476,23 @@ export const DefaultImage: FC<ImageRendererProps> = memo(({ part }) => {
                 src={part.image}
             />
             {/* Top left, so an override's own button (a pin) can take the top right. Always shown where nothing can hover. */}
-            {downloadUrl && (
-                <a
-                    aria-label={part.filename ? t`Download ${part.filename}` : t`Download image`}
-                    className="bg-background/80 hover:bg-background absolute top-2 left-2 inline-flex size-8 items-center justify-center rounded-md border opacity-0 shadow-sm backdrop-blur-sm transition-opacity group-focus-within/image:opacity-100 group-hover/image:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                    download={part.filename ?? ""}
-                    href={downloadUrl}
-                    onClick={saveOnClick(downloadUrl, part.filename, "image")}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                    title={t`Download image`}
-                >
-                    <Download aria-hidden="true" className="size-4" />
-                </a>
-            )}
+            <div className="absolute top-2 left-2 flex gap-1 opacity-0 transition-opacity group-focus-within/image:opacity-100 group-hover/image:opacity-100 [@media(hover:none)]:opacity-100">
+                {downloadUrl && (
+                    <a
+                        aria-label={part.filename ? t`Download ${part.filename}` : t`Download image`}
+                        className={cn("inline-flex size-8 items-center justify-center rounded-md", IMAGE_CONTROL_CLASS)}
+                        download={part.filename ?? ""}
+                        href={downloadUrl}
+                        onClick={saveOnClick(downloadUrl, part.filename, "image")}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        title={t`Download image`}
+                    >
+                        <Download aria-hidden="true" className="size-4" />
+                    </a>
+                )}
+                {renderFileAction?.({ className: IMAGE_CONTROL_CLASS, filename: part.filename, url: part.image })}
+            </div>
             {part.prompt && (
                 <p className="text-muted-foreground mt-1.5 line-clamp-2 text-xs italic" title={part.prompt}>
                     {part.prompt}

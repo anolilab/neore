@@ -9,14 +9,12 @@
  */
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
-import type { GithubTokenOutcome } from "../connectors/lib/github-token";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { fingerprint } from "../lib/fingerprint";
 import { isHostCapabilityAvailable } from "./capabilities";
 import { LOG_EXCERPT_MAX_CHARS } from "./check-log";
-import { DEVELOP_DRIVER } from "./develop-driver";
 import type { HostDriver } from "./driver";
-import { DESCRIPTION_CHANGED_REASON } from "./drivers/github";
+import type { HostTokenOutcome } from "./host-token";
+import { openHost } from "./open-host";
 import { stackOrUnreadable } from "./drivers/github-stack";
 import { HostApiError } from "./origin-fetch";
 import { requireAddress } from "./pr-threads";
@@ -36,7 +34,7 @@ import type {
     PullRequestStack,
     ReviewThread,
 } from "./types";
-import { MERGE_METHODS, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
+import { DESCRIPTION_CHANGED_REASON, MERGE_METHODS, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
 import type { WriteOutcome } from "./write-host";
 import { writeToHost } from "./write-host";
 
@@ -84,14 +82,20 @@ export interface PullRequestAgentDependencies {
         ref: PullRequestRef,
         watching: boolean,
     ) => Promise<{ status: "already" | "capped" | "not_allowed" | "not_linked" | "ok" | "thread_locked" | "thread_unavailable" | "too_many" }>;
-    token: () => Promise<GithubTokenOutcome>;
+    token: () => Promise<HostTokenOutcome>;
 }
 
 /** The person's own connection and the thread's links, for one tool call. */
-export const agentDependenciesFor = (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string, threadId: string): PullRequestAgentDependencies => {
+export const agentDependenciesFor = async (
+    ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
+    userId: string,
+    threadId: string,
+): Promise<PullRequestAgentDependencies> => {
+    const { driver, readToken } = await openHost(ctx, userId);
+
     return {
         allowed: async () => await ctx.runQuery(internal.source_control.pr_agent.pullRequestToolsAllowed, { threadId, userId }),
-        driver: DEVELOP_DRIVER,
+        driver,
         isLinked: async (ref) =>
             await ctx.runQuery(internal.source_control.pr_agent.isPullRequestLinkedToThread, {
                 number: ref.number,
@@ -108,7 +112,7 @@ export const agentDependenciesFor = (ctx: Pick<ActionCtx, "runMutation" | "runQu
                 userId,
                 watching,
             }),
-        token: async () => await resolveGithubToken(ctx, userId),
+        token: readToken,
     };
 };
 
@@ -618,7 +622,7 @@ export const rerunFailedForAgent = async (
  */
 const rerunGroups = async <T extends { id: string }>(
     dependencies: PullRequestAgentDependencies,
-    token: GithubTokenOutcome,
+    token: HostTokenOutcome,
     ref: PullRequestRef,
     checks: T[],
 ): Promise<Map<string, T[]>> => {
@@ -825,7 +829,7 @@ type StackMergeAgentOutcome =
  */
 const mergeStackForAgent = async (
     driver: HostDriver,
-    token: GithubTokenOutcome,
+    token: HostTokenOutcome,
     ref: PullRequestRef,
     confirmed: ConfirmedStack,
     method: MergeMethod,

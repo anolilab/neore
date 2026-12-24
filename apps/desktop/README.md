@@ -13,6 +13,7 @@ outside the shell. Background: `desktop-and-mobile-apps.md` (desktop-and-mobile-
 | `src/main.ts`         | Main process: windows, tray, deep links (`neore://`), updater, IPC wiring           |
 | `src/preload.ts`      | The site preload (`window.neoreNative`)                                             |
 | `src/quick-composer/` | The global-shortcut composer window (plain HTML and JS, copied rather than bundled) |
+| `src/copy-file.ts`    | "Copy file": downloads a chat file and puts it on the clipboard as a file          |
 | `src/device/`         | Device execution: the local approval window and the `@neore/device-core-node` addon |
 | `src/terminal/`       | The local terminal window; the PTY runs in a utility-process host                   |
 | `src/dictation/`      | On-device dictation behind `whisper-cli`                                            |

@@ -228,6 +228,84 @@ describe("extractPricing (provider-keyed models.dev document)", () => {
     });
 });
 
+describe("long-context tiers", () => {
+    const priced = (data: ModelsDevelopmentData, id: string, hint: string): ModelPricing => {
+        const pricing = extractPricing(data, id, hint);
+
+        if (!pricing) {
+            throw new Error(`${id} has no price`);
+        }
+
+        return pricing;
+    };
+
+    // Claude Haiku 5.5's price as models.dev lists it: $0.10 / $0.50 up to 100K prompt tokens, $0.50 / $2.50 past it.
+    const haiku: ModelsDevelopmentData = {
+        openrouter: {
+            models: {
+                "anthropic/claude-haiku-5.5": {
+                    cost: {
+                        cache_read: 0.01,
+                        cache_write: 0.125,
+                        input: 0.1,
+                        output: 0.5,
+                        tiers: [{ cache_read: 0.05, cache_write: 0.625, input: 0.5, output: 2.5, tier: { size: 100_000, type: "context" } }],
+                    },
+                    limit: { context: 1_000_000, output: 128_000 },
+                },
+            },
+        },
+    };
+
+    it("reads the tier of a models.dev price", () => {
+        expect(extractPricing(haiku, "anthropic/claude-haiku-5.5", "openrouter")?.contextTiers).toStrictEqual([
+            { abovePromptTokens: 100_000, cachedInputPerMillion: 0.05, cacheWritePerMillion: 0.625, inputPerMillion: 0.5, outputPerMillion: 2.5 },
+        ]);
+    });
+
+    it("bills a prompt up to the threshold at the base rate", () => {
+        const pricing = priced(haiku, "anthropic/claude-haiku-5.5", "openrouter");
+
+        // 100K x $0.10 + 10K x $0.50 = $0.01 + $0.005
+        expect(calculateCost(pricing, { completionTokens: 10_000, promptTokens: 100_000 })).toBe(15_000);
+    });
+
+    it("bills the whole call at the tier once the prompt passes it, reasoning and cache reads included", () => {
+        const pricing = priced(haiku, "anthropic/claude-haiku-5.5", "openrouter");
+
+        // 150K prompt (50K cached): 100K x $0.50 + 50K x $0.05; 10K output (4K reasoning) x $2.50
+        expect(calculateCost(pricing, { cachedTokens: 50_000, completionTokens: 10_000, promptTokens: 150_000, reasoningTokens: 4000 })).toBe(77_500);
+    });
+
+    it("takes the highest tier a prompt passes and ignores a tier that is not about context", () => {
+        const pricing = priced(
+            {
+                p: {
+                    models: {
+                        m: {
+                            cost: {
+                                input: 1,
+                                output: 2,
+                                tiers: [
+                                    { input: 4, output: 8, tier: { size: 500_000, type: "context" } },
+                                    { input: 2, output: 4, tier: { size: 200_000, type: "context" } },
+                                    { input: 9, output: 9, tier: { size: 10, type: "batch" } },
+                                ],
+                            },
+                        },
+                    },
+                },
+            },
+            "m",
+            "p",
+        );
+
+        expect(pricing.contextTiers?.map((tier) => tier.abovePromptTokens)).toStrictEqual([200_000, 500_000]);
+        expect(calculateCost(pricing, { completionTokens: 0, promptTokens: 300_000 })).toBe(600_000);
+        expect(calculateCost(pricing, { completionTokens: 0, promptTokens: 600_000 })).toBe(2_400_000);
+    });
+});
+
 describe("PricingService.getPricing cache", () => {
     it("keys the per-model cache by provider, so one provider's price never pins another's", async () => {
         expect.assertions(3);
@@ -248,8 +326,8 @@ describe("PricingService.getPricing cache", () => {
         const { keys } = await pricingKv.list({ prefix: "pricing:" });
 
         expect(keys.map((key) => key.name).toSorted((a, b) => a.localeCompare(b))).toStrictEqual([
-            "pricing:v3:provider-a:same-model",
-            "pricing:v3:provider-b:same-model",
+            "pricing:v4:provider-a:same-model",
+            "pricing:v4:provider-b:same-model",
         ]);
     });
 });

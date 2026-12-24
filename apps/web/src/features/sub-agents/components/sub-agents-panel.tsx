@@ -17,7 +17,7 @@ import { Bot, ChevronDownIcon, ChevronRightIcon, SquareIcon } from "lucide-react
 import type { FC, RefObject } from "react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
-import { useOpenChatClick } from "@/features/chat/split/use-open-chat";
+import { useOpenChatLinkProps } from "@/features/chat/split/use-open-chat-link-props";
 import type { PanelRow, PanelRun, PanelRunState } from "@/features/sub-agents/lib/panel-rows";
 import { buildPanelRows, countActiveRuns, isRunActive } from "@/features/sub-agents/lib/panel-rows";
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
@@ -83,14 +83,14 @@ const StopButton: FC<StopButtonProps> = ({ lineRef, name, onStopped, runId, togg
 
 interface RunLineProps {
     onStopped: () => void;
-    openChat: ReturnType<typeof useOpenChatClick>;
+    openChatLinkProps: ReturnType<typeof useOpenChatLinkProps>;
     rootThreadId: string;
     run: PanelRun;
     statusLabel: string;
     toggleRef: RefObject<HTMLButtonElement | null>;
 }
 
-const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, statusLabel, toggleRef }) => {
+const RunLine: FC<RunLineProps> = ({ onStopped, openChatLinkProps, rootThreadId, run, statusLabel, toggleRef }) => {
     const { t } = useLingui();
     const lineRef = useRef<HTMLDivElement>(null);
     const { childThreadId } = run;
@@ -103,27 +103,9 @@ const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, sta
             {childThreadId === null ? (
                 <span className="min-w-0 flex-1 truncate">{name}</span>
             ) : (
-                // The link keeps its address for the browser's own menu; the click chooses the place (`useOpenChatClick`).
                 <Link
                     className="min-w-0 flex-1 truncate underline-offset-4 hover:underline"
-                    onAuxClick={(event) => {
-                        // Only the middle button places the chat; with Shift or Alt held the browser keeps its own action.
-                        if (event.button !== 1 || event.shiftKey || event.altKey) {
-                            return;
-                        }
-
-                        event.preventDefault();
-                        openChat(childThreadId, event, rootThreadId);
-                    }}
-                    onClick={(event) => {
-                        // Shift and Alt are not placement keys: the browser keeps its own action (a new window, a download).
-                        if (event.shiftKey || event.altKey) {
-                            return;
-                        }
-
-                        event.preventDefault();
-                        openChat(childThreadId, event, rootThreadId);
-                    }}
+                    {...openChatLinkProps(childThreadId, rootThreadId)}
                     params={{ threadId: childThreadId }}
                     to="/chat/$threadId"
                 >
@@ -138,7 +120,7 @@ const RunLine: FC<RunLineProps> = ({ onStopped, openChat, rootThreadId, run, sta
 
 interface PanelItemProps {
     onStopped: () => void;
-    openChat: ReturnType<typeof useOpenChatClick>;
+    openChatLinkProps: ReturnType<typeof useOpenChatLinkProps>;
     rootThreadId: string;
     row: PanelRow;
     statusLabels: Record<PanelRunState, string>;
@@ -149,11 +131,11 @@ interface PanelItemProps {
  * A run and, in a list of its own, the runs its child thread started, so assistive technology hears which run they belong to.
  * A styled list loses its list semantics in some browsers, so both lists say their role out loud.
  */
-const PanelItem: FC<PanelItemProps> = ({ onStopped, openChat, rootThreadId, row, statusLabels, toggleRef }) => (
+const PanelItem: FC<PanelItemProps> = ({ onStopped, openChatLinkProps, rootThreadId, row, statusLabels, toggleRef }) => (
     <li>
         <RunLine
             onStopped={onStopped}
-            openChat={openChat}
+            openChatLinkProps={openChatLinkProps}
             rootThreadId={rootThreadId}
             run={row.run}
             statusLabel={statusLabels[row.run.state]}
@@ -166,7 +148,7 @@ const PanelItem: FC<PanelItemProps> = ({ onStopped, openChat, rootThreadId, row,
                     <li key={nested.runId}>
                         <RunLine
                             onStopped={onStopped}
-                            openChat={openChat}
+                            openChatLinkProps={openChatLinkProps}
                             rootThreadId={rootThreadId}
                             run={nested}
                             statusLabel={statusLabels[nested.state]}
@@ -183,7 +165,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
     const { t } = useLingui();
     const crpc = useCRPC();
     const afterFirstPaint = useAfterFirstPaint();
-    const openChat = useOpenChatClick();
+    const openChatLinkProps = useOpenChatLinkProps();
     const unlockProof = useUnlockProof(threadId ?? "");
     const listId = useId();
     const toggleRef = useRef<HTMLButtonElement>(null);
@@ -254,7 +236,7 @@ const SubAgentsPanel: FC<{ className?: string; threadId: string | undefined }> =
                             onStopped={() => {
                                 refetch();
                             }}
-                            openChat={openChat}
+                            openChatLinkProps={openChatLinkProps}
                             rootThreadId={threadId}
                             row={row}
                             statusLabels={statusLabels}

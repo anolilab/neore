@@ -63,7 +63,7 @@ const handlers = (...fixtures: LunoraFixture[]) =>
     );
 
 const meta = {
-    args: { parentThreadId: "thread-parent", runId: RUN_ID },
+    args: { composerThreadId: "thread-parent", parentThreadId: "thread-parent", runId: RUN_ID },
     component: SubAgentApprovals,
     parameters: { layout: "padded", msw: { handlers: { lunora: handlers() } } },
     title: "Chat/Sub-agents/Approval in the parent",

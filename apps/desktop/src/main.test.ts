@@ -5,7 +5,7 @@
  * only way to reach IPC handlers without launching it.
  */
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -62,6 +62,8 @@ interface Fake {
     ipc: Map<string, (event: unknown, payload?: unknown) => unknown>;
     /** What a window's `loadURL` rejects with, while set. */
     loadRejection?: Error;
+    /** Another process holds the single-instance lock: this start is a second launch. */
+    lockHeldElsewhere: boolean;
     /** `systemPreferences.subscribeNotification`: macOS distributed notifications, by name. */
     macNotifications: { callback: () => void; name: string | null }[];
     notificationFails: boolean;
@@ -97,6 +99,7 @@ vi.mock("electron", () => {
         copied: [],
         focusedWindow: null,
         ipc: new Map(),
+        lockHeldElsewhere: false,
         macNotifications: [],
         notificationFails: false,
         notificationHandlers: [],
@@ -268,7 +271,7 @@ vi.mock("electron", () => {
             name: "Neore",
             on: (event: string, listener: (...args: unknown[]) => void) => fakeElectron.appHandlers.set(event, listener),
             quit: () => {},
-            requestSingleInstanceLock: () => true,
+            requestSingleInstanceLock: () => !fakeElectron.lockHeldElsewhere,
             setAsDefaultProtocolClient: () => true,
         },
         BrowserWindow: FakeBrowserWindow,
@@ -2103,5 +2106,51 @@ describe("main window reveal and saved state", () => {
         fake().accentColor = "0a84ffff";
 
         expect(fake().payloads).toContainEqual({ channel: "neore:system-accent-color", payload: "#34c759", window: win.id });
+    });
+});
+
+describe("the copied files' folder", () => {
+    /** A `userData` of its own that holds a copied file, as the app running on it would. */
+    const seedCopiedFile = (): string => {
+        const userData = mkdtempSync(path.join(os.tmpdir(), "neore-desktop-test-"));
+        const file = path.join(userData, "copied-files", "copy-a", "report.pdf");
+
+        temporaryDirectories.push(userData);
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(file, "report");
+        fake().userData = userData;
+
+        return file;
+    };
+
+    const launch = async (): Promise<void> => {
+        fake().appHandlers.delete("ready");
+        vi.resetModules();
+        await import("./main.js");
+        fake().appHandlers.get("ready")?.();
+    };
+
+    it("is emptied when the app starts, so nothing outlives a crash", async () => {
+        const file = seedCopiedFile();
+
+        await launch();
+
+        expect(existsSync(file)).toBe(false);
+    });
+
+    it("is left alone by a second launch, which quits without starting", async () => {
+        const file = seedCopiedFile();
+        const windowCount = fake().windows.length;
+
+        fake().lockHeldElsewhere = true;
+
+        try {
+            await launch();
+        } finally {
+            fake().lockHeldElsewhere = false;
+        }
+
+        expect(existsSync(file)).toBe(true);
+        expect(fake().windows).toHaveLength(windowCount);
     });
 });

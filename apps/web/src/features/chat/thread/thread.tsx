@@ -58,8 +58,8 @@ import ThreadFindBar from "./find/thread-find-bar";
 import JumpToLastMessageListener, { jumpTargetId } from "./jump-to-last-message";
 import MediaGalleryView from "./media-gallery-view";
 import MessageList, { scrollToMessage } from "./message-list";
+import ParentChatBreadcrumb from "./parent-chat-breadcrumb";
 import { PausedBanner } from "./paused-banner";
-import SubAgentParentBreadcrumb from "./sub-agent-parent-breadcrumb";
 import TextSelectionMenu from "./text-selection-menu";
 import ThreadMinimap from "./thread-minimap";
 import ThreadShortcutsListener from "./thread-shortcuts-listener";
@@ -334,7 +334,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
             >
                 {composerActive && composerMode === "text" && !isNewThread && <ThreadFindBar key={threadId} />}
                 <ThreadViewport className="flex h-full flex-col items-center bg-inherit px-4 pt-2" ref={viewportRef}>
-                    {!isNewThread && <SubAgentParentBreadcrumb className="w-full max-w-(--thread-max-width)" threadId={threadId} />}
+                    {!isNewThread && <ParentChatBreadcrumb className="w-full max-w-(--thread-max-width)" threadId={threadId} />}
                     <div
                         className={clsx("assistant-message flex min-h-full w-full flex-col", {
                             "prose prose-slate dark:prose-invert max-w-(--thread-max-width)": composerMode === "text",

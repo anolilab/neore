@@ -6,16 +6,39 @@ import { buildAgents, MODEL_LOOKUP, MODEL_REGISTRY } from "./registry";
 import { resolveRetiredModelId, RETIRED_MODEL_ALIASES } from "./retired";
 
 describe("retired model ids", () => {
-    it("name a live, enabled, free model, and are no row of their own", () => {
+    it("name a live, enabled model, and are no row of their own", () => {
         for (const [retired, replacement] of Object.entries(RETIRED_MODEL_ALIASES)) {
             expect(
                 MODEL_REGISTRY.some((row) => row.id === retired),
                 retired,
             ).toBe(false);
-            expect(MODEL_LOOKUP.get(replacement)?.enabled, replacement).not.toBe(false);
-            expect(FREE_TIER_TEXT_MODELS.has(replacement), replacement).toBe(true);
+            expect(
+                MODEL_REGISTRY.some((row) => row.id === replacement && row.enabled !== false),
+                replacement,
+            ).toBe(true);
             expect(FREE_TIER_TEXT_MODELS.has(retired), retired).toBe(false);
         }
+    });
+
+    it("keep a free model free", () => {
+        // The Workers AI models were free; the replacement of each must be too.
+        const wasFree = new Set(["cf-gemma-3-12b", "cf-kimi-k2.5", "cf-nemotron-3-120b", "cf-qwen3-30b-a3b"]);
+
+        for (const [retired, replacement] of Object.entries(RETIRED_MODEL_ALIASES)) {
+            if (wasFree.has(retired)) {
+                expect(FREE_TIER_TEXT_MODELS.has(replacement), `${retired} -> ${replacement}`).toBe(true);
+            }
+        }
+    });
+
+    it("send a removed Claude id to the model that runs it, with its effort control", () => {
+        expect(resolveRetiredModelId("anthropic/claude-opus-4")).toBe("anthropic/claude-opus-4.6");
+        // The short ids the gateway's Auto routing answered with before.
+        expect(resolveRetiredModelId("claude-sonnet-4")).toBe("anthropic/claude-sonnet-4.6");
+        expect(MODEL_LOOKUP.get("claude-opus-4")?.id).toBe("anthropic/claude-opus-4.6");
+        expect(resolveRetiredModelId("anthropic/claude-sonnet-4.6:thinking")).toBe("anthropic/claude-sonnet-4.6");
+        expect(MODEL_LOOKUP.get("anthropic/claude-sonnet-4.6:thinking")?.filterCapabilities).toContain("reasoning");
+        expect(MODEL_LOOKUP.get("anthropic/claude-sonnet-4.5:thinking")?.filterCapabilities).toContain("reasoning");
     });
 
     it("resolve to the replacement, and leave every other id alone, an inherited property name included", () => {

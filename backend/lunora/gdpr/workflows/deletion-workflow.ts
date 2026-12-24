@@ -774,6 +774,15 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
         await drain(
+            "delete-source-control-connections",
+            async (round) =>
+                await context.run(
+                    internal.source_control.gdpr.deleteUserHostConnections,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-source-control-connections", round) },
+                ),
+        );
+        await drain(
             "anonymise-gateway-usage-deductions",
             async (round) =>
                 await context.run(

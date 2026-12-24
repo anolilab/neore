@@ -106,6 +106,27 @@ export interface AssertOkOptions {
     includeBody?: boolean;
 }
 
+/** The first `maxChars` of a body. The rest is cancelled unread: a server a user named can send a body without end. */
+const readStart = async (response: Response, maxChars: number): Promise<string> => {
+    const reader = response.body?.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+
+    while (reader && text.length < maxChars) {
+        const { done, value } = await reader.read();
+
+        if (done) {
+            break;
+        }
+
+        text += decoder.decode(value, { stream: true });
+    }
+
+    await reader?.cancel();
+
+    return text.slice(0, maxChars);
+};
+
 /**
  * Returns `response` when it is OK; otherwise disposes of its body and throws an
  * {@link HttpError}.
@@ -125,9 +146,7 @@ export const assertOk = async (response: Response, prefix = "Request failed", op
     let body: string | undefined;
 
     if (options.includeBody) {
-        const text = await response.text().catch(() => "");
-
-        body = text.slice(0, HTTP_ERROR_BODY_MAX_CHARS);
+        body = await readStart(response, HTTP_ERROR_BODY_MAX_CHARS).catch(() => "");
     } else {
         await response.body?.cancel();
     }

@@ -23,7 +23,6 @@ import { startHostSessionFor } from "../acp/remote";
 import { hostOrganizationRefusal } from "../acp/lib/organization-cap";
 import { sendToHostFor } from "../acp/send";
 import { authAction, rateLimit } from "../lib/crpc";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { isDeviceOnline } from "../devices/lib/state";
 import type { DeviceTaintSource } from "../devices/lib/taint";
 import { enqueueJob } from "../lib/job-queue";
@@ -31,7 +30,7 @@ import { getUserTier } from "../lib/rate-limiter";
 import type { StoredRow } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
 import { ownProjectIdsListingRepo, writableProject } from "../projects/functions";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { guideFromHostAnswer, promptInputOf, readPullRequestForGuide } from "./guide-generate";
 import { reserveGuide } from "./guide-internal";
 import { extractJsonObject, folderMatchesRepo } from "./guide-logic";
@@ -274,11 +273,12 @@ export const startHostGuide = authAction
             return { status: "guest" as const };
         }
 
-        const token = await resolveGithubToken(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId);
+        const token = await readToken();
         const read = await readFromHost(
-            DEVELOP_DRIVER,
+            driver,
             token,
-            async (request) => await readPullRequestForGuide(DEVELOP_DRIVER, request, { number: args.number, repository: args.repository }),
+            async (request) => await readPullRequestForGuide(driver, request, { number: args.number, repository: args.repository }),
         );
 
         if (read.status !== "ok") {
@@ -383,11 +383,12 @@ export const finalizeHostGuide = internalAction
             return await fail("no_answer");
         }
 
-        const token = await resolveGithubToken(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId);
+        const token = await readToken();
         const read = await readFromHost(
-            DEVELOP_DRIVER,
+            driver,
             token,
-            async (request) => await readPullRequestForGuide(DEVELOP_DRIVER, request, { number: row.number, repository: row.repository }),
+            async (request) => await readPullRequestForGuide(driver, request, { number: row.number, repository: row.repository }),
         );
 
         if (read.status !== "ok") {

@@ -44,6 +44,8 @@ const selectLimitOf = (file: File): number => (file.type.startsWith("image/") ? 
 
 export interface AttachedFile {
     fileId: string;
+    /** The type of the bytes uploaded, which is the re-encoded one for a shrunk photo. */
+    mediaType: string;
     name: string;
     size: number;
 }
@@ -186,7 +188,7 @@ export const useAskUserAttachments = () => {
                     attachedIds.current.add(fileId);
                     attachedBytes.current += prepared.size;
                     attachedThisRun += 1;
-                    setFiles((current) => [...current, { fileId, name: filename, size: prepared.size }]);
+                    setFiles((current) => [...current, { fileId, mediaType: prepared.type, name: filename, size: prepared.size }]);
                 } catch {
                     // An upload cut short by a dismissal is not a failure to report.
                     if (!controller.signal.aborted) {

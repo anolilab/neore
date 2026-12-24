@@ -99,6 +99,11 @@ if (siteOrigin !== undefined && document.location.origin === siteOrigin) {
     contextBridge.exposeInMainWorld("neoreNative", {
         /** What this build can do. The web side must read this, not assume it. */
         capabilities,
+
+        /** Puts a file of the app on the clipboard as a file. Exposed only with the `copy-file` capability. */
+        copyFile: capabilities.includes("copy-file")
+            ? (request: { name: string; url: string }) => ipcRenderer.invoke(CHANNEL.copyFile, { name: request.name, url: request.url })
+            : undefined,
         device: capabilities.includes("device") ? deviceRelay : undefined,
         /** The system accent colour as `#rrggbb`, or `null`. Exposed only with the `system-accent` capability. */
         getSystemAccentColor: capabilities.includes("system-accent")

@@ -52,6 +52,7 @@ import type {
     ViewedFile,
     ViewedState,
 } from "../types";
+import { DESCRIPTION_CHANGED_REASON } from "../types";
 import { mergeStack, pullStackSchema, readBackgroundMerge, readStack, stackOf, stackOrUnreadable } from "./github-stack";
 
 export const GITHUB_API_ORIGIN = "https://api.github.com";
@@ -228,7 +229,7 @@ const logins = new WeakMap<HostRequest, Promise<string>>();
  * The signed-in login, read once per requester (one per action), since `@me` is not
  * documented for the REST search. A failed read is not kept, so a retry asks again.
  */
-export const signedInLogin = (request: HostRequest): Promise<string> => {
+const signedInLogin = (request: HostRequest): Promise<string> => {
     const known = logins.get(request);
 
     if (known) {
@@ -1861,8 +1862,6 @@ const confirmedOrUnknown = async <T>(mutation: () => Promise<T>): Promise<T> => 
 
 const editedSchema = z.object({ pullRequest: z.object({ body: z.string().nullable(), id: z.string(), title: z.string() }).nullable() }).nullable();
 
-export const DESCRIPTION_CHANGED_REASON = "The description changed on the host since you opened it.";
-
 export const BODY_TOO_LONG_REASON = "This description is too long to edit here; edit it on the host.";
 
 const editPullRequest = async (request: HostRequest, ref: PullRequestRef, edit: PullRequestEdit, beforeWrite?: () => Promise<void>): Promise<void> => {
@@ -1988,6 +1987,7 @@ export const githubDriver: HostDriver = {
     readBackgroundMerge: async (request, ref, id) => await readBackgroundMerge(request, repoPath(ref), ref.number, id),
     readCheckLog,
     readComparison,
+    readLogin: signedInLogin,
     readStack: async (request, ref) => await readStack(request, repoPath(ref), ref.number),
     replyToThread,
     requestReviewers,

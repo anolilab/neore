@@ -190,6 +190,12 @@ describe("createBoundRequester", () => {
         await expect(createBoundRequester({ origin: ORIGIN, token: "tkn", via })("/x", { method })).rejects.toMatchObject({ rateLimited: true, status: 403 });
     });
 
+    it("keeps the host's reason for refusing a token on a read, so an expired token is told from a wrong one", async () => {
+        const via = async () => Response.json({ error: "invalid_token", error_description: "Token is expired." }, { status: 401 });
+
+        await expect(createBoundRequester({ origin: ORIGIN, token: "tkn", via })("/x")).rejects.toMatchObject({ detail: "Token is expired.", status: 401 });
+    });
+
     it("keeps a 403 that is a plain refusal a refusal, and a huge hostile message linear", async () => {
         const refusal = async () => Response.json({ message: "Resource not accessible by integration" }, { status: 403 });
 
