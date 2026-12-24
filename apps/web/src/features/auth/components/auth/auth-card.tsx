@@ -1,7 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-import { Button, buttonVariants } from "@neore/ui/components/button";
+import { Button } from "@neore/ui/components/button";
 import { Separator } from "@neore/ui/components/separator";
 import useIsHydrated from "@neore/ui/hooks/use-hydrated";
 import cn from "@neore/ui/utils/cn";
@@ -22,6 +22,7 @@ import AcceptInvitationCard from "../organization/accept-invitation-card";
 import AuthCallback from "./auth-callback";
 import type { AuthFormClassNames } from "./auth-form";
 import AuthForm from "./auth-form";
+import { AUTH_FORM, AUTH_TITLE } from "./auth-styles";
 import EmailOTPButton from "./email-otp-button";
 import LastSignInMessage from "./last-signin-message";
 import MagicLinkButton from "./magic-link-button";
@@ -29,11 +30,6 @@ import OneTap from "./one-tap";
 import PasskeyButton from "./passkey-button";
 import ProviderButton from "./provider-button";
 import SignOut from "./sign-out";
-
-const LAST_SIGNIN_CLASSNAMES = {
-    container: "justify-center",
-    text: "text-center",
-};
 
 interface AuthFormSectionProperties {
     callbackURL?: string;
@@ -65,7 +61,7 @@ const AuthFormSection: FC<AuthFormSectionProperties> = ({
     }
 
     return (
-        <div className="grid gap-4">
+        <div className="grid gap-3">
             <AuthForm
                 callbackURL={callbackURL}
                 classNames={classNames?.form}
@@ -150,11 +146,11 @@ const SocialSection: FC<SocialSectionProperties> = ({
     }
 
     return (
-        <div className="grid gap-2">
+        <div className="grid gap-3">
             {orderedSocialProviders.length + orderedGenericProviders.length > 0 && (
                 <div
                     className={cn(
-                        "flex w-full items-center justify-between gap-2",
+                        "flex w-full items-center justify-between gap-3",
                         socialLayout === "horizontal" && "flex-wrap",
                         socialLayout === "vertical" && "flex-col",
                         socialLayout === "grid" && "grid grid-cols-2",
@@ -198,7 +194,7 @@ const SocialSection: FC<SocialSectionProperties> = ({
             )}
 
             {passkey && ["EMAIL_OTP", "FORGOT_PASSWORD", "MAGIC_LINK", "RECOVER_ACCOUNT", "SIGN_IN", "TWO_FACTOR"].includes(view) && (
-                <PasskeyButton isSubmitting={isSubmitting} redirectTo={redirectTo} setIsSubmitting={setIsSubmitting} />
+                <PasskeyButton classNames={classNames} isSubmitting={isSubmitting} redirectTo={redirectTo} setIsSubmitting={setIsSubmitting} />
             )}
         </div>
     );
@@ -207,19 +203,16 @@ const SocialSection: FC<SocialSectionProperties> = ({
 // Internal component for the separator
 interface SeparatorSectionProperties {
     classNames?: AuthCardClassNames;
+    label: string;
 }
 
-const SeparatorSection: FC<SeparatorSectionProperties> = ({ classNames }) => {
-    const { t } = useLingui();
-
-    return (
-        <div className={cn("flex items-center gap-3", classNames?.continueWith)}>
-            <Separator className={cn("!w-auto grow", classNames?.separator)} />
-            <span className="text-muted-foreground flex-shrink-0 text-xs">{t`or continue with`}</span>
-            <Separator className={cn("bg-border/50 !w-auto grow", classNames?.separator)} />
-        </div>
-    );
-};
+const SeparatorSection: FC<SeparatorSectionProperties> = ({ classNames, label }) => (
+    <div className={cn("flex items-center gap-3", classNames?.continueWith)}>
+        <Separator className={cn("w-auto! grow", classNames?.separator)} />
+        <span className="text-muted-foreground shrink-0 text-base">{label}</span>
+        <Separator className={cn("w-auto! grow", classNames?.separator)} />
+    </div>
+);
 
 export interface AuthCardClassNames {
     base?: string;
@@ -266,13 +259,14 @@ const AuthCard: FC<AuthCardProperties> = ({
     callbackURL,
     cardHeader,
     className,
-    classNames,
+    classNames: customClassNames,
     otpSeparators = 0,
     redirectTo,
     socialLayout = "auto",
     view = "SIGN_IN",
 }) => {
     const { t } = useLingui();
+    const classNames: AuthCardClassNames = { ...customClassNames, form: { ...AUTH_FORM, ...customClassNames?.form } };
     const isHydrated = useIsHydrated();
     const { lastSignIn } = useLastSignInMethod();
 
@@ -297,7 +291,9 @@ const AuthCard: FC<AuthCardProperties> = ({
 
     // Determine if social sign-in should be prioritized based on last sign-in method
     const shouldPrioritizeSocial =
-        lastSignIn?.method === "social" && (social?.providers?.length || genericOAuth?.providers?.length || (view === "SIGN_IN" && passkey));
+        (SIGN_IN_LIKE_VIEWS.has(view) || view === "SIGN_UP") &&
+        lastSignIn?.method === "social" &&
+        (social?.providers?.length || genericOAuth?.providers?.length || (view === "SIGN_IN" && passkey));
 
     const handleHistoryBack = () => {
         globalThis.history.back();
@@ -328,7 +324,7 @@ const AuthCard: FC<AuthCardProperties> = ({
         return <AcceptInvitationCard className={className} classNames={classNames} />;
     }
 
-    const getCardContent = () => {
+    const getCardContent = (): { description?: string; title: string } => {
         switch (view) {
             case "EMAIL_OTP": {
                 return {
@@ -339,7 +335,7 @@ const AuthCard: FC<AuthCardProperties> = ({
             case "FORGOT_PASSWORD": {
                 return {
                     description: t`Enter your email to reset your password`,
-                    title: t`Forgot Password`,
+                    title: t`Forgot password?`,
                 };
             }
             case "MAGIC_LINK": {
@@ -351,19 +347,18 @@ const AuthCard: FC<AuthCardProperties> = ({
             case "RECOVER_ACCOUNT": {
                 return {
                     description: t`Please enter a backup code to access your account`,
-                    title: t`Recover Account`,
+                    title: t`Recover account`,
                 };
             }
             case "RESET_PASSWORD": {
                 return {
                     description: t`Enter your new password below`,
-                    title: t`Reset Password`,
+                    title: t`Reset password`,
                 };
             }
             case "SIGN_IN": {
                 return {
-                    description: t`Enter your email below to login to your account`,
-                    title: t`Welcome back`,
+                    title: t`Sign in`,
                 };
             }
             case "SIGN_UP": {
@@ -375,14 +370,13 @@ const AuthCard: FC<AuthCardProperties> = ({
                 }
 
                 return {
-                    description: t`Enter your information to create an account`,
-                    title: t`Sign Up`,
+                    title: t`Create account`,
                 };
             }
             case "TWO_FACTOR": {
                 return {
                     description: t`Please enter your one-time password to continue`,
-                    title: t`Two-Factor Authentication`,
+                    title: t`Two-factor authentication`,
                 };
             }
             default: {
@@ -426,77 +420,69 @@ const AuthCard: FC<AuthCardProperties> = ({
 
     // Determine if we should show separator
     const shouldShowSeparator =
-        (credentials || magicLink || emailOTP) && Boolean(social?.providers?.length || genericOAuth?.providers?.length || (view === "SIGN_IN" && passkey));
+        view !== "RESET_PASSWORD" &&
+        (credentials || magicLink || emailOTP) &&
+        Boolean(social?.providers?.length || genericOAuth?.providers?.length || (view === "SIGN_IN" && passkey));
 
-    // Helper function to get footer text
-    const getFooterText = () => {
-        if (SIGN_IN_LIKE_VIEWS.has(view)) {
-            return t`Don't have an account?`;
-        }
-
-        if (view === "SIGN_UP") {
-            return t`Already have an account?`;
-        }
-
-        return <ArrowLeftIcon className="size-3" />;
-    };
+    const passwordLabel = shouldPrioritizeSocial ? t`or with a password` : t`or without a password`;
+    const formSection = <AuthFormSection {...authFormProperties} />;
+    const socialSection = <SocialSection {...socialProperties} />;
+    // The account the visitor has, or does not have yet: under the heading, so someone on the wrong page sees it first.
+    const isSignInLike = SIGN_IN_LIKE_VIEWS.has(view);
+    const offersOtherView = credentials && signUp && (isSignInLike ? canSignUp : view === "SIGN_UP");
 
     return (
-        // The page's panel (the `/auth` layout) or the login dialog supplies the surface; this holds the content to the panel's width.
-        <div className={cn("flex w-full max-w-sm flex-col gap-6", className, classNames?.base)}>
-            <div className={cn("grid gap-1.5 text-center", classNames?.header)}>
+        <div className={cn("w-full", className, classNames?.base)}>
+            <div className={cn("grid gap-4", classNames?.header)}>
                 {cardHeader || (
                     <>
-                        <h1 className={cn("text-xl font-semibold", classNames?.title)}>{title}</h1>
-                        {description && <p className={cn("text-muted-foreground text-sm", classNames?.description)}>{description}</p>}
+                        <h1 className={cn(AUTH_TITLE, classNames?.title)}>{title}</h1>
+                        {description && <p className={cn("text-muted-foreground max-w-[46ch] text-lg text-pretty", classNames?.description)}>{description}</p>}
                     </>
+                )}
+                {offersOtherView && (
+                    <p className={cn("text-muted-foreground flex flex-wrap items-center gap-x-2 text-base", classNames?.footer)}>
+                        {isSignInLike ? t`Don't have an account?` : t`Already have an account?`}
+                        <Link
+                            className={cn(
+                                "text-foreground focus-visible:ring-ring rounded-xs font-medium underline underline-offset-4 outline-none focus-visible:ring-2",
+                                classNames?.footerLink,
+                            )}
+                            to={`${basePath}/${viewPaths[isSignInLike ? "SIGN_UP" : "SIGN_IN"]}${isHydrated ? globalThis.location.search : ""}`}
+                        >
+                            {isSignInLike ? t`Sign up` : t`Sign in`}
+                        </Link>
+                    </p>
                 )}
             </div>
 
             {signUpState === "open" && (
-                <div className={cn("grid gap-6", classNames?.content)}>
-                    <LastSignInMessage classNames={LAST_SIGNIN_CLASSNAMES} />
+                <div className={cn("mt-7 grid gap-5", classNames?.content)}>
+                    <LastSignInMessage className="empty:hidden" />
 
                     {oneTap && ["EMAIL_OTP", "MAGIC_LINK", "SIGN_IN", "SIGN_UP"].includes(view) && <OneTap redirectTo={redirectTo} />}
 
-                    {shouldPrioritizeSocial ? (
-                        <>
-                            <SocialSection {...socialProperties} />
-                            {shouldShowSeparator && <SeparatorSection classNames={classNames} />}
-                            <AuthFormSection {...authFormProperties} />
-                        </>
+                    {shouldPrioritizeSocial ? socialSection : formSection}
+                    {shouldShowSeparator ? (
+                        <div className="grid gap-5">
+                            <SeparatorSection
+                                classNames={classNames}
+                                // A code asked for after the password is not the place to say that one can do without.
+                                label={view === "RECOVER_ACCOUNT" || view === "TWO_FACTOR" ? t`or sign in another way` : passwordLabel}
+                            />
+                            {shouldPrioritizeSocial ? formSection : socialSection}
+                        </div>
                     ) : (
-                        <>
-                            <AuthFormSection {...authFormProperties} />
-                            {shouldShowSeparator && <SeparatorSection classNames={classNames} />}
-                            <SocialSection {...socialProperties} />
-                        </>
+                        !shouldPrioritizeSocial && socialSection
                     )}
                 </div>
             )}
 
-            {credentials && signUp && (!SIGN_IN_LIKE_VIEWS.has(view) || canSignUp) && (
-                <div className={cn("text-muted-foreground flex items-center justify-center gap-1.5 text-sm", classNames?.footer)}>
-                    {getFooterText()}
-
-                    {SIGN_IN_LIKE_VIEWS.has(view) || view === "SIGN_UP" ? (
-                        // A link, styled as one: navigation keeps link semantics. Never a
-                        // Link wrapping a <button> (invalid HTML — the inner button took the
-                        // click and nothing navigated), and never a Base UI Button rendering
-                        // the anchor (it warns, and `nativeButton={false}` would announce
-                        // the link as `role="button"`).
-                        <Link
-                            className={cn(buttonVariants({ size: "sm", variant: "link" }), "text-foreground px-0 underline", classNames?.footerLink)}
-                            to={`${basePath}/${viewPaths[SIGN_IN_LIKE_VIEWS.has(view) ? "SIGN_UP" : "SIGN_IN"]}${isHydrated ? globalThis.location.search : ""}`}
-                        >
-                            {SIGN_IN_LIKE_VIEWS.has(view) ? t`Sign up` : t`Sign in`}
-                        </Link>
-                    ) : (
-                        <Button className={cn("text-foreground px-0 underline", classNames?.footerLink)} onClick={handleHistoryBack} size="sm" variant="link">
-                            {t`Go back`}
-                        </Button>
-                    )}
-                </div>
+            {credentials && signUp && !isSignInLike && view !== "SIGN_UP" && (
+                <Button className={cn("mt-6 h-11 gap-2 px-0 text-base", classNames?.footerLink)} onClick={handleHistoryBack} variant="link">
+                    <ArrowLeftIcon aria-hidden="true" />
+                    {t`Go back`}
+                </Button>
             )}
         </div>
     );
