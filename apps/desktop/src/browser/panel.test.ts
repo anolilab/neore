@@ -13,7 +13,10 @@ interface FakePage extends PageView {
 const pages: FakePage[] = [];
 const clock = { now: 0 };
 const stored = { width: 500 };
-const window = { focusAddress: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size: () => { return { height: 800, width: 1200 }; } };
+const size = () => {
+    return { height: 800, width: 1200 };
+};
+const window = { focusAddress: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size };
 
 const createPage = (): FakePage => {
     const shown: PageState = { canGoBack: true, canGoForward: false, loading: false, title: "Title", url: "" };
@@ -127,7 +130,10 @@ describe("the browser panel", () => {
 
         expect(opener.events.mayOpen()).toBe(true);
         opener.events.onOpened(popup);
-        expect(panel.view().tabs.map((tab) => [tab.profile, tab.active])).toEqual([["agent-a1", false], ["agent-a1", true]]);
+        expect(panel.view().tabs.map((tab) => [tab.profile, tab.active])).toEqual([
+            ["agent-a1", false],
+            ["agent-a1", true],
+        ]);
         // The opener is in the background now.
         expect(opener.events.mayOpen()).toBe(false);
 

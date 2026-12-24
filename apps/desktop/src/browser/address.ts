@@ -30,14 +30,14 @@ const ipv4Octets = (host: string): number[] | undefined => {
 
 /** This computer, a private network, or no single host at all (multicast and broadcast). */
 const isLocalV4 = ([a = 0, b = 0]: number[]): boolean =>
-    a === 0
-    || a === 10
-    || a === 127
-    || (a === 100 && b >= 64 && b <= 127)
-    || (a === 169 && b === 254)
-    || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && b === 168)
-    || a >= 224;
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    a >= 224;
 
 /** The IPv4 address inside `::ffff:a.b.c.d`, which the URL parser writes as two hexadecimal groups. */
 const mappedV4 = (address: string): number[] | undefined => {

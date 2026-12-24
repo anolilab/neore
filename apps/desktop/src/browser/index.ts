@@ -72,7 +72,7 @@ const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWin
     webContents.on("before-input-event", (event, input) => {
         // Taken before the app menu, whose Close would hide the whole window.
         if (!(input.type === "keyDown" && isCommand(input) && input.key.toLowerCase() === "w")) {
-        return;
+            return;
         }
 
         event.preventDefault();

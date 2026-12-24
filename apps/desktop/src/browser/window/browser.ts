@@ -19,7 +19,12 @@ const $ = <Found extends HTMLElement>(id: string): Found => {
 
 const address = $<HTMLInputElement>("address");
 const status = $("status");
-const buttons = { back: $<HTMLButtonElement>("back"), external: $<HTMLButtonElement>("external"), forward: $<HTMLButtonElement>("forward"), reload: $<HTMLButtonElement>("reload") };
+const buttons = {
+    back: $<HTMLButtonElement>("back"),
+    external: $<HTMLButtonElement>("external"),
+    forward: $<HTMLButtonElement>("forward"),
+    reload: $<HTMLButtonElement>("reload"),
+};
 const edge = $("edge");
 
 /** The keyboard's step on the panel's edge. */
@@ -77,7 +82,7 @@ const renderTabs = (tabs: ReadonlyArray<TabView>): void => {
 
     for (const [id, row] of rows) {
         if (known.has(id)) {
-        	continue;
+            continue;
         }
 
         row.box.remove();
@@ -189,7 +194,7 @@ address.addEventListener("input", () => {
 address.addEventListener("focus", () => address.select());
 address.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") {
-    	return;
+        return;
     }
 
     page.editing = false;
@@ -232,4 +237,5 @@ edge.addEventListener("keydown", (event) => {
 
 api.onChanged(update);
 api.onFocusAddress(() => address.focus());
+// eslint-disable-next-line unicorn/prefer-top-level-await -- the page builds as an IIFE, where top-level await does not parse
 update();

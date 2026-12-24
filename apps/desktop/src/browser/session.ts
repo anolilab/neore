@@ -25,7 +25,10 @@ const askersOf = ({ initiatorOrigin, webContents }: OnBeforeRequestListenerDetai
 const lockDown = (ses: Session): void => {
     ses.webRequest.onBeforeRequest((details, callback) => {
         // The tab's own page is judged as a navigation (`page-view.ts`), which knows whose profile it is.
-        const allowed = details.resourceType === "mainFrame" ? parsePageUrl(details.url) !== undefined : askersOf(details).every((asker) => allowsRequest(asker, details.url));
+        const allowed =
+            details.resourceType === "mainFrame"
+                ? parsePageUrl(details.url) !== undefined
+                : askersOf(details).every((asker) => allowsRequest(asker, details.url));
 
         callback({ cancel: !allowed });
     });

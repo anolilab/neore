@@ -96,7 +96,14 @@ describe("a profile's session", () => {
         expect(cancelled({ resourceType: "xhr", url: "https://api.example.com/", webContents: web })).toBe(false);
         expect(cancelled({ resourceType: "mainFrame", url: "file:///etc/passwd", webContents: web })).toBe(true);
         // A frame from the internet inside a local page is not the local page.
-        expect(cancelled({ initiatorOrigin: "https://evil.example", resourceType: "xhr", url: "http://127.0.0.1:8788/", webContents: contentsAt("http://localhost:3000/") })).toBe(true);
+        expect(
+            cancelled({
+                initiatorOrigin: "https://evil.example",
+                resourceType: "xhr",
+                url: "http://127.0.0.1:8788/",
+                webContents: contentsAt("http://localhost:3000/"),
+            }),
+        ).toBe(true);
         // A worker's request has no tab: it is judged by the origin that made it, and by nothing when there is none.
         expect(cancelled({ initiatorOrigin: "https://example.com", resourceType: "xhr", url: "http://localhost:3000/" })).toBe(true);
         expect(cancelled({ initiatorOrigin: "http://localhost:3000", resourceType: "xhr", url: "http://localhost:3000/a" })).toBe(false);

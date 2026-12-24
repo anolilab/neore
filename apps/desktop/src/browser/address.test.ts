@@ -16,27 +16,57 @@ describe("the address field", () => {
         expect(addressToUrl(typed)?.href).toBe(url);
     });
 
-    it.each(["", "how to cook rice", "word", "file:///etc/passwd", "javascript:alert(1)", "neore://auth/callback", "data:text/html,x", "https://user:pw@example.com", "example.com@evil.example"])(
-        "refuses %j, which is never sent anywhere",
-        (typed) => {
-            expect(addressToUrl(typed)).toBeUndefined();
-        },
-    );
+    it.each([
+        "",
+        "how to cook rice",
+        "word",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "neore://auth/callback",
+        "data:text/html,x",
+        "https://user:pw@example.com",
+        "example.com@evil.example",
+    ])("refuses %j, which is never sent anywhere", (typed) => {
+        expect(addressToUrl(typed)).toBeUndefined();
+    });
 });
 
 describe("what counts as this computer or its network", () => {
-    it.each(["localhost", "a.localhost", "LOCALHOST.", "printer.local", "127.0.0.1", "0.0.0.0", "10.1.2.3", "172.31.0.1", "192.168.0.1", "169.254.169.254", "100.100.1.1", "[::1]", "[::]", "[fd00::1]", "[fe80::1]"])(
-        "%s does",
-        (host) => {
-            expect(isLocalHost(host)).toBe(true);
-        },
-    );
+    it.each([
+        "localhost",
+        "a.localhost",
+        "LOCALHOST.",
+        "printer.local",
+        "127.0.0.1",
+        "0.0.0.0",
+        "10.1.2.3",
+        "172.31.0.1",
+        "192.168.0.1",
+        "169.254.169.254",
+        "100.100.1.1",
+        "[::1]",
+        "[::]",
+        "[fd00::1]",
+        "[fe80::1]",
+    ])("%s does", (host) => {
+        expect(isLocalHost(host)).toBe(true);
+    });
 
     it.each(["example.com", "8.8.8.8", "172.32.0.1", "100.128.0.1", "localhost.example.com", "[2606:4700::1]"])("%s does not", (host) => {
         expect(isLocalHost(host)).toBe(false);
     });
 
-    it.each(["http://2130706433/", "http://0x7f.1/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:c0a8:1]/", "http://[64:ff9b::7f00:1]/", "http://[::7f00:1]/", "http://[2002:7f00:1::]/", "http://239.1.1.1/", "http://255.255.255.255/"])("sees through %s", (raw) => {
+    it.each([
+        "http://2130706433/",
+        "http://0x7f.1/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://[::ffff:c0a8:1]/",
+        "http://[64:ff9b::7f00:1]/",
+        "http://[::7f00:1]/",
+        "http://[2002:7f00:1::]/",
+        "http://239.1.1.1/",
+        "http://255.255.255.255/",
+    ])("sees through %s", (raw) => {
         expect(isLocalHost(new URL(raw).hostname)).toBe(true);
     });
 });
@@ -51,11 +81,14 @@ describe("what a page may reach", () => {
         expect(allowsRequest("", "http://127.0.0.1:9229/json")).toBe(false);
     });
 
-    it.each(["nas", "router", "nas.lan", "host.docker.internal", "box.home.arpa", "gpu.tail1234.ts.net", "gpu.netbird.cloud"])("counts the private name %s as this network, but opens no typed word", (host) => {
-        expect(allowsRequest(PUBLIC, `http://${host}:3000/`)).toBe(false);
-        expect(allowsRequest(`http://${host}/`, "http://localhost:3000/")).toBe(true);
-        expect(isLocalHost(host)).toBe(false);
-    });
+    it.each(["nas", "router", "nas.lan", "host.docker.internal", "box.home.arpa", "gpu.tail1234.ts.net", "gpu.netbird.cloud"])(
+        "counts the private name %s as this network, but opens no typed word",
+        (host) => {
+            expect(allowsRequest(PUBLIC, `http://${host}:3000/`)).toBe(false);
+            expect(allowsRequest(`http://${host}/`, "http://localhost:3000/")).toBe(true);
+            expect(isLocalHost(host)).toBe(false);
+        },
+    );
 
     it("lets a local page use local services, and any page the web", () => {
         expect(allowsRequest(LOCAL, "http://127.0.0.1:8788/api")).toBe(true);
@@ -69,8 +102,11 @@ describe("what a page may reach", () => {
         expect(allowsNavigation(LOCAL, "http://localhost:3000/next", false)).toBe(true);
     });
 
-    it.each(["file:///etc/passwd", "neore://auth/callback?code=x", "zoommtg://join", "data:text/html,x", "javascript:1", "not a url"])("never sends a tab to %s", (raw) => {
-        expect(allowsNavigation(PUBLIC, raw, true)).toBe(false);
-        expect(allowsRequest(PUBLIC, "file:///etc/passwd")).toBe(false);
-    });
+    it.each(["file:///etc/passwd", "neore://auth/callback?code=x", "zoommtg://join", "data:text/html,x", "javascript:1", "not a url"])(
+        "never sends a tab to %s",
+        (raw) => {
+            expect(allowsNavigation(PUBLIC, raw, true)).toBe(false);
+            expect(allowsRequest(PUBLIC, "file:///etc/passwd")).toBe(false);
+        },
+    );
 });

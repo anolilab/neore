@@ -124,7 +124,7 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents)
         const shortcut = isCommand(input) ? SHORTCUTS[input.key.toLowerCase()] : undefined;
 
         // Taken from the page and from the app menu, whose Close would hide the whole window.
-        if (input.type === "keyDown" && shortcut !== undefined) {
+        if (shortcut !== undefined && input.type === "keyDown") {
             event.preventDefault();
             events().onShortcut(shortcut);
         }

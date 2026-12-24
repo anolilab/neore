@@ -55,6 +55,20 @@ interface Tab {
 
 const EMPTY: PageState = { canGoBack: false, canGoForward: false, loading: false, title: "", url: "" };
 
+/** Closes a tab's page and keeps what is needed to open it again. */
+const putAway = (tab: Tab): void => {
+    const { page } = tab;
+
+    if (page === undefined) {
+        return;
+    }
+
+    const { title, url } = page.state();
+
+    Object.assign(tab, { last: { ...EMPTY, title, url }, page: undefined });
+    page.close();
+};
+
 export class BrowserPanel {
     private activeId: string | undefined;
 
@@ -203,7 +217,7 @@ export class BrowserPanel {
     public refresh(): void {
         const window = this.options.window();
 
-        if (this.isOpen && window !== undefined) {
+        if (window !== undefined && this.isOpen) {
             window.show(panelLayout(window.size(), this.dragged ?? this.options.width()), this.active()?.page);
         }
 
@@ -217,15 +231,17 @@ export class BrowserPanel {
         for (const tab of this.tabs) {
             const onScreen = this.isOpen && tab.id === this.activeId;
 
-            if (!onScreen && tab.page !== undefined && tab.seenAt <= before) {
-                this.putAway(tab);
+            if (tab.page !== undefined && !onScreen && tab.seenAt <= before) {
+                putAway(tab);
             }
         }
     }
 
     /** Closes every page: the panel was switched off, or the window is gone. */
     public closeAll(): void {
-        const pages = this.tabs.splice(0).flatMap((tab) => tab.page ?? []);
+        const pages = this.tabs.flatMap((tab) => tab.page ?? []);
+
+        this.tabs.length = 0;
 
         this.activeId = undefined;
 
@@ -255,16 +271,6 @@ export class BrowserPanel {
         }
     }
 
-    private putAway(tab: Tab): void {
-        const { page } = tab;
-
-        if (page !== undefined) {
-            tab.last = { ...EMPTY, title: page.state().title, url: page.state().url };
-            tab.page = undefined;
-            page.close();
-        }
-    }
-
     private load(tab: Tab, url: URL): void {
         if (tab.page === undefined) {
             this.attach(tab, this.options.openPage(tab.profile));
@@ -276,6 +282,7 @@ export class BrowserPanel {
     }
 
     private attach(tab: Tab, page: PageView): void {
+        // eslint-disable-next-line no-param-reassign -- the tab is the panel's own record
         tab.page = page;
         page.listen({
             mayOpen: () => this.isOpen && tab.id === this.activeId && this.tabs.length < MAX_TABS,

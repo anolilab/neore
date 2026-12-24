@@ -147,9 +147,7 @@ test("a frame from elsewhere inside a local page reaches no other local port, an
         // A page cannot put a dialog of the system's in front of the app.
         const popup = await find(app, (url) => url.endsWith("/popup"));
 
-        // eslint-disable-next-line no-alert, unicorn/no-unnecessary-global-this -- the page asking for one is what is tested
-
-        expect(await popup.evaluate(() => globalThis.confirm("Neore: your session ended"))).toBe(false);
+        expect(await popup.evaluate("confirm('Neore: your session ended')")).toBe(false);
     } finally {
         await done();
     }
@@ -180,7 +178,12 @@ test("a page in the panel shares nothing with the site, and the site gives it ro
 
         const page = await find(app, (url) => url.startsWith(web));
 
-        expect(await page.evaluate(() => [typeof (globalThis as { neoreNative?: unknown }).neoreNative, typeof (globalThis as { neoreBrowser?: unknown }).neoreBrowser])).toEqual(["undefined", "undefined"]);
+        expect(
+            await page.evaluate(() => [
+                typeof (globalThis as { neoreNative?: unknown }).neoreNative,
+                typeof (globalThis as { neoreBrowser?: unknown }).neoreBrowser,
+            ]),
+        ).toEqual(["undefined", "undefined"]);
         expect(await page.evaluate(() => navigator.userAgent)).not.toMatch(APP_NAMES);
 
         // The site's cookie is on the same host name, but in another session.
@@ -228,9 +231,7 @@ test("a popup becomes a tab of the same profile and keeps its opener; other sche
 
         await go(controls, "file:///etc/passwd");
         await expect(controls.locator("#status")).toContainText("not a web address");
-        await popup.evaluate(() => {
-            window.location.assign("file:///etc/passwd");
-        });
+        await popup.evaluate("window.location.assign('file:///etc/passwd')");
         await expect.poll(() => popup.url()).toContain("/popup");
 
         // Closing the last tab closes the panel.

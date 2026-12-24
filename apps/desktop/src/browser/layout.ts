@@ -16,8 +16,7 @@ export const MIN_SITE_WIDTH = 420;
 /** The tab row and the address row. */
 export const CONTROLS_HEIGHT = 84;
 
-export const clampPanelWidth = (wanted: number, window: Size): number =>
-    Math.round(Math.max(MIN_PANEL_WIDTH, Math.min(wanted, window.width - MIN_SITE_WIDTH)));
+export const clampPanelWidth = (wanted: number, window: Size): number => Math.round(Math.max(MIN_PANEL_WIDTH, Math.min(wanted, window.width - MIN_SITE_WIDTH)));
 
 export const panelLayout = (window: Size, wanted: number): { controls: Box; page: Box; site: Size } => {
     const width = Math.min(clampPanelWidth(wanted, window), window.width);
