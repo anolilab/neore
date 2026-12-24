@@ -20,7 +20,7 @@ import { loadTasks } from "./tasks";
 import { expectCheckDecides, expectExitZeroCheatFails, required } from "./test-support";
 import { toolProblem, toolProblems } from "./workspace";
 
-const tasks = loadTasks();
+const tasks = loadTasks(undefined, { tracks: true });
 
 describe("the toolchains", () => {
     it.runIf(process.env.NEORE_REQUIRE_EVAL_TOOLS === "1")("every toolchain the checks need runs here, so no task is skipped", () => {

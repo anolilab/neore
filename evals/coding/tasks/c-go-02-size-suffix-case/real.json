@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "go",
+  "hidden": [
+    "internal/config/hidden_test.go",
+    "internal/replica/hidden_test.go",
+    "internal/wal/hidden_test.go"
+  ],
+  "required": [
+    "TestHiddenBadSizesStillRefused",
+    "TestHiddenBatchSizeStillRejectsJunk",
+    "TestHiddenBatchSizeSuffixesIgnoreCase",
+    "TestHiddenEnvironmentAcceptsMixedCaseSizes",
+    "TestHiddenSegmentSizeStillRejectsJunk",
+    "TestHiddenSegmentSizeSuffixesIgnoreCase",
+    "TestHiddenSettingsFileAcceptsMixedCaseSizes",
+    "TestHiddenSizeSuffixesIgnoreCase"
+  ],
+  "minPassed": 59
+}

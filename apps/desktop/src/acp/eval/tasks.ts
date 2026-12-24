@@ -75,13 +75,22 @@ const parseTask = (folder: string, root: string): EvalTask => {
     };
 };
 
+/** Tags of the harder tracks (plan 050): a task with one is not in the plan's 36-task set, so `loadTasks` leaves it out unless asked. */
+export const TRACK_TAGS = ["ta", "tb", "tc"] as const;
+
+export interface LoadOptions {
+    /** Also load the tasks of the harder tracks (`tc` first-party fixtures lives in this folder; `ta` and `tb` come from manifests, `real.ts`). */
+    tracks?: boolean;
+}
+
 /** Every task of the set, sorted by id. */
-export const loadTasks = (root: string = EVALS_ROOT): EvalTask[] => {
+export const loadTasks = (root: string = EVALS_ROOT, options: LoadOptions = {}): EvalTask[] => {
     const tasksFolder = path.join(root, "tasks");
 
     return readdirSync(tasksFolder, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
         .map((entry) => parseTask(path.join(tasksFolder, entry.name), root))
+        .filter((task) => options.tracks === true || !task.tags.some((tag) => (TRACK_TAGS as readonly string[]).includes(tag)))
         .toSorted((a, b) => a.id.localeCompare(b.id));
 };
 
