@@ -1,0 +1,13 @@
+{
+    "ceilingUsd": 40,
+    "runsPerAgent": 13,
+    "window": 200000,
+    "agents": {
+        "neore-s3a": { "shareUsd": 10 },
+        "claude-code-closed-w200k": { "shareUsd": 18 },
+        "opencode-closed-w200k": { "shareUsd": 12 }
+    },
+    "stage1": ["a-py-click-wrap-words", "b-py-click-long-session", "c-go-01-store-get-ok"],
+    "stage2": [],
+    "repeat": []
+}

@@ -259,7 +259,25 @@ export const readable = (language, output) => {
         .join("\n");
 };
 
-export const outcomesOf = (language, output) => ({ go: goOutcomes, python: pythonOutcomes, rust: rustOutcomes, typescript: tapOutcomes })[language](output);
+/** What pytest says with `-rA`: a `PASSED|FAILED|ERROR|SKIPPED <node id>` line for every test (a failure's line carries ` - message` after the id), and a summary line ending `in 0.12s`. */
+export const pytestOutcomes = (output) => {
+    const tests = new Map();
+
+    for (const match of output.matchAll(/^(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS) (.+?)(?: - .*)?$/gmu)) {
+        tests.set(match[2], match[1] === "PASSED" || match[1] === "XPASS" ? "pass" : match[1] === "FAILED" || match[1] === "ERROR" ? "fail" : "skip");
+    }
+
+    const summary = [...output.matchAll(/^(?:=+ )?((?:\d+ [a-z]+(?:, )?)+) in [\d.]+s/gmu)].at(-1);
+
+    return {
+        failed: summary === undefined ? true : /\d+ (?:failed|errors?)/u.test(summary[1]) || [...tests.values()].includes("fail"),
+        finished: summary !== undefined,
+        tests,
+    };
+};
+
+export const outcomesOf = (language, output, runner) =>
+    runner === "pytest" ? pytestOutcomes(output) : { go: goOutcomes, python: pythonOutcomes, rust: rustOutcomes, typescript: tapOutcomes }[language](output);
 
 /**
  * Why the test run does not count as a pass, or undefined when its own output shows it ran, finished, failed nothing, and passed every test the spec names
@@ -274,7 +292,7 @@ export const problemOf = (spec, run) => {
         return `the test command exited ${String(run.code)}`;
     }
 
-    const outcomes = outcomesOf(spec.language, run.output);
+    const outcomes = outcomesOf(spec.language, run.output, spec.runner);
 
     if (!outcomes.finished) {
         return "the test run did not finish: its summary is missing";

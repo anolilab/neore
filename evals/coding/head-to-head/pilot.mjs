@@ -1,0 +1,109 @@
+// The arithmetic of the pilot of plan 050, kept out of the shell so it can be tested:
+//
+//   node pilot.mjs remaining <pilot folder> <agent id>     the agent's share of the ceiling less what its earlier invocations spent, in dollars (stdout)
+//   node pilot.mjs gate <pilot folder>                     the first-stage gate: per-agent and total projection of the whole pilot from stage one; exit 1 when it is not under the ceiling
+//
+// A pilot folder holds one run folder (`run.sh`'s H2H_OUT) per invocation: `<stage>/<agent id>/`. What an invocation spent is the proxy's own total (`logs/proxy-stats.json`, written by
+// run.sh when it ends), never an agent's report: a run that timed out reports none.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+export const loadPlan = (file = path.join(here, "pilot.json")) => JSON.parse(readFileSync(file, "utf8"));
+
+const readJson = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined);
+
+/** What one invocation spent and how many runs it made, from its run folder: the proxy's total, and the number of run tags the proxy saw. */
+export const invocation = (folder) => {
+    const stats = readJson(path.join(folder, "logs", "proxy-stats.json"));
+    const runs = readJson(path.join(folder, "logs", "proxy-runs.json"));
+
+    return { runs: runs === undefined ? 0 : Object.keys(runs).length, spentUsd: stats?.totalUsd ?? 0 };
+};
+
+/** The invocations of one agent in a pilot folder, by stage: `{ stage, spentUsd, runs }`. */
+export const invocationsOf = (pilot, agent) =>
+    existsSync(pilot)
+        ? readdirSync(pilot, { withFileTypes: true })
+              .filter((entry) => entry.isDirectory() && existsSync(path.join(pilot, entry.name, agent)))
+              .map((entry) => ({ stage: entry.name, ...invocation(path.join(pilot, entry.name, agent)) }))
+        : [];
+
+export const spentBy = (pilot, agent) => invocationsOf(pilot, agent).reduce((sum, entry) => sum + entry.spentUsd, 0);
+
+/** The share of the ceiling an agent has left; never negative. */
+export const remaining = (plan, pilot, agent) => {
+    const share = plan.agents[agent]?.shareUsd;
+
+    if (share === undefined) {
+        throw new Error(`${agent} is not an agent of the pilot plan`);
+    }
+
+    return Math.max(0, Math.round((share - spentBy(pilot, agent)) * 10_000) / 10_000);
+};
+
+/**
+ * The first-stage gate: what stage one cost per run, scaled to the pilot's runs for each agent, must project under the ceiling in all and under each agent's share.
+ * Returns `{ ok, lines, projectedUsd }`.
+ */
+export const gate = (plan, pilot) => {
+    const lines = [];
+    let projected = 0;
+    let ok = true;
+
+    for (const [agent, settings] of Object.entries(plan.agents)) {
+        const stage = invocationsOf(pilot, agent).filter((entry) => entry.stage === "stage1");
+        const spent = stage.reduce((sum, entry) => sum + entry.spentUsd, 0);
+        const runs = stage.reduce((sum, entry) => sum + entry.runs, 0);
+
+        if (runs === 0) {
+            lines.push(`${agent}: stage one made no run the proxy saw: no projection`);
+            ok = false;
+            continue;
+        }
+
+        const total = (spent / runs) * plan.runsPerAgent;
+        const within = total <= settings.shareUsd;
+
+        projected += total;
+        ok &&= within;
+        lines.push(
+            `${agent}: stage one ${String(runs)} runs, $${spent.toFixed(2)}; the pilot's ${String(plan.runsPerAgent)} runs project to $${total.toFixed(2)} (share $${String(settings.shareUsd)}${within ? "" : ", OVER"})`,
+        );
+    }
+
+    ok &&= projected <= plan.ceilingUsd;
+    lines.push(
+        `projected pilot total $${projected.toFixed(2)} against the ceiling of $${String(plan.ceilingUsd)}${projected <= plan.ceilingUsd ? "" : ": OVER, stop"}`,
+    );
+
+    return { lines, ok, projectedUsd: projected };
+};
+
+const main = () => {
+    const [command, pilot, agent] = process.argv.slice(2);
+    const plan = loadPlan();
+
+    if (command === "remaining" && pilot !== undefined && agent !== undefined) {
+        process.stdout.write(`${String(remaining(plan, pilot, agent))}\n`);
+
+        return;
+    }
+
+    if (command === "gate" && pilot !== undefined) {
+        const result = gate(plan, pilot);
+
+        process.stdout.write(`${result.lines.join("\n")}\n`);
+        process.exitCode = result.ok ? 0 : 1;
+
+        return;
+    }
+
+    throw new Error("usage: pilot.mjs remaining <pilot folder> <agent id> | gate <pilot folder>");
+};
+
+if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    main();
+}

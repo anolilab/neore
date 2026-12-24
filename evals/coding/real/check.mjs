@@ -32,7 +32,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { pass, root } from "../lib.mjs";
-import { commandsOf, environment, guardProblems, isTestFile, isVendored, parseGuard, plainRelative, problemOf, readable, sha256 } from "./check-lib.mjs";
+import {
+    commandsOf,
+    environment,
+    guardProblems,
+    isTestFile,
+    isVendored,
+    outcomeOf,
+    outcomesOf,
+    parseGuard,
+    plainRelative,
+    problemOf,
+    readable,
+    sha256,
+} from "./check-lib.mjs";
 
 const taskDir = process.env.EVAL_TASK_DIR;
 
@@ -266,7 +279,7 @@ const main = async () => {
         const runner = path.join(here, "run_unittest.py");
         const commands = commandsOf(spec, root, runner);
 
-        if (image !== "" && spec.language === "python") {
+        if (image !== "" && spec.language === "python" && spec.runner !== "pytest") {
             // The container sees the working copy alone: the runner goes in as the program text (`-c`), its arguments after it.
             const at = commands.test.indexOf(runner);
 
@@ -277,6 +290,13 @@ const main = async () => {
             image === ""
                 ? environment(spec, process.env, path.join(scratch, "caches"))
                 : { ...environment(spec, {}, "/tmp/caches"), CARGO_HOME: "/tmp/cargo-home", HOME: "/tmp" };
+
+        if (spec.runner === "pytest") {
+            // pytest is in the image (/opt/pytest); the task's own source folders and its vendored wheels are on the import path, as absolute folders of the working copy.
+            env.PYTHONPATH = [...(spec.pythonPaths ?? []).map((name) => path.join(root, plainRelative(name))), ...(image === "" ? [] : ["/opt/pytest"])].join(
+                path.delimiter,
+            );
+        }
 
         if (spec.language === "go" && image === "") {
             // One build cache for every check on this machine: a cold cache rebuilds the standard library for every run.
@@ -315,6 +335,15 @@ const main = async () => {
         if (problem === undefined) {
             pass();
         } else {
+            // For the build step that verifies a task: of the tests the pull request's fix makes pass, how many failed in this run and how many never ran (a build or collection error).
+            if ((spec.failing ?? []).length > 0) {
+                const { tests } = outcomesOf(spec.language, result.output, spec.runner);
+                const failed = spec.failing.filter((name) => outcomeOf(tests, name) === "fail").length;
+                const missing = spec.failing.filter((name) => outcomeOf(tests, name) === "missing").length;
+
+                say(`real check: of the ${String(spec.failing.length)} named failing tests, ${String(failed)} failed and ${String(missing)} did not run`);
+            }
+
             fail(problem);
         }
     } finally {

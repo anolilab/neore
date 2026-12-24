@@ -39,6 +39,12 @@ case "$command" in
         port="${2:?the proxy port}"
         # `isolated`: the bridge gets no address on the host side where a service of the VM could be reached; where this Docker does not know the option, the plain internal
         # network is made, and `probe` is what says whether the gateway is closed.
+        # An existing network is kept only when it has the isolated gateway too; otherwise it is made again.
+        if docker network inspect "$net" > /dev/null 2>&1 \
+            && ! docker network inspect -f '{{json .Options}}' "$net" | grep -q '"com.docker.network.bridge.gateway_mode_ipv4":"isolated"'; then
+            docker rm -f "$forwarder" > /dev/null 2>&1 || true
+            docker network rm "$net" > /dev/null
+        fi
         docker network inspect "$net" > /dev/null 2>&1 \
             || docker network create --internal --label h2h=1 -o com.docker.network.bridge.gateway_mode_ipv4=isolated -o com.docker.network.bridge.gateway_mode_ipv6=isolated "$net" > /dev/null 2>&1 \
             || docker network create --internal --label h2h=1 "$net" > /dev/null
@@ -56,17 +62,35 @@ case "$command" in
         public="$(probe_from_net "https://example.com")"
         publicip="$(probe_from_net "http://1.1.1.1")"
         hostgw="$(probe_from_net "http://host.docker.internal:$port/__h2h/stats")"
-        gateway="$(docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' "$net" 2> /dev/null || true)"
-        gate="none"
-        case "$gateway" in *[!0-9.]* | "") gateway="" ;; esac
-        if [ -n "$gateway" ]; then
-            # The gateway of the network is an address on the VM: nothing that listens there (ssh, the docker daemon, a web server, the proxy's own port) may answer.
-            gate="blocked"
-            for gateport in 22 80 443 2375 2376 "$port"; do
-                [ "$(tcp_from_net "$gateway" "$gateport")" = blocked ] || gate="REACHED:$gateport"
-            done
+        # Fail closed: an inspect that fails, a gateway that is not an address, or a network without the isolated mode AND without a gateway to probe is a failed probe.
+        if inspected="$(docker network inspect -f '{{range .IPAM.Config}}{{println .Gateway}}{{end}}|{{json .Options}}' "$net" 2> /dev/null)"; then
+            # A network made without a gateway prints Go's name for the empty address, `invalid IP`: that is no address to probe.
+            gateways="$(printf '%s' "${inspected%%|*}" | sed 's/invalid IP//g')"
+            options="${inspected#*|}"
+        else
+            gateways=""
+            options=""
+            ok=1
         fi
-        echo "proxy by name: $proxy (wanted REACHED); a public name: $public, a public address: $publicip, the host's address: $hostgw, the network's gateway ($gateway): $gate (wanted blocked)"
+        gate="none"
+        for gateway in $gateways; do
+            case "$gateway" in
+                *[!0-9.]*) gate="UNREADABLE:$gateway"; ok=1; continue ;;
+            esac
+            # The gateway of the network is an address on the VM: nothing that listens there (ssh, the docker daemon, a web server, the proxy's own port) may answer.
+            [ "$gate" = none ] && gate="blocked"
+            for gateport in 22 80 443 2375 2376 "$port"; do
+                [ "$(tcp_from_net "$gateway" "$gateport")" = blocked ] || gate="REACHED:$gateway:$gateport"
+            done
+        done
+        if [ "$gate" = none ]; then
+            # No gateway to probe is closed only when the network says it was made without one.
+            case "$options" in
+                *'"com.docker.network.bridge.gateway_mode_ipv4":"isolated"'*) ;;
+                *) gate="NO-GATEWAY-BUT-NOT-ISOLATED"; ok=1 ;;
+            esac
+        fi
+        echo "proxy by name: $proxy (wanted REACHED); a public name: $public, a public address: $publicip, the host's address: $hostgw, the network's gateway: $gate (wanted blocked, or none on an isolated network)"
         [ "$proxy" = REACHED ] && [ "$public" = blocked ] && [ "$publicip" = blocked ] && [ "$hostgw" = blocked ] && { [ "$gate" = blocked ] || [ "$gate" = none ]; } || ok=1
         exit "$ok"
         ;;
