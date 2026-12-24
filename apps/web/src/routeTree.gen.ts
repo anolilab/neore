@@ -48,6 +48,7 @@ import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-passw
 import { Route as AuthSignInRouteImport } from './routes/auth/sign-in'
 import { Route as AuthSignOutRouteImport } from './routes/auth/sign-out'
 import { Route as AuthSignUpRouteImport } from './routes/auth/sign-up'
+import { Route as AuthSignedOutRouteImport } from './routes/auth/signed-out'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
@@ -276,6 +277,11 @@ const AuthSignUpRoute = AuthSignUpRouteImport.update({
   path: '/sign-up',
   getParentRoute: () => AuthRouteRoute,
 } as any)
+const AuthSignedOutRoute = AuthSignedOutRouteImport.update({
+  id: '/signed-out',
+  path: '/signed-out',
+  getParentRoute: () => AuthRouteRoute,
+} as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -488,6 +494,7 @@ export interface FileRoutesByFullPath {
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
+  '/auth/signed-out': typeof AuthSignedOutRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
@@ -555,6 +562,7 @@ export interface FileRoutesByTo {
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
+  '/auth/signed-out': typeof AuthSignedOutRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
@@ -630,6 +638,7 @@ export interface FileRoutesById {
   '/auth/sign-in': typeof AuthSignInRoute
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/sign-up': typeof AuthSignUpRoute
+  '/auth/signed-out': typeof AuthSignedOutRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/client.json': typeof OauthClientDotjsonRoute
   '/page-manifest/$pageId': typeof PageManifestPageIdRoute
@@ -706,6 +715,7 @@ export interface FileRouteTypes {
     | '/auth/sign-in'
     | '/auth/sign-out'
     | '/auth/sign-up'
+    | '/auth/signed-out'
     | '/docs/$'
     | '/oauth/client.json'
     | '/page-manifest/$pageId'
@@ -773,6 +783,7 @@ export interface FileRouteTypes {
     | '/auth/sign-in'
     | '/auth/sign-out'
     | '/auth/sign-up'
+    | '/auth/signed-out'
     | '/docs/$'
     | '/oauth/client.json'
     | '/page-manifest/$pageId'
@@ -847,6 +858,7 @@ export interface FileRouteTypes {
     | '/auth/sign-in'
     | '/auth/sign-out'
     | '/auth/sign-up'
+    | '/auth/signed-out'
     | '/docs/$'
     | '/oauth/client.json'
     | '/page-manifest/$pageId'
@@ -1191,6 +1203,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSignUpRouteImport
       parentRoute: typeof AuthRouteRoute
     }
+    '/auth/signed-out': {
+      id: '/auth/signed-out'
+      path: '/signed-out'
+      fullPath: '/auth/signed-out'
+      preLoaderRoute: typeof AuthSignedOutRouteImport
+      parentRoute: typeof AuthRouteRoute
+    }
     '/dashboard/': {
       id: '/dashboard/'
       path: '/'
@@ -1512,6 +1531,7 @@ interface AuthRouteRouteChildren {
   AuthSignInRoute: typeof AuthSignInRoute
   AuthSignOutRoute: typeof AuthSignOutRoute
   AuthSignUpRoute: typeof AuthSignUpRoute
+  AuthSignedOutRoute: typeof AuthSignedOutRoute
   AuthTwoFactorOtpRoute: typeof AuthTwoFactorOtpRoute
   AuthTwoFactorIndexRoute: typeof AuthTwoFactorIndexRoute
   AuthAcceptInvitationInvitationIdIndexRoute: typeof AuthAcceptInvitationInvitationIdIndexRoute
@@ -1528,6 +1548,7 @@ const AuthRouteRouteChildren: AuthRouteRouteChildren = {
   AuthSignInRoute: AuthSignInRoute,
   AuthSignOutRoute: AuthSignOutRoute,
   AuthSignUpRoute: AuthSignUpRoute,
+  AuthSignedOutRoute: AuthSignedOutRoute,
   AuthTwoFactorOtpRoute: AuthTwoFactorOtpRoute,
   AuthTwoFactorIndexRoute: AuthTwoFactorIndexRoute,
   AuthAcceptInvitationInvitationIdIndexRoute:

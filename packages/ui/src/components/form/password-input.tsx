@@ -17,7 +17,7 @@ const PasswordInput = ({ className, enableToggle, onChange, ...properties }: Com
     return (
         <div className="relative">
             <Input
-                className={cn(enableToggle && "pr-10", className)}
+                className={cn(enableToggle && "pe-10", className)}
                 {...properties}
                 onChange={(event) => {
                     setDisabled(!event.target.value);
@@ -30,7 +30,7 @@ const PasswordInput = ({ className, enableToggle, onChange, ...properties }: Com
                 <>
                     <Button
                         aria-label={isVisible ? t`Hide password` : t`Show password`}
-                        className="absolute top-0 right-0 !bg-transparent"
+                        className="absolute inset-y-0 end-1 my-auto bg-transparent! pointer-coarse:end-0 pointer-coarse:size-11"
                         disabled={disabled}
                         onClick={() => {
                             setIsVisible(!isVisible);

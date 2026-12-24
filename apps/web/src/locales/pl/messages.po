@@ -3047,8 +3047,12 @@ msgid "Accept \"{title}\""
 msgstr "Akceptuj „{title}”"
 
 #: src/features/auth/components/organization/accept-invitation-card.tsx
-msgid "Accept Invitation"
-msgstr "Zaakceptuj zaproszenie"
+msgid "Accept invitation"
+msgstr "Przyjmij zaproszenie"
+
+#: src/features/auth/components/organization/accept-invitation-card.tsx
+#~ msgid "Accept Invitation"
+#~ msgstr "Zaakceptuj zaproszenie"
 
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Accept Invite"
@@ -5647,6 +5651,9 @@ msgstr "O {0}"
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "Co najmniej {EVENT_MIN_INTERVAL_MINUTES} min między sprawdzeniami."
 
+#: src/features/auth/components/auth/convert-anonymous-account.tsx
+#: src/features/auth/components/auth/forms/reset-password-form.tsx
+#: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "At least {minLength} characters"
 msgstr "Co najmniej {minLength} znaków"
@@ -9891,6 +9898,11 @@ msgstr "Kontynuuj w tym samym wątku"
 msgid "Continue where you left off."
 msgstr "Kontynuuj od miejsca, w którym skończyłeś."
 
+#. placeholder {0}: provider.name
+#: src/features/auth/components/auth/provider-button.tsx
+msgid "Continue with {0}"
+msgstr "Kontynuuj z {0}"
+
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Continue with authenticator"
 msgstr "Kontynuuj z aplikacją uwierzytelniającą"
@@ -10038,13 +10050,17 @@ msgstr "Zamieniaj mowę na tekst"
 msgid "Convert text to speech"
 msgstr "Zamieniaj tekst na mowę"
 
+#: src/features/auth/components/auth/convert-anonymous-account.tsx
+msgid "Convert to a full account"
+msgstr "Zmień na pełne konto"
+
 #: src/features/chat/thread/composer-long-text-prompt.tsx
 msgid "Convert to attachment for better readability?"
 msgstr "Przekształcić w załącznik dla lepszej czytelności?"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx
-msgid "Convert to Full Account"
-msgstr "Przekształć w pełne konto"
+#~ msgid "Convert to Full Account"
+#~ msgstr "Przekształć w pełne konto"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Convert to permanent"
@@ -11211,6 +11227,10 @@ msgstr "Utwórz tag…"
 #: src/features/tasks/components/tasks-page.tsx
 msgid "Create a task, give it success criteria, and run it. You can chain tasks with dependencies and repeat them on a schedule."
 msgstr "Utwórz zadanie, określ kryteria sukcesu i uruchom je. Możesz łączyć zadania zależnościami i powtarzać je według harmonogramu."
+
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "Create account"
+msgstr "Utwórz konto"
 
 #: src/components/settings/settings-modal.tsx
 msgid "Create an account"
@@ -14740,8 +14760,8 @@ msgid "Enter your email address"
 msgstr "Wpisz swój adres e-mail"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Enter your email below to login to your account"
-msgstr "Wpisz poniżej swój e-mail, aby zalogować się na konto"
+#~ msgid "Enter your email below to login to your account"
+#~ msgstr "Wpisz poniżej swój e-mail, aby zalogować się na konto"
 
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Enter your email or username"
@@ -14764,8 +14784,8 @@ msgid "Enter your full name or display name"
 msgstr "Wpisz imię i nazwisko lub nazwę wyświetlaną"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Enter your information to create an account"
-msgstr "Wpisz swoje dane, aby utworzyć konto"
+#~ msgid "Enter your information to create an account"
+#~ msgstr "Wpisz swoje dane, aby utworzyć konto"
 
 #: src/features/settings/components/account/account-settings.tsx
 msgid "Enter your location"
@@ -17568,12 +17588,12 @@ msgstr "Zapomnieć te wspomnienia?"
 msgid "Forgot authenticator"
 msgstr "Nie mam aplikacji uwierzytelniającej"
 
-#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/forgot-password-form.tsx
 #: src/routes/auth/forgot-password.tsx
 msgid "Forgot Password"
 msgstr "Nie pamiętam hasła"
 
+#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 msgid "Forgot password?"
 msgstr "Nie pamiętasz hasła?"
@@ -20121,6 +20141,7 @@ msgstr "Importowanie wspomnień…"
 
 #: src/features/marketing/components/gateway-footer.tsx
 #: src/features/marketing/components/landing-footer.tsx
+#: src/routes/auth/route.tsx
 msgid "Imprint"
 msgstr "Nota prawna"
 
@@ -21853,6 +21874,10 @@ msgstr "Po lewej: ta wersja. Po prawej: strona obecnie."
 msgid "legal"
 msgstr "prawne"
 
+#: src/routes/auth/route.tsx
+msgid "Legal"
+msgstr "Informacje prawne"
+
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx
 #: src/features/chat/components/cinema-studio/cinema-toggle-button.tsx
 msgid "Lens"
@@ -23034,6 +23059,10 @@ msgstr "Wysłano e-mail z magicznym linkiem"
 #: src/features/marketing/landing-chat/site-header.tsx
 msgid "Main"
 msgstr "Główna nawigacja"
+
+#: src/features/auth/components/auth/signed-out.tsx
+msgid "Main page"
+msgstr "Strona główna"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Main view"
@@ -28307,8 +28336,8 @@ msgid "Or connect a Text node to provide the prompt"
 msgstr "Lub połącz węzeł tekstowy, aby dostarczyć prompt"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "or continue with"
-msgstr "lub kontynuuj z"
+#~ msgid "or continue with"
+#~ msgstr "lub kontynuuj z"
 
 #: src/features/skills/components/skill-import-dialog.tsx
 msgid "Or fetch from a link"
@@ -28322,9 +28351,21 @@ msgstr "Lub z terminala:"
 msgid "Or install Neore in this browser. It then opens in its own window, like an app."
 msgstr "Możesz też zainstalować Neore w tej przeglądarce. Wtedy otwiera się we własnym oknie, jak aplikacja."
 
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "or sign in another way"
+msgstr "lub zaloguj się inaczej"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Or type your own answer…"
 msgstr "Lub wpisz własną odpowiedź…"
+
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "or with a password"
+msgstr "lub hasłem"
+
+#: src/features/auth/components/auth/auth-card.tsx
+msgid "or without a password"
+msgstr "lub bez hasła"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/chat/tags/thread-tag-color-picker.tsx
@@ -30094,6 +30135,7 @@ msgstr "prywatność"
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 #: src/features/settings/lib/settings-navigation.ts
+#: src/routes/auth/route.tsx
 msgid "Privacy"
 msgstr "Prywatność"
 
@@ -31401,13 +31443,14 @@ msgstr "Nagraj dźwięk"
 msgid "Recording voice input"
 msgstr "Nagrywanie wejścia głosowego"
 
+#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/recover-account-form.tsx
 msgid "Recover account"
 msgstr "Odzyskaj konto"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Recover Account"
-msgstr "Odzyskaj konto"
+#~ msgid "Recover Account"
+#~ msgstr "Odzyskaj konto"
 
 #: src/lib/model-descriptions.ts
 msgid "Recraft V4 Pro — true visual taste for brand systems and production-ready workflows"
@@ -32467,11 +32510,11 @@ msgstr "Zresetuj stan wykonania"
 msgid "Reset models to defaults?"
 msgstr "Przywrócić ustawienia domyślne modeli?"
 
+#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/reset-password-form.tsx
 msgid "Reset password"
 msgstr "Zresetuj hasło"
 
-#: src/features/auth/components/auth/auth-card.tsx
 #: src/routes/auth/reset-password.tsx
 msgid "Reset Password"
 msgstr "Zresetuj hasło"
@@ -35465,6 +35508,7 @@ msgstr "Prawy pasek boczny"
 #: src/components/settings/settings-modal.tsx
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
+#: src/features/auth/components/auth/signed-out.tsx
 #: src/features/auth/components/device-approval.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
@@ -35481,6 +35525,10 @@ msgstr "Zaloguj się"
 #: src/routes/auth/sign-in.tsx
 msgid "Sign In"
 msgstr "Zaloguj się"
+
+#: src/features/auth/components/auth/signed-out.tsx
+msgid "Sign in again"
+msgstr "Zaloguj się ponownie"
 
 #: src/lib/toast.ts
 msgid "Sign In Again"
@@ -35556,8 +35604,8 @@ msgstr "Zaloguj się na swoje konto, aby z tego korzystać."
 
 #. placeholder {0}: provider.name
 #: src/features/auth/components/auth/provider-button.tsx
-msgid "Sign in with {0}"
-msgstr "Zaloguj się przez {0}"
+#~ msgid "Sign in with {0}"
+#~ msgstr "Zaloguj się przez {0}"
 
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
@@ -35588,11 +35636,10 @@ msgid "Sign out of {0}"
 msgstr "Wyloguj się z {0}"
 
 #: src/features/auth/components/auth/auth-card.tsx
+#: src/features/auth/components/auth/forms/sign-up-form.tsx
 msgid "Sign up"
 msgstr "Zarejestruj się"
 
-#: src/features/auth/components/auth/auth-card.tsx
-#: src/features/auth/components/auth/forms/sign-up-form.tsx
 #: src/routes/auth/sign-up.tsx
 msgid "Sign Up"
 msgstr "Zarejestruj się"
@@ -35668,6 +35715,11 @@ msgstr "Zalogowano. Kontynuowanie"
 msgid "Signed in. Return to the Neore app — you can close this tab."
 msgstr "Zalogowano. Wróć do aplikacji Neore — możesz zamknąć tę kartę."
 
+#: src/features/auth/components/auth/signed-out.tsx
+#: src/routes/auth/signed-out.tsx
+msgid "Signed out"
+msgstr "Wylogowano"
+
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "Signed out of {serverName}"
 msgstr "Wylogowano z {serverName}"
@@ -35683,6 +35735,10 @@ msgstr "Znaczne ulepszenia względem Gemini 3 Pro"
 #: src/lib/native/native-bridge.tsx
 msgid "Signing in through your browser did not work. Try again."
 msgstr "Logowanie przez przeglądarkę nie powiodło się. Spróbuj ponownie."
+
+#: src/features/auth/components/auth/sign-out.tsx
+msgid "Signing out…"
+msgstr "Wylogowywanie…"
 
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Signing secret from your Slack App's Basic Information page"
@@ -43149,11 +43205,10 @@ msgstr "Dwóch uczestników przez kilka rund argumentuje za i przeciw, a następ
 msgid "Two ways to connect"
 msgstr "Dwa sposoby połączenia"
 
-#: src/features/auth/components/auth/forms/two-factor-form.tsx
+#: src/features/auth/components/auth/auth-card.tsx
 msgid "Two-factor authentication"
 msgstr "Uwierzytelnianie dwuskładnikowe"
 
-#: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx
 #: src/routes/auth/two-factor/index.tsx
@@ -44491,6 +44546,7 @@ msgid "Verifier: passed"
 msgstr "Weryfikator: zaliczone"
 
 #: src/components/settings/session-freshness-dialog.tsx
+#: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "Verify"
 msgstr "Zweryfikuj"
 
@@ -45365,8 +45421,8 @@ msgid "Weight"
 msgstr "Grubość"
 
 #: src/features/auth/components/auth/auth-card.tsx
-msgid "Welcome back"
-msgstr "Witaj ponownie"
+#~ msgid "Welcome back"
+#~ msgstr "Witaj ponownie"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Welcome to Neore"
@@ -47148,6 +47204,10 @@ msgstr "Twój niezapisany komentarz do wiersza {strandedLine} powstał we wcześ
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Your unsaved version"
 msgstr "Twoja niezapisana wersja"
+
+#: src/features/auth/components/auth/signed-out.tsx
+msgid "Your unsent drafts are gone from this browser. Your chats are safe in your account."
+msgstr "Niewysłane szkice zniknęły z tej przeglądarki. Twoje czaty są bezpieczne na koncie."
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Your watched repositories could not be loaded."
