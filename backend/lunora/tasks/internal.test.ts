@@ -15,7 +15,16 @@ import { patchById } from "../lib/patch";
 import schema from "../schema";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
 import { DAILY_LIMIT_MESSAGE, ANONYMOUS_TASKS_MESSAGE } from "./account";
-import { CODING_AGENT_CAPPED_MESSAGE, checkDueTasks, claimRound, completeRound, recordRunNotice, runProjectFor, runThreadProblem } from "./internal";
+import {
+    CODING_AGENT_CAPPED_MESSAGE,
+    checkDueTasks,
+    claimRound,
+    completeRound,
+    getTaskToolProject,
+    recordRunNotice,
+    runProjectFor,
+    runThreadProblem,
+} from "./internal";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { MAX_RECURRENCES_PER_USER_PER_SWEEP } from "./logic";
 
@@ -93,6 +102,7 @@ type Harness = ReturnType<typeof lunoraTest>;
 
 const USER = "user-a";
 const UNVERIFIED_RE = /verification could not run/u;
+const TASK_UNREADABLE_RE = /could not be read/u;
 const MODEL_GONE_RE = /no longer available/u;
 const FAIL = { pass: false, reasons: ["Missing the summary"], repairInstructions: "Add a summary" };
 const PASS = { pass: true, reasons: ["All criteria met"] };
@@ -832,6 +842,18 @@ describe("claimRound destination and effort", () => {
 
         expect(claimed).not.toBeNull();
         expect(task.lastRunNotice).toMatchObject({ reason: "thread_locked" });
+    });
+
+    it("names the project of a task for its sub-agents, whether or not it still exists, and throws for another person's or a missing task", async () => {
+        const toolProject = async (taskId: string, userId = USER): Promise<unknown> =>
+            await harness.run(async (ctx: any) => await ctx.runQuery(getTaskToolProject, { taskId, userId }));
+        const named = await insertTask({ projectId: "project-gone" });
+        const none = await insertTask();
+
+        expect(await toolProject(named)).toBe("project-gone");
+        expect(await toolProject(none)).toBeNull();
+        await expect(toolProject(named, "user-b")).rejects.toThrow(TASK_UNREADABLE_RE);
+        await expect(toolProject("not-a-task")).rejects.toThrow(TASK_UNREADABLE_RE);
     });
 
     it("files nothing in a project the owner can no longer read, and leaves its thread", async () => {

@@ -37,6 +37,7 @@ import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries"
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
 import { canReadSkill } from "../skills/access";
+import { MAX_LENGTH } from "../lib/validators";
 import { vSkillConfig } from "../skills/validators";
 import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
 import { pauseScopeOf, pauseScopeOfThread } from "../chat/lib/pause-scope";
@@ -689,6 +690,25 @@ export const runProjectFor = internalQuery
             ...(instructions.length > 0 && { instructions }),
             ...(textWithoutInstructions !== undefined && { contextWithoutInstructions: textWithoutInstructions }),
         };
+    });
+
+/**
+ * The project a task is configured for, whether or not its owner may still file into it: the project whose choice of servers narrows
+ * the task's runs, and those of the sub-agents it starts (`chat/lib/project-tool-choice.ts`). `null` = the task names none. Throws for
+ * a task that is gone or is not `userId`'s, so the caller gives the run no external server.
+ */
+export const getTaskToolProject = internalQuery
+    .input({ taskId: v.string().max(MAX_LENGTH.id), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.union(v.string(), v.null()))
+    .query(async ({ args, ctx }) => {
+        const id = ctx.db.normalizeId("tasks", args.taskId);
+        const task = id ? await ctx.db.get("tasks", id as Id<"tasks">) : null;
+
+        if (!task || task.userId !== args.userId) {
+            throw new Error("The task of a run could not be read.");
+        }
+
+        return task.projectId ? String(task.projectId) : null;
     });
 
 /**

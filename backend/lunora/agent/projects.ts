@@ -374,7 +374,7 @@ export const deleteProject = internalMutation
         await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.eraseProposalsOfProject, { projectId: args.projectId });
         await ctx.scheduler.runAfter(0, internal.sharing_history.gdpr.eraseSharingEventsOfProject, { projectId: args.projectId });
 
-        // The owner's own choice of servers for it (`projects/tool-choice.ts`); another member's entry is inert once the project is gone.
+        // The owner's own choice of servers for it (`projects/tool-choice.ts`); another member's entry is inert once the project is gone, and a task that still names the project runs with no external server.
         if (project.userId) {
             await eraseProjectToolChoiceOf(ctx, project.userId, args.projectId);
         }

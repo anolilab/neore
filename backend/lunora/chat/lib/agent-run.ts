@@ -2089,6 +2089,8 @@ export const resumeApprovedRun = async (
             ...(options.admittedRun && { admittedRun: true }),
             autoMediaEnrichment: config.autoMediaEnrichment,
             botLookup,
+            // The paused child's chain: a task's project narrows its servers as before the pause.
+            ...(subAgentChild && config.chainSource !== undefined && { chainSource: config.chainSource }),
             // A person just answered in the chat; a sub-agent child is still rebuilt headless below.
             deviceThreadId: threadId,
             ...(resumeInstructions && { instructions: resumeInstructions }),
