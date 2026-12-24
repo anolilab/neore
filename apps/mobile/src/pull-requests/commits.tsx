@@ -7,6 +7,7 @@ import { fill } from "@/chat/collections/text";
 import { LoadMore, ReadNotice } from "./parts";
 import { SMALL } from "./styles";
 import { pullRequestText } from "./text";
+import { useRetryOnRefresh } from "./use-host-read";
 import { useCommits } from "./use-pull-requests";
 import { commitSubject, shortSha } from "./words";
 
@@ -16,16 +17,21 @@ export const Commits = ({
     header,
     host,
     leftOut,
+    pressed,
     shown,
 }: {
     address: PullRequestRef;
     header: ReactElement;
     host: string;
     leftOut: number;
+    /** How often the screen's Refresh was pressed. */
+    pressed: number;
     shown: PullComparison;
 }) => {
     const text = pullRequestText();
     const commits = useCommits(address, shown);
+
+    useRetryOnRefresh(pressed, commits);
 
     return (
         <FlatList

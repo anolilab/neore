@@ -23,9 +23,14 @@ const CAPABILITIES: Record<InboxSection, HostCapabilityKey> = {
 /** One section of the person's pull requests, read from the Git host when it is opened. */
 const Inbox = () => {
     const text = pullRequestText();
-    const { host, label } = useHostInfo();
+    const [pressed, setPressed] = useState(0);
+    const { host, label } = useHostInfo(pressed);
     const [section, setSection] = useState<InboxSection>("needsMyReview");
     const inbox = useInbox(section);
+    const refresh = (): void => {
+        setPressed((count) => count + 1);
+        inbox.refresh();
+    };
     // Until the host's abilities are known every section is offered: one it lacks answers with its own refusal.
     const sections = INBOX_SECTIONS.filter((candidate) => host === undefined || hostCapabilityOf(host.capabilities, CAPABILITIES[candidate]).supported);
     const ability = hostCapabilityOf(host?.capabilities, CAPABILITIES[section]);
@@ -48,7 +53,7 @@ const Inbox = () => {
                             return { key, label: text.sections[key] };
                         })}
                     />
-                    <ReadAge isReading={inbox.isReading} onRefresh={inbox.refresh} readAt={inbox.readAt} />
+                    <ReadAge isReading={inbox.isReading} onRefresh={refresh} readAt={inbox.readAt} />
                     {isApproximate ? <Text style={{ ...SMALL, paddingHorizontal: 16 }}>{text.readyNote}</Text> : null}
                     <ReadNotice failure={inbox.failure} hasData={inbox.data !== undefined} host={label} />
                 </>

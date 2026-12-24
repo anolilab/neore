@@ -201,6 +201,35 @@ describe("the pull request screens", () => {
         expect(container.textContent).toContain("It does not exist");
     });
 
+    it("reads failed commits and the host's name again on Refresh, not only the pull request", async () => {
+        const failed = async () => {
+            return { status: "host_error" };
+        };
+
+        harness.answers["getDevelopHost"] = async () => {
+            throw new TransportError("no envelope");
+        };
+        harness.answers["getPullRequest"] = async () => pull("Add the thing");
+        harness.answers["getPullRequestCommits"] = failed;
+        await show(PullRequestScreen);
+        await press("Commits");
+        expect(container.textContent).toContain("Your Git host could not be reached");
+
+        harness.answers["getDevelopHost"] = async () => {
+            return { connected: true, host: { capabilities: { groups: {}, reportedAt: 0, version: 1 }, label: "Host" } };
+        };
+        harness.answers["getPullRequestCommits"] = async () => {
+            return { commits: [{ authorName: "Ada", committedAt: 0, message: "First step", sha: "c1" }], hasMore: false, page: 1, status: "ok" };
+        };
+        await press("Refresh");
+        expect(container.textContent).toContain("First step");
+
+        harness.answers["getPullRequestCommits"] = failed;
+        await press("Refresh");
+        // Read already, and at the same comparison: it is not read again.
+        expect(container.textContent).toContain("First step");
+    });
+
     it("says how to connect the host when it is not connected", async () => {
         harness.answers["getInbox"] = async () => {
             return { status: "not_connected" };
