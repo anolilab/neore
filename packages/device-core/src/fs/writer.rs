@@ -37,6 +37,8 @@ pub enum WriteError {
     Path,
     /// A `.git` segment or a name on the credential list.
     Secret,
+    /// A file is over the size a copy takes.
+    TooLarge,
     /// Not supported on this platform.
     Unsupported,
 }
@@ -50,9 +52,25 @@ impl WriteError {
             WriteError::Outside => "outside_folder",
             WriteError::Path => "path",
             WriteError::Secret => "secret",
+            WriteError::TooLarge => "too_large",
             WriteError::Unsupported => "unsupported_platform",
         }
     }
+}
+
+/// The most bytes of one file a copy between two roots takes.
+pub const COPY_MAX_BYTES: u64 = 100 * 1024 * 1024;
+
+/// What a name is, read without following it: kind, permission bits, size, whether the file has another name, and the SHA-256 (lower-case
+/// hex) of a file's bytes or of a link's target text. A folder or anything else has no digest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Observed {
+    pub hard_linked: bool,
+    pub kind: StampKind,
+    pub mode: u32,
+    pub sha256: String,
+    pub size: u64,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -71,6 +89,17 @@ pub struct Stamp {
     pub dev: String,
     pub ino: String,
     pub kind: StampKind,
+    pub mtime_ns: String,
+    pub size: u64,
+}
+
+/// What a copy's source looked like to the plan that listed it: the file's size, its modification time in nanoseconds, its inode and its
+/// permission bits. The numbers that do not fit a JavaScript number are decimal text, as in [`Stamp`].
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceLook {
+    pub ino: String,
+    pub mode: u32,
     pub mtime_ns: String,
     pub size: u64,
 }
@@ -102,11 +131,15 @@ pub(crate) fn judged(rel: &str) -> Result<Vec<&str>, WriteError> {
 
 #[cfg(unix)]
 mod unix {
-    use super::{judged, Expect, Stamp, StampKind, WriteError, MAX_LINK_TARGET};
+    use super::{
+        judged, Expect, Observed, SourceLook, Stamp, StampKind, WriteError, COPY_MAX_BYTES,
+        MAX_LINK_TARGET,
+    };
     use crate::fs::confined::{open_dir, openat, traverse, SEARCH};
+    use sha2::{Digest, Sha256};
     use std::ffi::{CString, OsStr};
     use std::fs::File;
-    use std::io::Write;
+    use std::io::{Read, Write};
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
@@ -121,10 +154,21 @@ mod unix {
     /// The root, then each folder of `segments` below it, none followed if it is a link. A missing folder is made when
     /// `create`; a missing one otherwise ends the walk with `Ok(None)`.
     fn parent(root: &Path, segments: &[&str], create: bool) -> Result<Option<OwnedFd>, WriteError> {
+        parent_with(root, segments, create, &[])
+    }
+
+    /// As [`parent`]; a folder this call makes below the root gets `modes[index]` (its source's bits) when there is one, the owner's
+    /// bits always on so that what goes into it can be written. One that exists is left as it is.
+    fn parent_with(
+        root: &Path,
+        segments: &[&str],
+        create: bool,
+        modes: &[u32],
+    ) -> Result<Option<OwnedFd>, WriteError> {
         let roots = [root.to_path_buf()];
         let mut dir = open_dir(&roots, root, false).map_err(|_| WriteError::Outside)?;
 
-        for segment in segments {
+        for (index, segment) in segments.iter().enumerate() {
             let name = OsStr::new(segment);
 
             dir = match traverse(dir.as_raw_fd(), name, SEARCH) {
@@ -137,15 +181,36 @@ mod unix {
                     let cname = c_name(segment)?;
                     // SAFETY: `cname` is NUL-terminated and lives through the call; `dir` is an open folder.
                     let made = unsafe { libc::mkdirat(dir.as_raw_fd(), cname.as_ptr(), 0o777) };
+                    let ours = made == 0;
 
-                    if made != 0
-                        && std::io::Error::last_os_error().raw_os_error() != Some(libc::EEXIST)
+                    if !ours && std::io::Error::last_os_error().raw_os_error() != Some(libc::EEXIST)
                     {
                         return Err(WriteError::Io);
                     }
 
                     // Opened again, never taken as made: a link put there since is refused like any other.
-                    traverse(dir.as_raw_fd(), name, SEARCH).map_err(|_| WriteError::Outside)?
+                    let next =
+                        traverse(dir.as_raw_fd(), name, SEARCH).map_err(|_| WriteError::Outside)?;
+
+                    if let Some(bits) = modes.get(index).filter(|_| ours) {
+                        // `next` may be a search-only handle (`O_PATH` on Linux), which `fchmod` refuses: `.` below it is the very folder it holds,
+                        // so the bits are set through the handle and the name is never opened again.
+                        // SAFETY: `next` is an open folder this call just made, and `.` is NUL-terminated.
+                        let set = unsafe {
+                            libc::fchmodat(
+                                next.as_raw_fd(),
+                                c".".as_ptr(),
+                                ((bits | 0o700) & 0o777) as libc::mode_t,
+                                0,
+                            )
+                        };
+
+                        if set != 0 {
+                            return Err(WriteError::Io);
+                        }
+                    }
+
+                    next
                 }
                 Err(_) => return Err(WriteError::Outside),
             };
@@ -169,6 +234,19 @@ mod unix {
             dev: (stat.st_dev as u64).to_string(),
             ino: (stat.st_ino as u64).to_string(),
             kind,
+            mtime_ns: nanos.to_string(),
+            size: stat.st_size.max(0) as u64,
+        }
+    }
+
+    // `st_ino` is 32 bits wide on some systems; `st_mode` is 16 bits wide on macOS, 32 on Linux: the casts only widen on one of them.
+    #[allow(clippy::unnecessary_cast, clippy::useless_conversion)]
+    fn look_of(stat: &libc::stat) -> SourceLook {
+        let nanos = i128::from(stat.st_mtime) * 1_000_000_000 + i128::from(stat.st_mtime_nsec);
+
+        SourceLook {
+            ino: (stat.st_ino as u64).to_string(),
+            mode: u32::from(stat.st_mode & 0o777),
             mtime_ns: nanos.to_string(),
             size: stat.st_size.max(0) as u64,
         }
@@ -429,6 +507,19 @@ mod unix {
         }
     }
 
+    /// The bits a written file gets: the rule of a restore, or exactly these (a copy keeps the source's).
+    pub enum ModeRule {
+        Executable(bool),
+        Exact(u32),
+    }
+
+    /// How a copy differs from a restore's write: the bits of the folders it makes, and no flush per file (a restore relies on its flush; a
+    /// copy is read back by the caller and undone as a whole).
+    pub struct CopyHow<'a> {
+        pub folder_modes: &'a [u32],
+        pub sync: bool,
+    }
+
     pub fn write_file(
         root: &Path,
         rel: &str,
@@ -436,14 +527,38 @@ mod unix {
         executable: bool,
         expect: &Expect,
     ) -> Result<(), WriteError> {
+        write_with(
+            root,
+            rel,
+            bytes,
+            ModeRule::Executable(executable),
+            &CopyHow {
+                folder_modes: &[],
+                sync: true,
+            },
+            expect,
+        )
+    }
+
+    pub fn write_with(
+        root: &Path,
+        rel: &str,
+        bytes: &[u8],
+        rule: ModeRule,
+        how: &CopyHow,
+        expect: &Expect,
+    ) -> Result<(), WriteError> {
         let segments = judged(rel)?;
         let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
-        let dir = parent(root, folders, true)?.ok_or(WriteError::Io)?;
+        let dir = parent_with(root, folders, true, how.folder_modes)?.ok_or(WriteError::Io)?;
         let name = c_name(last)?;
         let temp = temp_name();
         // What the file will be: a file that is replaced keeps its permission bits and changes only its execute bits (a private file
-        // stays private); a new one is made under the process's umask, and an executable one is `0755`.
-        let mode = target_mode(leaf_mode(&dir, &name), executable);
+        // stays private); a new one is made under the process's umask, and an executable one is `0755`. An exact rule sets the bits.
+        let mode = match rule {
+            ModeRule::Executable(executable) => target_mode(leaf_mode(&dir, &name), executable),
+            ModeRule::Exact(bits) => Some((bits & 0o777) as libc::mode_t),
+        };
         let fd = openat(
             dir.as_raw_fd(),
             OsStr::from_bytes(temp.to_bytes()),
@@ -456,7 +571,7 @@ mod unix {
         // Before the first byte: the temp file never holds the content under looser bits than the file it replaces.
         let written = set_mode(&file, mode)
             .and_then(|()| file.write_all(bytes))
-            .and_then(|()| file.sync_all());
+            .and_then(|()| if how.sync { file.sync_all() } else { Ok(()) });
 
         drop(file);
 
@@ -477,13 +592,23 @@ mod unix {
         target: &str,
         expect: &Expect,
     ) -> Result<(), WriteError> {
+        write_link_with(root, rel, target, expect, &[])
+    }
+
+    pub fn write_link_with(
+        root: &Path,
+        rel: &str,
+        target: &str,
+        expect: &Expect,
+        folder_modes: &[u32],
+    ) -> Result<(), WriteError> {
         if target.is_empty() || target.len() > MAX_LINK_TARGET || target.contains('\0') {
             return Err(WriteError::Path);
         }
 
         let segments = judged(rel)?;
         let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
-        let dir = parent(root, folders, true)?.ok_or(WriteError::Io)?;
+        let dir = parent_with(root, folders, true, folder_modes)?.ok_or(WriteError::Io)?;
         let name = c_name(last)?;
         let temp = temp_name();
         let target = c_name(target)?;
@@ -563,6 +688,241 @@ mod unix {
             },
         }
     }
+
+    /// What the name is and, for a file or a link, its bytes (a link's target text): read through the opened parent without following the
+    /// leaf, and judged on the OPEN handle (a regular file, its own link count), not on the look before it.
+    // `st_mode` is 16 bits wide on macOS, 32 on Linux: the conversion is a widening on one and a no-op on the other.
+    #[allow(clippy::useless_conversion)]
+    fn read_leaf(
+        dir: &OwnedFd,
+        name: &CString,
+    ) -> Result<Option<(Observed, Vec<u8>, SourceLook)>, WriteError> {
+        // SAFETY: an all-zero `stat` is a valid out-parameter for `fstatat`.
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: `dir` is open, `name` is NUL-terminated, `stat` is a valid out-parameter.
+        let found = unsafe {
+            libc::fstatat(
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                &mut stat,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+
+        if found != 0 {
+            return match std::io::Error::last_os_error().raw_os_error() {
+                Some(libc::ENOENT) => Ok(None),
+                _ => Err(WriteError::Io),
+            };
+        }
+
+        let digest = |bytes: &[u8]| -> String {
+            Sha256::digest(bytes)
+                .iter()
+                .fold(String::with_capacity(64), |mut text, byte| {
+                    text.push_str(&format!("{byte:02x}"));
+                    text
+                })
+        };
+
+        match stat.st_mode & libc::S_IFMT {
+            libc::S_IFREG => {
+                let fd = openat(
+                    dir.as_raw_fd(),
+                    OsStr::from_bytes(name.to_bytes()),
+                    libc::O_RDONLY | libc::O_NONBLOCK,
+                )
+                .map_err(|error| match error.raw_os_error() {
+                    Some(libc::ENOENT | libc::ELOOP) => WriteError::Changed,
+                    _ => WriteError::Io,
+                })?;
+                // SAFETY: `fd` is an owned, open descriptor that `File` takes over.
+                let mut file =
+                    unsafe { File::from_raw_fd(std::os::fd::IntoRawFd::into_raw_fd(fd)) };
+                // SAFETY: an all-zero `stat` is a valid out-parameter for `fstat`.
+                let mut opened: libc::stat = unsafe { std::mem::zeroed() };
+
+                // SAFETY: `file` is open and `opened` is a valid out-parameter.
+                if unsafe { libc::fstat(file.as_raw_fd(), &mut opened) } != 0 {
+                    return Err(WriteError::Io);
+                }
+
+                if opened.st_mode & libc::S_IFMT != libc::S_IFREG {
+                    return Err(WriteError::Changed);
+                }
+
+                if opened.st_size.max(0) as u64 > COPY_MAX_BYTES {
+                    return Err(WriteError::TooLarge);
+                }
+
+                let mut bytes = Vec::new();
+
+                std::io::Read::take(&mut file, COPY_MAX_BYTES + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|_| WriteError::Io)?;
+
+                if bytes.len() as u64 > COPY_MAX_BYTES {
+                    return Err(WriteError::TooLarge);
+                }
+
+                Ok(Some((
+                    Observed {
+                        hard_linked: opened.st_nlink > 1,
+                        kind: StampKind::File,
+                        mode: u32::from(opened.st_mode & 0o777),
+                        sha256: digest(&bytes),
+                        size: bytes.len() as u64,
+                    },
+                    bytes,
+                    look_of(&opened),
+                )))
+            }
+            libc::S_IFLNK => {
+                let mut buffer = vec![0_u8; MAX_LINK_TARGET + 1];
+                // SAFETY: `dir` is open, `name` is NUL-terminated and `buffer` holds the length given.
+                let length = unsafe {
+                    libc::readlinkat(
+                        dir.as_raw_fd(),
+                        name.as_ptr(),
+                        buffer.as_mut_ptr().cast(),
+                        buffer.len(),
+                    )
+                };
+
+                if length < 0 || length as usize > MAX_LINK_TARGET {
+                    return Err(WriteError::Io);
+                }
+
+                buffer.truncate(length as usize);
+
+                // The target was read by name: the look before it is this link's only while the same link is still there.
+                // SAFETY: an all-zero `stat` is a valid out-parameter for `fstatat`.
+                let mut after: libc::stat = unsafe { std::mem::zeroed() };
+                // SAFETY: `dir` is open, `name` is NUL-terminated, `after` is a valid out-parameter.
+                let found = unsafe {
+                    libc::fstatat(
+                        dir.as_raw_fd(),
+                        name.as_ptr(),
+                        &mut after,
+                        libc::AT_SYMLINK_NOFOLLOW,
+                    )
+                };
+
+                if found != 0
+                    || look_of(&after) != look_of(&stat)
+                    || (after.st_ctime, after.st_ctime_nsec) != (stat.st_ctime, stat.st_ctime_nsec)
+                {
+                    return Err(WriteError::Changed);
+                }
+
+                Ok(Some((
+                    Observed {
+                        hard_linked: false,
+                        kind: StampKind::Link,
+                        mode: 0o777,
+                        sha256: digest(&buffer),
+                        size: buffer.len() as u64,
+                    },
+                    buffer,
+                    look_of(&stat),
+                )))
+            }
+            other => Ok(Some((
+                Observed {
+                    hard_linked: false,
+                    kind: if other == libc::S_IFDIR {
+                        StampKind::Dir
+                    } else {
+                        StampKind::Other
+                    },
+                    mode: u32::from(stat.st_mode & 0o777),
+                    sha256: String::new(),
+                    size: 0,
+                },
+                Vec::new(),
+                look_of(&stat),
+            ))),
+        }
+    }
+
+    pub fn observe(root: &Path, rel: &str) -> Result<Option<Observed>, WriteError> {
+        let segments = judged(rel)?;
+        let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
+
+        match parent(root, folders, false)? {
+            None => Ok(None),
+            Some(dir) => Ok(read_leaf(&dir, &c_name(last)?)?.map(|(seen, _, _)| seen)),
+        }
+    }
+
+    /// Copies the file or link at `rel` under `from` to the same name under `to`, in one call: the source is opened without following a link
+    /// at any component, and what is written is what that handle gave, with its permission bits; the destination is written like any restore
+    /// (each component opened `O_NOFOLLOW`, the file made beside the name and renamed over it). What was read is returned.
+    pub fn copy(
+        from: &Path,
+        to: &Path,
+        rel: &str,
+        expect: Option<&SourceLook>,
+    ) -> Result<Observed, WriteError> {
+        let segments = judged(rel)?;
+        let (last, folders) = segments.split_last().ok_or(WriteError::Path)?;
+        // The source's folders one by one: each is opened without following a link, and its bits are what the copy's folders get.
+        let mut folder_modes = Vec::with_capacity(folders.len());
+        let mut dir = parent(from, &[], false)?.ok_or(WriteError::Changed)?;
+
+        for end in 1..=folders.len() {
+            dir = parent(from, &folders[..end], false)?.ok_or(WriteError::Changed)?;
+            folder_modes.push(folder_bits(&dir)?);
+        }
+
+        let (seen, bytes, look) = read_leaf(&dir, &c_name(last)?)?.ok_or(WriteError::Changed)?;
+
+        // The file the plan listed, and no other: judged on the handle that was opened, before a byte is written.
+        if expect.is_some_and(|wanted| *wanted != look) {
+            return Err(WriteError::Changed);
+        }
+
+        match seen.kind {
+            StampKind::File if !seen.hard_linked => {
+                let how = CopyHow {
+                    folder_modes: &folder_modes,
+                    sync: false,
+                };
+
+                write_with(
+                    to,
+                    rel,
+                    &bytes,
+                    ModeRule::Exact(seen.mode),
+                    &how,
+                    &Expect::Any,
+                )?;
+            }
+            StampKind::Link => {
+                let target = String::from_utf8(bytes).map_err(|_| WriteError::Path)?;
+
+                write_link_with(to, rel, &target, &Expect::Any, &folder_modes)?;
+            }
+            _ => return Err(WriteError::Changed),
+        }
+
+        Ok(seen)
+    }
+
+    /// The permission bits of an open folder.
+    // `st_mode` is 16 bits wide on macOS, 32 on Linux: the conversion is a widening on one and a no-op on the other.
+    #[allow(clippy::useless_conversion)]
+    fn folder_bits(dir: &OwnedFd) -> Result<u32, WriteError> {
+        // SAFETY: an all-zero `stat` is a valid out-parameter for `fstat`.
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+
+        // SAFETY: `dir` is open and `stat` is a valid out-parameter.
+        if unsafe { libc::fstat(dir.as_raw_fd(), &mut stat) } != 0 {
+            return Err(WriteError::Io);
+        }
+
+        Ok(u32::from(stat.st_mode & 0o777))
+    }
 }
 
 /// What `rel` is under `root` (a canonical path), without following it; `None` when nothing is there.
@@ -613,6 +973,35 @@ pub fn remove(root: &Path, rel: &str, expect: &Expect) -> Result<(), WriteError>
     #[cfg(not(unix))]
     {
         let _ = (root, rel, expect);
+        Err(WriteError::Unsupported)
+    }
+}
+
+/// What `rel` is under `root`, with the digest of its bytes (a link's target text): never followed, one name per file is reported not refused.
+pub fn observe(root: &Path, rel: &str) -> Result<Option<Observed>, WriteError> {
+    #[cfg(unix)]
+    return unix::observe(root, rel);
+    #[cfg(not(unix))]
+    {
+        let _ = (root, rel);
+        Err(WriteError::Unsupported)
+    }
+}
+
+/// Copies one file or link, byte for byte and with its permission bits, from the same relative path under `from` to `to`; no link is followed
+/// at any component of either (a hard-linked source is refused as `changed`), and, when `expect` is given, only while the source that was opened
+/// looks as the plan saw it (`changed` otherwise, before anything is written). Returns what was read from the source.
+pub fn copy(
+    from: &Path,
+    to: &Path,
+    rel: &str,
+    expect: Option<&SourceLook>,
+) -> Result<Observed, WriteError> {
+    #[cfg(unix)]
+    return unix::copy(from, to, rel, expect);
+    #[cfg(not(unix))]
+    {
+        let _ = (from, to, rel, expect);
         Err(WriteError::Unsupported)
     }
 }

@@ -2,15 +2,15 @@ import { useLingui } from "@lingui/react/macro";
 import { ArrowRight } from "lucide-react";
 
 import LandingFooter from "../components/landing-footer";
-import Navbar from "../components/navbar-menu";
+import SiteHeader from "../landing-chat/site-header";
 import { USE_CASES } from "./use-case-data";
 
 export const UseCasesIndexPage = () => {
     const { i18n, t } = useLingui();
 
     return (
-        <div className="min-h-screen overflow-x-hidden bg-black text-white">
-            <Navbar />
+        <div className="dark min-h-screen overflow-x-hidden bg-black text-white">
+            <SiteHeader />
 
             <main className="mx-auto max-w-6xl px-4 pt-32 pb-20 sm:px-6 lg:px-8">
                 <header className="mx-auto mb-14 max-w-3xl text-center">

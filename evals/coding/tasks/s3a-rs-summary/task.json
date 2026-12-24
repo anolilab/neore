@@ -1,0 +1,18 @@
+{
+  "id": "s3a-rs-summary",
+  "repo": "rs-textkit",
+  "prompts": [
+    "Add `longest_word(text: &str) -> Option<String>` to src/stats.rs: split on whitespace, trim non-alphanumeric characters from both ends of each word, return the longest (the first one on a tie), `None` when there is no word.",
+    "Add `distinct_words(text: &str) -> usize` to src/stats.rs: the number of different words, compared case-insensitively after the same trimming; empty words do not count.",
+    "Create src/summary.rs (and declare it in src/lib.rs) with `pub struct Summary { pub words: usize, pub distinct: usize, pub longest: Option<String>, pub average: f64 }` and `pub fn summarize(text: &str) -> Summary` that fills it with `count_words`, `distinct_words`, `longest_word` and `average_word_length`.",
+    "Implement `std::fmt::Display` for `Summary` as `words=3 distinct=2 longest=Hello avg=5.33` (two decimals; `-` when there is no longest word)."
+  ],
+  "tags": [
+    "rs",
+    "s3a"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000,
+  "minModelCalls": 60,
+  "design": "Four or fewer prompts in ONE session; each prompt builds on the last, so a long context must keep every earlier rule."
+}

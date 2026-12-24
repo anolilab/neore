@@ -245,13 +245,20 @@ export class SessionTerminals {
 
     /** Whether a command this session's agent started is still running, or is being started. */
     public get running(): boolean {
+        return this.runningCount > 0;
+    }
+
+    /** How many commands are running now or being started: one that exited or was released is not one, though its terminal may still hold a slot. */
+    public get runningCount(): number {
+        let count = this.starting;
+
         for (const terminal of this.open.values()) {
             if (!terminal.released && terminal.ended === undefined) {
-                return true;
+                count += 1;
             }
         }
 
-        return this.starting > 0;
+        return count;
     }
 
     /** Terminals made and not yet released. */

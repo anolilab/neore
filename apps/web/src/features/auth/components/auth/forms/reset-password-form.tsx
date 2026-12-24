@@ -10,6 +10,7 @@ import { useEffect, useRef } from "react";
 import * as z from "zod";
 
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { MIN_PASSWORD_LENGTH } from "@/features/auth/lib/password-rules";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import type { PasswordValidation } from "@/features/auth/types/form-validation-types";
 
@@ -30,7 +31,8 @@ const ResetPasswordForm = ({ className, classNames, passwordValidation }: ResetP
     const confirmPasswordEnabled = credentials?.confirmPassword;
     const contextPasswordValidation = credentials?.passwordValidation;
 
-    const passwordRules = { ...contextPasswordValidation, ...passwordValidation };
+    const passwordRules = { minLength: MIN_PASSWORD_LENGTH, ...contextPasswordValidation, ...passwordValidation };
+    const { minLength } = passwordRules;
 
     const formSchema = z
         .object({
@@ -183,6 +185,8 @@ const ResetPasswordForm = ({ className, classNames, passwordValidation }: ResetP
                                     value={field.state.value}
                                 />
                             </field.FormControl>
+
+                            <field.FormDescription className="text-base">{t`At least ${minLength} characters`}</field.FormDescription>
 
                             <field.FormMessage className={classNames?.error} />
                         </field.FormItem>

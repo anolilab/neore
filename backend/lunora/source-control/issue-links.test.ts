@@ -1,6 +1,7 @@
 /**
- * Issue links through the real tables: the message write links what the owner pasted, search lists those threads by the
- * issue, the thread's delete and restore carry the links, and only their owner takes one off.
+ * Issue links through the real tables: the message write links what the owner pasted and an agent's tool the issue it
+ * works on, search lists those threads by the issue, the thread's delete and restore carry the links, and only their owner
+ * takes one off.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +13,7 @@ import { _deletePageForThreadId, restoreThread, softDeleteThread } from "../agen
 import { appWrittenTextPart } from "../chat/lib/attached-text";
 import { withNotTypedMarks } from "../lib/not-typed-text";
 import schema from "../schema";
+import { issueLinkAllowed, linkIssue } from "./issue-agent";
 import { linkTypedIssues } from "./issue-links";
 import { listForThread, removeLink } from "./issue-threads";
 import { findThreadsByReference } from "./pr-threads";
@@ -322,5 +324,80 @@ describe("a thread's issue links", () => {
         await remove(A);
 
         expect(await links()).toStrictEqual([]);
+    });
+});
+
+describe("an issue an agent links", () => {
+    const link = async (threadId: string, url: string, userId = A): Promise<unknown> =>
+        await harness.run(async (ctx: any) => await ctx.runMutation(linkIssue, { threadId, url, userId }));
+
+    it("is saved once as the agent's, and leaves the owner's own link the owner's", async () => {
+        const threadId = await thread("Work");
+
+        await say(threadId, issue(1));
+
+        expect(await link(threadId, issue(1))).toStrictEqual({ reference: "octo/hello#1", status: "already_linked" });
+        expect(await link(threadId, "https://github.com/Octo/Hello/issues/2?x=1")).toStrictEqual({ reference: "octo/hello#2", status: "added" });
+        expect(await link(threadId, issue(2))).toStrictEqual({ reference: "octo/hello#2", status: "already_linked" });
+        expect(await link(threadId, "https://git.acme.dev/group/project/-/issues/3")).toStrictEqual({ status: "unsupported_host" });
+        expect(await links()).toMatchObject([
+            { createdBy: "owner", url: issue(1) },
+            { createdBy: "agent", threadId, url: issue(2), userId: A },
+        ]);
+    });
+
+    it("stops at the chat's 20 links", async () => {
+        const threadId = await thread("Work");
+
+        for (let number = 1; number <= 20; number += 1) {
+            await link(threadId, issue(number));
+        }
+
+        expect(await link(threadId, issue(21))).toStrictEqual({ reference: "octo/hello#21", status: "full" });
+        expect(await links()).toHaveLength(20);
+    });
+
+    it("goes on the chat that holds a model comparison's columns", async () => {
+        const parentThreadId = await thread("Comparison");
+        const threadId = await thread("Model one");
+
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("threadRelationships", { branchType: "comparison", createdAt: 1, parentThreadId, threadId, userId: A }),
+        );
+        await link(threadId, issue(1));
+
+        expect(await links()).toMatchObject([{ threadId: parentThreadId }]);
+
+        // The column is still open to the agent; the chat the link would go on is not.
+        await harness.run(async (ctx: any) => await ctx.db.patch("threads", parentThreadId, { lockedAt: 1 }));
+
+        expect(await link(threadId, issue(2))).toStrictEqual({ status: "not_allowed" });
+        expect(await links()).toHaveLength(1);
+    });
+
+    it.each([
+        ["another person's chat", { userId: B }],
+        ["a temporary chat", { isTemporary: true }],
+        ["a locked chat", { lockedAt: 1 }],
+        ["a chat in the trash", { deleted: true }],
+        ["a chat being deleted", { deletingAt: 1 }],
+        ["a public chat", { isPublic: true }],
+        ["a sub-agent's chat", { tags: ["sub-agent"] }],
+    ])("is refused in %s", async (_case, extra) => {
+        const threadId = await thread("Work", extra);
+
+        expect(await link(threadId, issue(1))).toStrictEqual({ status: "not_allowed" });
+        expect(await harness.run(async (ctx: any) => await ctx.runQuery(issueLinkAllowed, { threadId, userId: A }))).toBe(false);
+        expect(await links()).toStrictEqual([]);
+    });
+
+    it("is refused once someone else was given the chat", async () => {
+        const threadId = await thread("Work");
+
+        await harness.run(
+            async (ctx: any) => await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: A, ownerId: A, permission: "write", threadId, userId: B }),
+        );
+
+        expect(await link(threadId, issue(1))).toStrictEqual({ status: "not_allowed" });
     });
 });

@@ -190,26 +190,6 @@ fn a_record_that_cannot_be_written_leaves_no_keychain_entry() {
     assert!(keychain.entries.borrow().is_empty());
 }
 
-// Paths like `/etc/xdg` are only absolute on Unix.
-#[cfg(unix)]
-#[test]
-fn a_relative_config_home_is_ignored() {
-    let home = Some(PathBuf::from("/home/me"));
-
-    assert_eq!(
-        xdg_dir(Some("relative/dir".into()), home.clone()),
-        Some(PathBuf::from("/home/me/.config/neore-host"))
-    );
-    assert_eq!(
-        xdg_dir(Some("/etc/xdg".into()), home.clone()),
-        Some(PathBuf::from("/etc/xdg/neore-host"))
-    );
-    assert_eq!(
-        xdg_dir(Some("".into()), home),
-        Some(PathBuf::from("/home/me/.config/neore-host"))
-    );
-}
-
 #[cfg(unix)]
 #[test]
 fn a_folder_others_can_enter_or_a_linked_record_is_refused() {
@@ -509,15 +489,25 @@ fn the_host_folder_override_must_be_absolute() {
     let absolute = if cfg!(windows) { "C:\\neore" } else { "/neore" };
 
     assert_eq!(
-        resolve_dir(Some(absolute.into()), None, None, None),
+        resolve_dir(Some(absolute.into()), || None),
         Ok(PathBuf::from(absolute))
     );
-    assert!(resolve_dir(Some("relative/dir".into()), None, None, None)
+    assert!(resolve_dir(Some("relative/dir".into()), || None)
         .unwrap_err()
         .contains("absolute"));
-    assert!(resolve_dir(None, None, None, None)
+    assert!(resolve_dir(None, || None)
         .unwrap_err()
         .contains("NEORE_HOST_DIR"));
+    assert_eq!(
+        resolve_dir(None, || Some(PathBuf::from(absolute))),
+        Ok(
+            PathBuf::from(absolute).join(if cfg!(any(target_os = "macos", windows)) {
+                "Neore Host"
+            } else {
+                "neore-host"
+            })
+        )
+    );
 }
 
 #[test]

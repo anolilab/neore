@@ -95,6 +95,7 @@ const useForkChat = (state: {
             const messages = {
                 failed: t`Could not fork the chat. Try again.`,
                 locked: t`Unlock this chat to fork it.`,
+                moving: t`This chat is moving to its worktree. Try again in a moment.`,
                 not_owner: t`Only the owner of a chat can fork it.`,
                 rate_limited: t`Too many forks in a short while. Try again in a minute.`,
                 unavailable: t`This chat cannot be forked.`,

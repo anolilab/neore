@@ -32,7 +32,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_EVENTS_PER_POST, MAX_INGEST_BYTES, MAX_MEDIA_PER_TURN, WORKTREE_STATE_MAX_IDS } from "./lib/constants";
 import { vHostEvent } from "./validators";
 
-const json = (body: unknown, status: number): Response => Response.json(body, { status });
+export const json = (body: unknown, status: number): Response => Response.json(body, { status });
 
 const unauthorized = (): Response => json({ error: "unauthorized" }, 401);
 
@@ -380,14 +380,30 @@ const handleOnShard = async (context: HttpActionCtx, ownerId: string, deviceId: 
     }
 };
 
-export const hostIngestHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
+/** A signed post of a paired computer, as far as every route that takes one checks it. */
+export interface VerifiedDevicePost {
+    /** The payload parsed: a record, naming its device. */
+    claimed: Record<string, unknown>;
+    deviceId: string;
+    ownerId: string;
+    /** The payload string the signature covers. */
+    payload: string;
+}
+
+/**
+ * The checks every signed post of a paired computer starts with, in this order: the per-address flood guard, the body cap, the `{ payload,
+ * signature }` shape (a signature that is not 64 hex characters can belong to no device, so it is refused before any lookup and its answer cannot
+ * tell whether a device exists), the device the payload names, its owner from the route table, and the signature under the `turn` domain on the
+ * owner's shard. The `Response` is the refusal to send; every authentication failure is the same 401.
+ */
+export const verifyDevicePost = async (context: HttpActionCtx, request: Request, maxBytes: number): Promise<Response | VerifiedDevicePost> => {
     const now = Date.now();
 
     if (!floodAllowed(request.headers.get("cf-connecting-ip") ?? "unknown", now)) {
         return json({ error: "rate_limited" }, 429);
     }
 
-    const text = await readCappedBody(request, MAX_INGEST_BYTES);
+    const text = await readCappedBody(request, maxBytes);
 
     if (text === null) {
         return json({ error: "too_large" }, 413);
@@ -397,8 +413,6 @@ export const hostIngestHttpAction = async (context: HttpActionCtx, request: Requ
     const payload = isRecord(body) ? body.payload : undefined;
     const signature = isRecord(body) ? body.signature : undefined;
 
-    // A signature that is not 64 hex characters can belong to no device: refused before any lookup, so its
-    // answer cannot tell whether the device exists (and never reaches a validator that would throw).
     if (typeof payload !== "string" || typeof signature !== "string" || !isDeviceSignature(signature)) {
         return unauthorized();
     }
@@ -406,7 +420,7 @@ export const hostIngestHttpAction = async (context: HttpActionCtx, request: Requ
     const claimed = parseJson(payload);
     const deviceId = isRecord(claimed) ? claimed.deviceId : undefined;
 
-    if (typeof deviceId !== "string" || deviceId.length === 0 || deviceId.length > MAX_LENGTH.id) {
+    if (!isRecord(claimed) || typeof deviceId !== "string" || deviceId.length === 0 || deviceId.length > MAX_LENGTH.id) {
         return unauthorized();
     }
 
@@ -420,12 +434,22 @@ export const hostIngestHttpAction = async (context: HttpActionCtx, request: Requ
     // before the signature is known good: a fixed query that returns the owner or null, never data.
     const verified = await systemRunners(ownerId).runQuery(internal.acp.ingest.verifyHostPost, { deviceId, now: Date.now(), payload, signature });
 
-    if (verified?.userId !== ownerId) {
-        return unauthorized();
+    return verified?.userId === ownerId ? { claimed, deviceId, ownerId, payload } : unauthorized();
+};
+
+export const hostIngestHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
+    const verified = await verifyDevicePost(context, request, MAX_INGEST_BYTES);
+
+    if (verified instanceof Response) {
+        return verified;
     }
 
     // Verified: the host has no session, so the crossing is as the system.
-    return await inSystemShard(context, ownerId, async (shardContext) => await handleOnShard(shardContext, ownerId, deviceId, payload));
+    return await inSystemShard(
+        context,
+        verified.ownerId,
+        async (shardContext) => await handleOnShard(shardContext, verified.ownerId, verified.deviceId, verified.payload),
+    );
 };
 
 /** A question is two ids and a timestamp. */
@@ -442,47 +466,16 @@ const MAX_FORK_HOLD_BYTES = 4096;
  * `check: "fork_release"` and the `reservationId` (answered `{ released }`), and extends a live one with `check: "fork_renew"` (answered `{ renewed }`).
  */
 export const hostForkHoldHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
-    const now = Date.now();
+    const verified = await verifyDevicePost(context, request, MAX_FORK_HOLD_BYTES);
 
-    if (!floodAllowed(request.headers.get("cf-connecting-ip") ?? "unknown", now)) {
-        return json({ error: "rate_limited" }, 429);
+    if (verified instanceof Response) {
+        return verified;
     }
 
-    const text = await readCappedBody(request, MAX_FORK_HOLD_BYTES);
-
-    if (text === null) {
-        return json({ error: "too_large" }, 413);
-    }
-
-    const body = parseJson(text);
-    const payload = isRecord(body) ? body.payload : undefined;
-    const signature = isRecord(body) ? body.signature : undefined;
-
-    if (typeof payload !== "string" || typeof signature !== "string" || !isDeviceSignature(signature)) {
-        return unauthorized();
-    }
-
-    const claimed = parseJson(payload);
-    const deviceId = isRecord(claimed) ? claimed.deviceId : undefined;
-
-    if (typeof deviceId !== "string" || deviceId.length === 0 || deviceId.length > MAX_LENGTH.id) {
-        return unauthorized();
-    }
-
-    const ownerId = await deviceOwner(context, deviceId, now);
-
-    if (ownerId === null) {
-        return unauthorized();
-    }
-
-    const verified = await systemRunners(ownerId).runQuery(internal.acp.ingest.verifyHostPost, { deviceId, now: Date.now(), payload, signature });
-
-    if (verified?.userId !== ownerId) {
-        return unauthorized();
-    }
+    const { claimed, deviceId, ownerId } = verified;
 
     // Signed, so the question is the computer's own; but only a hold question: any other signed turn payload is not one.
-    const { check, reservationId, sessionId } = isRecord(claimed) ? claimed : {};
+    const { check, reservationId, sessionId } = claimed;
 
     if (
         (check !== "fork_hold" && check !== "fork_release" && check !== "fork_renew") ||

@@ -39,6 +39,7 @@ const startReasonLines = (): Record<StartReason, MessageDescriptor> => {
         ended: msg`This coding session has ended.`,
         expired: msg`The saved state for this turn has expired.`,
         invalid: msg`That request was not valid. Close this and try again.`,
+        moving: msg`This chat is moving to its worktree. Try again in a moment.`,
         moved: msg`This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here.`,
         no_checkpoint: msg`There is no saved state for this turn.`,
         not_recorded: msg`The files were not recorded before this turn.`,

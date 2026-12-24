@@ -29,13 +29,8 @@ pub trait Http {
 pub const DEV_INSECURE_LOOPBACK_VAR: &str = "NEORE_HOST_DEV_INSECURE_LOOPBACK";
 
 fn is_loopback(authority: &str) -> bool {
-    let host = if let Some(bracketed) = authority.strip_prefix('[') {
-        bracketed.split(']').next().unwrap_or_default()
-    } else {
-        authority.split(':').next().unwrap_or_default()
-    };
-
-    matches!(host, "localhost" | "127.0.0.1" | "::1")
+    crate::origin::host_and_port(authority)
+        .is_some_and(|(host, _)| crate::origin::is_loopback_host(host))
 }
 
 /// Whether the person may be sent to `link` to approve: https, or plain http to this machine in the same debug-build

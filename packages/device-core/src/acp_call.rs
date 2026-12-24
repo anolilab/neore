@@ -39,11 +39,12 @@ pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 9] = [
+const TOOLS: [&str; 10] = [
     "acp_answer",
     "acp_cancel",
     "acp_clone",
     "acp_commit",
+    "acp_move",
     "acp_permission_answer",
     "acp_restore",
     "acp_send",
@@ -103,6 +104,21 @@ pub enum AcpCommand {
         /// repository that worktree belongs to.
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<CommitWorktree>,
+    },
+    /// Moves the uncommitted work of an open session into a new worktree of its approved folder. Everything comes from the core's own record of
+    /// the session and from the approval (`agent_key`, `folder_*`), or is an id: a plan names the session, an apply also the plan's token and the
+    /// worktree's id and branch prefix. No path comes in with the call (`acp_move.rs`).
+    Move {
+        agent_key: String,
+        folder_id: String,
+        folder_label: String,
+        folder_path: String,
+        mode: crate::acp_move::MoveMode,
+        session_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        worktree: Option<crate::acp_move::MoveWorktree>,
     },
     PermissionAnswer {
         option_id: String,
@@ -438,15 +454,16 @@ impl DeviceState {
 
     /// Like [`Self::acp_sign`] for an accepted `acp_restore`: the one document a restore answers with (a plan's list of
     /// rows, or a result phrase with counts), checked and re-serialised by [`crate::acp_checkpoint::output`]. Only that
-    /// call carries one. It rides in the result's `output` and is never written to the audit log.
+    /// call carries one, and an accepted `acp_move` carries its own (a plan, or `ready`), checked by [`crate::acp_move::output`]. It rides in the
+    /// result's `output` and is never written to the audit log.
     pub fn acp_sign_list(&self, signed: &Signed, body: &str) -> Result<Signed, String> {
         let (call, _) = self.verified_acp_call(signed)?;
 
-        if call.tool != "acp_restore" {
-            return Err("only a restore carries a list".to_owned());
-        }
-
-        let document = crate::acp_checkpoint::output(body)?;
+        let document = match call.tool.as_str() {
+            "acp_restore" => crate::acp_checkpoint::output(body)?,
+            "acp_move" => crate::acp_move::output(body)?,
+            _ => return Err("only a restore or a move carries a list".to_owned()),
+        };
 
         self.acp_sign_result(signed, "accepted", Some(&document))
     }
@@ -513,6 +530,7 @@ impl DeviceState {
             "acp_clone" => self.acp_clone_command(input, host),
             "acp_commit" => self.acp_commit_command(input, host),
             "acp_restore" => self.acp_restore_command(input, host),
+            "acp_move" => self.acp_move_command(input, host),
             "acp_answer" => question_answer_command(input),
             "acp_permission_answer" => {
                 let decline = input.get("decline").and_then(Value::as_bool) == Some(true);
@@ -3045,5 +3063,278 @@ mod tests {
         state.deny_prompts();
         assert_eq!(two.join().unwrap(), Question::Declined);
         assert!(state.acp_questions().is_empty());
+    }
+
+    fn worktrees_on_for_f1(settings: &mut Settings) {
+        settings.folder_features.insert(
+            "f1".into(),
+            crate::acp_worktree::FolderFeatures {
+                worktrees: true,
+                ..Default::default()
+            },
+        );
+    }
+
+    fn open_session(state: &DeviceState, session: &str, worktree: Option<&str>) {
+        state.acp_sessions.expect(
+            state.acp_sessions.generation(),
+            session,
+            crate::acp_sessions::SessionIdentity {
+                agent_key: "claude".into(),
+                device_id: "dev1".into(),
+                folder_id: "f1".into(),
+                worktree_id: worktree.map(str::to_owned),
+            },
+        );
+        assert!(state.acp_sessions.opened(session));
+    }
+
+    fn move_plan() -> Value {
+        json!({ "mode": "plan", "sessionId": "s1" })
+    }
+
+    fn move_apply() -> Value {
+        json!({
+            "mode": "apply", "sessionId": "s1", "token": "b".repeat(64),
+            "worktree": { "id": "0a1b2c3d", "prefix": "team/" }
+        })
+    }
+
+    #[test]
+    fn a_move_takes_its_folder_from_the_open_session_and_only_while_the_switch_is_on() {
+        let (on, _dir, _) = state_with("move-ok", worktrees_on_for_f1);
+
+        open_session(&on, "s1", None);
+
+        let plan = on.acp_prepare(&call("acp_move", move_plan())).unwrap();
+
+        assert_eq!(
+            plan.command,
+            Some(AcpCommand::Move {
+                agent_key: "claude".into(),
+                folder_id: "f1".into(),
+                folder_label: "neore".into(),
+                folder_path: "/home/me/neore".into(),
+                mode: crate::acp_move::MoveMode::Plan,
+                session_id: "s1".into(),
+                token: None,
+                worktree: None,
+            })
+        );
+
+        let apply = on.acp_prepare(&call("acp_move", move_apply())).unwrap();
+
+        assert_eq!(
+            apply.command,
+            Some(AcpCommand::Move {
+                agent_key: "claude".into(),
+                folder_id: "f1".into(),
+                folder_label: "neore".into(),
+                folder_path: "/home/me/neore".into(),
+                mode: crate::acp_move::MoveMode::Apply,
+                session_id: "s1".into(),
+                token: Some("b".repeat(64)),
+                worktree: Some(crate::acp_move::MoveWorktree {
+                    id: "0a1b2c3d".into(),
+                    prefix: Some("team/".into())
+                }),
+            })
+        );
+
+        let (off, _dir, _) = state("move-off");
+
+        open_session(&off, "s1", None);
+
+        let refused = off.acp_prepare(&call("acp_move", move_plan())).unwrap();
+
+        assert!(refused.command.is_none());
+        assert_eq!(refused.refusal.as_deref(), Some("not_enabled"));
+    }
+
+    #[test]
+    fn a_move_is_refused_for_a_session_the_core_does_not_have_open_or_one_in_a_worktree() {
+        let (state, _dir, _) = state_with("move-session", worktrees_on_for_f1);
+
+        // No session: the call's word is not a record.
+        let none = state.acp_prepare(&call("acp_move", move_plan())).unwrap();
+
+        assert_eq!(none.refusal.as_deref(), Some("session_not_open"));
+
+        // Announced by a verified start but not reported open yet.
+        state.acp_sessions.expect(
+            state.acp_sessions.generation(),
+            "s1",
+            crate::acp_sessions::SessionIdentity {
+                agent_key: "claude".into(),
+                device_id: "dev1".into(),
+                folder_id: "f1".into(),
+                worktree_id: None,
+            },
+        );
+
+        let waiting = state.acp_prepare(&call("acp_move", move_plan())).unwrap();
+
+        assert_eq!(waiting.refusal.as_deref(), Some("session_not_open"));
+
+        open_session(&state, "s2", Some("0a1b2c3d"));
+
+        let inside = state
+            .acp_prepare(&call(
+                "acp_move",
+                json!({ "mode": "plan", "sessionId": "s2" }),
+            ))
+            .unwrap();
+
+        assert_eq!(inside.refusal.as_deref(), Some("already_in_worktree"));
+    }
+
+    #[test]
+    fn a_move_is_refused_for_anything_but_ids_a_mode_and_a_token() {
+        let (state, _dir, _) = state_with("move-refused", worktrees_on_for_f1);
+
+        open_session(&state, "s1", None);
+
+        let with = |change: &dyn Fn(&mut Value), apply: bool| {
+            let mut input = if apply { move_apply() } else { move_plan() };
+
+            change(&mut input);
+            input
+        };
+
+        for (input, reason) in [
+            (
+                with(&|input| input["path"] = json!("/etc"), false),
+                "a move names ids, never a path",
+            ),
+            (
+                with(&|input| input["folderId"] = json!("f1"), false),
+                "a move names ids, never a path",
+            ),
+            (
+                with(&|input| input["mode"] = json!("both"), false),
+                "a move is a plan or an apply",
+            ),
+            (
+                with(&|input| input["mode"] = json!(1), false),
+                "a move is a plan or an apply",
+            ),
+            (
+                with(&|input| input["sessionId"] = json!(""), false),
+                "a move names a session",
+            ),
+            (
+                with(&|input| input["token"] = json!("x".repeat(64)), false),
+                "a plan carries no token and no worktree",
+            ),
+            (
+                with(
+                    &|input| input["worktree"] = json!({ "id": "0a1b2c3d" }),
+                    false,
+                ),
+                "a plan carries no token and no worktree",
+            ),
+            (
+                with(
+                    &|input| {
+                        input.as_object_mut().unwrap().remove("token");
+                    },
+                    true,
+                ),
+                "an apply names its plan",
+            ),
+            (
+                with(&|input| input["token"] = json!("B".repeat(64)), true),
+                "an apply names its plan",
+            ),
+            (
+                with(
+                    &|input| {
+                        input.as_object_mut().unwrap().remove("worktree");
+                    },
+                    true,
+                ),
+                "an apply names its worktree",
+            ),
+            (
+                with(&|input| input["worktree"] = json!("0a1b2c3d"), true),
+                "an apply names its worktree",
+            ),
+            (
+                with(&|input| input["worktree"]["path"] = json!("/tmp/x"), true),
+                "an apply names its worktree by id and prefix",
+            ),
+            (
+                with(&|input| input["worktree"]["id"] = json!("0A1B2C3D"), true),
+                "an apply names its worktree by an id of the right shape",
+            ),
+            (
+                with(&|input| input["worktree"]["id"] = json!("../x"), true),
+                "an apply names its worktree by an id of the right shape",
+            ),
+            (
+                with(&|input| input["worktree"]["prefix"] = json!("a b"), true),
+                "a branch prefix is not one a move takes",
+            ),
+            (
+                with(&|input| input["worktree"]["prefix"] = json!(4), true),
+                "a branch prefix is not one a move takes",
+            ),
+            (json!([]), "a move names a session and a mode"),
+        ] {
+            let prepared = state.acp_prepare(&call("acp_move", input)).unwrap();
+
+            assert!(prepared.command.is_none(), "{reason}");
+            assert_eq!(prepared.refusal.as_deref(), Some(reason));
+        }
+    }
+
+    #[test]
+    fn a_move_is_never_run_for_a_server() {
+        let (state, _dir, _) = state_with("move-server", worktrees_on_for_f1);
+        let server: crate::store::Host = serde_json::from_value(json!({
+            "address": "build-box", "deviceId": "dev2", "name": "build-box", "port": 22, "roots": [], "user": "me"
+        }))
+        .unwrap();
+
+        open_session(&state, "s1", None);
+
+        for input in [move_plan(), move_apply()] {
+            assert_eq!(
+                state.acp_move_command(&input, Some(&server)),
+                Err("a move runs on this computer, not on a server".to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn each_tool_signs_only_its_own_list() {
+        let (state, _dir, _) = state_with("move-list", worktrees_on_for_f1);
+        let moved = call("acp_move", move_plan());
+        let plan = json!({
+            "hooks": false, "more": false, "phrase": "planned",
+            "rows": [{ "change": "new", "fate": "copied", "path": "a.txt" }],
+            "terminals": 0, "token": "a".repeat(64), "unnamed": 0,
+            "totals": {
+                "copied": { "changed": 0, "deleted": 0, "new": 1 },
+                "stays": { "changed": 0, "deleted": 0, "new": 0 }
+            }
+        })
+        .to_string();
+        let signed = result_of(&state.acp_sign_list(&moved, &plan).unwrap());
+
+        assert_eq!(signed["status"], "completed");
+        assert!(signed["output"].as_str().unwrap().contains("\"planned\""));
+        assert!(state
+            .acp_sign_list(
+                &moved,
+                r#"{"phrase":"restored","counts":{"restored":1,"skipped":0}}"#
+            )
+            .is_err());
+        assert!(state
+            .acp_sign_list(&call("acp_restore", restore_input(true)), &plan)
+            .is_err());
+        assert!(state
+            .acp_sign_list(&call("acp_commit", commit_input("f1", "fix: x")), &plan)
+            .is_err());
     }
 }

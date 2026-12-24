@@ -1,7 +1,9 @@
 // Bundles the main process, the two sandboxed preloads and the Quick Composer
-// page into `dist/`. The site origin (`NEORE_SITE_URL`) and the backend origin the
-// main process posts coding-agent output to (`NEORE_BACKEND_URL`) are baked in at build
-// time: there is no runtime override, and the page cannot choose where output goes.
+// page into `dist/`. The site origin (`NEORE_SITE_URL`), the backend origin the
+// main process posts coding-agent output to (`NEORE_BACKEND_URL`) and the gateway origin a
+// minted token is handed to the core for (`NEORE_GATEWAY_URL`, optional in a release) are
+// baked in at build time: there is no runtime override, and the page cannot choose where
+// output or a token goes.
 import { copyFileSync, mkdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -11,6 +13,7 @@ import * as esbuild from "esbuild";
 
 const DEFAULT_SITE_URL = "http://localhost:5173";
 const DEFAULT_BACKEND_URL = "http://localhost:8788";
+const DEFAULT_GATEWAY_URL = "http://localhost:8787";
 const release = process.env.NEORE_RELEASE === "1";
 
 if (release && !process.env.NEORE_SITE_URL) {
@@ -24,6 +27,11 @@ if (release && !process.env.NEORE_BACKEND_URL) {
 // Prompts, output and tool data ride to the backend: a release posts them over https only.
 if (release && new URL(process.env.NEORE_BACKEND_URL).protocol !== "https:") {
     throw new Error("NEORE_BACKEND_URL must be https for a release build");
+}
+
+// The gateway's address goes to the core with a minted token: https only in a release. A release without it has no gateway route (the empty value reads as none).
+if (release && process.env.NEORE_GATEWAY_URL && new URL(process.env.NEORE_GATEWAY_URL).protocol !== "https:") {
+    throw new Error("NEORE_GATEWAY_URL must be https for a release build");
 }
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -45,6 +53,7 @@ const common = {
     external: ["electron", "electron-updater"],
     define: {
         "process.env.NEORE_BACKEND_URL": JSON.stringify(process.env.NEORE_BACKEND_URL ?? DEFAULT_BACKEND_URL),
+        "process.env.NEORE_GATEWAY_URL": JSON.stringify(process.env.NEORE_GATEWAY_URL ?? (release ? "" : DEFAULT_GATEWAY_URL)),
         "process.env.NEORE_SITE_URL": JSON.stringify(process.env.NEORE_SITE_URL ?? DEFAULT_SITE_URL),
     },
     sourcemap: !release,

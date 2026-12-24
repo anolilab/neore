@@ -24,6 +24,7 @@ export type ClearRefusal =
     | "busy"
     | "failed"
     | "left_organization"
+    | "moving"
     | "not_allowed"
     | "not_owner"
     | "rate_limited"
@@ -58,6 +59,9 @@ export const clearRefusalOf = (error: unknown): ClearRefusal => {
     }
 
     switch (data?.code ?? code) {
+        case "MOVING": {
+            return "moving";
+        }
         case "BAD_REQUEST": {
             return "unavailable";
         }

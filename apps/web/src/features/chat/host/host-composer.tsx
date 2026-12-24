@@ -28,6 +28,8 @@ import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
 import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { useFileQuoteMessages } from "@/features/chat/files/use-file-quote-messages";
 import { isForkAttempt, isForkCommand } from "@/features/chat/fork/fork-logic";
+import useMoveCopy from "@/features/chat/move/move-copy";
+import { isMoving, moveMarkerOf } from "@/features/chat/move/move-plan";
 import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
@@ -43,6 +45,7 @@ import HostFork from "./host-fork";
 import { agentAdvertisesFork, hostForkRefusal } from "./host-fork-command";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
+import HostQuestions from "./host-questions";
 import type { HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
 import {
     canEditQueued,
@@ -89,6 +92,9 @@ const BEFORE_REPEAT_CHECK: ReadonlySet<string> = new Set(["malformed", "not_auth
  * event cannot hold the queue for good.
  */
 const WAIT_DEADLINE_MS = 5000;
+
+/** How long a refusal for a move holds the queue before the session is read again. */
+const MOVING_HOLD_MS = 2500;
 
 /** Whether a send under the queued message's id may have been taken (`QueuedPrompt.tried`). */
 const isTried = (threadId: string, id: string): boolean =>
@@ -341,6 +347,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const answer = useMutation(crpc.acp.remote.answerHostPermission.mutationOptions());
 
     const messages = useHostSendErrorMessages();
+    const moveCopy = useMoveCopy();
     const fileQuoteMessages = useFileQuoteMessages();
 
     const queue = usePromptQueueStore(selectThreadQueue(threadId));
@@ -363,6 +370,18 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const steerOnSend = userSettings.data?.hostFollowUpSteer === true;
     // The reason the head was refused, kept beside the paused queue after the toast has gone.
     const [queueError, setQueueError] = useState<string | undefined>(undefined);
+    // Set when a send is refused because a move began; the session's marker normally shows next, and this bridges the gap so the head is not sent
+    // again at once. It lets go after a short wait.
+    const [movingHold, setMovingHold] = useState(false);
+    const movingHoldTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const holdForMove = () => {
+        setMovingHold(true);
+        clearTimeout(movingHoldTimer.current);
+        movingHoldTimer.current = setTimeout(setMovingHold, MOVING_HOLD_MS, false);
+        void refetchSession();
+    };
+
+    useEffect(() => () => clearTimeout(movingHoldTimer.current), []);
 
     // Not before Lunora confirms the session: the optimistic chat layout (`OptimisticAuthGate`) paints before that.
     const { isAuthenticated } = useLunoraAuth();
@@ -399,6 +418,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             }
             case "send-refused": {
                 const message = messages[effect.error as keyof typeof messages] ?? messages.unreachable;
+
+                // A move took the chat first: the message stays where it is, unpaused and untried, and goes once the move is over.
+                if (effect.error === "moving") {
+                    holdForMove();
+                    toast.info(message);
+
+                    return;
+                }
 
                 // A refusal of a message that is no longer queued (another composer delivered it, or the person removed it) is not
                 // this queue's to report.
@@ -455,33 +482,40 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // A read that answered with no session is a chat that is not this person's (a participant's: `getHostSession` answers only its owner), never a
     // session that is still being made, since the row is written with the thread.
     const unavailable = sessionFresh && session === null;
-    // A fork that ended before its agent opened still takes a message: the backend opens a fresh session in the chat for it
-    // (`canResumeFork`, the condition `acp/send.ts` reopens on). Any other ended session takes none.
-    const blocked = unavailable || (status === "ended" && session?.canResumeFork !== true);
+    // A chat whose newest session ended before its agent opened (a fork, a switch or a start that failed) still takes a message: the backend opens a
+    // fresh session in the chat for it (`canReopen`, the condition `acp/send.ts` reopens on; a backend from before it says `canResumeFork`).
+    // Any other ended session takes none.
+    const reopens = status === "ended" && (session?.canReopen ?? session?.canResumeFork) === true;
+    const blocked = unavailable || (status === "ended" && !reopens);
     // Why the box is shut, in words: the agent is signed out on that computer (told to the owner only; a locked chat gets no flow, only a pointer to
     // the device settings), the chat is not this person's, or the session simply ended.
     const agentName = session?.agentLabel ?? "";
     const computerName = deviceName ?? "";
-    let blockedText = t`This session has ended. Start a new one from the desktop app.`;
+    let signedOutText: string | undefined;
 
-    if (unavailable) {
-        blockedText = t`The agent is not available.`;
-    } else if (session?.signedOut === "sign_in" && computerName !== "") {
-        blockedText = t`${agentName} is signed out on ${computerName}. Open Neore on that computer and sign in under Devices.`;
+    if (session?.signedOut === "sign_in" && computerName !== "") {
+        signedOutText = t`${agentName} is signed out on ${computerName}. Open Neore on that computer and sign in under Devices.`;
     } else if (session?.signedOut !== undefined) {
         // A locked chat, or a computer whose name is not known (removed, or the list has not answered): no name to put in a sentence.
-        blockedText = t`The agent is signed out. Open the device settings to sign it in.`;
+        signedOutText = t`The agent is signed out. Open the device settings to sign it in.`;
     }
 
+    // A start that failed because the agent is signed out also reopens: the box stays open, and the sign-in text says why it did not start.
+    const blockedText = unavailable ? t`The agent is not available.` : (signedOutText ?? t`This session has ended. Start a new one from the desktop app.`);
+
     const starting = status === "starting";
+    // A move to its own worktree is under way (the session's marker), or a send was just refused for it and the marker has not shown yet:
+    // the box keeps its text, nothing is sent or queued, and a queued message waits at the head without a pause or a try.
+    const moveMarker = moveMarkerOf(session);
+    const moving = isMoving(moveMarker) || movingHold;
     const overLimit = composed.length > MAX_HOST_PROMPT_CHARS;
     const limitNote = overLimit || refusedPaste;
     const usage = session?.agentState?.usage;
     const lastEnd = session?.lastEndReason;
     // With messages queued, Continue would wait behind them, so the queue's own Send next is the way on.
-    const offerContinue = !running && !blocked && lastEnd !== undefined && CONTINUABLE.has(lastEnd) && queue.items.length === 0;
+    const offerContinue = !running && !blocked && !moving && lastEnd !== undefined && CONTINUABLE.has(lastEnd) && queue.items.length === 0;
     // A refused paste keeps the draft it replaced, so the field shows the error and nothing may send that draft.
-    const canWrite = composed !== "" && !overLimit && !refusedPaste && !blocked;
+    const canWrite = composed !== "" && !overLimit && !refusedPaste && !blocked && !moving;
     const queuedLabel = t`Queued messages`;
     const queuedTotal = queue.items.length;
     // One whole message, so a translation can place the number where its language needs it.
@@ -653,7 +687,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     // Whether the queue's head, if it is still `id`, may be sent now: read from the machine and the store, which are current
     // even when this render is not, and from the reads of the last render. The drain lock asks again once it is granted.
-    const gates = { blocked, editing: editing?.id, liveStreamId, starting };
+    const gates = { blocked, editing: editing?.id, liveStreamId, starting: starting || moving };
     const gatesRef = useRef(gates);
 
     useEffect(() => {
@@ -721,7 +755,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         );
         // `send` and `mayDrain` read the machine and the store when they run; the head and the gates decide when to look.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [head, queue.paused, machine, blocked, running, liveStreamId, starting, editing]);
+    }, [head, queue.paused, machine, blocked, running, liveStreamId, starting, moving, editing]);
 
     /** A message typed now goes behind the queue while a turn runs, and is sent at once otherwise. */
     const submit = (prompt: string, draft?: string, sentQuotes: ReadonlyArray<string> = []) => {
@@ -846,7 +880,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         // A direct send whose answer was lost may be it too: its text sent again later would reuse its id and never run.
         const tried = directMayBeTaken || usePromptQueueStore.getState().queues[threadId]?.items.some((item) => item.tried === true) === true;
 
-        return cancel.isPending || blocked || starting ? undefined : sendNowAction(state, { itemId, running: isTurnLive(state, liveStreamId), tried });
+        return cancel.isPending || blocked || starting || moving
+            ? undefined
+            : sendNowAction(state, { itemId, running: isTurnLive(state, liveStreamId), tried });
     };
 
     /**
@@ -1200,6 +1236,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     ))}
                 </ul>
             )}
+            <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
             <DiffCommentsDraft threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
@@ -1207,10 +1244,26 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     {t`Starting the agent on your computer. A message you send now goes out once it is up.`}
                 </p>
             )}
+            {moving && (
+                <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
+                    <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                    {t`This chat is moving to its worktree. You can send in a moment.`}
+                </p>
+            )}
+            {moveMarker?.state === "failed" && !moving && (
+                <p className="text-muted-foreground text-sm" role="status">
+                    {moveCopy.failedLine(moveMarker.reason ?? "failed", moveMarker.branch)}
+                </p>
+            )}
             {blocked && (
                 // Focusable by script: where focus lands when a handoff opens this chat, whose input is disabled.
                 <p className="text-muted-foreground text-sm" data-focus-fallback="" role="status" tabIndex={-1}>
                     {blockedText}
+                </p>
+            )}
+            {reopens && (
+                <p className="text-muted-foreground text-sm" role="status">
+                    {signedOutText ?? t`The agent did not start. Your next message starts it again.`}
                 </p>
             )}
             {computerOutdated && (

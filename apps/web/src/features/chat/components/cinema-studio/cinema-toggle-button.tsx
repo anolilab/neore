@@ -139,7 +139,7 @@ const CinemaToggleButton: FC<CinemaToggleButtonProps> = ({ compact, disabled, va
                             </motion.div>
                         )}
 
-                        {/* Lime indicator dot — "recording LED" */}
+                        {/* Accent indicator dot — "recording LED" */}
                         {hasSettings && <span className="bg-primary h-1.5 w-1.5 shrink-0 rounded-full" />}
 
                         {/* Chevron */}

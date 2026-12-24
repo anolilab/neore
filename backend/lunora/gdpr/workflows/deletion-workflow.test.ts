@@ -90,6 +90,29 @@ beforeEach(() => {
 });
 
 describe("account deletion workflow: order", () => {
+    it("asks the gateway to erase its rows for the user until it says complete, before the sessions and the ledger go, and fails the erasure when it cannot", async () => {
+        const gateway = "gdpr_gateway_erasure:eraseUserGatewayPage";
+
+        answer = (ref, round) => {
+            return { cursor: null, hasMore: ref === gateway && round < 3 };
+        };
+        await execute();
+
+        const calls = runs().filter((entry) => entry.ref === gateway);
+
+        // Three rounds, the last one `complete`, each its own run for this user.
+        expect(calls).toHaveLength(3);
+        expect(calls.every((entry) => entry.args["userId"] === USER)).toBe(true);
+        expect(new Set(calls.map((entry) => entry.dedupId)).size).toBe(3);
+        expect(indexOfRun(gateway)).toBeLessThan(indexOfRun("acp_gdpr:deleteUserAcpSessions"));
+
+        trace = [];
+        failOn = (entry) => entry.kind === "run" && entry.ref === gateway;
+
+        await expect(execute()).rejects.toThrow("failed");
+        expect(completionIndex()).toBe(-1);
+    });
+
     it("deletes the PostHog person after the auth records and before reporting the request completed", async () => {
         await execute();
 

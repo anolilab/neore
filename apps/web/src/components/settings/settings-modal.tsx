@@ -177,7 +177,7 @@ const AnonymousUpgradeGate: FC<{ label: string }> = ({ label }) => {
                     {label} {t`requires an account`}
                 </p>
                 <p className="text-muted-foreground mt-1 text-sm">
-                    {canSignUp ? t`Sign up and subscribe for $8/mo to unlock all features.` : t`Sign in to your account to use it.`}
+                    {canSignUp ? t`Sign up and subscribe to unlock all features.` : t`Sign in to your account to use it.`}
                 </p>
             </div>
             {/* A link styled as a button: it navigates, so it keeps link semantics. */}

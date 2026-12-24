@@ -16,17 +16,15 @@ import type { HeatmapCell, HeatmapLevel, HeatmapMetric } from "../../lib/usage-a
 import { addDays, buildHeatmap, dayKeyToDate, daysBetween, formatUsd, HEATMAP_WEEKS, localDayKey, stepDay } from "../../lib/usage-activity";
 
 /**
- * Cell colours from the shared chart ramp. Every active level keeps at least
- * 3:1 against the card in its theme (light: chart-3/4/5 on white = 3.2/4.9/7.1;
- * dark: chart-4/3/1 on charcoal = 3.3/5.0/11.5), so "had activity" reads
- * without colour discrimination. Exact values are in each day's label and the
- * monthly table below.
+ * Cell colours: steps of the text colour, because the levels say how much, not which. Every active level keeps at
+ * least 3:1 against the card in its theme (light: 3.6, 7.2 and 19:1; dark: 4.9, 8.4 and 16:1), so "had activity"
+ * reads without relying on the hue.
  */
 const LEVEL_CLASSES: Record<HeatmapLevel, string> = {
     0: "bg-muted",
-    1: "bg-chart-3 dark:bg-chart-4",
-    2: "bg-chart-4 dark:bg-chart-3",
-    3: "bg-chart-5 dark:bg-chart-1",
+    1: "bg-foreground/50",
+    2: "bg-foreground/70",
+    3: "bg-foreground",
 };
 
 const LEVELS: HeatmapLevel[] = [0, 1, 2, 3];

@@ -9,6 +9,8 @@ import { withFinally } from "@/lib/guarded";
 import { installMarker } from "@/lib/install-marker";
 import { readOnDeviceDictation, writeOnDeviceDictation } from "@/voice/dictation-setting";
 
+import { COLORS } from "../src/lib/colors";
+
 const SAVE_FAILED_MESSAGE = "Your choice could not be applied. Try again.";
 const UNSAVED_OPT_OUT_MESSAGE = "Reporting is off for now, but the choice could not be saved. It may turn back on after a restart. Try again.";
 const SETTING_SAVE_FAILED_MESSAGE = "Your choice could not be saved. Try again.";
@@ -202,7 +204,7 @@ const SettingsScreen = () => {
             </Text>
             {onDeviceFailure
                 ? (
-                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: "#b00020", fontSize: 13 }}>
+                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error, fontSize: 13 }}>
                     {onDeviceFailure}
                 </Text>
                 )
@@ -220,7 +222,7 @@ const SettingsScreen = () => {
             </View>
             {reopenFailure
                 ? (
-                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: "#b00020", fontSize: 13 }}>
+                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error, fontSize: 13 }}>
                     {reopenFailure}
                 </Text>
                 )
@@ -244,7 +246,7 @@ const SettingsScreen = () => {
             {isConfigured ? null : <Text style={{ fontSize: 13 }}>Crash reports are not set up in this build.</Text>}
             {failure
                 ? (
-                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: "#b00020", fontSize: 13 }}>
+                <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: COLORS.error, fontSize: 13 }}>
                     {failure}
                 </Text>
                 )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { issueLinksInText, issuePartsOf, issueReferenceOf, parseIssueLink, parseIssueQuery } from "./issue-reference";
+import { issueLinksInText, issuePartsOf, issueReferenceOf, parseIssueLink, parseIssueQuery, readAgentIssueLink } from "./issue-reference";
 
 describe("an issue link", () => {
     it.each([
@@ -62,6 +62,36 @@ describe("an issue link", () => {
         const masked = "\u{27E6}N0123abcd\u{27E7}";
 
         expect(issueLinksInText(`https://${masked}.atlassian.net/browse/ENG-1 https://github.com/octo/hello/issues/1${masked}`, 5)).toStrictEqual([]);
+    });
+});
+
+describe("a link an agent gives", () => {
+    it.each([
+        "https://github.com/octo/hello/issues/12",
+        "https://www.github.com/octo/hello/issues/12",
+        "https://gitlab.com/group/project/-/issues/7",
+        "https://linear.app/acme/issue/ENG-12",
+        "https://acme.atlassian.net/browse/ENG-12",
+    ])("may link %s", (link) => {
+        expect(readAgentIssueLink(link)).toStrictEqual({ issue: parseIssueLink(link) });
+    });
+
+    it.each([
+        ["https://git.acme.dev/group/project/-/issues/7", "unsupported_host"],
+        ["https://gitlab.com.evil.test/group/project/-/issues/7", "unsupported_host"],
+        ["https://gitlab.com:8443/group/project/-/issues/7", "unsupported_host"],
+        ["https://github.com.evil.test/group/project/-/issues/7", "unsupported_host"],
+        ["https://atlassian.net.evil.test/group/project/-/issues/7", "unsupported_host"],
+        ["https://evil-atlassian.net/group/project/-/issues/7", "unsupported_host"],
+        ["https://acme.atlassian.net:8443/group/project/-/issues/7", "unsupported_host"],
+        // A Cyrillic letter that looks like a Latin one.
+        ["https://g\u{456}tlab.com/group/project/-/issues/7", "unsupported_host"],
+        ["https://linear.app.evil.test/acme/issue/ENG-12", "not_an_issue"],
+        ["https://acme.atlassian.net.evil.test/browse/ENG-12", "not_an_issue"],
+        ["https://\u{27E6}N0123abcd\u{27E7}.atlassian.net/browse/ENG-12", "not_an_issue"],
+        ["https://github.com/octo/hello/pull/12", "not_an_issue"],
+    ])("refuses %s", (link, refusal) => {
+        expect(readAgentIssueLink(link)).toStrictEqual({ refusal });
     });
 });
 
