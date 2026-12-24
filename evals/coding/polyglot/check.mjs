@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { pass, root } from "../lib.mjs";
+import { environment, problemOf } from "./check-lib.mjs";
 
 const taskDir = process.env.EVAL_TASK_DIR;
 
@@ -26,25 +27,6 @@ if (taskDir === undefined || taskDir === "") {
 const LIMIT_MS = 180_000;
 const TAIL_BYTES = 4 * 1024 * 1024;
 const SHOWN = 3000;
-
-/** The system variables a test run gets: enough to find its tools, its home and its caches. Never the nonce, never a key. */
-const PASSED_THROUGH = [
-    "PATH",
-    "HOME",
-    "USER",
-    "LANG",
-    "TMPDIR",
-    "CARGO_HOME",
-    "RUSTUP_HOME",
-    "RUSTUP_TOOLCHAIN",
-    "GOPATH",
-    "GOCACHE",
-    "GOMODCACHE",
-    "SystemRoot",
-    "USERPROFILE",
-    "TEMP",
-    "TMP",
-];
 
 const plain = (value) => {
     if (
@@ -137,29 +119,6 @@ const placeTests = (spec) => {
     }
 };
 
-const environment = (spec) => {
-    const env = {};
-
-    for (const name of PASSED_THROUGH) {
-        if (process.env[name] !== undefined) {
-            env[name] = process.env[name];
-        }
-    }
-
-    if (spec.language === "rust") {
-        env.CARGO_NET_OFFLINE = "true";
-    }
-
-    if (spec.language === "go") {
-        // An offline run: no proxy, and a go.mod that asks for another toolchain is not fetched.
-        env.GOPROXY = "off";
-        env.GOTOOLCHAIN = "local";
-        env.GOFLAGS = "-mod=readonly";
-    }
-
-    return env;
-};
-
 const commandOf = (spec) => {
     if (spec.language === "python") {
         return {
@@ -176,10 +135,11 @@ const commandOf = (spec) => {
 };
 
 /** Runs the command to its end or to the time limit, in its own process group where there is one (the whole group is killed), with stdout and stderr in ONE file so their order is kept. */
-const run = async ({ args, command }, env) => {
+const run = async ({ args, command }, makeEnvironment) => {
     const folder = mkdtempSync(path.join(tmpdir(), "neore-polyglot-"));
     const logFile = path.join(folder, "output.log");
     const log = openSync(logFile, "w");
+    const env = makeEnvironment(folder);
 
     try {
         const outcome = await new Promise((resolve) => {
@@ -214,56 +174,12 @@ const run = async ({ args, command }, env) => {
     }
 };
 
-/** Why the run does not count as a pass, or undefined when its own output shows the hidden tests ran and passed. */
-const problemOf = (spec, result) => {
-    if (result.timedOut) {
-        return "the tests timed out";
-    }
-
-    if (result.code !== 0) {
-        return `the test command exited ${String(result.code)}`;
-    }
-
-    if (spec.language === "python") {
-        const last = [...result.output.matchAll(/^POLYGLOT-UNITTEST ran=(\d+) failures=(\d+) errors=(\d+) skipped=(\d+)$/gmu)].at(-1);
-
-        if (last === undefined) {
-            return "the test run did not finish";
-        }
-
-        const [ran, failures, errors, skipped] = last.slice(1).map(Number);
-
-        return ran > skipped && failures === 0 && errors === 0
-            ? undefined
-            : `${String(ran)} tests ran, ${String(skipped)} skipped, ${String(failures)} failed, ${String(errors)} errored`;
-    }
-
-    if (spec.language === "go") {
-        const ok = /^--- PASS: /mu.test(result.output) && !/^(?:--- FAIL|FAIL)\b/mu.test(result.output) && /^ok\s/mu.test(result.output);
-
-        return ok ? undefined : "the test run did not report passing tests";
-    }
-
-    // Rust: each hidden integration-test binary must be in the output and report passed tests and none failed.
-    const sections = result.output.split(/^\s*Running /mu).slice(1);
-
-    for (const stem of spec.rustTests) {
-        const section = sections.find((text) => text.startsWith(`tests/${stem}.rs `));
-
-        if (section === undefined || !/^test result: ok\. [1-9][0-9]* passed; 0 failed/mu.test(section)) {
-            return `the hidden tests of tests/${stem}.rs did not report passing`;
-        }
-    }
-
-    return undefined;
-};
-
 const spec = readSpec();
 
 clearTests(spec);
 placeTests(spec);
 
-const result = await run(commandOf(spec), environment(spec));
+const result = await run(commandOf(spec), (scratch) => environment(spec, process.env, process.platform, tmpdir(), scratch));
 
 process.stdout.write(`${result.output.slice(-SHOWN)}\n`);
 
