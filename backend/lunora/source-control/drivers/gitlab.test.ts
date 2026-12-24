@@ -143,11 +143,11 @@ describe("a merge request", () => {
             expect(driver.normalizeRepository(repo)).toBeNull();
         },
     );
-});
 
-it("takes a project or group whose name starts with a dot", () => {
-    expect(driver.normalizeRepository("clov/.dotfiles")).toBe("clov/.dotfiles");
-    expect(driver.normalizeRepository(".github/profile")).toBe(".github/profile");
+    it("takes a project or group whose name starts with a dot", () => {
+        expect(driver.normalizeRepository("clov/.dotfiles")).toBe("clov/.dotfiles");
+        expect(driver.normalizeRepository(".github/profile")).toBe(".github/profile");
+    });
 });
 
 describe("checks", () => {
@@ -274,7 +274,7 @@ describe("checks", () => {
         );
 
         expect(total).toBe(12);
-        expect(checks.filter(({ 0: id }) => id === null)).toHaveLength(2);
+        expect(checks.filter(([id]) => id === null)).toHaveLength(2);
     });
 
     it("says that jobs are missing when the host does not count them", async () => {
@@ -395,12 +395,12 @@ describe("files", () => {
             [0, 0, "host_omitted", null, "added"],
         ]);
     });
-});
 
-it("says when more files follow", async () => {
-    const { request } = fakeHost({ [`${MR}/diffs`]: page([], 150, "2") });
+    it("says when more files follow", async () => {
+        const { request } = fakeHost({ [`${MR}/diffs`]: page([], 150, "2") });
 
-    await expect(driver.listFiles(request, REF, 1)).resolves.toMatchObject({ hasMore: true });
+        await expect(driver.listFiles(request, REF, 1)).resolves.toMatchObject({ hasMore: true });
+    });
 });
 
 describe("threads", () => {
