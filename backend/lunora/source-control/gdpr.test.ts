@@ -17,11 +17,13 @@ import {
     collectGuidesForExport,
     collectPullRequestThreadsForExport,
     collectReviewDraftsForExport,
+    collectHostConnectionsForExport,
     collectWatchedRepositoriesForExport,
     deleteUserGuides,
     deleteUserIssueLinks,
     deleteUserPullRequestThreads,
     deleteUserReviewDrafts,
+    deleteUserHostConnections,
     deleteUserWatchedRepositories,
     issueLinksExportKey,
     listIssueLinksForExport,
@@ -31,6 +33,7 @@ import {
 const A = "user-a";
 const B = "user-b";
 const MANY = 130;
+const CONNECTIONS_EXPORT_ARGS = /generateExportFile[\s\S]*sourceControlConnections,/u;
 const WATCHED_EXPORT_ARGS = /generateExportFile[\s\S]*watchedRepositories,/u;
 const EXPORT_THREADS_ARGS = /generateExportFile[\s\S]*pullRequestThreads,/u;
 const EXPORT_FILE_ARGS = /generateExportFile[\s\S]*reviewDrafts,/u;
@@ -208,6 +211,50 @@ describe("watched repositories in GDPR flows", () => {
         expect(readFileSync(join(directory, "export-workflow.ts"), "utf8")).toContain("internal.source_control.gdpr.collectWatchedRepositoriesForExport");
         expect(readFileSync(join(directory, "export-workflow.ts"), "utf8")).toMatch(WATCHED_EXPORT_ARGS);
         expect(readFileSync(join(directory, "deletion-workflow.ts"), "utf8")).toContain("internal.source_control.gdpr.deleteUserWatchedRepositories");
+    });
+});
+
+describe("connected Git servers in GDPR flows", () => {
+    const connect = async (userId: string, origin: string): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("sourceControlConnections", {
+                basePath: "",
+                createdAt: 1,
+                encryptedToken: "v1:ciphertext",
+                expiresAt: null,
+                kind: "gitlab",
+                login: "me",
+                origin,
+                updatedAt: 1,
+                userId,
+            });
+        });
+    };
+
+    it("exports the user's own servers without the token, and erases only theirs", async () => {
+        await connect(A, "https://gitlab.com");
+        await connect(B, "https://git.other.example");
+
+        const exported = await harness.run(async (ctx: any) => await ctx.runQuery(collectHostConnectionsForExport, { userId: A }));
+
+        expect(exported.connections).toEqual([
+            { basePath: "", createdAt: 1, expiresAt: null, kind: "gitlab", login: "me", origin: "https://gitlab.com", updatedAt: 1 },
+        ]);
+
+        const { hasMore } = await harness.run(async (ctx: any) => await ctx.runMutation(deleteUserHostConnections, { userId: A }));
+        const left = await harness.run(async (ctx: any) =>
+            (await ctx.db.query("sourceControlConnections").collect()).map((row: { userId: string }) => row.userId),
+        );
+
+        expect(hasMore).toBe(false);
+        expect(left).toEqual([B]);
+    });
+
+    it("is collected for the export and deleted with the account", () => {
+        const directory = join(import.meta.dirname, "../gdpr/workflows");
+
+        expect(readFileSync(join(directory, "export-workflow.ts"), "utf8")).toMatch(CONNECTIONS_EXPORT_ARGS);
+        expect(readFileSync(join(directory, "deletion-workflow.ts"), "utf8")).toContain("internal.source_control.gdpr.deleteUserHostConnections");
     });
 });
 

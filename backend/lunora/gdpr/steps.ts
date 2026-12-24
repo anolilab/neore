@@ -1062,6 +1062,8 @@ export const generateExportFile = internalAction
         sharingHistory: v.optional(v.any()),
         // The places the user holds in their cap of snapshot links (`collectSnapshotPlaces`). Optional for the same reason.
         snapshotPlaces: v.optional(v.any()),
+        // The user's connected Git servers (`source-control/gdpr.ts`). Optional for the same in-flight-replay reason.
+        sourceControlConnections: v.optional(v.any()),
         // Goals and tasks with their run history (`tasks/gdpr.ts`). Optional for
         // the same in-flight-replay reason as `threadTags`.
         tasks: v.optional(v.any()),
@@ -1407,6 +1409,7 @@ export const generateExportFile = internalAction
             sharedThreadPins: args.sharedThreadPins ?? [],
             sharingHistory: args.sharingHistory ?? [],
             snapshotPlaces: args.snapshotPlaces ?? [],
+            sourceControlConnections: args.sourceControlConnections ?? { connections: [] },
             subAgentRuns: activity?.subAgentRuns ?? [],
             // The suggestion history is added below, once what the rest of the file leaves for it is known.
             tasks: args.tasks ?? { goals: [], tasks: [] },
