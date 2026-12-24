@@ -78,8 +78,9 @@ interface GitlabServer {
     origin: string;
 }
 
-// A name never starts with a dot or a dash: `/-/` ends the project's path in a web address.
-const SEGMENT = /^\w[\w.-]{0,254}$/u;
+// A name may start with a dot (`.dotfiles`) but is never a dot segment, and never starts with a dash: `/-/` ends the project's path
+// in a web address.
+const SEGMENT = /^(?!\.{1,2}$)[\w.][\w.-]{0,254}$/u;
 const MAX_SEGMENTS = 21;
 
 /** Whether this is a project's full path, subgroups included (`group/sub/project`). */
@@ -276,15 +277,28 @@ const readable = <T>(schema: z.ZodType<T>, values: unknown[]): T[] =>
 
 const readList = async (response: Response): Promise<unknown[]> => parse(z.array(z.unknown()), await readJson(response));
 
-/** How many rows the host says a list has; at least `seen` when it does not say (it leaves the header out past 10,000 rows). */
+const hasNextPage = (response: Response): boolean => (response.headers.get("x-next-page") ?? "") !== "";
+
+/** How many rows the host says a list has. It leaves that out past 10,000 rows: then `seen`, and one more when a page follows. */
 const totalOf = (response: Response, seen: number): number => {
     const header = response.headers.get("x-total");
     const total = header === null ? NaN : Number(header);
 
-    return Number.isSafeInteger(total) && total >= 0 ? total : seen;
+    if (Number.isSafeInteger(total) && total >= 0) {
+        return total;
+    }
+
+    return hasNextPage(response) ? seen + 1 : seen;
 };
 
-const hasNextPage = (response: Response): boolean => (response.headers.get("x-next-page") ?? "") !== "";
+/** The number of commits, which has to be exact: their order and the count ahead of the target branch are read from it. */
+const commitTotalOf = (response: Response, seen: number): number => {
+    if (hasNextPage(response) && !response.headers.has("x-total")) {
+        throw new HostApiError("The merge request has too many commits to count", 422);
+    }
+
+    return totalOf(response, seen);
+};
 
 const statusOf = (file: z.infer<typeof diffSchema>): FileStatus => {
     if (file.new_file) {
@@ -577,6 +591,11 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
             return { checks: [whole("pending", null)], required, total: 1 };
         }
 
+        // Nothing in it ran (`[skip ci]`, or only jobs a person may start), which is no result: skipped checks alone read as passed.
+        if (newest.status === "skipped") {
+            return { checks: [], required, total: 0 };
+        }
+
         const { checks, total } = await listPipeline(request, { id: newest.id, project: newest.project_id }, "", {
             children: MAX_CHILD_PIPELINES,
             pages: maxPages - 1,
@@ -714,7 +733,7 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
                 throw new HostApiError("The merge request is not at that comparison", 409);
             }
 
-            return { aheadBy: totalOf(commits, rows.length), behindBy: mergeRequest.diverged_commits_count };
+            return { aheadBy: commitTotalOf(commits, rows.length), behindBy: mergeRequest.diverged_commits_count };
         },
         getBranchSha: async (request, repo, branch) => {
             const found = z
@@ -733,7 +752,7 @@ export const createGitlabReads = ({ basePath = "", origin }: GitlabServer): Gitl
                 await request(`${mergeRequestPath(ref)}/commits`, { query: { page: at, per_page: GITLAB_PAGE_SIZE } });
             // The host lists the newest first and this lists the oldest first, so its last page is our first one.
             const newest = await readPage(1);
-            const pages = Math.max(1, Math.ceil(totalOf(newest, 0) / GITLAB_PAGE_SIZE));
+            const pages = Math.max(1, Math.ceil(commitTotalOf(newest, 0) / GITLAB_PAGE_SIZE));
 
             const at = pages - current + 1;
 

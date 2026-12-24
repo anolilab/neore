@@ -131,15 +131,23 @@ describe("a merge request", () => {
         await expect(mounted.getPullRequest(request, REF)).resolves.toMatchObject({ url: `${ORIGIN}/gitlab/group/sub/project/-/merge_requests/11` });
     });
 
-    it.each(["project", "../../user", "group/-/project", "group/pro ject", "group//project"])("asks the host nothing for the address %s", async (repo) => {
-        const { calls, request } = fakeHost({});
+    it.each(["project", "../../user", "group/-/project", "group/pro ject", "group//project", "group/..", "group/./project"])(
+        "asks the host nothing for the address %s",
+        async (repo) => {
+            const { calls, request } = fakeHost({});
 
-        await expect(driver.getPullRequest(request, { number: 11, repository: repo })).rejects.toMatchObject({ status: 404 });
-        await expect(driver.listThreads(request, { number: 11, repository: repo }, null)).rejects.toMatchObject({ status: 404 });
-        await expect(driver.compareWithBase(request, { number: 11, repository: repo }, "main", HEAD)).rejects.toMatchObject({ status: 404 });
-        expect(calls).toEqual([]);
-        expect(driver.normalizeRepository(repo)).toBeNull();
-    });
+            await expect(driver.getPullRequest(request, { number: 11, repository: repo })).rejects.toMatchObject({ status: 404 });
+            await expect(driver.listThreads(request, { number: 11, repository: repo }, null)).rejects.toMatchObject({ status: 404 });
+            await expect(driver.compareWithBase(request, { number: 11, repository: repo }, "main", HEAD)).rejects.toMatchObject({ status: 404 });
+            expect(calls).toEqual([]);
+            expect(driver.normalizeRepository(repo)).toBeNull();
+        },
+    );
+});
+
+it("takes a project or group whose name starts with a dot", () => {
+    expect(driver.normalizeRepository("clov/.dotfiles")).toBe("clov/.dotfiles");
+    expect(driver.normalizeRepository(".github/profile")).toBe(".github/profile");
 });
 
 describe("checks", () => {
@@ -219,6 +227,60 @@ describe("checks", () => {
         ["success", "success"],
     ])("shows a pipeline without jobs that is %s as one check", async (status, state) => {
         await expect(checksFrom(status, pipeline(6, []))).resolves.toEqual({ checks: [[null, "Pipeline", state, true]], total: 1 });
+    });
+
+    // Seen: a push with `[skip ci]`, and a pipeline that holds only jobs a person may start.
+    it.each([[[]], [[job(1, "optional", "manual", { allow_failure: true })]]])("reports no checks for a skipped pipeline, not passed ones", async (jobs) => {
+        await expect(checksFrom("skipped", pipeline(6, jobs))).resolves.toEqual({ checks: [], total: 0 });
+    });
+
+    it.each([
+        ["is on a page that was not read", { ...pipeline(6, []), [`${pipelinePath(6)}/jobs`]: page([job(1, "build", "success")], 250, "2") }, 251],
+        ["may fail", pipeline(6, [job(1, "build", "failed", { allow_failure: true })]), 2],
+    ])("adds the pipeline's own failure when the only failed job listed %s", async (_case, routes, total) => {
+        const summary = await checksFrom("failed", routes);
+
+        expect(summary.checks.at(-1)).toEqual([null, "Pipeline", "failure", true]);
+        expect(summary.total).toBe(total);
+    });
+
+    it("requires the jobs of a child the pipeline waited for", async () => {
+        const { checks } = await checksFrom("success", {
+            ...pipeline(6, [], [starts(9, "deploy", "success", { id: 7 })]),
+            ...pipeline(7, [job(4, "smoke", "success")]),
+        });
+
+        expect(checks).toEqual([["1/4", "deploy / smoke", "success", true]]);
+    });
+
+    it("reads a job that is being cancelled as cancelled", async () => {
+        const { checks } = await checksFrom("canceling", pipeline(6, [job(1, "build", "canceling")]));
+
+        expect(checks).toEqual([["1/1", "build", "cancelled", true]]);
+    });
+
+    it("stops opening child pipelines at a limit, and shows the rest as the jobs that start them", async () => {
+        const children = Array.from({ length: 12 }, (_value, index) => 100 + index);
+        const { checks, total } = await checksFrom(
+            "success",
+            Object.assign(
+                pipeline(
+                    6,
+                    [],
+                    children.map((id) => starts(id, `child-${String(id)}`, "success", { id })),
+                ),
+                ...children.map((id) => pipeline(id, [job(id, "test", "success")])),
+            ),
+        );
+
+        expect(total).toBe(12);
+        expect(checks.filter(({ 0: id }) => id === null)).toHaveLength(2);
+    });
+
+    it("says that jobs are missing when the host does not count them", async () => {
+        const jobs = { body: [job(1, "build", "success")], headers: { "x-next-page": "2" } };
+
+        await expect(checksFrom("success", { ...pipeline(6, []), [`${pipelinePath(6)}/jobs`]: jobs })).resolves.toMatchObject({ total: 2 });
     });
 
     it("waits for a manual job only when it holds the pipeline", async () => {
@@ -335,6 +397,12 @@ describe("files", () => {
     });
 });
 
+it("says when more files follow", async () => {
+    const { request } = fakeHost({ [`${MR}/diffs`]: page([], 150, "2") });
+
+    await expect(driver.listFiles(request, REF, 1)).resolves.toMatchObject({ hasMore: true });
+});
+
 describe("threads", () => {
     const note = (overrides: Record<string, unknown> = {}) => {
         return {
@@ -386,6 +454,13 @@ describe("threads", () => {
         ]);
     });
 
+    it("goes on from the page after the last one read", async () => {
+        const { calls, request } = fakeHost({ [`${MR}/discussions`]: page([], 150, "3"), [MR]: mergeRequest() });
+
+        await expect(driver.listThreads(request, REF, "2")).resolves.toMatchObject({ endCursor: "3", hasMore: true });
+        expect(calls.find(({ path }) => path.endsWith("/discussions"))?.query).toMatchObject({ page: 2 });
+    });
+
     it("leaves out a discussion on the overview", async () => {
         await expect(threadsOf([{ id: "abc", notes: [note({ position: null })] }])).resolves.toMatchObject({ items: [] });
     });
@@ -412,6 +487,16 @@ it("reads who approves and who asks for changes, and finds a verdict again by it
     });
 });
 
+it("lists the newest approval first", async () => {
+    const approval = (day: number) => {
+        return { approved_at: `2026-10-0${String(day)}T10:00:00Z`, user: { id: day, username: `user${String(day)}` } };
+    };
+    const { request } = fakeHost({ [`${MR}/approvals`]: { approved_by: [approval(1), approval(3), approval(2)] }, [`${MR}/reviewers`]: [] });
+    const { items } = await driver.listReviews(request, REF);
+
+    expect(items.map(({ authorLogin }) => authorLogin)).toEqual(["user3", "user2", "user1"]);
+});
+
 it("lists the merge requests that name the user as a reviewer", async () => {
     const listed = { ...mergeRequest(), labels: ["bug"], references: { full: "group/sub/project!11" }, user_notes_count: 3 };
     const { calls, request } = fakeHost({
@@ -423,7 +508,11 @@ it("lists the merge requests that name the user as a reviewer", async () => {
         items: [{ commentCount: 3, labels: ["bug"], number: 11, repository: "group/sub/project" }],
         total: 2,
     });
-    expect(calls.at(-1)?.query).toMatchObject({ reviewer_username: "user2", scope: "all", state: "opened" });
+    expect(calls.at(-1)?.query).toMatchObject({ reviewer_username: "user2", scope: "all", state: "opened", wip: "no" });
+
+    await driver.listInbox(request, "drafts", 1);
+
+    expect(calls.at(-1)?.query).toMatchObject({ scope: "created_by_me", wip: "yes" });
 });
 
 it("lists commits from the oldest on, though the host starts with the newest", async () => {
@@ -449,6 +538,17 @@ it("compares with the target branch only at the commit it was asked about", asyn
 
     await expect(driver.compareWithBase(request, REF, "main", HEAD)).resolves.toEqual({ aheadBy: 5, behindBy: 3 });
     await expect(driver.compareWithBase(request, REF, "main", START)).rejects.toMatchObject({ status: 409 });
+    await expect(driver.compareWithBase(request, REF, "develop", HEAD)).rejects.toMatchObject({ status: 409 });
+});
+
+it("refuses to list or count commits the host does not count, instead of showing the wrong end of them", async () => {
+    const { request } = fakeHost({
+        [`${MR}/commits`]: { body: [{}], headers: { "x-next-page": "2" } },
+        [MR]: mergeRequest({ diverged_commits_count: 3 }),
+    });
+
+    await expect(driver.listCommits(request, REF, 1)).rejects.toMatchObject({ status: 422 });
+    await expect(driver.compareWithBase(request, REF, "main", HEAD)).rejects.toMatchObject({ status: 422 });
 });
 
 it("sends the token to its own server only, also when that server redirects", async () => {
