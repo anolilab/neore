@@ -3,8 +3,8 @@
  *   1. `beginUpdate` takes the install's lease (status `updating`, a new generation);
  *   2. `updateSkillChild`, `updateTriggerChild` and `updateGroupChild` rewrite one unedited child in place, after setting the
  *      child's pending hash;
- *   3. `retireGroupChild` and `dropGroupLink` remove a group chat the new version drops, `removeChild` and `detachChild` the
- *      other dropped children;
+ *   3. `retireGroupChild` and `dropGroupLink` remove a group chat the new version drops, `removeChild`, `detachChild` and
+ *      `dropChildLink` the other dropped children;
  *   4. `finishUpdate` returns the install to `installed` at the new version.
  *
  * Every step checks the generation, so a stale action writes nothing. A child whose live content is not the
@@ -698,7 +698,7 @@ export const removeChild = internalMutation
                 }
 
                 // The skill row is the mutation's last global write, so the link stays: if that delete fails, a retry still finds the
-                // link and the skill. The caller drops the link next (`dropSkillLink`); a retry that finds the skill gone drops it below.
+                // link and the skill. The caller drops the link next (`dropChildLink`); a retry that finds the skill gone drops it below.
                 await deleteSkillRows(ctx, skill._id as Id<"skills">, args.userId);
 
                 return true;
@@ -714,7 +714,11 @@ export const removeChild = internalMutation
                     throw new LunoraError("CONFLICT", `The trigger for "${args.entryKey}" was edited, so it is kept`);
                 }
 
+                // The link stays, as a skill's does: it is a `.global()` row, so its delete would outlive a rollback of this shard's
+                // delete and leave a trigger that runs and belongs to no plugin.
                 await deleteTriggerRows(ctx, trigger._id as Id<"triggers">, { routeInJob: true });
+
+                return true;
             }
         } else {
             throw new LunoraError("CONFLICT", `"${args.entryKey}" is a group chat, which is removed through retireGroupChild`);
@@ -725,8 +729,11 @@ export const removeChild = internalMutation
         return true;
     });
 
-/** The second half of removing a skill: its row is gone, so its link goes. A skill row that still exists keeps its link. */
-export const dropSkillLink = internalMutation
+/**
+ * The second half of removing a skill, or of removing or detaching a trigger: no row holds the child's marker any more, so its link
+ * goes. A child that still holds it keeps its link.
+ */
+export const dropChildLink = internalMutation
     .input({ entryKey: v.string().max(256), generation: v.number(), installId: v.string().max(128) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
@@ -734,13 +741,20 @@ export const dropSkillLink = internalMutation
 
         const link = await linkFor(ctx, args.installId, args.entryKey);
 
-        if (!link || link.kind !== "skill") {
+        if (!link || link.kind === "group") {
             return null;
         }
 
-        const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { pluginMarker: markerFor(args.installId, args.entryKey) } });
+        const marker = markerFor(args.installId, args.entryKey);
+        const child =
+            link.kind === "skill"
+                ? await ctx.db.skills.findFirst({ consistency: "primary", where: { pluginMarker: marker } })
+                : await ctx.db
+                      .query("triggers")
+                      .withIndex("by_plugin_marker", (q) => q.eq("pluginMarker", marker))
+                      .first();
 
-        if (!skill) {
+        if (!child) {
             await ctx.db.delete("pluginItems", link._id as Id<"pluginItems">);
         }
 
@@ -783,7 +797,10 @@ export const detachChild = internalMutation
                 .first();
 
             if (trigger && trigger.userId === args.userId) {
+                // The link stays until this shard's write has committed (`dropChildLink`), for the reason `removeChild` gives.
                 await ctx.db.patch("triggers", trigger._id as Id<"triggers">, { enabled: false, pluginInstallId: "", pluginMarker: "" });
+
+                return null;
             }
         } else {
             throw new LunoraError("CONFLICT", `"${args.entryKey}" is a group chat, which is detached through retireGroupChild`);
