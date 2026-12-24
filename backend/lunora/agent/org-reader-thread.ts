@@ -16,6 +16,7 @@ const THREAD_OWNER_KEYS = [
     "createdBy",
     "customSystemPrompt",
     "dictationLanguage",
+    "disabledConnectors",
     "enabledFeatures",
     "externalThreadId",
     "lastViewedAt",

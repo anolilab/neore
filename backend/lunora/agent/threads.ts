@@ -51,6 +51,7 @@ import { clearAwaitingInput, patchThread } from "./table-writes";
 import { deleteMcpEventsOfThread, hasMcpEventsOfThread } from "../public-api/events-log";
 import { runAfterOnShard, runAfterWithRetry } from "../lib/shard-scheduler";
 import { leaseLapsed } from "../plugins/held-install";
+import { deleteIssueLinksOfThread } from "../source-control/issue-links";
 import { deletePullRequestLinksOfThread, setLinksThreadDeleted } from "../source-control/pr-thread-links";
 import { refuseWhileWaking, wakeLeaseHeld } from "../source-control/pr-watch-wake-lease";
 import { recordSharingEvent } from "../sharing-history/record";
@@ -98,6 +99,8 @@ const OWNER_STATE_KEYS = [
     "capOrganizationId",
     // The id of one of the owner's private collections (`chat/collections/`): no one else may learn that it exists.
     "collectionId",
+    // The servers the owner turned off for this chat (`chat/thread-servers.ts`): their choice of accounts, not a reader's to see.
+    "disabledConnectors",
     "lastReplyAt",
     "lastViewedAt",
     "permissionMode",
@@ -337,6 +340,8 @@ export const updateThread = internalMutation
     .input({
         /** The run failed in place: a snoozed thread wakes in this same write (`patchThread`). */
         failed: v.optional(v.boolean()),
+        /** A run's end: a chat archived meanwhile stays archived (`patchThread`). */
+        keepArchived: v.optional(v.boolean()),
         /** A question the thread waits on stays what it waits on: an approval does not overwrite it (a sub-agent's pause). */
         keepQuestion: v.optional(v.boolean()),
         patch: v.object({ ...vThreadPatchFields }),
@@ -352,7 +357,7 @@ export const updateThread = internalMutation
         const keptQuestion = args.keepQuestion === true && awaitingInput === "approval" && oldThread.awaitingInput === "question";
 
         // The run-state rules (a pause ending, a pause or failure waking a snooze) live in `patchThread`.
-        await patchThread(ctx.db, args.threadId, keptQuestion ? rest : args.patch, { failed: args.failed });
+        await patchThread(ctx.db, args.threadId, keptQuestion ? rest : args.patch, { failed: args.failed, keepArchived: args.keepArchived });
 
         // A chat filed under another organization, stateless or temporary is no longer the one the share was made for.
         const refiled = args.patch.organizationId !== undefined && args.patch.organizationId !== oldThread.organizationId;
@@ -856,6 +861,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
 
             // The pull requests it was attached to or opened name it; a link to a deleted thread is a dead one.
             await deletePullRequestLinksOfThread(context, thread.userId, args.threadId);
+            await deleteIssueLinksOfThread(context, thread.userId, args.threadId);
 
             // Remove from aggregates before deleting
             await context.db.delete("threads", args.threadId);

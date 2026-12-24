@@ -17,12 +17,13 @@ import { threadShardFor } from "../../lib/thread-shard";
 import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
 import type { MCPServerConfig } from "./mcp-tools";
 import { assertSafeMcpUrl, headersToRecord } from "./mcp-tools";
+import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { ToolAnnotationHints, ToolDescriptor, ToolPermissionMode, ToolPermissionOverrides } from "./tool-permissions";
 import { isSendOrPayKey } from "./send-pay-tools";
 import { clampToolPermission, isToolPermissionMode, resolveToolPermission, toolPermissionKey } from "./tool-permissions";
 import type { RequestPermissionCap } from "./run-permission-cap";
-import { readPermissionCap, readRequestPermissionCap } from "./run-permission-cap";
+import { readPermissionCap, readRequestPermissionCap, readRunCeiling } from "./run-permission-cap";
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -519,7 +520,7 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
     // and the organization it is filed or was started in; the session gives the space the caller is in. A call that names
     // no chat (a client from before the chat was sent) is capped by the session alone, as before, so it keeps working unless
     // one of the caller's bots has a tool selection (`botKeepsAppTool`).
-    const [thread, { cap: requestCap, unresolved }] = await Promise.all([
+    const [thread, { cap: requestCap, organizationId: requestOrganizationId, unresolved }] = await Promise.all([
         threadId ? threadModeFor(context, user._id, threadId) : undefined,
         readRequestPermissionCap(context, user._id),
     ]);
@@ -577,7 +578,10 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
     // The app's call runs under the thread's mode, as the model's calls do: the proxy is no way around a supervised thread. A call
     // that names no thread (a client built before the thread was sent) has no thread mode, so it gets the default: a read-only tool
     // runs, and one that would ask is refused, since no person is there to answer it.
-    const threadMode = thread?.mode;
+    // The chat's mode is already held at its own space's ceiling (`getThreadPermissionModeForApp`); the session's space holds it too,
+    // as it does the cap, and a call naming no chat takes the default mode under that ceiling. A failed read is the lowest ceiling.
+    const requestCeiling = await readRunCeiling(context, requestOrganizationId ?? null, user._id);
+    const threadMode = clampThreadMode(thread?.mode, requestCeiling) ?? undefined;
 
     // The teammate's access to this connection. `none` runs nothing; `read_only` runs only what the server marks read only, checked
     // against its own list inside the connection below. A server the user added alone has no connection, so no access applies.

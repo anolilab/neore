@@ -33,6 +33,7 @@ import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
 import { readFromHost } from "./read-host";
+import { issuePartsOf, issueReferenceOf, parseIssueQuery } from "./issue-reference";
 import { parsePullRequestReference } from "./pr-reference";
 import { isInOrganizationScope, isSearchEligible } from "../agent/thread-search-plan";
 import { isThreadArchived } from "../agent/thread-vector-archived";
@@ -127,48 +128,31 @@ export const linksFor = async (ctx: QueryCtx | MutationCtx, userId: string, repo
         .withIndex("by_user_and_repository_number", (q) => q.eq("userId", userId).eq("repository", repo).eq("number", number))
         .take(MAX_LINKS_READ_PER_PULL_REQUEST);
 
-/** Threads a search lists first for one pull request reference. */
+/** Threads a search lists first for one pull request or issue reference. */
 const MAX_REFERENCE_THREADS = 10;
 /** Threads read to find them: each is a whole row, so a run of ineligible ones (other workspaces, locked) stops the read early. */
 const MAX_REFERENCE_THREAD_READS = 3 * MAX_REFERENCE_THREADS;
+/** Issue link rows read for one query: a number or key can name issues of many repositories or workspaces. */
+const MAX_ISSUE_LINKS_READ = 200;
 
 /**
- * The caller's threads linked to the pull request `query` names (`parsePullRequestReference`), newest link first, each once.
- * Search lists them above its title matches. A thread search may not list (`isSearchEligible`: deleted, temporary, locked) is left out.
+ * The threads of `rows` that search may list, newest link first, each once. A thread search may not list (`isSearchEligible`:
+ * deleted, temporary, locked) is left out, as is one in `seen`, which the reads add to.
  */
-export const threadsLinkedToReference = async (
+const eligibleThreadsOfLinks = async <Row extends { createdAt: number; threadDeleted?: boolean; threadId: Id<"threads"> }>(
     ctx: QueryCtx,
     userId: string,
-    query: string,
-    /** As the thread list takes it: a workspace, `null` for the personal space, absent for all. */
-    organizationId?: string | null,
-): Promise<{ number: number; repository: string; thread: Doc<"threads"> }[]> => {
-    const reference = parsePullRequestReference(query);
+    rows: Row[],
+    organizationId: string | null | undefined,
+    seen: Set<string>,
+): Promise<{ row: Row; thread: Doc<"threads"> }[]> => {
+    const found: { row: Row; thread: Doc<"threads"> }[] = [];
+    let reads = 0;
 
-    if (!reference) {
-        return [];
-    }
-
-    const { number, repository } = reference;
-    // Newest first in the index too, so a pull request with more links than the read takes still finds its newest threads.
-    const rows =
-        repository === undefined
-            ? await ctx.db
-                  .query("pullRequestThreads")
-                  .withIndex("by_user_and_number", (q) => q.eq("userId", userId).eq("number", number))
-                  .order("desc")
-                  .take(MAX_LINKS_READ_PER_PULL_REQUEST)
-            : await ctx.db
-                  .query("pullRequestThreads")
-                  .withIndex("by_user_and_repository_number", (q) => q.eq("userId", userId).eq("repository", repository).eq("number", number))
-                  .order("desc")
-                  .take(MAX_LINKS_READ_PER_PULL_REQUEST);
     const newestFirst = rows.toSorted((a, b) => b.createdAt - a.createdAt);
-    const found: { number: number; repository: string; thread: Doc<"threads"> }[] = [];
-    const seen = new Set<string>();
 
     for (const row of newestFirst) {
-        if (found.length >= MAX_REFERENCE_THREADS || seen.size >= MAX_REFERENCE_THREAD_READS) {
+        if (found.length >= MAX_REFERENCE_THREADS || reads >= MAX_REFERENCE_THREAD_READS) {
             break;
         }
 
@@ -177,15 +161,96 @@ export const threadsLinkedToReference = async (
         }
 
         seen.add(row.threadId);
+        reads += 1;
 
         const thread = await ctx.db.get("threads", row.threadId);
 
         if (thread?.userId === userId && isSearchEligible(thread) && isInOrganizationScope(thread, organizationId)) {
-            found.push({ number: row.number, repository: row.repository, thread });
+            found.push({ row, thread });
         }
     }
 
     return found;
+};
+
+const pullRequestRowsFor = async (ctx: QueryCtx, userId: string, query: string): Promise<PullRequestThread[]> => {
+    const reference = parsePullRequestReference(query);
+
+    if (!reference) {
+        return [];
+    }
+
+    const { number, repository } = reference;
+
+    // Newest first in the index too, so a pull request with more links than the read takes still finds its newest threads.
+    return repository === undefined
+        ? await ctx.db
+              .query("pullRequestThreads")
+              .withIndex("by_user_and_number", (q) => q.eq("userId", userId).eq("number", number))
+              .order("desc")
+              .take(MAX_LINKS_READ_PER_PULL_REQUEST)
+        : await ctx.db
+              .query("pullRequestThreads")
+              .withIndex("by_user_and_repository_number", (q) => q.eq("userId", userId).eq("repository", repository).eq("number", number))
+              .order("desc")
+              .take(MAX_LINKS_READ_PER_PULL_REQUEST);
+};
+
+const issueRowsFor = async (ctx: QueryCtx, userId: string, query: string): Promise<Doc<"threadIssueLinks">[]> => {
+    const reference = parseIssueQuery(query);
+
+    if (!reference) {
+        return [];
+    }
+
+    if ("number" in reference) {
+        return await ctx.db
+            .query("threadIssueLinks")
+            .withIndex("by_user_and_number", (q) => q.eq("userId", userId).eq("number", reference.number))
+            .order("desc")
+            .take(MAX_ISSUE_LINKS_READ);
+    }
+
+    const { key, url } = reference;
+
+    // A link names one issue: the same key on another host or workspace is another one.
+    return await ctx.db
+        .query("threadIssueLinks")
+        .withIndex("by_user_and_key_url", (q) => {
+            const named = q.eq("userId", userId).eq("key", key);
+
+            return url === undefined ? named : named.eq("url", url);
+        })
+        .order("desc")
+        .take(MAX_ISSUE_LINKS_READ);
+};
+
+export type ReferencedThread = ({ issue: string } | { number: number; repository: string }) & { thread: Doc<"threads"> };
+
+/**
+ * The caller's threads linked to the pull request or issue `query` names (`parsePullRequestReference`, `parseIssueQuery`):
+ * pull request matches first, then issue matches, each thread once. Search lists them above its title matches. A query
+ * that is neither reads nothing.
+ */
+export const threadsLinkedToReference = async (
+    ctx: QueryCtx,
+    userId: string,
+    query: string,
+    /** As the thread list takes it: a workspace, `null` for the personal space, absent for all. */
+    organizationId?: string | null,
+): Promise<ReferencedThread[]> => {
+    const seen = new Set<string>();
+    const pulls = await eligibleThreadsOfLinks(ctx, userId, await pullRequestRowsFor(ctx, userId, query), organizationId, seen);
+    const issues = await eligibleThreadsOfLinks(ctx, userId, await issueRowsFor(ctx, userId, query), organizationId, seen);
+
+    return [
+        ...pulls.map(({ row, thread }) => {
+            return { number: row.number, repository: row.repository, thread };
+        }),
+        ...issues.map(({ row, thread }) => {
+            return { issue: issueReferenceOf(row), thread };
+        }),
+    ];
 };
 
 /** The links whose thread is still there and not deleted; a link to one that is not is dead. */
@@ -440,13 +505,16 @@ export const listForPullRequest = authQuery
             .map((row) => toOutput(row, threads.get(row.threadId)));
     });
 
-/** The palette's first rows for a query that names a pull request: the caller's threads linked to it (`threadsLinkedToReference`). */
+/** The palette's first rows for a query that names a pull request or an issue: the caller's threads linked to it (`threadsLinkedToReference`). */
 export const findThreadsByReference = authQuery
     .input({ query: v.string().max(MAX_LENGTH.long) })
     .output(
         v.array(
             v.object({
                 archived: v.boolean(),
+                // Set on an issue match. The two fields a pull request match is named by are filled then too: a tab loaded
+                // before issue matches existed shows them.
+                issue: v.optional(v.string()),
                 number: v.number(),
                 projectId: v.optional(v.string()),
                 repository: v.string(),
@@ -460,12 +528,11 @@ export const findThreadsByReference = authQuery
 
         ctx.log.event("source_control.find_threads_by_reference", { found: linked.length });
 
-        return linked.map(({ number, repository, thread }) => {
+        return linked.map(({ thread, ...match }) => {
             return {
+                ...("issue" in match ? { issue: match.issue, ...issuePartsOf(match.issue) } : match),
                 archived: isThreadArchived(thread),
-                number,
                 ...(thread.projectId && { projectId: thread.projectId }),
-                repository,
                 threadId: thread._id,
                 ...(thread.title && { title: thread.title }),
             };

@@ -14,13 +14,35 @@ import ComposerMCPSelector from "./composer-mcp-selector";
 const server = (name: string) => {
     return { enabled: true, name, protocol: "http" as const, url: `https://${name.toLowerCase()}.example/mcp` };
 };
+const COUNT_LABEL = /\d\/\d/u;
 const KEY = (name: string) => mcpServerKey(`https://${name.toLowerCase()}.example/mcp`) ?? "";
 
 const harness = vi.hoisted(() => {
     return {
+        available: false,
         choice: null as string[] | null,
+        connectors: [] as { name: string; slug: string }[],
         names: [] as string[],
+        off: [] as string[],
         selected: [] as string[][],
+        turned: [] as { off: boolean; slug: string }[],
+    };
+});
+
+// Stands in for the hook that reads and writes the chat's own list of connected apps turned off.
+vi.mock("./use-thread-connector-off", () => {
+    return {
+        default: () => {
+            return {
+                available: harness.available,
+                connectors: harness.connectors,
+                isOff: (slug: string) => harness.off.includes(slug),
+                pending: false,
+                setOff: (slug: string, off: boolean) => {
+                    harness.turned.push({ off, slug });
+                },
+            };
+        },
     };
 });
 
@@ -128,9 +150,13 @@ vi.mock("@neore/ui/components/tooltip", () => {
 });
 
 beforeEach(() => {
+    harness.available = false;
     harness.choice = null;
+    harness.connectors = [];
     harness.names = [];
+    harness.off = [];
     harness.selected = [];
+    harness.turned = [];
 });
 
 const mount = () =>
@@ -175,5 +201,73 @@ describe("the composer's MCP server list under a project's choice", () => {
         await userEvent.setup().click(await screen.findByText("Alpha"));
 
         expect(harness.selected).toEqual([[]]);
+    });
+});
+
+describe("the composer's list of connected apps for this chat", () => {
+    const NOTION = { name: "Notion", slug: "notion" };
+
+    it("lists the person's connected apps beside their servers, with the ones turned off for the chat marked", async () => {
+        harness.available = true;
+        harness.connectors = [NOTION, { name: "Linear", slug: "linear" }];
+        harness.off = ["linear"];
+        mount();
+
+        expect(await screen.findByText("Connected apps")).toBeTruthy();
+        expect(screen.getByText("Notion")).toBeTruthy();
+        expect(screen.getByText("Used in this chat")).toBeTruthy();
+        expect(screen.getByText("Turned off for this chat")).toBeTruthy();
+    });
+
+    it("turns a used app off for the chat, and a turned-off one back on", async () => {
+        harness.available = true;
+        harness.connectors = [NOTION, { name: "Linear", slug: "linear" }];
+        harness.off = ["linear"];
+        mount();
+
+        await userEvent.setup().click(await screen.findByText("Notion"));
+        await userEvent.setup().click(screen.getByText("Linear"));
+
+        expect(harness.turned).toEqual([
+            { off: true, slug: "notion" },
+            { off: false, slug: "linear" },
+        ]);
+    });
+
+    it("shows the apps alone when the person saved no MCP server, without the servers' own section", async () => {
+        harness.available = true;
+        harness.connectors = [NOTION];
+        mount();
+
+        expect(await screen.findByText("Connected apps")).toBeTruthy();
+        expect(screen.queryByText("MCP Servers")).toBeNull();
+        expect(screen.queryByText("All Servers")).toBeNull();
+    });
+
+    it("counts the apps used in this chat with the saved servers in the trigger", async () => {
+        harness.available = true;
+        harness.connectors = [NOTION, { name: "Linear", slug: "linear" }];
+        harness.off = ["linear"];
+        mount();
+
+        expect(await screen.findByText("4/5")).toBeTruthy();
+    });
+
+    it("says MCP while every server and every app is in use", async () => {
+        harness.available = true;
+        harness.connectors = [NOTION];
+        mount();
+
+        expect(await screen.findByText("MCP")).toBeTruthy();
+        expect(screen.queryByText(COUNT_LABEL)).toBeNull();
+    });
+
+    it("lists no connected app while the hook says the chat cannot be changed by this person", async () => {
+        harness.connectors = [NOTION];
+        mount();
+
+        expect(await screen.findByText("Xray")).toBeTruthy();
+        expect(screen.queryByText("Connected apps")).toBeNull();
+        expect(screen.queryByText("Notion")).toBeNull();
     });
 });

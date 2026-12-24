@@ -1023,6 +1023,56 @@ describe("claim refusals", () => {
         expect(await claim(await insertTask({ activeCycle: "c-last", status: "queued" }), 0, "c-last")).not.toBeNull();
     });
 
+    it("refuses a coding-agent task under a supervised thread mode ceiling, and starts one under an auto ceiling", async () => {
+        members.add(`org-ceiling:${USER}`);
+        members.add(`org-ceiling-auto:${USER}`);
+        await harness.run(async (ctx: any) => {
+            for (const [organizationId, maxThreadMode] of [
+                ["org-ceiling", "supervised"],
+                ["org-ceiling-auto", "auto"],
+            ] as const) {
+                await ctx.db.insert("organizationPolicies", {
+                    document: JSON.stringify({ maxThreadMode, schemaVersion: 1 }),
+                    organizationId,
+                    revision: 1,
+                    schemaVersion: 1,
+                    updatedAt: Date.now(),
+                });
+            }
+        });
+
+        const codingAgent = { agent: "codex", repoUrl: "https://github.com/example/repo" };
+        const refused = await insertTask({ activeCycle: "c1", codingAgent, organizationId: "org-ceiling", status: "queued" });
+        const allowed = await insertTask({ activeCycle: "c2", codingAgent, organizationId: "org-ceiling-auto", status: "queued" });
+
+        expect(await claim(refused, 0, "c1")).toBeNull();
+        expect(await getTask(refused)).toMatchObject({ lastError: CODING_AGENT_CAPPED_MESSAGE, status: "failed" });
+        expect(await claim(allowed, 0, "c2")).toMatchObject({ codingAgent: { agent: "codex" } });
+    });
+
+    it("refuses a coding-agent task whose policy no longer parses", async () => {
+        members.add(`org-broken:${USER}`);
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("organizationPolicies", {
+                    document: "{ not a policy",
+                    organizationId: "org-broken",
+                    revision: 1,
+                    schemaVersion: 1,
+                    updatedAt: Date.now(),
+                }),
+        );
+
+        const taskId = await insertTask({
+            activeCycle: "c1",
+            codingAgent: { agent: "codex", repoUrl: "https://github.com/example/repo" },
+            organizationId: "org-broken",
+            status: "queued",
+        });
+
+        expect(await claim(taskId, 0)).toBeNull();
+    });
+
     it("lets a member's coding-agent task start when the cap is auto", async () => {
         members.add(`org-open:${USER}`);
 

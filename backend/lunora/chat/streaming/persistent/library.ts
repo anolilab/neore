@@ -613,7 +613,8 @@ export const removeEmptyPending = async (ctx: MutationCtx, threadId: Id<"threads
  * `promptMessageId`, the way the agent saves a continuation's rows. No text, no row.
  *
  * Only a stream a stop ended counts: a timeout or a failure is left to the run's own error path. The thread
- * leaves `running` in every case it returns true. Returns whether the stream was stopped, and the id of the row it saved.
+ * leaves `running` in every case it returns true (an `archived` one stays archived).
+ * Returns whether the stream was stopped, and the id of the row it saved.
  * Called once per run: a redelivery never gets here (`claimStreamRun`), and a second Stop finds no live stream.
  */
 export const finishStoppedReply = internalMutation
@@ -700,9 +701,10 @@ export const finishStoppedReply = internalMutation
             messageId = saved.messages[0]?._id as Id<"messages"> | undefined;
         }
 
-        // Another reply still running keeps the thread running: a stop by run id can leave one.
+        // Another reply still running keeps the thread running: a stop by run id can leave one. A chat archived since the stop stays
+        // archived: this save comes late, and only its text is still owed.
         if (!(await hasLiveStream(ctx, threadId))) {
-            await patchThread(ctx.db, threadId, { status: "active", updatedAt: ctx.now });
+            await patchThread(ctx.db, threadId, { status: "active", updatedAt: ctx.now }, { keepArchived: true });
         }
 
         return { stopped: true, ...(messageId !== undefined && { messageId }) };

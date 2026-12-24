@@ -642,7 +642,7 @@ describe("/chat/start organization", () => {
         createdThreads.length = 0;
 
         const context = inOrganization(false, { userId: OWNER });
-        const response = await runChatStart(context, { model: A, prompt: "hi" } as never, "secret", "outside_agent");
+        const response = await runChatStart(context, { model: A, prompt: "hi" } as never, "secret", { origin: "outside_agent" });
 
         expect(response.status).toBe(200);
         expect(context.sessionsRead).toStrictEqual([]);

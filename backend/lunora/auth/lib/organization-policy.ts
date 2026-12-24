@@ -24,6 +24,11 @@ export const PERMISSION_CAPS = ["off", "ask", "auto"] as const;
 
 export type PermissionCap = (typeof PERMISSION_CAPS)[number];
 
+/** The broadest thread permission mode a member's chats may use (`maxThreadMode`). `full` is never offered: it is what the ceiling forbids. */
+export const MAX_THREAD_MODES = ["supervised", "auto"] as const;
+
+export type MaxThreadMode = (typeof MAX_THREAD_MODES)[number];
+
 /**
  * The settings an owner may default or lock, and the type of each value. A key
  * is added here only together with the write path that enforces it.
@@ -46,6 +51,7 @@ export type SettingPolicy = {
 };
 
 export type OrganizationPolicy = {
+    maxThreadMode?: MaxThreadMode;
     models?: { allowed: string[] };
     permissionCap?: PermissionCap;
     providers?: { allowed: string[] };
@@ -55,7 +61,7 @@ export type OrganizationPolicy = {
 
 export type PolicyParseResult = { error: string; ok: false } | { ok: true; policy: OrganizationPolicy };
 
-const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(["models", "permissionCap", "providers", "schemaVersion", "settings"]);
+const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(["maxThreadMode", "models", "permissionCap", "providers", "schemaVersion", "settings"]);
 const ALLOW_LIST_KEYS: ReadonlySet<string> = new Set(["allowed"]);
 const SETTING_KEYS: ReadonlySet<string> = new Set(["locked", "value"]);
 
@@ -293,6 +299,16 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
         }
 
         policy.permissionCap = cap as PermissionCap;
+    }
+
+    if (Object.hasOwn(parsed, "maxThreadMode")) {
+        const ceiling = parsed["maxThreadMode"];
+
+        if (typeof ceiling !== "string" || !(MAX_THREAD_MODES as ReadonlyArray<string>).includes(ceiling)) {
+            return fail(`maxThreadMode must be one of ${MAX_THREAD_MODES.join(", ")}`);
+        }
+
+        policy.maxThreadMode = ceiling as MaxThreadMode;
     }
 
     return { ok: true, policy };

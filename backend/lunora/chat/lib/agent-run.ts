@@ -2556,6 +2556,9 @@ export const setThreadStatus = async (
     await ctx.runMutation(internal.agent.threads.updateThread, {
         ...(outcome.failed === true && { failed: true }),
         ...(outcome.keepQuestion === true && { keepQuestion: true }),
+        // The run started by setting the chat `running`: an `archived` one was archived since, and its run's end must not reopen it. A
+        // pause is no end: the chat comes back, so the owner sees the request (`recordPendingToolApprovals` brings it back first).
+        ...(outcome.awaitingInput === undefined && { keepArchived: true }),
         patch: {
             status,
             updatedAt: now,

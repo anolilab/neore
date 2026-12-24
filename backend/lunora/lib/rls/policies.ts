@@ -213,6 +213,7 @@ const OWNER_TABLES = [
     "knowledgeChunks",
     "knowledgeCollectionLinks",
     "learnedSkills",
+    "mcpOAuthClients",
     "mcpServerGrants",
     "memories",
     "memoryCleanups",
@@ -252,6 +253,7 @@ const OWNER_TABLES = [
     "teammateConnectorAccess",
     "threadGuestLinks",
     "threadGuestMessages",
+    "threadIssueLinks",
     "threadPasscodes",
     "threadPins",
     "threadRelationships",
@@ -415,7 +417,7 @@ const RULES: Record<string, TableRules> = {
     },
 
     // Owner, public, or shared with the caller's organization (`canReadSkill`);
-    // org admins manage org-shared skills (`canWriteSkill`).
+    // org admins manage org-shared skills, and members edit those at level `edit` (`canWriteSkill`).
     skills: {
         delete: (scope, row) => ownsRow(scope, row) || (row.visibility === "organization" && isOrganizationAdmin(scope, row.organizationId)),
         insert: (scope, row) => ownsRow(scope, row),
@@ -429,7 +431,11 @@ const RULES: Record<string, TableRules> = {
                 ],
             };
         },
-        update: (scope, row) => ownsRow(scope, row) || (row.visibility === "organization" && isOrganizationAdmin(scope, row.organizationId)),
+        update: (scope, row) =>
+            ownsRow(scope, row) ||
+            (row.visibility === "organization" &&
+                (isOrganizationAdmin(scope, row.organizationId) ||
+                    (row.orgAccess === "edit" && typeof row.organizationId === "string" && scope.organizations.includes(row.organizationId)))),
     },
 
     streamingMessages: threadScoped({ hasUserId: true }),
@@ -541,6 +547,9 @@ export const UNPOLICED_TABLES: Record<string, string> = {
     cleanupConfigs: "admin-only configuration",
     cleanupLogs: "admin-only logs",
     connectorDefinitions: "global connector catalog",
+    contentProposalBodies: "the text of a suggestion; read only by procedures that first decide the viewer from the item's access or the proposer",
+    contentProposals:
+        "every access is a procedure that decides the viewer from the item's access (`canWriteSkill`, `mayEditProject`, the proposer); the approver set (the owner, organization admins, members at level edit) is not expressible as a read filter",
     cronRuns: "cron slot claims; system only",
     documentHistory: "audit trail written by triggers; no client read",
     groupChatSkillIndex:

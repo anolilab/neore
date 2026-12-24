@@ -11,7 +11,7 @@ import schema from "../schema";
 import { autoCompactBeforeReply, compactThreadContext, estimateContext, reportedUsageTokens, transcriptTextOf } from "./thread-compaction";
 import { COMPACT_KEEP_TURNS } from "./thread-compaction-logic";
 import { documentTextPart } from "../chat/lib/attached-text";
-import { clearContextRowHandler } from "../chat/context-reset";
+import { clearContextRowHandler } from "../chat/lib/clear-context-row";
 import {
     claimKey,
     deleteThreadSummaries,

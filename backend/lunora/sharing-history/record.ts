@@ -60,3 +60,29 @@ export const recordSharingEvent = async (ctx: Pick<MutationCtx, "db" | "now">, i
         throw error;
     }
 };
+
+/**
+ * The {@link recordSharingEvent} of a write that spans D1 rows and this shard's own, which only the shard rolls back: failing there
+ * would leave half of it, so a row that cannot be written is dropped (and logged). The history can miss an event; it never records
+ * one that did not happen.
+ */
+export const recordSharingEventAfterWrite = async (ctx: Pick<MutationCtx, "db" | "now">, input: SharingEventInput): Promise<void> => {
+    try {
+        await recordSharingEvent(ctx, input);
+    } catch {
+        // Logged as `sharing.event_write_failed`.
+    }
+};
+
+/**
+ * Takes back the events of a suggestion whose project turned out to be gone: the project's own erase may have run before the event
+ * was written. No client may delete history, so this goes past the policy like the insert.
+ */
+export const removeProposalEvents = async (ctx: Pick<MutationCtx, "db">, projectId: string, proposalId: string): Promise<void> => {
+    const system = systemDb(ctx);
+    const { page } = await system.sharingEvents.findMany({ consistency: "primary", limit: 10, where: { projectId, proposalId } });
+
+    for (const row of page) {
+        await system.delete("sharingEvents", row._id);
+    }
+};

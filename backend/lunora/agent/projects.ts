@@ -306,10 +306,13 @@ export const updateProject = internalMutation
                 // The owner's worktree option is theirs alone, as the runner is: it neither shows to the members nor comes back with the project.
                 hostWorktrees: false,
                 organizationChangedAt: ctx.now,
+                // The level was set for the members of the organization it leaves.
+                ruleFileOrgAccess: "none",
                 runnerAgentKey: "",
                 runnerDeviceId: "",
                 runnerFolderId: "",
             });
+            await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.voidItemProposals, { before: ctx.now, itemId: project._id, kind: "ruleFile" });
         } else {
             await patchRow(ctx.db, "projects", project, changes);
         }
@@ -367,6 +370,9 @@ export const deleteProject = internalMutation
 
         await ctx.db.delete("projects", args.projectId);
         await eraseProjectRuleFiles(ctx, args.projectId);
+        // Its suggestions and its history rows, queued like the notes: each is a page a call.
+        await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.eraseProposalsOfProject, { projectId: args.projectId });
+        await ctx.scheduler.runAfter(0, internal.sharing_history.gdpr.eraseSharingEventsOfProject, { projectId: args.projectId });
 
         // The owner's own choice of servers for it (`projects/tool-choice.ts`); another member's entry is inert once the project is gone.
         if (project.userId) {

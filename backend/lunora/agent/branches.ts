@@ -748,6 +748,7 @@ export const saveEditedSiblingHandler = async (
 
     const parent = await parentOf(ctx, threadId, original);
     const { messages } = await addMessagesHandler(ctx, {
+        editedFrom: extractText(original.message as Message) ?? "",
         fromUser: true,
         ...(args.maskOwner !== undefined && { maskOwner: args.maskOwner }),
         messages: [{ fileIds: args.fileIds, message: args.message, status: "success" }],

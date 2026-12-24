@@ -235,6 +235,8 @@ const { afterRun, finishRun, loadRunContext } = await import("./lib/agent-run");
 const { learnedCaptureArgsOf } = await import("../skills/learned-capture-logic");
 const { claimLearnedCapture } = await import("../skills/learned-capture");
 const { stopActiveForThread } = await import("./streaming/persistent/library");
+const { archiveThread } = await import("../agent/threads");
+const { recordPendingToolApprovals } = await import("./tool-permissions");
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -886,6 +888,64 @@ describe("runStreamingAgent: a reply that spends its step cap", () => {
         // The rest of the prompt still goes out, and the wrap-up keeps its own line.
         expect(JSON.stringify(calls[1]!.prompt)).toContain("Be brief.");
         expect(JSON.stringify(calls[CAP]!.prompt)).toContain(CAP_WRAP_UP_INSTRUCTION);
+    });
+});
+
+describe("runStreamingAgent: a chat the owner archives while it replies", () => {
+    const archiveMidRun = (step: ReturnType<typeof textStep>) =>
+        scriptedModel([step], async () => {
+            await harness.run(async (ctx: any) => await ctx.runMutation(archiveThread, { threadId: ids.threadId }));
+        });
+
+    it("stays archived when the reply finishes", async () => {
+        modelState.model = archiveMidRun(textStep("Done."));
+
+        await run();
+
+        await expect(readState()).resolves.toMatchObject({ streamStatus: "done", threadStatus: "archived" });
+    });
+
+    // This write schedules the phone push, which drops an archived chat: the restore cannot wait for the run's own status write.
+    it("comes back in the write that records the request", async () => {
+        await harness.run(async (ctx: any) => await ctx.runMutation(archiveThread, { threadId: ids.threadId }));
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(recordPendingToolApprovals, {
+                    approvalIds: ["approval-1"],
+                    config: {
+                        autoMediaEnrichment: false,
+                        mcpServerNames: [],
+                        model: "test-model",
+                        researchDepth: "balanced",
+                        searchMode: "chat",
+                        shouldAutoContinue: false,
+                        toolNames: [],
+                    },
+                    threadId: ids.threadId,
+                    userId: OWNER,
+                }),
+        );
+
+        await expect(readState()).resolves.toMatchObject({ threadStatus: "active" });
+    });
+
+    it("comes back when the reply pauses for an approval, so the owner sees the request", async () => {
+        toolsState.allowTools = true;
+        toolsState.tools = {
+            dangerous: {
+                description: "needs approval",
+                execute: async () => "ok",
+                inputSchema: jsonSchema({ properties: {}, type: "object" }),
+                needsApproval: true,
+            },
+        };
+        modelState.model = archiveMidRun(toolCallStep("dangerous", "call-1"));
+
+        await run();
+
+        const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", ids.threadId as never));
+
+        expect(thread).toMatchObject({ awaitingInput: "approval", status: "active" });
     });
 });
 

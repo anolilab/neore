@@ -85,6 +85,8 @@ export interface McpToolEntry {
     description: string;
     /** Body fields the tool sets itself: the model never sees them as arguments. */
     fixed?: Readonly<Record<string, unknown>>;
+    /** Body fields the tool neither takes nor sends. */
+    hidden?: ReadonlyArray<string>;
     tool: string;
     /** Narrows a body route's input: `threadId` required, or absent. */
     when?: "no-threadId" | "threadId";
@@ -255,7 +257,15 @@ const collectBlockingReply = async (input: RouteInput, threadId: string | undefi
 
 const startChat = async (
     input: RouteInput,
-    request: { clientMessageId?: string; model?: string; prompt: string; reasoningEffort?: number; stream?: boolean; threadId?: string },
+    request: {
+        clientMessageId?: string;
+        fresh?: boolean;
+        model?: string;
+        prompt: string;
+        reasoningEffort?: number;
+        stream?: boolean;
+        threadId?: string;
+    },
 ): Promise<RouteResult> => {
     const signingSecret = process.env.LLM_GATEWAY_SIGNING_SECRET;
 
@@ -276,7 +286,7 @@ const startChat = async (
             ...(request.threadId && { threadId: request.threadId }),
         },
         signingSecret,
-        "outside_agent",
+        { freshContext: request.fresh === true, origin: "outside_agent" },
     );
     const body = (await response.json()) as {
         code?: string;
@@ -635,6 +645,8 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
             {
                 description: `Start a new Neore thread with a first message and wait for the reply (up to 5 minutes; if it takes longer, read it later with read_messages, which needs a key that can also read threads). Returns the reply text with its threadId, messageId and streamId (the run's id: stop_run stops a run that is still going after the wait). Counts against the account's daily message limit like a message sent in the app. The agent's tools run in ask mode: a run that needs a person's answer returns status "waiting_on_person" with the pending request, which only a person can answer in the app. Send an idempotencyKey to make a retry safe. ${USER_DATA_NOTE}`,
                 fixed: { stream: false },
+                // A new thread has no context to clear.
+                hidden: ["fresh"],
                 tool: "create_thread",
                 when: "no-threadId",
             },

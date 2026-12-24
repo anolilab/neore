@@ -15,7 +15,7 @@ import { THREAD_FOLD_CLAIM_SCOPE } from "../agent/thread-compaction-logic";
 import { SUMMARY_MAX_PATH_ROWS } from "../agent/thread-summary-logic";
 import { claimOnce } from "../lib/claim-once";
 import schema from "../schema";
-import { clearContextRowHandler } from "./context-reset";
+import { clearContextRowHandler } from "./lib/clear-context-row";
 
 type Harness = ReturnType<typeof lunoraTest>;
 

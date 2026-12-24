@@ -100,6 +100,7 @@ import ThreadOptionsMenu from "./thread-options-menu";
 import ThreadParticipantsMark, { useSharedWithLabel } from "./thread-participants";
 import ThreadStatusIcon, { NEEDS_YOU_TEXT_CLASS } from "./thread-status-icon";
 import type { BranchNode, LoadingStates } from "./types";
+import { isLinkedHit } from "./utilities";
 
 // Lazy: a dialog opened on demand.
 const MoveToProjectDialog = lazy(() => import("@/features/projects/components/move-to-project-dialog"));
@@ -301,6 +302,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     // A locked chat shows no title: the list never has one for it.
     const displayTitle = isLocked ? t`Locked chat` : node.title;
     const pullRequestNumber = node.linkedPullRequest?.number;
+    // `#12`, or a tracker's own `ENG-12`: the project path is left to the title and the screen reader, as the pull request badge does.
+    const issue = node.linkedIssue?.slice(Math.max(node.linkedIssue.lastIndexOf("#"), 0));
     // The row actions repeat for every thread, so each name carries the thread it acts on.
     const named = (action: string) => t`${action}: ${displayTitle}`;
     // Read after mount: the shell exists only in the browser, and the server render must match the first client render.
@@ -793,7 +796,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         );
     const sharedWith = useSharedWithLabel(node.participants);
     const sharedWithId = useId();
-    const pullRequestBadgeId = useId();
+    const linkedBadgeId = useId();
     const timeLabel = formatElapsed(describeElapsed(lastActiveAt, clock));
     const isArchived = node.status === "archived";
     const hasTags = node.tags !== undefined && node.tags.length > 0;
@@ -897,7 +900,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             // A pointer shortcut: keyboard users reach the title link (and the row's buttons), so the row takes no role.
             role="presentation"
         >
-            {!isDeleting && !loadingStates.reordering && !isSelectionMode && node.linkedPullRequest === undefined && (
+            {!isDeleting && !loadingStates.reordering && !isSelectionMode && !isLinkedHit(node) && (
                 <div
                     aria-label={named(t`Reorder`)}
                     // A 24 px tall target at the card's left edge; its icon sits in the card's padding, so the text does not move.
@@ -946,11 +949,10 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 ) : (
                                     // The title is the row's keyboard target: the row itself holds no role, so the link is what Tab reaches.
                                     <Link
-                                        // The pull request a search named tells apart chats linked to the same number in different repositories.
+                                        // What a search named tells apart chats linked to the same number in different repositories.
                                         aria-describedby={
-                                            [node.linkedPullRequest && pullRequestBadgeId, sharedWith !== undefined && sharedWithId]
-                                                .filter(Boolean)
-                                                .join(" ") || undefined
+                                            [isLinkedHit(node) && linkedBadgeId, sharedWith !== undefined && sharedWithId].filter(Boolean).join(" ") ||
+                                            undefined
                                         }
                                         className={cn(
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
@@ -964,9 +966,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                     </Link>
                                 )}
                                 {node.linkedPullRequest && (
-                                    <span className="text-muted-foreground shrink-0 text-xs" id={pullRequestBadgeId} title={node.linkedPullRequest.repository}>
+                                    <span className="text-muted-foreground shrink-0 text-xs" id={linkedBadgeId} title={node.linkedPullRequest.repository}>
                                         {t`PR #${pullRequestNumber}`}
                                         <span className="sr-only">{` ${node.linkedPullRequest.repository}`}</span>
+                                    </span>
+                                )}
+                                {/* A thread both matched is listed once, as its pull request's. */}
+                                {node.linkedIssue !== undefined && (
+                                    <span className="text-muted-foreground shrink-0 text-xs" id={linkedBadgeId} title={node.linkedIssue}>
+                                        {t`Issue ${issue}`}
+                                        {issue !== node.linkedIssue && <span className="sr-only">{` ${node.linkedIssue}`}</span>}
                                     </span>
                                 )}
                                 {isOpenInSplit && (

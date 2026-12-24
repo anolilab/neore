@@ -9,7 +9,10 @@
 //! `SERVICE_DOCUMENT_PARSER` service binding is the only way in, and there is no
 //! auth here.
 
+mod diagrams;
 mod shape;
+#[cfg(test)]
+mod test_fixtures;
 
 use futures_util::{Stream, StreamExt};
 use serde::Serialize;
@@ -21,8 +24,9 @@ use xberg::{
 
 use crate::shape::{
     ContentFormat, ErrorBody, ExtractResponse, ExtractedPage, ExtractedTable, MAX_DOCUMENT_BYTES,
-    body_capacity, declared_length, declared_length_exceeds, is_paged, is_slides, normalize_mime,
-    parse_format, prune_nulls, retry_as_plain_text, strip_heading_attributes, too_large,
+    append_diagram_text, body_capacity, declared_length, declared_length_exceeds, is_docx,
+    is_paged, is_slides, normalize_mime, parse_format, prune_nulls, retry_as_plain_text,
+    strip_heading_attributes, too_large,
 };
 
 /// Linear memory size in bytes. Wasm memory only grows, so this is the isolate's
@@ -52,6 +56,16 @@ fn error(status: u16, error: &str, details: Option<String>) -> Result<Response> 
     json(status, &ErrorBody::new(error, details))
 }
 
+/// xberg's defaults (500 MB archives, 100 MB content) are sized for a server,
+/// not a 128 MB isolate.
+fn security_limits() -> SecurityLimits {
+    SecurityLimits {
+        max_archive_size: 48 * 1024 * 1024,
+        max_content_size: 32 * 1024 * 1024,
+        ..SecurityLimits::default()
+    }
+}
+
 /// The extraction config. `Plain` is exactly what the Worker always ran with;
 /// `Markdown` changes only the output format, and per-page content for the
 /// paged formats (see `ExtractedPage`).
@@ -59,13 +73,7 @@ fn config(format: ContentFormat, mime_type: &str) -> ExtractionConfig {
     let mut config = ExtractionConfig {
         // The result cache is file-backed; a Worker has no filesystem and no use for it.
         use_cache: false,
-        // xberg's defaults (500 MB archives, 100 MB content) are sized for a server,
-        // not a 128 MB isolate.
-        security_limits: Some(SecurityLimits {
-            max_archive_size: 48 * 1024 * 1024,
-            max_content_size: 32 * 1024 * 1024,
-            ..SecurityLimits::default()
-        }),
+        security_limits: Some(security_limits()),
         ..ExtractionConfig::default()
     };
 
@@ -149,6 +157,12 @@ pub async fn extract_document(
     mime_type: String,
     format: ContentFormat,
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
+    // Read before xberg takes the body, so a 25 MB document is never copied.
+    let diagrams = if is_docx(&mime_type) {
+        diagrams::docx_diagram_text(&body, security_limits().max_files_in_archive)
+    } else {
+        None
+    };
     let result = run_xberg(body, mime_type.clone(), format)
         .await
         .map_err(ExtractFailure::Xberg)?;
@@ -163,7 +177,7 @@ pub async fn extract_document(
     // out, not copied: a paged document's text is held once.
     let markdown = format == ContentFormat::Markdown && !is_slides(&mime_type);
     let paged = format == ContentFormat::Markdown && is_paged(&mime_type);
-    let (content, pages) = match document.pages.take() {
+    let (mut content, pages) = match document.pages.take() {
         Some(pages) if paged && !pages.is_empty() => (
             String::new(),
             Some(
@@ -184,6 +198,12 @@ pub async fn extract_document(
         _ if markdown => (document.content, None),
         _ => (strip_heading_attributes(&document.content), None),
     };
+
+    // A DOCX is never paged, so its whole text is in `content`.
+    if let Some(diagrams) = diagrams {
+        debug_assert!(pages.is_none(), "diagram text belongs after the last page");
+        append_diagram_text(&mut content, &diagrams);
+    }
 
     Ok(ExtractResponse {
         content,
@@ -311,6 +331,10 @@ mod tests {
     use futures_util::stream;
 
     use super::*;
+    use crate::{
+        shape::{DOCX, PPTX},
+        test_fixtures::{self, data_part},
+    };
 
     /// xberg runs without a runtime here (`tokio-runtime` is off), so polling
     /// to completion is enough.
@@ -338,10 +362,8 @@ mod tests {
     }
 
     fn extract_as(name: &str, mime: &str, format: ContentFormat) -> ExtractResponse {
-        block_on(extract_document(fixture(name), mime.to_owned(), format)).unwrap()
+        extract_bytes(fixture(name), mime, format)
     }
-
-    const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
     #[test]
     fn extracts_a_pdf() {
@@ -353,10 +375,7 @@ mod tests {
 
     #[test]
     fn extracts_a_docx_without_heading_attributes() {
-        let response = extract(
-            "sample.docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        );
+        let response = extract("sample.docx", DOCX);
 
         assert!(
             response.content.starts_with("Quarterly Report\n"),
@@ -387,10 +406,7 @@ mod tests {
 
     #[test]
     fn extracts_a_pptx() {
-        let response = extract(
-            "sample.pptx",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        );
+        let response = extract("sample.pptx", PPTX);
 
         assert!(response.content.contains("narwhal"));
     }
@@ -505,11 +521,7 @@ mod tests {
 
     #[test]
     fn markdown_reads_slides_as_plain_text_page_by_page() {
-        let response = extract_as(
-            "sample.pptx",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            ContentFormat::Markdown,
-        );
+        let response = extract_as("sample.pptx", PPTX, ContentFormat::Markdown);
         let pages = pages_of(&response);
 
         assert_eq!(pages[0].page_number, 1);
@@ -544,12 +556,86 @@ mod tests {
         assert!(!pages[1].content.contains("otter"));
     }
 
+    fn extract_bytes(body: Vec<u8>, mime: &str, format: ContentFormat) -> ExtractResponse {
+        block_on(extract_document(body, mime.to_owned(), format)).unwrap()
+    }
+
+    /// What the code-built DOCX reads as with no diagram text in it.
+    const PLAIN_DOCX: &str = "Release plan\nThe diagram shows the steps.";
+    const MARKDOWN_DOCX: &str = "# Release plan\n\nThe diagram shows the steps.\n";
+
+    #[test]
+    fn appends_the_smartart_text_of_a_docx() {
+        let diagram = data_part(&[&[], &["Draft"], &[""], &["Review"]]);
+        let body = test_fixtures::docx(&[("word/diagrams/data1.xml", &diagram)]);
+
+        for (format, text) in [
+            (ContentFormat::Plain, PLAIN_DOCX),
+            (ContentFormat::Markdown, MARKDOWN_DOCX),
+        ] {
+            assert_eq!(
+                extract_bytes(body.clone(), DOCX, format).content,
+                format!("{}\n\nDiagram text:\nDraft\nReview", text.trim_end())
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_a_docx_without_smartart_text_as_it_was() {
+        let empty = data_part(&[&[], &[""]]);
+
+        for body in [
+            test_fixtures::docx(&[]),
+            test_fixtures::docx(&[("word/diagrams/data1.xml", &empty)]),
+        ] {
+            for (format, text) in [
+                (ContentFormat::Plain, PLAIN_DOCX),
+                (ContentFormat::Markdown, MARKDOWN_DOCX),
+            ] {
+                assert_eq!(extract_bytes(body.clone(), DOCX, format).content, text);
+            }
+        }
+    }
+
+    // xberg reads a slide's diagram itself; this pins it, so nothing appends it twice.
+    #[test]
+    fn keeps_the_smartart_text_of_a_pptx_on_its_slide_once() {
+        let body = test_fixtures::pptx_with_diagram_on_slide_2(&data_part(&[
+            &[],
+            &["Gather"],
+            &[""],
+            &["Publish"],
+        ]));
+        let plain = extract_bytes(body.clone(), PPTX, ContentFormat::Plain);
+
+        assert_eq!(
+            plain.content.matches("Gather").count(),
+            1,
+            "{}",
+            plain.content
+        );
+        assert_eq!(
+            plain.content.matches("Publish").count(),
+            1,
+            "{}",
+            plain.content
+        );
+        assert!(!plain.content.contains("Diagram text:"));
+
+        let response = extract_bytes(body, PPTX, ContentFormat::Markdown);
+        let pages = pages_of(&response);
+
+        assert_eq!(pages.len(), 2);
+        assert!(!pages[0].content.contains("Gather"), "{pages:?}");
+        assert_eq!(pages[1].page_number, 2);
+        assert!(pages[1].content.contains("Process slide"), "{pages:?}");
+        assert!(pages[1].content.contains("Gather"), "{pages:?}");
+        assert!(pages[1].content.contains("Publish"), "{pages:?}");
+    }
+
     #[test]
     fn metadata_has_no_nulls() {
-        let response = extract(
-            "sample.docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        );
+        let response = extract("sample.docx", DOCX);
 
         assert!(
             !serde_json::to_string(&response.metadata)

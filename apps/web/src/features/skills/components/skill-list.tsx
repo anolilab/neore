@@ -16,9 +16,11 @@ import useCheckout from "@/features/billing/hooks/use-checkout";
 import { useCRPCClient, useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { createJsZip } from "@/lib/zip";
 
+import { useRefreshSkillProposals, useSkillProposalInbox } from "../hooks/use-skill-proposals";
 import { buildSkillDownload, saveBlob } from "../lib/skill-archive";
 import type { SkillFormValues } from "../lib/skill-form";
-import { toSkillPayload } from "../lib/skill-form";
+import { isPluginManaged, orgAccessToSave, toSkillPayload } from "../lib/skill-form";
+import { toSuggestionArgs } from "../lib/skill-proposal";
 import MarketplaceSkillDetailDialog from "./marketplace-skill-detail-dialog";
 import type { SkillBuilderSaved } from "./skill-builder-dialog";
 import SkillBuilderDialog from "./skill-builder-dialog";
@@ -35,6 +37,7 @@ type SavedSkill = StoredRow<Doc<"skills">>;
 const SkillImportDialog = lazy(() => import("./skill-import-dialog"));
 const BundleImportDialog = lazy(() => import("./bundle-import-dialog"));
 const BundleExportDialog = lazy(() => import("./bundle-export-dialog"));
+const SkillProposalsPanel = lazy(() => import("./skill-proposals-panel"));
 
 type SortOption = "recent" | "mostUsed" | "alphabetical";
 
@@ -64,6 +67,9 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
     const [isImportOpen, setIsImportOpen] = useState(false);
     const [isBundleImportOpen, setIsBundleImportOpen] = useState(false);
     const [isBundleExportOpen, setIsBundleExportOpen] = useState(false);
+    // The skill a change is being suggested for, and the one whose suggestions are open.
+    const [suggestingSkill, setSuggestingSkill] = useState<ListedSkill | null>(null);
+    const [suggestionsOf, setSuggestionsOf] = useState<ListedSkill | null>(null);
     const { mutateAsync: exportSkill } = useMutation(useLunoraActionOptions(api.skills.io.exportSkill));
 
     // Auth
@@ -71,6 +77,16 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
     const { data: activeOrganization } = useAuthActiveOrganization();
     const isLoggedIn = !!sessionData?.user;
     const currentUserId = sessionData?.user?.id;
+    const { data: inbox } = useSkillProposalInbox(isLoggedIn);
+    const refreshProposals = useRefreshSkillProposals();
+    const pendingBySkill = new Map<string, number>();
+
+    // Not the caller's own: an admin who suggested a change before being one has nothing to decide there.
+    const waiting = (inbox ?? []).filter((proposal) => proposal.canDecide);
+
+    for (const proposal of waiting) {
+        pendingBySkill.set(proposal.skillId, (pendingBySkill.get(proposal.skillId) ?? 0) + 1);
+    }
 
     // Fetch skills using action (with caching)
     const { mutateAsync: getSkills } = useMutation(useLunoraActionOptions(api.skills.functions.getSkills));
@@ -171,15 +187,79 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
         [setBuilderSetup, t],
     );
 
-    const handleEditSkill = useCallback((skill: SavedSkill) => {
-        setEditingSkill(skill);
-        setIsDialogOpen(true);
-    }, []);
+    const handleSubmitSuggestion = useCallback(
+        async (values: SkillFormValues) => {
+            if (!suggestingSkill) {
+                return;
+            }
+
+            await crpcClient.mutation(api.skills.proposals.createSkillProposal, {
+                ...toSuggestionArgs(values, suggestingSkill),
+                skillId: suggestingSkill._id,
+            });
+            toast.success(t`Suggestion sent`);
+            await refreshProposals();
+        },
+        [crpcClient, refreshProposals, suggestingSkill, t],
+    );
+
+    // The list is a cached read, and a save or a suggestion is refused when the row moved since its form opened: both open on the
+    // row as it is now.
+    const openOnCurrent = useCallback(
+        async <Row extends SavedSkill>(skill: Row, open: (row: Row) => void) => {
+            try {
+                const current = await crpcClient.query(api.skills.functions.getSkill, { skillId: skill._id });
+
+                if (!current) {
+                    toast.error(t`This skill is no longer available.`);
+                    setLocalReloadKey((key) => key + 1);
+
+                    return;
+                }
+
+                // What a reader who is not the owner is not sent comes from the listed row.
+                open({ ...skill, ...current });
+            } catch (error) {
+                toast.error(error instanceof Error && error.message ? error.message : t`Failed to load skills`);
+            }
+        },
+        [crpcClient, t],
+    );
+
+    const handleEditSkill = useCallback(
+        async (skill: SavedSkill) => {
+            await openOnCurrent(skill, (row) => {
+                setEditingSkill(row);
+                setIsDialogOpen(true);
+            });
+        },
+        [openOnCurrent],
+    );
+
+    const handleSuggestSkill = useCallback(
+        async (skill: ListedSkill) => {
+            await openOnCurrent(skill, setSuggestingSkill);
+        },
+        [openOnCurrent],
+    );
 
     const handleCloseDialog = useCallback(() => {
         setIsDialogOpen(false);
         setEditingSkill(null);
     }, []);
+
+    // A level saved after the skill. A failure here leaves the skill saved, so it is reported, not thrown: the dialog closes rather
+    // than offering to create the skill a second time.
+    const saveOrgAccess = useCallback(
+        async (skillId: SavedSkill["_id"], access: ReturnType<typeof orgAccessToSave>) => {
+            try {
+                await crpcClient.mutation(api.skills.functions.setSkillOrgAccess, { access, skillId });
+            } catch (error) {
+                toast.error(error instanceof Error && error.message ? error.message : t`The skill was saved, but who may edit it could not be changed.`);
+            }
+        },
+        [crpcClient, t],
+    );
 
     // Errors propagate to the dialog, which reports them and stays open.
     const handleSubmitSkill = useCallback(
@@ -187,25 +267,46 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
             if (editingSkill) {
                 const payload = toSkillPayload(values, editingSkill.config);
                 const isOwner = editingSkill.userId === currentUserId;
+                // The server decides whether the level changes: what this form read may be old.
+                const hasLevel = isOwner && values.visibility === "organization" && editingSkill.organizationId !== undefined && !isPluginManaged(editingSkill);
+                const access = orgAccessToSave(values.orgAccess, editingSkill.orgAccess);
+                // Editing is taken back before the new content is saved, so members never hold it over that content: a failure here
+                // saves nothing. A skill being shared by this save has no level to set until it is.
+                const isTakingEditingBack = hasLevel && values.orgAccess !== "edit" && editingSkill.visibility === "organization";
+
+                if (isTakingEditingBack) {
+                    await crpcClient.mutation(api.skills.functions.setSkillOrgAccess, { access, skillId: editingSkill._id });
+                }
 
                 await crpcClient.mutation(api.skills.functions.updateSkill, {
                     ...payload,
+                    baseUpdatedAt: editingSkill.updatedAt,
                     skillId: editingSkill._id,
                     // Only the owner may re-scope; sending it unchanged from anyone else is refused.
                     visibility: isOwner ? payload.visibility : undefined,
                 });
                 toast.success(t`Skill updated`);
+
+                if (hasLevel && !isTakingEditingBack) {
+                    await saveOrgAccess(editingSkill._id, access);
+                }
             } else {
-                await crpcClient.mutation(api.skills.functions.createSkill, {
+                const skillId = await crpcClient.mutation(api.skills.functions.createSkill, {
                     ...toSkillPayload(values),
                     source: { type: "editor" },
                 });
+
                 toast.success(t`Skill created`);
+
+                // A new skill has no level, which is view only.
+                if (values.visibility === "organization" && values.orgAccess !== "view") {
+                    await saveOrgAccess(skillId, values.orgAccess);
+                }
             }
 
             setLocalReloadKey((key) => key + 1);
         },
-        [crpcClient, currentUserId, editingSkill, t],
+        [crpcClient, currentUserId, editingSkill, saveOrgAccess, t],
     );
 
     const handleConfirmDelete = useCallback(async () => {
@@ -244,7 +345,7 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
 
                     // A fork is the caller's own, so this is the owner's full row.
                     if (forked?.isOwner) {
-                        handleEditSkill(forked);
+                        await handleEditSkill(forked);
                     }
                 } else {
                     await crpcClient.mutation(api.skills.marketplace.uninstallSkill, { skillId: skill._id });
@@ -307,6 +408,25 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                 onSubmit={handleSubmitSkill}
                 open={isDialogOpen}
             />
+            <SkillFormDialog
+                canShareWithOrganization={!!activeOrganization}
+                editingSkill={suggestingSkill}
+                isOwner={false}
+                onClose={() => setSuggestingSkill(null)}
+                onSubmit={handleSubmitSuggestion}
+                open={suggestingSkill !== null}
+                suggesting
+            />
+            {suggestionsOf && (
+                <Suspense fallback={null}>
+                    <SkillProposalsPanel
+                        onApplied={() => setLocalReloadKey((key) => key + 1)}
+                        onClose={() => setSuggestionsOf(null)}
+                        skillId={suggestionsOf._id}
+                        skillName={suggestionsOf.name}
+                    />
+                </Suspense>
+            )}
             <ConfirmDialog
                 confirmLabel={t`Delete`}
                 description={t`This permanently deletes the skill and its history. Anyone who installed it loses access.`}
@@ -460,7 +580,10 @@ const SkillList = ({ reloadKey = 0 }: SkillListProps) => {
                                 onEdit={handleEditSkill}
                                 onExport={handleExportSkill}
                                 onFork={(target) => runInstalledAction(target, "fork")}
+                                onSuggest={handleSuggestSkill}
+                                onSuggestions={setSuggestionsOf}
                                 onUninstall={(target) => runInstalledAction(target, "uninstall")}
+                                pendingSuggestions={pendingBySkill.get(skill._id) ?? 0}
                                 skill={skill}
                             />
                         ))}

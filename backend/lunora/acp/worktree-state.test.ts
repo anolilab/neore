@@ -186,6 +186,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     harness.close();
 });
 
@@ -592,6 +593,10 @@ describe("POST /hosts/worktree-state", () => {
 
     it("is a 413 past its small body cap, and a 429 once the device's budget is spent", async () => {
         const device = await pairedDevice();
+
+        // The budget is per wall-clock minute: a run that crossed into the next one would find it fresh.
+        vi.useFakeTimers({ toFake: ["Date"] });
+
         const big = await hostWorktreeStateHttpAction(
             httpContext(),
             new Request("https://example.test/hosts/worktree-state", { body: "x".repeat(20_000), method: "POST" }),

@@ -45,6 +45,8 @@ export interface ThreadData extends ThreadOwnerState {
     deleted?: boolean;
     /** Set once a hard delete has started: the chat is going. */
     deletingAt?: number;
+    /** The servers the owner turned off for this chat (`connector:<slug>`, `server:<name>`). Owner-only, never on a viewer's read. */
+    disabledConnectors?: string[];
     enabledFeatures?: string[];
     /** Set on a group chat, whose participants answer in turn: no one model runs it. */
     groupChat?: unknown;

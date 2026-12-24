@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { ThreadPermissionMode } from "@neore/backend/chat/permission-mode";
-import { COMPARISON_COLUMN_MODE_CODE, isThreadPermissionMode, THREAD_PERMISSION_MODES } from "@neore/backend/chat/permission-mode";
+import { COMPARISON_COLUMN_MODE_CODE, isThreadPermissionMode, MODE_ABOVE_CEILING_CODE, THREAD_PERMISSION_MODES } from "@neore/backend/chat/permission-mode";
 import { useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
@@ -19,8 +19,15 @@ import { useQueueEditStore } from "@/features/chat/core/stores/queue-edit-store"
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
-/** The server refused the save because the thread is a comparison column: its mode is the comparison's, so nothing was saved. */
-const isComparisonRefusal = (error: unknown): boolean => (error as { data?: { code?: unknown } } | null)?.data?.code === COMPARISON_COLUMN_MODE_CODE;
+/**
+ * The server refused the save and changed nothing: the thread is a comparison column (its mode is the comparison's), or the mode is above
+ * the organization's ceiling. The message is shown, and no queued prompt is held for a save that never started.
+ */
+const isRefusedSave = (error: unknown): boolean => {
+    const code = (error as { data?: { code?: unknown } } | null)?.data?.code;
+
+    return code === COMPARISON_COLUMN_MODE_CODE || code === MODE_ABOVE_CEILING_CODE;
+};
 
 /** The menu lists the backend's modes in this order (`THREAD_PERMISSION_MODES`); a mode added there is a compile error here until labelled. */
 const MODE_ORDER = THREAD_PERMISSION_MODES;
@@ -219,12 +226,12 @@ const ComposerThreadPermissionMode: FC = () => {
             await queryClient.invalidateQueries({ queryKey: crpc.chat.thread_state.getEffectivePermissionMode.queryKey({ threadId: saved }) });
         },
         // Runs before the save stops reading as in flight, so the queue sees the failure before it may release a held prompt: a prompt
-        // held for a save that did not land would otherwise go out under the stored mode. A refused save on a comparison column changed
+        // held for a save that did not land would otherwise go out under the stored mode. A refused save (a comparison column, the organization's ceiling) changed
         // nothing, so it holds nothing: only a save that failed after it was sent does.
         onError: (error, variables) => {
             const saved = variables.threadId as string;
 
-            if (!isComparisonRefusal(error) && (usePromptQueueStore.getState().queues[saved]?.items.length ?? 0) > 0) {
+            if (!isRefusedSave(error) && (usePromptQueueStore.getState().queues[saved]?.items.length ?? 0) > 0) {
                 usePromptQueueStore.getState().setPaused(saved, true);
                 // The pause is the failed save's: an explicit held send does not clear it (see the queue's release checks).
                 useQueueEditStore.getState().markFailedSave(saved, true);

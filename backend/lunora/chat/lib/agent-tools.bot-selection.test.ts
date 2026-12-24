@@ -125,11 +125,15 @@ const ctx = () =>
 
                     return selection && { ownerId: botOwner, ownerServerKeys, selection };
                 }
+                // Nothing is turned off for these chats.
+                case "chat_thread_servers:getRunOffServers": {
+                    return [];
+                }
                 case "chat_tool_permissions:getLowRiskApprovalContext": {
                     return false;
                 }
                 case "chat_tool_permissions:getThreadPermissionMode": {
-                    return null;
+                    return { ceiling: null, mode: null };
                 }
                 // Every server tool runs unasked, so a headless run keeps it too.
                 case "chat_tool_permissions:getToolPermissionsQuery": {

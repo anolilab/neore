@@ -185,7 +185,9 @@ const NOT_MOVED = new Set(["cronRuns", "idempotencyClaims", "rateLimits"]);
  * keyed to the API key that made it, which the new account did not make, so a copy would be a live delivery it could not list
  * or cancel with its own key. The guest's subscriptions end with the merge instead, and the deliveries queued for them are dropped with the guest's shard. The group-chat skill index is the same as the
  * scan position: its rows are made by the `threads` triggers as the guest's threads are imported, and the guest's "complete" mark
- * says nothing about the new account's own threads, so it is never carried over.
+ * says nothing about the new account's own threads, so it is never carried over. An OAuth client for one of the guest's own MCP
+ * servers belongs to a server list the merge drops (`aiUserPreferences` keeps the new account's), so a copy would be a client
+ * for no saved server, or a second one beside the new account's for the same server.
  */
 const NOT_COPIED = new Set([
     "eventWebhookDeliveries",
@@ -193,6 +195,7 @@ const NOT_COPIED = new Set([
     "eventWebhookSubscriptions",
     "groupChatSkillIndex",
     "groupChatSkills",
+    "mcpOAuthClients",
     "pullRequestStateScans",
 ]);
 
@@ -280,6 +283,7 @@ export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>
     // ahead of this loop (`mergeSnapshotLinksPage`), never by the loop: a link takes room under the new account's caps (the newest links
     // fit, the rest are revoked) and its place moves with it, which a generic re-point would skip.
     chatSnapshots: [],
+    contentProposals: ["proposerId", "ownerId", "decidedBy"],
     feedback: ["userId"],
     // Without this a guest's collection stays the guest's: the files that moved
     // point at it, and `requireOwnCollectionId` refuses the new owner.
@@ -2467,10 +2471,11 @@ const REASSIGN_BATCH = 200;
 export const GLOBAL_CALL_QUERIES = INVOCATION_D1_QUERIES - 2;
 
 /**
- * Queries ahead of the table loop on a call with nothing to move there (measured: 12, two to spare). The plugin step's own work comes on
- * top and is counted when it happens (`mergePluginInstallsPage` reports its statements).
+ * Queries ahead of the table loop on a call with nothing to move there (measured: 12, one to spare). The plugin step's own work comes on
+ * top and is counted when it happens (`mergePluginInstallsPage` reports its statements). Every table in the loop takes a read, and the
+ * loop is full: another one needs this measured again, or two tables' work to share a call's budget differently.
  */
-export const GLOBAL_PRELUDE_QUERIES = 14;
+export const GLOBAL_PRELUDE_QUERIES = 13;
 
 /**
  * Queries after the table loop that every call that finishes takes: the push-device read, the census read, and a census row's delete (2).

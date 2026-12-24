@@ -13,9 +13,7 @@ import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 
 import { hasEnoughTurns, SEARCH_KINDS, SEARCH_VECTOR_FIELD, type SearchRow, searchKindsChanged } from "./thread-search-plan";
-
-type Internal = (typeof import("../_generated/internal"))["internal"];
-type ScheduledTarget = Parameters<TriggerCtx["scheduler"]["runAfter"]>[1];
+import { scheduleOrLog } from "./trigger-schedule";
 
 /**
  * How a sync that fails (the gateway is down) is retried. Without it a thread whose
@@ -32,26 +30,8 @@ export const SYNC_RETRY = { backoff: "exponential", baseMs: 60_000, maxAttempts:
  */
 export const CLEANUP_RETRY = { backoff: "exponential", baseMs: 60_000, forever: true } as const;
 
-/**
- * A failed schedule does not fail the thread write that caused it: the index is derived data, and the thread's next write
- * queues the sync again. The failure is logged, not thrown.
- *
- * `shardKey` is the thread owner's user id: the sync reads a user-sharded thread, so it must run on that user's shard.
- */
-const scheduleOrLog = async (
-    context: TriggerCtx,
-    pick: (internal: Internal) => ScheduledTarget,
-    args: Record<string, unknown>,
-    options: { retry: typeof SYNC_RETRY; shardKey?: string },
-): Promise<void> => {
-    try {
-        const { internal } = await import("../_generated/internal");
-
-        await context.scheduler.runAfter(0, pick(internal), args, options);
-    } catch (error) {
-        console.warn("[agent/thread-search] Could not schedule the palette index update:", error);
-    }
-};
+/** Logged when a sync could not be scheduled: the index is derived data, and the thread's next write queues the sync again. */
+const SYNC_NOT_SCHEDULED = "[agent/thread-search] Could not schedule the palette index update:";
 
 export const threadSearchTriggers = (t: TriggerBuilder) => {
     return {
@@ -87,6 +67,7 @@ export const threadSearchTriggers = (t: TriggerBuilder) => {
             if (changed.length > 0 && doc.userId !== undefined) {
                 await scheduleOrLog(
                     context,
+                    SYNC_NOT_SCHEDULED,
                     (internal) => internal.agent.thread_search.syncThreadSearch,
                     { changed, threadId: event.id },
                     { retry: SYNC_RETRY, shardKey: doc.userId },
@@ -100,6 +81,7 @@ export const threadSearchTriggers = (t: TriggerBuilder) => {
             if (changed.length > 0 && doc.userId !== undefined) {
                 await scheduleOrLog(
                     context,
+                    SYNC_NOT_SCHEDULED,
                     (internal) => internal.agent.thread_search.syncThreadSearch,
                     { changed, threadId: event.id },
                     { retry: SYNC_RETRY, shardKey: doc.userId },
@@ -185,6 +167,7 @@ const moveUserTurns = async (context: TriggerCtx, threadId: string, delta: 1 | -
     // `changed: []`: the sync embeds each kind with text and no vector, and clears every vector once the thread is below the gate.
     await scheduleOrLog(
         context,
+        SYNC_NOT_SCHEDULED,
         (internal) => internal.agent.thread_search.syncThreadSearch,
         { changed: [], threadId },
         { retry: SYNC_RETRY, shardKey: thread.userId },

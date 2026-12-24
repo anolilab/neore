@@ -19,7 +19,7 @@ import { shareUnchangedNodes } from "../lib/share-unchanged-nodes";
 import { indexRelationships, nodeBranchType } from "../lib/thread-relationships";
 import { selectSelectedTagIds, useThreadListUIStore } from "../stores/thread-list-ui-store";
 import type { BranchNode, GroupType, MinimalThreadRelationship, ThreadGroup } from "../types";
-import { collectionCollapseKey } from "../utilities";
+import { collectionCollapseKey, isLinkedHit } from "../utilities";
 import { useResumableThreadIds } from "./use-resumable-thread-ids";
 import { usePersistThreadList, useThreadListPlaceholder } from "./use-thread-list-cache";
 
@@ -193,11 +193,9 @@ const useThreadGroups = (
         const threadOrdersArray = threadOrders || [];
         const threadOrderMap = new Map<string, number>(threadOrdersArray.map((order: any) => [order._id, order.order]));
 
-        // A search hit linked to the pull request the query names is a row of its own, even a branch or side chat whose parent
-        // the search did not find; it is not listed again under a parent that it did.
-        const linkedRootIds = new Set<string>(
-            isSearching ? threadsToUse.filter((thread: any) => thread.linkedPullRequest).map((thread: any) => thread._id) : [],
-        );
+        // A search hit linked to the pull request or issue the query names is a row of its own, even a branch or side chat
+        // whose parent the search did not find; it is not listed again under a parent that it did.
+        const linkedRootIds = new Set<string>(isSearching ? threadsToUse.filter((thread: any) => isLinkedHit(thread)).map((thread: any) => thread._id) : []);
 
         // Find root threads (threads without parent relationships; a side chat is a child, so it is never one)
         const rootThreads = threadsToUse.filter((thread: any) => !relationshipMap.has(thread._id) || linkedRootIds.has(thread._id));
@@ -301,6 +299,7 @@ const useThreadGroups = (
                 lastUserMessageAt: thread.lastUserMessageAt,
                 lastViewedAt: thread.lastViewedAt,
                 ...(linkedChildIds.has(threadId) && { linkedChild: true }),
+                linkedIssue: thread.linkedIssue,
                 linkedPullRequest: thread.linkedPullRequest,
                 model: thread.model,
                 order: threadOrderMap.get(threadId),
@@ -423,14 +422,14 @@ const useThreadGroups = (
     // --- Stage 3: Sort callback for search results (stable reference) ---
     const sortThreadsByPriority = useCallback(
         (a: BranchNode, b: BranchNode): number => {
-            // A thread linked to the pull request the query names comes first, and those keep the order the search gave them:
-            // newest link first (`searchThreads`). The sort is stable, so equal keeps it.
-            if (a.linkedPullRequest !== undefined || b.linkedPullRequest !== undefined) {
-                if (a.linkedPullRequest !== undefined && b.linkedPullRequest !== undefined) {
+            // A thread linked to the pull request or issue the query names comes first, and those keep the order the search gave
+            // them: pull request matches, then issue matches, newest link first (`searchThreads`). The sort is stable.
+            if (isLinkedHit(a) || isLinkedHit(b)) {
+                if (isLinkedHit(a) && isLinkedHit(b)) {
                     return 0;
                 }
 
-                return a.linkedPullRequest ? -1 : 1;
+                return isLinkedHit(a) ? -1 : 1;
             }
 
             // Message search relevance (only for message search)

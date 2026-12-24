@@ -96,11 +96,19 @@ let overrides: Record<string, string>;
 /** A ctx whose run belongs to no bot: the bot's selection is answered here, so the ordered answers below stay in step. */
 const noBot = (runQuery: (reference: unknown, args: never) => unknown): ActionCtx =>
     ({
-        runQuery: async (reference: unknown, args: never) =>
+        runQuery: async (reference: unknown, args: never) => {
             // No bot, and a chat in no project: neither takes a turn of the sequenced answers below.
-            reference === internal.bots.functions.getBotToolSelectionForRun || reference === internal.projects.tool_choice.getRunProjectId
-                ? null
-                : await runQuery(reference, args),
+            if (reference === internal.bots.functions.getBotToolSelectionForRun || reference === internal.projects.tool_choice.getRunProjectId) {
+                return null;
+            }
+
+            // Nothing is turned off for the chat, which takes no turn of them either.
+            if (reference === internal.chat.thread_servers.getRunOffServers) {
+                return [];
+            }
+
+            return await runQuery(reference, args);
+        },
     }) as unknown as ActionCtx;
 
 const fakeCtx = (): ActionCtx => {
@@ -238,7 +246,7 @@ describe("buildAgentTools under an organization's policy", () => {
 
             // The thread holds no permission mode of its own, so each tool keeps its default.
             if (reference === internal.chat.tool_permissions.getThreadPermissionMode) {
-                return null;
+                return { ceiling: null, mode: null };
             }
 
             // Time grants, the quick check's eligibility and its trusted servers: none.

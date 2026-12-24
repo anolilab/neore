@@ -194,7 +194,7 @@ const withReadLaterHint = async <T>(threadId: string | undefined, request: Promi
 };
 
 /** The flags `thread start|send` use. Every flag is shared, so any other one would be dropped while a billed run starts. */
-const THREAD_FLAGS: ReadonlySet<string> = new Set(["api-key", "api-url", "effort", "help", "json", "model", "wait"]);
+const THREAD_FLAGS: ReadonlySet<string> = new Set(["api-key", "api-url", "effort", "fresh", "help", "json", "model", "wait"]);
 
 /** Refuses a flag `command` would drop, naming it; every flag is shared, so a run would otherwise start without it. */
 export const refuseUnusedFlags = (command: string, flags: Flags, allowed: ReadonlySet<string>, hint: string): void => {
@@ -211,7 +211,7 @@ const refuseUnusedThreadFlags = (flags: Flags): void => {
         throw new UsageError("`thread` has no -t/--thread: the thread id is the first argument of `thread send`.");
     }
 
-    refuseUnusedFlags("thread", flags, THREAD_FLAGS, "It takes -m, --effort, --wait and --json; --wait waits for the reply.");
+    refuseUnusedFlags("thread", flags, THREAD_FLAGS, "It takes -m, --effort, --wait and --json (`thread send` also --fresh); --wait waits for the reply.");
 
     // A bad value is refused here too, so it never waits on stdin.
     effortFlag(flags);
@@ -220,7 +220,13 @@ const refuseUnusedThreadFlags = (flags: Flags): void => {
 const postThread = async (context: Context, flags: Flags, threadId: string | undefined, prompt: string): Promise<number> => {
     const reasoningEffort = effortFlag(flags);
     const client = await clientFor(context, flags);
-    const body = { model: flags.model, prompt, ...(reasoningEffort !== undefined && { reasoningEffort }), ...(threadId && { threadId }) };
+    const body = {
+        model: flags.model,
+        prompt,
+        ...(flags.fresh && { fresh: true }),
+        ...(reasoningEffort !== undefined && { reasoningEffort }),
+        ...(threadId && { threadId }),
+    };
 
     if (!flags.wait) {
         const started = await withReadLaterHint(

@@ -36,7 +36,27 @@ pub fn parse_format(value: Option<&str>) -> Option<ContentFormat> {
 }
 
 const PDF: &str = "application/pdf";
-const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+pub(crate) const PPTX: &str =
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+pub(crate) const DOCX: &str =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+pub fn is_docx(mime: &str) -> bool {
+    mime == DOCX
+}
+
+/// Puts the text of a document's diagrams after `content`, under a marker line:
+/// xberg does not say where in the text a diagram sat.
+pub fn append_diagram_text(content: &mut String, diagrams: &str) {
+    content.truncate(content.trim_end().len());
+
+    if !content.is_empty() {
+        content.push_str("\n\n");
+    }
+
+    content.push_str("Diagram text:\n");
+    content.push_str(diagrams);
+}
 
 /// Whether xberg's per-page content is real pagination (PDF) or real slides
 /// (PPTX). DOCX and XLSX have none that xberg can see: a page number there
@@ -327,19 +347,24 @@ mod tests {
     #[test]
     fn only_pdf_and_pptx_are_paged_and_only_pptx_is_slides() {
         assert!(is_paged("application/pdf"));
-        assert!(is_paged(
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        ));
-        assert!(is_slides(
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        ));
+        assert!(is_paged(PPTX));
+        assert!(is_slides(PPTX));
         assert!(!is_slides("application/pdf"));
-        assert!(!is_paged(
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        ));
+        assert!(!is_paged(DOCX));
         assert!(!is_paged(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         ));
+    }
+
+    #[test]
+    fn appends_diagram_text_under_its_marker() {
+        let mut content = "Body.\n\n".to_owned();
+        append_diagram_text(&mut content, "one\ntwo");
+        assert_eq!(content, "Body.\n\nDiagram text:\none\ntwo");
+
+        let mut empty = String::new();
+        append_diagram_text(&mut empty, "one");
+        assert_eq!(empty, "Diagram text:\none");
     }
 
     #[test]

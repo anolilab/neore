@@ -20,7 +20,10 @@ const backend = vi.hoisted(() => {
         flag: true,
         reads: 0,
         started: [] as { connectorSlug: string; returnTo?: string }[],
+        threadOwner: "user-a",
+        turned: [] as { kind: string; name: string; off: boolean; threadId: string }[],
         userId: "user-a",
+        off: [] as string[],
     };
 });
 
@@ -37,6 +40,13 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
         },
     };
 });
+vi.mock("@/features/chat/core/context/chat-context", () => {
+    return {
+        useChatThread: () => {
+            return { thread: { disabledConnectors: backend.off, userId: backend.threadOwner }, threadId: "thread-1" };
+        },
+    };
+});
 vi.mock("@/hooks/use-after-first-paint", () => {
     return { default: () => backend.afterFirstPaint };
 });
@@ -47,7 +57,33 @@ vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {
             return {
+                chat: {
+                    functions: { getThread: { queryKey: () => ["thread"] } },
+                    thread_servers: {
+                        setThreadServerOff: {
+                            mutationOptions: () => {
+                                return {
+                                    mutationFn: async (args: { kind: string; name: string; off: boolean; threadId: string }) => {
+                                        backend.turned.push(args);
+                                        backend.off = args.off
+                                            ? [...backend.off, `${args.kind}:${args.name}`]
+                                            : backend.off.filter((entry) => entry !== `${args.kind}:${args.name}`);
+
+                                        return null;
+                                    },
+                                };
+                            },
+                        },
+                    },
+                },
                 connectors: {
+                    user_connectors: {
+                        listConnectorCatalog: {
+                            queryOptions: () => {
+                                return { queryFn: async () => [], queryKey: ["catalog"] };
+                            },
+                        },
+                    },
                     signed_out: {
                         listMySignedOutConnectors: {
                             queryOptions: () => {
@@ -97,6 +133,9 @@ beforeEach(() => {
     backend.flag = true;
     backend.reads = 0;
     backend.started = [];
+    backend.off = [];
+    backend.threadOwner = "user-a";
+    backend.turned = [];
     backend.userId = "user-a";
     assign.mockClear();
     vi.stubGlobal("location", { assign, pathname: "/chat/thread-1" });
@@ -232,5 +271,50 @@ describe("the card under a reply", () => {
 
         expect(await screen.findByText("Notion needs you to sign in again")).toBeTruthy();
         expect(screen.getByText("Linear could not be reached")).toBeTruthy();
+    });
+});
+
+describe("leaving a connector out of this chat", () => {
+    it("offers it beside the sign-in, to the chat's owner, and turns the connector off for the chat", async () => {
+        backend.connectors = [NOTION];
+        render(withClient(<ConnectorStateCard parts={[NOTION]} replyUserId="user-a" />));
+
+        await userEvent.click(await screen.findByRole("button", { name: "Turn off Notion for this chat" }));
+
+        await waitFor(() => {
+            expect(backend.turned).toStrictEqual([{ kind: "connector", name: "notion", off: true, threadId: "thread-1" }]);
+        });
+    });
+
+    it("says the connector is turned off for the chat, with the way back, once the chat's list names it", async () => {
+        backend.connectors = [NOTION];
+        backend.off = ["connector:notion"];
+        render(withClient(<ConnectorStateCard parts={[NOTION]} replyUserId="user-a" />));
+
+        expect(await screen.findByText("Notion is turned off for this chat")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Sign in to Notion" })).toBeNull();
+
+        await userEvent.click(screen.getByRole("button", { name: "Turn Notion back on for this chat" }));
+
+        await waitFor(() => {
+            expect(backend.turned).toStrictEqual([{ kind: "connector", name: "notion", off: false, threadId: "thread-1" }]);
+        });
+    });
+
+    it("does not offer it in a chat that is not the signed-in person's own: the owner alone changes the list", async () => {
+        backend.connectors = [NOTION];
+        backend.threadOwner = "user-b";
+        render(withClient(<ConnectorStateCard parts={[NOTION]} replyUserId="user-a" />));
+
+        expect(await screen.findByRole("button", { name: "Sign in to Notion" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Turn off Notion for this chat" })).toBeNull();
+    });
+
+    it("offers nothing above the composer: only the card under a reply turns a connector off", async () => {
+        backend.connectors = [NOTION];
+        render(withClient(<ConnectorSignInNotice />));
+
+        expect(await screen.findByRole("button", { name: "Sign in to Notion" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Turn off Notion for this chat" })).toBeNull();
     });
 });

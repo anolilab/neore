@@ -6,7 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
-import { clearContextRowHandler } from "../chat/context-reset";
+import { clearContextRowHandler } from "../chat/lib/clear-context-row";
 import { documentTextPart } from "../chat/lib/attached-text";
 import { formatPageContextPart } from "../chat/lib/page-context";
 import schema from "../schema";

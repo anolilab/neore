@@ -745,6 +745,15 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
         await drain(
+            "delete-user-thread-issue-links",
+            async (round) =>
+                await context.run(
+                    internal.source_control.gdpr.deleteUserIssueLinks,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "delete-thread-issue-links", round) },
+                ),
+        );
+        await drain(
             "delete-user-pull-request-guides",
             async (round) =>
                 await context.run(
@@ -1188,6 +1197,18 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                     internal.gdpr.steps.deletion_steps.deleteUserSnapshots,
                     { userId: args.userId },
                     { dedupId: stepDedupId(scope, "delete-user-snapshots-final", round) },
+                ),
+        );
+
+        // The suggestion queue: suggestions against the account's items and its pending ones go, decided ones it wrote are
+        // pseudonymised (`content-proposals/gdpr.ts`).
+        await drain(
+            "erase-content-proposals",
+            async (round) =>
+                await context.run(
+                    internal.content_proposals.gdpr.eraseContentProposals,
+                    { userId: args.userId },
+                    { dedupId: stepDedupId(scope, "erase-content-proposals", round) },
                 ),
         );
 

@@ -1,5 +1,6 @@
 import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
+import type { Id } from "@neore/backend/dataModel";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
@@ -474,6 +475,9 @@ const contextFixtures = (options: { host?: boolean; summary?: string } = {}) => 
                 url: "https://github.com/acme/launch/pull/412",
             },
         ]),
+        lunora(api.source_control.issue_threads.listForThread, [
+            { id: "issue_link_checklist" as Id<"threadIssueLinks">, reference: "acme/launch#398", url: "https://github.com/acme/launch/issues/398" },
+        ]),
         lunora(api.chat.composite.getThreadPaneState, {
             childThreads: [],
             goal: {
@@ -551,7 +555,7 @@ const openContext = async (canvasElement: HTMLElement) => {
     return await root.findByRole("region", { name: "Context" }, PAGE_WAIT);
 };
 
-/** A chat thread's context: its linked pull request, the goal two rounds in, the model, the permission mode, its project and tokens. */
+/** A chat thread's context: its linked pull request and issue, the goal two rounds in, the model, the permission mode, its project and tokens. */
 export const ContextBox: Story = {
     parameters: {
         msw: { handlers: { lunora: lunoraHandlers(...contextFixtures()) } },
@@ -565,6 +569,8 @@ export const ContextBox: Story = {
         // The box lists the pull request, so the header leaves it out: it shows once on the page.
         await expect(await box.findByText(/acme\/launch#412/u, undefined, PAGE_WAIT)).toBeVisible();
         await expect(root.getAllByText(/acme\/launch#412/u)).toHaveLength(1);
+        await expect(await box.findByRole("link", { name: "Open the issue acme/launch#398 in a new tab" }, PAGE_WAIT)).toBeVisible();
+        await expect(box.getByRole("button", { name: "Remove the issue acme/launch#398" })).toBeVisible();
         // Nothing to read yet: the summary is one row with its action, and the settings follow under their own heading.
         await expect(root.queryByText('No summary available. Click "Generate" to create one.')).toBeNull();
         await expect(root.getByRole("button", { name: "Generate" })).toBeVisible();

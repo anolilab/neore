@@ -4,8 +4,11 @@ import { buildUsageJson, spliceUsageJson, usageObjectKey } from "./usage-export-
 import { MAX_COLLECTIONS_PER_USER } from "../chat/collections/logic";
 import { viewText } from "../chat/lib/sensitive-terms";
 import { readStoredTerms } from "../chat/sensitive-terms-store";
+import { collectMcpOAuthClientsForExport } from "../connectors/gdpr";
 import { readStoredText } from "../lib/storage-read";
 import { projectNotesExportKey } from "../project-notes/limits";
+import { contentProposalsExportKey } from "../content-proposals/gdpr";
+import { issueLinksExportKey } from "../source-control/gdpr";
 import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
     CHAT_FILE_METADATA_CHUNK,
@@ -109,6 +112,17 @@ export const collectSettings = internalQuery
     .output(
         v.object({
             aiUserPreferences: v.union(v.any(), v.null()),
+            // The OAuth clients kept for the person's own MCP servers (`connectors/mcp-oauth-clients.ts`): never the secret.
+            mcpOAuthClients: v.array(
+                v.object({
+                    clientId: v.string(),
+                    createdAt: v.number(),
+                    hasSecret: v.boolean(),
+                    serverName: v.string(),
+                    serverUrl: v.string(),
+                    updatedAt: v.number(),
+                }),
+            ),
             userSettings: v.union(v.any(), v.null()),
         }),
     )
@@ -149,6 +163,7 @@ export const collectSettings = internalQuery
                       sensitiveTermsUnreadable: sensitiveTerms === null,
                   }
                 : null,
+            mcpOAuthClients: await collectMcpOAuthClientsForExport(context, userId),
             userSettings: userSettings || null,
         };
     });
@@ -988,6 +1003,8 @@ export const generateExportFile = internalAction
         // Coding-agent runs (`coding-agents/gdpr.ts`). Optional for the same
         // in-flight-replay reason as `threadTags`.
         codingAgentRuns: v.optional(v.any()),
+        // The workflow stored the suggestions the user wrote under `browserPrefix` (`content-proposals/gdpr.ts`): read here.
+        contentProposalsStored: v.optional(v.boolean()),
         conversations: v.any(),
         // Paired devices and their call audit (`devices/gdpr.ts`). Optional for
         // the same in-flight-replay reason as `threadTags`.
@@ -1054,6 +1071,8 @@ export const generateExportFile = internalAction
         taskSuggestionsCut: v.optional(v.boolean()),
         // The person's collections (`chat/collections/`). Optional for the same in-flight-replay reason as `threadTags`.
         threadCollections: v.optional(v.any()),
+        // The workflow stored the issues pasted into the user's chats under `browserPrefix` (`source-control/gdpr.ts`): read here.
+        threadIssueLinksStored: v.optional(v.boolean()),
         // Optional so an export workflow already in flight when this shipped
         // still replays against the new signature.
         threadTags: v.optional(v.any()),
@@ -1250,6 +1269,15 @@ export const generateExportFile = internalAction
             throw new Error("The learned procedures were stored without a prefix to read them from");
         }
 
+        if (args.contentProposalsStored === true && browserPrefix === undefined) {
+            throw new Error("The suggestions were stored without a prefix to read them from");
+        }
+
+        const contentSuggestions =
+            args.contentProposalsStored === true && browserPrefix !== undefined
+                ? (JSON.parse(await readStoredText(context.storage, contentProposalsExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
+                : [];
+
         const learnedSkills =
             args.learnedSkillsStored === true && browserPrefix !== undefined
                 ? (JSON.parse(await readStoredText(context.storage, learnedSkillsExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
@@ -1263,6 +1291,16 @@ export const generateExportFile = internalAction
         const projectNotes =
             args.projectNotesStored === true && browserPrefix !== undefined
                 ? (JSON.parse(await readStoredText(context.storage, projectNotesExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
+                : [];
+
+        // The issues pasted into the user's chats, from the object the workflow stored, never through this action's arguments.
+        if (args.threadIssueLinksStored === true && browserPrefix === undefined) {
+            throw new Error("The issue links were stored without a prefix to read them from");
+        }
+
+        const threadIssueLinks =
+            args.threadIssueLinksStored === true && browserPrefix !== undefined
+                ? (JSON.parse(await readStoredText(context.storage, issueLinksExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
                 : [];
         const taskSuggestionPages = args.taskSuggestionPages ?? 0;
 
@@ -1327,6 +1365,7 @@ export const generateExportFile = internalAction
             bots: args.bots ?? { bots: [] },
             browser,
             codingAgentRuns: args.codingAgentRuns ?? [],
+            contentSuggestions,
             conversations: args.conversations,
             dataSubject: {
                 email: args.userEmail,
@@ -1376,6 +1415,7 @@ export const generateExportFile = internalAction
             tasks: args.tasks ?? { goals: [], tasks: [] },
             threadCollections: args.threadCollections ?? [],
             threadFollows: threadFollows.section,
+            threadIssueLinks,
             threadTags: args.threadTags ?? [],
             triggers: { triggers: triggers.triggers },
             // An export from before the usage pieces existed carries its rows in `activity`, and no ledger; otherwise the usage JSON is spliced

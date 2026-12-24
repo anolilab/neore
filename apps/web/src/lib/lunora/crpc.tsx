@@ -153,8 +153,16 @@ const NEVER_LIVE: ReadonlySet<string> = new Set<ApiPath>([
     "project_notes_functions:listProjectNotes",
     "projects_functions:listProjectRepos",
     "projects_functions:listProjectRuleFiles",
+    // `.global()` suggestion rows written from other people's shards: the panel and review refetch.
+    "projects_rule_file_proposals:getRuleFileProposal",
+    "projects_rule_file_proposals:listRuleFileProposals",
+    // `.global()` rows written from other people's shards: the history views read again each time they open.
+    "sharing_history_functions:listSharingHistory",
     "skills_marketplace:browseSkills",
     "skills_marketplace:searchSkills",
+    // `.global()` suggestion rows written from other people's shards: the panels refetch.
+    "skills_proposals:getSkillProposal",
+    "skills_proposals:listSkillProposals",
     "workflow_gallery:browseGallery",
     "workflow_gallery:getFeaturedWorkflows",
 ]);

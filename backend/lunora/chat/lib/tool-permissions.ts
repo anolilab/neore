@@ -28,6 +28,7 @@
  */
 import type { ToolSet } from "ai";
 
+import type { MaxThreadMode } from "../../auth/lib/organization-policy";
 import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { LowRiskCheck } from "./low-risk-approval";
 import { lowRiskIneligibleReason } from "./low-risk-approval";
@@ -122,6 +123,13 @@ export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
 ]);
 
 const SUB_AGENT_BUILTINS: ReadonlySet<string> = new Set(["delegateToSubAgent", "messageWorker"]);
+
+/**
+ * Built-ins that start a coding agent which then approves its own tools. Under an organization's `supervised` thread mode ceiling
+ * (`maxThreadMode`) they always ask, whatever the member's own setting, a stored `auto` or a time-boxed allow: the call stays gated by
+ * a person each time, which is the only way such an agent may start there.
+ */
+export const SELF_APPROVING_AGENT_BUILTINS: ReadonlySet<string> = new Set(["delegateToCodingAgent"]);
 
 /**
  * Built-ins that "Always allow" never grants. Each one spends money or sends something out as the person, and a stored
@@ -236,6 +244,11 @@ export interface ToolPermissionOptions {
     lowRiskCheck?: LowRiskCheck;
     /** The servers the user trusts to have their tools put to the quick check (`low-risk-trust.ts`). Absent: none. */
     lowRiskTrusted?: ReadonlySet<string>;
+    /**
+     * The organization's thread mode ceiling (`maxThreadMode`), when it sets one. `supervised` holds the built-ins that start a
+     * self-approving coding agent ({@link SELF_APPROVING_AGENT_BUILTINS}) at `ask`: no override, grant or default lifts them.
+     */
+    maxThreadMode?: MaxThreadMode;
     /** The instant the grants are judged at. Defaults to the clock. */
     now?: number;
     /**
@@ -338,9 +351,14 @@ export const resolveToolPermissionWithGrant = (
     const fallback = sendsOrPays ? "ask" : defaultToolPermission(descriptor.source, descriptor.annotations, builtinName);
     let chosen = clampToolPermission(isToolPermissionMode(override) ? override : threadModeDefault(fallback, descriptor, builtinName, modeForDefault), cap);
     let timedUntil: number | undefined;
+    const heldAtAsk = options.maxThreadMode === "supervised" && builtinName !== undefined && SELF_APPROVING_AGENT_BUILTINS.has(builtinName);
+
+    if (heldAtAsk) {
+        chosen = clampToolPermission(chosen, "ask");
+    }
 
     // Before the origin clamp below, so an outside agent's grant-lifted tool is still `ask`. A grant lifts to `auto`, so it needs `auto` under the cap.
-    if (chosen === "ask" && cap === "auto" && !options.headless && descriptor.source !== "device") {
+    if (chosen === "ask" && cap === "auto" && !options.headless && descriptor.source !== "device" && !heldAtAsk) {
         timedUntil = grantExpiryFor(options.timedGrants, descriptor.key, options.now ?? Date.now());
 
         if (timedUntil !== undefined) {
@@ -385,7 +403,7 @@ export const resolveToolPermissionWithGrant = (
 
     if (mode === "ask") {
         // An inherited consent lifts to `auto`, so it needs `auto` under the cap.
-        if (cap === "auto" && builtinName !== undefined && options.headlessApproved?.has(builtinName)) {
+        if (cap === "auto" && !heldAtAsk && builtinName !== undefined && options.headlessApproved?.has(builtinName)) {
             return { mode: "auto" };
         }
 

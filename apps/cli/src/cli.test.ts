@@ -699,3 +699,47 @@ describe("thread send --effort", () => {
         expect(bodies).toHaveLength(0);
     });
 });
+
+describe("thread send --fresh", () => {
+    const send = async (argv: string[]) => {
+        const bodies: Record<string, unknown>[] = [];
+        const io = ioFor();
+        const context = {
+            fetch: async (_url: string, init: RequestInit) => {
+                bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+
+                return Response.json({ messageId: "m1", status: "done", text: "Hello", threadId: "t1" }, { status: 202 });
+            },
+            io,
+            stdinIsTTY: true,
+        } as unknown as Context;
+        const code = await run([...argv, "--api-key", "nk_1", "--api-url", "https://x"], context);
+
+        return { bodies, code, io };
+    };
+
+    it.each([[[]], [["--wait"]]])("asks for a fresh context in the chat request %j", async (extra) => {
+        const { bodies, code } = await send(["thread", "send", "t1", "hello", "--fresh", ...extra]);
+
+        expect(code).toBe(EXIT.ok);
+        expect(bodies).toHaveLength(1);
+        expect(bodies[0]).toMatchObject({ fresh: true, prompt: "hello", threadId: "t1" });
+    });
+
+    it("sends no `fresh` when the flag is absent", async () => {
+        const { bodies } = await send(["thread", "send", "t1", "hello"]);
+
+        expect(bodies[0]).not.toHaveProperty("fresh");
+    });
+
+    it.each([[["thread", "start", "hello"]], [["chat", "hello", "-t", "t1"]], [["skills", "run", "s"]], [["threads", "rm", "t1"]]])(
+        "is refused on %j before any request is made",
+        async (argv) => {
+            const { bodies, code, io } = await send([...argv, "--fresh"]);
+
+            expect(code).toBe(EXIT.usage);
+            expect(bodies).toHaveLength(0);
+            expect(io.stderr.text()).toContain("has no --fresh");
+        },
+    );
+});
