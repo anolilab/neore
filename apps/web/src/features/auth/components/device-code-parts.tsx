@@ -5,6 +5,8 @@ import { Label } from "@neore/ui/components/label";
 import type { ChangeEvent, FormEvent, Ref } from "react";
 import { useRef, useState } from "react";
 
+import { AUTH_FORM, AUTH_TITLE } from "./auth/auth-styles";
+
 const MAX_CODE_LENGTH = 16;
 
 /**
@@ -40,16 +42,17 @@ export const DeviceCodeField = ({
 
     return (
         <div className="flex flex-col gap-2">
-            <p className="text-muted-foreground text-center text-sm" id="device-code-hint">
+            <p className="text-muted-foreground text-base" id="device-code-hint">
                 {t`Enter the code that \`neore login --device\` or \`neore-host pair\` shows in your terminal, then choose Continue.`}
             </p>
-            <Label htmlFor="device-code">{t`Code`}</Label>
+            <Label className={AUTH_FORM.label} htmlFor="device-code">{t`Code`}</Label>
             <Input
                 aria-describedby={isInvalid ? "device-code-hint device-code-error" : "device-code-hint"}
                 aria-invalid={isInvalid}
                 autoCapitalize="characters"
                 autoComplete="off"
                 autoCorrect="off"
+                className={AUTH_FORM.input}
                 id="device-code"
                 onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value)}
                 ref={inputRef}
@@ -71,7 +74,7 @@ export const DeviceCodeDetails = ({ code, hostname }: { code: string; hostname: 
     return (
         <>
             <div aria-describedby="device-code-check" aria-label={t`Sign-in request`} role="group">
-                <dl className="surface-well flex flex-col gap-1 rounded-lg p-3 text-sm">
+                <dl className="surface-well flex flex-col gap-1 rounded-lg p-3 text-base">
                     <div className="flex justify-between gap-4">
                         <dt className="text-muted-foreground">{t`Computer`}</dt>
                         <dd className="font-medium break-all">{hostname ?? t`unknown`}</dd>
@@ -82,7 +85,7 @@ export const DeviceCodeDetails = ({ code, hostname }: { code: string; hostname: 
                     </div>
                 </dl>
             </div>
-            <p className="text-muted-foreground text-center text-sm" id="device-code-check">
+            <p className="text-muted-foreground text-base" id="device-code-check">
                 {t`Only continue if you started this just now by running \`neore login --device\`, and the code above matches the one in your terminal.`}
             </p>
         </>
@@ -117,7 +120,7 @@ export const MachineCodeDetails = ({
     return (
         <>
             <div aria-describedby="machine-code-check" aria-label={t`Pairing request`} role="group">
-                <dl className="surface-well flex flex-col gap-1 rounded-lg p-3 text-sm">
+                <dl className="surface-well flex flex-col gap-1 rounded-lg p-3 text-base">
                     <div className="flex justify-between gap-4">
                         <dt className="text-muted-foreground">{t`Machine`}</dt>
                         <dd className="font-medium break-all">{hostname ?? t`unknown`}</dd>
@@ -136,7 +139,7 @@ export const MachineCodeDetails = ({
                     </div>
                 </dl>
             </div>
-            <p className="text-muted-foreground text-center text-sm" id="machine-code-check">
+            <p className="text-muted-foreground text-base" id="machine-code-check">
                 {t`Only continue if you started this just now by running \`neore-host pair\` on a machine you own, and the code above matches the one it shows. The machine tells you where it actually stored the secret when it is done.`}
             </p>
         </>
@@ -170,8 +173,8 @@ export const DeviceCodeForm = ({ onCode }: { onCode: (code: string) => void }) =
     };
 
     return (
-        <form className="flex flex-col gap-4" noValidate onSubmit={submit}>
-            <h1 className="text-center text-xl font-semibold">{t`Approve a code`}</h1>
+        <form className="flex max-w-[34rem] flex-col gap-6" noValidate onSubmit={submit}>
+            <h1 className={AUTH_TITLE}>{t`Approve a code`}</h1>
             <DeviceCodeField
                 inputRef={field}
                 isInvalid={hasError}
@@ -182,11 +185,11 @@ export const DeviceCodeForm = ({ onCode }: { onCode: (code: string) => void }) =
                 value={typed}
             />
             {hasError && (
-                <p className="text-destructive text-center text-sm" id="device-code-error" role="alert">
+                <p className="text-destructive text-base" id="device-code-error" role="alert">
                     {t`The code must contain the letters and digits shown in your terminal.`}
                 </p>
             )}
-            <Button type="submit">{t`Continue`}</Button>
+            <Button size="xl" type="submit">{t`Continue`}</Button>
         </form>
     );
 };

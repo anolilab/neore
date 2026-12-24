@@ -89,6 +89,8 @@ export const getRouter = (): ReturnType<typeof createTanstackRouter> => {
         defaultPreloadStaleTime: 0,
         defaultStructuralSharing: true,
         defaultViewTransition: true,
+        // The not-found page is a whole page: inside a layout it would stand under a second header, or between the gate's slats.
+        notFoundMode: "root",
         parseSearch,
         rewrite: {
             input: deLocalizeUrl,

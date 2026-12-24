@@ -39,8 +39,8 @@ import type { ReactNode } from "react";
 import { LinkButton } from "@/components/link-button";
 import { localizeModelDescription } from "@/lib/model-descriptions";
 
+import SiteHeader from "../landing-chat/site-header";
 import LandingFooter from "./landing-footer";
-import Navbar from "./navbar-menu";
 import SectionSeperator from "./section-seperator";
 
 // ---------------------------------------------------------------------------
@@ -438,8 +438,8 @@ const ModelsPage = () => {
     const { t } = useLingui();
 
     return (
-        <div className="relative h-screen overflow-y-auto scroll-smooth font-mono">
-            <Navbar />
+        <div className="relative h-screen scroll-pt-16 overflow-y-auto scroll-smooth font-mono">
+            <SiteHeader dark />
 
             <main>
                 <div className="dark bg-background text-foreground" data-nav-theme="dark">

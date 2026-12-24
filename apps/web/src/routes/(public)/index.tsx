@@ -1,14 +1,14 @@
 import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 
-import LandingPage from "@/features/marketing/components/landing-page";
+import LandingChatPage from "@/features/marketing/landing-chat/landing-chat-page";
 import env from "@/lib/env";
 import { jsonLd, seo } from "@/lib/seo";
 
 const TRAILING_SLASH_RE = /\/$/;
 
 export const Route = createFileRoute("/(public)/")({
-    // Deliberately ungated. This is the marketing landing page — hero, "Try it
+    // Deliberately ungated. This is the main page — a composer, "Try it
     // free", a Login link, a canonical tag, an OG image and a JSON-LD
     // WebApplication block — and `sitemap.xml` lists it at priority 1.0.
     //
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/(public)/")({
     // with a 307 to /auth/sign-in, and all of the SEO above became unreachable
     // markup. Its siblings in this route group (/models, /tutorials) were never
     // gated, so this was the odd one out rather than a group-wide policy.
-    component: LandingPage,
+    component: LandingChatPage,
     head: ({ match }) => {
         const { i18n } = match.context;
 

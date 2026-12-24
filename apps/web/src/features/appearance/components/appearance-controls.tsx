@@ -157,7 +157,7 @@ const AppearanceControls: FC = () => {
         return {
             blue: t`Blue`,
             // Where the OS accent is offered, an untouched accent is the OS accent (`effectiveAccent`).
-            default: hasSystemAccent ? t`Lime` : t`Lime (default)`,
+            default: hasSystemAccent ? t`Ink` : t`Ink (default)`,
             green: t`Green`,
             orange: t`Orange`,
             rose: t`Rose`,
