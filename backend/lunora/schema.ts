@@ -27,6 +27,7 @@ import {
     vWorktreeState,
 } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
+import { mergedArchiveStreamTriggers, mergedArchiveThreadTriggers } from "./agent/merged-archive-triggers";
 import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
@@ -3040,6 +3041,7 @@ export const schema = defineSchema({
         .index("by_threadId_messageId", ["threadId", "messageId"])
         .index("by_threadId_status", ["threadId", "status"])
         .index("by_hostTurnId", ["hostTurnId"])
+        .triggers((t) => mergedArchiveStreamTriggers(t))
         .relations((r) => {
             return {
                 chunks: r.many("persistentChunks", { field: "streamId" }),
@@ -5069,7 +5071,7 @@ export const schema = defineSchema({
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {
-            return { ...threadSearchTriggers(t), ...groupSkillIndexTriggers(t), ...shareCardTriggers(t) };
+            return { ...threadSearchTriggers(t), ...groupSkillIndexTriggers(t), ...shareCardTriggers(t), ...mergedArchiveThreadTriggers(t) };
         })
         .relations((r) => {
             return {

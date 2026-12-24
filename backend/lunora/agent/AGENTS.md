@@ -88,7 +88,7 @@
   threshold is `PROMPT_CACHE_COLD_START_TOKENS` (`@neore/ai/models`), shared with the gateway's
   downgrade policy.
   The handoff also carries a cloud thread's task list as a closed, quoted `WORK STATE` section (`agent/work-state.ts`, replayed from the path's `taskList` results; none past a `/clear` or a bounded walk that did not reach the top; carved out of the budget, never added to it; a title `redactSecrets` would change is withheld). A host thread's section is its newest session's checkpoint instead (`acp/AGENTS.md`). A rule stated only in the conversation can still fall off a host handoff with the older turns.
-
+- **Merged-chat archive after a reply** (`merged-archive-triggers.ts`) — a `busy` owed merge is tried again when the chat rests after `running`/`abort`, and when a stopped run clears `stoppedAt`: its late save sets `active`, which would reopen an archived chat, so an unsettled stop counts as live. A new way to end a reply must write one of those two.
 - **Grant revisions** (`agent/grant-revision.ts`) — each grant write advances a per-thread-and-grantee count (`threadAccessRevisions`) that outlives the row; non-owner answers carry it, web cards drop older ones. A guest merge marks, folds, unmarks; a write racing the purge takes itself back; a stamped row grants nothing (`live-grant.ts`).
 - **Typed words column** (`messages.typedText`) — `text` stays as sent; `typedText` is only what the person typed
   (`typedTextColumn`), indexed by `typed_text_search`. Every writer of a user row's `text` sets it beside it
