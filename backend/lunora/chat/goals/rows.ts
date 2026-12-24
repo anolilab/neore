@@ -83,10 +83,10 @@ export const hasLiveStream = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"thr
 };
 
 /**
- * Gives a thread back to the user after a goal's run: `active` again, unless the owner archived it meanwhile. A thread that is gone (deleted
- * while a round was queued) is skipped, so one goal of a vanished thread never fails the write that
- * ends it, or the sweep that reaps many. `failed` says the goal ended in an error, so a snoozed thread
- * wakes (`patchThread`).
+ * Gives a thread back to the user after a goal's run: `active` again, unless the owner archived it
+ * meanwhile. A thread that is gone (deleted while a round was queued) is skipped, so one goal of a
+ * vanished thread never fails the write that ends it, or the sweep that reaps many. `failed` says the
+ * goal ended in an error, so a snoozed thread wakes (`patchThread`).
  */
 export const giveThreadBack = async (ctx: GoalCtx, threadId: Id<"threads">, { failed = false }: { failed?: boolean } = {}): Promise<void> => {
     if (await ctx.db.get("threads", threadId)) {

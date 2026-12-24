@@ -700,8 +700,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const finishedAt = Date.now();
 
         await ctx.runMutation(internal.agent.threads.updateThread, {
-            // A worker archived mid-run stays archived at its run's end (a pause brought it back already); every other run brings its
-            // thread back to active.
+            // A worker's status is left as it is, so one archived mid-run stays archived; every other run brings its thread back to active.
             patch: {
                 ...(!options.keepThreadStatus && { status: "active" as const }),
                 ...(!options.skipUnread && !paused && { lastReplyAt: finishedAt }),

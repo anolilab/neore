@@ -905,7 +905,7 @@ describe("runStreamingAgent: a chat the owner archives while it replies", () => 
         await expect(readState()).resolves.toMatchObject({ streamStatus: "done", threadStatus: "archived" });
     });
 
-    // The phone push is scheduled by this write and drops an archived chat, before the run sets its own status.
+    // This write schedules the phone push, which drops an archived chat: the restore cannot wait for the run's own status write.
     it("comes back in the write that records the request", async () => {
         await harness.run(async (ctx: any) => await ctx.runMutation(archiveThread, { threadId: ids.threadId }));
         await harness.run(
