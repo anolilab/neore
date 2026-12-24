@@ -13,19 +13,9 @@ import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import { pathOnServer } from "../repo-address";
 import { discard, readJson } from "../response";
-import type {
-    CheckRun,
-    CheckState,
-    CheckSummary,
-    FileStatus,
-    InboxPage,
-    InboxSection,
-    PullRequestDetail,
-    PullRequestFile,
-    PullRequestRef,
-    PullRequestSummary,
-} from "../types";
+import type { FileStatus, InboxPage, InboxSection, PullRequestDetail, PullRequestFile, PullRequestRef, PullRequestSummary } from "../types";
 import { gitlabChanges } from "./gitlab-changes";
+import { gitlabChecks } from "./gitlab-checks";
 import { gitlabComments } from "./gitlab-comments";
 import type { GitlabServer, MergeRequest } from "./gitlab-host";
 import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, readable, readList, totalOf, userSchema } from "./gitlab-host";
@@ -42,13 +32,12 @@ const INBOX_PAGE_SIZE = 30;
 const MAX_INBOX_PAGE = 100;
 const MAX_FILE_PAGE = GITLAB_FILE_LIMIT / GITLAB_PAGE_SIZE;
 const MAX_COMMIT_PAGE = GITLAB_COMMIT_LIMIT / GITLAB_PAGE_SIZE;
-/** Child pipelines (and theirs) whose jobs one read lists; past them, a child shows as one check. */
-const MAX_CHILD_PIPELINES = 10;
 
 /** The members of the interface this driver has so far. */
 type GitlabDriver = Pick<
     HostDriver,
     | "apiOrigin"
+    | "approveRun"
     | "compareWithBase"
     | "createPullRequest"
     | "editComment"
@@ -66,15 +55,18 @@ type GitlabDriver = Pick<
     | "listFiles"
     | "listInbox"
     | "listReviews"
+    | "listRunsAwaitingApproval"
     | "listThreads"
     | "mergePullRequest"
     | "normalizeRepository"
     | "postComment"
     | "pullRequestUrl"
+    | "readCheckLog"
     | "readComparison"
     | "readLogin"
     | "replyToThread"
     | "requestReviewers"
+    | "rerunCheck"
     | "revertPullRequest"
     | "reviewSubmittedAt"
     | "setAutoMerge"
@@ -109,61 +101,13 @@ const fileStatsSchema = z.object({
     mergeRequest: z.object({ diffStats: z.array(z.object({ additions: z.number(), deletions: z.number(), path: z.string() })).nullable() }).nullable(),
 });
 
-const headPipelineSchema = z.object({ mergeRequest: z.object({ headPipeline: z.object({ id: z.string() }).nullable() }).nullable() });
-
 // By the merge request's own id: a lookup by the project's path finds nothing once the project is renamed or moved.
 const STATS_QUERY = `query ($id: MergeRequestID!) {
   mergeRequest(id: $id) { commitCount diffStatsSummary { additions deletions fileCount } }
 }`;
 const FILE_STATS_QUERY = `query ($id: MergeRequestID!) { mergeRequest(id: $id) { diffStats { path additions deletions } } }`;
-const HEAD_PIPELINE_QUERY = `query ($id: MergeRequestID!) { mergeRequest(id: $id) { headPipeline { id } } }`;
 
 const stateOf = (state: string): PullRequestDetail["state"] => (state === "merged" || state === "closed" ? state : "open");
-
-/** The job states that are over or need no waiting for; every other state is on its way. */
-const CHECK_STATES: Record<string, CheckState> = {
-    canceled: "cancelled",
-    canceling: "cancelled",
-    failed: "failure",
-    // Waits for a person to start it, and holds nothing up; one that does is told apart in `jobStateOf`.
-    manual: "neutral",
-    skipped: "skipped",
-    success: "success",
-};
-
-const checkStateOf = (status: string): CheckState => CHECK_STATES[status] ?? "pending";
-
-/** A manual job that may not be left out holds its pipeline until a person starts it. */
-const jobStateOf = (job: { allow_failure?: boolean; status: string }): CheckState =>
-    job.status === "manual" && job.allow_failure !== true ? "pending" : checkStateOf(job.status);
-
-const jobSchema = z.object({
-    allow_failure: z.boolean().optional(),
-    id: z.int(),
-    name: z.string(),
-    status: z.string(),
-    web_url: z.string().nullable().optional(),
-});
-
-const bridgeSchema = jobSchema.extend({
-    downstream_pipeline: z.object({ id: z.int(), project_id: z.int().optional(), status: z.string().optional() }).nullable().optional(),
-});
-
-interface Pipeline {
-    id: number;
-    project: number;
-}
-
-/** What one read of the checks may still ask for, over all its pipelines: child pipelines, and job pages past each first one. */
-interface ChecksBudget {
-    children: number;
-    pages: number;
-}
-
-interface Checks {
-    checks: CheckRun[];
-    total: number;
-}
 
 const commitSchema = z.object({ author_name: z.string(), authored_date: z.string().nullable().optional(), id: z.string(), message: z.string() });
 
@@ -337,125 +281,10 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
         };
     };
 
-    /** The jobs of one pipeline, a page and what the budget has left, and how many it has. */
-    const listJobs = async (request: HostRequest, pipeline: Pipeline, prefix: string, budget: ChecksBudget): Promise<Checks> => {
-        const checks: CheckRun[] = [];
-
-        for (let page = 1; ; page += 1) {
-            const response = await request(`${api}/projects/${String(pipeline.project)}/pipelines/${String(pipeline.id)}/jobs`, {
-                query: { page, per_page: GITLAB_PAGE_SIZE },
-            });
-            const rows = await readList(response);
-
-            checks.push(
-                ...readable(jobSchema, rows).map((job) => {
-                    return {
-                        // A job of a fork's pipeline lives in the fork, so the id names the project too.
-                        id: `${String(pipeline.project)}/${String(job.id)}`,
-                        name: `${prefix}${job.name}`,
-                        required: job.allow_failure !== true,
-                        state: jobStateOf(job),
-                        url: webUrl(job.web_url),
-                    };
-                }),
-            );
-
-            if (!hasNextPage(response) || budget.pages <= 0) {
-                return { checks, total: totalOf(response, (page - 1) * GITLAB_PAGE_SIZE + rows.length) };
-            }
-
-            budget.pages -= 1;
-        }
-    };
-
-    /**
-     * A pipeline's jobs, and those of the pipelines it starts: a child's own jobs, and its children's, stand in for the job that
-     * started it. A child in another project, past the budget, or with no jobs of its own (its file was refused) is that one job.
-     */
-    const listPipeline = async (request: HostRequest, pipeline: Pipeline, prefix: string, budget: ChecksBudget): Promise<Checks> => {
-        const { checks, total: jobs } = await listJobs(request, pipeline, prefix, budget);
-        const response = await request(`${api}/projects/${String(pipeline.project)}/pipelines/${String(pipeline.id)}/bridges`, {
-            query: { per_page: GITLAB_PAGE_SIZE },
-        });
-        const rows = await readList(response);
-        let total = jobs + totalOf(response, rows.length);
-
-        for (const bridge of readable(bridgeSchema, rows)) {
-            const name = `${prefix}${bridge.name}`;
-            const child = bridge.downstream_pipeline;
-            let inner: Checks = { checks: [], total: 0 };
-
-            if (child?.project_id === pipeline.project && budget.children > 0) {
-                budget.children -= 1;
-                inner = await listPipeline(request, { id: child.id, project: pipeline.project }, `${name} / `, budget);
-            }
-
-            if (inner.checks.length === 0) {
-                checks.push({ id: null, name, required: bridge.allow_failure !== true, state: jobStateOf(bridge), url: webUrl(bridge.web_url) });
-            } else {
-                // The starting job is done while its child is not: the pipeline does not wait for the child, so nothing in it is required.
-                const holds = bridge.allow_failure !== true && (bridge.status !== "success" || child?.status === "success");
-
-                checks.push(...inner.checks.map((check) => (holds ? check : { ...check, required: false })));
-                total += inner.total - 1;
-            }
-        }
-
-        return { checks, total };
-    };
-
-    const listChecks = async (request: HostRequest, ref: PullRequestRef, headSha: string, maxPages = 1): Promise<CheckSummary> => {
-        const mergeRequest = await readMergeRequest(request, ref);
-
-        // The pipeline is the merge request's newest, so it says nothing about an earlier head.
-        if (headOf(mergeRequest) !== headSha) {
-            throw new HostApiError("The merge request moved on from that commit", 409);
-        }
-
-        const required = { complete: true, patterns: [] };
-        const newest = mergeRequest.head_pipeline;
-
-        // Counted but not listed: checks the user may not see are not "no checks".
-        if (newest === undefined) {
-            return { checks: [], required, total: 1 };
-        }
-
-        if (newest === null) {
-            return { checks: [], required, total: 0 };
-        }
-
-        const whole = (state: CheckState, url: string | null): CheckRun => {
-            return { id: null, name: "Pipeline", required: true, state, url };
-        };
-        // Until a push has a pipeline of its own the REST answer still names the last commit's. GraphQL names the head's or none.
-        const { mergeRequest: current } = await askGraphql(request, HEAD_PIPELINE_QUERY, mergeRequest, headPipelineSchema);
-
-        if (current?.headPipeline?.id.split("/").at(-1) !== String(newest.id)) {
-            return { checks: [whole("pending", null)], required, total: 1 };
-        }
-
-        // Nothing in it ran (`[skip ci]`, or only jobs a person may start), which is no result: skipped checks alone read as passed.
-        if (newest.status === "skipped") {
-            return { checks: [], required, total: 0 };
-        }
-
-        const { checks, total } = await listPipeline(request, { id: newest.id, project: newest.project_id }, "", {
-            children: MAX_CHILD_PIPELINES,
-            pages: maxPages - 1,
-        });
-        const state = jobStateOf(newest);
-        const counted = new Set(checks.filter((check) => check.required !== false).map((check) => check.state));
-        const failed = state === "failure" || state === "cancelled";
-        const accounted = failed ? counted.has("failure") || counted.has("cancelled") : state !== "pending" || counted.has("pending");
-        const explained = checks.length > 0 && accounted;
-
-        // The pipeline's own result, where the listed jobs do not account for it: a refused file, or jobs an outside CI reported.
-        return explained ? { checks, required, total } : { checks: [...checks, whole(state, webUrl(newest.web_url))], required, total: total + 1 };
-    };
-
     return {
         apiOrigin: host.origin,
         ...gitlabChanges(host, listReviewers),
+        ...gitlabChecks(host),
         ...gitlabComments(host),
         ...gitlabMerge(host),
         ...reviews,
@@ -483,7 +312,6 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
         getPullRequest,
         headers: { Accept: "application/json", "User-Agent": "neore-chat" },
         kind: "gitlab",
-        listChecks,
         listCommits: async (request, ref, page) => {
             const current = clampPage(page, MAX_COMMIT_PAGE);
             const readPage = async (at: number): Promise<Response> =>

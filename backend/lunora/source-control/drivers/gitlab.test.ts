@@ -242,12 +242,19 @@ describe("checks", () => {
 
     // Seen: right after a push the merge request still names the last commit's pipeline.
     it("does not report an earlier commit's pipeline for the new head", async () => {
-        await expect(checksFrom("success", { ...pipeline(6, [job(1, "build", "success")]), "/api/graphql": graphql({ headPipeline: null }) })).resolves.toEqual(
-            {
-                checks: [[null, "Pipeline", "pending", true]],
-                total: 1,
-            },
-        );
+        const pushed = (minutesAgo: number) => {
+            const createdAt = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+
+            return checksFrom("success", {
+                "/api/graphql": graphql({ headPipeline: null }),
+                ...pipeline(6, [job(1, "build", "success")]),
+                [`${MR}/versions`]: [{ created_at: createdAt, head_commit_sha: HEAD }],
+            });
+        };
+
+        await expect(pushed(1)).resolves.toEqual({ checks: [[null, "Pipeline", "pending", true]], total: 1 });
+        // No rule matched the push, so none will come: waiting for one would never end.
+        await expect(pushed(60)).resolves.toEqual({ checks: [], total: 0 });
     });
 
     it("tells pipelines the user may not see from none", async () => {
