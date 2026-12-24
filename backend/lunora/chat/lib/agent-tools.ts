@@ -30,6 +30,8 @@ import type { DeviceToolsResult } from "./device-tools";
 import { buildDeviceTools } from "./device-tools";
 import type { AutoApprovals } from "./low-risk-approval";
 import { createRunLowRiskCheck } from "./low-risk-check";
+import { sharedServerKeys } from "../../projects/tool-choice-rules";
+import { readRunProjectToolChoice } from "./project-tool-choice";
 import type { McpToolLabels } from "./mcp-tool-labels";
 import type { MCPServerConfig } from "./mcp-tools";
 import { mcpToolOrigin } from "./mcp-tool-fingerprint";
@@ -136,6 +138,12 @@ export interface BuildAgentToolsOptions {
      * the result still has the tool. A promise, because the rows come with the run's context, which loads while the tools are built.
      */
     procedures?: Promise<ProcedureOffer> | ProcedureOffer;
+    /**
+     * A project the SERVER knows this run belongs to, when its chat does not say (a task's own project, whose thread does not exist yet):
+     * the person's own choice of servers for it narrows the run (`project-tool-choice.ts`). Never a client's value. The project of the
+     * run's thread (`threadId`, else `permissionModeThreadId`, else the bot lookup's thread: a sub-agent child's lead) is read as well.
+     */
+    projectId?: string;
     /** Ask for the connectors this run could not use (`BuildAgentToolsResult.signedOutConnectors`): the interactive chat run only. */
     reportSignedOutConnectors?: boolean;
     searchMode: SearchMode;
@@ -305,6 +313,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         permissionModeThreadId,
         permissionModeUserId,
         procedures,
+        projectId,
         searchMode,
         skillTools,
         snapshot,
@@ -362,10 +371,20 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         };
     }
 
+    // The person's own choice of servers for the run's project, started beside the preference reads (after the cap, so an `off` run
+    // starts nothing). The connector read below awaits it, so a server it leaves out is never connected, signed in or refreshed. Never
+    // rejects: a failed read keeps no server. The project is the run's thread's (a group turn's, a sub-agent child's lead) or a task's own.
+    const choiceThreadId = threadId ?? permissionModeThreadId ?? botLookup.threadId;
+    const projectChoiceRead = readRunProjectToolChoice(ctx, {
+        ...(projectId !== undefined && { projectId }),
+        ...(choiceThreadId !== undefined && { threadId: choiceThreadId }),
+        userId,
+    });
+
     const [allMcpServers, overrides, timedGrants] = await preferences;
 
     const selectionRead = readBotToolSelection(ctx, botLookup, userId);
-    const [quickCheckOn, connectorRun, pullRequestTools, threadMode, runToolSelection, ownerChatTools] = await Promise.all([
+    const [quickCheckOn, connectorRun, pullRequestTools, threadMode, runToolSelection, ownerChatTools, projectChoice] = await Promise.all([
         // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
         // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
         headless || origin === "outside_agent" || threadId === undefined || permissionCap !== "auto"
@@ -384,10 +403,15 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                   }),
         // A broken connector must never take the run down with it. A connector the bot could keep no tool of is not set up at
         // all: no token is obtained or refreshed for it, and a failed refresh is not recorded against its grant.
-        selectionRead
-            .then(async (read) => {
+        Promise.all([selectionRead, projectChoiceRead])
+            .then(async ([read, choice]) => {
                 const picked = read?.selection;
-                const keep = picked ? (slug: string) => selectionMayKeepServer(picked, connectorServerKey(slug)) : undefined;
+                // The bot's pick and the person's choice for the run's project narrow the same set: a connector either leaves out is not set up,
+                // and not reported as signed out either.
+                const keep =
+                    picked || choice.narrows
+                        ? (slug: string) => (!picked || selectionMayKeepServer(picked, connectorServerKey(slug))) && choice.keepsConnector(slug)
+                        : undefined;
                 const built = await getConnectorMcpServers(ctx, userId, keep);
 
                 // Read after the servers are built, so a grant this run just found dead is already marked. The rollout flag is asked
@@ -428,6 +452,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                   }),
         selectionRead,
         offeredOwnerChatTools(ctx, { headless, origin, snapshot, threadId, userId }),
+        projectChoiceRead,
     ]);
 
     const { servers: connectorServers, signedOut: signedOutConnectors } = connectorRun;
@@ -439,12 +464,16 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     );
 
     const savedUrls = (allMcpServers as MCPServerConfig[]).map((server) => server.url);
+    // Addresses two saved servers share: a project's choice naming one keeps neither (it cannot name one server alone).
+    const sharedKeys = sharedServerKeys(savedUrls);
     // `savedUrls` are the RUNNING user's; in a collaborator's run the owner's saved keys tell what an exclusion still names.
     const selectionOwner = { runs: runToolSelection?.ownerId === userId, serverKeys: runToolSelection?.ownerServerKeys ?? [] };
     // A server none of whose tools the bot could keep is not connected to: nothing is listed only to be dropped below. Judged by
     // the key its tools are matched by below, so a server that keeps none of them (`""`) is not connected to either.
+    // Nor one the person left out of this project's chats (`projectChoice`): the same test decides which servers get a token below.
     const botMayKeep = (server: MCPServerConfig): boolean =>
-        !botToolSelection || selectionMayKeepServer(botToolSelection, selectionServerKey(botToolSelection, server, savedUrls, selectionOwner));
+        projectChoice.keepsServer(server, sharedKeys) &&
+        (!botToolSelection || selectionMayKeepServer(botToolSelection, selectionServerKey(botToolSelection, server, savedUrls, selectionOwner)));
 
     // Bearer tokens for servers the user signed in to. The FULL list, so a grant whose server was removed is recognised as
     // orphaned and revoked; a server the bot keeps nothing of gets no token, so its grant is never refreshed or marked.

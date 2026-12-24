@@ -23,7 +23,17 @@ const state = vi.hoisted(() => {
         config: null as MCPServerConfig | null,
         connects: 0,
         crossed: [] as string[],
+        /** The caller's connected apps (`connectors_store:listConnectorGrants`). */
+        grants: [{ name: "Notion", slug: "notion" }] as { name: string; slug: string }[],
+        /** The `keep` the proxy passed when it resolved the server, so a server left out is given no token. */
+        lastKeep: undefined as
+            | { connector?: (slug: string) => boolean; server?: (server: { name: string; url: string }, shared: ReadonlySet<string>) => boolean }
+            | undefined,
         overrides: {} as Record<string, string>,
+        /** The caller's own choice per project (`projects_tool_choice:getProjectToolKeys`): absent = none; `"fail"` throws. */
+        projectChoices: {} as Record<string, "fail" | string[]>,
+        /** The caller's saved servers by name and address (`projects_tool_choice:getSavedServerList`); `"fail"` throws. */
+        savedList: [] as "fail" | { name: string; url: string }[],
         /** The caller's own saved servers (`bots_functions:getSavedMcpServerUrls`); `"fail"` throws. */
         savedServers: [] as "fail" | { name: string; url: string }[],
         seenTokens: [] as string[],
@@ -33,6 +43,8 @@ const state = vi.hoisted(() => {
             connectorAccess?: { connectorSlug: string; level: string }[];
             mode: string | null;
             organizationId?: string | null;
+            /** The project the chat is in, read with the thread. */
+            projectId?: string | null;
             /** The selection of the chat's bot and the bot's owner, read with the thread on its own shard. */
             toolSelection?: { ownerId: string; ownerServerKeys: string[]; selection: { allow?: string[]; exclude: string[] } } | null;
         },
@@ -83,7 +95,11 @@ vi.mock("../../lib/rate-limiter", () => {
 
 vi.mock("../../connectors/lib/user-mcp-servers", () => {
     return {
-        findUserMcpServer: async (_ctx: unknown, userId: string, name: string) => (userId === "alice" && state.config?.name === name ? state.config : null),
+        findUserMcpServer: async (_ctx: unknown, userId: string, name: string, keep?: typeof state.lastKeep) => {
+            state.lastKeep = keep;
+
+            return userId === "alice" && state.config?.name === name ? state.config : null;
+        },
         findUserMcpServerIdentity: async (_ctx: unknown, userId: string, name: string) =>
             userId === "alice" && state.config?.name === name ? { connectorSlug: state.config.connectorSlug, name: state.config.name } : null,
     };
@@ -149,7 +165,7 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => {
 // No session: the caller is in the personal space, which the proxy caps at auto.
 const context = {
     auth: { getIdentity: async () => null },
-    runQuery: async (ref: { __lunoraRef?: string }, args?: { connectorSlug?: string }) => {
+    runQuery: async (ref: { __lunoraRef?: string }, args?: { connectorSlug?: string; projectId?: string }) => {
         if (ref.__lunoraRef === "chat_tool_permissions:getThreadPermissionModeForApp") {
             return { connectorAccess: [], ...state.thread };
         }
@@ -164,6 +180,32 @@ const context = {
             }
 
             return state.savedServers.map((server) => server.url);
+        }
+
+        if (ref.__lunoraRef === "projects_tool_choice:getProjectToolKeys") {
+            const found = state.projectChoices[(args as { projectId?: string } | undefined)?.projectId ?? ""];
+
+            if (found === "fail") {
+                throw new Error("settings unavailable");
+            }
+
+            return found ?? null;
+        }
+
+        if (ref.__lunoraRef === "projects_tool_choice:getSavedServerList") {
+            if (state.savedList === "fail") {
+                throw new Error("preferences unavailable");
+            }
+
+            return state.savedList;
+        }
+
+        if (ref.__lunoraRef === "connectors_store:listConnectorGrants") {
+            return state.grants;
+        }
+
+        if (ref.__lunoraRef === "projects_tool_choice:hasProjectToolChoice") {
+            return Object.keys(state.projectChoices).length > 0;
         }
 
         if (ref.__lunoraRef === "bots_functions:hasBotWithToolSelection") {
@@ -232,6 +274,10 @@ beforeEach(() => {
     state.accessFails = false;
     state.botWithSelection = false;
     state.savedServers = [];
+    state.projectChoices = {};
+    state.savedList = [];
+    state.lastKeep = undefined;
+    state.grants = [{ name: "Notion", slug: "notion" }];
 });
 
 describe("MCP Apps proxy with an OAuth grant", () => {
@@ -574,6 +620,111 @@ describe("MCP Apps proxy with an OAuth grant", () => {
         expect(kept.status).toBe(200);
         expect(excluded.status).toBe(403);
         expect(state.connects).toBe(connectsBefore);
+    });
+
+    describe("the person's own choice of servers for the chat's project", () => {
+        const call = async (extra: object = {}) =>
+            await callMCPToolFromAppHttpAction(context, post({ arguments: {}, serverName: "Notion", toolName: "search", ...extra }));
+        const callStatus = async (): Promise<number> => {
+            const { status } = await call();
+
+            return status;
+        };
+        const bareStatus = async (): Promise<number> => {
+            const { status } = await callMCPToolFromAppHttpAction(context, bare("search"));
+
+            return status;
+        };
+
+        beforeEach(() => {
+            oauthConfig("fresh");
+            state.thread = { allowed: true, mode: null, organizationId: null, projectId: "project-1" };
+        });
+
+        it("runs a call when the project has no choice or lists the server, and none when the chat has no project", async () => {
+            expect(await callStatus()).toBe(200);
+
+            state.projectChoices = { "project-1": ["connector=notion"] };
+            expect(await callStatus()).toBe(200);
+
+            state.thread = { allowed: true, mode: null, organizationId: null, projectId: null };
+            state.projectChoices = { "project-1": [] };
+            expect(await callStatus()).toBe(200);
+        });
+
+        it("refuses a call to a server the choice leaves out, before its token is read or the server contacted", async () => {
+            state.projectChoices = { "project-1": ["mcp=https%3A%2F%2Fdocs.example%2Fmcp"] };
+
+            const response = await call();
+
+            expect(response.status).toBe(403);
+            expect(state.connects).toBe(0);
+        });
+
+        it("refuses every server under an empty list", async () => {
+            state.projectChoices = { "project-1": [] };
+
+            expect(await callStatus()).toBe(403);
+            expect(state.connects).toBe(0);
+        });
+
+        it("refuses, as unavailable, when the choice cannot be read", async () => {
+            state.projectChoices = { "project-1": "fail" };
+
+            const response = await call();
+
+            expect(response.status).toBe(503);
+            expect(state.connects).toBe(0);
+        });
+
+        it("sets up only what the choice keeps: a server left out gets no token read or renewed", async () => {
+            state.projectChoices = { "project-1": ["connector=notion"] };
+            state.savedList = [{ name: "Docs", url: "https://docs.example/mcp" }];
+
+            expect(await callStatus()).toBe(200);
+            expect(state.lastKeep?.connector?.("notion")).toBe(true);
+            expect(state.lastKeep?.connector?.("slack")).toBe(false);
+            expect(state.lastKeep?.server?.({ name: "Docs", url: "https://docs.example/mcp" }, new Set())).toBe(false);
+            // The set the lookup passes in is the one that counts: a listed server whose address that list shares is refused.
+            expect(state.lastKeep?.server?.({ name: "Docs", url: "https://docs.example/mcp" }, new Set(["mcp=https%3A%2F%2Fdocs.example%2Fmcp"]))).toBe(false);
+        });
+
+        it("refuses a call to a saved server the choice leaves out, and to one whose address another saved server shares", async () => {
+            const shared = "https://docs.example/mcp";
+
+            state.savedList = [
+                { name: "Docs", url: shared },
+                { name: "Docs copy", url: shared },
+                { name: "Mail", url: "https://mail.example/mcp" },
+            ];
+            state.projectChoices = { "project-1": ["mcp=https%3A%2F%2Fdocs.example%2Fmcp"] };
+
+            for (const serverName of ["Docs", "Docs copy", "Mail"]) {
+                const { status } = await call({ serverName });
+
+                expect(status).toBe(403);
+            }
+
+            expect(state.connects).toBe(0);
+        });
+
+        it("refuses, as unavailable, when the saved servers cannot be read: a failed read never counts a server as kept", async () => {
+            state.projectChoices = { "project-1": ["connector=notion"] };
+            state.savedList = "fail";
+
+            const response = await call();
+
+            expect(response.status).toBe(503);
+            expect(state.connects).toBe(0);
+        });
+
+        it("refuses a call that names no chat when the person keeps any choice, and runs it when they keep none", async () => {
+            state.projectChoices = { "project-1": ["connector=notion"] };
+            expect(await bareStatus()).toBe(403);
+
+            state.projectChoices = {};
+            expect(await bareStatus()).toBe(200);
+        });
     });
 
     it("holds a collaborator's app call in the owner's bot chat to the bot's selection, read on the owner's shard", async () => {

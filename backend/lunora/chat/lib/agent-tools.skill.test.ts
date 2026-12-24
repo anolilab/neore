@@ -97,7 +97,10 @@ let overrides: Record<string, string>;
 const noBot = (runQuery: (reference: unknown, args: never) => unknown): ActionCtx =>
     ({
         runQuery: async (reference: unknown, args: never) =>
-            reference === internal.bots.functions.getBotToolSelectionForRun ? null : await runQuery(reference, args),
+            // No bot, and a chat in no project: neither takes a turn of the sequenced answers below.
+            reference === internal.bots.functions.getBotToolSelectionForRun || reference === internal.projects.tool_choice.getRunProjectId
+                ? null
+                : await runQuery(reference, args),
     }) as unknown as ActionCtx;
 
 const fakeCtx = (): ActionCtx => {

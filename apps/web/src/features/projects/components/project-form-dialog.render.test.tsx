@@ -110,6 +110,11 @@ vi.mock("@/features/projects/components/project-worktree-option", () => {
     return { default: () => null };
 });
 
+// The servers and apps choice reads the backend and the person's servers (`project-tools-option.render.test.tsx`).
+vi.mock("@/features/projects/components/project-tools-option", () => {
+    return { default: () => null };
+});
+
 vi.mock("@/features/chat/model-settings/reasoning-effort-selector", () => {
     return { ReasoningEffortSelector: () => null };
 });

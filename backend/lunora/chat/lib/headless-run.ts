@@ -272,6 +272,12 @@ export interface HeadlessRunOptions {
      * of being removed for not being named.
      */
     toolAllowlistKeepsMcp?: boolean;
+    /**
+     * The project the run is for when its chat does not exist yet (a task's own): the person's choice of servers for it narrows the
+     * run's tools (`chat/lib/project-tool-choice.ts`). Set by the server from the task row, never from a client. A run that continues a
+     * thread is narrowed by that thread's project as well.
+     */
+    toolProjectId?: string;
     tools: "headless" | "none";
     /** The skill the usage page files this run under; absent = the plain assistant. */
     usageSkill?: ReplySkill;
@@ -403,6 +409,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               ...(continuedThreadId !== undefined && { threadId: continuedThreadId }),
               // Only for a model that calls tools: the list without the tool would name files nothing can read.
               ...(modelSupportsTools(model) && options.projectInstructions && { instructions: options.projectInstructions.instructions }),
+              ...(options.toolProjectId !== undefined && { projectId: options.toolProjectId }),
               ...(options.approvedTools && { headlessApproved: options.approvedTools }),
               ...(options.pauseForApproval && { headlessCanAsk: true }),
               // A question only in a chain the owner's own chat turn started (`chainMayAskQuestions`), at any depth.
