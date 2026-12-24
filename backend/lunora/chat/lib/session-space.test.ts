@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { sessionPolicySpace } from "./session-space";
+import { readableThreadId, sessionPolicySpace } from "./session-space";
 
 const THREAD = { organizationId: "thread-org", userId: "owner" };
 
@@ -65,5 +65,43 @@ describe("sessionPolicySpace", () => {
         await expect(sessionPolicySpace(ctxOf({ sessionId: "s1" }, { organizationId: "org-1" }, null), "collaborator", "t1", true)).rejects.toMatchObject({
             name: "OrganizationModelPolicyError",
         });
+    });
+});
+
+describe("readableThreadId", () => {
+    /** A ctx that answers the thread read with `thread` and the read gate with `outcome`. */
+    const readerCtx = (thread: object | null, outcome: "denied" | "locked" | "ok") => {
+        const runQuery = vi.fn(async (reference: unknown) => (JSON.stringify(reference).includes("gateThreadAction") ? { outcome } : thread));
+
+        return { ctx: { runQuery } as never, runQuery };
+    };
+
+    it("is no chat when none is named", async () => {
+        const { ctx, runQuery } = readerCtx(THREAD, "ok");
+
+        await expect(readableThreadId(ctx, "user")).resolves.toBeUndefined();
+        expect(runQuery).not.toHaveBeenCalled();
+    });
+
+    it("keeps a chat the caller owns without asking the gate", async () => {
+        const { ctx, runQuery } = readerCtx({ ...THREAD, userId: "user" }, "denied");
+
+        await expect(readableThreadId(ctx, "user", "t1")).resolves.toBe("t1");
+        expect(runQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a chat another person owns when the caller passes the read gate", async () => {
+        await expect(readableThreadId(readerCtx(THREAD, "ok").ctx, "collaborator", "t1")).resolves.toBe("t1");
+    });
+
+    it("drops a chat the caller may not read, so naming it picks no space", async () => {
+        await expect(readableThreadId(readerCtx(THREAD, "denied").ctx, "stranger", "t1")).resolves.toBeUndefined();
+        await expect(readableThreadId(readerCtx(THREAD, "locked").ctx, "stranger", "t1")).resolves.toBeUndefined();
+    });
+
+    it("drops a chat that cannot be found, leaving the session's space", async () => {
+        const { ctx } = readerCtx(null, "ok");
+
+        await expect(readableThreadId(ctx, "user", "gone")).resolves.toBeUndefined();
     });
 });

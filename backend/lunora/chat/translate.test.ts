@@ -15,9 +15,10 @@ import { MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE } from "./lib/model-filter-rules
 import { MAX_TRANSLATION_OUTPUT_TOKENS, translationOutputTokens } from "./lib/translate-message";
 import { TRANSLATE_GUEST_MESSAGE, translateMessage } from "./translate";
 
-const { generateText, registry, sessionFrom, users } = vi.hoisted(() => {
+const { generateText, modelSpaces, registry, sessionFrom, users } = vi.hoisted(() => {
     return {
         generateText: vi.fn(),
+        modelSpaces: [] as unknown[],
         registry: new Map<string, unknown>(),
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId
@@ -33,6 +34,23 @@ vi.mock("./lib/session-organization", async (importOriginal) => {
         ...(await importOriginal<Record<string, unknown>>()),
         readSessionOrganization: async () => {
             return { kind: "personal" };
+        },
+    };
+});
+// Records the space each utility-model lookup is made in. A personal space runs the real lookup; an organization's list is not under test.
+vi.mock("./lib/model-filter-rules", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./lib/model-filter-rules")>();
+
+    return {
+        ...original,
+        getUtilityModelForUser: async (...args: Parameters<typeof original.getUtilityModelForUser>) => {
+            modelSpaces.push(args[2].space);
+
+            if (args[2].space.organizationId !== null) {
+                return {};
+            }
+
+            return await original.getUtilityModelForUser(...args);
         },
     };
 });
@@ -116,6 +134,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    modelSpaces.length = 0;
     harness.close();
     users.clear();
     generateText.mockReset();
@@ -159,6 +178,53 @@ describe("translateMessage", () => {
         await translate(MEMBER, "Hello world");
 
         expect(generateText.mock.calls[0]?.[0]).toMatchObject({ maxOutputTokens: translationOutputTokens("Hello world") });
+    });
+});
+
+describe("translateMessage in a named chat", () => {
+    const OWNER = "owner-1";
+    const SHARED_CHAT = { organizationId: "org-1", userId: OWNER };
+
+    /** The chat read answers `thread`, and the read gate `outcome`, for whoever asks. */
+    const stubChat = (thread: object | null, outcome: "denied" | "locked" | "ok") => {
+        registry.set(
+            "agent_threads:getThreadInternal",
+            internalQuery.input({ threadId: v.string() }).query(async () => thread),
+        );
+        registry.set(
+            "chat_functions:gateThreadAction",
+            internalQuery.input({ level: v.string(), threadId: v.string(), userId: v.string() }).query(async () => {
+                return { outcome };
+            }),
+        );
+    };
+
+    const translateIn = async (userId: string, threadId: string) =>
+        await harness
+            .withIdentity({ userId } as never)
+            .action(translateMessage as never, { messageId: "m1", targetLanguage: "de", text: "Hello world", threadId } as never);
+
+    it("applies the organization of a shared chat to a collaborator who may read it, judged by the owner's membership", async () => {
+        stubChat(SHARED_CHAT, "ok");
+
+        await translateIn(MEMBER, "t1");
+
+        expect(modelSpaces).toEqual([{ organizationId: "org-1", policyUserId: OWNER }]);
+    });
+
+    it("ignores a chat the caller may not read, so naming it picks no space", async () => {
+        stubChat(SHARED_CHAT, "denied");
+
+        await translateIn(MEMBER, "t1");
+
+        expect(modelSpaces).toEqual([{ organizationId: null }]);
+    });
+
+    it("translates from the session's space when the chat cannot be found, not with the policy refusal", async () => {
+        stubChat(null, "ok");
+
+        await expect(translateIn(MEMBER, "gone")).resolves.toMatchObject({ translation: "Hallo Welt" });
+        expect(modelSpaces).toEqual([{ organizationId: null }]);
     });
 });
 

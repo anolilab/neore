@@ -8,6 +8,8 @@
  * stored is the canonical re-serialisation of the parsed result, so code that
  * reads it back can assume a valid document.
  */
+import { PROVIDER_KINDS } from "@neore/ai/models";
+
 import { compareStrings } from "../../lib/collections";
 import { MAX_LENGTH } from "../../lib/validators";
 
@@ -312,6 +314,32 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
     }
 
     return { ok: true, policy };
+};
+
+/** The provider ids a policy can name: every provider that serves a run (`external` is listed-only and serves none). */
+export const POLICY_PROVIDER_IDS: ReadonlyArray<string> = PROVIDER_KINDS.filter((id) => id !== "external");
+
+/**
+ * `parseOrganizationPolicy` for a WRITE: also refuses a `providers.allowed` id no provider has. A list that names none would save and
+ * then refuse every model call. Reads keep the lenient parser, so a stored document with an unknown id still reads and still fails
+ * closed.
+ */
+export const parseOrganizationPolicyForSave = (text: string): PolicyParseResult => {
+    const parsed = parseOrganizationPolicy(text);
+
+    if (!parsed.ok) {
+        return parsed;
+    }
+
+    const unknown = parsed.policy.providers?.allowed.filter((id) => !POLICY_PROVIDER_IDS.includes(id));
+
+    if (unknown === undefined || unknown.length === 0) {
+        return parsed;
+    }
+
+    return fail(
+        `providers.allowed names ${unknown.map((id) => show(id)).join(", ")}, which no provider has. Valid provider ids: ${POLICY_PROVIDER_IDS.join(", ")}. Claude models are served through "openrouter".`,
+    );
 };
 
 /** The text a valid policy is stored as. Key order is fixed by the parser, so equal policies store equal text. */

@@ -1,3 +1,5 @@
+import type { Id } from "../../_generated/dataModel";
+import { internal } from "../../_generated/internal";
 import type { ActionCtx } from "../../_generated/server";
 import type { PolicySpace } from "./policy-space";
 import { spaceOfSession, threadPolicySpace } from "./policy-space";
@@ -30,4 +32,30 @@ export const sessionPolicySpace = async (
     }
 
     return spaceOfSession(session);
+};
+
+/**
+ * The chat a caller may read, for a session action that is not the chat's own run (translating a reply, speaking one): the id back
+ * when the chat is the caller's or they pass the read gate (a collaborator, a grantee), else `undefined`. A chat that is not found,
+ * or that the caller may not read, is ignored, so naming one cannot pick a looser space; the action then works from the session's
+ * space. Hand the result to `sessionPolicySpace` with `admitted`.
+ */
+export const readableThreadId = async (ctx: Pick<ActionCtx, "runQuery">, userId: string, threadId?: string): Promise<string | undefined> => {
+    if (threadId === undefined) {
+        return undefined;
+    }
+
+    const thread = await ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
+
+    if (thread === null) {
+        return undefined;
+    }
+
+    if (thread.userId === userId) {
+        return threadId;
+    }
+
+    const gate = await ctx.runQuery(internal.chat.functions.gateThreadAction, { level: "read", threadId: threadId as Id<"threads">, userId });
+
+    return gate.outcome === "ok" ? threadId : undefined;
 };

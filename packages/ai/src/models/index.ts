@@ -128,4 +128,5 @@ export { resolveRetiredModelId, RETIRED_MODEL_ALIASES, RetiredAliasMap } from ".
 export { isSelectableTextModel, type ModelCandidate } from "./selectable-text-model";
 export { isVisiblePart } from "./stream-parts";
 export type { AgentConfig, ContextOptions, ModelDefinition, ProviderKind, StorageOptions, UsageHandler } from "./types";
+export { PROVIDER_KINDS } from "./types";
 export { LEGACY_WORKFLOW_MODELS, MEDIA_DEFAULT_MODELS, resolveWorkflowModel, WORKFLOW_KIND_ACCEPTS, type WorkflowModelKind } from "./workflow-defaults";

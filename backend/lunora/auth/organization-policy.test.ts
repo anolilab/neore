@@ -126,6 +126,17 @@ describe("providers in the stored policy", () => {
     });
 });
 
+describe("provider ids on save", () => {
+    it("refuses an id no provider has and stores nothing, naming the valid ids", async () => {
+        await expect(write(OWNER, { providers: { allowed: ["anthropic"] }, schemaVersion: 1 })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: expect.stringContaining("openrouter"),
+        });
+        await expect(write(OWNER, { providers: { allowed: ["OpenAI"] }, schemaVersion: 1 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        expect(await rowsOf(ORG)).toHaveLength(0);
+    });
+});
+
 describe("setOrganizationPolicy", () => {
     it("lets the owner store a policy in the active organization", async () => {
         await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 1 });
