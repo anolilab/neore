@@ -254,18 +254,19 @@ describe("the list", () => {
         expect(document.body.textContent).not.toMatch(FORGOT);
     });
 
-    it("shows a list of exactly 200 rows, and the too-many state past it", async () => {
-        const many = (count: number) => Array.from({ length: count }, (_, index) => row(`f${String(index)}.ts`));
+    const many = (count: number) => Array.from({ length: count }, (_, index) => row(`f${String(index)}.ts`));
 
+    it("shows a list of exactly 200 rows", async () => {
         harness.reads["plan-1"] = planned(many(200));
-
-        const view = open();
+        open();
 
         await listIsShown();
         expect(screen.getAllByRole("checkbox")).toHaveLength(200);
-        view.unmount();
+    });
 
-        harness.calls = [];
+    // A test of its own: in one with the list of 200, that list came back from the query cache first, and drawing it again took
+    // longer than `findBy*` waits on a busy machine.
+    it("shows the too-many state past 200 rows", async () => {
         harness.reads["plan-1"] = planned(many(201));
         open();
 
