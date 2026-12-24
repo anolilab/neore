@@ -8,7 +8,7 @@ import { DEFAULT_MAIN_FONT, isMainFontId } from "./display-preferences";
  *
  * - `system` accent: the OS accent colour, offered only when the shell advertises `system-accent`. It is a
  *   per-device choice, so it is never written to `userSettings` (whose validator knows only the presets).
- * - With nothing chosen, the shell paints the OS accent and the system font instead of the brand lime and Geist.
+ * - With nothing chosen, the shell paints the OS accent and the system font instead of the brand ink and Geist.
  *   An explicit choice (here, or synced from the signed-in account) always wins; a synced one lasts only as long as
  *   that account stays signed in (`withoutSyncedChoices`).
  */

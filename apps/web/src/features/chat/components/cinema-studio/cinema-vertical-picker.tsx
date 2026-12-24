@@ -186,7 +186,7 @@ const CinemaVerticalPicker = <T extends string | number>({ isOpen, onChange, opt
                     {/* Hairline rules */}
                     <div className="bg-border/80 absolute top-0 right-3 left-3 h-px" />
                     <div className="bg-border/80 absolute right-3 bottom-0 left-3 h-px" />
-                    {/* Lime left accent — the cinema signature mark */}
+                    {/* Left accent — the cinema signature mark */}
                     <div className="bg-primary absolute top-2 bottom-2 left-0 w-[2px] rounded-r-sm" />
                     {/* Background tint */}
                     <div className="bg-muted/50 absolute inset-0" />

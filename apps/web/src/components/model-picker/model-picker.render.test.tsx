@@ -213,7 +213,7 @@ describe("ModelPicker guest banner", () => {
     it("offers sign-up when registration is open", () => {
         render(guestPicker());
 
-        expect(screen.getByRole("link", { name: "Subscribe for $8/mo to unlock all models." }).getAttribute("href")).toBe("/auth/sign-up");
+        expect(screen.getByRole("link", { name: "Subscribe to unlock all models." }).getAttribute("href")).toBe("/auth/sign-up");
     });
 
     it("keeps the visitor's invitation on the sign-up link", () => {
@@ -221,7 +221,7 @@ describe("ModelPicker guest banner", () => {
 
         render(guestPicker());
 
-        expect(screen.getByRole("link", { name: "Subscribe for $8/mo to unlock all models." }).getAttribute("href")).toBe("/auth/sign-up?invite=tok");
+        expect(screen.getByRole("link", { name: "Subscribe to unlock all models." }).getAttribute("href")).toBe("/auth/sign-up?invite=tok");
     });
 
     it("offers sign-in, not sign-up, under invite-only without an invitation", () => {
@@ -230,7 +230,7 @@ describe("ModelPicker guest banner", () => {
         render(guestPicker());
 
         expect(screen.getByRole("link", { name: "Sign in to unlock all models." }).getAttribute("href")).toBe("/auth/sign-in");
-        expect(screen.queryByRole("link", { name: "Subscribe for $8/mo to unlock all models." })).toBeNull();
+        expect(screen.queryByRole("link", { name: "Subscribe to unlock all models." })).toBeNull();
     });
 });
 

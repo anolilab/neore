@@ -1,6 +1,7 @@
 import type { SavedHostQuestion } from "@neore/backend/agent/ui-messages";
 import { Text, View } from "react-native";
 
+import { COLORS } from "../../lib/colors";
 import type { HostQuestionText } from "./text";
 import { hostQuestionText } from "./text";
 
@@ -46,7 +47,7 @@ export const HostQuestionsRecord = ({ locale, questions }: { locale?: string; qu
     return (
         <View accessibilityLabel={text.recordLabel} accessibilityRole="list" style={{ gap: 8, marginTop: 8 }}>
             {questions.map((question) => (
-                <View key={question.requestId} style={{ borderColor: "#ccc", borderRadius: 8, borderWidth: 1, gap: 4, padding: 8 }}>
+                <View key={question.requestId} style={{ borderColor: COLORS.line, borderRadius: 8, borderWidth: 1, gap: 4, padding: 8 }}>
                     <Text style={{ fontSize: 12, opacity: 0.7 }}>{outcomeOf(text, question.state)}</Text>
                     <Text selectable>{question.message}</Text>
                     {(question.answers ?? []).map((answer, index) => {

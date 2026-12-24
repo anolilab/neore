@@ -19,10 +19,12 @@ import {
     vAcpWorkCheckpoint,
     vAcpSessionStatus,
     vCheckpointStateRecord,
+    vGatewayTokenState,
     vHostEndReason,
     vHostEvent,
     vHostState,
     vLastRestore,
+    vMoveMarker,
     vStartFailure,
     vWorktreeState,
 } from "./acp/validators";
@@ -252,6 +254,45 @@ export const schema = defineSchema({
         .index("by_userId", ["userId"])
         .index("by_capturedAt", ["capturedAt"]),
 
+    // The ledger of the gateway tokens a host session was given (`acp/lib/gateway-token.ts`): one row per token minted. A row counts against the
+    // member's credits in ITS organization until `heldUntil`, by what the token can still cost (`holdOf`), so the tokens of one member together never
+    // hold more than their credits there. Never the token itself: only its SHA-256, the same hash the gateway stores. On the owner's shard, so one
+    // member's mints are serialised.
+    acpGatewayTokens: defineTable({
+        // The budget given, in microdollars (the gateway's unit).
+        budget: v.number(),
+        createdAt: v.number(),
+        // The session's device: a computer, or the server a session runs on.
+        deviceId: v.id("devices"),
+        expiresAt: v.number(),
+        // Until when the row can still count against the member's credits: a live token's expiry plus the settle window (a call it started
+        // reports its cost after it ends); once the gateway has been told to refuse a revoked token, that moment plus the window; at once for
+        // a token that was never given to anyone.
+        heldUntil: v.number(),
+        // The desktop's id for the session (`acpSessions.hostSessionId`).
+        hostSessionId: v.string(),
+        // The token's SHA-256 hex digest; the gateway revokes by it.
+        keyHash: v.string(),
+        organizationId: v.string(),
+        // The credits the backend has deducted for this token's own calls (the gateway's usage reports carry the token's reference): what of the token's
+        // settled spend is already in the member's `usedCredits`. Unset until its first report.
+        reportedCredits: v.optional(v.number()),
+        revokedAt: v.optional(v.number()),
+        // Set while the gateway still owes a revoke: when the row was revoked. The queued job clears it; the shard sweep queues the job again for a
+        // row that still has it (the queue gives up after three deliveries), and the budget stays held until the gateway has been told.
+        revokePendingSince: v.optional(v.number()),
+        // `pending` until the gateway has stored the token.
+        state: vGatewayTokenState,
+        threadId: v.id("threads"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId_heldUntil", ["userId", "heldUntil"])
+        .index("by_userId_hostSessionId", ["userId", "hostSessionId"])
+        .index("by_deviceId", ["deviceId"])
+        .index("by_expiresAt", ["expiresAt"])
+        .index("by_revokePendingSince", ["revokePendingSince"]),
+
     // One coding-agent session on a paired device (`acp/`): the thread it runs
     // in, which agent and folder (labels only; paths never leave the desktop) and
     // what it reported at the handshake. `hostSessionId` is the desktop's own id
@@ -304,6 +345,15 @@ export const schema = defineSchema({
         importedTurns: v.optional(v.number()),
         importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
         lastEventAt: v.optional(v.number()),
+        // A move of the chat into a worktree of its own is under way, or ended without a switch (`acp/lib/move-marker.ts`). Written on the newest session in
+        // the transaction that queues the `acp_move`; the switch itself ends this row, so the marker goes with it. Only the owner's chat has one.
+        move: v.optional(vMoveMarker),
+        // The divider a move wrote for the chat and the worktree it made, on the session the move opened: a session that never opens turns the divider
+        // into the "could not move" note and the chat goes on in the project folder (`acp/lib/move-end.ts#settleFailedMove`). Unset on every other session.
+        moveNoteId: v.optional(v.string()),
+        // The latest dry run's call on this session: its list of paths is that call's output until acknowledged or cleared, so a new plan, a removed
+        // computer and a deleted chat blank it (`acp/lib/move-plan.ts`).
+        movePlanCallId: v.optional(v.id("deviceCalls")),
         nativeSessionId: v.optional(v.string()),
         // The session ended while it was still `starting`: its start was refused, failed or lapsed, or the computer closed it, before its agent ever opened
         // (`acp/lib/calls.ts#endStartingSession`). The chat can go on: the next message opens a fresh session for the same agent, computer and folder

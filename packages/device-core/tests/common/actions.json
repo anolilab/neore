@@ -94,6 +94,62 @@
             "expect": { "status": "completed", "output": "inside\n", "exitCode": 0 }
         },
         {
+            "name": "a shell command writes git hooks and configuration like any other file",
+            "tool": "shell_run",
+            "input": { "command": "mkdir -p .git/hooks && echo hook > .git/hooks/pre-commit && echo cfg > .git/config && cat .git/hooks/pre-commit .git/config" },
+            "only": "sandboxed",
+            "expect": { "status": "completed", "output": "hook\ncfg\n", "exitCode": 0 }
+        },
+        {
+            "name": "a shell command writes a shell start-up file in the shared folder",
+            "tool": "shell_run",
+            "input": { "command": "echo startup > .zshrc && cat .zshrc" },
+            "only": "sandboxed",
+            "expect": { "status": "completed", "output": "startup\n", "exitCode": 0 }
+        },
+        {
+            "name": "write replaces the git configuration like any other file",
+            "tool": "fs_write",
+            "input": { "path": ".git/config", "content": "cfg2", "overwrite": true },
+            "only": "sandboxed",
+            "expect": { "status": "completed", "output": "wrote 4 bytes to {root}/.git/config" }
+        },
+        {
+            "name": "a shell command makes a second name for a file and a link to a folder",
+            "tool": "shell_run",
+            "input": { "command": "ln a.txt linked.txt && ln -s sub inner-link && echo made" },
+            "only": "sandboxed",
+            "expect": { "status": "completed", "output": "made\n", "exitCode": 0 }
+        },
+        {
+            "name": "write replaces a file that has a second name",
+            "tool": "fs_write",
+            "input": { "path": "linked.txt", "content": "via-link", "overwrite": true },
+            "only": "sandboxed",
+            "expect": { "status": "completed", "output": "wrote 8 bytes to {root}/linked.txt" }
+        },
+        {
+            "name": "the other name of that file shows the new content",
+            "tool": "fs_read",
+            "input": { "path": "a.txt" },
+            "only": "sandboxed",
+            "expect": { "status": "completed", "output": "via-link" }
+        },
+        {
+            "name": "write follows a link to a folder inside the shared folder",
+            "tool": "fs_write",
+            "input": { "path": "inner-link/via.txt", "content": "through" },
+            "only": "sandboxed",
+            "expect": { "status": "completed", "output": "wrote 7 bytes to {root}/sub/via.txt" }
+        },
+        {
+            "name": "read follows a link to a folder inside the shared folder",
+            "tool": "fs_read",
+            "input": { "path": "inner-link/via.txt" },
+            "only": "sandboxed",
+            "expect": { "status": "completed", "output": "through" }
+        },
+        {
             "name": "a shell command cannot write outside the shared folder",
             "tool": "shell_run",
             "input": { "command": "if { echo out > ../escaped.txt; } 2>/dev/null; then echo wrote; else echo blocked; fi" },

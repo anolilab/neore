@@ -1,0 +1,76 @@
+# Head-to-head: Neore's agent against two third-party agents
+
+Runs the coding eval (`apps/desktop/src/acp/eval`, see `../README.md`) with the same tasks, the same model (`claude-sonnet-5-6`) and the same prompt text for
+Neore's own agent, opencode and Claude Code. The third-party agents are not confined by Neore's sandbox, so each run starts one in a Linux container on
+this Mac (docker through colima) that sees only the run's task folder.
+
+| File                                | What it is                                                                                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Dockerfile`                        | One image per agent (`--target claude`, `--target opencode`): the registry's linux-aarch64 binary, sha256-checked, plus node, python3, cargo, go, git                                       |
+| `launch.sh`                         | The agents-file command: `docker run` with the flags below, ACP over stdin and stdout, the agent's stream copied to `$H2H_STATE/acp/`                                                       |
+| `proxy.mjs`                         | Metering proxy (127.0.0.1 only): forwards to the API, writes the usage numbers of every request, never a header or a body                                                                   |
+| `agents.template.json`              | The agents file: `claude-code`, `opencode` and `neore` (first-party, through the same proxy)                                                                                                |
+| `run.sh`                            | Starts the proxy with the key, builds the agents file, runs `eval:acp` live with `TMPDIR` under the output folder                                                                           |
+| `summarize.py`                      | Tables from the harness files and the proxy logs: success with intervals, turns, tokens by type, cost, wall time, paired differences by task                                                |
+| `proxy.test.mjs`, `launch.test.mjs` | `node --test evals/coding/head-to-head/proxy.test.mjs evals/coding/head-to-head/launch.test.mjs`: pricing, caps, nothing secret in the log; the real key never in the container's arguments |
+
+## Versions
+
+- Claude Code is the registry's `claude-acp` 0.119.2 (`@agentclientprotocol/claude-agent-acp`), whose release archive carries Claude Code 2.1.355.
+- opencode is the registry's `opencode` 2.6.7.
+- Both are read from `cdn.agentclientprotocol.com/registry/v1/latest/registry.json`; the Dockerfile refuses an archive whose sha256 differs.
+
+## Container flags
+
+`--rm -i --init --label h2h=1 --user <host uid>:<host gid> --cap-drop ALL --security-opt no-new-privileges --memory 4g --memory-swap 4g --cpus 2 --pids-limit 512
+--read-only`, tmpfs for the empty `/home/agent` (1 GB) and `/tmp` (2 GB, both `exec`), the default bridge network, and one bind mount: the task folder at its own
+absolute path. The home starts empty each run: nothing of the host's home, `~/.claude`, `~/.config`, `~/.ssh` or `~/.aws` is mounted.
+
+colima mounts only `$HOME` into its VM, so the eval's working copies must be under `$HOME`: `run.sh` sets `TMPDIR` to `<out>/tmp`, and `launch.sh` refuses a folder
+that is not a `neore-eval-*` or `neore-polyglot-*` folder under that root.
+
+## Key and cost
+
+The real key is read by `run.sh` into the proxy's environment and nowhere else. The agents get a placeholder key and a base address on the proxy
+(`http://host.docker.internal:<port>/r/<agent>__<working copy name>`), so the proxy's log has one line per request with the tokens by type, tagged by run.
+Prices come from an explicit table in `proxy.mjs`, the vendor's list prices ($2 / $10 per MTok for Sonnet 5.6 with cache read $0.10, 5-minute write $2.50, 1-hour write $4;
+Haiku 5.5 $0.10 / $0.50 with read $0.01 and writes $0.125 and $0.20, and $0.50 / $2.50 for a request whose prompt is over 100,000 tokens). A message call that names any other model is
+refused (403) before it leaves, and the proxy refuses (403) a run past `H2H_RUN_MAX_USD` and everything past `H2H_TOTAL_MAX_USD`. It never retries and never works around a limit: a 429 or a 5xx goes back to the agent as it came.
+
+Over ACP both agents also report their own dollar cost, which the harness records; in the smoke the Claude Code figure equals the proxy's to four places.
+
+## Run
+
+```sh
+docker build -f evals/coding/head-to-head/Dockerfile --target claude   -t neore-h2h-claude   "$(mktemp -d)"   # an empty folder is the build context
+docker build -f evals/coding/head-to-head/Dockerfile --target opencode -t neore-h2h-opencode "$(mktemp -d)"
+H2H_KEY_FILE=<file holding the key> H2H_OUT=<new folder> H2H_AGENT_IDS="claude-code opencode" \
+  EVAL_ACP_RUNS=2 EVAL_ACP_TASKS=ts-01-tag-case EVAL_ACP_MAX_RUNS=4 EVAL_ACP_MAX_COST_USD=3 evals/coding/head-to-head/run.sh
+```
+
+The eval needs the workspace packages and, for the first-party agent, the `device-core-node` addon and a host bundle (`../README.md`).
+
+## Second comparison: what changed (2026-12-24)
+
+- **Proxy.** It prices from an explicit table (`claude-sonnet-5-6`, `claude-haiku-5-5` with its long-prompt tier) and refuses any other model, and a body over 16 MB. A request that ends early or without usage is counted once, at the usage seen or at an estimate of its input tokens (a quarter of the body's bytes, a lower bound; a 200 answer to a `count_tokens` call, which no run made, would also be counted at that estimate), and says `partial` or `estimated` in the log. `run.sh` records the proxy file's sha256 and the commit in `logs/`. Versions: the first comparison ran the first proxy (the version committed as `ec460597bb`, before the commit was amended to `79b0f1a601` with the hardening; it priced every model as Sonnet, forwarded any path of a tagged request, and counted a request only when its answer ended); the second ran sha256 `d49aff2c...` (commit `5ddde6bf0c`). The hardening of `79b0f1a601` (path allow-list, tagged paths only, one count per request) was first used against the live API by the second comparison, inside the version above.
+- **Neore with cache marks.** The agents file has `neore-s3a`: the agent's own `s3a` arm (`"arms": ["s3a"]`, `NEORE_AGENT_ARMS=s3a`). That arm is the only switch for the prompt-cache marks and it also turns on folding and compaction of a long conversation, a cap on tool results kept whole, and the model's window and prices from the catalog. No default was changed, and the other arms stay off.
+- **Neore's cap.** Its agent has one proxy tag per invocation; `run.sh` lifts the proxy's per-tag cap when `neore` is among the agents (the harness's per-run cap still applies) and `run.sh` refuses to run Neore's agent in the same invocation as a third-party one, and that automatic lift has not been exercised by a run (the rerun set the variable by hand).
+- **`summarize.py second`** prices every log line from the table and builds the second comparison's tables (20 pilot tasks, polyglot by language and by task). Neore's polyglot runs may come from several invocations (comma-separated folders): a task is taken whole from the first folder that ran every repeat of it, which is how the finish path below is summarised.
+- **Limit, and the third pass.** The second comparison was cut short by the API account's own usage limit ("You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."). After the owner raised it, the unfinished sets ran (Neore's 14 Rust exercises, all of opencode's polyglot set; same proxy, sha256 `d49aff2c...`), and `summarize.py third` builds the three-agent polyglot table over all 91 exercises.
+- **A run that times out stops an invocation.** A run that reaches the 10-minute prompt limit reports no cost, and the harness stops on a missing cost (`STOPPED (missing-cost)`), as it did once for opencode on `polyglot-rs-book-store`. To go on, run the tasks after it in a new invocation and the stopped task alone last; `summarize.py third` takes a run from the latest invocation that has it (a timed-out run that was rerun is left out of the tables, and the summary says so).
+- **`summarize.py third <neore folders> <claude folder> <opencode folders> <runs.json>`** (comma-separated folders per agent) pairs the agents by task over the exercises all three finished in both repeats.
+
+## Effort experiment (2026-12-24)
+
+- **`effort` in the agents file.** A first-party entry may name `"effort": "low" | "medium" | "high"` (`neore-s3a-medium` and `neore-s3a-high` are in the template). The eval sets it once through the agent's session option right after the session starts, and a run fails when the agent does not offer it. Without it the agent's default is used: its request then carries no `thinking` and no `output_config`. At medium or high it carries `thinking: {type: adaptive, display: summarized}` and `output_config.effort`. No product default was changed.
+- **What the default means.** An earlier line of this README and of the summary said Neore runs "with no thinking". That is wrong: Neore's request asks for none, but its answers still carry thinking blocks (Sonnet 5.6 thinks by default), empty unless a summary is asked for. The summary's fourth pass has the observation.
+- **`observe.mjs`.** With `H2H_OBSERVE_LOG` set, `run.sh` puts a shape observer between the agents and the proxy: it records, per request, the field names and the values of `thinking`, `output_config` and `max_tokens`, and per answer the number and length of content blocks by type, never any text. The proxy behind it is unchanged and still holds the key.
+- **`summarize.py effort`** compares Neore at an effort with the default, opencode and Claude Code over the exercises all finished; **`summarize.py targeted`** gives per-exercise pass rates for the differing exercises (10 repeats of Neore beside the 2-repeat rows of the others).
+- **Result:** effort did not change success on the 8 differing exercises over 10 repeats (66%, 68%, 63% for default, medium, high); high costs about 55% more per run. See the summary.
+
+## Agent-improvements measurement (2026-12-24)
+
+- **Settings.** The agents file has `neore-s3a-s7` (arms `s3a` and `s7`, the closing-check paragraph), beside `neore-s3a` and `neore` (no arms). Run each on the 8 differing exercises with 10 repeats, one setting at a time, and give each its own invocation (an invocation has one proxy cap and a budget: a run that stops at its budget is continued on its own for the exercises it did not finish).
+- **The new build.** The eval runs the host bundle and addon in the worktree, so after merging the agent's source rebuild them (`pnpm build:packages`, `node apps/desktop/scripts/host-bundle.mjs build aarch64-apple-darwin` then `manifest --allow-partial`, `pnpm --filter @neore/device-core-node run build`), and check the binary holds the new strings.
+- **`summarize.py arms`** gives per-exercise and overall pass rates with Wilson intervals, paired differences by exercise, requests and tool calls per run, and counts of tool results containing `Operation not permitted`, `not read whole` and `unable to access` (read from the run transcripts; the agent's own words are not counted). Comma-separated folders for one setting are merged: a task is taken from the first folder that has all its repeats.
+- **Result:** the fixes removed most `Operation not permitted` results (31 of 80 runs to 2) and all `unable to access` ones, with fewer calls and no change in success; `s7` raised cost 24% and one exercise (`rs-acronym`) from 1 of 10 to 10 of 10 with an aggregate gain whose interval contains 0; an arm that asked the model once per turn to list its assumptions lost 15 points on the 8 exercises (go-forth 0 of 10 against 9 of 10, rs-forth 1 of 10 against 9 of 10) and cost 55% more per run, so it was removed. See the summary.

@@ -743,6 +743,17 @@ export const widenTeammateMessageNotifications = defineMigration({
 });
 
 /**
+ * The reasons a move of a chat ends with gained `unsupported_platform` (`acpSessions.move.reason`). Only the union widened, so every stored row still fits. A
+ * no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenMoveReasons = defineMigration({
+    id: "widen-move-reasons",
+    table: "acpSessions",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * The notification types gained `input_needed`: a background command on the reader's computer waits for them. Only the union
  * widened, so every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
  */

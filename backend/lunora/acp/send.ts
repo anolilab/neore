@@ -27,6 +27,7 @@ import { mergeNotTypedMarks, type NotTypedMarks, notTypedMarksOfDraftFrom, notTy
 import { vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { claimedAtOf, claimOnce } from "../lib/claim-once";
 import { checkRateLimit, getUserTier } from "../lib/rate-limiter";
+import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { isWorkerThread } from "../sub-agents/worker-thread";
@@ -34,6 +35,7 @@ import { readCappedBody } from "./http";
 import { liveHostStream } from "./lib/waiting-requests";
 import { isHostRunThread } from "./lib/host-thread";
 import { hostContextForTurn } from "./lib/host-context-send";
+import { activeMove } from "./lib/move-marker";
 import { hasOpenFileWork } from "./lib/open-calls";
 import { RESTORE_NOTICE } from "./lib/restore-notice";
 import { editTargetOf } from "./lib/edit-target";
@@ -68,6 +70,7 @@ const vSendResult = v.union(
             v.literal("fork_pending"),
             v.literal("left_organization"),
             v.literal("locked"),
+            v.literal("moving"),
             v.literal("not_allowed"),
             v.literal("not_found"),
             v.literal("offline"),
@@ -181,6 +184,11 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
     if (!session || (session.status === "ended" && !reopens)) {
         return { outcome: "session_ended" as const };
+    }
+
+    // The chat is being moved into a worktree of its own: a prompt now would be in the session that is about to end. Judged before anything that answers `busy`.
+    if (activeMove(session, now) !== undefined) {
+        return { outcome: "moving" as const };
     }
 
     // A fork's agent has not said yet whether it forked: if it did not, a summary of the copied history goes with the first prompt, and a
@@ -301,6 +309,16 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
     await claimOnce(ctx, "host-send", key, SEND_CLAIM_TTL_MS, userId);
 
+    // The note of a move that did not happen is kept until the next turn.
+    if (session.move?.state === "failed") {
+        // Read again: the turn's own writes touched the row, and removing a field replaces it from what is passed.
+        const fresh = await ctx.db.get("acpSessions", session._id);
+
+        if (fresh) {
+            await patchRow(ctx.db, "acpSessions", fresh, { move: undefined });
+        }
+    }
+
     return { messageId: queued.messageId, outcome: "sent" as const, streamId: queued.streamId as string };
 };
 
@@ -336,6 +354,7 @@ const STATUS: Record<string, number> = {
     fork_pending: 409,
     left_organization: 403,
     locked: 403,
+    moving: 409,
     not_allowed: 403,
     not_found: 404,
     offline: 409,

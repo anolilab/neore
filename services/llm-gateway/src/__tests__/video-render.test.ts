@@ -68,7 +68,8 @@ vi.mock("../usage/reporter.js", () => {
 const { experimental_generateVideo: generateVideo } = await import("ai");
 const { createVideoModel } = await import("../providers/video-factory.js");
 const { markRenderFailed, runVideoRender } = await import("../routes/v1/video-render.js");
-const { VIDEO_RENDER_MESSAGE_VERSION, videoRenderSecretKvKey } = await import("../routes/v1/video-types.js");
+const { VIDEO_RENDER_MESSAGE_VERSION } = await import("../routes/v1/video-types.js");
+const { videoRenderSecretKvKey } = await import("../lib/job-kv-keys.js");
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 

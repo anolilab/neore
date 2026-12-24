@@ -1,0 +1,17 @@
+{
+  "id": "s3a-ts-archive",
+  "repo": "ts-tasks",
+  "prompts": [
+    "Rename the `done` property of `Task` to `completed` everywhere it is used (store, filter, dates, format, report). `filterDone` becomes `filterCompleted`, and src/index.ts must export the new name only.",
+    "Add `archived: boolean` to `Task` (false for a new task) and `TaskStore.archive(id)`, which marks the task archived, returns it and throws an `Error` for an unknown id. `list()` leaves archived tasks out unless it is called as `list(true)`.",
+    "Make `summary` in src/report.ts ignore archived tasks: the first line counts only the others (`1/2 done` keeps its wording) and only they are listed."
+  ],
+  "tags": [
+    "ts",
+    "s3a"
+  ],
+  "check": "check.mjs",
+  "timeoutMs": 60000,
+  "minModelCalls": 60,
+  "design": "Four or fewer prompts in ONE session; each prompt builds on the last, so a long context must keep every earlier rule."
+}

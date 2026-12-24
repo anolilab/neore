@@ -19,16 +19,6 @@
  */
 export const VIDEO_RENDER_MESSAGE_VERSION = 2;
 
-/** KV key under `CACHE_KV` that holds the resolved provider API key for a job. */
-export const videoRenderSecretKvKey = (jobId: string): string => `video_render_secret:${jobId}`;
-
-/**
- * TTL for the API-key indirection record. Must comfortably outlive the full
- * queue retry chain (initial + maxRetries × retryDelay + processing time);
- * 2 hours is plenty for a chain that completes in &lt;10 min today.
- */
-export const VIDEO_RENDER_SECRET_TTL_SECONDS = 2 * 60 * 60;
-
 export interface VideoRenderMessage {
     _version: typeof VIDEO_RENDER_MESSAGE_VERSION;
 
@@ -45,7 +35,7 @@ export interface VideoRenderMessage {
      *
      * Note: the resolved provider API key is intentionally NOT in the
      * message body. The producer stashes it under
-     * {@link videoRenderSecretKvKey} in `CACHE_KV` with a short TTL, and the
+     * `videoRenderSecretKvKey` (`lib/job-kv-keys.ts`) in `CACHE_KV` with a short TTL, and the
      * consumer fetches it at render time. This shrinks the exposure window
      * from queue retention (up to 4 days) to KV TTL (2 hours).
      */

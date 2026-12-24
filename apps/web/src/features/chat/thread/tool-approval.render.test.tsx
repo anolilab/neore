@@ -97,6 +97,7 @@ vi.mock("@/lib/lunora/crpc", () => {
             return {
                 skills: { functions: { getAvailableSkillTools: query("tools") } },
                 chat: {
+                    connector_sign_in_request: { getConnectorSignInRequest: query("signInRequest") },
                     tool_permissions: {
                         getToolPermissionSettings: query("permissions"),
                         respondToToolApproval: {
@@ -109,6 +110,9 @@ vi.mock("@/lib/lunora/crpc", () => {
             };
         },
     };
+});
+vi.mock("@/lib/analytics/posthog-client", () => {
+    return { useFeatureFlagEnabled: () => false };
 });
 vi.mock("@/lib/toast", () => {
     return { showError: vi.fn() };

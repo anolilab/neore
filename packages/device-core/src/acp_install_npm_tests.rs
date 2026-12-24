@@ -161,7 +161,7 @@ fn manifest() -> Value {
 }
 
 fn integrity(bytes: &[u8]) -> String {
-    format!("sha512-{}", base64(&Sha512::digest(bytes)))
+    format!("sha512-{}", crate::base64::encode(&Sha512::digest(bytes)))
 }
 
 /// A stand-in `node` and an `npm` that records its arguments and unpacks the tarball like a real one would,

@@ -51,6 +51,7 @@ import {
     hasBriefContent,
     nextBriefRunAt,
 } from "./daily-brief-logic";
+import { withholdOrganizationContent } from "./daily-brief-organizations";
 import { toRedactedNotificationViews } from "./functions";
 import { notify } from "./notify";
 import { sumMessageCosts } from "../agent/message-cost";
@@ -254,16 +255,21 @@ export const loadDailyBriefInputs = internalQuery
         }),
     )
     .query(async ({ args: { since, userId }, ctx }): Promise<BriefInputs> => {
-        const [overview, recent] = await Promise.all([
+        const [loaded, recent] = await Promise.all([
             loadHomeOverview(ctx, userId),
             ctx.db.notifications.findMany({ limit: BRIEF_EVENTS_READ, orderBy: [{ createdAt: "desc" }], where: { createdAt: { gt: since }, userId } }),
         ]);
 
-        // A row written before its chat was locked still has the title: the summarizer sees the redacted one.
-        const events = await toRedactedNotificationViews(
-            ctx.db,
+        // The brief goes to a model of the person's own choosing, so what an organization that limits models owns stays out of it.
+        const { overview, rows } = await withholdOrganizationContent(
+            ctx,
+            userId,
+            loaded,
             recent.page.filter((row) => row.type !== "daily_brief"),
         );
+
+        // A row written before its chat was locked still has the title: the summarizer sees the redacted one.
+        const events = await toRedactedNotificationViews(ctx.db, rows);
 
         return {
             events: events.map((row) => {

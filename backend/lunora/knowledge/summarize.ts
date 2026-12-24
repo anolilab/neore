@@ -19,6 +19,7 @@ import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
+import { knowledgeFileSpace } from "./file-space";
 import { gatewayFetch } from "../lib/services";
 
 ("use node");
@@ -54,7 +55,10 @@ export const resummarizeFile = internalAction
             const model = await withUserSensitiveTerms(
                 ctx,
                 file.userId,
-                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, file.userId, PERSONAL_SPACE), userId: file.userId }),
+                await getUtilityModel(gatewayFetch(ctx), {
+                    rules: await loadModelFilterRules(ctx, file.userId, await knowledgeFileSpace(ctx, file)),
+                    userId: file.userId,
+                }),
             );
 
             const result = await generateText({
@@ -130,9 +134,17 @@ export const summarizeCollection = internalAction
                 fileId,
             });
 
-            if (file) {
+            // A file in a collection shared with an organization is left out: its names and summaries go to a model of the person's own
+            // choosing here, which that organization's lists do not cover. A collection that cannot be read leaves the file out too.
+            const space = file ? await knowledgeFileSpace(ctx, file).catch(() => undefined) : undefined;
+
+            if (file && space?.organizationId === null) {
                 fileSummaries.push(`- ${file.name} (${file.mimeType}, ${file.chunkCount ?? 0} chunks)${file.summary ? `: ${file.summary}` : ""}`);
             }
+        }
+
+        if (fileSummaries.length === 0) {
+            return { fileCount: 0, summary: "No indexed knowledge base files." };
         }
 
         try {

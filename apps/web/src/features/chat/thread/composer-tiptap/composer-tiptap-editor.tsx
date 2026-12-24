@@ -962,7 +962,8 @@ const ComposerTiptapEditor = ({
                         "[&_.tiptap_p]:m-0",
                         // Vim normal mode: a block cursor on the character the next command acts on, instead of the caret.
                         "[&_.vim-cursor]:bg-primary/50 [&_.tiptap.vim-normal]:caret-transparent",
-                        "[&_.tiptap.is-editor-empty_.is-empty]:before:pointer-events-none [&_.tiptap.is-editor-empty_.is-empty]:before:float-left [&_.tiptap.is-editor-empty_.is-empty]:before:h-0 [&_.tiptap.is-editor-empty_.is-empty]:before:text-gray-500 [&_.tiptap.is-editor-empty_.is-empty]:before:content-[attr(data-placeholder)]",
+                        // The extension marks the empty line, not the editor around it. A suggested prompt stands in the same place, so the hint gives way.
+                        "[&_.is-editor-empty]:before:text-muted-foreground [&_.is-editor-empty]:relative [&_.is-editor-empty]:before:pointer-events-none [&_.is-editor-empty]:before:absolute [&_.is-editor-empty]:before:inset-x-0 [&_.is-editor-empty]:before:truncate [&_.is-editor-empty]:before:content-[attr(data-placeholder)] [&_.is-editor-empty:has([data-ghost-completion])]:before:hidden",
                         disabled && "cursor-not-allowed opacity-50",
                     )}
                     editor={editor}

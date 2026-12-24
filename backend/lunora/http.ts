@@ -270,6 +270,11 @@ app.post("/hosts/ingest", httpAction(lazy(async () => await import("./acp/http")
 app.post("/hosts/fork-hold", httpAction(lazy(async () => await import("./acp/http"), "hostForkHoldHttpAction")));
 app.post("/hosts/worktree-state", httpAction(lazy(async () => await import("./acp/http"), "hostWorktreeStateHttpAction")));
 
+// The same computer asks for the gateway token of a session started from the web, and gives it back when the session ends (signed like
+// an ingest post; the token is in the answer once, never in a call, the page or a record). `acp/gateway-token-http.ts`.
+app.post("/hosts/gateway-token", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayMintHttpAction")));
+app.post("/hosts/gateway-token/revoke", httpAction(lazy(async () => await import("./acp/gateway-token-http"), "hostGatewayRevokeHttpAction")));
+
 // A message into a coding-agent thread from the web or the phone: the owner's bearer, on their own shard
 // (a host thread is never shared, so it always lives there). `acp/send.ts`.
 app.post("/hosts/send", httpAction(onCallerShard(lazy(async () => await import("./acp/send"), "hostSendHttpAction"))));

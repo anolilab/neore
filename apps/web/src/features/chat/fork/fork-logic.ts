@@ -82,7 +82,7 @@ export const forkGateRefusal = (state: {
 };
 
 /** Why the server refused a fork (`chat/functions.ts#branchThread`): by the error's code, `failed` for anything else. */
-export type ForkRefusal = "failed" | "locked" | "not_owner" | "rate_limited" | "unavailable";
+export type ForkRefusal = "failed" | "locked" | "moving" | "not_owner" | "rate_limited" | "unavailable";
 
 export const forkRefusalOf = (error: unknown): ForkRefusal => {
     const { code, data } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; data?: { code?: unknown } };
@@ -99,6 +99,9 @@ export const forkRefusalOf = (error: unknown): ForkRefusal => {
         }
         case "THREAD_LOCKED": {
             return "locked";
+        }
+        case "MOVING": {
+            return "moving";
         }
         case "TOO_MANY_REQUESTS": {
             return "rate_limited";
