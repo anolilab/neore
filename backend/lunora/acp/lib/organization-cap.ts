@@ -45,8 +45,8 @@ export const hostOrganizationRefusalCode = async (
         return "not_allowed";
     }
 
-    // An agent on a computer calls a model of its own, out of the backend's reach, so an organization that lists the models its
-    // members may use cannot hold it to that list: it allows no such agent. A policy that cannot be read counts as a list.
+    // An agent on a computer calls a model of its own, out of the backend's reach, so an organization that lists the models or providers
+    // its members may use cannot hold it to those lists: it allows no such agent. A policy that cannot be read counts as a list.
     return modelListOf(await readRunPolicy(ctx, userId, organizationId)).kind === "none" ? null : "not_allowed";
 };
 

@@ -18,6 +18,8 @@ export const MAX_POLICY_CHARS = 64_000;
 
 export const MAX_ALLOWED_MODELS = 200;
 
+export const MAX_ALLOWED_PROVIDERS = 100;
+
 export const PERMISSION_CAPS = ["off", "ask", "auto"] as const;
 
 export type PermissionCap = (typeof PERMISSION_CAPS)[number];
@@ -46,14 +48,15 @@ export type SettingPolicy = {
 export type OrganizationPolicy = {
     models?: { allowed: string[] };
     permissionCap?: PermissionCap;
+    providers?: { allowed: string[] };
     schemaVersion: typeof POLICY_SCHEMA_VERSION;
     settings?: Record<string, SettingPolicy>;
 };
 
 export type PolicyParseResult = { error: string; ok: false } | { ok: true; policy: OrganizationPolicy };
 
-const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(["models", "permissionCap", "schemaVersion", "settings"]);
-const MODELS_KEYS: ReadonlySet<string> = new Set(["allowed"]);
+const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(["models", "permissionCap", "providers", "schemaVersion", "settings"]);
+const ALLOW_LIST_KEYS: ReadonlySet<string> = new Set(["allowed"]);
 const SETTING_KEYS: ReadonlySet<string> = new Set(["locked", "value"]);
 
 const fail = (error: string): PolicyParseResult => {
@@ -69,46 +72,47 @@ const unknownKey = (keys: ReadonlyArray<string>, allowed: ReadonlySet<string>): 
 
 export const isManagedSetting = (key: string): key is ManagedSettingKey => Object.hasOwn(MANAGED_SETTINGS, key);
 
-const parseModels = (value: unknown): { error: string } | { models: { allowed: string[] } } => {
+/** The `{ allowed: [...] }` object of `models` or `providers`: the same strict rules for both. */
+const parseAllowList = (value: unknown, key: "models" | "providers", noun: string, max: number): { error: string } | { list: { allowed: string[] } } => {
     if (!isRecord(value)) {
-        return { error: "models must be an object" };
+        return { error: `${key} must be an object` };
     }
 
-    const stray = unknownKey(Object.keys(value), MODELS_KEYS);
+    const stray = unknownKey(Object.keys(value), ALLOW_LIST_KEYS);
 
     if (stray !== undefined) {
-        return { error: `models has an unknown key ${show(stray)}` };
+        return { error: `${key} has an unknown key ${show(stray)}` };
     }
 
     const { allowed } = value;
 
     if (!Array.isArray(allowed)) {
-        return { error: "models.allowed must be a list of model ids" };
+        return { error: `${key}.allowed must be a list of ${noun} ids` };
     }
 
     if (allowed.length === 0) {
-        return { error: "models.allowed must not be empty; leave out models to lift the lock" };
+        return { error: `${key}.allowed must not be empty; leave out ${key} to lift the lock` };
     }
 
-    if (allowed.length > MAX_ALLOWED_MODELS) {
-        return { error: `models.allowed holds more than ${String(MAX_ALLOWED_MODELS)} model ids` };
+    if (allowed.length > max) {
+        return { error: `${key}.allowed holds more than ${String(max)} ${noun} ids` };
     }
 
     const seen = new Set<string>();
 
     for (const entry of allowed) {
         if (typeof entry !== "string" || entry === "" || entry.trim() !== entry || entry.length > MAX_LENGTH.short) {
-            return { error: "models.allowed must hold non-empty model ids without surrounding spaces" };
+            return { error: `${key}.allowed must hold non-empty ${noun} ids without surrounding spaces` };
         }
 
         if (seen.has(entry)) {
-            return { error: `models.allowed lists ${show(entry)} twice` };
+            return { error: `${key}.allowed lists ${show(entry)} twice` };
         }
 
         seen.add(entry);
     }
 
-    return { models: { allowed: [...allowed] as string[] } };
+    return { list: { allowed: [...allowed] as string[] } };
 };
 
 const parseSettings = (value: unknown): { error: string } | { settings: Record<string, SettingPolicy> } => {
@@ -252,13 +256,23 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
     const policy: OrganizationPolicy = { schemaVersion: POLICY_SCHEMA_VERSION };
 
     if (Object.hasOwn(parsed, "models")) {
-        const models = parseModels(parsed["models"]);
+        const models = parseAllowList(parsed["models"], "models", "model", MAX_ALLOWED_MODELS);
 
         if ("error" in models) {
             return fail(models.error);
         }
 
-        policy.models = models.models;
+        policy.models = models.list;
+    }
+
+    if (Object.hasOwn(parsed, "providers")) {
+        const providers = parseAllowList(parsed["providers"], "providers", "provider", MAX_ALLOWED_PROVIDERS);
+
+        if ("error" in providers) {
+            return fail(providers.error);
+        }
+
+        policy.providers = providers.list;
     }
 
     if (Object.hasOwn(parsed, "settings")) {
