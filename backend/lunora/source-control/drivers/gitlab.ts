@@ -20,15 +20,16 @@ import type {
     FileStatus,
     InboxPage,
     InboxSection,
-    MergeState,
     PullRequestDetail,
     PullRequestFile,
     PullRequestRef,
     PullRequestSummary,
 } from "../types";
+import { gitlabChanges } from "./gitlab-changes";
 import { gitlabComments } from "./gitlab-comments";
 import type { GitlabServer, MergeRequest } from "./gitlab-host";
 import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, readable, readList, totalOf, userSchema } from "./gitlab-host";
+import { gitlabMerge, mergeStateOf } from "./gitlab-merge";
 import { gitlabReviews } from "./gitlab-review";
 import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
 
@@ -49,10 +50,15 @@ type GitlabDriver = Pick<
     HostDriver,
     | "apiOrigin"
     | "compareWithBase"
+    | "createPullRequest"
     | "editComment"
+    | "editPullRequest"
+    | "findOpenPullRequest"
     | "getBranchSha"
+    | "getMergeStatus"
     | "getPullRequest"
     | "headers"
+    | "isReviewerLogin"
     | "kind"
     | "listChecks"
     | "listCommits"
@@ -61,13 +67,17 @@ type GitlabDriver = Pick<
     | "listInbox"
     | "listReviews"
     | "listThreads"
+    | "mergePullRequest"
     | "normalizeRepository"
     | "postComment"
     | "pullRequestUrl"
     | "readComparison"
     | "readLogin"
     | "replyToThread"
+    | "requestReviewers"
+    | "revertPullRequest"
     | "reviewSubmittedAt"
+    | "setAutoMerge"
     | "setThreadResolved"
     | "submitReview"
     | "webOrigin"
@@ -107,21 +117,6 @@ const STATS_QUERY = `query ($id: MergeRequestID!) {
 }`;
 const FILE_STATS_QUERY = `query ($id: MergeRequestID!) { mergeRequest(id: $id) { diffStats { path additions deletions } } }`;
 const HEAD_PIPELINE_QUERY = `query ($id: MergeRequestID!) { mergeRequest(id: $id) { headPipeline { id } } }`;
-
-/** `detailed_merge_status`, as ours. Every other status is a rule that is not met yet, so it reads as blocked. */
-const MERGE_STATES: Record<string, MergeState> = {
-    approvals_syncing: "unknown",
-    checking: "unknown",
-    conflict: "conflicting",
-    draft_status: "draft",
-    mergeable: "clean",
-    need_rebase: "behind",
-    not_open: "unknown",
-    preparing: "unknown",
-    unchecked: "unknown",
-};
-
-const mergeStateOf = (status: string | undefined): MergeState => (status === undefined ? "unknown" : (MERGE_STATES[status] ?? "blocked"));
 
 const stateOf = (state: string): PullRequestDetail["state"] => (state === "merged" || state === "closed" ? state : "open");
 
@@ -248,6 +243,7 @@ const SECTION_QUERY: Partial<Record<InboxSection, (login: string) => Record<stri
 
 export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
     const host = createGitlabHost(gitlab);
+    const { listReviewers, ...reviews } = gitlabReviews(host);
     const { api, mergeRequestPath, projectPath, pullRequestUrl, readLogin, readMergeRequest, server, webUrl } = host;
     const askGraphql = async <T>(request: HostRequest, query: string, mergeRequest: MergeRequest, schema: z.ZodType<T>): Promise<T> =>
         await host.askGraphql(request, query, byId(mergeRequest), schema);
@@ -459,8 +455,10 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
 
     return {
         apiOrigin: host.origin,
+        ...gitlabChanges(host, listReviewers),
         ...gitlabComments(host),
-        ...gitlabReviews(host),
+        ...gitlabMerge(host),
+        ...reviews,
         compareWithBase: async (request, ref, baseBranch, headSha) => {
             const path = mergeRequestPath(ref);
             const [mergeRequest, commits] = await Promise.all([
