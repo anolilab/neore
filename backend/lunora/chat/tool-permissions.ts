@@ -35,12 +35,15 @@ import type { QueryCtx } from "../_generated/server";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import type { RunToolSelection } from "../bots/run-tool-selection";
 import { readRunToolSelection } from "../bots/run-tool-selection";
+import { readRunProjectId } from "../projects/run-project";
 import type { ThreadPermissionMode } from "./lib/thread-permission-mode";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { AuthMutationCtx } from "../lib/crpc";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
 import { policyOrganizationOf, readRunPolicy, runSetting } from "../auth/lib/run-settings";
+import type { MaxThreadMode } from "../auth/lib/organization-policy";
+import { clampThreadMode, maxThreadModeOf } from "../auth/lib/thread-mode-ceiling";
 import { patchThread } from "../agent/table-writes";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { getConnectorMcpServers, withMcpServerGrants } from "../connectors/lib/grant-runtime";
@@ -328,14 +331,58 @@ export const modeInheritedFrom = async (ctx: QueryCtx, thread: Doc<"threads">, u
 };
 
 /**
+ * The mode a run on `thread` uses, with the ceiling that held it: `modeOfThread` held at the ceiling of the organization the run is in
+ * (`maxThreadMode`). A run reads this, never `modeOfThread`; a path that only COPIES a mode (a switch, a branch) keeps the raw one, so
+ * lifting the ceiling restores what was stored. The ceiling is the thread OWNER's (`userId` can be a collaborator, or empty on a
+ * continuation), in the thread's space or, for a thread with none, the one the run started in (`startedIn`). A host thread has no mode
+ * and no ceiling. One read of the policy, so the caller gets both without a second.
+ */
+export const effectiveThreadMode = async (
+    ctx: QueryCtx,
+    thread: Doc<"threads"> | null,
+    userId: string,
+    startedIn?: string | null,
+): Promise<{ ceiling: MaxThreadMode | null; mode: ThreadPermissionMode | null }> => {
+    const mode = await modeOfThread(ctx, thread, userId);
+
+    if (thread?.runner === "host") {
+        return { ceiling: null, mode };
+    }
+
+    const ceiling = maxThreadModeOf(await readRunPolicy(ctx, thread?.userId ?? userId, policyOrganizationOf(thread, startedIn))) ?? null;
+
+    return { ceiling, mode: clampThreadMode(mode, ceiling ?? undefined) };
+};
+
+/** The mode of `effectiveThreadMode` alone: what the composer shows and the MCP app proxy reads. */
+export const effectiveModeOfThread = async (
+    ctx: QueryCtx,
+    thread: Doc<"threads"> | null,
+    userId: string,
+    startedIn?: string | null,
+): Promise<ThreadPermissionMode | null> => {
+    const { mode } = await effectiveThreadMode(ctx, thread, userId, startedIn);
+
+    return mode;
+};
+
+/**
  * The permission mode a run on this thread builds its tools under (`lib/thread-permission-mode.ts`), or `null` for the
- * default. A host thread has none. In a thread someone else owns only the modes that ask MORE apply: `full` is the
- * owner's to give, so a collaborator's turn is not run under it.
+ * default, and the organization's ceiling that held it (`null`: none). A host thread has neither. In a thread someone else owns only
+ * the modes that ask MORE apply: `full` is the owner's to give, so a collaborator's turn is not run under it.
  */
 export const getThreadPermissionMode = internalQuery
-    .input({ threadId: v.id("threads"), userId: v.string() })
-    .output(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()))
-    .query(async ({ args: { threadId, userId }, ctx }) => await modeOfThread(ctx, await ctx.db.get("threads", threadId), userId));
+    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.id("threads"), userId: v.string() })
+    .output(
+        v.object({
+            ceiling: v.union(v.literal("supervised"), v.literal("auto"), v.null()),
+            mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()),
+        }),
+    )
+    .query(
+        async ({ args: { organizationId, threadId, userId }, ctx }) =>
+            await effectiveThreadMode(ctx, await ctx.db.get("threads", threadId), userId, organizationId),
+    );
 
 /**
  * The mode of the thread an app call runs under, and the connection levels of the teammate it belongs to. The levels are read
@@ -350,20 +397,22 @@ export const threadModeForApp = async (
     connectorAccess: { connectorSlug: string; level: "none" | "read_only" | "read_write" }[];
     mode: ThreadPermissionMode | null;
     organizationId: string | null;
+    /** The project the chat belongs to (a sub-agent child's lead's), whose choice of servers narrows an app's calls. Read on the thread's shard; a chat that cannot be read throws. */
+    projectId: string | null;
     toolSelection: RunToolSelection | null;
 }> => {
     const access = await resolveThreadReadAccess(ctx, threadId as Id<"threads">, userId);
 
     // An organization read never runs or approves a tool: those use the owner's connectors and devices.
     if ((access?.kind !== "full" && access?.kind !== "locked") || (access.kind === "full" && access.via === "organization")) {
-        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, toolSelection: null };
+        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
     }
 
     // A thread with no owner on record is not reachable through an app call: the same refusal as a thread that is not there.
     const owner = access.thread.userId;
 
     if (owner === undefined) {
-        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, toolSelection: null };
+        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
     }
 
     const connectorAccess = await threadConnectorAccess(ctx, { threadId: access.thread._id, userId: owner });
@@ -373,8 +422,9 @@ export const threadModeForApp = async (
     return {
         allowed: true,
         connectorAccess,
-        mode: await modeOfThread(ctx, access.thread, userId),
+        mode: await effectiveModeOfThread(ctx, access.thread, userId),
         organizationId: access.thread.organizationId ?? access.thread.capOrganizationId ?? null,
+        projectId: await readRunProjectId(ctx, access.thread._id),
         // The selection of the bot the chat runs as, read here on the thread's shard, where its bot lives too.
         toolSelection: await readRunToolSelection(ctx, { threadId: access.thread._id }),
     };
@@ -394,6 +444,7 @@ export const getThreadPermissionModeForApp = internalQuery
             connectorAccess: v.array(v.object({ connectorSlug: v.string(), level: vAccessLevel })),
             mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()),
             organizationId: v.union(v.string(), v.null()),
+            projectId: v.union(v.string(), v.null()),
             toolSelection: v.union(
                 v.object({
                     ownerId: v.string(),
@@ -771,7 +822,7 @@ export const recordPendingToolApprovals = internalMutation
         // tool calls — they notify as "a question is waiting", not "approve".
         askUserApprovalIds: v.optional(v.array(v.string())),
         // A headless pause (`runHeadlessAgent`) marks its thread here, with the rows and the notification, never apart from them.
-        awaitingInput: v.optional(v.literal("approval")),
+        awaitingInput: v.optional(v.union(v.literal("approval"), v.literal("question"))),
         config: vToolRunConfig,
         // The run that records: refused here, in this mutation and before any row or notification, once a newer run holds its stream.
         run: v.optional(vRunHold),
@@ -880,6 +931,12 @@ export const recordPendingToolApprovals = internalMutation
             // A question the owner was asked in this thread stays the thing it waits on: an approval does not overwrite it.
             if (awaitingInput && thread && thread.awaitingInput !== "question") {
                 await patchThread(ctx.db, thread._id, { awaitingInput });
+            }
+
+            // A chat archived while its run went on comes back with the request, in the write that sends the push: an archived chat's
+            // push is dropped (`approvalPushNames`), and the run's own status write lands only later.
+            if (uniqueIds.size > 0 && thread?.status === "archived" && thread.deleted !== true) {
+                await patchThread(ctx.db, thread._id, { status: "active", updatedAt: createdAt });
             }
 
             // The four-hour reminder is due on the owner's shard when this pause comes due. Scheduled here, not left to the idle

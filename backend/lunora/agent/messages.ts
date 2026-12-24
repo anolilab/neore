@@ -12,6 +12,7 @@ import { getAuthUserIdentity } from "../auth";
 import { getSession } from "../auth/session";
 import { labelOthersRows, maskRowsOnThisShard, viewRowsFor } from "../chat/sensitive-terms-store";
 import { omit } from "../lib/collections";
+import { linkTypedIssues } from "../source-control/issue-links";
 
 /**
  * Message operations.
@@ -182,11 +183,18 @@ export const deleteByOrder = internalMutation
 
 const addMessagesArgs = {
     agentName: v.optional(v.string()),
+    /** The text of the message these rows edit (`source-control/issue-links.ts`): only issue links it did not hold are linked. */
+    editedFrom: v.optional(v.string()),
     embeddings: v.optional(vMessageEmbeddingsWithDimension),
     failPendingSteps: v.optional(v.boolean()),
     /** A person sent these user messages into the thread: only then do they count as a reply (`threads.lastUserMessageAt`). */
     fromUser: v.optional(v.boolean()),
     hideFromUserIdSearch: v.optional(v.boolean()),
+    /**
+     * Whether the issue links typed in these user rows are linked to the thread (`source-control/issue-links.ts`). Absent: as
+     * `fromUser`. A chat's first send sets it (it is no reply), an import clears it (nobody is sending it).
+     */
+    linkIssues: v.optional(v.boolean()),
     /** The person whose sensitive terms masked every row of this batch (`maskStoredRow`): set only by an action that masked it. */
     maskOwner: v.optional(v.string()),
     messages: v.array(vMessageWithMetadataInternal),
@@ -220,10 +228,12 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
     }
 
     const {
+        editedFrom,
         embeddings,
         failPendingSteps,
         fromUser,
         hideFromUserIdSearch,
+        linkIssues = args.fromUser,
         messages,
         overrideOrder,
         parentMessageId,
@@ -452,6 +462,10 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
 
         insertedAny = true;
         const messageId = insertedId as Id<"messages">;
+
+        if (linkIssues === true && threadDocument && message.message.role === "user") {
+            await linkTypedIssues(context, { editedFrom, message: message.message, thread: threadDocument, typedText: messageDocument.typedText, userId });
+        }
 
         if (activeLeafId) {
             const inserted = await context.db.get("messages", messageId);

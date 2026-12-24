@@ -357,7 +357,7 @@ interface NewRun {
 
 /** What a person is told when their organization lists the models its members may use. */
 export const CODING_AGENT_MODEL_LIST_MESSAGE =
-    "Your organization allows only the models its policy lists, so coding agents on your own key are not allowed in it.";
+    "Your organization allows only the models and providers its policy lists, so coding agents on your own key are not allowed in it.";
 
 /** The organization a run belongs to: its chat's (else the one a temporary chat started in), else its task's. */
 const runOrganization = async (ctx: MutationCtx, args: Pick<NewRun, "taskId" | "threadId">): Promise<string | null> => {

@@ -97,6 +97,10 @@ vi.mock("@/features/knowledge/components/project-knowledge-collections", () => {
     return { default: () => null };
 });
 
+vi.mock("@/features/sharing-history/components/project-sharing-history", () => {
+    return { default: ({ projectId }: { projectId: string }) => <p>Sharing history of {projectId}</p> };
+});
+
 vi.mock("@/features/projects/components/project-usage-summary", () => {
     return { default: () => null };
 });
@@ -107,6 +111,11 @@ vi.mock("@/features/projects/components/project-repositories", () => {
 
 // The worktree switch reads the backend and a feature flag of its own (`project-worktree-option.render.test.tsx`).
 vi.mock("@/features/projects/components/project-worktree-option", () => {
+    return { default: () => null };
+});
+
+// The servers and apps choice reads the backend and the person's servers (`project-tools-option.render.test.tsx`).
+vi.mock("@/features/projects/components/project-tools-option", () => {
     return { default: () => null };
 });
 
@@ -223,6 +232,15 @@ describe("project form dialog", () => {
 
         await user.click(screen.getByRole("button", { name: "Discard changes" }));
         expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it("offers the sharing history of the project being edited, and none for a new one", () => {
+        const { rerender } = render(<ProjectFormDialog editingProject={project} onClose={vi.fn()} open />);
+
+        expect(screen.getByText("Sharing history of p1")).toBeTruthy();
+        rerender(<ProjectFormDialog onClose={vi.fn()} open />);
+
+        expect(screen.queryByText("Sharing history of p1")).toBeNull();
     });
 
     it("closes at once with no unsaved rule file changes", async () => {

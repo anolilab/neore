@@ -74,7 +74,14 @@ impl Session {
     }
 }
 
-pub(super) fn system_prompt(cwd: &str, mode: &str) -> String {
+/// What the closing check (arm `s7`) adds to the system prompt: general, naming no task and no test. Left out in plan mode,
+/// where nothing is changed or run.
+pub(super) const CLOSING_CHECK: &str = " Before you finish, read the task again and check each rule it states and each edge case it names. \
+     Where the task does not say how something is worded or named (an error message, a name, a format), use the conventional wording \
+     of the language's standard library or of the well-known version of the problem. If the project has its own build or test \
+     command, run it and read what it prints.";
+
+pub(super) fn system_prompt(cwd: &str, mode: &str, closing_check: bool) -> String {
     let mut text = format!(
         "You are Neore, a coding agent working in the folder {cwd}. Answer briefly and say what you did. \
          Never reveal API keys or other secrets."
@@ -84,6 +91,8 @@ pub(super) fn system_prompt(cwd: &str, mode: &str) -> String {
         text.push_str(
             " You are in plan mode: describe the changes you would make and do not make any.",
         );
+    } else if closing_check {
+        text.push_str(CLOSING_CHECK);
     }
 
     text
@@ -476,5 +485,34 @@ impl Agent {
         self.sessions
             .get_mut(&turn.session)
             .expect("a turn's session exists as long as the turn")
+    }
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::*;
+
+    const BASE: &str = "You are Neore, a coding agent working in the folder /work. Answer briefly and say what you did. Never reveal API keys or other secrets.";
+
+    #[test]
+    fn the_prompt_is_the_old_text_unless_the_closing_check_is_on() {
+        assert_eq!(system_prompt("/work", "default", false), BASE);
+        assert_eq!(
+            system_prompt("/work", "plan", false),
+            format!("{BASE} You are in plan mode: describe the changes you would make and do not make any.")
+        );
+    }
+
+    #[test]
+    fn the_closing_check_adds_one_paragraph_and_not_in_plan_mode() {
+        assert_eq!(
+            system_prompt("/work", "default", true),
+            format!("{BASE}{CLOSING_CHECK}")
+        );
+        assert_eq!(
+            system_prompt("/work", "plan", true),
+            system_prompt("/work", "plan", false)
+        );
+        assert!(!CLOSING_CHECK.contains('\n') && CLOSING_CHECK.starts_with(' '));
     }
 }

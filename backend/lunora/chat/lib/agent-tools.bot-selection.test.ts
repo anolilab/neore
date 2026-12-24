@@ -125,15 +125,23 @@ const ctx = () =>
 
                     return selection && { ownerId: botOwner, ownerServerKeys, selection };
                 }
+                // Nothing is turned off for these chats.
+                case "chat_thread_servers:getRunOffServers": {
+                    return [];
+                }
                 case "chat_tool_permissions:getLowRiskApprovalContext": {
                     return false;
                 }
                 case "chat_tool_permissions:getThreadPermissionMode": {
-                    return null;
+                    return { ceiling: null, mode: null };
                 }
                 // Every server tool runs unasked, so a headless run keeps it too.
                 case "chat_tool_permissions:getToolPermissionsQuery": {
                     return { "mcp:Docs (renamed):read": "auto", "mcp:Docs (renamed):search": "auto", "mcp:mail:send": "auto", ...overrides };
+                }
+                // The chat is in no project: no choice narrows these runs.
+                case "projects_tool_choice:getRunProjectId": {
+                    return null;
                 }
                 case "source_control_pr_agent:linkedPullRequestsOfThread": {
                     return { complete: true, links: [] };

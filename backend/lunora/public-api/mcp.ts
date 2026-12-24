@@ -121,10 +121,10 @@ export interface McpDependencies {
 
 type BodyProperties = Record<string, Record<string, unknown>>;
 
-/** The route's body fields a model may set: not the ones the tool fixes, and `threadId` only where the tool's `when` allows it. */
+/** The route's body fields a model may set: not the ones the tool fixes or hides, and `threadId` only where the tool's `when` allows it. */
 const bodyArguments = (route: RouteDefinition, entry: McpToolEntry): { properties: BodyProperties; required: string[] } => {
     const { properties = {}, required = [] } = bodyJsonSchema(route);
-    const hidden = new Set([...Object.keys(entry.fixed ?? {}), ...(entry.when === "no-threadId" ? ["threadId"] : [])]);
+    const hidden = new Set([...Object.keys(entry.fixed ?? {}), ...(entry.hidden ?? []), ...(entry.when === "no-threadId" ? ["threadId"] : [])]);
     const visible = Object.entries(properties).filter(([name]) => !hidden.has(name));
 
     return {

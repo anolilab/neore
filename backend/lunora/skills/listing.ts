@@ -52,6 +52,8 @@ export const idGroups = <T>(ids: T[]): T[][] => {
 /** A skill as the list returns it: the stored row with what the caller may do with it and whether it is switched on. */
 export type ListedSkill = StoredRow<Doc<"skills">> & {
     canEdit: boolean;
+    /** May offer a change the owner decides (access level `suggest`). */
+    canSuggest: boolean;
     /** On only with a `userSkills` row switched on: the chat run reads the same rows, so an own skill with no row is off. */
     enabled: boolean;
     /** Installed from the marketplace: not editable here, fork to change it. */

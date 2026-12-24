@@ -40,9 +40,9 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 - **Policy only from the policy**: the tools read their folders and shell policy from `src/agent_policy.rs` (ungated, `deny_unknown_fields`), an argument the model and the folder cannot set.
 - **Refusals**: an invalid `--policy` means every tool refuses (`dataDir` must be present, `null` where there is no settings file). A launch with no usable folder does not start, and a shared folder that holds the app's data folder is refused.
 - **A model-supplied `cwd` or root is ignored.**
-- **`bash`** is `actions::run_as` with the session's `shell::Group`.
+- **`bash`** is `actions::run_as` with the session's `shell::Group`. Its `git` reads an empty global config in the run's temp folder (`Confinement::own_git_config`, `shell::git_config_env`), never the person's `~/.gitconfig`.
 - **Cut output** of `bash` is kept whole in a folder under the person's home (hidden from sandboxed commands), which `read_file` alone may read.
-- **A file the agent cannot know whole** (the scrubber would change its text, or a read cannot show it whole) is refused by `write_file`, which points to `edit_file`.
+- **A file the agent cannot know whole** (the scrubber would change its text, or a read cannot show it whole) is refused by `write_file`, which points to `edit_file`. A file a shell command printed is never a read of it (output is cut, scrubbed and the command's choice): the refusal says to use `read_file` first ("Where the tools say what they do").
 - **A secret-looking file** (`looks_secret`) is read only after a permission request.
 - **The agent's own git** is `git.rs`: cleared environment, fsmonitor off, hooks path null, bare repositories explicit, plumbing only.
 - **Recording**: `NEORE_AGENT_RECORD` writes the session as scrubbed lines that `replay.rs` replays against a mock model; a replay cannot measure turns or tokens saved.
@@ -65,6 +65,8 @@ Paths: a bare name is in `src/agent/`; `toolkit/…` is `src/agent/toolkit/`; `s
 - **`s3a` results**: a tool result is scrubbed before it is cut or written to a file, and a read the cap cut never counts as a read of those lines.
 - **`s3a` numbers**: the model catalog only fills what the provider's list and the starter left out, and the numbers live in `ContextPolicy`.
 - **`s6`** adds no tool ("The loop guard arm"): the loop guard (`loop_guard.rs`, `Config::loop_guard`, `End::Loop`).
+- **`s7`** adds no tool ("The closing check arm"): one paragraph in the system prompt (`session.rs#CLOSING_CHECK`, `Config::closing_check`); with it off the prompt is byte for byte as before.
+- **`s8`** is experiment-only, no tool ("The assumption check arm"): one message to the model, once, before a turn that changed files ends (`turn.rs#ASSUMPTION_CHECK`, `Record::Nudge`).
 
 - **The agent's own folder** (`agent_sessions::agent_data_dir`: `~/.neore/agent`, `%LOCALAPPDATA%\Neore\agent` on Windows; resolved once into `launch_policy::Dirs::data_dir`): a `--root` that holds it or lies inside it is refused on every platform.
 ## WINDOWS (CI runs it on `windows-latest` and `windows-11-arm`; measured by hand on x64 Windows 10 and 11: `docs/agents/windows-confinement-measurements.md`; reasoning: "The agent on Windows")

@@ -157,12 +157,16 @@ export const selectThreadIdsByDate = (
         .map((thread) => thread.threadId);
 };
 
+/** Whether a search listed the thread because it is linked to the pull request or issue the query names. */
+export const isLinkedHit = (thread: Pick<BranchNode, "linkedIssue" | "linkedPullRequest">): boolean =>
+    thread.linkedPullRequest !== undefined || thread.linkedIssue !== undefined;
+
 /**
- * Whether `id` is in a group that holds a search hit linked to the pull request the query names. Those hits keep the order the
- * search gave them, and a drop saves the order of its whole group, so it would save their search places too.
+ * Whether `id` is in a group that holds a linked search hit. Those hits keep the order the search gave them, and a drop saves
+ * the order of its whole group, so it would save their search places too.
  */
 const isInLinkedGroup = (groups: ThreadGroup[], id: unknown): boolean =>
-    groups.some((group) => group.threads.some((thread) => thread.linkedPullRequest !== undefined) && group.threads.some((thread) => thread.threadId === id));
+    groups.some((group) => group.threads.some((thread) => isLinkedHit(thread)) && group.threads.some((thread) => thread.threadId === id));
 
 /**
  * Whether a drag must be ignored: nothing is reordered or moved while the list is the stored placeholder rather than live data,

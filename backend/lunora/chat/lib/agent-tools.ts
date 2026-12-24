@@ -30,6 +30,8 @@ import type { DeviceToolsResult } from "./device-tools";
 import { buildDeviceTools } from "./device-tools";
 import type { AutoApprovals } from "./low-risk-approval";
 import { createRunLowRiskCheck } from "./low-risk-check";
+import { sharedServerKeys } from "../../projects/tool-choice-rules";
+import { readRunProjectToolChoice } from "./project-tool-choice";
 import type { McpToolLabels } from "./mcp-tool-labels";
 import type { MCPServerConfig } from "./mcp-tools";
 import { mcpToolOrigin } from "./mcp-tool-fingerprint";
@@ -38,6 +40,8 @@ import { isSafeToRepeat } from "./repeatable-tools";
 import { type DeferredTool, deferServerTools } from "./tool-discovery";
 import { connectorTrustId, mcpTrustId } from "./low-risk-trust";
 import type { ToolProgressSink } from "./mcp-progress";
+import { clampThreadMode } from "../../auth/lib/thread-mode-ceiling";
+import { readRunThreadOffServers } from "./run-thread-off";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { SearchMode } from "./tool-builder";
 import { ToolName } from "../tools";
@@ -52,7 +56,7 @@ import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
 import { CREATE_AGENT_TOOL_NAME } from "../../skills/agent-creation-input";
 import { getToolsForModelAndMode, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
-import { readRunPermissionCap } from "./run-permission-cap";
+import { readRunCeiling, readRunPermissionSpace } from "./run-permission-cap";
 import type { ToolDescriptor, ToolPermissionOverrides } from "./tool-permissions";
 import type { RunOrigin } from "./tool-run-config";
 import { applyToolPermissions, toolPermissionKey } from "./tool-permissions";
@@ -97,6 +101,8 @@ export interface BuildAgentToolsOptions {
     headlessApproved?: ReadonlyArray<string>;
     /** Headless only: keep `ask` tools for a run that pauses for its owner's answer (`ToolPermissionOptions.headlessCanAsk`). */
     headlessCanAsk?: boolean;
+    /** Headless only, with `headlessCanAsk`: also keep `askUser` (`ToolPermissionOptions.headlessMayQuestion`). */
+    headlessMayQuestion?: boolean;
     /**
      * The project's `auto` rule files the run lists: offers `instruction_read` over them as one more built-in candidate, so the
      * organization's cap, a skill's disabled tools, a bot's selection and the user's permissions remove it like any other.
@@ -134,6 +140,12 @@ export interface BuildAgentToolsOptions {
      * the result still has the tool. A promise, because the rows come with the run's context, which loads while the tools are built.
      */
     procedures?: Promise<ProcedureOffer> | ProcedureOffer;
+    /**
+     * A project the SERVER knows this run belongs to, when its chat does not say (a task's own project, whose thread does not exist yet):
+     * the person's own choice of servers for it narrows the run (`project-tool-choice.ts`). Never a client's value. The project of the
+     * run's thread (`threadId`, else `permissionModeThreadId`, else the bot lookup's thread: a sub-agent child's lead) is read as well.
+     */
+    projectId?: string;
     /** Ask for the connectors this run could not use (`BuildAgentToolsResult.signedOutConnectors`): the interactive chat run only. */
     reportSignedOutConnectors?: boolean;
     searchMode: SearchMode;
@@ -293,6 +305,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         headless,
         headlessApproved,
         headlessCanAsk,
+        headlessMayQuestion,
         instructions,
         mcpProgress,
         mcpServerNames,
@@ -302,6 +315,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         permissionModeThreadId,
         permissionModeUserId,
         procedures,
+        projectId,
         searchMode,
         skillTools,
         snapshot,
@@ -338,7 +352,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // Handled here so a failed preference read is not reported as unhandled when an `off` run never awaits it.
     preferences.catch(() => undefined);
 
-    const permissionCap = await readRunPermissionCap(ctx, { organizationId, threadId });
+    const { cap: permissionCap, organizationId: runSpace } = await readRunPermissionSpace(ctx, { organizationId, threadId });
 
     // Decided before the preferences are awaited: a failed preference read cannot take down a run that offers no tools.
     // A headless run below `auto` that cannot pause offers none either: the cap holds every tool at `ask` or `off`, and
@@ -359,75 +373,113 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         };
     }
 
+    // The person's own choice of servers for the run's project, started beside the preference reads (after the cap, so an `off` run
+    // starts nothing). The connector read below awaits it, so a server it leaves out is never connected, signed in or refreshed. Never
+    // rejects: a failed read keeps no server. The project is the run's thread's (a group turn's, a sub-agent child's lead) or a task's own.
+    const choiceThreadId = threadId ?? permissionModeThreadId ?? botLookup.threadId;
+    const projectChoiceRead = readRunProjectToolChoice(ctx, {
+        ...(projectId !== undefined && { projectId }),
+        ...(choiceThreadId !== undefined && { threadId: choiceThreadId }),
+        userId,
+    });
+
+    // The servers the owner turned off for this chat narrow the run the same way, and are read beside the project's choice.
+    const threadOffRead = readRunThreadOffServers(ctx, choiceThreadId);
+
     const [allMcpServers, overrides, timedGrants] = await preferences;
 
     const selectionRead = readBotToolSelection(ctx, botLookup, userId);
-    const [quickCheckOn, connectorRun, pullRequestTools, threadMode, runToolSelection, ownerChatTools] = await Promise.all([
-        // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
-        // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
-        headless || origin === "outside_agent" || threadId === undefined || permissionCap !== "auto"
-            ? false
-            : // A failed read turns the quick check off; it must not take the run down.
-              ctx
-                  .runQuery(internal.chat.tool_permissions.getLowRiskApprovalContext, {
-                      ...(organizationId && { organizationId }),
-                      threadId: threadId as Id<"threads">,
-                      userId,
-                  })
-                  .catch((error: unknown) => {
-                      toolsLogger.warn("[TOOLS] Quick-check eligibility unavailable:", error);
+    const [quickCheckOn, connectorRun, pullRequestTools, threadRead, runToolSelection, ownerChatTools, projectChoice, threadOff, runCeiling] =
+        await Promise.all([
+            // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
+            // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
+            headless || origin === "outside_agent" || threadId === undefined || permissionCap !== "auto"
+                ? false
+                : // A failed read turns the quick check off; it must not take the run down.
+                  ctx
+                      .runQuery(internal.chat.tool_permissions.getLowRiskApprovalContext, {
+                          ...(organizationId && { organizationId }),
+                          threadId: threadId as Id<"threads">,
+                          userId,
+                      })
+                      .catch((error: unknown) => {
+                          toolsLogger.warn("[TOOLS] Quick-check eligibility unavailable:", error);
 
-                      return false;
-                  }),
-        // A broken connector must never take the run down with it. A connector the bot could keep no tool of is not set up at
-        // all: no token is obtained or refreshed for it, and a failed refresh is not recorded against its grant.
-        selectionRead
-            .then(async (read) => {
-                const picked = read?.selection;
-                const keep = picked ? (slug: string) => selectionMayKeepServer(picked, connectorServerKey(slug)) : undefined;
-                const built = await getConnectorMcpServers(ctx, userId, keep);
+                          return false;
+                      }),
+            // A broken connector must never take the run down with it. A connector the bot could keep no tool of is not set up at
+            // all: no token is obtained or refreshed for it, and a failed refresh is not recorded against its grant.
+            Promise.all([selectionRead, projectChoiceRead, threadOffRead])
+                .then(async ([read, choice, off]) => {
+                    const picked = read?.selection;
+                    // The bot's pick, the person's choice for the run's project and the servers turned off for the chat narrow the same set:
+                    // a connector any of them leaves out is not set up, and not reported as signed out either.
+                    const keep =
+                        picked || choice.narrows || off.narrows
+                            ? (slug: string) =>
+                                  (!picked || selectionMayKeepServer(picked, connectorServerKey(slug))) &&
+                                  choice.keepsConnector(slug) &&
+                                  off.keepsConnector(slug)
+                            : undefined;
+                    const built = await getConnectorMcpServers(ctx, userId, keep);
 
-                // Read after the servers are built, so a grant this run just found dead is already marked. The rollout flag is asked
-                // only when there is something to report: a person with every connector usable never waits for it.
-                const signedOut = options.reportSignedOutConnectors === true ? await readSignedOutConnectors(ctx, userId, built, keep) : [];
+                    // Read after the servers are built, so a grant this run just found dead is already marked. The rollout flag is asked
+                    // only when there is something to report: a person with every connector usable never waits for it.
+                    const signedOut = options.reportSignedOutConnectors === true ? await readSignedOutConnectors(ctx, userId, built, keep) : [];
 
-                return { servers: built, signedOut: signedOut.length > 0 && (await isFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG, userId)) ? signedOut : [] };
-            })
-            .catch((error: unknown) => {
-                toolsLogger.warn("[TOOLS] Connector servers unavailable:", error);
+                    return { servers: built, signedOut: signedOut.length > 0 && (await isFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG, userId)) ? signedOut : [] };
+                })
+                .catch((error: unknown) => {
+                    toolsLogger.warn("[TOOLS] Connector servers unavailable:", error);
 
-                return { servers: [] as MCPServerConfig[], signedOut: [] as ConnectorStatePart[] };
-            }),
-        // The pull request tools join only a thread with a linked pull request; a snapshot rebuild already names them.
-        snapshot || linkThreadId === undefined
-            ? []
-            : ctx
-                  .runQuery(internal.source_control.pr_agent.linkedPullRequestsOfThread, { threadId: linkThreadId, userId })
-                  .then((linked) => (linked && linked.links.length > 0 ? PULL_REQUEST_TOOLS : []))
-                  .catch((error: unknown) => {
-                      toolsLogger.warn("[TOOLS] Pull request links unavailable:", error);
+                    return { servers: [] as MCPServerConfig[], signedOut: [] as ConnectorStatePart[] };
+                }),
+            // The pull request tools join only a thread with a linked pull request; a snapshot rebuild already names them.
+            snapshot || linkThreadId === undefined
+                ? []
+                : ctx
+                      .runQuery(internal.source_control.pr_agent.linkedPullRequestsOfThread, { threadId: linkThreadId, userId })
+                      .then((linked) => (linked && linked.links.length > 0 ? PULL_REQUEST_TOOLS : []))
+                      .catch((error: unknown) => {
+                          toolsLogger.warn("[TOOLS] Pull request links unavailable:", error);
 
-                      return [];
-                  }),
-        // A headless run ignores the thread's mode, so it does not read it. A failed read fails closed (supervised) even for a
-        // thread with no stored mode: the read cannot tell, and restoring the automatic defaults could undo a mode the owner chose.
-        headless || modeThreadId === undefined
-            ? null
-            : ctx
-                  .runQuery(internal.chat.tool_permissions.getThreadPermissionMode, {
-                      threadId: modeThreadId as Id<"threads">,
-                      userId: permissionModeUserId ?? userId,
-                  })
-                  .catch((error: unknown) => {
-                      toolsLogger.warn("[TOOLS] Thread permission mode unavailable, using supervised:", error);
+                          return [];
+                      }),
+            // A headless run ignores the thread's mode, so it does not read it. A failed read fails closed (supervised) even for a
+            // thread with no stored mode: the read cannot tell, and restoring the automatic defaults could undo a mode the owner chose.
+            headless || modeThreadId === undefined
+                ? undefined
+                : ctx
+                      .runQuery(internal.chat.tool_permissions.getThreadPermissionMode, {
+                          // The space the run started in, for a thread with no organization of its own: the ceiling must not lapse there.
+                          ...(organizationId && { organizationId }),
+                          threadId: modeThreadId as Id<"threads">,
+                          userId: permissionModeUserId ?? userId,
+                      })
+                      .catch((error: unknown) => {
+                          toolsLogger.warn("[TOOLS] Thread permission mode unavailable, using supervised:", error);
 
-                      return "supervised" as const;
-                  }),
-        selectionRead,
-        offeredOwnerChatTools(ctx, { headless, origin, snapshot, threadId, userId }),
-    ]);
+                          // The read cannot tell whether an organization ceiling is behind it, so the coding-agent tool is held too.
+                          return { ceiling: "supervised" as const, mode: "supervised" as const };
+                      }),
+            selectionRead,
+            offeredOwnerChatTools(ctx, { headless, origin, snapshot, threadId, userId }),
+            projectChoiceRead,
+            threadOffRead,
+            // A run that reads no thread mode (headless, or with no chat) still meets the organization's ceiling on the mode it defaults to,
+            // in the space its cap was read in: the personal space reads nothing, a space that could not be told is the lowest ceiling
+            // without a read, and a failed read fails closed, as the thread mode's does.
+            headless || modeThreadId === undefined ? readRunCeiling(ctx, runSpace, userId) : undefined,
+        ]);
 
     const { servers: connectorServers, signedOut: signedOutConnectors } = connectorRun;
+
+    // Held at the ceiling. A headless run takes only `supervised` (nobody is there to widen anything), so only that ceiling moves it.
+    const readMode = threadRead ? threadRead.mode : clampThreadMode(null, runCeiling);
+    const threadMode = headless ? null : readMode;
+    const maxThreadMode = threadRead?.ceiling ?? runCeiling;
+    const effectiveUnattendedMode = runCeiling === "supervised" ? ("supervised" as const) : unattendedMode;
+
     const botToolSelection = runToolSelection?.selection ?? null;
     const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...ownerChatTools].filter((name) => availableBuiltIns.has(name));
     const builtInTools = withAdmittedBuiltIns(
@@ -436,12 +488,18 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     );
 
     const savedUrls = (allMcpServers as MCPServerConfig[]).map((server) => server.url);
+    // Addresses two saved servers share: a project's choice naming one keeps neither (it cannot name one server alone).
+    const sharedKeys = sharedServerKeys(savedUrls);
     // `savedUrls` are the RUNNING user's; in a collaborator's run the owner's saved keys tell what an exclusion still names.
     const selectionOwner = { runs: runToolSelection?.ownerId === userId, serverKeys: runToolSelection?.ownerServerKeys ?? [] };
     // A server none of whose tools the bot could keep is not connected to: nothing is listed only to be dropped below. Judged by
     // the key its tools are matched by below, so a server that keeps none of them (`""`) is not connected to either.
+    // Nor one the person left out of this project's chats (`projectChoice`): the same test decides which servers get a token below.
+    // Nor one the owner turned off for this chat (`threadOff`): a connected app by its slug, a saved server by its name.
     const botMayKeep = (server: MCPServerConfig): boolean =>
-        !botToolSelection || selectionMayKeepServer(botToolSelection, selectionServerKey(botToolSelection, server, savedUrls, selectionOwner));
+        projectChoice.keepsServer(server, sharedKeys) &&
+        threadOff.keepsServer(server) &&
+        (!botToolSelection || selectionMayKeepServer(botToolSelection, selectionServerKey(botToolSelection, server, savedUrls, selectionOwner)));
 
     // Bearer tokens for servers the user signed in to. The FULL list, so a grant whose server was removed is recognised as
     // orphaned and revoked; a server the bot keeps nothing of gets no token, so its grant is never refreshed or marked.
@@ -636,12 +694,14 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         ...(origin === "outside_agent" && { apiKeyOrigin: true }),
         headless,
         ...(headlessApproved && { headlessApproved: new Set(headlessApproved) }),
+        ...(maxThreadMode && { maxThreadMode }),
         permissionCap,
         ...(quickCheck && { lowRiskCheck: quickCheck.check }),
         ...(trusted && { lowRiskTrusted: trusted }),
         ...(headlessCanAsk && { headlessCanAsk: true }),
+        ...(headlessMayQuestion && { headlessMayQuestion: true }),
         ...(threadMode && { threadMode }),
-        ...(unattendedMode && { unattendedMode }),
+        ...(effectiveUnattendedMode && { unattendedMode: effectiveUnattendedMode }),
         timedGrants,
     });
 

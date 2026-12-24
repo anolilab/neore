@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     MANAGED_SETTINGS,
     MAX_ALLOWED_MODELS,
+    MAX_ALLOWED_PROVIDERS,
     MAX_POLICY_CHARS,
     parseOrganizationPolicy,
     permissionCapOf,
@@ -21,6 +22,38 @@ const rejected = (document: unknown): string => {
 
     return result.error;
 };
+
+describe("parseOrganizationPolicy providers", () => {
+    it("accepts a provider list, beside a model list, and stores it in a fixed order", () => {
+        const result = parse({ providers: { allowed: ["openrouter", "google"] }, schemaVersion: 1 });
+
+        expect(result).toEqual({ ok: true, policy: { providers: { allowed: ["openrouter", "google"] }, schemaVersion: 1 } });
+        expect(parse({ models: { allowed: ["a/b"] }, providers: { allowed: ["google"] }, schemaVersion: 1 }).ok).toBe(true);
+    });
+
+    it("leaves a policy with no providers key unrestricted", () => {
+        expect(parse({ schemaVersion: 1 })).toEqual({ ok: true, policy: { schemaVersion: 1 } });
+    });
+
+    it("applies the strict rules of the model list", () => {
+        expect(rejected({ providers: ["a"], schemaVersion: 1 })).toContain("providers must be an object");
+        expect(rejected({ providers: {}, schemaVersion: 1 })).toContain("providers.allowed must be a list");
+        expect(rejected({ providers: { allowed: [], extra: 1 }, schemaVersion: 1 })).toContain("unknown key");
+        expect(rejected({ providers: { allowed: [] }, schemaVersion: 1 })).toContain("must not be empty");
+        expect(rejected({ providers: { allowed: ["a", "a"] }, schemaVersion: 1 })).toContain("twice");
+        expect(
+            rejected({ providers: { allowed: Array.from({ length: MAX_ALLOWED_PROVIDERS + 1 }, (_, index) => `p${String(index)}`) }, schemaVersion: 1 }),
+        ).toContain("more than");
+
+        for (const bad of [1, null, "", " padded", "padded ", { id: "a" }]) {
+            expect(parse({ providers: { allowed: [bad] }, schemaVersion: 1 }).ok).toBe(false);
+        }
+    });
+
+    it("refuses a repeated providers key", () => {
+        expect(rejected('{"providers":{"allowed":["a"]},"providers":{"allowed":["b"]},"schemaVersion":1}')).toContain("repeats a key");
+    });
+});
 
 describe("parseOrganizationPolicy", () => {
     it("accepts the smallest policy", () => {
@@ -163,6 +196,23 @@ describe("parseOrganizationPolicy", () => {
             }
         });
 
+        it("accepts a thread mode ceiling of supervised or auto, and a policy with none", () => {
+            expect(parse({ maxThreadMode: "supervised", schemaVersion: 1 })).toEqual({ ok: true, policy: { maxThreadMode: "supervised", schemaVersion: 1 } });
+            expect(parse({ maxThreadMode: "auto", permissionCap: "ask", schemaVersion: 1 })).toEqual({
+                ok: true,
+                policy: { maxThreadMode: "auto", permissionCap: "ask", schemaVersion: 1 },
+            });
+            expect(parse({ schemaVersion: 1 })).toEqual({ ok: true, policy: { schemaVersion: 1 } });
+        });
+
+        it("rejects a thread mode ceiling that is not supervised or auto, full included", () => {
+            for (const bad of ["full", "", "Auto", 1, null, ["auto"], { mode: "auto" }]) {
+                expect(parse({ maxThreadMode: bad, schemaVersion: 1 }).ok).toBe(false);
+            }
+
+            expect(rejected({ maxThreadMode: "full", schemaVersion: 1 })).toContain("maxThreadMode must be one of supervised, auto");
+        });
+
         it("rejects settings that are not an object, and a rule that is not an object", () => {
             expect(rejected({ schemaVersion: 1, settings: [] })).toContain("settings must be an object");
             expect(rejected({ schemaVersion: 1, settings: { memoryEnabled: true } })).toContain("settings.memoryEnabled must be an object");
@@ -223,7 +273,7 @@ describe("serializeOrganizationPolicy", () => {
     });
 
     it("round-trips through the parser", () => {
-        const first = parse({ models: { allowed: ["a", "b"] }, permissionCap: "auto", schemaVersion: 1 });
+        const first = parse({ maxThreadMode: "supervised", models: { allowed: ["a", "b"] }, permissionCap: "auto", schemaVersion: 1 });
 
         if (!first.ok) {
             throw new Error("valid policy");

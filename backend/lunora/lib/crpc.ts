@@ -122,6 +122,19 @@ export function rateLimit<C>(name: RateLimitName): Middleware<C, C> {
     };
 }
 
+/**
+ * Refuses an administrator acting as the user. Placed before `rateLimit`, so a refused call spends none of the user's limit.
+ */
+export function refuseImpersonated<C extends { user: { impersonatedBy?: null | string } }>(refusal: string): Middleware<C, C> {
+    return async ({ ctx, next }) => {
+        if (ctx.user.impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", refusal);
+        }
+
+        return next();
+    };
+}
+
 const unauthorized = () => new LunoraError("UNAUTHORIZED", "Please sign in to continue");
 
 // ---------------------------------------------------------------------------

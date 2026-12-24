@@ -12,7 +12,7 @@ import z from "zod/v4";
 
 import { runChatStart } from "../chat/http";
 import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
-import { buildMcpTools } from "./mcp";
+import { buildMcpTools, toolRequest } from "./mcp";
 import type { RouteDefinition } from "./routes";
 import { ROUTES } from "./routes";
 import { createPublicApiRouter } from "./router";
@@ -553,7 +553,15 @@ describe("MCP write tools", () => {
         expect(byName["create_thread"].required).toEqual(["prompt"]);
         expect(Object.keys(byName["create_thread"].properties)).toEqual(["clientMessageId", "model", "prompt", "reasoningEffort", "idempotencyKey"]);
         expect(byName["send_message"].required).toEqual(["prompt", "threadId"]);
-        expect(Object.keys(byName["send_message"].properties)).toEqual(["clientMessageId", "model", "prompt", "reasoningEffort", "threadId", "idempotencyKey"]);
+        expect(Object.keys(byName["send_message"].properties)).toEqual([
+            "clientMessageId",
+            "fresh",
+            "model",
+            "prompt",
+            "reasoningEffort",
+            "threadId",
+            "idempotencyKey",
+        ]);
         expect(byName["send_message"].additionalProperties).toBe(false);
     });
 
@@ -578,7 +586,7 @@ describe("MCP write tools", () => {
         // The run is capped at ask-mode tools with no device tools (`origin`).
         expect(chatStart.mock.calls[0]?.[1]).toMatchObject({ mode: "text", prompt: "hello", threadId: "t1" });
         // The origin is set by the server for every API-key chat start, never taken from the request: it caps the run's tools.
-        expect(chatStart.mock.calls[0]?.[3]).toBe("outside_agent");
+        expect(chatStart.mock.calls[0]?.[3]).toEqual({ freshContext: false, origin: "outside_agent" });
         expect(rateLimitCalls(calls)).toEqual([
             { args: { identifier: "key1", key: "publicApi/write:free" }, name: "lib_rate_limiter_mutations:applyRateLimit" },
         ]);
@@ -594,6 +602,16 @@ describe("MCP write tools", () => {
 
         expect(refused.result?.structuredContent).toMatchObject({ error: { code: "invalid_request", message: "`create_thread` has no argument `threadId`." } });
         expect(chatStart).toHaveBeenCalledOnce();
+    });
+
+    it("leaves `fresh` out of create_thread's request altogether, so its bytes are those of a send without it", async () => {
+        const tool = buildMcpTools(ROUTES).find((candidate) => candidate.name === "create_thread")!;
+        const { request } = toolRequest(tool, { prompt: "hello" }, new Request("https://api.example/api/v1/mcp"));
+
+        await expect(request.text()).resolves.toBe('{"prompt":"hello","stream":false}');
+        expect(() => toolRequest(tool, { fresh: true, prompt: "hello" }, new Request("https://api.example/api/v1/mcp"))).toThrow(
+            "`create_thread` has no argument `fresh`.",
+        );
     });
 
     it("needs a threadId and a prompt for send_message, and never lets the model ask for a stream", async () => {

@@ -135,6 +135,198 @@ fn the_loop_guard_is_on_only_when_the_starter_names_the_arm() {
     }
 }
 
+/// The text of the system prompt of a request to the Anthropic API, whether it is a string or a list of blocks.
+fn system_text(request: &Value) -> String {
+    match &request["system"] {
+        Value::String(text) => text.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str())
+            .collect(),
+        _ => String::new(),
+    }
+}
+
+/// The closing check is the starter's switch: `NEORE_AGENT_ARMS=s7` adds one paragraph to the system prompt, and without it
+/// the prompt is what it always was.
+#[test]
+fn the_closing_check_paragraph_is_in_the_prompt_only_when_the_starter_names_the_arm() {
+    let mut prompts = Vec::new();
+
+    for arms in [None, Some("s7")] {
+        let mock = Mock::start(vec![a_text("done", "end_turn")]);
+        let mut env = vec![
+            ("ANTHROPIC_API_KEY", KEY.to_owned()),
+            ("ANTHROPIC_BASE_URL", mock.url.clone()),
+        ];
+
+        if let Some(arms) = arms {
+            env.push(("NEORE_AGENT_ARMS", arms.to_owned()));
+        }
+
+        let mut run = Run::start(Start {
+            env,
+            policy: Some(json!({ "roots": [std::env::temp_dir()], "dataDir": null })),
+            ..Start::default()
+        });
+        let session = run.open(Path::new("/work"));
+
+        run.prompt(&session, "say hi");
+        prompts.push(system_text(&mock.posts()[0]));
+    }
+
+    assert!(!prompts[0].contains("Before you finish"), "{}", prompts[0]);
+    assert!(prompts[1].contains("Before you finish, read the task again"));
+    assert!(prompts[1].len() > prompts[0].len());
+}
+
+/// How many times the assumption check's message is in a request's conversation.
+fn nudges(request: &Value) -> usize {
+    request["messages"]
+        .to_string()
+        .matches("list in one sentence each every assumption")
+        .count()
+}
+
+/// One prompt against the scripted model: the answer and every request the agent made, with `arms` named or not.
+fn prompt_with_arms(arms: Option<&str>, replies: Vec<Reply>) -> (Value, Vec<Value>) {
+    let mock = Mock::start(replies);
+    let mut env = vec![
+        ("ANTHROPIC_API_KEY", KEY.to_owned()),
+        ("ANTHROPIC_BASE_URL", mock.url.clone()),
+    ];
+
+    if let Some(arms) = arms {
+        env.push(("NEORE_AGENT_ARMS", arms.to_owned()));
+    }
+
+    let root = device_core::test_dir::TestDir::new("assumption-check").canonical();
+    let mut run = Run::start(Start {
+        env,
+        policy: Some(json!({ "dataDir": null, "roots": [root.path()] })),
+        ..Start::default()
+    });
+    let session = run.open(root.path());
+    let answer = run.prompt(&session, "write a.txt");
+
+    (answer, mock.posts())
+}
+
+fn a_write() -> Reply {
+    model_mock::a_tool(
+        "w1",
+        "write_file",
+        r#"{"path":"a.txt","content":"x"}"#,
+        "tool_use",
+    )
+}
+
+/// The assumption check is the starter's switch and an experiment: with `s8` a turn that changed files is sent one message
+/// before it may end, once; with no change, a refused change, a read only, a reply cut off, or the arm off, nothing is added.
+#[test]
+fn the_assumption_check_is_sent_once_after_a_change_and_only_when_the_starter_names_the_arm() {
+    // A change, then the model's answer: one more request that carries the message last, then the end.
+    let (answer, posts) = prompt_with_arms(
+        Some("s8"),
+        vec![
+            a_write(),
+            a_text("done", "end_turn"),
+            a_text("checked", "end_turn"),
+        ],
+    );
+
+    assert_eq!(answer["result"]["stopReason"], "end_turn");
+    assert_eq!(posts.len(), 3);
+    assert_eq!(
+        posts.iter().map(nudges).collect::<Vec<_>>(),
+        [0, 0, 1],
+        "the first request has none, and the message comes once, after the answer"
+    );
+
+    let last = posts[2]["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+
+    assert_eq!(last["role"], "user");
+    assert!(last
+        .to_string()
+        .contains("check each one once against the task statement"));
+
+    // It never loops: a model that changes more after the message, and answers again, is not sent it twice.
+    let (answer, posts) = prompt_with_arms(
+        Some("s8"),
+        vec![
+            a_write(),
+            a_text("done", "end_turn"),
+            model_mock::a_tool(
+                "w2",
+                "write_file",
+                r#"{"path":"b.txt","content":"y"}"#,
+                "tool_use",
+            ),
+            a_text("fixed", "end_turn"),
+        ],
+    );
+
+    assert_eq!(answer["result"]["stopReason"], "end_turn");
+    assert_eq!(posts.len(), 4);
+    assert_eq!(posts.iter().map(nudges).collect::<Vec<_>>(), [0, 0, 1, 1]);
+
+    // A command may have written, so it counts as a change (the shell is `bash`, or `powershell` where there is no `sh`).
+    #[cfg(unix)]
+    {
+        let (_, posts) = prompt_with_arms(
+            Some("s8"),
+            vec![
+                model_mock::a_tool("c1", "bash", r#"{"command":"echo hi"}"#, "tool_use"),
+                a_text("done", "end_turn"),
+                a_text("checked", "end_turn"),
+            ],
+        );
+
+        assert_eq!(posts.iter().map(nudges).collect::<Vec<_>>(), [0, 0, 1]);
+    }
+
+    // No change: nothing is added. A turn that only reads, one whose change was refused, and one cut off at the output limit.
+    let none = |replies: Vec<Reply>| {
+        let (_, posts) = prompt_with_arms(Some("s8"), replies);
+
+        (posts.len(), posts.iter().map(nudges).sum::<usize>())
+    };
+
+    assert_eq!(none(vec![a_text("hi", "end_turn")]), (1, 0));
+    assert_eq!(
+        none(vec![
+            model_mock::a_tool("l1", "list", "{}", "tool_use"),
+            a_text("done", "end_turn")
+        ]),
+        (2, 0)
+    );
+    assert_eq!(
+        none(vec![
+            model_mock::a_tool(
+                "w1",
+                "write_file",
+                r#"{"path":"../outside.txt","content":"x"}"#,
+                "tool_use"
+            ),
+            a_text("refused", "end_turn")
+        ]),
+        (2, 0)
+    );
+    assert_eq!(none(vec![a_write(), a_text("cut", "max_tokens")]), (2, 0));
+
+    // Off, the same change ends the turn as it always did.
+    let (answer, posts) = prompt_with_arms(None, vec![a_write(), a_text("done", "end_turn")]);
+
+    assert_eq!(answer["result"]["stopReason"], "end_turn");
+    assert_eq!(posts.len(), 2);
+    assert_eq!(posts.iter().map(nudges).sum::<usize>(), 0);
+}
+
 /// The resident memory of a process in KiB, as `ps` reports it.
 #[cfg(unix)]
 fn resident_kib(pid: u32) -> Option<u64> {

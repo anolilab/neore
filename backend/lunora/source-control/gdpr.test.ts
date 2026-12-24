@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { browserExportPrefix } from "../browser/export-pages";
 import schema from "../schema";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "./export-pages";
 import {
@@ -18,9 +19,13 @@ import {
     collectReviewDraftsForExport,
     collectWatchedRepositoriesForExport,
     deleteUserGuides,
+    deleteUserIssueLinks,
     deleteUserPullRequestThreads,
     deleteUserReviewDrafts,
     deleteUserWatchedRepositories,
+    issueLinksExportKey,
+    listIssueLinksForExport,
+    storeIssueLinksExport,
 } from "./gdpr";
 
 const A = "user-a";
@@ -425,6 +430,8 @@ describe("pull request / thread links in GDPR flows", () => {
 
         expect(exported).toEqual(expect.arrayContaining(["collect-pull-request-guides", "collect-pull-request-threads", "collect-watched-repositories"]));
         expect(deleted).toEqual(expect.arrayContaining(["delete-pull-request-guides", "delete-pull-request-threads", "delete-watched-repositories"]));
+        expect(exported).toContain("store-thread-issue-links");
+        expect(deleted).toContain("delete-thread-issue-links");
         expect(new Set(exported).size).toBe(exported.length);
         expect(new Set(deleted).size).toBe(deleted.length);
         expect(exportSource).toMatch(EXPORT_THREADS_ARGS);
@@ -460,5 +467,56 @@ describe("pull request / thread links in GDPR flows", () => {
         );
 
         expect(links).toMatchObject([{ statusReadAt: 42 }]);
+    });
+});
+
+describe("issue links in GDPR flows", () => {
+    it("exports every page of the user's links and erases them, nobody else's", async () => {
+        await harness.run(async (ctx: any) => {
+            for (const [userId, count] of [
+                [A, MANY],
+                [B, 1],
+            ] as const) {
+                const threadId = await ctx.db.insert("threads", { mode: "text", status: "active", title: "t", userId });
+
+                for (let index = 0; index < count; index += 1) {
+                    await ctx.db.insert("threadIssueLinks", {
+                        createdAt: 1,
+                        createdBy: "owner",
+                        hostOrigin: "https://github.com",
+                        key: `o/r#${String(index + 1)}`,
+                        number: index + 1,
+                        threadId,
+                        tracker: "github",
+                        url: `https://github.com/o/r/issues/${String(index + 1)}`,
+                        userId,
+                    });
+                }
+            }
+        });
+
+        const key = issueLinksExportKey(browserExportPrefix(A, "run"));
+        const objects = new Map<string, string>();
+        const store = async (at: string) =>
+            await (storeIssueLinksExport as unknown as { handler: (ctx: unknown, args: unknown) => Promise<unknown> }).handler(
+                {
+                    runQuery: async (_reference: unknown, args: object) =>
+                        "runKey" in args ? false : await harness.run(async (ctx: any) => await ctx.runQuery(listIssueLinksForExport as never, args as never)),
+                    storage: { store: async (name: string, blob: Blob) => objects.set(name, await blob.text()) },
+                },
+                { key: at, runKey: "run", userId: A },
+            );
+
+        await expect(store(issueLinksExportKey(browserExportPrefix(B, "run")))).rejects.toThrow("own export prefix");
+        await expect(store(key)).resolves.toStrictEqual({ stored: true });
+
+        const links = JSON.parse(objects.get(key) ?? "[]") as unknown[];
+
+        const run = async () => await harness.run(async (ctx: any) => await ctx.runMutation(deleteUserIssueLinks as never, { userId: A } as never));
+
+        expect(links).toHaveLength(MANY);
+        expect(await run()).toEqual({ hasMore: true });
+        expect(await run()).toEqual({ hasMore: false });
+        expect(await harness.run(async (ctx: any) => await ctx.db.query("threadIssueLinks").collect())).toMatchObject([{ userId: B }]);
     });
 });

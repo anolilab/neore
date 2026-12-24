@@ -16,6 +16,8 @@
   stream tokens). Billing: 1 credit = 1,000 microdollars, via
   `deductCreditsFromGateway`.
 
+- **Forwarded chat bodies are capped** (`MAX_FORWARDED_BODY_BYTES`, `routes/v1/chat.ts`, 413) BEFORE input validation reads them. The routes are named one by one (`/v1/chat/*` would also catch `/v1/chat/completions`): add a new forwarding route to that list.
+
 - **Video render queue** — `POST /v1/videos` enqueues and returns 202; the
   Worker's `queue()` handler consumes it. **Cross-config invariant:**
   `VIDEO_RENDER_MAX_ATTEMPTS = 3` in the consumer MUST equal `maxRetries: 2`

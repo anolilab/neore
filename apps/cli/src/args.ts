@@ -16,6 +16,7 @@ export const OPTIONS = {
     cursor: { type: "string" },
     device: { type: "boolean" },
     effort: { type: "string" },
+    fresh: { type: "boolean" },
     help: { short: "h", type: "boolean" },
     input: { short: "i", type: "string" },
     instructions: { type: "string" },
@@ -88,11 +89,19 @@ const refuseAgentPathElsewhere = ({ command, flags }: ParsedCommand): void => {
     }
 };
 
+/** `--fresh` clears an existing thread's context, so only `thread send` takes it. Any other command would drop it while a billed run starts. */
+const refuseFreshElsewhere = ({ command, flags }: ParsedCommand): void => {
+    if (command !== "thread send" && flags.fresh && !flags.help) {
+        throw new UsageError(`\`${command}\` has no --fresh. It is for \`thread send\`.`);
+    }
+};
+
 export const parseCommand = (argv: ReadonlyArray<string>): ParsedCommand => {
     const parsed = parseWords(argv);
 
     refuseEffortElsewhere(parsed);
     refuseAgentPathElsewhere(parsed);
+    refuseFreshElsewhere(parsed);
 
     if (parsed.flags.wait && !parsed.flags.help && !WAIT_COMMANDS.has(parsed.command)) {
         const instead = WAIT_INSTEAD[parsed.command];

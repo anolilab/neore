@@ -309,6 +309,27 @@ pub(crate) fn cache_env(
         .collect()
 }
 
+/// The empty file a run's `GIT_CONFIG_GLOBAL` names, made in its temp folder.
+pub(crate) const GIT_CONFIG_FILE: &str = "gitconfig";
+
+/// The variables that give `git` a global configuration of the run's own, in the run's temp folder `temp`: an empty file
+/// ([`GIT_CONFIG_FILE`]) for `GIT_CONFIG_GLOBAL`, no system-level file (`GIT_CONFIG_NOSYSTEM`), and an `XDG_CONFIG_HOME` that
+/// holds nothing, where `git` looks for its global ignore and attributes files. A sandboxed run cannot read the home folder,
+/// and the sandbox answers a read of `~/.gitconfig` with a refusal, not with "no such file": `git` stops with "unable to
+/// access", and warns about `~/.config/git/ignore` on every `status`. This states the absence the person's files already
+/// have for the run; it makes none of the person's own configuration (credentials, signing, an identity) readable. A `git`
+/// older than 2.32 does not know `GIT_CONFIG_GLOBAL` and behaves as before.
+pub(crate) fn git_config_env(temp: &Path) -> Vec<(&'static str, std::ffi::OsString)> {
+    vec![
+        (
+            "GIT_CONFIG_GLOBAL",
+            temp.join(GIT_CONFIG_FILE).into_os_string(),
+        ),
+        ("GIT_CONFIG_NOSYSTEM", "1".into()),
+        ("XDG_CONFIG_HOME", temp.join("config").into_os_string()),
+    ]
+}
+
 /// Whether a run is to use Windows PowerShell 5.1 even where `pwsh` is installed: only the tests ask.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn classic_only(dialect: Dialect) -> bool {
@@ -1247,6 +1268,11 @@ fn spawn(
             .envs(cache_env(&folder, &sandbox.writable, |name| {
                 std::env::var_os(name)
             }));
+
+        // Made here, outside the confinement, empty: the run only reads it. A file that cannot be made leaves `git` as it was.
+        if sandbox.own_git_config && std::fs::File::create(folder.join(GIT_CONFIG_FILE)).is_ok() {
+            command.envs(git_config_env(&folder));
+        }
     }
 
     if let Some(proxy) = &proxy {
@@ -3308,6 +3334,66 @@ mod tests {
         assert!(!names.contains(&"CARGO_HOME") && !names.contains(&"RUSTUP_HOME"));
         assert_eq!(env.len(), CACHE_VARS.len() - 1);
         assert!(env.iter().all(|(_, path)| path.starts_with(temp)));
+    }
+
+    #[test]
+    fn git_gets_an_empty_global_config_of_the_runs_own_and_nothing_of_the_persons() {
+        let temp = Path::new("/tmp/neore-shell-1");
+        let env = git_config_env(temp);
+        let names: Vec<_> = env.iter().map(|(name, _)| *name).collect();
+
+        assert_eq!(
+            names,
+            [
+                "GIT_CONFIG_GLOBAL",
+                "GIT_CONFIG_NOSYSTEM",
+                "XDG_CONFIG_HOME"
+            ]
+        );
+        assert!(env.contains(&(
+            "GIT_CONFIG_GLOBAL",
+            temp.join(GIT_CONFIG_FILE).into_os_string()
+        )));
+        assert!(env.contains(&("GIT_CONFIG_NOSYSTEM", "1".into())));
+        // Every path names the run's own folder, so nothing under the person's home is pointed at.
+        assert!(env
+            .iter()
+            .filter(|(name, _)| *name != "GIT_CONFIG_NOSYSTEM")
+            .all(|(_, value)| Path::new(value).starts_with(temp)));
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn only_a_run_that_asks_for_it_gets_the_git_variables() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        let dir = TempDir::new("neore-git-env").unwrap();
+        let roots = vec![dir.0.clone()];
+        let line = "echo \"global=${GIT_CONFIG_GLOBAL:-absent} xdg=${XDG_CONFIG_HOME:-absent}\"; \
+                    test -z \"$GIT_CONFIG_GLOBAL\" || { test -f \"$GIT_CONFIG_GLOBAL\" && test ! -s \"$GIT_CONFIG_GLOBAL\" && echo empty-file; }";
+        let plain = Policy::for_roots(&roots, crate::sandbox::home().as_deref());
+        let asking = Policy {
+            own_git_config: true,
+            ..plain.clone()
+        };
+        let output = |policy: &Policy| {
+            run(line, &dir.0, Duration::from_secs(10), 4096, Some(policy))
+                .unwrap()
+                .output
+        };
+        let without = output(&plain);
+        let with = output(&asking);
+
+        assert!(
+            without.contains("global=absent") && !without.contains("empty-file"),
+            "{without}"
+        );
+        assert!(
+            !with.contains("global=absent") && with.contains("empty-file"),
+            "{with}"
+        );
     }
 
     #[test]

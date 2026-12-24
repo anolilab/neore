@@ -69,36 +69,29 @@ backend does not call it) and regenerated codegen. The pinned versions are past 
 been re-checked: `projects_functions:listProjectRepos` stays in `NEVER_LIVE` (`apps/web/src/lib/lunora/crpc.tsx`), and
 `features/chat/follows/use-thread-follow.ts` stays `live: false`.
 
-**Filed, open ([#2146](https://github.com/anolilab/lunora/issues/2146)): a `.global()` `patchIf` cannot be held to a query
-budget.** In `@lunora/sql-store@alpha.239` a conditional patch reads the row (`SELECT … CASE WHEN <where>`), then writes
+**Fixed ([#2146](https://github.com/anolilab/lunora/issues/2146)): a `.global()` `patchIf` can be held to a query
+budget.** A conditional patch reads the row (`SELECT … CASE WHEN <where>`), then writes
 it under the version it read; when the write misses and the next read still matches `where`, it goes round again, up to 16
-times, then throws `occ`. No option caps the rounds and the result (`{ applied, doc }`) does not say how many ran, so a
-caller on the 50-query Free plan cannot stop a page early on contention. A round only repeats after a commit that left
-`where` true: the grant paths (`agent/grant-revision.ts`) condition every write on `revision`, and every writer but a
+times, then throws `occ`. `maxAttempts` now caps the rounds and the result reports `attempts`;
+the grant paths do not use either yet. A round only repeats after a commit that left `where` true: the grant paths (`agent/grant-revision.ts`) condition every write on `revision`, and every writer but a
 merge's own `userId`/`ownerId` move changes it, so a race costs one read more and then misses. `GRANT_PAGE_STATEMENTS`
 keeps 18 of the 50 for that. A burst of commits that keep `revision` to one row can still pass the limit; the invocation
-then fails, and the merge job's redelivery continues the page. A `maxAttempts` option or a reported `attempts` count would
+then fails, and the merge job's redelivery continues the page. Passing `maxAttempts` would
 let the page stop early instead.
 
-**Filed, open ([#2147](https://github.com/anolilab/lunora/issues/2147)): a post-commit schedule handoff fails the
-committed write's caller.** In the installed `@lunora/server`, `ctx.scheduler.runAfter`/`runAt` inside a mutation only
-buffer the job (`withDeferredSchedules`); the settle after the commit hands it to the scheduler and, when that fails,
-keeps it in the outbox for a retry but still throws, so the caller sees an error for a write that committed. A
-`try`/`catch` around `runAfter` cannot see it. Until a settle that logs instead of throwing exists, a scheduling
-mutation's caller must be safe to retry: the host ingest's `session_open` is (`acp/ingest.ts#openSession` schedules
-`recordOpenedRunner` only while the session is `starting`, and the desktop posts the open again on an error,
-`apps/desktop/src/acp/session-link.ts`).
+**Fixed ([#2147](https://github.com/anolilab/lunora/issues/2147)): a post-commit schedule handoff no longer fails the
+committed write's caller.** The shard logs it, keeps the job in the outbox and retries. Only a refusal that no retry can
+change (a duplicate or invalid schedule id, invalid input) still throws, with `committed: true` on the error: the write is
+durable, so never repeat the call.
 
-**Filed, open ([#2148](https://github.com/anolilab/lunora/issues/2148)): removing a field without a whole-row replace.**
-`patch`/`patchIf` refuse `undefined`. On a sharded table a `null` on a `v.optional` column is stored and read back as
-`null`, which the output validators reject; a `.global()` table reads it back as absent, so the problem holds for sharded
-tables only. There, removing a column is a `replace`, whose OCC is checked against the row the replace reads itself, not
-the one the caller built it from, so any field another write changed after the caller's read is written back stale
-(`lib/patch.ts#patchRow`). A `patch`-with-unset (or a `replaceIf`) would close it. `projects.runnerDeviceId` and friends
-become `""` on an organization move (`agent/projects.ts#updateProject`), as `organizationId` already does; `projects` is
-`.global()`, and that choice has not been re-checked against this.
+**Fixed ([#2148](https://github.com/anolilab/lunora/issues/2148)): removing a field without a whole-row replace.**
+`patch`/`patchIf` still refuse `undefined`, but `null` on a `v.optional` column that does not accept `null` now removes the
+field, on sharded and `.global()` tables alike. `lib/patch.ts#patchRow` still removes by `replace`, which can write back a
+stale value for a field another write changed after the caller's read; moving it to `null` would close that.
+`projects.runnerDeviceId` and friends become `""` on an organization move (`agent/projects.ts#updateProject`), as
+`organizationId` already does; that choice has not been re-checked against this.
 
-**Also filed, open**, with the note on each workaround:
+**Also filed, and closed upstream since**; the workaround at each place has not been removed yet:
 
 - [#2149](https://github.com/anolilab/lunora/issues/2149): `@lunora/agent` and `@lunora/testing` pin `ai` exactly (`pnpm-workspace.yaml`).
 - [#2150](https://github.com/anolilab/lunora/issues/2150): the scheduler's default shard (`lib/shard-scheduler.ts`, `docs/agents/backend.md`).

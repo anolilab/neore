@@ -127,7 +127,7 @@ describe(gatewayNotificationsHttpAction, () => {
 
         const response = await gatewayNotificationsHttpAction(context(), request);
 
-        expect(response.status).toBe(401);
+        expect(response.status).toBe(413);
         expect(crossed()).toStrictEqual([]);
     });
 

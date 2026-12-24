@@ -184,7 +184,17 @@ pub fn without_exact(text: &str, trustees: &[&str], mask: u32) -> Option<String>
 /// keeps a file in it out of an ordinary user's reach.
 const TRUSTED: [&str; 4] = ["SY", "BA", "S-1-5-18", "S-1-5-32-544"];
 
-/// Whether an owner as [`crate::winsys`]'s text gives it (`O:BA`) is the system or the administrators.
+/// Whether `entry` is an OWNER RIGHTS entry (`OW`, `S-1-3-4`) that leaves the owner no more than reading the permissions: it takes rights
+/// away from the owner and gives nobody anything.
+fn only_limits_owner(entry: &str) -> bool {
+    entry.split(';').next() == Some("A")
+        && matches!(trustee_of(entry), "OW" | "S-1-3-4")
+        && mask_of(entry) == Some(0x0002_0000)
+}
+
+/// Whether an owner as [`crate::winsys`]'s text gives it (`O:BA`) is the system or the administrators. Nobody else's SID is trusted as an
+/// owner, the administrator who runs the command included: a folder that was there before is judged by its owner alone, and a process
+/// of the same administrator that is not elevated could have made it.
 pub fn trusted_owner(text: &str) -> bool {
     text.strip_prefix("O:")
         .is_some_and(|owner| TRUSTED.contains(&owner))
@@ -192,8 +202,8 @@ pub fn trusted_owner(text: &str) -> bool {
 
 /// Whether `text` gives nobody but the system and the administrators any access that is **not a denial**, and does not inherit from the
 /// folder above (protected). Every kind of entry that is not a plain or conditional denial counts as access (an allow, a conditional
-/// allow, an object entry), so the one parser of an entry's trustee ([`trustee_of`]) decides for all of them; text that does not parse
-/// is not trusted.
+/// allow, an object entry), so the one parser of an entry's trustee ([`trustee_of`]) decides for all of them; the one exception is the
+/// entry that only limits the owner. Text that does not parse is not trusted.
 pub fn only_trusted_access(text: &str) -> bool {
     let Some((header, entries)) = split(text) else {
         return false;
@@ -203,6 +213,7 @@ pub fn only_trusted_access(text: &str) -> bool {
         && entries.iter().all(|entry| {
             matches!(entry.split(';').next(), Some("D" | "OD" | "XD"))
                 || TRUSTED.contains(&trustee_of(entry))
+                || only_limits_owner(entry)
         })
 }
 
@@ -473,5 +484,23 @@ mod tests {
 
         assert_eq!(profile_entries(&text, 0x0010_00a0), 1);
         assert_eq!(profile_entries("D:P(A;;FA;;;SY)", 0x0010_00a0), 0);
+    }
+
+    #[test]
+    fn an_entry_that_only_takes_rights_from_the_owner_is_no_access_and_any_other_owner_entry_is() {
+        for harmless in [
+            "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;RC;;;OW)",
+            "D:P(A;OICI;FA;;;SY)(A;;0x20000;;;S-1-3-4)",
+        ] {
+            assert!(only_trusted_access(harmless), "{harmless}");
+        }
+
+        for access in [
+            "D:P(A;OICI;FA;;;SY)(A;;FA;;;OW)",
+            "D:P(A;OICI;FA;;;SY)(A;;RCWD;;;OW)",
+            "D:P(A;OICI;FA;;;SY)(A;;RC;;;BU)",
+        ] {
+            assert!(!only_trusted_access(access), "{access}");
+        }
     }
 }

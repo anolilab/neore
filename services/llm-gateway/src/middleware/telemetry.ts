@@ -16,6 +16,7 @@
  * of starting one; see `lib/dispatched-request.ts`.
  */
 import { createMiddleware } from "hono/factory";
+import { routePath } from "hono/route";
 
 import type { HonoEnv } from "../env.js";
 import { dispatchedFrom } from "../lib/dispatched-request.js";
@@ -73,9 +74,9 @@ export const telemetryMiddleware = createMiddleware<HonoEnv>(async (c, next) => 
         // Hono's matched route pattern (e.g. `/v1/chat/:id`), NOT the raw
         // pathname. Using the raw URL would let any unmatched 404 add a new
         // label combination to `gateway.requests_total`, blowing up metric
-        // cardinality on the backend. `routePath` defaults to `/` when no
-        // route matched, which is harmless.
-        const route = c.req.routePath || "/";
+        // cardinality on the backend. Index -1 is the last route that matched; an
+        // unmatched request reports this middleware's own `/*`, which is harmless.
+        const route = routePath(c, -1) || "/";
 
         telemetry.endSpan(rootSpan, {
             attributes: { "http.route": route, "http.status_code": status },

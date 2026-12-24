@@ -92,6 +92,7 @@ export const answerAskUser = authMutation
         }
 
         const streamId = await resumeClaimedRun(ctx, {
+            answeredQuestion: true,
             approvalId,
             approved: claim.answer !== undefined || claim.answers !== undefined,
             config: claim.config,

@@ -72,7 +72,7 @@ function buildApp(options: { cacheKv?: MockKVNamespace; env?: Partial<AppEnv>; u
     app.use("/v1/chat/completions", idempotencyMiddleware);
 
     app.post("/v1/chat/completions", async (c) => {
-        const body = await c.req.json();
+        const body = await c.req.json<{ forceStatus?: 400 | 401 | 403 | 404 | 429 | 500 | 502 | 503; stream?: boolean }>();
 
         callCount.value++;
 

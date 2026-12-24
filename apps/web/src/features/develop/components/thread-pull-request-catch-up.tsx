@@ -255,7 +255,6 @@ const CatchUpControl = ({
         >
             <span className="text-muted-foreground">{t`Behind ${base}`}</span>
             <Tooltip>
-                {/* A `render` element replaces the trigger, and TooltipTrigger does not forward its children into it: the label goes in the button. */}
                 <TooltipTrigger
                     render={
                         <Button

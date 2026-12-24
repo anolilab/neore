@@ -191,6 +191,10 @@ export const zChatRequestSchema = z.object({
             description:
                 "Your id for this send (1-128 letters, digits, `_` or `-`), kept for 24 hours. A retry with the same id and the same request saves nothing again: it answers 200 with `duplicate: true` and the first send's ids, 409 `chat_start_in_progress` while the first send is still saving, or 422 `client_message_id_reused` when the id was used for a different request. Independent of the `Idempotency-Key` header.",
         }),
+    fresh: z.boolean().optional().meta({
+        description:
+            "true: clear the thread's model context before this prompt, as `/clear` does in the app. Earlier messages stay in the thread and are not sent to the model. Only the thread's owner may (403 `forbidden`); 409 `conflict`, with nothing saved, while a reply is running or waits on a person, or the conversation is being condensed; 400 `invalid_request` for a group chat. No effect without `threadId`.",
+    }),
     model: z
         .string()
         .min(1)

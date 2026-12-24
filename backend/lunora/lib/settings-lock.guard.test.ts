@@ -27,6 +27,8 @@ const ACTIVE_ORGANIZATION = /^(?:ctx|context)\.user\.activeOrganization\?\.id \?
 const WRITERS_WITHOUT_ORGANIZATION: ReadonlySet<string> = new Set([
     "consumeAsMcpHeader",
     "consumeAsProviderKey",
+    // The project's delete (an internal mutation) drops its owner's own choice of servers.
+    "eraseProjectToolChoiceOf",
     "pruneExpiredToolPermissionGrants",
     "rememberProjectRunner",
 ]);
@@ -101,6 +103,7 @@ const SIGNED_IN_WRITERS: ReadonlyArray<string> = [
     "saveComposerSecret",
     "saveCustomProvider",
     "setLowRiskTrustedServer",
+    "setProjectToolChoice",
     "setTaskEmailEnabled",
     "updateBrowserSettings",
     "writeToolGrant",

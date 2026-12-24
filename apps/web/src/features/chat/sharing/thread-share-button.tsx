@@ -15,7 +15,7 @@ import cn from "@neore/ui/utils/cn";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Share2 } from "lucide-react";
-import React, { useCallback, useState } from "react";
+import React, { lazy, Suspense, useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
@@ -31,6 +31,8 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import OrganizationShare from "./organization-share";
 import SnapshotShare from "./snapshot-share";
+
+const ThreadHistoryDialog = lazy(() => import("@/features/sharing-history/components/thread-history-dialog"));
 
 interface ThreadShareButtonProperties {
     classes?: {
@@ -53,6 +55,8 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
     const [customHours, setCustomHours] = useState<number>(24);
     const [tab, setTab] = useState("access");
     const [userToRemove, setUserToRemove] = useState<{ name: string; userId: Id<"users"> } | null>(null);
+    // The chat whose history is open, so a switch of chats closes it rather than showing the next one's.
+    const [historyFor, setHistoryFor] = useState<string | null>(null);
 
     const actualThreadId = getValidThreadId(threadId);
     // The guest-link revoke and its confirm live here, beside the menu, so they outlast the menu's popup.
@@ -318,6 +322,11 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                                 </div>
                             ))
                         )}
+                        {actualThreadId && (
+                            <Button className="self-start px-0" onClick={() => setHistoryFor(actualThreadId)} size="sm" variant="link">
+                                {t`Sharing history`}
+                            </Button>
+                        )}
                     </TabsContent>
                     <TabsContent className="flex flex-col gap-2 px-4 py-2" value="invites">
                         <Field.Root className="space-y-2">
@@ -451,6 +460,11 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                 title={t`Remove User`}
             />
             {guestRevokeDialog}
+            {historyFor !== null && historyFor === actualThreadId && (
+                <Suspense fallback={null}>
+                    <ThreadHistoryDialog onOpenChange={(open) => !open && setHistoryFor(null)} open threadId={historyFor} />
+                </Suspense>
+            )}
         </Popover>
     );
 };

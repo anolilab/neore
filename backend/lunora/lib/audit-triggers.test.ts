@@ -172,4 +172,35 @@ describe("auditTriggersFor", () => {
         expect(inserted[0]).toMatchObject({ doc: {}, documentId: "settings-1", isDeleted: true, userId: "user-1" });
         expect(inserted[0]!["doc"]).toBeDefined();
     });
+
+    it("keeps a person's per-project server keys, which carry their addresses, out of both sides of an update's snapshot", async () => {
+        const inserted: Record<string, unknown>[] = [];
+        const context = {
+            db: {
+                insert: async (_table: string, row: Record<string, unknown>) => {
+                    inserted.push(row);
+
+                    return "history-1";
+                },
+            },
+        };
+        const triggers = auditTriggersFor(passthrough as never, "userSettings", AUDIT_TABLES["userSettings"]!) as unknown as Record<
+            string,
+            (context: unknown, event: unknown) => Promise<void>
+        >;
+        const choices = { "project-1": ["mcp=https%3A%2F%2Fdocs.example%2Fmcp"] };
+
+        await triggers.auditUpdate!(context, {
+            doc: { _id: "settings-1", nickname: "new", projectToolChoices: choices, userId: "user-1" },
+            id: "settings-1",
+            previous: { _id: "settings-1", nickname: "old", projectToolChoices: {}, userId: "user-1" },
+        });
+
+        expect(inserted).toHaveLength(1);
+        expect(JSON.stringify(inserted[0])).not.toContain("docs.example");
+        expect(inserted[0]!["doc"]).toMatchObject({ nickname: "new" });
+        expect(inserted[0]!["doc"]).not.toHaveProperty("projectToolChoices");
+        expect(inserted[0]!["oldDoc"]).toMatchObject({ nickname: "old" });
+        expect(inserted[0]!["oldDoc"]).not.toHaveProperty("projectToolChoices");
+    });
 });

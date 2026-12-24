@@ -15,7 +15,7 @@ import type { SetName } from "./tasks";
 /** The variable the agent reads the arms from (`device-core/src/agent/arms.rs#Arms`). */
 export const ARMS_VARIABLE = "NEORE_AGENT_ARMS";
 
-export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6"] as const;
+export const ARM_NAMES = ["s2", "s3a", "s4a", "s4b", "s6", "s7", "s8"] as const;
 
 export type ArmName = (typeof ARM_NAMES)[number];
 
@@ -44,6 +44,23 @@ export const ARMS: Record<ArmName, ArmDeclaration> = {
             "not by its bar (it cannot fail): (a) no false stop on the whole set's runs that succeed without the guard (`loopStopped` per run, counted per agent in each comparison); (b) success on the loop fixtures a change of approach can solve is no lower with the guard than without it, with its interval; (c) turns on the loop fixtures recorded, not a gate; and whole-set success no lower",
         metrics: ["turns"],
         set: "s6",
+    },
+    // S7 adds one paragraph to the system prompt, so turns and tokens cannot be its verdict: it is judged on success. Like every arm it is
+    // kept only by the owner's decision, with the numbers shown.
+    s7: {
+        judgedAs:
+            "not by a reduction bar (a paragraph in the prompt is not meant to save turns): success on the exercises where agents differ, measured on its own with repeats and an interval, and whole-set success no lower; turns and tokens are only reported. Never kept without the owner's decision",
+        metrics: METRICS,
+        set: "all",
+    },
+    // S8 is an experiment, never a product feature: before a turn that changed files may end, the agent sends the model one more message (list the
+    // assumptions about wording and edge cases the task did not state, check each once). It costs one more request on every such turn, so it is judged
+    // on success and only reports turns and tokens.
+    s8: {
+        judgedAs:
+            "an experiment, not a candidate for the product: success on the exercises where agents differ, measured on its own with repeats and an interval, to show whether prompting the model to name its assumptions changes the result; turns and tokens are only reported (it adds one request to every turn that changed files). Never kept without the owner's decision",
+        metrics: METRICS,
+        set: "all",
     },
 };
 

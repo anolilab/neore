@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { armEnvironment, ARMS, ARMS_VARIABLE, describeArm, parseArms } from "./arms";
+import { ARM_NAMES, armEnvironment, ARMS, ARMS_VARIABLE, describeArm, parseArms } from "./arms";
 import { buildBaseline } from "./baseline";
 import { evalCommand } from "./command";
 import { agentPath } from "./env";
@@ -721,7 +721,7 @@ describe("an arm is declared once, off by default, and carried to the agent as t
 
     it("is chosen by EVAL_ACP_ARM, for the first-party dry run only", async () => {
         await expect(evalCommand({ EVAL_ACP_ARM: "s4a" })).rejects.toThrow("goes with the first-party dry run");
-        await expect(evalCommand({ EVAL_ACP_AGENT_KIND: "first-party", EVAL_ACP_ARM: "nope" })).rejects.toThrow("EVAL_ACP_ARM is s2, s3a, s4a, s4b, s6");
+        await expect(evalCommand({ EVAL_ACP_AGENT_KIND: "first-party", EVAL_ACP_ARM: "nope" })).rejects.toThrow("EVAL_ACP_ARM is s2, s3a, s4a, s4b, s6, s7, s8");
     });
 });
 
@@ -860,6 +860,31 @@ describe("the s2 arm (notes on tool results) is declared once, with no tagged se
         expect(parseArms(["s2", "s4a", "s4b"], "x")).toEqual(["s2", "s4a", "s4b"]);
         expect(armEnvironment(["s2"])).toEqual({ [ARMS_VARIABLE]: "s2" });
         expect(armEnvironment(["s2", "s4a", "s4b"])).toEqual({ [ARMS_VARIABLE]: "s2,s4a,s4b" });
+    });
+});
+
+// ---- the s7 arm -------------------------------------------------------------------------------------------------------------
+
+describe("the closing check arm is declared once, off by default, and judged on success", () => {
+    it("is carried as the starter's variable, one at a time or beside another arm, and is not judged on turns", () => {
+        expect(parseArms(["s7"], "x")).toEqual(["s7"]);
+        expect(armEnvironment(["s7"])).toEqual({ [ARMS_VARIABLE]: "s7" });
+        expect(armEnvironment(["s4a", "s7"])).toEqual({ [ARMS_VARIABLE]: "s4a,s7" });
+        expect(armEnvironment(undefined)).toEqual({});
+        expect(ARMS.s7.judgedAs).toContain("success");
+        expect(ARMS.s7.judgedAs).toContain("owner's decision");
+        expect(describeArm("s7")).toContain(ARMS.s7.judgedAs);
+    });
+});
+
+describe("the assumption check arm is declared once, off by default, and an experiment", () => {
+    it("is carried as the starter's variable and is judged on success, never as a product feature", () => {
+        expect(parseArms(["s8"], "x")).toEqual(["s8"]);
+        expect(armEnvironment(["s7", "s8"])).toEqual({ [ARMS_VARIABLE]: "s7,s8" });
+        expect(ARMS.s8.judgedAs).toContain("an experiment, not a candidate for the product");
+        expect(ARMS.s8.judgedAs).toContain("owner's decision");
+        expect(describeArm("s8")).toContain(ARMS.s8.judgedAs);
+        expect(ARM_NAMES.filter((name) => ARMS[name].judgedAs !== undefined)).toEqual(["s6", "s7", "s8"]);
     });
 });
 

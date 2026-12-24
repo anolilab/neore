@@ -7,6 +7,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { finalizeMessage } from "../../../agent/messages";
+import { archiveThread } from "../../../agent/threads";
 import schema from "../../../schema";
 import { finishStoppedReply, stopActiveForThread } from "./library";
 
@@ -208,6 +209,20 @@ describe("finishStoppedReply", () => {
 
         expect(await stop(streamId, { pendingText: "", promptMessageId: promptId })).toBe(true);
         expect(await statusOf(threadId)).toBe("running");
+    });
+
+    it.each([
+        ["the owed text", "Answer."],
+        ["no owed text", ""],
+    ])("leaves a chat archived meanwhile archived, with %s", async (_name, pendingText) => {
+        const { pendingId, promptId, streamId, threadId } = await seed("done", { pendingRow: true });
+
+        await run(async (context) => await context.runMutation(archiveThread, { threadId }));
+
+        expect(await stop(streamId, { pendingText, promptMessageId: promptId })).toBe(true);
+        expect(await statusOf(threadId)).toBe("archived");
+        // The reply's row is settled as for any stop: saved with its text, or removed when it wrote none.
+        expect(await statusOf(pendingId)).toBe(pendingText === "" ? undefined : "success");
     });
 
     it("saves nothing for a stream that was not ended by a stop", async () => {

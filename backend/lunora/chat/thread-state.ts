@@ -9,11 +9,13 @@ import { LunoraError, v } from "lunorash/server";
 import { markThreadViewedAt, patchThread, setThreadSnooze } from "../agent/table-writes";
 import { requireOwnedThreadIgnoringLock } from "../agent/thread-read-access";
 import { internalMutation } from "../_generated/server";
+import { policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
+import { MODE_ABOVE_CEILING_CODE, maxThreadModeOf, modeAboveCeilingMessage, refusesModeSave } from "../auth/lib/thread-mode-ceiling";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwBadRequest } from "../lib/error-helpers";
 import { COMPARISON_COLUMN_MODE_CODE } from "./lib/thread-permission-mode";
 import { isSnoozeInRange, snoozeChoiceStamp } from "./lib/thread-state-logic";
-import { isComparisonColumn, modeOfThread } from "./tool-permissions";
+import { effectiveModeOfThread, isComparisonColumn } from "./tool-permissions";
 
 /** Marks the thread's latest reply as seen. A no-op unless a reply is newer than the last view. */
 export const markThreadViewed = authMutation
@@ -132,11 +134,25 @@ export const setThreadPermissionMode = authMutation
             });
         }
 
-        if (thread.permissionMode !== mode) {
-            await patchThread(context.db, thread._id, { permissionMode: mode });
-            // Who changed which thread's default tool permissions, and from what: kept in the request log for a later investigation.
-            context.log.event("chat.thread_permission_mode_changed", { from: thread.permissionMode ?? "auto", threadId: thread._id, to: mode });
+        // A save that repeats the stored mode changes nothing, so it reads no policy and cannot trip on a ceiling.
+        if (thread.permissionMode === mode) {
+            return null;
         }
+
+        // A save that RAISES a mode above the organization's ceiling would never apply (`effectiveModeOfThread`), so it is refused, not
+        // stored. One that lowers the stored mode always goes through, even when the policy cannot be read. A ceiling never rewrites a
+        // stored mode.
+        const ceiling = maxThreadModeOf(
+            await readRunPolicy(context, thread.userId ?? context.user.userId, policyOrganizationOf(thread, context.user.activeOrganization?.id)),
+        );
+
+        if (ceiling !== undefined && refusesModeSave(mode, thread.permissionMode, ceiling)) {
+            throw new LunoraError("FORBIDDEN", modeAboveCeilingMessage(ceiling), { data: { code: MODE_ABOVE_CEILING_CODE } });
+        }
+
+        await patchThread(context.db, thread._id, { permissionMode: mode });
+        // Who changed which thread's default tool permissions, and from what: kept in the request log for a later investigation.
+        context.log.event("chat.thread_permission_mode_changed", { from: thread.permissionMode ?? "auto", threadId: thread._id, to: mode });
 
         return null;
     });
@@ -153,5 +169,6 @@ export const getEffectivePermissionMode = authQuery
     .query(async ({ args: { threadId }, ctx: context }) => {
         const thread = await requireOwnedThreadIgnoringLock(context, threadId, context.user.userId);
 
-        return await modeOfThread(context, thread, context.user.userId);
+        // What the next run uses: the organization's ceiling holds it, so the composer never shows a mode that would not apply.
+        return await effectiveModeOfThread(context, thread, context.user.userId, context.user.activeOrganization?.id);
     });

@@ -33,10 +33,15 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { getLocalizedError } from "@/features/auth/lib/utilities";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { fitTitle, importRuleFiles, needsMode, unreservedTitle } from "../lib/rule-file-import";
+import { fitTitle, importRuleFiles, needsMode, patternsOf, unreservedTitle } from "../lib/rule-file-import";
+import type { RuleFileMode } from "../lib/rule-file-proposal";
 import ComputerRuleFileImport from "./computer-rule-file-import";
 import type { RepoImportResult } from "./repo-rule-file-import";
 import RepoRuleFileImport from "./repo-rule-file-import";
+import RuleFileAccess from "./rule-file-access";
+import RuleFileProposalsPanel from "./rule-file-proposals-panel";
+import type { RuleFileSuggestionTarget } from "./rule-file-suggest-dialog";
+import RuleFileSuggestDialog from "./rule-file-suggest-dialog";
 
 /** The id and name the backend gives a project's older single context (`LEGACY_CONTEXT_RULE_ID`). */
 const LEGACY_CONTEXT_ID = "context";
@@ -76,8 +81,6 @@ const limitRefusal = (error: unknown, files: RuleFileDraft[]): { code: RuleFileR
     return file && { code: code as RuleFileRefusal, file };
 };
 
-type RuleFileMode = "always" | "auto" | "glob";
-
 /** A file's field a save was refused for: marked invalid, described by the error and focused. */
 type RuleFileField = "content" | "description" | "patterns" | "title";
 
@@ -110,12 +113,6 @@ interface RuleFileDraft {
     patterns: string;
     title: string;
 }
-
-const patternsOf = (patterns: string): string[] =>
-    patterns
-        .split("\n")
-        .map((pattern) => pattern.trim())
-        .filter(Boolean);
 
 const toDraft = (file: { content: string; description?: string; globs?: string[]; id: string; mode: RuleFileMode; title: string }): RuleFileDraft => {
     return {
@@ -173,7 +170,9 @@ const toSaved = (files: RuleFileDraft[], legacyTitle: string) =>
     });
 
 interface ListedRuleFiles {
+    access?: "suggest" | "view";
     canEdit: boolean;
+    canSuggest?: boolean;
     files: { content: string; description?: string; globs?: string[]; id: string; mode: RuleFileMode; title: string }[];
     legacyContextId?: string;
     revision: string;
@@ -192,7 +191,9 @@ const withSavedFiles = (
     const kept = keptId === undefined ? undefined : listed.files.find((file) => file.id === keptId);
 
     return {
+        ...(listed.access && { access: listed.access }),
         canEdit: listed.canEdit,
+        canSuggest: listed.canSuggest,
         files: kept ? [kept, ...written.files] : written.files,
         ...(kept && { legacyContextId: keptId }),
         revision: written.revision,
@@ -414,6 +415,10 @@ const ProjectRuleFiles: FC<{
     );
     const files = draft ?? savedFiles;
     const canEdit = data?.canEdit === true;
+    const canSuggest = data?.canSuggest === true;
+    const suggestionLabel = (op: "remove" | "replace", name: string) => (op === "replace" ? t`Suggest a change to ${name}` : t`Suggest removing ${name}`);
+    // The change a member is writing, over the list.
+    const [suggesting, setSuggesting] = useState<RuleFileSuggestionTarget | null>(null);
     const isDirty = draft !== null;
     // An older context longer than a rule file may be, left exactly as it was (first, same name, mode and text): it stays
     // first, as the backend keeps it, and while it is kept no move takes it or puts another file above it. Any change to
@@ -911,10 +916,42 @@ const ProjectRuleFiles: FC<{
                             </div>
                             {file.mode === "auto" && <p className="text-muted-foreground text-xs">{file.description}</p>}
                             <p className="text-muted-foreground max-h-48 overflow-y-auto break-words whitespace-pre-wrap">{file.content}</p>
+                            {/* The older single context is not a file of the list until the owner saves it. */}
+                            {canSuggest && file.id !== data.legacyContextId && (
+                                <div className="flex gap-2">
+                                    {(["replace", "remove"] as const).map((op) => (
+                                        <Button
+                                            aria-label={suggestionLabel(op, file.title)}
+                                            key={op}
+                                            onClick={() => {
+                                                const listed = data.files.find((candidate) => candidate.id === file.id);
+
+                                                if (listed) {
+                                                    setSuggesting({ file: listed, op });
+                                                }
+                                            }}
+                                            size="sm"
+                                            type="button"
+                                            variant="outline"
+                                        >
+                                            {op === "replace" ? t`Suggest a change` : t`Suggest removing`}
+                                        </Button>
+                                    ))}
+                                </div>
+                            )}
                         </li>
                     ))}
                 </ul>
             )}
+            {data && !canEdit && canSuggest && (
+                <Button onClick={() => setSuggesting({ op: "add" })} size="sm" type="button" variant="outline">
+                    <Plus aria-hidden="true" className="size-4" />
+                    {t`Suggest a new rule file`}
+                </Button>
+            )}
+            {data?.access !== undefined && canEdit && <RuleFileAccess access={data.access} onChanged={() => refetch()} projectId={projectId} />}
+            {data?.access !== undefined && <RuleFileProposalsPanel onApplied={() => refetch()} projectId={projectId} />}
+            {suggesting && <RuleFileSuggestDialog onClose={() => setSuggesting(null)} projectId={projectId} target={suggesting} />}
             {data && canEdit && (
                 <>
                     {files.length > 0 && (

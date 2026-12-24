@@ -6,11 +6,23 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import {
+    MAX_CHAT_EDIT_BODY_BYTES,
+    MAX_CHAT_SEND_BODY_BYTES,
+    MAX_MCP_RESOURCE_BODY_BYTES,
+    MAX_MCP_TOOL_BODY_BYTES,
+    MAX_OPTIMIZER_BODY_BYTES,
+    MAX_SAVED_PROMPT_BODY_BYTES,
+    MAX_WORKFLOW_RUN_BODY_BYTES,
+} from "./chat/lib/body-limits";
+
 const chatStartHttpAction = vi.fn(async () => new Response("chat started", { status: 202 }));
 const handleUploadRequest = vi.fn(async () => new Response(null, { status: 201 }));
 
+const editMessageHttpAction = vi.fn(async (_context: unknown, request: Request) => new Response(await request.text(), { status: 202 }));
+
 vi.mock("./chat/http", () => {
-    return { chatStartHttpAction };
+    return { chatStartHttpAction, editMessageHttpAction };
 });
 
 vi.mock("./lib/upload-route", () => {
@@ -37,7 +49,16 @@ afterAll(() => {
     vi.unstubAllEnvs();
 });
 
-const send = async (path: string, init: RequestInit): Promise<Response> => await httpApp.request(path, init, { __lunoraCtx: lunoraCtx, FILES: files });
+const send = async (path: string, init: RequestInit, context: object = lunoraCtx): Promise<Response> =>
+    await httpApp.request(path, init, { __lunoraCtx: context, FILES: files });
+
+// Signed in, with what picking a thread's shard and running on it take.
+const signedInCtx = {
+    auth: { userId: "user-1" },
+    forShard: () => {
+        return { runMutation: async () => null, runQuery: async () => null };
+    },
+};
 
 describe("lazy HTTP routes", () => {
     it("loads the chat module on the first /chat/start and hands it the request", async () => {
@@ -52,6 +73,43 @@ describe("lazy HTTP routes", () => {
         expect(context).toBe(lunoraCtx);
         expect(new URL(request.url).pathname).toBe("/chat/start");
         await expect(request.json()).resolves.toStrictEqual({ prompt: "hi" });
+    });
+
+    const cappedRoutes = [
+        ["/chat/media", MAX_CHAT_SEND_BODY_BYTES],
+        ["/chat/edit", MAX_CHAT_EDIT_BODY_BYTES],
+        ["/chat/improve-prompt", MAX_OPTIMIZER_BODY_BYTES],
+        ["/chat/optimize-system-prompt", MAX_OPTIMIZER_BODY_BYTES],
+        ["/chat/iterate-prompt", MAX_OPTIMIZER_BODY_BYTES],
+        ["/prompts/optimize", MAX_SAVED_PROMPT_BODY_BYTES],
+        ["/workflow/stream", MAX_WORKFLOW_RUN_BODY_BYTES],
+        ["/mcp/resource", MAX_MCP_RESOURCE_BODY_BYTES],
+        ["/mcp/tool", MAX_MCP_TOOL_BODY_BYTES],
+    ] as const;
+
+    it.each(cappedRoutes)("answers 413 for a signed-in body past the cap on %s", async (path, cap) => {
+        const response = await send(path, { body: "x".repeat(cap + 1), method: "POST" }, signedInCtx);
+
+        expect(response.status).toBe(413);
+    });
+
+    it.each(cappedRoutes)("answers 401 to a signed-out request on %s without reading its body", async (path) => {
+        const pull = vi.fn();
+        const body = new ReadableStream<Uint8Array>({ pull }, { highWaterMark: 0 });
+
+        const response = await send(path, { body, duplex: "half", method: "POST" } as RequestInit);
+
+        expect(response.status).toBe(401);
+        expect(pull).not.toHaveBeenCalled();
+    });
+
+    it("hands a body under the cap to the handler through the thread-shard routing", async () => {
+        const body = JSON.stringify({ messageId: "message-1", threadId: "thread-1" });
+
+        const response = await send("/chat/edit", { body, method: "POST" }, signedInCtx);
+
+        expect(response.status).toBe(202);
+        await expect(response.text()).resolves.toBe(body);
     });
 
     it("loads the upload module on the first TUS create and passes the FILES bucket", async () => {

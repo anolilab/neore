@@ -28,6 +28,8 @@
  */
 import type { ToolSet } from "ai";
 
+import type { MaxThreadMode } from "../../auth/lib/organization-policy";
+import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { LowRiskCheck } from "./low-risk-approval";
 import { lowRiskIneligibleReason } from "./low-risk-approval";
 import { isSendOrPayKey, isSendOrPayTool } from "./send-pay-tools";
@@ -121,6 +123,13 @@ export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
 ]);
 
 const SUB_AGENT_BUILTINS: ReadonlySet<string> = new Set(["delegateToSubAgent", "messageWorker"]);
+
+/**
+ * Built-ins that start a coding agent which then approves its own tools. Under an organization's `supervised` thread mode ceiling
+ * (`maxThreadMode`) they always ask, whatever the member's own setting, a stored `auto` or a time-boxed allow: the call stays gated by
+ * a person each time, which is the only way such an agent may start there.
+ */
+export const SELF_APPROVING_AGENT_BUILTINS: ReadonlySet<string> = new Set(["delegateToCodingAgent"]);
 
 /**
  * Built-ins that "Always allow" never grants. Each one spends money or sends something out as the person, and a stored
@@ -217,9 +226,16 @@ export interface ToolPermissionOptions {
     /**
      * Headless only: an `ask` tool stays (with an approval request) instead of being removed, because the run pauses
      * and its owner answers in a conversation (a sub-agent child, `sub-agents/execute.ts`). Device tools and the tools
-     * that need a person's own input are still removed.
+     * that need a person's own input are still removed; a question (`askUser`) needs {@link ToolPermissionOptions.headlessMayQuestion} too.
      */
     headlessCanAsk?: boolean;
+    /**
+     * With {@link ToolPermissionOptions.headlessCanAsk}: `askUser` stays too (always at `ask`), because the run belongs to a chain
+     * the owner's own chat turn started (`sub-agents/logic.ts:chainMayAskQuestions`). A child of a task, a trigger, an eval, a
+     * messenger reply or an outside agent keeps today's rules: its `ask` tools pause, `askUser` is removed. A merge, a secret
+     * request and a saved-login sign-in stay removed whatever this says.
+     */
+    headlessMayQuestion?: boolean;
     /**
      * The user's opt-in quick check (`low-risk-approval.ts`). Given, an `ask` tool that is eligible for it asks the check
      * before pausing: `true` runs the call unasked, anything else pauses as before. Omitted (the setting is off, or the
@@ -228,6 +244,11 @@ export interface ToolPermissionOptions {
     lowRiskCheck?: LowRiskCheck;
     /** The servers the user trusts to have their tools put to the quick check (`low-risk-trust.ts`). Absent: none. */
     lowRiskTrusted?: ReadonlySet<string>;
+    /**
+     * The organization's thread mode ceiling (`maxThreadMode`), when it sets one. `supervised` holds the built-ins that start a
+     * self-approving coding agent ({@link SELF_APPROVING_AGENT_BUILTINS}) at `ask`: no override, grant or default lifts them.
+     */
+    maxThreadMode?: MaxThreadMode;
     /** The instant the grants are judged at. Defaults to the clock. */
     now?: number;
     /**
@@ -330,9 +351,14 @@ export const resolveToolPermissionWithGrant = (
     const fallback = sendsOrPays ? "ask" : defaultToolPermission(descriptor.source, descriptor.annotations, builtinName);
     let chosen = clampToolPermission(isToolPermissionMode(override) ? override : threadModeDefault(fallback, descriptor, builtinName, modeForDefault), cap);
     let timedUntil: number | undefined;
+    const heldAtAsk = options.maxThreadMode === "supervised" && builtinName !== undefined && SELF_APPROVING_AGENT_BUILTINS.has(builtinName);
+
+    if (heldAtAsk) {
+        chosen = clampToolPermission(chosen, "ask");
+    }
 
     // Before the origin clamp below, so an outside agent's grant-lifted tool is still `ask`. A grant lifts to `auto`, so it needs `auto` under the cap.
-    if (chosen === "ask" && cap === "auto" && !options.headless && descriptor.source !== "device") {
+    if (chosen === "ask" && cap === "auto" && !options.headless && descriptor.source !== "device" && !heldAtAsk) {
         timedUntil = grantExpiryFor(options.timedGrants, descriptor.key, options.now ?? Date.now());
 
         if (timedUntil !== undefined) {
@@ -364,13 +390,20 @@ export const resolveToolPermissionWithGrant = (
         return { mode: "off" };
     }
 
+    // A run that pauses for its owner's answer AND is read by them (`headlessMayQuestion`: a chain their own chat turn started) may
+    // ask a QUESTION and nothing else that needs a person: `askUser` is kept at `ask` (never `auto`, whatever the user set, so the
+    // last step still withholds it), and `off` stays off. Any cap only narrows. Without the second flag it stays removed.
+    if (builtinName === ASK_USER_TOOL_NAME && options.headlessCanAsk && options.headlessMayQuestion) {
+        return { mode: mode === "off" ? "off" : "ask" };
+    }
+
     if (builtinName !== undefined && (BUILTIN_TOOLS_NEEDING_A_PERSON.has(builtinName) || BUILTIN_TOOLS_NOT_HEADLESS.has(builtinName))) {
         return { mode: "off" };
     }
 
     if (mode === "ask") {
         // An inherited consent lifts to `auto`, so it needs `auto` under the cap.
-        if (cap === "auto" && builtinName !== undefined && options.headlessApproved?.has(builtinName)) {
+        if (cap === "auto" && !heldAtAsk && builtinName !== undefined && options.headlessApproved?.has(builtinName)) {
             return { mode: "auto" };
         }
 

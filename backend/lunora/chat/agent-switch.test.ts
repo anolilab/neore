@@ -15,7 +15,8 @@ import { addMessagesHandler } from "../agent/messages";
 import { omit } from "../lib/collections";
 import schema from "../schema";
 import { finishStoppedReply, settleStoppedRun, stopActiveForThread } from "./streaming/persistent/library";
-import { AGENT_SWITCH_STREAMING, AGENT_SWITCH_UNSUPPORTED, switchThreadAgentHandler } from "./agent-switch";
+import { AGENT_SWITCH_UNSUPPORTED, switchThreadAgentHandler } from "./agent-switch";
+import { AGENT_SWITCH_STREAMING } from "./lib/reply-gate";
 
 type Harness = ReturnType<typeof lunoraTest>;
 

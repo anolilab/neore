@@ -1,5 +1,5 @@
 /**
- * Review drafts, AI guides, watched repositories and pull-request/thread links in the GDPR export and account deletion.
+ * Review drafts, AI guides, watched repositories, pull-request/thread links and issue links in the GDPR export and account deletion.
  *
  * Wired into `gdpr/workflows/export-workflow.ts` ("collect-review-drafts") and
  * `gdpr/workflows/deletion-workflow.ts` ("delete-user-review-drafts"). Deletion
@@ -12,11 +12,15 @@
  * the owner's other routes (`deleteShardRoutesOf`), and its replay claims are tagged with the user.
  *
  * The pull-request/thread links (`collectPullRequestThreadsForExport`, `deleteUserPullRequestThreads`) are paged in the export and
- * erased in batches. Both are wired the same way; watched repositories at most `MAX_WATCHED_REPOSITORIES` rows, so one export step.
+ * erased in batches. The issue links (`storeIssueLinksExport`, `deleteUserIssueLinks`) are stored for the export as one object and
+ * erased the same way; watched repositories at most `MAX_WATCHED_REPOSITORIES` rows, so one export step.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internal } from "../_generated/internal";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { browserExportUserPrefix } from "../browser/export-pages";
+import { withDependency } from "../lib/dependency";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_WATCHED_REPOSITORIES } from "./freshness-logic";
 import { vCachedRequest, vDraftComment, vGuideProposal, vGuideSource, vGuideStatus, vGuideStop, vPollStatus, vReviewVerdict } from "./validators";
@@ -354,4 +358,109 @@ export const deleteUserPullRequestThreads = internalMutation
         }
 
         return { hasMore };
+    });
+
+const ISSUE_LINKS_EXPORT_PAGE = 100;
+
+/** The most the stored section can be: some thirty thousand links at the longest address one may have. */
+const ISSUE_LINKS_EXPORT_MAX_BYTES = 16 * 1024 * 1024;
+
+const vExportedIssueLink = v.object({
+    createdAt: v.number(),
+    createdBy: v.union(v.literal("owner"), v.literal("agent")),
+    threadId: v.string(),
+    tracker: v.string(),
+    url: v.string(),
+});
+
+/** One page of the links between the user's threads and the issues pasted into them. */
+export const listIssueLinksForExport = internalQuery
+    .input({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), links: v.array(vExportedIssueLink) }))
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db
+            .query("threadIssueLinks")
+            .withIndex("by_user_and_threadId", (q) => q.eq("userId", userId))
+            .paginate({ cursor, numItems: ISSUE_LINKS_EXPORT_PAGE });
+
+        return {
+            cursor: page.isDone ? null : page.continueCursor,
+            links: page.page.map(({ createdAt, createdBy, threadId, tracker, url }) => {
+                return { createdAt, createdBy, threadId, tracker, url };
+            }),
+        };
+    });
+
+/** Where a run's issue links are stored for the export file: under its browser prefix, deleted with the browser pages. */
+export const issueLinksExportKey = (prefix: string): string => `${prefix}thread-issue-links.json`;
+
+type ExportedIssueLinks = {
+    cursor: string | null;
+    links: { createdAt: number; createdBy: "agent" | "owner"; threadId: string; tracker: string; url: string }[];
+};
+
+/** Stores every issue link of the user as one object: together they can pass what the export file's dispatch carries. */
+export const storeIssueLinksExport = internalAction
+    .input({ key: v.string(), runKey: v.string().max(MAX_LENGTH.key), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ stored: v.boolean() }))
+    .action(async ({ args: { key, runKey, userId }, ctx }) => {
+        // Only ever under the user's own export prefix: a key anywhere else would write another account's object.
+        if (!key.startsWith(browserExportUserPrefix(userId))) {
+            throw new LunoraError("FORBIDDEN", "The issue links belong under the user's own export prefix");
+        }
+
+        const stopIfRunStopped = async (): Promise<void> => {
+            if ((await ctx.runQuery(internal.usage.gdpr.exportRunStopped, { runKey, userId })) !== true) {
+                return;
+            }
+
+            await withDependency("file storage", () => ctx.storage.delete(key));
+
+            throw new LunoraError("CONFLICT", "The export has stopped: its request ended or the account's deletion is underway");
+        };
+
+        await stopIfRunStopped();
+
+        const links: ExportedIssueLinks["links"] = [];
+        let cursor: string | null = null;
+
+        do {
+            const page: ExportedIssueLinks = await ctx.runQuery(internal.source_control.gdpr.listIssueLinksForExport, { cursor, userId });
+
+            links.push(...page.links);
+            cursor = page.cursor;
+        } while (cursor !== null);
+
+        if (links.length === 0) {
+            return { stored: false };
+        }
+
+        const blob = new Blob([JSON.stringify(links)], { type: "application/json" });
+
+        await withDependency("file storage", () =>
+            ctx.storage.store(key, blob, {
+                allowedContentTypes: ["application/json"],
+                contentType: "application/json",
+                maxSize: ISSUE_LINKS_EXPORT_MAX_BYTES,
+            }),
+        );
+        // A run that stopped while the object was written leaves none behind.
+        await stopIfRunStopped();
+
+        return { stored: true };
+    });
+
+/** Erased on account deletion, batch by batch. */
+export const deleteUserIssueLinks = internalMutation
+    .input({ userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ hasMore: v.boolean() }))
+    .mutation(async ({ args: { userId }, ctx }) => {
+        const links = await ctx.db
+            .query("threadIssueLinks")
+            .withIndex("by_user_and_threadId", (q) => q.eq("userId", userId))
+            .take(BATCH);
+
+        await Promise.all(links.map((link) => ctx.db.delete("threadIssueLinks", link._id)));
+
+        return { hasMore: links.length >= BATCH };
     });

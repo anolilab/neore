@@ -15,8 +15,7 @@
  *
  * Fix a finding with `patchRow` / `patchById` when `undefined` meant "remove
  * the field", or `withoutUndefined({...})` when it meant "leave it unchanged".
- * Not `null`: it writes, but a `v.optional` column then reads back as `null`
- * and fails every output validator that declares it.
+ * A `null` also removes a `v.optional` column that does not accept `null`.
  */
 import path from "node:path";
 

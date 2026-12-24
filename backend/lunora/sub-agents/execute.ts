@@ -34,11 +34,13 @@ import { isTaskModelAllowed } from "../tasks/logic";
 import {
     buildSubAgentPrompt,
     canNest,
+    chainMayAskQuestions,
     chainPausesForApproval,
     MESSAGE_WORKER_TOOL_NAME,
     originOfRun,
     resolveSubAgentModel,
     SUB_AGENT_SYSTEM,
+    SUB_AGENT_SYSTEM_CAN_ASK,
     SUB_AGENT_TOOL_NAME,
     WORKER_SYSTEM,
 } from "./logic";
@@ -184,6 +186,12 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
             skill,
             skipUnread: true,
             system: [worker ? WORKER_SYSTEM : SUB_AGENT_SYSTEM, ...(role ? [roleSystemText(role)] : [])].join("\n\n"),
+            // A one-shot child that keeps `askUser` (after its allowlist) may ask; one without it keeps the text above.
+            ...(claim.mode !== "worker" &&
+                chainPausesForApproval(claim.chainSource) &&
+                chainMayAskQuestions(claim.chainSource, originOfRun(claim.dispatchedBy)) && {
+                    systemWhenAsking: [SUB_AGENT_SYSTEM_CAN_ASK, ...(role ? [roleSystemText(role)] : [])].join("\n\n"),
+                }),
             thread: worker ? { threadId: worker } : { tags: ["sub-agent"], title: `Sub-agent: ${claim.task}`.split("\n", 1)[0]!.slice(0, 120) },
             toolAllowlist: claim.toolAllowlist,
             tools: "headless",

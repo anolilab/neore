@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { COMPARISON_COLUMN_MODE_CODE, THREAD_PERMISSION_MODES } from "@neore/backend/chat/permission-mode";
+import { COMPARISON_COLUMN_MODE_CODE, MODE_ABOVE_CEILING_CODE, THREAD_PERMISSION_MODES } from "@neore/backend/chat/permission-mode";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -366,6 +366,26 @@ describe("permission mode control", () => {
         fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
 
         await waitFor(() => expect(showError).toHaveBeenCalled());
+        expect(usePromptQueueStore.getState().queues.t1?.paused).toBe(false);
+    });
+
+    it("shows an organization's refusal of a mode above its ceiling, and does not hold the queued prompts for it", async () => {
+        vi.mocked(showError).mockClear();
+        const refusal = Object.assign(new Error("Your organization allows chats at most in supervised permission mode, so a broader mode cannot be set."), {
+            data: { code: MODE_ABOVE_CEILING_CODE },
+        });
+
+        state.save.mockImplementationOnce(async () => {
+            throw refusal;
+        });
+        usePromptQueueStore.getState().hydrate("t1");
+        usePromptQueueStore.getState().enqueue("t1", { attachments: [], text: "queued" });
+
+        renderControl();
+        fireEvent.click(await screen.findByRole("button", { name: "Permission mode: Full access" }));
+        fireEvent.click(screen.getByRole("menuitemradio", { name: SUPERVISED_PATTERN }));
+
+        await waitFor(() => expect(showError).toHaveBeenCalledWith(refusal));
         expect(usePromptQueueStore.getState().queues.t1?.paused).toBe(false);
     });
 

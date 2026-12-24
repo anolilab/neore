@@ -25,7 +25,11 @@ pub const EXIT_NOT_ELEVATED: i32 = 3;
 
 /// What the record's folder is made with: the system and the administrators only, not inheriting from `ProgramData` (whose own list
 /// lets every user make files and folders there).
-const PRIVATE_FOLDER: &str = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+///
+/// Owned by the administrators (`O:BA`, which an elevated administrator may give: the folder is then not a name of the person who runs
+/// this, whom a process of theirs that is not elevated could stand for) and with the owner held to reading the permissions, for the
+/// folder and for what it will hold (`OW`, inherited).
+const PRIVATE_FOLDER: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;RC;;;OW)";
 
 /// The folder the record lives in, under the machine's program data folder **as the system's settings name it** (`win::program_data_folder`,
 /// never the `ProgramData` variable, which a process of the same user can set for itself).
@@ -44,38 +48,58 @@ fn private_folder() -> Result<PathBuf, String> {
     }
 
     if !folder.exists() {
-        let descriptor = Descriptor::from_sddl(PRIVATE_FOLDER)?;
-        let attributes = SECURITY_ATTRIBUTES {
-            nLength: mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: descriptor.as_ptr(),
-            bInheritHandle: 0,
-        };
-
-        // SAFETY: a NUL-terminated path and attributes that live through the call.
-        let made = unsafe { CreateDirectoryW(wide_os(folder.as_os_str()).as_ptr(), &attributes) };
-
-        if made == 0 {
-            let error = io::Error::last_os_error();
-
-            // Someone else made it between the look and the making: judged below like any other that was there.
-            if error.kind() != io::ErrorKind::AlreadyExists {
-                return Err(format!(
-                    "the folder for the record could not be made: {error}"
-                ));
-            }
-        }
+        make_private(&folder)?;
     }
 
-    if !dacl::trusted_owner(&win::owner_text(&folder)?)
-        || !dacl::only_trusted_access(&Disk.dacl(&folder)?)
-    {
+    // A link is not the folder: whatever it leads to is not what was made here.
+    if Disk.seen(&folder)?.facts.reparse {
         return Err(
-            "the folder for the record is not one only an administrator can write, so it was not used and nothing was changed (remove it from an administrator prompt and run this again)"
+            "the folder for the record is a link, so it was not used and nothing was changed"
                 .into(),
         );
     }
 
+    // What the folder holds is told in the refusal: the owner and the permissions are names and numbers of this machine's accounts, which
+    // the administrator who runs this is the one to read.
+    let owner = win::owner_text(&folder)?;
+    let access = Disk.dacl(&folder)?;
+
+    if !dacl::trusted_owner(&owner) {
+        return Err(format!(
+            "the folder for the record is not owned by the system or the administrators ({owner}), so it was not used and nothing was changed (remove it from an administrator prompt and run this again)"
+        ));
+    }
+
+    if !dacl::only_trusted_access(&access) {
+        return Err(format!(
+            "the folder for the record gives access to someone who is not an administrator ({access}), so it was not used and nothing was changed (remove it from an administrator prompt and run this again)"
+        ));
+    }
+
     Ok(folder)
+}
+
+/// Makes `folder` with [`PRIVATE_FOLDER`], atomically. A folder that is there already (someone else made it between the look and the
+/// making) is left to the checks of the caller, which judge it as they judge any other.
+fn make_private(folder: &Path) -> Result<(), String> {
+    let descriptor = Descriptor::from_sddl(PRIVATE_FOLDER)?;
+    let attributes = SECURITY_ATTRIBUTES {
+        nLength: mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor.as_ptr(),
+        bInheritHandle: 0,
+    };
+
+    // SAFETY: a NUL-terminated path and attributes that live through the call.
+    let made = unsafe { CreateDirectoryW(wide_os(folder.as_os_str()).as_ptr(), &attributes) };
+    let error = io::Error::last_os_error();
+
+    if made != 0 || error.kind() == io::ErrorKind::AlreadyExists {
+        return Ok(());
+    }
+
+    Err(format!(
+        "the folder for the record could not be made: {error}"
+    ))
 }
 
 fn require_elevation(command: &str) -> Result<(), i32> {
@@ -174,7 +198,10 @@ mod tests {
 
     #[test]
     fn the_private_folders_own_text_passes_the_check_it_is_held_to() {
-        assert!(dacl::only_trusted_access(PRIVATE_FOLDER));
+        assert!(dacl::only_trusted_access(
+            PRIVATE_FOLDER.trim_start_matches("O:BA")
+        ));
+        assert!(dacl::trusted_owner("O:BA"));
     }
 
     #[test]

@@ -175,6 +175,28 @@ export const skillsFixtures = (options: { marketplace?: MarketplaceSkill[]; skil
     lunora(api.skills.functions.getSkillCount, { canCreate: true, count: (options.skills ?? SKILLS).length, isPremium: true, limit: null }),
     lunora(api.skills.marketplace.browseSkills, { hasMore: false, skills: options.marketplace ?? MARKETPLACE }),
     lunora(api.skills.marketplace.searchSkills, []),
+    // One suggestion waiting on the first skill, so its card shows the count.
+    lunora(api.skills.proposals.listSkillProposals, (args) => {
+        const first = (options.skills ?? SKILLS)[0];
+
+        const { skillId } = args as { skillId?: string };
+
+        if (!first || (skillId !== undefined && skillId !== first._id)) {
+            return [];
+        }
+
+        return [
+            {
+                canDecide: true,
+                createdAt: ago(DAY),
+                id: "proposal_1" as never,
+                isMine: false,
+                proposerName: "Grace Hopper",
+                skillId: first._id,
+                status: "pending" as const,
+            },
+        ];
+    }),
     // The dialogs over the page: the form's tool picker, the bundle export's lists and a marketplace skill's detail.
     lunora(api.skills.functions.getAvailableSkillTools, [
         { category: "Web", description: "Search the web and read a page.", name: "web_search" },

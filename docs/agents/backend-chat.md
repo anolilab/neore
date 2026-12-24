@@ -85,7 +85,10 @@ The rules are summarized in `backend/lunora/chat/AGENTS.md`, which agents load a
   approval with no answer would resume with nothing); the continuation swaps
   in `createAnsweredAskUserTool(answer)` so the answer is the tool result, and a
   dismiss is a denial with a reason. Headless runs drop it whatever its mode
-  (`BUILTIN_TOOLS_NEEDING_A_PERSON`). Its constants live in
+  (`BUILTIN_TOOLS_NEEDING_A_PERSON`), except a one-shot sub-agent child of a chain the owner's own chat turn started
+  (`headlessCanAsk` and `headlessMayQuestion`): there it resolves to `ask` (never `auto`), and its owner answers on the
+  child's thread, from the parent's card too ([sub-agents](sub-agents.md)). A child of a task, trigger, eval, messenger
+  reply or outside agent never gets it. Its constants live in
   `ask-user-constants.ts` because `agent-run.ts` importing the tool module
   (which loads the agent client) breaks the import graph in unit tests.
 

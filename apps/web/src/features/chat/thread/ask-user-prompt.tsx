@@ -58,11 +58,23 @@ type Submitted = { answer: string; kind: "answer" } | { answers: AskUserAnswerEn
 
 const EMPTY_DRAFT: AskUserQuestionDraft = { note: "", selected: [] };
 
-const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
+interface AskUserCardProps {
+    /** Who asks, named in the heading ("The sub-agent", "/tidy"). Absent: "The assistant", the chat's own agent. */
+    asker?: string;
+    /** Whether an answer may carry files. Off for a sub-agent's question answered from its parent's conversation. */
+    canAttach?: boolean;
+    isLocked: boolean;
+    /** Only the thread's owner answers: the run resumes with the owner's tools and keys. */
+    isOwner: boolean;
+    part: ToolPart;
+    /** The thread the question was asked in: the answer is claimed there (a sub-agent's CHILD thread, not the one the card shows in). */
+    threadId: string | undefined;
+}
+
+/** The card of one question and its answer, wherever it is shown: the chat's own thread, or a sub-agent's parent conversation. */
+export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, isLocked, isOwner, part, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
-    const { thread, threadId } = useChatThread();
-    const { data: sessionData } = useAuthSession();
     const headingId = useId();
     const answerId = useId();
     const hintId = useId();
@@ -79,12 +91,8 @@ const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
     const question = questions ? "" : (input.question ?? "");
     const choices = normalizeAskUserChoices(input.choices);
     const approvalId = part.approval?.id;
-    // A public viewer's thread copy has no `userId`, so it never matches.
-    const isOwner = !!thread?.userId && thread.userId === sessionData?.user?.id;
     const isWaiting = part.state === "approval-requested" && submitted === null;
     const canAnswer = isOwner && isWaiting && !!approvalId && !!threadId && !isPending;
-    // The server refuses files in a locked chat, so the attach control is not offered there.
-    const isLocked = thread?.lockedAt !== undefined && thread?.lockedAt !== null;
 
     const send = (reply: Submitted) => {
         if (!approvalId || !threadId) {
@@ -106,7 +114,7 @@ const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
                     : { answer: reply.kind === "answer" ? reply.answer : null }),
                 approvalId,
                 // Dismissing carries no files: the question closes without an answer.
-                ...(reply.kind !== "dismiss" && files.length > 0 && { fileIds: files.map((file) => file.fileId) }),
+                ...(reply.kind !== "dismiss" && canAttach && files.length > 0 && { fileIds: files.map((file) => file.fileId) }),
                 threadId: threadId as Id<"threads">,
             },
             {
@@ -170,6 +178,15 @@ const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
     };
 
     const output = part.state === "output-available" ? (part.output as AskUserOutput | undefined) : undefined;
+    // A single question's own text is the heading; this is the line for a card of several, or of a question with no text.
+    let heading: string;
+
+    if (asker === undefined) {
+        heading = questions ? t`The assistant has a few questions` : t`The assistant has a question`;
+    } else {
+        heading = questions ? t`${asker} has a few questions` : t`${asker} has a question`;
+    }
+
     let statusText: string;
 
     if (output?.answered) {
@@ -208,8 +225,10 @@ const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
             <div className="flex items-start gap-2">
                 <MessageCircleQuestion aria-hidden="true" className="text-primary-text mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
+                    {/* A question's own text is the heading, so a sub-agent's name goes above it. */}
+                    {asker !== undefined && question && <p className="text-muted-foreground text-xs">{heading}</p>}
                     <p className="text-sm font-medium whitespace-pre-wrap" id={headingId}>
-                        {question || (questions ? t`The assistant has a few questions` : t`The assistant has a question`)}
+                        {question || heading}
                     </p>
                     <p aria-live="polite" className="text-muted-foreground text-xs" role="status">
                         {statusText}
@@ -273,12 +292,12 @@ const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
                             />
                         </>
                     )}
-                    {attachNotice && (
+                    {canAttach && attachNotice && (
                         <p className="text-destructive text-xs" role="alert">
                             {attachNotice}
                         </p>
                     )}
-                    {files.length > 0 && (
+                    {canAttach && files.length > 0 && (
                         <ul aria-label={t`Attached files`} className="flex flex-wrap gap-2">
                             {files.map((file) => (
                                 <li className="surface-well flex items-center gap-1 rounded-lg px-2 py-1 text-xs" key={file.fileId}>
@@ -305,32 +324,38 @@ const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
                             {t`Answer every question with a choice or a note to send.`}
                         </p>
                     )}
-                    <input
-                        accept={ASK_USER_FILE_TYPES.join(",")}
-                        aria-hidden="true"
-                        className="hidden"
-                        multiple
-                        onChange={attachFiles}
-                        ref={fileInputRef}
-                        tabIndex={-1}
-                        type="file"
-                    />
+                    {canAttach && (
+                        <input
+                            accept={ASK_USER_FILE_TYPES.join(",")}
+                            aria-hidden="true"
+                            className="hidden"
+                            multiple
+                            onChange={attachFiles}
+                            ref={fileInputRef}
+                            tabIndex={-1}
+                            type="file"
+                        />
+                    )}
                     <div className="flex flex-wrap gap-2">
-                        <span className="sr-only" role="status">
-                            {uploading ? t`Attaching files…` : ""}
-                        </span>
-                        {isLocked && <p className="text-muted-foreground text-xs">{t`Files cannot be attached in a locked chat.`}</p>}
-                        <Button
-                            disabled={uploading || files.length >= ASK_USER_MAX_FILES || isLocked}
-                            onClick={() => fileInputRef.current?.click()}
-                            ref={attachButtonRef}
-                            size="sm"
-                            type="button"
-                            variant="ghost"
-                        >
-                            <Paperclip aria-hidden="true" />
-                            {uploading ? t`Attaching…` : t`Attach file`}
-                        </Button>
+                        {canAttach && (
+                            <>
+                                <span className="sr-only" role="status">
+                                    {uploading ? t`Attaching files…` : ""}
+                                </span>
+                                {isLocked && <p className="text-muted-foreground text-xs">{t`Files cannot be attached in a locked chat.`}</p>}
+                                <Button
+                                    disabled={uploading || files.length >= ASK_USER_MAX_FILES || isLocked}
+                                    onClick={() => fileInputRef.current?.click()}
+                                    ref={attachButtonRef}
+                                    size="sm"
+                                    type="button"
+                                    variant="ghost"
+                                >
+                                    <Paperclip aria-hidden="true" />
+                                    {uploading ? t`Attaching…` : t`Attach file`}
+                                </Button>
+                            </>
+                        )}
                         <Button
                             aria-describedby={questions && !allAnswered ? `${hintId}-answers` : undefined}
                             disabled={uploading || (questions ? !allAnswered : draft.trim().length === 0)}
@@ -349,6 +374,18 @@ const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
             )}
         </div>
     );
+};
+
+/** The chat's own question: answered in this thread, by its owner. */
+const AskUserPrompt: FC<{ part: ToolPart }> = ({ part }) => {
+    const { thread, threadId } = useChatThread();
+    const { data: sessionData } = useAuthSession();
+    // A public viewer's thread copy has no `userId`, so it never matches.
+    const isOwner = !!thread?.userId && thread.userId === sessionData?.user?.id;
+    // The server refuses files in a locked chat, so the attach control is not offered there.
+    const isLocked = thread?.lockedAt !== undefined && thread?.lockedAt !== null;
+
+    return <AskUserCard isLocked={isLocked} isOwner={isOwner} part={part} threadId={threadId} />;
 };
 
 export default AskUserPrompt;

@@ -26,6 +26,7 @@ import { callModelFor } from "../chat/lib/sensitive-terms-read";
 import { defaultModelUnderRules } from "../lib/utility-model";
 import {
     accumulateUsage,
+    createBranchRouter,
     createEmptyUsage,
     executeBranchNode,
     executeCodeNode,
@@ -1158,11 +1159,23 @@ export const executeWorkflow = authAction
 
             const executionOrder = getExecutionOrder(workflowContent.nodes, workflowContent.edges);
             const totalUsage = createEmptyUsage();
+            const branchRouter = createBranchRouter(workflowContent);
 
             for (const nodeId of executionOrder) {
                 const node = workflowContent.nodes.find((n) => n.id === nodeId);
 
                 if (!node) {
+                    continue;
+                }
+
+                if (branchRouter.isSkipped(nodeId)) {
+                    await context.runMutation(internal.agent.node_executions.create, {
+                        executionId,
+                        nodeId,
+                        nodeType: node.type,
+                        startedAt: Date.now(),
+                        status: "skipped",
+                    });
                     continue;
                 }
 
@@ -1214,6 +1227,11 @@ export const executeWorkflow = authAction
                         }
                         case "branch": {
                             result = executeBranchNode(node, executionContext);
+
+                            if (result.success && result.branchId !== undefined) {
+                                branchRouter.choose(nodeId, result.branchId);
+                            }
+
                             break;
                         }
                         case "character-ref": {

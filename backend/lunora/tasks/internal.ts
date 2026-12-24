@@ -35,7 +35,7 @@ import type { SkillContext } from "../skills/executor";
 import { prepareSkillInvocation } from "../skills/executor";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
-import { readOrganizationPermissionCap } from "../auth/lib/permission-cap-read";
+import { organizationAllowsUnattendedRuns } from "../auth/lib/permission-cap-read";
 import { canReadSkill } from "../skills/access";
 import { vSkillConfig } from "../skills/validators";
 import { chargeRound, DAILY_LIMIT_MESSAGE, loadTaskAccount, taskAccessProblem } from "./account";
@@ -421,6 +421,11 @@ const vClaim = v.union(
         skillId: v.optional(v.id("skills")),
         successCriteria: v.optional(v.string()),
         title: v.string(),
+        /**
+         * The project the task is configured for, whether or not the owner may still file into it (`projectId` is that, and is unset when
+         * they may not): the owner's own choice of servers for it narrows the run's tools either way (`chat/lib/project-tool-choice.ts`).
+         */
+        toolProjectId: v.optional(v.id("projects")),
         userId: v.string(),
     }),
 );
@@ -488,7 +493,7 @@ export const claimRound = internalMutation
 
         // The organization's checks come before the model's and the charge, so a refused round costs nothing. An owner who
         // left the organization stops the task (it fails the same way every time); a cap below `auto` keeps it scheduled,
-        // since the organization may raise it. A coding agent approves its own tools, so only `auto` lets one start.
+        // since the organization may raise it. A coding agent approves its own tools, so only the `auto` cap, with no `supervised` thread mode ceiling, lets one start.
         if (task.organizationId) {
             if (!(await getMemberByOrganizationAndUser(ctx, task.organizationId, task.userId, "primary"))) {
                 await refuseRound(ctx, task, LEFT_ORGANIZATION_MESSAGE, true);
@@ -507,7 +512,7 @@ export const claimRound = internalMutation
                 return null;
             }
 
-            if (task.codingAgent && (await readOrganizationPermissionCap(ctx, task.organizationId)) !== "auto") {
+            if (task.codingAgent && !(await organizationAllowsUnattendedRuns(ctx, task.organizationId))) {
                 await refuseRound(ctx, task, CODING_AGENT_CAPPED_MESSAGE);
 
                 return null;
@@ -596,6 +601,7 @@ export const claimRound = internalMutation
             skillId: task.skillId ?? undefined,
             successCriteria: task.successCriteria ?? undefined,
             title: task.title,
+            toolProjectId: task.projectId ?? undefined,
             userId: task.userId,
         };
     });

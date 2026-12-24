@@ -7,17 +7,44 @@
 import { internal } from "../../_generated/internal";
 import type { ActionCtx } from "../../_generated/server";
 import type { MCPServerConfig } from "../../chat/lib/mcp-tools";
+import { sharedServerKeys } from "../../projects/tool-choice-rules";
 import type { ConnectorGrant } from "./grant-runtime";
 import { getConnectorMcpServers, withMcpServerGrants } from "./grant-runtime";
 
-export const resolveUserMcpServers = async (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string): Promise<MCPServerConfig[]> => {
+/** Which servers to set up: a server not kept gets no token read or refreshed (`withMcpServerGrants`, `getConnectorMcpServers`). */
+export interface ServerKeep {
+    connector?: (slug: string) => boolean;
+    /**
+     * `shared` holds the addresses more than one of the user's saved servers have, taken from the list THIS lookup resolves, never from an
+     * earlier read: a server saved in between must not slip past the rule that a shared address names neither.
+     */
+    server?: (server: MCPServerConfig, shared: ReadonlySet<string>) => boolean;
+}
+
+const resolveWithSharedKeys = async (
+    ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
+    userId: string,
+    keep?: ServerKeep,
+): Promise<{ servers: MCPServerConfig[]; shared: ReadonlySet<string> }> => {
     const saved = (await ctx.runQuery(internal.auth.functions.getMCPServersQuery, { userId })) as MCPServerConfig[];
+    const shared = sharedServerKeys(saved.map((server) => server.url));
+    const keepServer = keep?.server;
     const [signedIn, connectors] = await Promise.all([
-        withMcpServerGrants(ctx, userId, saved).catch(() => saved),
-        getConnectorMcpServers(ctx, userId).catch((): MCPServerConfig[] => []),
+        withMcpServerGrants(ctx, userId, saved, { keep: keepServer && ((server) => keepServer(server, shared)) }).catch(() => saved),
+        getConnectorMcpServers(ctx, userId, keep?.connector).catch((): MCPServerConfig[] => []),
     ]);
 
-    return [...signedIn, ...connectors];
+    return { servers: [...signedIn, ...connectors], shared };
+};
+
+export const resolveUserMcpServers = async (
+    ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
+    userId: string,
+    keep?: ServerKeep,
+): Promise<MCPServerConfig[]> => {
+    const { servers } = await resolveWithSharedKeys(ctx, userId, keep);
+
+    return servers;
 };
 
 /**
@@ -28,10 +55,17 @@ export const findUserMcpServer = async (
     ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     userId: string,
     serverName: string,
+    keep?: ServerKeep,
 ): Promise<MCPServerConfig | null> => {
-    const servers = await resolveUserMcpServers(ctx, userId);
+    const { servers, shared } = await resolveWithSharedKeys(ctx, userId, keep);
+    const found = servers.find((server) => server.name === serverName) ?? null;
 
-    return servers.find((server) => server.name === serverName) ?? null;
+    // The list was read again since the caller's own check: an address edited, or a server added, in between must not hand back a server the choice leaves out.
+    if (found !== null && found.connectorSlug === undefined && keep?.server?.(found, shared) === false) {
+        return null;
+    }
+
+    return found;
 };
 
 /**

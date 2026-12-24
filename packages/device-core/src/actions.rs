@@ -132,6 +132,9 @@ pub struct Confinement {
     pub clear_env: bool,
     /// [`sandbox::Policy::hide_processes`] for a sandboxed shell command.
     pub hide_processes: bool,
+    /// [`sandbox::Policy::own_git_config`] for a sandboxed shell command: `git` finds an empty global configuration of the run's
+    /// own instead of a refusal where the home folder is hidden.
+    pub own_git_config: bool,
     /// `Some` turns protected paths on ([`Protect`], whose roots are the planned folders) with these extra files, the
     /// absolute canonical paths of e.g. the agent's settings file: for a sandboxed shell command by the macOS profile
     /// ([`sandbox::Policy::protect`]), for the file tools by [`fs::WriteRules::protect`] on every platform.
@@ -467,6 +470,7 @@ fn plan_shell(
     )?
     .map(|policy| sandbox::Policy {
         hide_processes: confinement.hide_processes,
+        own_git_config: confinement.own_git_config,
         protect: confinement.protect(roots),
         ..policy
     });
@@ -679,6 +683,7 @@ mod tests {
         Confinement {
             clear_env: true,
             hide_processes: true,
+            own_git_config: true,
             protect_files: Some(Vec::new()),
             refuse_hard_links: true,
             ..Confinement::default()
@@ -691,6 +696,7 @@ mod tests {
 
         assert!(!none.clear_env);
         assert!(!none.hide_processes);
+        assert!(!none.own_git_config);
         assert_eq!(none.protect_files, None);
         assert!(!none.refuse_hard_links);
         assert_eq!(none.protect(&[]), None);
@@ -745,6 +751,7 @@ mod tests {
 
                 if let Some(policy) = sandbox {
                     assert!(!policy.hide_processes);
+                    assert!(!policy.own_git_config);
                     assert_eq!(policy.protect, None);
                 }
             }
@@ -817,6 +824,7 @@ mod tests {
             }) => {
                 assert!(clear_env);
                 assert!(policy.hide_processes);
+                assert!(policy.own_git_config);
                 assert_eq!(
                     policy.protect,
                     Some(Protect {

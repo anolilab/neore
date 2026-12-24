@@ -45,6 +45,19 @@ detail. Paths are relative to `backend/lunora/`.
     `secret_request`) notification to the child thread's owner, linking to the child's thread, plus the phone push and the
     four-hour reminder; the dedupe key is the approval id. A sub-agent's pause names who started its chain in the body
     (`chainStarterLabel`: "a task", "a trigger", else the dispatch source); the owner's own chat adds none.
+  - **A question** is the same pause, for a child of a chain the owner's own chat turn started only (no task, trigger or eval
+    `chainSource`, origin `lead`, at any depth, and again from the snapshot at a resume: `chainMayAskQuestions`). Such a child
+    keeps `askUser` (alone among the person-only tools; `ask`, never `auto`; the prompt says it may ask only then), stops on it,
+    the thread and notification say "question", and the owner answers or dismisses on the child's thread or from the parent's
+    card (`answerAskUser`, no files from the parent). An answer ends the child's own wait on the thread; a dismissal carries the
+    run on without one; a Stop, the reaper or an expired request clear it. When a pause holds a question beside another request,
+    the first answer resumes the run, so the other can no longer be answered (`SUB_AGENT_STILL_WORKING`) and closes when the run
+    ends; the list says so (`othersOpen`) and each card shows a note. The answered question's tool delivers that one answer: the
+    continuation offers `askUser` again only if the rebuilt tool set did (`withoutToolOffered`).
+    While a pause of the owner's bot (its sub-agents' chats included) or of everything of theirs stands, an answer or a dismissal
+    is refused whole (`resumeClaimedRun`, code `PAUSED`): the question stays open and the run keeps waiting, and the card shows
+    the pause's message; after the resume the same answer goes through. A child of a task, trigger, eval, messenger reply or
+    outside agent never gets the tool: a question nobody reads would wait up to a week and hold its task's later rounds.
   - **Where it shows**: the child's thread (answer there), the parent conversation's `listSubAgentApprovals` card (the task
     run's thread), and the bell. The snapshot keeps `dispatchOrigin`, so an answered child still dispatches as the task's
     unattended origin, not as the lead.
@@ -107,5 +120,9 @@ detail. Paths are relative to `backend/lunora/`.
   `resultTakenAt` and posts nothing; stopped, failed, timed out or gone, it posts. A step that was never saved records
   nothing, so the result is posted as usual. A regenerate after a reply ended well leaves the result on the old branch,
   as it would a posted message.
-- **Waiting on a person** (an approval, a computer's prompt, or a worker's message queued behind either) ends the wait
-  with `needs_approval`: the reply finishes and tells the owner. The result is posted when the run ends.
+- **Waiting on a person** (an approval, a question, a computer's prompt, or a worker's message queued behind any of them)
+  ends the wait at once: `needs_answer` when every waiting child asks a QUESTION (`readWaitedRuns` reads `needs` from the
+  child's open requests, `sub-agents/pending-question.ts`), `needs_approval` otherwise, so the lead never calls a question an
+  approval and is told not to answer or guess it. The reply finishes and tells the owner; the parent's card still lists and
+  answers the question while that reply is live. The child is not handed over (it has not ended), so its result is posted
+  once when it does, after the reply, as without a wait.

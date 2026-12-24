@@ -86,7 +86,7 @@ import { shouldNoteBriefActivity } from "../../notifications/daily-brief-logic";
 import { buildKnowledgeCitations, type KnowledgeSource } from "../../knowledge/citations";
 import { EXTRACTION_USER_MESSAGE_CHARS } from "../../memory/gate";
 import type { ReplySkill } from "../../usage/activity-logic";
-import { type DispatchOrigin, stopWhenRequested } from "../../sub-agents/logic";
+import { chainMayAskQuestions, type DispatchOrigin, stopWhenRequested } from "../../sub-agents/logic";
 import { localDayOf, resolveTimeZone } from "../../memory/reflection-logic";
 import { MAX_AUTO_INJECT, type ScopePair, scopesOf } from "../../memory/retrieve-ranking";
 import { timeWindowOf } from "../../memory/time-window";
@@ -341,6 +341,21 @@ export const withoutAskToolsOnLastStep = (
         const adjusted = (await inner?.(step)) as Record<string, unknown> | undefined;
 
         return step.stepNumber >= maxSteps - 1 ? { ...adjusted, activeTools: plain } : adjusted;
+    };
+};
+
+/**
+ * Keeps `toolName` out of what the model is offered, on every step, while it stays in the agent's tools. A tool that was only put
+ * there to run the call just approved (an answered question) is thereby never called again; the approved call itself runs outside
+ * the model loop. It only removes, so wrap it before the hooks that filter further.
+ */
+export const withoutToolOffered = (args: Record<string, unknown>, toolNames: ReadonlyArray<string>, toolName: string): void => {
+    const inner = args.prepareStep as ((step: unknown) => unknown) | undefined;
+
+    args.prepareStep = async (step: unknown) => {
+        const adjusted = (await inner?.(step)) as { activeTools?: ReadonlyArray<string> } | undefined;
+
+        return { ...adjusted, activeTools: (adjusted?.activeTools ?? toolNames).filter((name) => name !== toolName) };
     };
 };
 
@@ -2081,6 +2096,8 @@ export const resumeApprovedRun = async (
             ...(subAgentChild && {
                 headless: true,
                 headlessCanAsk: true,
+                // Read from the snapshot, as the first run read it from its claim: an answer never widens what the child had.
+                ...(chainMayAskQuestions(config.chainSource, config.dispatchOrigin) && { headlessMayQuestion: true }),
                 ...(config.headlessApproved && { headlessApproved: config.headlessApproved }),
                 ...(childBotMode && { unattendedMode: childBotMode }),
             }),
@@ -2108,6 +2125,9 @@ export const resumeApprovedRun = async (
 
     // Set once the continuation has a result: a run that fails after it still leaves the record of its auto-approved calls.
     let started: { savedMessages?: SavedToolCallStamp["savedMessages"] } | undefined;
+
+    // A tool that only delivers the answer just given: the model is not offered it, as the run's permissions do not offer it.
+    let answeredOnly: string | undefined;
 
     // The answered files the model reads, on every step of the continuation (`answerFilesMessage`); never saved.
     let answerFiles: ReturnType<typeof answerFilesMessage>;
@@ -2173,6 +2193,9 @@ export const resumeApprovedRun = async (
                 : [];
             const readableFiles = filesTheModelReads(loaded, capabilities);
 
+            // The answer is delivered either way (the approved call runs from the agent's own tools), but a question the rebuilt set no
+            // longer offers (the member's setting, the organization's cap, the child's allowlist) is not offered to the model again.
+            answeredOnly = Object.hasOwn(toolResult.tools, ASK_USER_TOOL_NAME) ? undefined : ASK_USER_TOOL_NAME;
             toolResult.tools[ASK_USER_TOOL_NAME] = createAnsweredAskUserTool(
                 answers ?? (answer as string),
                 loaded,
@@ -2299,6 +2322,10 @@ export const resumeApprovedRun = async (
 
         if (childStepsLeft !== undefined) {
             withoutAskToolsOnLastStep(streamTextArgs, Object.keys(toolResult.tools), toolResult.requiresApproval, maxSteps);
+        }
+
+        if (answeredOnly !== undefined) {
+            withoutToolOffered(streamTextArgs, Object.keys(toolResult.tools), answeredOnly);
         }
 
         // Its first step goes on the check `replayedInstructions` made; each later one checks the chat again.
@@ -2529,6 +2556,9 @@ export const setThreadStatus = async (
     await ctx.runMutation(internal.agent.threads.updateThread, {
         ...(outcome.failed === true && { failed: true }),
         ...(outcome.keepQuestion === true && { keepQuestion: true }),
+        // The run started by setting the chat `running`: an `archived` one was archived since, and its run's end must not reopen it. A
+        // pause is no end: the chat comes back, so the owner sees the request (`recordPendingToolApprovals` brings it back first).
+        ...(outcome.awaitingInput === undefined && { keepArchived: true }),
         patch: {
             status,
             updatedAt: now,

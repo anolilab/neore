@@ -112,19 +112,27 @@ export const readOrganizationModelList = async (
         throw new OrganizationModelPolicyError();
     }
 
-    return state.kind === "list" ? { allowed: state.allowed, kind: "list" } : { kind: "none" };
+    return state.kind === "list"
+        ? { kind: "list", ...(state.allowed && { allowed: state.allowed }), ...(state.providers && { providers: state.providers }) }
+        : { kind: "none" };
 };
 
 /** Marks rules that carry an organization's model list (a symbol key: it survives a spread, and stays out of the gateway's JSON). */
 const ORGANIZATION_MODEL_LIST = Symbol("neore.organizationModelList");
 
-/** Whether `rules` carry an organization's model list: a model of the user's own endpoint is outside every such list. */
+/** Whether `rules` carry an organization's model or provider list: a model of the user's own endpoint is outside every such list. */
 export const organizationModelListApplies = (rules: ModelFilterRules): boolean => (rules as Record<symbol, unknown>)[ORGANIZATION_MODEL_LIST] === true;
 
-/** `rules` with the organization's model list in force: allow lists intersect, so a member's own list can only narrow it. */
+/** `rules` with the organization's model and provider lists in force: allow lists intersect, so a member's own list can only narrow them. */
 export const withOrganizationModelList = (rules: ModelFilterRules, list: ModelListState): ModelFilterRules =>
     list.kind === "list"
-        ? ({ ...mergeModelFilterRules(rules, { allowedModels: [...list.allowed] }), [ORGANIZATION_MODEL_LIST]: true } as ModelFilterRules)
+        ? ({
+              ...mergeModelFilterRules(rules, {
+                  ...(list.allowed && { allowedModels: [...list.allowed] }),
+                  ...(list.providers && { allowedProviders: [...list.providers] }),
+              }),
+              [ORGANIZATION_MODEL_LIST]: true,
+          } as ModelFilterRules)
         : rules;
 
 const intersect = (a: string[] | undefined, b: string[] | undefined): string[] | undefined => {

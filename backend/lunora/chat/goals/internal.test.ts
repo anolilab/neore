@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../../schema";
 import { chargeRound } from "../../tasks/account";
-import { _deletePageForThreadId, deleteAllForThreadIdAsync, softDeleteThread } from "../../agent/threads";
+import { _deletePageForThreadId, archiveThread, deleteAllForThreadIdAsync, softDeleteThread } from "../../agent/threads";
 import {
     claimGoalRound,
     closeStaleGoalRound,
@@ -215,6 +215,16 @@ describe("startGoal", () => {
 });
 
 describe("recordGoalVerdict", () => {
+    it("leaves a chat the owner archived mid-round archived when the goal ends", async () => {
+        const goalId = await start();
+
+        await run(archiveThread, { threadId });
+        await review(goalId, 1, { met: true });
+
+        expect(await read(goalId)).toMatchObject({ status: "met" });
+        expect((await read(threadId)).status).toBe("archived");
+    });
+
     it("stops when the reviewer says the goal is met, and gives the thread back", async () => {
         const goalId = await start();
         const outcome = await review(goalId, 1, { met: true, reason: "The report is written." });

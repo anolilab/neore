@@ -22,6 +22,16 @@ pub struct Arms {
     /// The loop guard: a turn that repeats the same failing step is warned and stopped (`Config::loop_guard`, `loop_guard.rs`).
     /// Adds no tool.
     pub s6: bool,
+    /// The closing check: one short paragraph in the system prompt that asks the model, before it finishes, to re-read the task and
+    /// check each rule and edge case it states, to prefer the conventional wording where the task is silent, and to run the
+    /// project's own build or test command. Adds no tool; `equip` turns it into `Config::closing_check`. Judged on success, not on
+    /// turns (`apps/desktop/src/acp/eval/arms.ts`).
+    pub s7: bool,
+    /// **Experiment only, not for the product.** The assumption check: before a turn that changed files ends, the agent adds one
+    /// message of its own asking the model to list in one sentence each assumption it made about wording or edge cases that
+    /// the task did not state and to check them once against the task, then finish. Once per turn, never after a turn that
+    /// changed nothing. Adds no tool; `equip` turns it into `Config::assumption_check`.
+    pub s8: bool,
 }
 
 impl Arms {
@@ -51,6 +61,8 @@ impl Arms {
                 "s2" => arms.s2 = true,
                 "s3a" => arms.s3a = true,
                 "s6" => arms.s6 = true,
+                "s7" => arms.s7 = true,
+                "s8" => arms.s8 = true,
                 other => return Err(format!("{}: no arm named {other}", Self::VARIABLE)),
             }
         }
@@ -83,13 +95,15 @@ mod tests {
             })
         );
         assert_eq!(
-            Arms::parse(Some("s2,s3a,s4a,s4b,s6")),
+            Arms::parse(Some("s2,s3a,s4a,s4b,s6,s7,s8")),
             Ok(Arms {
                 s2: true,
                 s3a: true,
                 s4a: true,
                 s4b: true,
-                s6: true
+                s6: true,
+                s7: true,
+                s8: true
             })
         );
         assert!(Arms::parse(Some("s4a,s9z")).unwrap_err().contains("s9z"));

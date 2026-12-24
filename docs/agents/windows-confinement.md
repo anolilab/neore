@@ -156,7 +156,7 @@ against a fake store with a crash injected at every step and the person's edits,
 quoting) run on every platform. `tests/winconfine_windows/` (feature `windows-confinement-tests`, one test thread) runs the probe
 table against both tiers with an unconfined control of every row, the late link, the 5.1 wrapper, a cancel, the refusals, the
 launcher's errors, a killed session that is recovered, the machine entry against the real `C:\\Users` and (skipped on the hosted
-administrators) the standard user's cases; 23 tests in all. CI: the job `device-core-windows-confinement` on `windows-latest`
+administrators) the standard user's cases; 24 tests in all. CI: the job `device-core-windows-confinement` on `windows-latest`
 (`NEORE_EXPECT_TIER=appcontainer`) and `windows-11-arm` (`NEORE_EXPECT_TIER=container`, which also makes the container's tests a
 failure instead of a skip).
 
@@ -231,9 +231,13 @@ neore-host windows-deny-home-folders    # takes it out, and puts the descriptor 
   environment (measured: with the variable changed, it failed). Measured with `ProgramData`, `PUBLIC`, `SystemDrive` and
   `ALLUSERSPROFILE` all overridden in an elevated prompt: the record and the entry went where the system says.
 - **The record:** `ProgramData\Neore\home-folders-grant.json`, the descriptor found before the change, written **before** it, in a folder
-  made for it with a descriptor only the system and administrators have (`dacl::only_trusted_access`, `dacl::trusted_owner`). A folder
-  of that name that was made by anyone else is refused (a standard user may create folders in `ProgramData`), and so is a `ProgramData`
-  that lets users replace what is in it (`dacl::others_can_replace`).
+  made for it, atomically, with owner `BA`, a list only the system and administrators have, and an OWNER RIGHTS entry that leaves the
+  owner no more than reading the permissions, inherited by what the folder will hold (`PRIVATE_FOLDER`). A folder of that name that was
+  there before is judged by what it is now and refused when it is a link, when its owner is not the system or the administrators
+  (`dacl::trusted_owner`: **no one else's SID, the administrator who runs the command included**, since a process of theirs that is not
+  elevated could have made it) or when its list gives access to anyone else (`dacl::only_trusted_access`). A `ProgramData` that lets
+  users replace what is in it is refused too (`dacl::others_can_replace`; the real descriptor of the guests is a test case). Each
+  refusal says which check failed and prints the owner or the list it found.
 - **The removal does not trust the record.** It puts the original back, flags and all, only when the folder holds that original plus our
   entry, or the original without the list's auto-inherited flag (what an interrupted restore leaves: the restore is two writes, and a
   retry finishes it); it checks the folder reads back as found before it deletes the record. A folder changed since loses only our entry.

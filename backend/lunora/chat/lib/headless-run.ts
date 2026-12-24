@@ -77,7 +77,7 @@ import { closeMCPClients } from "./mcp-tools";
 import { modelSupportsTools, type SearchMode } from "./tool-builder";
 import { servesUser } from "../../lib/shard-context";
 import { resolveTimeZone } from "../../memory/reflection-logic";
-import { applyToolAllowlist, stopWhenRequested } from "../../sub-agents/logic";
+import { applyToolAllowlist, chainMayAskQuestions, stopWhenRequested } from "../../sub-agents/logic";
 import type { ReplySkill, SavedRowLike } from "../../usage/activity-logic";
 import { replyUsageArgs } from "../../usage/activity-logic";
 import { scheduleReplyUsage } from "../../usage/schedule";
@@ -254,6 +254,11 @@ export interface HeadlessRunOptions {
     skipUnread?: boolean;
     /** Appended to the agent's own instructions. */
     system?: string;
+    /**
+     * With {@link HeadlessRunOptions.pauseForApproval}: appended instead of `system` when the run's tools, after the allowlist,
+     * hold `askUser`. A run without the tool keeps `system`, so its text never offers a question nobody could ask.
+     */
+    systemWhenAsking?: string;
     /** A new thread, or an existing one to continue. */
     thread: { tags?: string[]; title: string } | { threadId: string };
     /**
@@ -267,6 +272,12 @@ export interface HeadlessRunOptions {
      * of being removed for not being named.
      */
     toolAllowlistKeepsMcp?: boolean;
+    /**
+     * The project the run is for when its chat does not exist yet (a task's own): the person's choice of servers for it narrows the
+     * run's tools (`chat/lib/project-tool-choice.ts`). Set by the server from the task row, never from a client. A run that continues a
+     * thread is narrowed by that thread's project as well.
+     */
+    toolProjectId?: string;
     tools: "headless" | "none";
     /** The skill the usage page files this run under; absent = the plain assistant. */
     usageSkill?: ReplySkill;
@@ -322,6 +333,7 @@ const withoutHiddenText = (options: HeadlessRunOptions): HeadlessRunOptions => {
         ...options,
         ...(prompt !== undefined && { prompt }),
         ...(options.system !== undefined && { system: stripHiddenText(options.system).text }),
+        ...(options.systemWhenAsking !== undefined && { systemWhenAsking: stripHiddenText(options.systemWhenAsking).text }),
     };
 };
 
@@ -397,8 +409,11 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               ...(continuedThreadId !== undefined && { threadId: continuedThreadId }),
               // Only for a model that calls tools: the list without the tool would name files nothing can read.
               ...(modelSupportsTools(model) && options.projectInstructions && { instructions: options.projectInstructions.instructions }),
+              ...(options.toolProjectId !== undefined && { projectId: options.toolProjectId }),
               ...(options.approvedTools && { headlessApproved: options.approvedTools }),
               ...(options.pauseForApproval && { headlessCanAsk: true }),
+              // A question only in a chain the owner's own chat turn started (`chainMayAskQuestions`), at any depth.
+              ...(options.pauseForApproval && chainMayAskQuestions(options.chainSource, options.origin) && { headlessMayQuestion: true }),
               model,
               organizationId: options.organizationId,
               searchMode: (skill?.config?.searchMode as SearchMode | undefined) ?? DEFAULT_HEADLESS_SEARCH_MODE,
@@ -478,7 +493,9 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                 ? await retrieveMemoryContext(ctx, userId, prompt, options.botId, prefs.timezone, options.organizationId)
                 : undefined;
         // A run that lists none takes the project text chosen without the list's cost, when that differs.
-        const runSystem = (instructions.length === 0 && options.projectInstructions?.systemWithoutInstructions) || options.system;
+        const canAsk = options.pauseForApproval !== undefined && Object.hasOwn(runTools, ASK_USER_TOOL_NAME);
+        const baseSystem = canAsk && options.systemWhenAsking !== undefined ? options.systemWhenAsking : options.system;
+        const runSystem = (instructions.length === 0 && options.projectInstructions?.systemWithoutInstructions) || baseSystem;
         const extraParts = [runSystem, renderInstructionList(instructions), memoryContext].filter((part): part is string => !!part);
         // Without extra parts the agent falls back to its own instructions.
         const system = extraParts.length > 0 ? [agent.options.instructions, ...extraParts].filter(Boolean).join("\n\n") : undefined;
@@ -629,6 +646,9 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const stepsLeft = Math.max(0, (options.maxSteps ?? getMaxSteps(true)) - (result.steps?.length ?? 0));
         const paused = approvalIds.length > 0 && stepsLeft > 0;
 
+        // A pause that holds only questions is labelled as one, as an interactive pause is (`finishRun`).
+        const holdsOnlyQuestions = new Set(askUserApprovalIds).size + new Set(secretApprovalIds).size === new Set(approvalIds).size;
+
         if (paused && options.pauseForApproval) {
             // What the continuation rebuilds the run from (`resumeApprovedRun`): the same model, servers, tools after the
             // allowlist, the final system prompt and what started it, so an answer never widens what the child had: a trigger's
@@ -688,7 +708,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             await ctx.runMutation(internal.chat.tool_permissions.recordPendingToolApprovals, {
                 approvalIds,
                 ...(askUserApprovalIds.length > 0 && { askUserApprovalIds }),
-                awaitingInput: "approval",
+                awaitingInput: holdsOnlyQuestions ? "question" : "approval",
                 config: snapshot,
                 ...(secretApprovalIds.length > 0 && { secretApprovalIds }),
                 subAgentResumedWith: 0,
@@ -700,7 +720,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const finishedAt = Date.now();
 
         await ctx.runMutation(internal.agent.threads.updateThread, {
-            // A worker archived mid-run stays archived; every other run brings its thread back to active.
+            // A worker's status is left as it is, so one archived mid-run stays archived; every other run brings its thread back to active.
             patch: {
                 ...(!options.keepThreadStatus && { status: "active" as const }),
                 ...(!options.skipUnread && !paused && { lastReplyAt: finishedAt }),

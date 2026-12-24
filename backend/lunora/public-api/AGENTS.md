@@ -25,6 +25,11 @@
   `Idempotency-Key`. A retry answers 200 with `duplicate: true` (not 202), and the start's 409/422 map to
   `chat_start_in_progress` / `client_message_id_reused` in `chatStartError`; keep the zod rule in step with
   `isValidClientMessageId`.
+- **`fresh` on `/chat`** (the CLI's `thread send --fresh`; MCP `send_message`) — `runChatStart`'s `freshContext` option makes
+  `saveStartPrompt` run `/clear`'s own `clearContextRowHandler` (owner only, not mid-reply) in the save's transaction, with or
+  without a `clientMessageId`: reset and prompt commit together, and a refused or repeated send never clears. A failed one is
+  refunded unless a retry holds its claim. Refusals reach the caller through `fromProcedureError`. A new thread has nothing to
+  clear. Part of the `clientMessageId` fingerprint. Not a `/chat/start` body field: the app clears through `clearContext`.
 - **`reasoningEffort` on `/chat`** — an integer 0 to 100 (the app's slider scale; the CLI's `--effort`), forwarded to
   `runChatStart` as the send's effort. The MCP `create_thread` and `send_message` tools take it too, as they are this route.
 - **`POST /threads/{threadId}/runs/{streamId}/stop`** (`stop_run`) — calls `chat_functions.stopRun`, whose live check and stop are one

@@ -28,9 +28,11 @@ import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from 
 import { type RevocationResume, revocationsExportObjectKey, revocationsExportPageKey, storeRevocationPages } from "../../public-api/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
 import { projectNotesExportKey } from "../../project-notes/limits";
+import { contentProposalsExportKey } from "../../content-proposals/gdpr";
 import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllCodingAgentRuns } from "../../coding-agents/export-pages";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
+import { issueLinksExportKey } from "../../source-control/gdpr";
 import { storeAllTaskSuggestionPages, taskSuggestionsExportPageKey } from "../../tasks/export-pages";
 import { clearUsagePieces, collectUsageExport, UsageExportError, type UsageExportIo, type UsagePageSummary, usageObjectKey } from "../usage-export-steps";
 
@@ -615,6 +617,28 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                     ),
             )) as { stored: boolean };
 
+            // The suggestions the user wrote, stored the same way: their text can pass what a step's result carries.
+            const { stored: contentProposalsStored } = (await context.step.do(
+                "store-content-proposals",
+                async () =>
+                    await context.run(
+                        internal.content_proposals.gdpr.storeContentProposalsExport,
+                        { key: contentProposalsExportKey(browserPrefix), runKey: scope, userId },
+                        { dedupId: stepDedupId(scope, "store-content-proposals") },
+                    ),
+            )) as { stored: boolean };
+
+            // The issues pasted into the user's chats, stored the same way: a long history of addresses can pass it too.
+            const { stored: threadIssueLinksStored } = (await context.step.do(
+                "store-thread-issue-links",
+                async () =>
+                    await context.run(
+                        internal.source_control.gdpr.storeIssueLinksExport,
+                        { key: issueLinksExportKey(browserPrefix), runKey: scope, userId },
+                        { dedupId: stepDedupId(scope, "store-thread-issue-links") },
+                    ),
+            )) as { stored: boolean };
+
             await progress({ currentStep: "collecting_usage", progress: 70 });
             const collected = await collectUsageExport(usageIo);
 
@@ -649,6 +673,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             browserPages,
                             browserPrefix,
                             codingAgentRuns,
+                            contentProposalsStored,
                             conversations,
                             devices,
                             evals,
@@ -678,6 +703,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             taskSuggestionPages,
                             taskSuggestionsCut,
                             threadCollections,
+                            threadIssueLinksStored,
                             threadTags,
                             usageKey,
                             userEmail,

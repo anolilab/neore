@@ -2,19 +2,22 @@ import { useLingui } from "@lingui/react/macro";
 import type { ThreadPermissionMode } from "@neore/backend/chat/permission-mode";
 import { useUnlockProof } from "@neore/client-runtime";
 import cn from "@neore/ui/utils/cn";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { Brain, Coins, FolderKanban, GitPullRequest, Monitor, ShieldCheck, Sparkles, Target } from "lucide-react";
+import { Brain, CircleDot, Coins, FolderKanban, GitPullRequest, Monitor, ShieldCheck, Sparkles, Target } from "lucide-react";
 import type { FC, ReactNode } from "react";
+import { useRef, useState } from "react";
 
 import { formatTokenCount } from "@/components/model-picker/utilities";
 import useThreadUsage from "@/features/chat/core/hooks/use-thread-usage";
 import { useThreadGoal } from "@/features/chat/goal/use-thread-goal";
+import ThreadIssues from "@/features/chat/sidebar/thread-issues";
 import { useShownPermissionMode } from "@/features/chat/thread/composer-permission-mode";
 import ThreadPullRequests from "@/features/develop/components/thread-pull-requests";
 import { useProject } from "@/features/projects/hooks/use-projects";
 import useCachedModelName from "@/hooks/use-cached-model-name";
 import { useCRPC } from "@/lib/lunora/crpc";
+import { showError } from "@/lib/toast";
 
 /** What the box reads off the thread record the Thread tab already holds. */
 export interface ThreadContextRecord {
@@ -38,18 +41,23 @@ const Row: FC<{ children: ReactNode; className?: string; icon: LucideIcon; label
 
 /**
  * Where the thread runs and what it is set to, at the top of the Thread tab: the computer, folder and agent of a thread that
- * runs on your computer, its linked pull requests, the goal, the model or Auto, the permission mode, the project and the tokens
- * it used. Only the rows that apply are drawn.
+ * runs on your computer, its linked pull requests and issues, the goal, the model or Auto, the permission mode, the project
+ * and the tokens it used. Only the rows that apply are drawn.
  */
 const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ thread, threadId }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
+    const contextRef = useRef<HTMLElement>(null);
+    const [removedIssue, setRemovedIssue] = useState<string | null>(null);
     const isHostRun = thread.runner === "host";
     const { data: hostSession } = useQuery(crpc.acp.functions.getHostSession.queryOptions(isHostRun ? { threadId } : skipToken));
     const devices = useQuery(crpc.devices.functions.listDevices.queryOptions(hostSession ? {} : skipToken));
     // The header's pull request control asks the same, so this shares its answer: only the owner has a row there.
     const unlockProof = useUnlockProof(threadId);
     const { data: access } = useQuery(crpc.chat.sharing.getThreadAccess.queryOptions({ threadId: threadId as never, unlockProof }));
+    const issues = useQuery(crpc.source_control.issue_threads.listForThread.queryOptions(access?.isOwner === true ? { threadId, unlockProof } : skipToken));
+    // Here and not in the list: the live query can take the list away before the answer arrives, and its callbacks with it.
+    const removeIssue = useMutation(crpc.source_control.issue_threads.removeLink.mutationOptions());
     const goal = useThreadGoal(threadId);
     const usage = useThreadUsage(threadId);
     const permissionMode = useShownPermissionMode();
@@ -69,7 +77,13 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
     const totalTokens = usage?.totalTokens ?? 0;
 
     return (
-        <section aria-label={t`Context`} className="surface-flat overflow-hidden rounded-xl" data-slot="thread-context">
+        <section
+            aria-label={t`Context`}
+            className="surface-flat overflow-hidden rounded-xl outline-none"
+            data-slot="thread-context"
+            ref={contextRef}
+            tabIndex={-1}
+        >
             {hostSession && (
                 <Row icon={Monitor} label={t`Computer`}>
                     {/* A device revoked since keeps its session readable: say so rather than show the folder as the computer. */}
@@ -92,6 +106,28 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
             {access?.isOwner === true && (
                 <Row icon={GitPullRequest} label={t`Pull requests`}>
                     <ThreadPullRequests key={threadId} threadId={threadId} />
+                </Row>
+            )}
+
+            {(issues.isError || (issues.data?.length ?? 0) > 0) && (
+                <Row icon={CircleDot} label={t`Issues`}>
+                    {issues.isError ? (
+                        <p className="text-destructive text-xs" role="alert">
+                            {t`Could not load the linked issues.`}
+                        </p>
+                    ) : (
+                        <ThreadIssues
+                            fallbackFocus={contextRef}
+                            isRemoving={removeIssue.isPending}
+                            issues={issues.data ?? []}
+                            onRemove={({ id, reference }) =>
+                                removeIssue.mutate(
+                                    { linkId: id },
+                                    { onError: () => showError(t`Could not remove the issue.`), onSuccess: () => setRemovedIssue(reference) },
+                                )
+                            }
+                        />
+                    )}
                 </Row>
             )}
 
@@ -129,6 +165,10 @@ const ThreadContext: FC<{ thread: ThreadContextRecord; threadId: string }> = ({ 
                     <span className="font-mono tabular-nums">{formatTokenCount(totalTokens, i18n.locale)}</span>
                 </Row>
             )}
+            {/* Here and not in the issues row: the row goes away with its last issue. */}
+            <span className="sr-only" role="status">
+                {removedIssue !== null && t`Removed the issue ${removedIssue}.`}
+            </span>
         </section>
     );
 };

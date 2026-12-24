@@ -50,7 +50,10 @@ vi.mock("../lib/cross-shard", async () => {
 });
 // The signature of the gateway's report is proved in `chat/lib/gateway-usage.test.ts`; here the report is taken as signed.
 vi.mock("../lib/sign-request", () => {
-    return { verifySignedRequest: async () => true };
+    return {
+        readSignedBody: async (request: Request) => ({ body: new Uint8Array(await request.arrayBuffer()), status: "ok" }),
+        verifySignedRequest: async () => true,
+    };
 });
 vi.mock("../_generated/internal", async (importOriginal) => {
     const fixtures = await import("../../test/gateway-token-fixtures");
