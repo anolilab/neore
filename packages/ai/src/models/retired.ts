@@ -17,12 +17,12 @@ export const RETIRED_MODEL_ALIASES: Readonly<Record<string, string>> = {
     "anthropic/claude-sonnet-4": "anthropic/claude-sonnet-4.6",
     "anthropic/claude-sonnet-4.5:thinking": "anthropic/claude-sonnet-4.5",
     "anthropic/claude-sonnet-4.6:thinking": "anthropic/claude-sonnet-4.6",
-    "claude-opus-4": "anthropic/claude-opus-4.6",
-    "claude-sonnet-4": "anthropic/claude-sonnet-4.6",
     "cf-gemma-3-12b": "cf-gemma-4-26b",
     "cf-kimi-k2.5": "cf-qwen3.8-27b",
     "cf-nemotron-3-120b": "cf-qwen3.8-27b",
     "cf-qwen3-30b-a3b": "cf-qwen3.8-27b",
+    "claude-opus-4": "anthropic/claude-opus-4.6",
+    "claude-sonnet-4": "anthropic/claude-sonnet-4.6",
 };
 
 /** The id that runs `id`: the replacement of a retired one, else `id` itself. */
