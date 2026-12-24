@@ -36,6 +36,8 @@ const makeKnowledgeSearchTool = (admittedRun: boolean) =>
 
             try {
                 const results = await context.runAction(internal.knowledge.retrieve.search, {
+                    // A task's run searches only the files the task allows, read from the task by the server.
+                    ...(context.chainSource !== undefined && { chainSource: context.chainSource }),
                     fileIds,
                     // Where the run started: the chat's own organization decides first (`policyOrganizationOf`).
                     ...(context.organizationId && { organizationId: context.organizationId }),

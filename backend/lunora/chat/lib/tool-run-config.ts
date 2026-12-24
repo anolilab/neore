@@ -27,6 +27,8 @@ export const vToolRunConfig = v.object({
      * that predates it, or for a chat-started chain.
      */
     chainSource: v.optional(v.string().max(200)),
+    /** The task round the paused child belongs to (`subAgentRuns.chainTaskRunId`), kept for its continuation. */
+    chainTaskRunId: v.optional(v.string().max(MAX_LENGTH.id)),
     /**
      * A fresh-context headless run's own prompt order (`headless-run.ts`): its continuation reads the thread from there,
      * never the turns before it. Absent = the usual window.

@@ -104,7 +104,7 @@ const runAgent = async (
     onThread: (threadId: string) => void,
     onModel: (model: string) => void,
     /** `keepLastThread` is set when this round falls back for a passing reason (`isPassingFallback`). */
-    round: { cycle: string; index: number; keepLastThread: boolean; taskId: Id<"tasks"> },
+    round: { cycle: string; index: number; keepLastThread: boolean; runId: Id<"taskRuns">; taskId: Id<"tasks"> },
     onToolsUnavailable: (tools: string[]) => Promise<void>,
 ): Promise<{ answer: string; threadId: string }> => {
     const { userId } = claim;
@@ -170,9 +170,10 @@ const runAgent = async (
     // Re-read right before the run uses it: access lost since the claim files nothing and gives no instructions.
     const project = claim.projectId ? await ctx.runQuery(internal.tasks.internal.runProjectFor, { taskId: round.taskId }) : null;
     // The project's team notes, matched against what the task asks; a task reads no personal memory.
-    const teamNotes = project
-        ? await loadTeamNotes(ctx, { besideMemory: false, projectId: project.projectId, searchText: claim.instructions, userId })
-        : NO_TEAM_NOTES;
+    const teamNotes =
+        project && !project.withoutTeamNotes
+            ? await loadTeamNotes(ctx, { besideMemory: false, projectId: project.projectId, searchText: claim.instructions, userId })
+            : NO_TEAM_NOTES;
     const withTeamNotes = (context: string | undefined): string | undefined =>
         [context === undefined ? undefined : `PROJECT CONTEXT:\n${context}`, teamNotes.block].filter(Boolean).join("\n\n") || undefined;
     const system = withTeamNotes(project?.context);
@@ -180,6 +181,7 @@ const runAgent = async (
     const { text, threadId } = await runHeadlessAgent(ctx, {
         beforeThread: ensureAccountLive,
         chainSource: chainSourceKey("task", round.taskId),
+        chainTaskRunId: round.runId,
         ...(claim.freshContext && "threadId" in thread && { freshContext: true }),
         memory: false,
         model,
@@ -383,7 +385,7 @@ export const runTaskRound = internalAction
         let threadId: string | undefined;
         let model: string | undefined;
         let answer: string;
-        const place = { cycle: args.cycle, index: args.round, keepLastThread: claim.keepLastThread === true, taskId: args.taskId };
+        const place = { cycle: args.cycle, index: args.round, keepLastThread: claim.keepLastThread === true, runId: claim.runId, taskId: args.taskId };
         const onToolsUnavailable = async (tools: string[]): Promise<void> => {
             await ctx.runMutation(internal.tasks.internal.recordUnavailableTools, { runId: claim.runId, tools });
         };

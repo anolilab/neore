@@ -70,6 +70,16 @@ vi.mock("ai", async (importOriginal) => {
     };
 });
 
+const teamNotes = vi.hoisted(() =>
+    vi.fn(async (): Promise<{ block?: string; count: number }> => {
+        return { count: 0 };
+    }),
+);
+
+vi.mock("../project-notes/load", () => {
+    return { loadTeamNotes: teamNotes, NO_TEAM_NOTES: { count: 0 } };
+});
+
 const { runTaskRound } = await import("./execute");
 
 const NAME_SUFFIX = (path: string): string => path.slice(path.lastIndexOf(":") + 1);
@@ -129,6 +139,7 @@ beforeEach(() => {
     state.runs = [];
     state.threadProblem = null;
     state.runProject = null;
+    teamNotes.mockResolvedValue({ count: 0 });
 });
 
 describe("runTaskRound destination", () => {
@@ -228,6 +239,21 @@ describe("runTaskRound destination", () => {
         expect(state.runs[0]).toMatchObject({ projectInstructions: { instructions, projectId: "project-a" } });
     });
 
+    it("gives the run the project's team notes, and none when the task is limited to files", async () => {
+        state.claim = claimWith({ projectId: "project-a" });
+        state.runProject = { projectId: "project-a" };
+        teamNotes.mockResolvedValue({ block: "TEAM NOTES", count: 1 });
+        await runRound();
+        expect(state.runs[0]).toMatchObject({ system: "TEAM NOTES" });
+
+        state.runs = [];
+        teamNotes.mockClear();
+        state.runProject = { projectId: "project-a", withoutTeamNotes: true };
+        await runRound();
+        expect(state.runs[0]!.system).toBeUndefined();
+        expect(teamNotes).not.toHaveBeenCalled();
+    });
+
     it("files nothing and gives no instructions when the owner lost the project since the claim", async () => {
         state.claim = claimWith({ projectId: "project-a" });
 
@@ -250,7 +276,7 @@ describe("runTaskRound destination", () => {
 
         await runRound();
 
-        expect(state.runs[0]).toMatchObject({ chainSource: "task:task-1" });
+        expect(state.runs[0]).toMatchObject({ chainSource: "task:task-1", chainTaskRunId: "run-2" });
     });
 
     it("notes on the round's run which tools it went without", async () => {

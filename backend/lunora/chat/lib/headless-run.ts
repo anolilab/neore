@@ -152,6 +152,8 @@ export interface HeadlessRunOptions {
      * back to the per-thread cap.
      */
     chainSource?: string;
+    /** With a task's chain: the round of it this run belongs to (`taskRuns` id), which its tools and the servers they call are told. */
+    chainTaskRunId?: string;
     /**
      * Asked before every tool call, and after every step before the next model call: `false` ends the run. A tool call that finds it
      * `false` does not run (it throws {@link FencedRunError}), and a step that finds it `false` is the last. For a run bound to something
@@ -411,7 +413,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
               ...(modelSupportsTools(model) && options.projectInstructions && { instructions: options.projectInstructions.instructions }),
               ...(options.toolProjectId !== undefined && { projectId: options.toolProjectId }),
               // A task's sub-agent has no project of its own: the task's narrows it (`chat/lib/project-tool-choice.ts`).
-              ...(options.chainSource !== undefined && { chainSource: options.chainSource }),
+              ...(options.chainSource !== undefined && { chainSource: options.chainSource, chainTaskRunId: options.chainTaskRunId }),
               ...(options.approvedTools && { headlessApproved: options.approvedTools }),
               ...(options.pauseForApproval && { headlessCanAsk: true }),
               // A question only in a chain the owner's own chat turn started (`chainMayAskQuestions`), at any depth.
@@ -459,7 +461,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
     try {
         setResearchDepth(ctx, "balanced");
         setDispatchOrigin(ctx, options.origin);
-        setChainSource(ctx, options.chainSource);
+        setChainSource(ctx, options.chainSource, options.chainTaskRunId);
         setHeadlessRun(ctx);
         setRunOrganizationId(ctx, options.organizationId);
         setRunReplyKey(ctx, replyKey);
@@ -663,6 +665,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                 }),
                 // The continuation's own children stay on the chain, so its source's one-waiting-child limit still holds.
                 ...(options.chainSource !== undefined && { chainSource: options.chainSource }),
+                ...(options.chainTaskRunId !== undefined && { chainTaskRunId: options.chainTaskRunId }),
                 ...(options.origin !== "lead" && { dispatchOrigin: options.origin }),
                 instructions: system ?? agent.options.instructions,
                 mcpServerNames: toolResult.mcpServerNames,

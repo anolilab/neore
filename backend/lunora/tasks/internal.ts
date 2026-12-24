@@ -553,6 +553,7 @@ export const claimRound = internalMutation
             cycle,
             origin: round > 0 ? "repair" : origin,
             round,
+            ...(task.scope && { scope: task.scope }),
             startedAt: now,
             status: "running",
             taskId,
@@ -665,6 +666,8 @@ export const runProjectFor = internalQuery
                 // The project's `auto` rule files, from the same read: listed, and read with `instruction_read`.
                 instructions: v.optional(v.array(v.object({ content: v.string(), description: v.string(), id: v.string(), title: v.string() }))),
                 projectId: v.id("projects"),
+                // The task is limited to files it names. The project's team notes are none of them, so the run gets no notes.
+                withoutTeamNotes: v.optional(v.literal(true)),
             }),
         ),
     )
@@ -678,10 +681,13 @@ export const runProjectFor = internalQuery
 
         // A task's run attaches no files: its project's `always` rule files, a legacy `context` first, as a chat gets them;
         // read on the primary, as a chat's are (`getProjectContextForRun`).
+        const files = await readProjectRuleFiles(ctx, project, { primary: true });
+        // A task limited to some files takes only the project files it names (`tasks/scope.ts`).
+        const allowed = task?.scope?.files?.ruleFileIds;
         const { instructions, text, textWithoutInstructions } = projectRunContext(
             ctx,
             project._id,
-            await readProjectRuleFiles(ctx, project, { primary: true }),
+            allowed ? files.filter((file) => allowed.includes(file.id)) : files,
             [],
         );
 
@@ -690,6 +696,7 @@ export const runProjectFor = internalQuery
             ...(text && { context: text }),
             ...(instructions.length > 0 && { instructions }),
             ...(textWithoutInstructions !== undefined && { contextWithoutInstructions: textWithoutInstructions }),
+            ...(allowed && { withoutTeamNotes: true as const }),
         };
     });
 
