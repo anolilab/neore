@@ -10,10 +10,12 @@ import { FileDiffView } from "./file-diff";
 import { readFilesPage } from "./files-api";
 import { LoadMore, ReadNotice } from "./parts";
 import { comparisonKey } from "./pull-requests-api";
+import { canCommentOn } from "./review-rules";
 import { reviewText } from "./review-text";
 import { QUIET_BUTTON, SMALL } from "./styles";
 import type { HostPages } from "./use-host-read";
 import { useHostPages, useRetryOnRefresh } from "./use-host-read";
+import type { ReviewState } from "./use-review";
 
 const StepButton = ({ label, onPress }: { label: string; onPress: (() => void) | undefined }) => (
     <Pressable
@@ -70,14 +72,16 @@ const FileHeader = ({
     );
 };
 
-const fileLine = (file: PullRequestFile, threads: ReadonlyArray<ReviewThread>): string => {
+const fileLine = (file: PullRequestFile, review: ReviewState, threads: ReadonlyArray<ReviewThread>): string => {
     const text = reviewText();
+    const drafts = review.draft?.comments.filter((comment) => comment.path === file.path).length ?? 0;
     const open = threads.filter((thread) => !thread.isResolved && thread.path === file.path).length;
 
     return [
         text.fileStates[file.status],
         `+${String(file.additions)} −${String(file.deletions)}`,
         ...open > 0 ? [fill(text.openThreads, { count: open })] : [],
+        ...drafts > 0 ? [fill(text.ownComments, { count: drafts })] : [],
     ].join(" · ");
 };
 
@@ -86,8 +90,11 @@ export const Files = ({
     address,
     header,
     host,
+    isStale,
     leftOut,
+    offersComments,
     pressed,
+    review,
     shown,
     threads,
     total,
@@ -95,9 +102,13 @@ export const Files = ({
     address: PullRequestRef;
     header: ReactElement;
     host: string;
+    /** What is on screen may be behind the host, or is being read again: nothing new is written on it. */
+    isStale: boolean;
     leftOut: number;
+    offersComments: boolean;
     /** How often the screen's Refresh was pressed. */
     pressed: number;
+    review: ReviewState;
     shown: PullComparison;
     threads: HostPages<ReviewThread, string>;
     total: number;
@@ -112,19 +123,24 @@ export const Files = ({
 
     const [path, setPath] = useState<string | undefined>();
     const file = path === undefined ? undefined : files.items.find((item) => item.path === path);
+    const { draft } = review;
 
     if (file !== undefined) {
         return (
             <FileDiffView
+                canComment={offersComments && canCommentOn(draft, shown.headSha, isStale)}
                 file={file}
                 header={(
                     <>
                         {header}
                         <FileHeader file={file} files={files.items} onOpen={setPath} total={total} />
+                        {draft && draft.comments.length > 0 && draft.commitId !== shown.headSha ? <Text style={{ ...SMALL, padding: 16 }}>{text.edits.head_moved}</Text> : null}
                         {threads.hasMore || threads.failure !== undefined ? <Text style={{ ...SMALL, paddingHorizontal: 16 }}>{text.threadsMissing}</Text> : null}
                     </>
                 )}
+                headSha={shown.headSha}
                 key={file.path}
+                review={review}
                 threads={threads.items}
             />
         );
@@ -164,7 +180,7 @@ export const Files = ({
             renderItem={({ item }) => (
                 <Pressable accessibilityRole="button" onPress={() => setPath(item.path)} style={{ gap: 4, minHeight: 44, paddingHorizontal: 16, paddingVertical: 12 }}>
                     <Text style={{ fontWeight: "600" }}>{item.path}</Text>
-                    <Text style={SMALL}>{fileLine(item, threads.items)}</Text>
+                    <Text style={SMALL}>{fileLine(item, review, threads.items)}</Text>
                 </Pressable>
             )}
         />

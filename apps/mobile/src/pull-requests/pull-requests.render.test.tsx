@@ -23,9 +23,13 @@ const harness = vi.hoisted(() => {
     return {
         /** What each action of the backend answers, by its name; the test sets the ones it needs. */
         answers: {} as Record<string, Answer>,
+        /** The review draft's live query: the test hands it a draft as the server would. */
+        draft: undefined as ((draft: unknown) => void) | undefined,
         /** The arguments of every merge that was asked for. */
         merges: [] as unknown[],
         reportRead: (_outcome: string) => {},
+        /** Every write of the review, in order: its name, its arguments and the options it was sent with. */
+        writes: [] as { args: unknown; name: string; options?: unknown }[],
     };
 });
 
@@ -52,6 +56,19 @@ vi.mock(import("@/lib/lunora"), () => {
             const answer = harness.answers[reference.__lunoraRef.split(":", 2)[1] ?? ""];
 
             return answer === undefined ? await new Promise(() => {}) : await answer(args);
+        },
+        mutation: async (reference: { __lunoraRef: string }, args: unknown, options: unknown) => {
+            // eslint-disable-next-line no-underscore-dangle -- the client's own name for a procedure
+            const name = reference.__lunoraRef.split(":", 2)[1] ?? "";
+
+            harness.writes.push({ args, name, options });
+
+            return await harness.answers[name]?.(args);
+        },
+        subscribe: (_reference: unknown, _args: unknown, onDraft: (draft: unknown) => void) => {
+            harness.draft = onDraft;
+
+            return () => {};
         },
     };
 
@@ -116,6 +133,7 @@ describe("the pull request screens", () => {
     beforeEach(() => {
         harness.answers = { getMergeStatus: async () => mergeStatus, getPullRequestChecks: async () => checks };
         harness.merges = [];
+        harness.writes = [];
         container = document.createElement("div");
         root = createRoot(container);
         // React reads this to know the test drives updates through `act`.
@@ -265,6 +283,53 @@ describe("the pull request screens", () => {
         expect(container.textContent).not.toContain("Change 2");
     });
 
+    it("opens a changed file with its conversation, and goes on to the next one", async () => {
+        const fileAt = (path: string, code: string) => {
+            return { additions: 1, deletions: 0, patch: `@@ -0,0 +1 @@\n+${code}`, patchState: "full", path, previousPath: null, status: "modified" };
+        };
+
+        harness.answers["getPullRequest"] = async () => pull("Add the thing");
+        harness.answers["getPullRequestFiles"] = async () => {
+            return {
+                comparison: { baseBranch: "main", baseSha: "b1", headSha: "h1" },
+                files: [fileAt("a.ts", "first()"), fileAt("b.ts", "second()")],
+                hasMore: false,
+                page: 1,
+                status: "ok",
+            };
+        };
+        harness.answers["getReviewThreads"] = async () => {
+            const comments = [{ authorLogin: "bo", body: "Why <b>this</b>?", createdAt: 0, id: "c1" }];
+            const thread = { canResolve: true, canUnresolve: false, comments, id: "t1", isOutdated: false, isResolved: false, line: 1, path: "a.ts", side: "new", startLine: null };
+
+            return { endCursor: null, hasMore: false, status: "ok", threads: [thread] };
+        };
+        await show(PullRequestScreen);
+        await press("Files");
+        await settle(() => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent.startsWith("a.ts"))?.click());
+
+        expect(container.textContent).toContain("+first()");
+        // The host's text is text, markup and all.
+        expect(container.textContent).toContain("Why <b>this</b>?");
+
+        await press("Next file");
+
+        expect(container.textContent).toContain("+second()");
+        expect(container.textContent).not.toContain("Why <b>this</b>?");
+    });
+
+    it("shows no diff that was read at another comparison than the one on screen", async () => {
+        harness.answers["getPullRequest"] = async () => pull("Add the thing");
+        harness.answers["getPullRequestFiles"] = async () => {
+            return { comparison: { baseBranch: "main", baseSha: "b1", headSha: "h2" }, files: [], hasMore: false, page: 1, status: "ok" };
+        };
+        await show(PullRequestScreen);
+        await press("Files");
+
+        expect(container.textContent).toContain("This pull request has changed since it was read.");
+        expect(container.textContent).not.toContain("No changed files.");
+    });
+
     describe("merging", () => {
         const control = (name: string) => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
 
@@ -387,50 +452,126 @@ describe("the pull request screens", () => {
         });
     });
 
-    it("opens a changed file with its conversation, and goes on to the next one", async () => {
-        const fileAt = (path: string, code: string) => {
-            return { additions: 1, deletions: 0, patch: `@@ -0,0 +1 @@\n+${code}`, patchState: "full", path, previousPath: null, status: "modified" };
-        };
+    describe("reviewing", () => {
+        const patch = "@@ -1,2 +1,2 @@\n keep\n-old\n+new";
+        const comparison = { baseBranch: "main", baseSha: "b1", headSha: "h1" };
+        const supported = { degradation: "none", supported: true };
 
-        harness.answers["getPullRequest"] = async () => pull("Add the thing");
-        harness.answers["getPullRequestFiles"] = async () => {
-            return {
-                comparison: { baseBranch: "main", baseSha: "b1", headSha: "h1" },
-                files: [fileAt("a.ts", "first()"), fileAt("b.ts", "second()")],
-                hasMore: false,
-                page: 1,
-                status: "ok",
+        beforeEach(() => {
+            const review = { lineComments: supported, verdictApprove: supported, verdictComment: supported };
+
+            harness.answers["getDevelopHost"] = async () => {
+                return { connected: true, host: { capabilities: { groups: { review }, reportedAt: 0, version: 1 }, label: "Host" } };
             };
+            harness.answers["getPullRequest"] = async () => pull("Add the thing");
+            harness.answers["getPullRequestFiles"] = async () => {
+                const file = { additions: 1, deletions: 1, patch, patchState: "full", path: "a.ts", previousPath: null, status: "modified" };
+
+                return { comparison, files: [file], hasMore: false, page: 1, status: "ok" };
+            };
+            harness.answers["getReviewThreads"] = async () => {
+                const comments = [{ authorLogin: "bo", body: "Why this?", createdAt: 0, id: "c1" }];
+                const thread = { canResolve: true, canUnresolve: false, comments, id: "t1", isOutdated: false, isResolved: false, line: 1, path: "a.ts", side: "new", startLine: null };
+
+                return { endCursor: null, hasMore: false, status: "ok", threads: [thread] };
+            };
+        });
+
+        const field = (name: string) => container.querySelector<HTMLTextAreaElement>(`[aria-label="${CSS.escape(name)}"]`);
+
+        const type = async (name: string, value: string) => {
+            await settle(() => {
+                const input = field(name);
+
+                // React listens to the native setter, as it does for a person typing.
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(input, value);
+                input?.dispatchEvent(new Event("input", { bubbles: true }));
+            });
         };
-        harness.answers["getReviewThreads"] = async () => {
-            const comments = [{ authorLogin: "bo", body: "Why <b>this</b>?", createdAt: 0, id: "c1" }];
-            const thread = { canResolve: true, canUnresolve: false, comments, id: "t1", isOutdated: false, isResolved: false, line: 1, path: "a.ts", side: "new", startLine: null };
 
-            return { endCursor: null, hasMore: false, status: "ok", threads: [thread] };
+        const openComposer = async () => {
+            await show(PullRequestScreen);
+            await settle(() => harness.draft?.(null));
+            await press("Files");
+            await settle(() => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.startsWith("a.ts"))?.click());
+            await settle(() => container.querySelector<HTMLButtonElement>('[aria-label="Added line 2: new"]')?.click());
+            await press("Comment");
         };
-        await show(PullRequestScreen);
-        await press("Files");
-        await settle(() => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent.startsWith("a.ts"))?.click());
 
-        expect(container.textContent).toContain("+first()");
-        // The host's text is text, markup and all.
-        expect(container.textContent).toContain("Why <b>this</b>?");
+        it("saves a comment on the line chosen into the shared draft, on the commit shown, and keeps the text when that fails", async () => {
+            await openComposer();
+            expect(container.textContent).toContain("Why this?");
 
-        await press("Next file");
+            harness.answers["saveDraftComment"] = async () => {
+                throw new TransportError("no envelope");
+            };
+            await type("Your comment", "Rename this");
+            await press("Save to your review");
+            expect(field("Your comment")?.value).toBe("Rename this");
+            expect(container.textContent).toContain("Could not save.");
 
-        expect(container.textContent).toContain("+second()");
-        expect(container.textContent).not.toContain("Why <b>this</b>?");
-    });
+            harness.answers["saveDraftComment"] = async () => {
+                return { commentId: "d1", revision: 1, status: "ok" };
+            };
+            await press("Save to your review");
+            expect(field("Your comment")).toBeNull();
+            expect(harness.writes.at(-1)).toStrictEqual({
+                args: { body: "Rename this", commitId: "h1", line: 2, number: 7, path: "a.ts", repository: "octo/hello", side: "new", startLine: null },
+                name: "saveDraftComment",
+                options: { onlineOnly: true },
+            });
+        });
 
-    it("shows no diff that was read at another comparison than the one on screen", async () => {
-        harness.answers["getPullRequest"] = async () => pull("Add the thing");
-        harness.answers["getPullRequestFiles"] = async () => {
-            return { comparison: { baseBranch: "main", baseSha: "b1", headSha: "h2" }, files: [], hasMore: false, page: 1, status: "ok" };
+        const draft = { body: "", comments: [], commitId: "h1", id: "r1", revision: 1, submitting: false, updatedAt: 0, verdict: "approve" };
+
+        const openReview = async () => {
+            harness.answers["submitReview"] = async (args) => {
+                harness.writes.push({ args, name: "submitReview" });
+
+                return { reviewUrl: null, status: "ok" };
+            };
+            await show(PullRequestScreen);
+            await settle(() => harness.draft?.(draft));
+            await press("Review");
+            await type("Summary", "Looks good");
         };
-        await show(PullRequestScreen);
-        await press("Files");
 
-        expect(container.textContent).toContain("This pull request has changed since it was read.");
-        expect(container.textContent).not.toContain("No changed files.");
+        it("stores the summary being typed, then submits once, for this account at the comparison on screen", async () => {
+            harness.answers["setDraftReview"] = async () => {
+                return { commentId: null, revision: 2, status: "ok" };
+            };
+            await openReview();
+            await press("Submit review");
+
+            expect(harness.writes.map(({ name }) => name)).toStrictEqual(["setDraftReview", "submitReview"]);
+            expect(harness.writes[0]?.args).toStrictEqual({ body: "Looks good", commitId: "h1", number: 7, repository: "octo/hello" });
+            expect(harness.writes[1]?.args).toStrictEqual({ confirmedBy: "u1", expected: comparison, number: 7, repository: "octo/hello" });
+            expect(container.textContent).toContain("The review is on Host now.");
+        });
+
+        it("keeps a summary it just stored while the live draft still shows the one before", async () => {
+            harness.answers["setDraftReview"] = async () => {
+                return { commentId: null, revision: 2, status: "ok" };
+            };
+            await openReview();
+            await press("○ Comment only");
+            await press("● Approve");
+
+            expect(harness.writes.map(({ args }) => args)).toMatchObject([
+                { body: "Looks good", verdict: "comment" },
+                { body: "Looks good", verdict: "approve" },
+            ]);
+        });
+
+        it("submits nothing when the summary could not be stored", async () => {
+            harness.answers["setDraftReview"] = async () => {
+                return { status: "too_many" };
+            };
+            await openReview();
+            await press("Submit review");
+
+            expect(harness.writes.map(({ name }) => name)).toStrictEqual(["setDraftReview"]);
+            expect(field("Summary")?.value).toBe("Looks good");
+        });
     });
 });

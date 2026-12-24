@@ -45,6 +45,10 @@ interface ListProps {
 export const nativeStub = (announce: (message: string) => void) => {
     return {
         AccessibilityInfo: { announceForAccessibility: announce },
+        Alert: {
+            /** The person chooses the last button, which does what the alert asks about. */
+            alert: (_title: string, _message: string, buttons: { onPress?: () => void }[]) => buttons.at(-1)?.onPress?.(),
+        },
         BackHandler: {
             addEventListener: () => {
                 return { remove: () => {} };
@@ -67,6 +71,9 @@ export const nativeStub = (announce: (message: string) => void) => {
         ),
         ScrollView: Box,
         Text: ({ children, ...props }: BaseProps) => <span {...ariaOf(props)}>{children}</span>,
+        TextInput: ({ accessibilityLabel, onChangeText, value }: { accessibilityLabel: string; onChangeText: (text: string) => void; value: string }) => (
+            <textarea aria-label={accessibilityLabel} onChange={(event) => onChangeText(event.target.value)} value={value} />
+        ),
         View: Box,
     };
 };
