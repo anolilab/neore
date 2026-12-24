@@ -52,7 +52,7 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
     }
 
     const shown = comparisonOf(snapshot.info);
-    // Nothing is written over what may be behind the host: a read is under way, the last one failed, or no base commit was named.
+    // Nothing is written over what may be behind the host: a read is under way, or the last one failed.
     const isStale = pull.isReading || pull.failure !== undefined;
     const openView = (next: View): void => {
         // A summary being typed is stored before its box leaves the screen: a press on a tab takes no focus from it.

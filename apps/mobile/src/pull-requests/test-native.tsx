@@ -45,10 +45,6 @@ interface ListProps {
 export const nativeStub = (announce: (message: string) => void) => {
     return {
         AccessibilityInfo: { announceForAccessibility: announce },
-        Alert: {
-            /** The person chooses the last button, which does what the alert asks about. */
-            alert: (_title: string, _message: string, buttons: { onPress?: () => void }[]) => buttons.at(-1)?.onPress?.(),
-        },
         BackHandler: {
             addEventListener: () => {
                 return { remove: () => {} };

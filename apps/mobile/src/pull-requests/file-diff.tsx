@@ -10,7 +10,6 @@ import { COLORS } from "@/lib/colors";
 import { useWriteControl } from "@/offline/offline-context";
 
 import { DraftCard, ThreadCard } from "./comments";
-import type { CommentPlace } from "./review-api";
 import type { DiffRow } from "./review-rules";
 import { fileDiff, stepLine } from "./review-rules";
 import { reviewText } from "./review-text";
@@ -92,12 +91,6 @@ const LineBar = ({ onClose, onComment, onStep, row }: { onClose: () => void; onC
     );
 };
 
-const placeOf = (row: DiffRow, path: string, commitId: string): CommentPlace | undefined => {
-    const target = diffLineTarget(row.line);
-
-    return target === null ? undefined : { ...target, commitId, path, startLine: null };
-};
-
 /** One file's diff, with the conversations and the person's own comments under their lines. */
 export const FileDiffView = ({
     canComment,
@@ -128,10 +121,10 @@ export const FileDiffView = ({
         </>
     );
     const comment = (row: DiffRow): void => {
-        const place = placeOf(row, file.path, headSha);
+        const target = diffLineTarget(row.line);
 
-        if (place !== undefined) {
-            review.setComposer({ body: "", error: undefined, place });
+        if (target !== null) {
+            review.setComposer({ body: "", error: undefined, place: { ...target, commitId: headSha, path: file.path, startLine: null } });
             setSelected(undefined);
         }
     };

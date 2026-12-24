@@ -52,9 +52,9 @@ interface Stored {
 
 /** The stored summary: the live draft's, except for the moment it still lags behind a save made here. */
 const storedSummary = (draft: ReviewDraft | null | undefined, stored: Stored | undefined): string => {
-    const isLags = stored !== undefined && (draft === stored.over || (draft?.id === stored.over?.id && (draft?.revision ?? 0) < stored.revision));
+    const isBehind = stored !== undefined && (draft === stored.over || (draft?.id === stored.over?.id && (draft?.revision ?? 0) < stored.revision));
 
-    return isLags ? stored.text : draft?.body ?? "";
+    return isBehind ? stored.text : draft?.body ?? "";
 };
 
 /**

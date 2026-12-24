@@ -61,7 +61,7 @@ export const stepLine = (rows: ReadonlyArray<DiffRow>, key: string, step: -1 | 1
     return keys[keys.indexOf(key) + step] ?? key;
 };
 
-/** Why the review cannot be written on or submitted now. */
+/** Why the review cannot be submitted now. */
 export type ReviewBlock = "baseUnknown" | "chooseVerdict" | "earlierApproval" | "stale" | "submitting";
 
 /** Whether a new comment can go on the diff shown: once a draft holds comments, only ones on their commit can join them. */
