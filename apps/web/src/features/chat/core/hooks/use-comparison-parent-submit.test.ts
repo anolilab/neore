@@ -40,6 +40,10 @@ vi.mock("@/hooks/use-gateway-models", () => {
     return { useGatewayModels: () => [{ filterCapabilities: ["text"], id: "model-a", name: "Model A" }] };
 });
 
+vi.mock("@/hooks/use-feature-flagged-models", () => {
+    return { default: () => [{ filterCapabilities: ["text"], id: "model-a", name: "Model A" }] };
+});
+
 vi.mock("@/lib/env", () => {
     return { default: { VITE_LLM_GATEWAY_URL: "https://gateway.test" } };
 });
@@ -118,15 +122,23 @@ describe("useComparisonParentSubmit", () => {
         expect(harness.showError).not.toHaveBeenCalled();
     });
 
-    it("names only the model that refused, with why, and sends nothing again", async () => {
-        answer({ "child-b": () => Response.json({ error: "Your organization's policy does not allow this model." }, { status: 403 }) });
+    it("names only the model that refused, in the words a plain send shows, and sends nothing again", async () => {
+        answer({ "child-b": () => Response.json({ error: "Upstream service error" }, { status: 502 }) });
 
         await expect(send()).resolves.toBe(false);
         expect(harness.showError).toHaveBeenCalledOnce();
         expect(shownError()).toBe(
-            "Not sent to Bee. Your organization's policy does not allow this model. Sending again also repeats it for the models that already got it.",
+            "Not sent to Bee. Something went wrong on our end. Please try again later. Sending again also repeats the message for the models that already got it.",
         );
         expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("words banned content as a plain send does", async () => {
+        answer({ "child-a": () => Response.json({ bannedWords: ["x"], error: "BANNED_CONTENT", message: "server words" }, { status: 400 }) });
+
+        await expect(send()).resolves.toBe(false);
+        expect(shownError()).toContain("Your message contains inappropriate content that cannot be sent.");
+        expect(shownError()).not.toContain("server words");
     });
 
     it("names every model in one error when all refuse, in the words a plain send uses for a known code", async () => {
@@ -165,10 +177,11 @@ describe("useComparisonParentSubmit", () => {
         forgetAllUnlockProofs();
     });
 
-    it("keeps the draft while there is no child to send to", async () => {
+    it("keeps the draft and says so while there is no child to send to", async () => {
         answer({});
 
         await expect(send([])).resolves.toBe(false);
         expect(fetch).not.toHaveBeenCalled();
+        expect(shownError()).toBe("The models of this comparison are still loading. Try again in a moment.");
     });
 });

@@ -5,14 +5,20 @@ import { OWNER_REQUEST_OPEN_CODE } from "@neore/backend/chat/owner-guard-codes";
 import { PAUSED_CODE } from "@neore/backend/chat/paused-code";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
-import { useGatewayModels } from "@/hooks/use-gateway-models";
+import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { ErrorUtilities } from "@/lib/errors";
 import { showError } from "@/lib/toast";
 
+import { toAppError } from "../context/chat-action-shared";
 import { GatewayError } from "../context/chat-gateway";
 import type { PendingAttachment } from "../stores/chat-ui-store";
 import type { DraftOrigin } from "../utils/draft-origin";
 import useComparisonChat from "./use-comparison-chat";
+
+const SENTENCE_END = /[.!?。！？]$/u;
+
+/** A reason from the server need not end a sentence; the toast joins several. */
+const asSentence = (text: string): string => (SENTENCE_END.test(text) ? text : `${text}.`);
 
 /**
  * The comparison parent's send: the message goes to every child, and a toast names the models that did not take it, with why.
@@ -22,9 +28,9 @@ const useComparisonParentSubmit = (jwtToken: string, children: { model: string; 
     const { i18n, t } = useLingui();
     const { sendToExistingChildren } = useComparisonChat({ jwtToken });
     const { data: userSettings } = useUserSettings();
-    const gatewayModels = useGatewayModels();
+    const models = useFeatureFlaggedModels();
 
-    // The words a plain send uses for the same refusal (`chat-context.tsx`); any other is the server's own.
+    // The words a plain send uses for the same refusal (`chat-context.tsx`, `chat-error.tsx`), never the server's raw text.
     const reasonOf = (error: Error): string => {
         const code = error instanceof GatewayError ? error.gatewayCode : undefined;
 
@@ -36,27 +42,36 @@ const useComparisonParentSubmit = (jwtToken: string, children: { model: string; 
             return t`This is paused, so nothing new starts. Your message is still in the composer.`;
         }
 
-        return ErrorUtilities.getUserMessage(error, i18n);
+        if (code === "BANNED_CONTENT") {
+            return t`Your message contains inappropriate content that cannot be sent.`;
+        }
+
+        return ErrorUtilities.getUserMessage(toAppError(error), i18n);
     };
 
     return async (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin): Promise<boolean> => {
+        if (children.length === 0) {
+            showError(t`The models of this comparison are still loading. Try again in a moment.`, { id: "comparison-send-refused" });
+
+            return false;
+        }
+
         const outcomes = await sendToExistingChildren(text, children, attachments, draftFrom);
-        const refused = outcomes.filter((outcome) => outcome.error !== undefined);
+        const refused = outcomes.flatMap(({ error, model }) => (error === undefined ? [] : [{ error, model }]));
 
         if (refused.length === 0) {
-            // No child at all (their list is still loading) is nothing sent.
-            return outcomes.length > 0;
+            return true;
         }
 
         // The names the columns show (`comparison-view.tsx`).
         const names = new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(
-            refused.map(({ model }) => userSettings?.modelNicknames?.[model] || gatewayModels.find((candidate) => candidate.id === model)?.name || model),
+            refused.map(({ model }) => userSettings?.modelNicknames?.[model] || models.find((candidate) => candidate.id === model)?.name || model),
         );
-        const reasons = [...new Set(refused.map((outcome) => reasonOf(outcome.error!)))];
+        const reasons = [...new Set(refused.map(({ error }) => asSentence(reasonOf(error))))];
         const parts = [t`Not sent to ${names}.`, ...reasons];
 
         if (refused.length < outcomes.length) {
-            parts.push(t`Sending again also repeats it for the models that already got it.`);
+            parts.push(t`Sending again also repeats the message for the models that already got it.`);
         }
 
         showError(parts.join(" "), { duration: 10_000, id: "comparison-send-refused" });

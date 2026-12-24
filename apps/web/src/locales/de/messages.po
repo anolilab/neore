@@ -33941,8 +33941,8 @@ msgid "Send: {snippet}"
 msgstr "Senden: {snippet}"
 
 #: src/features/chat/core/hooks/use-comparison-parent-submit.ts
-msgid "Sending again also repeats it for the models that already got it."
-msgstr "Erneutes Senden wiederholt sie auch für die Modelle, die sie schon erhalten haben."
+msgid "Sending again also repeats the message for the models that already got it."
+msgstr "Erneutes Senden wiederholt die Nachricht auch für die Modelle, die sie schon erhalten haben."
 
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Sending once uploads finish…"
@@ -39133,6 +39133,10 @@ msgstr "Die Modellauswahl listet jetzt {0} Modelle von {1}"
 #: src/features/chat/thread/composer-input.tsx
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "Die Modellauswahl hat sich während der Uploads geändert, daher wurde die Nachricht nicht gesendet. Drücke auf Senden, um sie zu senden."
+
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "The models of this comparison are still loading. Try again in a moment."
+msgstr "Die Modelle dieses Vergleichs werden noch geladen. Versuche es gleich noch einmal."
 
 #: src/features/marketing/data/models-data.ts
 msgid "The most complex reasoning tasks requiring Alibaba's most advanced thinking model"
@@ -45705,6 +45709,7 @@ msgid "Your message changed while the uploads ran, so it was not sent. Press sen
 msgstr "Deine Nachricht hat sich während der Uploads geändert, daher wurde sie nicht gesendet. Drücke auf Senden, um sie zu senden."
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "Deine Nachricht enthält unangemessene Inhalte und kann nicht gesendet werden."
 

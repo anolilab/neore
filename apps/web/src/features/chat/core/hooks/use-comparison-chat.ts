@@ -305,36 +305,38 @@ const useComparisonChat = ({ jwtToken, parentThreadId }: UseComparisonChatOption
 
             setIsLoading(true);
 
-            const pendingSettings = getPendingSettings();
-            const authHeader = bearerHeader(lunora.getAuthToken() ?? jwtToken);
+            try {
+                const pendingSettings = getPendingSettings();
+                const authHeader = bearerHeader(lunora.getAuthToken() ?? jwtToken);
 
-            const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
+                const fileIds = attachments?.flatMap((a) => (a.status === "complete" && typeof a.fileId === "string" && a.fileId.length > 0 ? [a.fileId] : []));
 
-            const outcomes = await Promise.all(
-                children.map(async ({ model, threadId: childThreadId }): Promise<ComparisonSendOutcome> => {
-                    const error = await postFollowUp(
-                        {
-                            customSystemPrompt: pendingSettings?.customSystemPrompt,
-                            enabledFeatures: pendingSettings?.enabledFeatures,
-                            fileIds,
-                            language: pendingSettings?.language,
-                            model,
-                            prompt: text,
-                            ...(draftFrom !== undefined && { draftFrom }),
-                            reasoningEffort: effortFor(model, pendingSettings?.reasoningEffort),
-                            statelessMode: pendingSettings?.statelessMode,
-                            threadId: childThreadId,
-                        },
-                        authHeader,
-                    );
+                const outcomes = await Promise.all(
+                    children.map(async ({ model, threadId: childThreadId }): Promise<ComparisonSendOutcome> => {
+                        const error = await postFollowUp(
+                            {
+                                customSystemPrompt: pendingSettings?.customSystemPrompt,
+                                enabledFeatures: pendingSettings?.enabledFeatures,
+                                fileIds,
+                                language: pendingSettings?.language,
+                                model,
+                                prompt: text,
+                                ...(draftFrom !== undefined && { draftFrom }),
+                                reasoningEffort: effortFor(model, pendingSettings?.reasoningEffort),
+                                statelessMode: pendingSettings?.statelessMode,
+                                threadId: childThreadId,
+                            },
+                            authHeader,
+                        );
 
-                    return { error, model, threadId: childThreadId };
-                }),
-            );
+                        return { error, model, threadId: childThreadId };
+                    }),
+                );
 
-            setIsLoading(false);
-
-            return outcomes;
+                return outcomes;
+            } finally {
+                setIsLoading(false);
+            }
         },
         [jwtToken, lunora, getPendingSettings, effortFor],
     );
