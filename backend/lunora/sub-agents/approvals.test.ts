@@ -8,16 +8,20 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import { jobsQueueMessages } from "../../test/stubs/cloudflare-workers";
+import { answerAskUser } from "../chat/ask-user";
+import { PAUSED_CODE } from "../chat/lib/paused-code";
 import { recordPendingToolApprovals, respondToToolApproval } from "../chat/tool-permissions";
 import { stopActiveForThread } from "../chat/streaming/persistent/library";
 import { _deletePageForThreadId } from "../agent/threads";
 import { clearAwaitingInput } from "../agent/table-writes";
 import { PENDING_APPROVAL_TTL_MS } from "../chat/lib/tool-approval-cleanup";
 import { SUB_AGENT_RUN_ENDED_BY } from "../chat/lib/tool-approval-claim";
+import { patchById } from "../lib/patch";
 import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 import {
+    cancelRun,
     cancelSubAgentRunsForStop,
     completeResumedRun,
     markDeletedThreadResults,
@@ -47,6 +51,8 @@ const NOT_FOUND = /not found/iu;
 const ONCE_OR_ALWAYS = /once or always/iu;
 const ALREADY_ENDED = /already ended/iu;
 const GONE = /gone/u;
+const TEXT_ANSWER = /text answer/iu;
+const DISMISSED = /dismissed/iu;
 const ANOTHER_WAITS = /another sub-agent this task started is already waiting for the owner/iu;
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
@@ -563,6 +569,431 @@ describe("answering a waiting child's request", () => {
     });
 });
 
+describe("a child that asks its owner a question", () => {
+    const QUESTION_ID = "approval-question";
+    const NEXT_ID = "approval-next";
+    const notifications = async (): Promise<any[]> => await run(async (context) => await context.db.query("notifications").collect());
+    const childThread = async (): Promise<any> => await run(async (context) => await context.db.get("threads", childId as Id<"threads">));
+    const reply = async (body: Record<string, unknown>, userId = OWNER): Promise<any> =>
+        await as(userId).mutation(answerAskUser as never, { approvalId: QUESTION_ID, threadId: childId, ...body } as never);
+
+    /** What the child's step saved when the model called `askUser`: the call, its request and (below) the request's own row. */
+    const saveQuestion = async (
+        input: unknown,
+        options: { approvalId?: string; labelled?: boolean; order?: number; toolName?: string } = {},
+    ): Promise<void> => {
+        const { approvalId = QUESTION_ID, labelled = false, order = 2, toolName = "askUser" } = options;
+
+        await run(async (context) => {
+            await context.db.insert("messages", {
+                message: {
+                    content: [
+                        {
+                            input,
+                            ...(labelled && { providerOptions: { neore: { mcpServerName: "Files", mcpToolName: "askUser" } } }),
+                            toolCallId: `call-${approvalId}`,
+                            toolName,
+                            type: "tool-call",
+                        },
+                        { approvalId, toolCallId: `call-${approvalId}`, type: "tool-approval-request" },
+                    ],
+                    role: "assistant",
+                },
+                order,
+                status: "success",
+                stepOrder: 0,
+                threadId: childId,
+                tool: true,
+                userId: OWNER,
+            });
+        });
+    };
+    /** The pause as `runHeadlessAgent` records it: the request's row, the run waiting, the thread marked, the owner told. */
+    const pause = async (approvalId: string, awaitingInput: "approval" | "question", resumedWith = 0): Promise<unknown> =>
+        await internalCall(recordPendingToolApprovals, {
+            approvalIds: [approvalId],
+            ...(awaitingInput === "question" && { askUserApprovalIds: [approvalId] }),
+            awaitingInput,
+            config: { ...CONFIG(), toolNames: ["askUser", TOOL] },
+            subAgentResumedWith: resumedWith,
+            threadId: childId,
+            userId: OWNER,
+        });
+
+    beforeEach(async () => {
+        // The question is the child's only open request: the earlier turn's requests are not this test's.
+        await run(async (context) => {
+            const rows = await context.db.query("toolApprovalRuns").collect();
+
+            for (const row of rows) {
+                await context.db.delete("toolApprovalRuns", row._id);
+            }
+        });
+    });
+
+    it("waits as a question: the thread and the notification say so, and the run keeps its slot", async () => {
+        await saveQuestion({ choices: ["Staging", "Production"], question: "Which environment?" });
+
+        expect(await pause(QUESTION_ID, "question")).toBe(true);
+        expect(await runStatus()).toBe("awaiting");
+        expect(await childThread()).toMatchObject({ awaitingInput: "question" });
+        const told = await notifications();
+
+        expect(told.filter((row) => row.type === "ask_user").map((row) => row.dedupeKey)).toStrictEqual([`ask_user:${QUESTION_ID}`]);
+        expect(told.filter((row) => row.type === "tool_approval")).toHaveLength(0);
+    });
+
+    it("is listed to the parent whole, as a question and not as a tool to approve, whatever its length", async () => {
+        // Four questions at their limits is far past the cut of a tool's input.
+        const questions = Array.from({ length: 4 }, (_, index) => {
+            return {
+                choices: Array.from({ length: 6 }, (__, choice) => `${String(index)}-${String(choice)}-${"c".repeat(190)}`),
+                multiSelect: index === 1,
+                question: `${"q".repeat(990)}${String(index)}`,
+            };
+        });
+
+        await saveQuestion({ questions });
+        await pause(QUESTION_ID, "question");
+
+        const [request, ...rest] = await listed();
+
+        expect(rest).toStrictEqual([]);
+        expect(request).toStrictEqual({
+            alwaysRefused: false,
+            approvalId: QUESTION_ID,
+            childThreadId: childId,
+            input: "",
+            omittedCharacters: 0,
+            othersOpen: 0,
+            question: {
+                questions: questions.map(({ choices, multiSelect, question }) => (multiSelect ? { choices, multiSelect, question } : { choices, question })),
+            },
+            runId,
+            server: null,
+            skillSlug: null,
+            toolName: "askUser",
+        });
+    });
+
+    it("lists a single question with its choices and drops what the model added beside the schema", async () => {
+        await saveQuestion({ choices: ["Yes", 7, "No"], extra: "ignored", question: "Proceed?" });
+        await pause(QUESTION_ID, "question");
+
+        const [request] = await listed();
+
+        expect(request).toMatchObject({ question: { choices: ["Yes", "No"], question: "Proceed?" }, toolName: "askUser" });
+        expect(request.question).not.toHaveProperty("extra");
+    });
+
+    it("lists an MCP tool that is named askUser as the tool it is, not as a question", async () => {
+        await saveQuestion({ path: "/tmp/x" }, { labelled: true });
+        await pause(QUESTION_ID, "approval");
+
+        const [request] = await listed();
+
+        expect(request).toMatchObject({ question: null, server: "Files", toolName: "askUser" });
+    });
+
+    it("tells each request of a pause that others are open beside it, and an answer to one closes the others at the run's end", async () => {
+        // One step asked a question and a tool at once: both requests belong to one pause.
+        await saveQuestion({ choices: ["Staging", "Production"], question: "Which environment?" });
+        await run(async (context) => {
+            const rows = await context.db
+                .query("messages")
+                .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", childId))
+                .collect();
+            const assistant = rows.find((row: any) => row.order === 2);
+
+            await context.db.patch("messages", assistant._id, {
+                message: {
+                    ...assistant.message,
+                    content: [
+                        ...assistant.message.content,
+                        { input: { path: "/tmp/old.txt" }, toolCallId: "call-tool", toolName: TOOL, type: "tool-call" },
+                        { approvalId: "approval-tool", toolCallId: "call-tool", type: "tool-approval-request" },
+                    ],
+                },
+            });
+        });
+        await pause(QUESTION_ID, "question");
+        await run(async (context) => {
+            await context.db.insert("toolApprovalRuns", {
+                approvalId: "approval-tool",
+                config: { ...CONFIG(), toolNames: ["askUser", TOOL] },
+                createdAt: Date.now(),
+                status: "pending",
+                threadId: childId,
+                userId: OWNER,
+            });
+        });
+
+        const asked = await listed();
+
+        const byRequest = asked.map((request) => [request.approvalId, request.othersOpen]).toSorted((a, b) => String(a[0]).localeCompare(String(b[0])));
+
+        expect(byRequest).toStrictEqual([
+            [QUESTION_ID, 1],
+            ["approval-tool", 1],
+        ]);
+
+        // Answering the question lets the run continue: the other request cannot be answered any more, and it closes with the run.
+        expect(await reply({ answer: "Staging" })).toMatchObject({ alreadyResolved: false });
+        await expect(answer("approval-tool", "approve")).rejects.toThrow(STILL_WORKING);
+        expect(await listed()).toStrictEqual([]);
+
+        const stillOpen = await pendingRequests();
+
+        expect(stillOpen.map((row) => row.approvalId)).toStrictEqual(["approval-tool"]);
+
+        const { reapAt } = await runRow();
+
+        expect(await internalCall(completeResumedRun, { outcome: { kind: "succeeded" }, resumedWith: reapAt, runId })).toBe(true);
+        expect(await pendingRequests()).toHaveLength(0);
+    });
+
+    describe("answered from the parent, on the child's own thread", () => {
+        beforeEach(async () => {
+            await saveQuestion({ choices: ["Staging", "Production"], question: "Which environment?" });
+            await pause(QUESTION_ID, "question");
+        });
+
+        it("resumes the run in the claim's transaction, once, with the answer, and clears the question the thread waited on", async () => {
+            expect(await reply({ answer: "Staging" })).toMatchObject({ alreadyResolved: false });
+
+            // Back to running with the claim, before the job runs: a second answer finds nothing to resume.
+            expect(await runStatus()).toBe("running");
+            expect(continuations()).toHaveLength(1);
+            expect(continuations()[0]!.body.args).toMatchObject({
+                answer: "Staging",
+                approvalId: QUESTION_ID,
+                approved: true,
+                config: { subAgentRunId: runId },
+                threadId: childId,
+            });
+            expect(await childThread()).toMatchObject({ status: "running" });
+            expect(await childThread()).not.toHaveProperty("awaitingInput");
+            expect(await listed()).toStrictEqual([]);
+        });
+
+        it.each([
+            ["answer", { answer: "Staging" }],
+            ["dismissal", { answer: null }],
+        ])("keeps the question open and the run waiting while everything of the owner's is paused, and takes the %s after the resume", async (_kind, body) => {
+            const prefsId = await run(async (context) => await context.db.insert("aiUserPreferences", { pausedAllAt: Date.now(), userId: OWNER }));
+
+            // Answering starts a run, which a pause does not allow: refused whole, so nothing of the claim stays.
+            await expect(reply(body)).rejects.toMatchObject({ data: { code: PAUSED_CODE } });
+            expect(await runStatus()).toBe("awaiting");
+            expect(continuations()).toHaveLength(0);
+
+            const stillOpen = await pendingRequests();
+
+            expect(stillOpen.map((row) => row.approvalId)).toStrictEqual([QUESTION_ID]);
+            // The parent's card still lists it, so the owner finds it again after the resume.
+            const listedWhilePaused = await listed();
+
+            expect(listedWhilePaused.map((request) => request.approvalId)).toStrictEqual([QUESTION_ID]);
+
+            await run(async (context) => await patchById(context.db, "aiUserPreferences", prefsId, { pausedAllAt: undefined }));
+
+            expect(await reply(body)).toMatchObject({ alreadyResolved: false });
+            expect(await runStatus()).toBe("running");
+            expect(continuations()).toHaveLength(1);
+        });
+
+        it("keeps the question open while the bot the chain belongs to is paused", async () => {
+            // The chain's lead is a bot's chat: its pause holds the sub-agent's chat too.
+            const botId = await run(
+                async (context) =>
+                    await context.db.insert("bots", {
+                        createdAt: Date.now(),
+                        name: "Helper",
+                        pausedAt: Date.now(),
+                        updatedAt: Date.now(),
+                        userId: OWNER,
+                    } as never),
+            );
+
+            await run(async (context) => await context.db.patch("threads", parentId as Id<"threads">, { botId } as never));
+            await expect(reply({ answer: "Staging" })).rejects.toMatchObject({ data: { code: PAUSED_CODE } });
+            expect(await runStatus()).toBe("awaiting");
+            expect(continuations()).toHaveLength(0);
+
+            await run(async (context) => await patchById(context.db, "bots", botId, { pausedAt: undefined } as never));
+
+            expect(await reply({ answer: "Staging" })).toMatchObject({ alreadyResolved: false });
+            expect(await runStatus()).toBe("running");
+        });
+
+        it("takes a second answer for a no-op, resuming nothing more", async () => {
+            await reply({ answer: "Staging" });
+
+            expect(await reply({ answer: "Production" })).toMatchObject({ alreadyResolved: true });
+            expect(continuations()).toHaveLength(1);
+            expect(continuations()[0]!.body.args).toMatchObject({ answer: "Staging" });
+        });
+
+        it("carries on without an answer when the owner dismisses it", async () => {
+            expect(await reply({ answer: null })).toMatchObject({ alreadyResolved: false });
+
+            expect(continuations()).toHaveLength(1);
+            expect(continuations()[0]!.body.args).toMatchObject({
+                approved: false,
+                config: { subAgentRunId: runId },
+                denyReason: expect.stringMatching(DISMISSED),
+            });
+            expect(continuations()[0]!.body.args).not.toHaveProperty("answer");
+            expect(await runStatus()).toBe("running");
+            expect(await childThread()).not.toHaveProperty("awaitingInput");
+        });
+
+        it("refuses anyone but the owner, and an answer that is not one of the question's choices, leaving the question open", async () => {
+            await expect(reply({ answer: "Staging" }, STRANGER)).rejects.toThrow(NOT_FOUND);
+            await expect(reply({ answers: [{ selected: ["Staging"] }] })).rejects.toThrow(TEXT_ANSWER);
+
+            expect(continuations()).toHaveLength(0);
+            expect(await runStatus()).toBe("awaiting");
+            const open = await pendingRequests();
+
+            expect(open.map((row) => row.approvalId)).toStrictEqual([QUESTION_ID]);
+        });
+
+        it("is refused for a child that is not waiting, and once it ended, as an approval is", async () => {
+            await run(async (context) => await context.db.patch("subAgentRuns", runId, { status: "running" }));
+            await expect(reply({ answer: "Staging" })).rejects.toThrow(STILL_WORKING);
+
+            await run(async (context) => await context.db.patch("subAgentRuns", runId, { status: "cancelled" }));
+            await expect(reply({ answer: "Staging" })).rejects.toThrow(ALREADY_ENDED);
+            expect(continuations()).toHaveLength(0);
+        });
+
+        it("ends the run with the answer-driven continuation's text, posted to the parent once", async () => {
+            await reply({ answer: "Staging" });
+
+            const answerId = await run(
+                async (context) =>
+                    await context.db.insert("messages", {
+                        message: { content: [{ text: "Cleaned up staging.", type: "text" }], role: "assistant" },
+                        order: 3,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId: childId,
+                        tool: false,
+                        userId: OWNER,
+                    }),
+            );
+            const { reapAt } = await runRow();
+            const completion = { messageIds: [answerId], outcome: { kind: "succeeded" }, resumedWith: reapAt, runId };
+
+            expect(await internalCall(completeResumedRun, completion)).toBe(true);
+            expect(await internalCall(completeResumedRun, completion)).toBe(false);
+            expect(await runRow()).toMatchObject({ result: "Cleaned up staging.", status: "succeeded" });
+
+            const posts = await parentReplies();
+
+            expect(posts).toHaveLength(1);
+            expect(JSON.stringify(posts[0].message)).toContain("Cleaned up staging.");
+        });
+
+        it("still lists and answers while the lead's reply is live and waiting, and posts the result once after that reply", async () => {
+            // The lead's own reply, streaming into the parent while it waits for this child (`waitForSubAgents`).
+            const leadStream = await run(
+                async (context) =>
+                    await context.db.insert("persistentStreams", {
+                        expiresAt: Date.now() + 3_600_000,
+                        messageId: "lead-reply",
+                        status: "streaming",
+                        streamingConfig: { contentType: "text", model: "m" },
+                        threadId: parentId,
+                        userId: OWNER,
+                    }),
+            );
+
+            // The parent's card shows the question, and the answer is claimed on the child's thread, whatever the parent does.
+            const [request] = await listed();
+
+            expect(request).toMatchObject({ approvalId: QUESTION_ID, question: { question: "Which environment?" } });
+            expect(await reply({ answer: "Staging" })).toMatchObject({ alreadyResolved: false });
+            expect(continuations()).toHaveLength(1);
+            expect(await runStatus()).toBe("running");
+
+            const { reapAt } = await runRow();
+
+            const answerId = await run(
+                async (context) =>
+                    await context.db.insert("messages", {
+                        message: { content: [{ text: "Cleaned up staging.", type: "text" }], role: "assistant" },
+                        order: 3,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId: childId,
+                        tool: false,
+                        userId: OWNER,
+                    }),
+            );
+
+            expect(await internalCall(completeResumedRun, { messageIds: [answerId], outcome: { kind: "succeeded" }, resumedWith: reapAt, runId })).toBe(true);
+
+            // While the lead's reply is live the result waits, without being posted or lost.
+            expect(await run(async (context) => await postRunResult(context, runId, 0))).toBe(false);
+            expect(await parentReplies()).toHaveLength(0);
+            expect(await runRow()).not.toHaveProperty("resultPostedAt");
+
+            // When it ends, the result is posted once, and a repeat posts nothing more.
+            await run(async (context) => await context.db.patch("persistentStreams", leadStream, { status: "done" }));
+            expect(await run(async (context) => await postRunResult(context, runId, 1))).toBe(true);
+            expect(await run(async (context) => await postRunResult(context, runId, 2))).toBe(false);
+
+            const posts = await parentReplies();
+
+            expect(posts).toHaveLength(1);
+            expect(JSON.stringify(posts[0].message)).toContain("Cleaned up staging.");
+        });
+
+        it("clears the wait on the question when the owner stops the run through the real, guarded mutation, and answers nothing after", async () => {
+            expect(await as(OWNER).mutation(cancelRun as never, { runId } as never)).toStrictEqual({ cancelled: true });
+
+            expect(await runStatus()).toBe("cancelled");
+            expect(await pendingRequests()).toHaveLength(0);
+            expect(await childThread()).not.toHaveProperty("awaitingInput");
+            await expect(reply({ answer: "Staging" })).rejects.toThrow(ALREADY_ENDED);
+            expect(continuations()).toHaveLength(0);
+        });
+
+        it("clears the wait on the question when the request expires and the reaper fails the run", async () => {
+            const { reapAt } = await runRow();
+
+            await run(async (context) => await reapSubAgentRun(context, runId, reapAt));
+
+            expect(await runRow()).toMatchObject({ error: SUB_AGENT_APPROVAL_EXPIRED_MESSAGE, status: "failed" });
+            expect(await pendingRequests()).toHaveLength(0);
+            expect(await childThread()).not.toHaveProperty("awaitingInput");
+        });
+
+        it("lets the next pause of the continuation show as an approval, not as the question it just left", async () => {
+            await reply({ answer: "Staging" });
+
+            const { reapAt } = await runRow();
+
+            await saveQuestion({ path: "/tmp/x" }, { approvalId: NEXT_ID, order: 3, toolName: TOOL });
+            await pause(NEXT_ID, "approval", reapAt);
+
+            expect(await runStatus()).toBe("awaiting");
+            expect(await childThread()).toMatchObject({ awaitingInput: "approval" });
+        });
+    });
+
+    it("still keeps a question the owner was asked in the child's own chat when an approval is answered", async () => {
+        await saveQuestion({ path: "/tmp/x" }, { approvalId: NEXT_ID, toolName: TOOL });
+        await pause(NEXT_ID, "approval");
+        await run(async (context) => await context.db.patch("threads", childId as Id<"threads">, { awaitingInput: "question" }));
+        await as(OWNER).mutation(respondToToolApproval as never, { approvalId: NEXT_ID, decision: "approve", threadId: childId } as never);
+
+        expect(await childThread()).toMatchObject({ awaitingInput: "question", status: "running" });
+    });
+});
+
 describe("answering a request the run does not wait on", () => {
     it("refuses an answer before the run waits and after it ended, keeping the request and writing no permission", async () => {
         await expect(answer(APPROVAL_ID, "approve")).rejects.toThrow(STILL_WORKING);
@@ -761,6 +1192,8 @@ describe("a waiting child's requests in its parent conversation", () => {
             childThreadId: childId,
             input: JSON.stringify({ path: "/tmp/old.txt" }, null, 2),
             omittedCharacters: 0,
+            othersOpen: 1,
+            question: null,
             runId,
             server: "Files",
             skillSlug: null,

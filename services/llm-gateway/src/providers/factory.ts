@@ -64,7 +64,6 @@ export interface CustomProviderConfig {
 type OpenRouterProviderPreferences = {
     data_collection?: "deny";
     ignore?: string[];
-    only?: string[];
     zdr?: boolean;
 };
 
@@ -82,10 +81,9 @@ export const buildOpenRouterProviderPreferences = (rules: ModelFilterRules | und
         prefs.ignore = rules.blockedProviders;
     }
 
-    // Map allowedProviders to OpenRouter's `only`
-    if (rules.allowedProviders && rules.allowedProviders.length > 0) {
-        prefs.only = rules.allowedProviders;
-    }
+    // `allowedProviders` is NOT forwarded as OpenRouter's `only`: it names this gateway's providers ("openrouter", "google", ...),
+    // which are not OpenRouter's upstream slugs, so an allow-list holding "openrouter" would leave OpenRouter no provider to route
+    // to. The list is enforced on the model's own provider before a call is made (`getModelRejectionReason`).
 
     // Map privacy settings
     if (rules.denyDataCollection) {

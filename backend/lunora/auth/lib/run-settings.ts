@@ -39,8 +39,10 @@ export type RunPolicy =
           failed?: true;
           kind: "unreadable";
           locked: ReadonlySet<string>;
-          /** The allow-list of models the stored text still states unambiguously; absent when it cannot be read from it (`modelListOf`). */
+          /** The allow-list of models the stored text still states unambiguously; absent when it states none (`modelListOf`). */
           models?: ReadonlyArray<string>;
+          /** The same for the allow-list of providers (`providers.allowed`). */
+          providers?: ReadonlyArray<string>;
       };
 
 export const NO_RUN_POLICY: RunPolicy = { kind: "none" };
@@ -83,34 +85,64 @@ const salvageLockedKeys = (document: string): ReadonlySet<string> => {
     );
 };
 
+/** The ids of a `{ allowed: [...] }` list, or `undefined` when it is empty or holds anything but ids. */
+const allowListOf = (value: unknown): ReadonlyArray<string> | undefined => {
+    const allowed = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as { allowed?: unknown }).allowed : undefined;
+
+    return Array.isArray(allowed) && allowed.length > 0 && allowed.every((entry) => typeof entry === "string" && entry !== "")
+        ? (allowed as string[])
+        : undefined;
+};
+
 /**
- * The list of models (`models.allowed`) a stored document that no longer parses still states, or `undefined` when it cannot be
- * read from the text with certainty: not JSON, no `models` object, a list that is empty or holds anything but model ids, a repeated
- * `models` / `allowed` key (JSON.parse keeps the last, so the earlier one is unknown) or any escape sequence (a name could be spelled
- * where the text search cannot see it).
+ * The allow-lists (`models.allowed`, `providers.allowed`) a stored document that no longer parses still states. Each list present in
+ * the document must be readable from its text with certainty, or nothing is returned (a gate then refuses): not JSON, a list that is
+ * empty or holds anything but ids, a repeated `models` / `providers` / `allowed` key (JSON.parse keeps the last, so the earlier one is
+ * unknown) or any escape sequence (a name could be spelled where the text search cannot see it). A list the document does not
+ * mention at all is not in force.
  */
-const salvageModelList = (document: string): ReadonlyArray<string> | undefined => {
+const salvageAllowLists = (document: string): { models?: ReadonlyArray<string>; providers?: ReadonlyArray<string> } => {
     let parsed: unknown;
 
     try {
         parsed = JSON.parse(document);
     } catch {
-        return undefined;
+        return {};
     }
 
-    const repeated =
-        document.includes(String.raw`\u`) || ["models", "allowed"].some((key) => (document.match(new RegExp(String.raw`"${key}"\s*:`, "g"))?.length ?? 0) > 1);
-
-    if (repeated || typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-        return undefined;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        return {};
     }
 
-    const { models } = parsed as { models?: unknown };
-    const allowed = typeof models === "object" && models !== null && !Array.isArray(models) ? (models as { allowed?: unknown }).allowed : undefined;
+    const count = (key: string): number => document.match(new RegExp(String.raw`"${key}"\s*:`, "g"))?.length ?? 0;
+    const objects = ["models", "providers"].filter(
+        (key) => allowListOf(Object.hasOwn(parsed, key) ? (parsed as Record<string, unknown>)[key] : undefined) !== undefined,
+    );
+    // Each readable list holds one `allowed`; a second one anywhere is a repeat whose earlier value is unknown.
+    const repeated = document.includes(String.raw`\u`) || count("models") > 1 || count("providers") > 1 || count("allowed") > objects.length;
 
-    return Array.isArray(allowed) && allowed.length > 0 && allowed.every((entry) => typeof entry === "string" && entry !== "")
-        ? (allowed as string[])
-        : undefined;
+    if (repeated) {
+        return {};
+    }
+
+    const found: { models?: ReadonlyArray<string>; providers?: ReadonlyArray<string> } = {};
+
+    for (const key of ["models", "providers"] as const) {
+        if (!Object.hasOwn(parsed, key)) {
+            continue;
+        }
+
+        const list = allowListOf((parsed as Record<string, unknown>)[key]);
+
+        // A list that is stated but cannot be read leaves the whole document unreadable: the gate refuses rather than skip it.
+        if (list === undefined) {
+            return {};
+        }
+
+        found[key] = list;
+    }
+
+    return found;
 };
 
 /**
@@ -175,9 +207,9 @@ export const readRunPolicy = async (context: Pick<QueryCtx, "db">, userId: strin
 
         policyLogger.error("A stored organization policy no longer parses; only the locks that can still be read apply", { organizationId });
 
-        const models = salvageModelList(row.document);
+        const { models, providers } = salvageAllowLists(row.document);
 
-        return { kind: "unreadable", locked: salvageLockedKeys(row.document), ...(models && { models }) };
+        return { kind: "unreadable", locked: salvageLockedKeys(row.document), ...(models && { models }), ...(providers && { providers }) };
     } catch (error: unknown) {
         policyLogger.warn("The organization policy could not be read; managed settings read as their safe values", { error, organizationId });
 
@@ -241,26 +273,35 @@ export const runSetting = (key: ManagedSettingKey, stored: boolean | undefined, 
     return policy.failed === true || policy.locked.has(key) ? SAFE_VALUE[key] : stored;
 };
 
-/** What an organization's policy says about the models a run may use: nothing, a list of model ids, or that no model call may be made. */
-export type ModelListState = { allowed: ReadonlyArray<string>; kind: "list" } | { kind: "none" } | { kind: "refused" };
+/**
+ * What an organization's policy says about the models a run may use: nothing, the lists in force (`allowed`: model ids, `providers`:
+ * the providers that may serve them; either or both), or that no model call may be made.
+ */
+export type ModelListState = { allowed?: ReadonlyArray<string>; kind: "list"; providers?: ReadonlyArray<string> } | { kind: "none" } | { kind: "refused" };
 
 /**
- * The model lock of a run's policy. Fails closed, never open: a policy read that failed, and a stored document that no longer
- * parses and whose list cannot be read from its text, refuse every model call of the organization's space; a document that still
- * states its list keeps that list in force.
+ * The model locks of a run's policy. Fails closed, never open: a policy read that failed, and a stored document that no longer
+ * parses and states no list that can be read from its text, refuse every model call of the organization's space; a document that
+ * still states its lists keeps them in force.
  */
 export const modelListOf = (policy: RunPolicy): ModelListState => {
     if (policy.kind === "none") {
         return { kind: "none" };
     }
 
-    if (policy.kind === "policy") {
-        const allowed = policy.policy.models?.allowed;
-
-        return allowed && allowed.length > 0 ? { allowed, kind: "list" } : { kind: "none" };
+    if (policy.kind === "unreadable" && policy.failed === true) {
+        return { kind: "refused" };
     }
 
-    return policy.failed !== true && policy.models ? { allowed: policy.models, kind: "list" } : { kind: "refused" };
+    const lists = policy.kind === "policy" ? { models: policy.policy.models?.allowed, providers: policy.policy.providers?.allowed } : policy;
+    const allowed = lists.models && lists.models.length > 0 ? lists.models : undefined;
+    const providers = lists.providers && lists.providers.length > 0 ? lists.providers : undefined;
+
+    if (allowed || providers) {
+        return { kind: "list", ...(allowed && { allowed }), ...(providers && { providers }) };
+    }
+
+    return policy.kind === "policy" ? { kind: "none" } : { kind: "refused" };
 };
 
 /** `readRunSetting` in the space of a thread (`policyOrganizationOf`): the thread's organization, else the one the run started in. */

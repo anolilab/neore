@@ -110,6 +110,22 @@ afterEach(() => {
     harness.close();
 });
 
+describe("providers in the stored policy", () => {
+    it("is stored and read back, beside the other keys", async () => {
+        const policy = { ...POLICY, providers: { allowed: ["openrouter"] } };
+
+        await write(OWNER, policy);
+
+        expect((await read(MEMBER)) as { policy: unknown }).toMatchObject({ organizationId: ORG, policy });
+    });
+
+    it("is refused with the model list's rules", async () => {
+        await expect(write(OWNER, { providers: { allowed: [] }, schemaVersion: 1 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        await expect(write(OWNER, { providers: { allowed: ["a", "a"] }, schemaVersion: 1 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        expect(await rowsOf(ORG)).toHaveLength(0);
+    });
+});
+
 describe("setOrganizationPolicy", () => {
     it("lets the owner store a policy in the active organization", async () => {
         await expect(write(OWNER, POLICY)).resolves.toEqual({ revision: 1 });

@@ -108,6 +108,37 @@ describe(resumeApprovedRun, () => {
     });
 });
 
+describe("a sub-agent child's continuation and its right to ask a question", () => {
+    const mayQuestion = async (config: Record<string, unknown>): Promise<unknown> => {
+        vi.mocked(buildAgentTools).mockClear();
+
+        await resumeApprovedRun(ctx as never, {
+            approvalId: "approval-1",
+            approved: true,
+            config: { ...(CONFIG as object), subAgentRunId: "run-1", ...config } as never,
+            streamId: "stream-1",
+            threadId: "thread-1",
+            userId: "owner-1",
+        }).catch(() => undefined);
+
+        const [, args] = vi.mocked(buildAgentTools).mock.calls[0] as unknown as [unknown, Record<string, unknown>];
+
+        return args["headlessMayQuestion"];
+    };
+
+    it("is rebuilt able to ask only for a chain the owner's own chat turn started, read from the snapshot", async () => {
+        expect(await mayQuestion({})).toBe(true);
+        expect(await mayQuestion({ dispatchOrigin: undefined })).toBe(true);
+        expect(await mayQuestion({ chainSource: "task:t1", dispatchOrigin: "trigger" })).toBeUndefined();
+        expect(await mayQuestion({ chainSource: "trigger:t1", dispatchOrigin: "trigger" })).toBeUndefined();
+        expect(await mayQuestion({ chainSource: "eval:e1", dispatchOrigin: "trigger" })).toBeUndefined();
+        expect(await mayQuestion({ dispatchOrigin: "messenger" })).toBeUndefined();
+        expect(await mayQuestion({ dispatchOrigin: "outside_agent" })).toBeUndefined();
+        // Either one alone is enough to refuse: a task's chain with a lead origin, and a lead chain with a dispatch origin.
+        expect(await mayQuestion({ chainSource: "task:t1" })).toBeUndefined();
+    });
+});
+
 describe("a sub-agent child's continuation after its owner left the organization", () => {
     it("is refused before any tool is rebuilt, as a new run would be", async () => {
         vi.mocked(buildAgentTools).mockClear();
@@ -322,6 +353,72 @@ describe("an answer whose tool left the rebuilt set", () => {
         expect(tools).toMatchObject({ requestSecret: { answered: "requestSecret" } });
         expect(approveToolCall).toHaveBeenCalledTimes(1);
         expect(denyToolCall).not.toHaveBeenCalled();
+    });
+});
+
+describe("an answered question and what the continuation's later steps offer", () => {
+    /** The model-facing tool names of each step after resuming an answer, with the rebuilt set as `rebuilt` gave it. */
+    const offeredAfterAnswer = async (rebuilt: Record<string, unknown>, stepNumbers = [0, 1]): Promise<(string[] | undefined)[]> => {
+        vi.mocked(buildAgentTools).mockResolvedValueOnce({
+            mcpClients: [],
+            mcpLabels: {},
+            mcpServerNames: [],
+            permissionKeys: {},
+            requiresApproval: [],
+            tools: rebuilt,
+        } as never);
+
+        const approveToolCall = vi.fn(async () => {
+            throw new Error("stop after approve");
+        });
+
+        vi.mocked(getAgent).mockClear();
+        vi.mocked(getAgent).mockResolvedValue({ approveToolCall, denyToolCall: vi.fn(), options: {} } as never);
+
+        const runQuery = vi.fn(async () => {
+            return { toolName: "askUser" };
+        });
+
+        await resumeApprovedRun({ runQuery } as never, {
+            answer: "Blue",
+            approvalId: "approval-1",
+            approved: true,
+            config: CONFIG,
+            streamId: "stream-1",
+            threadId: "thread-1",
+            userId: "owner-1",
+        }).catch(() => undefined);
+
+        // The answer is delivered either way: the agent's tools hold the answered tool.
+        const [, options] = vi.mocked(getAgent).mock.calls[0] as unknown as [string, { tools: Record<string, unknown> }];
+
+        expect(options.tools["askUser"]).toStrictEqual({ answered: "askUser" });
+
+        const streamArgs = (approveToolCall.mock.calls[0] as unknown[])[3] as {
+            prepareStep?: (step: { messages: unknown[]; stepNumber: number }) => Promise<{ activeTools?: string[] } | undefined>;
+        };
+
+        return await Promise.all(
+            stepNumbers.map(async (stepNumber) => {
+                const prepared = await streamArgs.prepareStep?.({ messages: [], stepNumber });
+
+                return prepared?.activeTools;
+            }),
+        );
+    };
+
+    it("does not offer the question again once the member's setting, the organization's cap or the allowlist took it away", async () => {
+        // The rebuilt set holds no `askUser`: the answer still runs, but no step offers the tool the answered copy sits under.
+        expect(await offeredAfterAnswer({ plain: { description: "Plain" } })).toStrictEqual([["plain"], ["plain"]]);
+        expect(await offeredAfterAnswer({})).toStrictEqual([[], []]);
+    });
+
+    it("leaves the question offered while the run's permissions still offer it", async () => {
+        const [first, later] = await offeredAfterAnswer({ askUser: { description: "Ask" }, plain: { description: "Plain" } });
+
+        // Nothing narrows the steps: every tool of the agent stays on offer, `askUser` included.
+        expect(first).toBeUndefined();
+        expect(later).toBeUndefined();
     });
 });
 

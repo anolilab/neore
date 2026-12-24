@@ -4,7 +4,7 @@ import { v } from "lunorash/server";
 import { internal } from "../../_generated/internal";
 import { systemRunners } from "../../lib/http-shard";
 import { MAX_LENGTH } from "../../lib/validators";
-import { verifySignedRequest } from "../../lib/sign-request";
+import { readSignedBody } from "../../lib/sign-request";
 import type { NotificationInput } from "../../notifications/notify";
 import { MAX_NOTIFICATIONS_PER_BATCH } from "../../notifications/validators";
 
@@ -93,14 +93,24 @@ export const toUsageAlert = (userId: string, notification: GatewayNotification, 
 export const gatewayNotificationsHttpAction = async (_context: HttpActionCtx, request: Request): Promise<Response> => {
     const secret = process.env.LLM_GATEWAY_SIGNING_SECRET;
 
-    if (!secret || !(await verifySignedRequest(request, secret, MAX_BODY_BYTES))) {
+    if (!secret) {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const signed = await readSignedBody(request, secret, MAX_BODY_BYTES);
+
+    if (signed.status === "too_large") {
+        return Response.json({ error: "Request body too large" }, { status: 413 });
+    }
+
+    if (signed.status === "invalid") {
         return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     let json: unknown;
 
     try {
-        json = await request.json();
+        json = JSON.parse(new TextDecoder().decode(signed.body));
     } catch {
         return Response.json({ error: "Invalid JSON body" }, { status: 400 });
     }

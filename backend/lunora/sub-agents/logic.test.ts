@@ -7,6 +7,7 @@ import {
     buildResultMessage,
     resultContent,
     canNest,
+    chainMayAskQuestions,
     dispatchSourceProblem,
     originOfRun,
     nextQueuedWorkerRun,
@@ -422,5 +423,27 @@ describe("oneShotReapDue after a release", () => {
     it("gives a run released from a pause a full window, whatever the admission's reaper thinks", () => {
         expect(oneShotReapDue({ releasedAt: 1000 }, 1000 + SUB_AGENT_STALE_MS - 1)).toBe(false);
         expect(oneShotReapDue({ releasedAt: 1000 }, 1000 + SUB_AGENT_STALE_MS)).toBe(true);
+    });
+});
+
+describe("chainMayAskQuestions", () => {
+    it("allows a question only in a chain the owner's own chat turn started", () => {
+        expect(chainMayAskQuestions(undefined, "lead")).toBe(true);
+        // A run that never recorded its origin is the lead's.
+        expect(chainMayAskQuestions(undefined, undefined)).toBe(true);
+        expect(chainMayAskQuestions(undefined, originOfRun("user"))).toBe(true);
+    });
+
+    it("refuses a chain a task, a trigger or an eval started, whatever its origin", () => {
+        for (const source of ["task:t1", "trigger:t1", "eval:e1"]) {
+            expect(chainMayAskQuestions(source, "lead")).toBe(false);
+            expect(chainMayAskQuestions(source, "trigger")).toBe(false);
+        }
+    });
+
+    it("refuses a chain a messenger reply, an unattended run or an outside agent dispatched", () => {
+        for (const origin of ["messenger", "outside_agent", "trigger"] as const) {
+            expect(chainMayAskQuestions(undefined, origin)).toBe(false);
+        }
     });
 });

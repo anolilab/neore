@@ -6,9 +6,12 @@ import { getCurrentUserInternal } from "../../auth/lib/helper";
 import type { RunToolSelection } from "../../bots/run-tool-selection";
 import { selectionKeeps, selectionServerKey } from "../../bots/tool-selectors";
 import { type ConnectorAccessLevel, levelOfConnection, strictestLevel, toolOfferedAt } from "../../connectors/access-levels";
+import type { ServerKeep } from "../../connectors/lib/user-mcp-servers";
 import { findUserMcpServer, findUserMcpServerIdentity } from "../../connectors/lib/user-mcp-servers";
 import { callOnShard } from "../../lib/cross-shard";
 import { toolsLogger } from "../../lib/logger";
+import { sharedServerKeys } from "../../projects/tool-choice-rules";
+import { projectToolFilter } from "./project-tool-choice";
 import { checkRateLimit } from "../../lib/rate-limiter";
 import { threadShardFor } from "../../lib/thread-shard";
 import { renewBearer, retryOnUnauthorized } from "./mcp-auth-retry";
@@ -31,8 +34,8 @@ import { readPermissionCap, readRequestPermissionCap } from "./run-permission-ca
  * server-side, and never leaves this worker — the iframe only ever names a
  * server.
  */
-const findServerConfig = async (context: HttpActionCtx, userId: string, serverName: string): Promise<MCPServerConfig | null> =>
-    await findUserMcpServer(context, userId, serverName);
+const findServerConfig = async (context: HttpActionCtx, userId: string, serverName: string, keep?: ServerKeep): Promise<MCPServerConfig | null> =>
+    await findUserMcpServer(context, userId, serverName, keep);
 
 type SDKClient = Awaited<ReturnType<typeof createSDKClient>>;
 
@@ -107,6 +110,8 @@ interface ThreadAppAccess {
     connectorAccess: { connectorSlug: string; level: ConnectorAccessLevel }[];
     mode: ThreadPermissionMode | undefined;
     organizationId: string | null;
+    /** The project the chat belongs to, read on the thread's shard: the person's choice of servers for it narrows the app's calls. */
+    projectId: string | null;
     /** The selection of the bot the chat runs as (`bots/tool-selectors.ts`) and the bot's owner, read on the thread's own shard. */
     toolSelection: RunToolSelection | null;
 }
@@ -136,6 +141,7 @@ const threadModeFor = async (context: HttpActionCtx, userId: string, threadId: s
         connectorAccess: found.connectorAccess,
         mode: found.mode === "full" ? undefined : (found.mode ?? undefined),
         organizationId: found.organizationId,
+        projectId: found.projectId,
         toolSelection: found.toolSelection,
     };
 };
@@ -180,6 +186,64 @@ const botKeepsAppTool = async (
         toolsLogger.warn("[MCP] Bot tool selection lookup failed for an app call; denied:", error, { userId });
 
         return "unavailable";
+    }
+};
+
+/** What the caller's choice for the chat's project says of an app call, and which servers to set up when it narrows. */
+interface ProjectVerdict {
+    keep?: ServerKeep;
+    verdict: "kept" | "refused" | "unavailable";
+}
+
+/**
+ * Whether the caller's own choice of servers for the project of the chat the app is shown in keeps the server (`projects/tool-choice.ts`).
+ * Decided from the stored lists alone, before the server's token is read or refreshed, and handing back what to set up: a server left out
+ * gets no token. A call that names no chat cannot tell its project, so it is refused when the caller keeps a choice for a project they
+ * can still read. Every read here THROWS when it fails (`getSavedServerList`, never `getMCPServersQuery`, which answers `[]`), and a
+ * failed read refuses as `unavailable`. Never more servers than the person chose.
+ */
+const projectKeepsAppServer = async (
+    context: HttpActionCtx,
+    userId: string,
+    thread: ThreadAppAccess | undefined,
+    serverName: string,
+): Promise<ProjectVerdict> => {
+    try {
+        if (!thread) {
+            return { verdict: (await context.runQuery(internal.projects.tool_choice.hasProjectToolChoice, { userId })) ? "refused" : "kept" };
+        }
+
+        if (!thread.projectId) {
+            return { verdict: "kept" };
+        }
+
+        const keys = await context.runQuery(internal.projects.tool_choice.getProjectToolKeys, { projectId: thread.projectId, userId });
+
+        if (keys === null) {
+            return { verdict: "kept" };
+        }
+
+        const saved = await context.runQuery(internal.projects.tool_choice.getSavedServerList, { userId });
+        const shared = sharedServerKeys(saved.map((server) => server.url));
+        const filter = projectToolFilter([keys]);
+        // The lookup judges each server with the shared addresses of the list it resolves itself, not the set of this first read.
+        const keep: ServerKeep = { connector: filter.keepsConnector, server: filter.keepsServer };
+        // The user's own server wins a name clash, as it does where the server is resolved.
+        const own = saved.find((server) => server.name === serverName);
+
+        if (own) {
+            return { keep, verdict: filter.keepsServer({ url: own.url }, shared) ? "kept" : "refused" };
+        }
+
+        const grants = (await context.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as { name: string; slug: string }[];
+        const grant = grants.find((candidate) => candidate.name === serverName);
+
+        // A name that is none of theirs is left to the 404 the call answers next.
+        return { keep, verdict: grant === undefined || filter.keepsConnector(grant.slug) ? "kept" : "refused" };
+    } catch (error: unknown) {
+        toolsLogger.warn("[MCP] Project tool choice lookup failed for an app call; denied:", error, { userId });
+
+        return { verdict: "unavailable" };
     }
 };
 
@@ -486,7 +550,25 @@ export const callMCPToolFromAppHttpAction = async (context: HttpActionCtx, reque
         return Response.json({ error: refusalFor(clampToolPermission(member, permissionCap), toolName, { member, permissionCap }) }, { status: 403 });
     }
 
-    const serverConfig = await findServerConfig(context, user._id, serverName);
+    // The person's own choice for the chat's project, before the server's sign-in is read or renewed: a server left out gets no token.
+    const { keep, verdict: projectVerdict } = await projectKeepsAppServer(context, user._id, thread, serverName);
+
+    if (projectVerdict === "unavailable") {
+        return Response.json({ error: "This project's servers could not be checked. Try again in a moment." }, { status: 503 });
+    }
+
+    if (projectVerdict === "refused") {
+        return Response.json(
+            {
+                error: thread
+                    ? `${serverName} is not used by this project's chats`
+                    : `${serverName} needs the chat it was opened in: update the app and try again`,
+            },
+            { status: 403 },
+        );
+    }
+
+    const serverConfig = await findServerConfig(context, user._id, serverName, keep);
 
     if (!serverConfig) {
         return Response.json({ error: `MCP server "${serverName}" not found` }, { status: 404 });

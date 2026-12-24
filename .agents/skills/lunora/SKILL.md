@@ -55,10 +55,12 @@ Scaffolded projects gitignore `lunora/_generated/`; never hand-edit it.
   `.global()` dataset onto it: `lunora-setup-hyperdrive-global`
 - Building a reusable capability (registry item or `@lunora/*` package):
   `lunora-create-package`
-- Schema/data migrations: `lunora-migration-helper`
+- Schema/data migrations inside a Lunora app: `lunora-migration-helper`
+- Porting an app from Convex, Firebase or Supabase to Lunora: `lunora-migrate`
 - Deploying (wrangler, bindings, secrets, the drift gate): `lunora-deploy`
 - Slow queries, scans, write conflicts: `lunora-performance-audit`
 - Launch readiness, surprise Cloudflare bills, public routes reaching paid products: `lunora-cloudflare-audit`
+- A suspected Lunora bug to report upstream (repro app + issue draft): `lunora-report-bug`
 
 ### Reviewing existing `lunora/` code
 
@@ -93,7 +95,8 @@ Once it is clean, a by-hand pass against `lunora-functions` is worth the tokens.
   proxy.
 - Reads go through indexes: declare `.index("by_x", ["x"])` and query with
   `ctx.db.query("t").withIndex("by_x", (q) => q.eq("x", value))`, not
-  `.filter(...)`.
+  `.filter(...)`. A `.global()` table has no `.withIndex()`: read it with
+  `ctx.db.t.findMany({ where: { x: value } })`, which picks the index.
 - Clients subscribe over WebSocket; `useQuery` re-renders when a mutation
   changes the queried rows. Subscriptions run under the socket's verified
   identity, so `rls()` and `ctx.auth` apply to live updates too.
@@ -113,7 +116,7 @@ installed item's README and the package's `docs/` for the API.
 | Durable AI agents (tool loops, HITL, memory)  | `@lunora/agent` (`defineAgent`)                            |
 | Workers AI / RAG                              | `lunora add ai` → `@lunora/ai` (`ctx.ai`, `defineRag`)     |
 | Feature flags (OpenFeature)                   | `lunora add flags` → `@lunora/flags` (`ctx.flags`)         |
-| Payments (Stripe / Polar)                     | `lunora add payment` → `@lunora/payment`                   |
+| Payments (Stripe / Polar / offline dev)       | `lunora add payment` → `@lunora/payment`                   |
 | Agent payments (x402)                         | `@lunora/x402`                                             |
 | Push / in-app / webhook notifications         | `@lunora/notify` (`ctx.notify`, `ctx.push`)                |
 | Rate limiting                                 | `lunora add ratelimit` → `@lunora/ratelimit`               |
@@ -155,7 +158,8 @@ Everything else sits behind an env gate that both hides the tool and refuses it
 at dispatch. All default to off; enable one only when the answer to "may a model
 see this?" is yes.
 
-- `LUNORA_MCP_ALLOW_WRITES` → `lunora_run_mutation`, `lunora_run_action`.
+- `LUNORA_MCP_ALLOW_WRITES` → `lunora_run_mutation`, `lunora_run_action`. A write asks the person through
+  the client when it can; `LUNORA_MCP_DIGEST_WRITES` (`--digest-writes`) keeps the digest handshake.
 - `LUNORA_MCP_ALLOW_OBSERVABILITY` → the five `lunora_get_*` tools (logs,
   issues, advisories, query insights, migration status). Read-only, but they
   return production log lines and error messages, which then reach the model
@@ -166,11 +170,20 @@ see this?" is yes.
 - `LUNORA_MCP_ALLOW_AGENTS` (with `LUNORA_MCP_AGENTS="name:description;…"`) →
   the `agent_<name>` tools and `lunora_agent_status`.
 
-Writes are a two-step handshake. The first `lunora_run_mutation` /
-`lunora_run_action` call does not execute; it returns `status:
-"action_required"` with `proposedAction`, an `actionDigest`, and an `expiresAt`
-ten minutes out. The client shows that to a human, then repeats the call with
-identical `functionPath`, `args` and `shardKey` plus `confirmed: true` and the
-digest. Any edit needs a fresh proposal, and an expired digest is refused. The
-digest proves the write that runs is the one proposed; it does not prove a human
-saw it, so enabling writes means trusting the client to ask.
+Every write is confirmed. Over stdio, when the client supports MCP elicitation
+and digest mode is not enabled (`LUNORA_MCP_DIGEST_WRITES` / `--digest-writes`),
+the server asks the person directly: the call returns when they answer, runs only
+on accept, and ignores `confirmed` and `actionDigest`. A decline or cancel is a
+refusal; do not retry it unless the person asks again.
+
+Otherwise (a client without elicitation, digest mode, and every HTTP endpoint)
+writes are a two-step handshake. The first `lunora_run_mutation` / `lunora_run_action` call
+does not execute; it returns `status: "action_required"` with `proposedAction`,
+an `actionDigest`, and an `expiresAt` ten minutes out. The client shows that to a
+human, then repeats the call with identical `functionPath`, `args` and `shardKey`
+plus `confirmed: true` and the digest. Any edit needs a fresh proposal, and an
+expired digest is refused. The digest proves the write that runs is the one
+proposed; it does not prove a human saw it, so enabling writes means trusting the
+client to ask.
+
+<!-- END lunora-managed: `lunora rules install` rewrites everything above this line. Put your own notes below it. -->

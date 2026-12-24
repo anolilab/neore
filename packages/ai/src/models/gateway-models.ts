@@ -219,6 +219,9 @@ export const DEFAULT_SPEECH_MODEL = "fal-ai/minimax/speech-02-turbo";
 /** The model the gateway's voice transcription route runs (`/internal/transcription`): the one an organization's model list is judged against. */
 export const VOICE_TRANSCRIPTION_MODEL = "openai/whisper-1";
 
+/** The provider that serves {@link VOICE_TRANSCRIPTION_MODEL}: it is not a registry model, so a provider list is judged against this. */
+export const VOICE_TRANSCRIPTION_PROVIDER = "openai";
+
 /** Pre-derived map; safe to import at module load. */
 export const GATEWAY_IMAGE_MODELS: Record<string, GatewayImageModelInfo> = deriveImageModels();
 

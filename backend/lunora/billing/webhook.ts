@@ -40,7 +40,7 @@ const idOf = (value: unknown): string | undefined => {
  * is where Lunora adopts a subscription whose events arrived first and had no
  * reference yet, so the tier is written on whichever of the two lands last.
  */
-export const subscriptionEventOf = (body: string): { customerId?: string; purchaserId?: string; subscriptionId: string } | undefined => {
+export const subscriptionEventOf = (body: string): { customerId?: string; fromCheckout: boolean; purchaserId?: string; subscriptionId: string } | undefined => {
     const event = JSON.parse(body) as {
         eventType?: unknown;
         object?: { customer?: unknown; id?: unknown; metadata?: { purchaserId?: unknown }; subscription?: unknown };
@@ -67,10 +67,20 @@ export const subscriptionEventOf = (body: string): { customerId?: string; purcha
 
     return {
         customerId: idOf(event.object.customer),
+        fromCheckout: event.eventType === "checkout.completed",
         purchaserId: typeof purchaserId === "string" ? purchaserId : undefined,
         subscriptionId,
     };
 };
+
+/**
+ * Whether a completed checkout has no owner: the payment package adopts its reference only with a token this app recorded, and
+ * answers without one when it refused. No later event sets it, so the paid subscription has to be assigned by hand; the reference
+ * in the event's metadata is not a substitute, as a buyer can set that. Read from the package's answer, not the stored
+ * subscription, which does not exist yet when the checkout arrives before the subscription's own events.
+ */
+export const isOwnerlessCheckout = (event: { fromCheckout: boolean }, answer: unknown): boolean =>
+    event.fromCheckout && !(answer as { referenceId?: string } | null)?.referenceId;
 
 export const processCreemWebhook = internalAction
     .input({ body: v.string(), signature: v.string() })
@@ -93,9 +103,13 @@ export const processCreemWebhook = internalAction
             return { applied, status: response.status };
         }
 
+        if (isOwnerlessCheckout(event, payload)) {
+            billingLogger.error("Creem checkout completed without an owner; its plan is not granted", { subscriptionId: event.subscriptionId });
+        }
+
         const subscription = await ctx.payments.store.getSubscription("creem", event.subscriptionId);
 
-        // No reference yet: its `checkout.completed` has not arrived, and writes the tier when it does.
+        // No reference yet: its `checkout.completed` has not arrived, and writes the tier when it does (or had no owner, above).
         if (subscription?.referenceId === "") {
             return { applied, status: response.status };
         }

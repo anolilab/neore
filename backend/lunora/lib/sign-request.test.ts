@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import signRequest, { verifySignedRequest } from "./sign-request";
+import signRequest, { readSignedBody } from "./sign-request";
 
 const HEX_RE = /^[\da-f]+$/;
 
@@ -79,24 +79,34 @@ describe("signRequest", () => {
     });
 });
 
-describe("verifySignedRequest with a body cap", () => {
+describe(readSignedBody, () => {
     const secret = "test-secret-key-12345";
-    const url = "https://api.example.com/gateway/notifications";
+    const url = "https://api.example.com/gateway/notifications?b=2&a=1";
 
-    const signed = async (body: ArrayBuffer): Promise<Request> => {
-        const headers = await signRequest("POST", url, body, secret);
+    const signed = async (text: string): Promise<Request> => {
+        const body = new TextEncoder().encode(text).buffer as ArrayBuffer;
 
-        return new Request(url, { body, headers, method: "POST" });
+        return new Request(url, { body, headers: await signRequest("POST", url, body, secret), method: "POST" });
     };
 
-    it("accepts a body inside the cap and leaves it readable for the caller", async () => {
-        const request = await signed(new TextEncoder().encode("small").buffer as ArrayBuffer);
+    it("returns the body of a signed request inside the cap", async () => {
+        const result = await readSignedBody(await signed("small"), secret, 5);
 
-        await expect(verifySignedRequest(request, secret, 1024)).resolves.toBeTruthy();
-        await expect(request.text()).resolves.toBe("small");
+        expect(result).toStrictEqual({ body: new TextEncoder().encode("small"), status: "ok" });
     });
 
-    it("answers false for a body past the cap without waiting for the stream to end", async () => {
+    it("answers invalid for a wrong secret", async () => {
+        await expect(readSignedBody(await signed("small"), "another-secret", 1024)).resolves.toStrictEqual({ status: "invalid" });
+    });
+
+    it.each(["", "1e13"])("answers invalid for the timestamp %j without reading the body", async (timestamp) => {
+        const request = new Request(url, { body: "small", headers: { "X-Signature": "00", "X-Timestamp": timestamp }, method: "POST" });
+
+        await expect(readSignedBody(request, secret, 1024)).resolves.toStrictEqual({ status: "invalid" });
+        expect(request.bodyUsed).toBeFalsy();
+    });
+
+    it("answers too_large past the cap without waiting for the stream to end", async () => {
         const chunk = new Uint8Array(64);
         const body = new ReadableStream<Uint8Array>({
             pull(controller) {
@@ -110,6 +120,6 @@ describe("verifySignedRequest with a body cap", () => {
             method: "POST",
         } as RequestInit);
 
-        await expect(verifySignedRequest(request, secret, 256)).resolves.toBeFalsy();
+        await expect(readSignedBody(request, secret, 256)).resolves.toStrictEqual({ status: "too_large" });
     });
 });

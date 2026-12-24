@@ -33,6 +33,7 @@
         "./auth/mcp-import-address": "./lunora/auth/lib/mcp-import-address.ts",
         "./auth/shortcut": "./lunora/auth/lib/shortcut.ts",
         "./bots/tool-selectors": "./lunora/bots/tool-selectors.ts",
+        "./projects/tool-choice-rules": "./lunora/projects/tool-choice-rules.ts",
         "./chat-upload-codes": "./lunora/lib/chat-upload-codes.ts",
         "./chat/archived-threads": "./lunora/chat/archived-threads-logic.ts",
         "./chat/backup-models": "./lunora/chat/lib/backup-model.ts",

@@ -735,6 +735,16 @@ const DatenschutzPage: FC = () => (
                                 länger inaktiven Konten spätestens bei der nächsten Nutzung.
                             </li>
                             <li>
+                                <strong>Freigabeverlauf von Unterhaltungen</strong> (wer eine Unterhaltung geteilt, eine Einladung erstellt oder angenommen,
+                                eine Freigabe beendet oder einen Zugriff geändert oder entzogen hat; dazu die Unterhaltung, deren Inhaber, die betroffene
+                                Person, gegebenenfalls die Organisation, die Zugriffsstufe und der Zeitpunkt; nur Kennungen und feste Angaben, keine Namen,
+                                Titel, E-Mail-Adressen oder Inhalte; zur Klärung von Streitfällen und zur Prüfung geänderter Zugriffe auf Grundlage unserer
+                                berechtigten Interessen, Art. 6 Abs. 1 S. 1 lit. f) DSGVO): 12 Monate ab dem jeweiligen Ereignis. Bei der Kontolöschung wird
+                                Ihre Kennung durch einen Platzhalter ersetzt. Sind weitere Personen beteiligt, bleibt der Eintrag bis zum Ablauf der 12 Monate
+                                bestehen und kann über die übrigen Angaben (z. B. Unterhaltung und Zeitpunkt) weiterhin Rückschlüsse auf Sie zulassen; ein
+                                Eintrag ohne weitere beteiligte Person wird gelöscht.
+                            </li>
+                            <li>
                                 <strong>Audiodaten der Sprachausgabe:</strong> keine Speicherung.
                             </li>
                             <li>

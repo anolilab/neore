@@ -135,6 +135,10 @@ const ctx = () =>
                 case "chat_tool_permissions:getToolPermissionsQuery": {
                     return { "mcp:Docs (renamed):read": "auto", "mcp:Docs (renamed):search": "auto", "mcp:mail:send": "auto", ...overrides };
                 }
+                // The chat is in no project: no choice narrows these runs.
+                case "projects_tool_choice:getRunProjectId": {
+                    return null;
+                }
                 case "source_control_pr_agent:linkedPullRequestsOfThread": {
                     return { complete: true, links: [] };
                 }

@@ -17,6 +17,7 @@ import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
 import { hostRunActivity } from "./host-runs";
 import { isActiveSubAgentStatus, postsBack, WAIT_FOR_SUB_AGENTS_MAX_RUNS, WAIT_FOR_SUB_AGENTS_TOOL_NAME } from "./logic";
+import { waitingRunNeeds } from "./pending-question";
 
 /**
  * Whether `run` can only go on once a person acts: it waits on an approval, its computer asks them, or it is a
@@ -71,6 +72,8 @@ export const readWaitedRuns = internalQuery
         v.array(
             v.object({
                 error: v.optional(v.string()),
+                /** For a run `awaiting` its owner: what it waits for. Absent for a run that waits for a person otherwise (a computer's prompt). */
+                needs: v.optional(v.union(v.literal("approval"), v.literal("question"))),
                 result: v.optional(v.string()),
                 runId: v.string(),
                 status: v.union(
@@ -97,7 +100,11 @@ export const readWaitedRuns = internalQuery
                 }
 
                 if (isActiveSubAgentStatus(run.status)) {
-                    return { runId, status: (await waitsOnPerson(ctx, run)) ? ("awaiting" as const) : run.status };
+                    if (!(await waitsOnPerson(ctx, run))) {
+                        return { runId, status: run.status };
+                    }
+
+                    return { runId, status: "awaiting" as const, ...(run.status === "awaiting" && { needs: await waitingRunNeeds(ctx, run) }) };
                 }
 
                 const child = run.childThreadId === undefined ? null : await ctx.db.get("threads", run.childThreadId as Id<"threads">);

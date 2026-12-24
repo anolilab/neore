@@ -44,6 +44,8 @@ const seen = vi.hoisted(() => {
         met: [] as boolean[],
         /** The owner has left the run's organization. */
         notMember: false,
+        /** The tool assembly keeps `askUser` (an `ask` request) among the run's tools. */
+        offersAskUser: false,
         /** What the organization's policy answers about models: none, a list, or that it cannot be read (`getOrganizationModelListQuery`). */
         orgList: { kind: "none" } as { allowed?: string[]; kind: "list" | "none" | "refused" },
         /** The owner holds a paid plan: `getUserRunPlanQuery` answers; unset it is an unexpected query. */
@@ -149,6 +151,10 @@ vi.mock("./agent-tools", async () => {
             // Offered as a candidate; the gates that remove it are `agent-tools.bot-selection.test.ts`'s.
             const instructionRead = (options.instructions?.length ?? 0) > 0 && !seen.removesInstructionRead ? { instruction_read: {} } : {};
 
+            // `askUser` is kept as a request only for a run the tool assembly told it may ask.
+            const permitted = options as { headlessCanAsk?: boolean; headlessMayQuestion?: boolean };
+            const asks = seen.offersAskUser && permitted.headlessCanAsk === true && permitted.headlessMayQuestion === true;
+
             return {
                 mcpClients: [],
                 mcpLabels: { mcp_notes_search: { serverName: "notes", toolName: "search" } },
@@ -156,10 +162,23 @@ vi.mock("./agent-tools", async () => {
                 // A tool the allowlist drops keeps no fingerprint in the snapshot.
                 mcpToolFingerprints: { mcp_notes_other: "fp-other", mcp_notes_search: "fp-search" },
                 mcpToolOrigins: { mcp_notes_other: "origin-other", mcp_notes_search: "origin-search" },
-                permissionKeys: { browser: "builtin:browser", mcp_notes_search: "mcp:notes:search", webSearch: "builtin:webSearch" },
+                permissionKeys: {
+                    askUser: "builtin:askUser",
+                    browser: "builtin:browser",
+                    mcp_notes_search: "mcp:notes:search",
+                    webSearch: "builtin:webSearch",
+                },
                 // The notes search is set to `ask`, a tool kept for a run that may pause.
-                requiresApproval: ["mcp_notes_search"],
-                tools: { browser: {}, dateTime: {}, imageGeneration: {}, mcp_notes_search: { needsApproval: true }, webSearch, ...instructionRead },
+                requiresApproval: ["mcp_notes_search", ...(asks ? ["askUser"] : [])],
+                tools: {
+                    browser: {},
+                    dateTime: {},
+                    imageGeneration: {},
+                    mcp_notes_search: { needsApproval: true },
+                    webSearch,
+                    ...(asks && { askUser: { needsApproval: true } }),
+                    ...instructionRead,
+                },
                 unattendedSendOrPay: seen.unattended,
             };
         },
@@ -1515,6 +1534,134 @@ describe("runHeadlessAgent pauseForApproval", () => {
 
         expect(result.paused).toBeUndefined();
         expect(calls(ctx, "chat_tool_permissions:recordPendingToolApprovals")).toHaveLength(0);
+    });
+
+    describe("a question", () => {
+        const questionRequest = (approvalId: string) => {
+            return {
+                _id: `row-${approvalId}`,
+                message: {
+                    content: [
+                        { input: { question: "Which one?" }, toolCallId: `call-${approvalId}`, toolName: "askUser", type: "tool-call" },
+                        { approvalId, toolCallId: `call-${approvalId}`, type: "tool-approval-request" },
+                    ],
+                    role: "assistant",
+                },
+            };
+        };
+        const recordedPause = (ctx: unknown) => (calls(ctx, "chat_tool_permissions:recordPendingToolApprovals") as Record<string, unknown>[])[0];
+
+        beforeEach(() => {
+            seen.offersAskUser = true;
+            seen.system = [];
+        });
+
+        afterEach(() => {
+            seen.offersAskUser = false;
+        });
+
+        it("labels a pause that holds only questions as one, and any other pause as an approval", async () => {
+            const allow = ["askUser", "mcp_notes_search", "webSearch"];
+
+            seen.saved = [[questionRequest("question-1")]];
+
+            const onlyQuestion = fakeCtx();
+
+            await run(onlyQuestion, { pauseForApproval: { subAgentRunId: RUN_ID }, toolAllowlist: allow });
+            expect(recordedPause(onlyQuestion)).toMatchObject({ approvalIds: ["question-1"], askUserApprovalIds: ["question-1"], awaitingInput: "question" });
+
+            // A question beside a tool's request asks the owner for an approval too: it is not "a question is waiting".
+            seen.saved = [[...approvalRequest, questionRequest("question-1")]];
+
+            const mixed = fakeCtx();
+
+            await run(mixed, { pauseForApproval: { subAgentRunId: RUN_ID }, toolAllowlist: allow });
+            expect(recordedPause(mixed)).toMatchObject({ approvalIds: ["approval-1", "question-1"], awaitingInput: "approval" });
+
+            seen.saved = [approvalRequest];
+
+            const onlyApproval = fakeCtx();
+
+            await run(onlyApproval, { pauseForApproval: { subAgentRunId: RUN_ID }, toolAllowlist: allow });
+            expect(recordedPause(onlyApproval)).toMatchObject({ awaitingInput: "approval" });
+            expect(recordedPause(onlyApproval)).not.toHaveProperty("askUserApprovalIds");
+        });
+
+        it("keeps `askUser` in the snapshot, so the answer's continuation rebuilds the child with it", async () => {
+            seen.saved = [[questionRequest("question-1")]];
+
+            const ctx = fakeCtx();
+
+            await run(ctx, { pauseForApproval: { subAgentRunId: RUN_ID }, toolAllowlist: ["askUser", "webSearch"] });
+
+            expect((recordedPause(ctx) as { config: { toolNames: string[]; toolPermissionKeys: Record<string, string> } }).config).toMatchObject({
+                toolNames: ["webSearch", "askUser"],
+                toolPermissionKeys: { askUser: "builtin:askUser" },
+            });
+        });
+
+        it("tells the run it may ask only when it keeps the tool after its allowlist and may pause", async () => {
+            const asking = { system: "CANNOT ASK", systemWhenAsking: "MAY ASK" };
+
+            await run(fakeCtx(), { ...asking, pauseForApproval: { subAgentRunId: RUN_ID }, toolAllowlist: ["askUser", "webSearch"] });
+            // The allowlist drops the tool: the text that says it cannot ask stays.
+            await run(fakeCtx(), { ...asking, pauseForApproval: { subAgentRunId: RUN_ID }, toolAllowlist: ["webSearch"] });
+            // A run that cannot pause (a trigger, a task, a messenger reply) is never offered the question either.
+            await run(fakeCtx(), { ...asking, toolAllowlist: ["askUser", "webSearch"] });
+
+            expect(seen.system[0]).toContain("MAY ASK");
+            expect(seen.system[0]).not.toContain("CANNOT ASK");
+            expect(seen.system[1]).toContain("CANNOT ASK");
+            expect(seen.system[1]).not.toContain("MAY ASK");
+            expect(seen.system[2]).toContain("CANNOT ASK");
+            expect(seen.system[2]).not.toContain("MAY ASK");
+        });
+
+        it.each([
+            ["a task's", { chainSource: "task:t1", origin: "trigger" }],
+            ["a trigger's", { chainSource: "trigger:t1", origin: "trigger" }],
+            ["an eval's", { chainSource: "eval:e1", origin: "trigger" }],
+            ["a messenger reply's", { origin: "messenger" }],
+            ["an outside agent's", { origin: "outside_agent" }],
+            ["a task's whose origin says the lead", { chainSource: "task:t1", origin: "lead" }],
+        ] as const)("gives a child of %s chain no question, though it keeps pausing on its ask tools", async (_name, chain) => {
+            const asking = { system: "CANNOT ASK", systemWhenAsking: "MAY ASK" };
+            const allow = ["askUser", "mcp_notes_search", "webSearch"];
+
+            seen.saved = [approvalRequest];
+
+            const ctx = fakeCtx();
+
+            await run(ctx, { ...asking, ...chain, pauseForApproval: { subAgentRunId: RUN_ID }, toolAllowlist: allow });
+
+            const options = seen.buildOptions.at(-1) as Record<string, unknown>;
+
+            // Today's behaviour: the ask tool pauses; the question is never offered, in the tools, the text or the snapshot.
+            expect(options).toMatchObject({ headless: true, headlessCanAsk: true });
+            expect(options).not.toHaveProperty("headlessMayQuestion");
+            expect(seen.tools.at(-1)).not.toContain("askUser");
+            expect(seen.system.at(-1)).toContain("CANNOT ASK");
+            expect(seen.system.at(-1)).not.toContain("MAY ASK");
+            expect(recordedPause(ctx)).toMatchObject({ approvalIds: ["approval-1"], awaitingInput: "approval" });
+            expect((recordedPause(ctx) as { config: { toolNames: string[] } }).config.toolNames).not.toContain("askUser");
+        });
+
+        it("gives a child of the owner's own chat turn the question, at any depth (a child of a child carries the same origin)", async () => {
+            await run(fakeCtx(), { origin: "lead", pauseForApproval: { subAgentRunId: RUN_ID }, toolAllowlist: ["askUser", "webSearch"] });
+
+            expect(seen.buildOptions.at(-1)).toMatchObject({ headlessCanAsk: true, headlessMayQuestion: true });
+            expect(seen.tools.at(-1)).toContain("askUser");
+        });
+
+        it("withholds the tool on the run's last step, as every request", async () => {
+            await run(fakeCtx(), { maxSteps: 3, pauseForApproval: { subAgentRunId: RUN_ID }, toolAllowlist: ["askUser", "webSearch"] });
+
+            const prepare = seen.prepareSteps.at(-1) as (step: { messages: unknown[]; stepNumber: number }) => Promise<{ activeTools?: string[] } | undefined>;
+
+            const prepared = await prepare({ messages: [], stepNumber: 2 });
+
+            expect(prepared?.activeTools).toStrictEqual(["webSearch"]);
+        });
     });
 });
 

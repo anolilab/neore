@@ -244,12 +244,70 @@ describe("resolveToolPermission", () => {
     });
 
     it("still removes off tools, device tools and the tools that need a person's own input when the run can ask", () => {
-        const canAsk = { headless: true, headlessCanAsk: true };
+        const canAsk = { headless: true, headlessCanAsk: true, headlessMayQuestion: true };
 
         expect(resolveToolPermission(builtin, { "builtin:webSearch": "off" }, canAsk)).toBe("off");
         expect(resolveToolPermission({ key: "device:dev-1:shell_run", source: "device" }, { "device:dev-1:shell_run": "ask" }, canAsk)).toBe("off");
-        expect(resolveToolPermission({ key: "builtin:askUser", source: "builtin" }, undefined, canAsk)).toBe("off");
         expect(resolveToolPermission({ key: "builtin:requestSecret", source: "builtin" }, undefined, canAsk)).toBe("off");
+        expect(resolveToolPermission({ key: "builtin:mergePullRequest", source: "builtin" }, undefined, canAsk)).toBe("off");
+        expect(resolveToolPermission({ key: "builtin:signInWithSavedLogin", source: "builtin" }, undefined, canAsk)).toBe("off");
+        // Even a stored `auto` for them does not bring them back.
+        expect(resolveToolPermission({ key: "builtin:requestSecret", source: "builtin" }, { "builtin:requestSecret": "auto" }, canAsk)).toBe("off");
+        expect(resolveToolPermission({ key: "builtin:mergePullRequest", source: "builtin" }, { "builtin:mergePullRequest": "auto" }, canAsk)).toBe("off");
+    });
+
+    describe("askUser in a headless run", () => {
+        const askUser = { key: "builtin:askUser", source: "builtin" } as const;
+        const canAsk = { headless: true, headlessCanAsk: true, headlessMayQuestion: true };
+
+        it("is kept as a request when the run can ask and may question", () => {
+            expect(resolveToolPermission(askUser, undefined, canAsk)).toBe("ask");
+        });
+
+        it("is removed from a run that pauses for approvals but is not read by its owner (a task's, a trigger's or a messenger reply's child)", () => {
+            const approvalsOnly = { headless: true, headlessCanAsk: true };
+
+            expect(resolveToolPermission(askUser, undefined, approvalsOnly)).toBe("off");
+            expect(resolveToolPermission(askUser, { "builtin:askUser": "ask" }, approvalsOnly)).toBe("off");
+            expect(resolveToolPermission(askUser, { "builtin:askUser": "auto" }, approvalsOnly)).toBe("off");
+            // Its other ask tools still pause, as before.
+            expect(resolveToolPermission({ key: "mcp:Files:write", source: "mcp" }, undefined, approvalsOnly)).toBe("ask");
+            // The flag alone, with no run that pauses, keeps nothing.
+            expect(resolveToolPermission(askUser, undefined, { headless: true, headlessMayQuestion: true })).toBe("off");
+        });
+
+        it("is removed when the run cannot ask, whatever the owner set", () => {
+            expect(resolveToolPermission(askUser, undefined, { headless: true })).toBe("off");
+            expect(resolveToolPermission(askUser, { "builtin:askUser": "auto" }, { headless: true })).toBe("off");
+            expect(resolveToolPermission(askUser, { "builtin:askUser": "ask" }, { headless: true })).toBe("off");
+        });
+
+        it("is never `auto`, so the last step withholds it like every other request", () => {
+            expect(resolveToolPermission(askUser, { "builtin:askUser": "auto" }, canAsk)).toBe("ask");
+            expect(resolveToolPermission(askUser, undefined, { ...canAsk, headlessApproved: new Set(["askUser"]) })).toBe("ask");
+            expect(resolveToolPermission(askUser, undefined, { ...canAsk, unattendedMode: "supervised" })).toBe("ask");
+        });
+
+        it("stays off when the owner turned it off or the organization's cap is off", () => {
+            expect(resolveToolPermission(askUser, { "builtin:askUser": "off" }, canAsk)).toBe("off");
+            expect(resolveToolPermission(askUser, undefined, { ...canAsk, permissionCap: "off" })).toBe("off");
+        });
+
+        it("keeps a cap of `ask` as a request", () => {
+            expect(resolveToolPermission(askUser, undefined, { ...canAsk, permissionCap: "ask" })).toBe("ask");
+        });
+
+        it("is flagged as needing approval by applyToolPermissions, so the pause can see it", () => {
+            const result = applyToolPermissions(
+                { askUser: { description: "ask" }, webSearch: { description: "search" } } as unknown as ToolSet,
+                () => undefined,
+                {},
+                canAsk,
+            );
+
+            expect(result.requiresApproval).toStrictEqual(["askUser"]);
+            expect((result.tools["askUser"] as { needsApproval?: unknown }).needsApproval).toBe(true);
+        });
     });
 });
 

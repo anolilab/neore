@@ -35,6 +35,7 @@ import type { QueryCtx } from "../_generated/server";
 import { resolveThreadReadAccess } from "../agent/thread-read-access";
 import type { RunToolSelection } from "../bots/run-tool-selection";
 import { readRunToolSelection } from "../bots/run-tool-selection";
+import { readRunProjectId } from "../projects/run-project";
 import type { ThreadPermissionMode } from "./lib/thread-permission-mode";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { AuthMutationCtx } from "../lib/crpc";
@@ -350,20 +351,22 @@ export const threadModeForApp = async (
     connectorAccess: { connectorSlug: string; level: "none" | "read_only" | "read_write" }[];
     mode: ThreadPermissionMode | null;
     organizationId: string | null;
+    /** The project the chat belongs to (a sub-agent child's lead's), whose choice of servers narrows an app's calls. Read on the thread's shard; a chat that cannot be read throws. */
+    projectId: string | null;
     toolSelection: RunToolSelection | null;
 }> => {
     const access = await resolveThreadReadAccess(ctx, threadId as Id<"threads">, userId);
 
     // An organization read never runs or approves a tool: those use the owner's connectors and devices.
     if ((access?.kind !== "full" && access?.kind !== "locked") || (access.kind === "full" && access.via === "organization")) {
-        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, toolSelection: null };
+        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
     }
 
     // A thread with no owner on record is not reachable through an app call: the same refusal as a thread that is not there.
     const owner = access.thread.userId;
 
     if (owner === undefined) {
-        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, toolSelection: null };
+        return { allowed: false, connectorAccess: [], mode: null, organizationId: null, projectId: null, toolSelection: null };
     }
 
     const connectorAccess = await threadConnectorAccess(ctx, { threadId: access.thread._id, userId: owner });
@@ -375,6 +378,7 @@ export const threadModeForApp = async (
         connectorAccess,
         mode: await modeOfThread(ctx, access.thread, userId),
         organizationId: access.thread.organizationId ?? access.thread.capOrganizationId ?? null,
+        projectId: await readRunProjectId(ctx, access.thread._id),
         // The selection of the bot the chat runs as, read here on the thread's shard, where its bot lives too.
         toolSelection: await readRunToolSelection(ctx, { threadId: access.thread._id }),
     };
@@ -394,6 +398,7 @@ export const getThreadPermissionModeForApp = internalQuery
             connectorAccess: v.array(v.object({ connectorSlug: v.string(), level: vAccessLevel })),
             mode: v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"), v.null()),
             organizationId: v.union(v.string(), v.null()),
+            projectId: v.union(v.string(), v.null()),
             toolSelection: v.union(
                 v.object({
                     ownerId: v.string(),
@@ -771,7 +776,7 @@ export const recordPendingToolApprovals = internalMutation
         // tool calls — they notify as "a question is waiting", not "approve".
         askUserApprovalIds: v.optional(v.array(v.string())),
         // A headless pause (`runHeadlessAgent`) marks its thread here, with the rows and the notification, never apart from them.
-        awaitingInput: v.optional(v.literal("approval")),
+        awaitingInput: v.optional(v.union(v.literal("approval"), v.literal("question"))),
         config: vToolRunConfig,
         // The run that records: refused here, in this mutation and before any row or notification, once a newer run holds its stream.
         run: v.optional(vRunHold),

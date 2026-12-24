@@ -3209,7 +3209,7 @@ export const schema = defineSchema({
 
     // A project's shared notes and decisions, one small capped row each (`project-notes/`). Not rows of `memories`: nothing of
     // memory's reflection, decay or retrieval sees them. `authorId` and `updatedById` are "" once their account is erased (`patch`
-    // refuses `undefined`, and a `null` on an optional `.global()` column reads back as `null`); readers treat "" as none.
+    // refuses `undefined`); readers treat "" as none.
     projectNotes: defineTable({
         authorGone: v.optional(v.boolean()),
         authorId: v.optional(v.string()),
@@ -5772,6 +5772,10 @@ export const schema = defineSchema({
                 }),
             ),
         ),
+        // Which MCP servers and connected apps the chats of each project use for this person, keyed by project id; the values are server keys
+        // (`bots/tool-selectors.ts`: `mcp=<address>`, `connector=<slug>`), so they can carry an address and are read only by the person's own runs.
+        // Absent = every server; a list = only those (empty = none). Written only by `setProjectToolChoice` (`projects/tool-choice.ts`).
+        projectToolChoices: v.optional(v.record(v.string(), v.array(v.string()))),
         // The organization projects this person starts each new coding-agent thread in its own worktree for, keyed by project id; the value is the
         // organization the choice was made in, so it stops applying once the project is in another one (`acp/lib/worktree-option.ts`). At most 200, refused past that, never evicted.
         projectWorktrees: v.optional(v.record(v.string(), v.string())),
