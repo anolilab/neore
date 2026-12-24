@@ -13,8 +13,8 @@ import { LOOPBACK_HOSTS } from "./site.js";
 
 export type CopyFileResult = "copied" | "failed" | "superseded" | "too-large";
 
-export const MAX_COPIED_FILE_BYTES = 100 * 1024 * 1024;
-export const COPY_DEADLINE_MS = 60_000;
+const MAX_COPIED_FILE_BYTES = 100 * 1024 * 1024;
+const COPY_DEADLINE_MS = 60_000;
 
 /** The format file managers descended from GNOME's read; the others take the URI list. */
 export const GNOME_COPIED_FILES = 'electron application/osclipboard;format="x-special/gnome-copied-files"';

@@ -37,9 +37,13 @@ const ZIP_URL = `${BACKEND}/agent-files/abc/archive?sig=1`;
 const COPY_BUTTON = /^Copy file/u;
 const ARCHIVE_LINK = /archive\.zip/u;
 
-const message = (part: Record<string, unknown>): ChatMessage => ({ id: "m1", parts: [part], role: "user", status: "success" }) as unknown as ChatMessage;
+const message = (...parts: Record<string, unknown>[]): ChatMessage => ({ id: "m1", parts, role: "user", status: "success" }) as unknown as ChatMessage;
 
-const archive = message({ filename: "archive.zip", mediaType: "application/zip", type: "file", url: ZIP_URL });
+const zip = (filename: string, url: string): Record<string, unknown> => {
+    return { filename, mediaType: "application/zip", type: "file", url };
+};
+
+const archive = message(zip("archive.zip", ZIP_URL));
 
 const Chat: FC<{ shown: ChatMessage }> = ({ shown }) => {
     const action = useCopyFileAction();
@@ -137,11 +141,10 @@ describe("Copy file", () => {
         ["a data URL", "data:application/zip;base64,UEsDBA=="],
     ])("is not offered for a file on %s", async (_name, url) => {
         installShell(["copy-file"], vi.fn());
-        render(<Chat shown={message({ filename: "archive.zip", mediaType: "application/zip", type: "file", url })} />);
+        // A file the shell would fetch beside it: once its button is up, the other one has had the same chance.
+        render(<Chat shown={message(zip("elsewhere.zip", url), zip("archive.zip", ZIP_URL))} />);
 
-        await screen.findByRole("link", { name: ARCHIVE_LINK });
-        // The button's chunk has had its chance to load: the other cases find it by this point.
-        await import("./copy-file-button");
-        expect(screen.queryByRole("button", { name: COPY_BUTTON })).toBeNull();
+        await screen.findByRole("button", { name: "Copy file archive.zip" });
+        expect(screen.getAllByRole("button", { name: COPY_BUTTON })).toHaveLength(1);
     });
 });

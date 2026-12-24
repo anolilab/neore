@@ -1,7 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { FileActionProps } from "@neore/chat-ui/chat/file-action-context";
 import { Button } from "@neore/ui/components/button";
-import cn from "@neore/ui/utils/cn";
 import { ClipboardCopyIcon, Loader2Icon } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
@@ -55,7 +54,7 @@ const CopyFileButton: FC<FileActionProps> = ({ className, filename, showLabel = 
         <Button
             aria-busy={isCopying}
             aria-label={label}
-            className={cn(className)}
+            className={className}
             disabled={isCopying}
             onClick={() => {
                 // It does not reject: `copyNativeFile` answers every failure.
