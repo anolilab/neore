@@ -48,7 +48,7 @@ const SYSTEM_DB_IMPORTERS = [
     // only some spaces, and an entry for a live project elsewhere must not read as gone. Ids only; no project row is returned or used.
     "projects/tool-choice.ts",
     // Whether the thread OWNER has a tool approval open, which a collaborator's scope cannot see: a refusal, never rows.
-    "chat/agent-switch.ts",
+    "chat/lib/reply-gate.ts",
     // The owner's suggestion setting (one row, absent = on), read as the cache gate reads it: a shared thread's cached suggestion is shown
     // only while the owner keeps it on. Only the boolean is used; the owner's row is never returned.
     "chat/composite.ts",

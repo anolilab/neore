@@ -39,6 +39,7 @@ import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { MAX_LENGTH } from "../lib/validators";
 import { withoutSender } from "./lib/held-steer";
+import { clearContextRowHandler } from "./lib/clear-context-row";
 import { savePromptInTransaction } from "./lib/save-prompt";
 import type { SteerEntry } from "./lib/steer-queue";
 import { threadGateOutcome } from "./lib/thread-gate";
@@ -653,19 +654,24 @@ export const recordStartTitlesScheduled = internalMutation
         return null;
     });
 
-/** Gives the send back when it failed before its save. A claim with saved ids is kept: that send happened. */
+/**
+ * Gives the send back when it failed before its save. A claim with saved ids is kept: that send happened. Answers whether
+ * it was given back: `false` means the claim is saved or gone, or a retry holds it now.
+ */
 export const releaseChatStart = internalMutation
     .input({ claim: vStartClaim })
-    .output(v.null())
+    .output(v.boolean())
     .mutation(async ({ args: { claim }, ctx }) => {
         const existing = await claimRow(ctx, CHAT_START_SCOPE, claim.key);
 
         // A "gone" record is the deletion's tombstone, not a claim to give back: a late refusal must not undo it.
         if (existing?.claimedAt === claim.claimedAt && !isSaved(recordOf(existing.result)) && recordOf(existing.result)?.gone !== true) {
             await ctx.db.delete("idempotencyClaims", existing._id);
+
+            return true;
         }
 
-        return null;
+        return false;
     });
 
 /** The claim row and its record while `claim` still holds it, or a refusal: a retry took the send over (this one was presumed dead). */
@@ -789,11 +795,14 @@ export const recordStartStream = async (ctx: Pick<MutationCtx, "db">, claim: Sta
 
 /**
  * The prompt of a send into an existing thread, saved under its claim in one transaction. `/chat/start` without a
- * `clientMessageId` saves from the HTTP action as before.
+ * `clientMessageId` saves from the HTTP action as before, except a fresh send (`clearContext`), with or without one:
+ * its context reset has to commit with the prompt or not at all.
  */
 export const saveStartPrompt = internalMutation
     .input({
-        claim: vStartClaim,
+        claim: v.optional(vStartClaim),
+        /** Clear the thread's context before the save, as `/clear` does: a refused or failed save rolls the reset back. */
+        clearContext: v.optional(v.object({ clientId: v.string().max(MAX_LENGTH.short), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })),
         fileIds: v.optional(v.array(v.string().max(MAX_LENGTH.id))),
         /** The person whose terms masked `messageContent` in a shared thread (the action masks it before the save). */
         maskOwner: v.optional(v.string().max(MAX_LENGTH.id)),
@@ -805,8 +814,14 @@ export const saveStartPrompt = internalMutation
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.object({ messageId: v.string() }))
-    .mutation(async ({ args: { claim, fileIds, maskOwner, messageContent, model, parentId, threadId, userId }, ctx }) => {
-        await assertStartClaimHeld(ctx, claim);
+    .mutation(async ({ args: { claim, clearContext, fileIds, maskOwner, messageContent, model, parentId, threadId, userId }, ctx }) => {
+        if (claim !== undefined) {
+            await assertStartClaimHeld(ctx, claim);
+        }
+
+        if (clearContext !== undefined) {
+            await clearContextRowHandler(ctx, { ...clearContext, threadId: threadId as Id<"threads">, userId });
+        }
 
         const messageId = await savePromptInTransaction(ctx, {
             // Wire boundary: `messageContent` is declared as untyped records, the AI SDK content parts the validator cannot express.
@@ -820,7 +835,9 @@ export const saveStartPrompt = internalMutation
             userId,
         });
 
-        await recordStartSaved(ctx, claim, { messageId, model, threadId });
+        if (claim !== undefined) {
+            await recordStartSaved(ctx, claim, { messageId, model, threadId });
+        }
 
         return { messageId };
     });

@@ -44,10 +44,7 @@ import {
     AGENT_SWITCH_CLAIM_TTL_MS,
     AGENT_SWITCH_HOST_OFFLINE,
     AGENT_SWITCH_NOT_OFFERED,
-    AGENT_SWITCH_STREAMING,
     AGENT_SWITCH_UNSUPPORTED,
-    assertNotStreaming,
-    assertReplyStarted,
     claimKeyOf,
     hasFixedAgent,
     refuse,
@@ -55,6 +52,7 @@ import {
     type SwitchResult,
     vSwitchTarget,
 } from "../chat/agent-switch";
+import { AGENT_SWITCH_STREAMING, assertNotStreaming, assertReplyStarted } from "../chat/lib/reply-gate";
 import { getModelContextWindow } from "../chat/lib/auto-continue";
 import { assertPaidModel, requireEnabledModel } from "../chat/lib/enabled-model";
 import { modeInheritedFrom } from "../chat/tool-permissions";

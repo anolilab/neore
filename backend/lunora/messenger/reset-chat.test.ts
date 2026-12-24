@@ -19,8 +19,8 @@ const handler = vi.hoisted(() => {
     return { failure: undefined as Error | undefined };
 });
 
-vi.mock("../chat/context-reset", async (importOriginal) => {
-    const original = await importOriginal<typeof import("../chat/context-reset")>();
+vi.mock("../chat/lib/clear-context-row", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../chat/lib/clear-context-row")>();
 
     return {
         ...original,
