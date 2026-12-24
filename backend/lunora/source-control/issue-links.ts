@@ -1,12 +1,14 @@
 /**
- * The write surface other modules use for a thread's issue links (`threadIssueLinks` belongs to `source-control`): the
- * message write links the issues the owner pasted, and the thread's hard delete removes them. Plain functions over `ctx.db`, so
- * they run in the caller's transaction. A soft delete leaves them alone: search asks the thread itself.
+ * The write surface for a thread's issue links (`threadIssueLinks` belongs to `source-control`): the message write links
+ * the issues the owner pasted, an agent's tool links the one it works on (`issue-agent.ts`), and the thread's hard delete
+ * removes them. Plain functions over `ctx.db`, so they run in the caller's transaction. A soft delete leaves them alone:
+ * search asks the thread itself.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { promptCannotBeQuoted } from "../chat/lib/attached-text";
 import { logger } from "../lib/logger";
+import type { IssueLink } from "./issue-reference";
 import { issueLinksInText } from "./issue-reference";
 
 const MAX_ISSUE_LINKS_PER_MESSAGE = 5;
@@ -31,8 +33,8 @@ interface SavedPrompt {
     userId: string | undefined;
 }
 
-/** The chat a pasted issue belongs to: a model comparison sends one prompt to a chat per model, so its parent stands for all. */
-const linkedThreadOf = async (ctx: Pick<QueryCtx, "db">, userId: string, threadId: Id<"threads">): Promise<Id<"threads">> => {
+/** The chat an issue link belongs to: a model comparison sends one prompt to a chat per model, so its parent stands for all. */
+export const linkedThreadOf = async (ctx: Pick<QueryCtx, "db">, userId: string, threadId: Id<"threads">): Promise<Id<"threads">> => {
     const relationship = await ctx.db
         .query("threadRelationships")
         .withIndex("by_thread", (q) => q.eq("threadId", threadId))
@@ -45,6 +47,30 @@ const linkedThreadOf = async (ctx: Pick<QueryCtx, "db">, userId: string, threadI
     const parent = await ctx.db.get("threads", relationship.parentThreadId);
 
     return parent?.userId === userId && !parent.deleted && !parent.isTemporary ? parent._id : threadId;
+};
+
+/**
+ * The one insert of issue links: each address once, and no more than a thread holds. A link already there is left as it was,
+ * its maker included. `threadId` is what {@link linkedThreadOf} answers.
+ */
+export const addIssueLinks = async (
+    ctx: Pick<MutationCtx, "db" | "now">,
+    {
+        createdBy,
+        issues,
+        threadId,
+        userId,
+    }: { createdBy: Doc<"threadIssueLinks">["createdBy"]; issues: ReadonlyArray<IssueLink>; threadId: Id<"threads">; userId: string },
+): Promise<{ added: IssueLink[]; existing: ReadonlySet<string> }> => {
+    const links = await issueLinksOfThread(ctx, userId, threadId);
+    const existing = new Set(links.map((link) => link.url));
+    const added = issues.filter((issue) => !existing.has(issue.url)).slice(0, MAX_ISSUE_LINKS_PER_THREAD - existing.size);
+
+    for (const issue of added) {
+        await ctx.db.insert("threadIssueLinks", { ...issue, createdAt: ctx.now, createdBy, threadId, userId });
+    }
+
+    return { added, existing };
 };
 
 /**
@@ -70,14 +96,7 @@ export const linkTypedIssues = async (
             return;
         }
 
-        const threadId = await linkedThreadOf(ctx, userId, thread._id);
-        const existing = await issueLinksOfThread(ctx, userId, threadId);
-        const linked = new Set(existing.map((link) => link.url));
-        const added = issues.filter((issue) => !linked.has(issue.url)).slice(0, MAX_ISSUE_LINKS_PER_THREAD - linked.size);
-
-        for (const issue of added) {
-            await ctx.db.insert("threadIssueLinks", { ...issue, createdAt: ctx.now, createdBy: "owner", threadId, userId });
-        }
+        await addIssueLinks(ctx, { createdBy: "owner", issues, threadId: await linkedThreadOf(ctx, userId, thread._id), userId });
     } catch (error) {
         logger.warn("issue links not saved:", error);
     }
