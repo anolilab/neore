@@ -23,6 +23,7 @@ import { revokeThreadGrants } from "./sharing";
 import { deleteThreadSecrets } from "../chat/lib/secret-requests";
 import { deleteToolApprovalRunsForThread } from "../chat/lib/tool-approval-cleanup";
 import { deleteGoalsForThread, endActiveGoals, hasLiveStream } from "../chat/goals/rows";
+import { deleteRetentionRow } from "../chat/lib/archive-retention-store";
 
 /**
  * Thread operations.
@@ -702,6 +703,7 @@ export const deleteAllForThreadIdAsync = internalMutation
             }
 
             await deleteThreadSummaries(ctx, args.threadId);
+            await deleteRetentionRow(ctx, args.threadId);
 
             // Its saved send claims hold its thread and message ids: they must not outlive it, but each claim stays as a "gone" record.
             if (await tombstoneStartClaimsOfThread(ctx, args.threadId)) {

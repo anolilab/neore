@@ -946,6 +946,7 @@ const policyLines = (entry: PolicyEntry): string[] => {
         `providers:     ${policy.providers ? policy.providers.allowed.join(", ") : "any"}`,
         `permissionCap: ${policy.permissionCap ?? "none"}`,
         `maxThreadMode: ${policy.maxThreadMode ?? "none"}`,
+        `retention:     ${policy.retention ? `archived chats are deleted after ${String(policy.retention.archivedDays)} days` : "none"}`,
     ];
 
     const settings = Object.entries(policy.settings ?? {});

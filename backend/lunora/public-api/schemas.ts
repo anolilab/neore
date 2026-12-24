@@ -49,6 +49,10 @@ export const zOrganizationPolicySchema = z.object({
     models: zAllowListSchema.optional(),
     permissionCap: z.enum(["off", "ask", "auto"]).optional(),
     providers: zAllowListSchema.optional(),
+    retention: z
+        .object({ archivedDays: z.union([z.literal(30), z.literal(90), z.literal(365)]) })
+        .optional()
+        .meta({ description: "Members' archived chats of the organization are deleted after this many days. Absent: never." }),
     schemaVersion: z.literal(1),
     settings: z.record(z.string(), z.object({ locked: z.boolean(), value: z.boolean() })).optional(),
 });
