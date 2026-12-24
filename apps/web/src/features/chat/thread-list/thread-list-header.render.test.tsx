@@ -55,6 +55,15 @@ vi.mock("@/features/auth/components/team/team-switcher", () => {
     return { default: () => <button type="button">Team switcher</button> };
 });
 
+// Whose past searches the sheet's field offers: nobody's here (`search-bar.render.test.tsx` covers them).
+vi.mock("./hooks/use-thread-list-cache", () => {
+    return { useCacheUserId: () => undefined };
+});
+
+vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
+    return { useImpersonating: () => false };
+});
+
 const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 const { default: ThreadListHeader } = await import("./thread-list-header");
 
@@ -166,9 +175,9 @@ describe("ThreadListHeader", () => {
         sharedView.canShow = false;
         render(<ThreadListHeader />);
 
-        const field = screen.getByRole("textbox", { name: "Search thread titles and summaries" });
+        const field = screen.getByRole("combobox", { name: "Search thread titles and summaries" });
 
-        expect(screen.getAllByRole("textbox")).toHaveLength(1);
+        expect(screen.getAllByRole("combobox")).toHaveLength(1);
         expect(field.className).toContain("text-base");
         expect(screen.getByRole("button", { name: "New Thread" })).toBeTruthy();
 
@@ -182,6 +191,6 @@ describe("ThreadListHeader", () => {
         session.organizations = [{ id: "o1" }];
         render(<ThreadListHeader />);
 
-        expect(screen.queryByRole("textbox")).toBeNull();
+        expect(screen.queryByRole("combobox")).toBeNull();
     });
 });

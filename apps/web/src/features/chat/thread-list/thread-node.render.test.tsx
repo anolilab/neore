@@ -225,18 +225,26 @@ vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
 
 /** The thread whose options menu the list has open, as the context-menu key sets it. */
 const uiState = vi.hoisted(() => {
-    return { optionsMenuThreadId: null as string | null };
+    return { optionsMenuThreadId: null as string | null, searchQuery: "" };
 });
 
 vi.mock("./stores/thread-list-ui-store", () => {
     return {
         selectSetShowManageTagsDialog: () => {},
-        useThreadListUIStore: (selector: (state: Record<string, unknown>) => unknown) =>
-            selector({ optionsMenuThreadId: uiState.optionsMenuThreadId, setOptionsMenuThreadId: () => {}, setRenameThreadId: () => {} }),
+        useThreadListUIStore: Object.assign(
+            (selector: (state: Record<string, unknown>) => unknown) =>
+                selector({ optionsMenuThreadId: uiState.optionsMenuThreadId, setOptionsMenuThreadId: () => {}, setRenameThreadId: () => {} }),
+            {
+                getState: () => {
+                    return { searchQuery: uiState.searchQuery, searchType: "threads" };
+                },
+            },
+        ),
     };
 });
 
 const { default: ThreadNode } = await import("./thread-node");
+const { readRecentSearches, setRecentSearchAccount } = await import("./lib/recent-searches");
 const { isOwnAvatarSource } = await import("./thread-participants");
 const { KeyboardSelectionProvider } = await import("./contexts/keyboard-selection-context");
 
@@ -318,6 +326,28 @@ const RowHost = () => {
 
 // jsdom has no layout, so nothing has a client rect; the focus-handoff helpers ask whether a control is drawn (`thread-search-target.ts`).
 Object.defineProperty(Element.prototype, "getClientRects", { configurable: true, value: () => [{}] });
+
+describe("ThreadNode opened from a search", () => {
+    afterEach(() => {
+        cleanup();
+        uiState.searchQuery = "";
+        setRecentSearchAccount(undefined);
+        localStorage.clear();
+    });
+
+    it("keeps the search as its title link opens the chat, and nothing when no search runs", () => {
+        setRecentSearchAccount("alice");
+        render(<ThreadNode {...baseProps} />);
+        fireEvent.click(screen.getByRole("link", { name: "Quarterly plan" }));
+
+        expect(readRecentSearches("alice")).toStrictEqual([]);
+
+        uiState.searchQuery = "quarter";
+        fireEvent.click(screen.getByRole("link", { name: "Quarterly plan" }));
+
+        expect(readRecentSearches("alice")).toStrictEqual([{ query: "quarter", type: "threads" }]);
+    });
+});
 
 describe("ThreadNode delete confirmation", () => {
     beforeEach(() => {

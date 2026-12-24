@@ -7932,6 +7932,7 @@ msgstr "{0}をクリア"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 msgid "Clear all"
 msgstr "すべてクリア"
 
@@ -23353,6 +23354,7 @@ msgstr "メッセージ..."
 
 #: src/components/command-palette.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Messages"
 msgstr "メッセージ"
@@ -29176,6 +29178,10 @@ msgstr "? キーでキーボードショートカットを表示"
 msgid "Press Ctrl/Cmd+Enter to send"
 msgstr "送信するには Ctrl/Cmd+Enter を押してください"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Press Delete to remove a search"
+msgstr "Delete キーで検索を削除"
+
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "Press enter or space to select a node. Press delete to remove it and escape to cancel."
 msgstr "Enter キーまたはスペースキーでノードを選択します。Delete キーで削除、Esc キーでキャンセルします。"
@@ -30622,6 +30628,14 @@ msgstr "最近のメッセージ"
 msgid "Recent Registrations"
 msgstr "最近の登録"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Recent searches"
+msgstr "最近の検索"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Recent searches cleared"
+msgstr "最近の検索を消去しました"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Recently Created"
 msgstr "最近作成"
@@ -31081,6 +31095,14 @@ msgstr "「{0}」を削除しますか？"
 msgid "Remove “{0}”?"
 msgstr "「{0}」を削除しますか？"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" from recent searches"
+msgstr "最近の検索から「{query}」を削除"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" in messages from recent searches"
+msgstr "最近の検索からメッセージ内の「{query}」を削除"
+
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
 #. placeholder {0}: provider.name
@@ -31342,6 +31364,10 @@ msgstr "削除済み"
 #: src/features/develop/components/files-tab.tsx
 msgid "Removed"
 msgstr "削除しました"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Removed \"{query}\""
+msgstr "「{query}」を削除しました"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Removed from favorites"

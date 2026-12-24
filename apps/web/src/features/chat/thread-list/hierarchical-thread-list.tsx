@@ -49,6 +49,7 @@ import useStableCallback from "./hooks/use-stable-callback";
 import useThreadGroups from "./hooks/use-thread-groups";
 import useThreadHandlers from "./hooks/use-thread-handlers";
 import useThreadListKeyboard from "./hooks/use-thread-list-keyboard";
+import { recordCurrentSearch } from "./lib/recent-searches";
 import { ancestorsOf, countSections, EMPTY_SECTION_COUNTS, filterGroupsBySection, groupsToOpenOnPick, sameSectionCounts } from "./lib/section-filter";
 import { renameFocusTarget } from "./rename-focus-target";
 import RenameThreadDialog from "./rename-thread-dialog";
@@ -900,6 +901,8 @@ const HierarchicalThreadList: FC<
         flattenedThreads,
         navigate: useCallback(
             ({ threadId }: { threadId: string }) => {
+                recordCurrentSearch();
+
                 // Use startTransition to make thread switch non-blocking
                 startTransition(() => {
                     navigate({

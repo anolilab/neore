@@ -7932,6 +7932,7 @@ msgstr "清除{0}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 msgid "Clear all"
 msgstr "全部清除"
 
@@ -23353,6 +23354,7 @@ msgstr "输入消息..."
 
 #: src/components/command-palette.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Messages"
 msgstr "消息"
@@ -29176,6 +29178,10 @@ msgstr "按 ? 查看键盘快捷键"
 msgid "Press Ctrl/Cmd+Enter to send"
 msgstr "按 Ctrl/Cmd+Enter 发送"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Press Delete to remove a search"
+msgstr "按 Delete 键移除搜索"
+
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "Press enter or space to select a node. Press delete to remove it and escape to cancel."
 msgstr "按回车键或空格键选择节点。按 Delete 键删除，按 Esc 键取消。"
@@ -30622,6 +30628,14 @@ msgstr "最近的消息"
 msgid "Recent Registrations"
 msgstr "最近注册"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Recent searches"
+msgstr "最近搜索"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Recent searches cleared"
+msgstr "已清除最近搜索"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Recently Created"
 msgstr "最近创建"
@@ -31081,6 +31095,14 @@ msgstr "移除“{0}”？"
 msgid "Remove “{0}”?"
 msgstr "移除“{0}”？"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" from recent searches"
+msgstr "从最近搜索中移除“{query}”"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" in messages from recent searches"
+msgstr "从最近搜索中移除消息中的“{query}”"
+
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
 #. placeholder {0}: provider.name
@@ -31342,6 +31364,10 @@ msgstr "已移除"
 #: src/features/develop/components/files-tab.tsx
 msgid "Removed"
 msgstr "已移除"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Removed \"{query}\""
+msgstr "已移除“{query}”"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Removed from favorites"

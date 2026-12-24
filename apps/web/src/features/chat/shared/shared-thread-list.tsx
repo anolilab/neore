@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { toast } from "sonner";
 
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { recordCurrentSearch } from "@/features/chat/thread-list/lib/recent-searches";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { isOwnAvatarSource } from "@/features/chat/thread-list/thread-participants";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -297,6 +298,7 @@ const SharedThreadList: FC = () => {
     const handleOpen = (row: SharedThreadRow, event: MouseEvent) => {
         // The chat lives on its owner's shard: every call about it goes there from here on.
         registerThreadShard(row.threadId, row.ownerId);
+        recordCurrentSearch("threads");
 
         // Ctrl, Cmd, Shift, Alt and the middle button are the browser's (a new tab or window), as on a Mine row's title link; the
         // chat opens there and reads its own access.

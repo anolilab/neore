@@ -8,6 +8,7 @@ import { carriesFileQuote } from "@/features/chat/files/file-quote";
 import { scrollToMessage } from "@/features/chat/thread/message-list";
 
 import { useShownSearchQuery } from "./contexts/search-query-context";
+import { recordCurrentSearch } from "./lib/recent-searches";
 import { buildMatchSnippet } from "./utilities";
 
 /** Enough to tell the hits apart without turning one result into a wall of text. */
@@ -41,6 +42,7 @@ const MessageSearchMatches: FC<MessageSearchMatchesProps> = ({ matches, threadId
     }
 
     const handleOpen = (match: RelevantMessage) => {
+        recordCurrentSearch();
         void router.navigate({ hash: `message-${match._id}`, params: { threadId }, search: {}, to: "/chat/$threadId" });
         scrollToMessage(match._id, { position: { order: match.order, stepOrder: match.stepOrder }, threadId });
     };

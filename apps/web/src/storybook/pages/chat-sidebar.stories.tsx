@@ -175,7 +175,7 @@ export const Search: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
 
-        const field = await root.findByRole("textbox", { name: "Search thread titles and summaries" }, PAGE_WAIT);
+        const field = await root.findByRole("combobox", { name: "Search thread titles and summaries" }, PAGE_WAIT);
 
         await userEvent.type(field, "launch");
         await expect(field).toHaveValue("launch");
@@ -183,6 +183,47 @@ export const Search: Story = {
         await waitFor(() => expect(root.queryByRole("link", { name: "Pricing page copy" })).not.toBeInTheDocument(), PAGE_WAIT);
         // The section bar steps aside while a search runs: it looks through every thread.
         await waitFor(() => expect(root.queryByRole("group", { name: "Thread sections (shift-click to show several)" })).not.toBeInTheDocument());
+    },
+};
+
+/** What the signed-in persona (`user_pro`) searched before, on this device. */
+const RECENT_SEARCHES = [
+    { query: "launch", type: "threads" },
+    { query: "refund policy", type: "messages" },
+    { query: "pricing page copy for the enterprise plan with annual billing and seat discounts", type: "threads" },
+    { query: "design agency", type: "threads" },
+];
+
+const RECENT_SEARCHES_KEY = "neore-recent-searches:user_pro";
+
+/** The empty search field offers the past searches: the arrows move through them and Enter runs one again. */
+export const RecentSearches: Story = {
+    beforeEach: () => {
+        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(RECENT_SEARCHES));
+
+        return () => {
+            localStorage.removeItem(RECENT_SEARCHES_KEY);
+        };
+    },
+    play: async ({ canvasElement }) => {
+        const root = within(canvasElement.ownerDocument.body);
+
+        // A phone's field is in the sidebar sheet.
+        if (globalThis.matchMedia("(max-width: 767px)").matches) {
+            const toggles = await root.findAllByRole("button", { name: "Toggle Sidebar" }, PAGE_WAIT);
+
+            await userEvent.click(toggles[0] as HTMLElement);
+        }
+
+        const field = await root.findByRole("combobox", { name: "Search thread titles and summaries" }, PAGE_WAIT);
+
+        await userEvent.click(field);
+
+        const list = await root.findByRole("listbox", { name: "Recent searches" }, PAGE_WAIT);
+
+        await expect(within(list).getAllByRole("option")).toHaveLength(RECENT_SEARCHES.length);
+        await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+        await expect(within(list).getByRole("option", { name: /refund policy/ })).toHaveAttribute("aria-selected", "true");
     },
 };
 

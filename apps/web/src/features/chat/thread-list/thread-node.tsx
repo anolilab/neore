@@ -91,6 +91,7 @@ import { useThreadStateActions } from "./hooks/use-thread-state-actions";
 import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
+import { recordCurrentSearch } from "./lib/recent-searches";
 import { hasUnreadReply, isSnoozed } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
 import SortableThreadItem from "./sortable-thread-item";
@@ -329,6 +330,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const hasDraft = useChatHasDraft(node.threadId) && splitViewEnabled;
     // On a page with no chat open there is no split view to add a pane to: the chat opens as the page's own, then.
     const handleOpenInSplitView = useCallback(() => {
+        recordCurrentSearch();
+
         const open = async () => {
             let result: PaneOpenResult | undefined;
 
@@ -637,6 +640,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <DropdownMenuItem
                     aria-label={named(t`Open in new window`)}
                     onClick={() => {
+                        recordCurrentSearch();
                         void openThreadWindow(node.threadId);
                     }}
                 >
@@ -868,13 +872,15 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     useSplitLayoutStore.getState().dispatch({ threadId: node.threadId, type: "show" });
                 }
 
-                // The title is a link and navigates by itself.
-                if ((e.target as HTMLElement).closest("a")) {
+                // Prevent navigation when dialogs are open
+                if (showDeleteDialog || showMoveToProjectDialog) {
                     return;
                 }
 
-                // Prevent navigation when dialogs are open
-                if (showDeleteDialog || showMoveToProjectDialog) {
+                recordCurrentSearch();
+
+                // The title is a link and navigates by itself.
+                if ((e.target as HTMLElement).closest("a")) {
                     return;
                 }
 
@@ -1340,6 +1346,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         }
 
                         if (!isSelectionMode) {
+                            recordCurrentSearch();
+
                             if (isActive) {
                                 return;
                             }

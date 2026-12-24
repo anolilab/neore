@@ -7932,6 +7932,7 @@ msgstr "Effacer {0}"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-multi-select.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 msgid "Clear all"
 msgstr "Tout effacer"
 
@@ -23353,6 +23354,7 @@ msgstr "Message..."
 
 #: src/components/command-palette.tsx
 #: src/features/chat/sharing/shared-thread-page.tsx
+#: src/features/chat/thread-list/recent-searches-list.tsx
 #: src/features/chat/thread-list/search-type-switch.tsx
 msgid "Messages"
 msgstr "Messages"
@@ -29176,6 +29178,10 @@ msgstr "Appuyez sur ? pour afficher les raccourcis clavier"
 msgid "Press Ctrl/Cmd+Enter to send"
 msgstr "Appuyez sur Ctrl/Cmd+Entrée pour envoyer"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Press Delete to remove a search"
+msgstr "Appuyez sur Suppr pour retirer une recherche"
+
 #: src/features/workflow/hooks/use-canvas-aria-labels.ts
 msgid "Press enter or space to select a node. Press delete to remove it and escape to cancel."
 msgstr "Appuyez sur Entrée ou Espace pour sélectionner un nœud. Appuyez sur Suppr pour le supprimer et sur Échap pour annuler."
@@ -30622,6 +30628,14 @@ msgstr "Messages récents"
 msgid "Recent Registrations"
 msgstr "Inscriptions récentes"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Recent searches"
+msgstr "Recherches récentes"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Recent searches cleared"
+msgstr "Recherches récentes effacées"
+
 #: src/features/skills/components/skill-list.tsx
 msgid "Recently Created"
 msgstr "Créées récemment"
@@ -31081,6 +31095,14 @@ msgstr "Supprimer « {0} » ?"
 msgid "Remove “{0}”?"
 msgstr "Supprimer « {0} » ?"
 
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" from recent searches"
+msgstr "Retirer \"{query}\" des recherches récentes"
+
+#: src/features/chat/thread-list/recent-searches-list.tsx
+msgid "Remove \"{query}\" in messages from recent searches"
+msgstr "Retirer \"{query}\" dans les messages des recherches récentes"
+
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
 #. placeholder {0}: provider.name
@@ -31342,6 +31364,10 @@ msgstr "supprimé"
 #: src/features/develop/components/files-tab.tsx
 msgid "Removed"
 msgstr "Supprimé"
+
+#: src/features/chat/thread-list/search-bar.tsx
+msgid "Removed \"{query}\""
+msgstr "\"{query}\" retiré"
 
 #: src/features/prompts/components/prompt-list.tsx
 msgid "Removed from favorites"
