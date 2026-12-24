@@ -3,6 +3,7 @@
 //
 //   node scripts/host-bundle.mjs build <rust-target>...   build, check and copy binaries
 //   node scripts/host-bundle.mjs refusal <rust-target>...  prove the keyring check would refuse the pairing half
+//   node scripts/host-bundle.mjs imports <file>...   fail if a Windows binary imports a C runtime DLL (a build checks its own)
 //   node scripts/host-bundle.mjs sign   Developer ID sign the macOS binaries (macOS only; skipped without CSC_LINK)
 //   node scripts/host-bundle.mjs manifest [--allow-partial]   hash what is in host-bundle/ and write manifest.json
 //
@@ -20,6 +21,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { checkStaticRuntime } from "./pe-imports.mjs";
 
 // Keep in step with `TARGETS` (servers) and `COMPUTER_TARGETS` in packages/device-core/src/install.rs: the Rust side
 // refuses any other name, and installs only the server list on a server.
@@ -81,6 +84,24 @@ const linkedForbidden = (triple, features) =>
 
 const KEYLESS = ["--no-default-features", "--features", "agent"];
 
+/**
+ * A Windows binary must carry its own C runtime (`.cargo/config.toml` sets `+crt-static`): a clean Windows 10 or 11 has no
+ * `VCRUNTIME140.dll`, and the program would not start. Reads the import table, so it needs no Windows to run.
+ */
+const requireStaticRuntime = (file) => {
+    let found;
+
+    try {
+        found = checkStaticRuntime(file);
+    } catch (error) {
+        fail(error instanceof Error ? error.message : String(error));
+    }
+
+    if (found.length > 0) {
+        fail(`${file} imports ${found.join(", ")}, which a clean Windows install does not have; the C runtime must link statically (.cargo/config.toml)`);
+    }
+};
+
 const build = (triple) => {
     if (!TARGETS.includes(triple)) {
         fail(`${triple} is not a host target (${TARGETS.join(", ")})`);
@@ -119,6 +140,10 @@ const build = (triple) => {
                 fail(`cannot tell whether ${built} is statically linked: the \`file\` command is missing`);
             }
         }
+    }
+
+    if (isWindows(triple)) {
+        requireStaticRuntime(built);
     }
 
     mkdirSync(bundle, { recursive: true });
@@ -240,10 +265,13 @@ if (command === "build" && rest.length > 0) {
     rest.forEach(build);
 } else if (command === "refusal" && rest.length > 0) {
     rest.forEach(proveRefusal);
+} else if (command === "imports" && rest.length > 0) {
+    rest.forEach(requireStaticRuntime);
+    console.log(`host-bundle: ${rest.join(", ")} import no C runtime DLL`);
 } else if (command === "sign") {
     sign();
 } else if (command === "manifest") {
     manifest(rest.includes("--allow-partial"));
 } else {
-    fail("usage: host-bundle.mjs build <rust-target>... | refusal <rust-target>... | sign | manifest [--allow-partial]");
+    fail("usage: host-bundle.mjs build <rust-target>... | refusal <rust-target>... | imports <windows-exe>... | sign | manifest [--allow-partial]");
 }
