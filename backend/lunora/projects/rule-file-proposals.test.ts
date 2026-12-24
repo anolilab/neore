@@ -17,14 +17,18 @@ import { listProjectRuleFiles, setProjectRuleFiles, setRuleFileOrgAccess } from 
 import { DELETION_MARKER_URL } from "./repositories";
 import { createRuleFileProposal, decideRuleFileProposal, getRuleFileProposal, listRuleFileProposals } from "./rule-file-proposals";
 
-const { impersonation, meanwhile, organizations, sessionFrom } = vi.hoisted(() => {
+const { cleaned, impersonation, meanwhile, organizations, sessionFrom } = vi.hoisted(() => {
     const memberOf = new Map<string, { id: string; role: string }>();
     const acting: { by: string | undefined } = { by: undefined };
 
     // What someone else does between a read and the write that follows it, once.
     const between: { recorded?: (ctx: any) => Promise<unknown>; settle?: (ctx: any) => Promise<unknown> } = {};
 
+    // What the database holds once the history cleanup has run.
+    const afterCleanup: { events?: any[]; proposals?: any[] } = {};
+
     return {
+        cleaned: afterCleanup,
         impersonation: acting,
         meanwhile: between,
         organizations: memberOf,
@@ -74,9 +78,6 @@ vi.mock("../content-proposals/rows", async (importOriginal) => {
         },
     };
 });
-
-/** What the database holds once the history cleanup has run. */
-const cleaned = vi.hoisted(() => ({}) as { events?: any[]; proposals?: any[] });
 
 vi.mock("../sharing-history/record", async (importOriginal) => {
     const original = await importOriginal<typeof import("../sharing-history/record")>();
