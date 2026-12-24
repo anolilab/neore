@@ -275,6 +275,15 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
         return vectorId === undefined ? [] : [{ kind, vectorId }];
     });
 
+    const dropHeldVectors = async (): Promise<void> => {
+        await ctx.runMutation(internal.agent.thread_search.commitThreadSearch, {
+            clear: held,
+            embedded: [],
+            organizationId: state.organizationId,
+            threadId: args.threadId,
+        });
+    };
+
     // A chat moved into an organization (`recheck`) keeps no vector its lists refuse, whatever the plan would change.
     if (
         args.recheck === true &&
@@ -282,12 +291,7 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
         state.organizationId !== null &&
         (await embeddingRefusal(ctx, state.userId, state.organizationId)) === "organization"
     ) {
-        await ctx.runMutation(internal.agent.thread_search.commitThreadSearch, {
-            clear: held,
-            embedded: [],
-            organizationId: state.organizationId,
-            threadId: args.threadId,
-        });
+        await dropHeldVectors();
 
         return;
     }
@@ -311,12 +315,7 @@ export const runThreadSearchSync = async (ctx: ActionCtx, args: { changed: Searc
 
         // The organization's refusal also takes the vectors the chat still holds: they were embedded under another one's permission.
         if (refusal === "organization" && held.length > 0) {
-            await ctx.runMutation(internal.agent.thread_search.commitThreadSearch, {
-                clear: held,
-                embedded: [],
-                organizationId: state.organizationId,
-                threadId: args.threadId,
-            });
+            await dropHeldVectors();
         }
 
         texts = [];
