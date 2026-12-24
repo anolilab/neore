@@ -4637,7 +4637,7 @@ export const schema = defineSchema({
      */
     taskSuggestions: defineTable({
         createdAt: v.number(),
-        // The proposed schedule, in the task's format (5-field UTC cron).
+        // The proposed schedule, in the task's format (5-field cron), read in `timezone`.
         cronExpression: v.string(),
         // Set with `status` when the person accepts or dismisses.
         decidedAt: v.optional(v.number()),
@@ -4647,6 +4647,8 @@ export const schema = defineSchema({
         status: vTaskSuggestionStatus,
         // The task an accept created.
         taskId: v.optional(v.id("tasks")),
+        // The IANA zone the person had when it was proposed, which the schedule is meant in; unset is UTC.
+        timezone: v.optional(v.string()),
         title: v.string(),
         userId: v.string(),
     })

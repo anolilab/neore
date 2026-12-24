@@ -65,6 +65,15 @@ describe(followUpProblem, () => {
         expect(followUpProblem(reminder(at(fiveYears + 1)), NOW)).toContain("five years");
     });
 
+    it("takes a recurring task only with the zone its schedule is meant in", () => {
+        const task = { cron: "0 9 * * 1", instructions: "Summarise last week", kind: "task" as const, title: "Weekly" };
+
+        expect(followUpProblem({ ...task, timezone: "Europe/Berlin" }, NOW)).toBeUndefined();
+        expect(followUpProblem(task, NOW)).toContain("IANA name");
+        expect(followUpProblem({ ...task, timezone: "Berlin time" }, NOW)).toContain("IANA name");
+        expect(followUpProblem({ ...reminder("2026-02-28T09:00:00Z"), timezone: "Europe/Berlin" }, NOW)).toBeUndefined();
+    });
+
     it("refuses a reminder on a date that does not exist, instead of setting it for the next real day", () => {
         expect(followUpProblem(reminder("2026-02-30T09:00:00Z"), NOW)).toContain("ISO 8601");
         expect(followUpProblem(reminder("2026-04-31T09:00:00+02:00"), NOW)).toContain("ISO 8601");

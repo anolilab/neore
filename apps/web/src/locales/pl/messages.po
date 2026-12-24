@@ -33466,8 +33466,12 @@ msgid "Schedule"
 msgstr "Harmonogram"
 
 #: src/features/chat/thread/follow-up-details.tsx
-msgid "Schedule (UTC): {cron}"
-msgstr ""
+msgid "Schedule ({scheduleZone}): {cron}"
+msgstr "Harmonogram ({scheduleZone}): {cron}"
+
+#: src/features/chat/thread/follow-up-details.tsx
+#~ msgid "Schedule (UTC): {cron}"
+#~ msgstr ""
 
 #. placeholder {0}: trigger.schedule ?? ""
 #: src/features/skills/components/bundle-export-dialog.tsx

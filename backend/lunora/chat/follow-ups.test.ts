@@ -221,6 +221,7 @@ describe("createFollowUp", () => {
             cron: "0 8 * * 1",
             instructions: "Summarise last week's notes",
             kind: "task",
+            timezone: "Europe/Berlin",
             title: "Weekly notes",
             when: undefined,
         });
@@ -236,6 +237,7 @@ describe("createFollowUp", () => {
             instructions: "Summarise last week's notes",
             recurring: true,
             sourceThreadId: threadId,
+            timezone: "Europe/Berlin",
             title: "Weekly notes",
         });
         expect(await rowsOf("triggers", A)).toHaveLength(0);
@@ -325,8 +327,8 @@ describe("createFollowUp", () => {
         const threadId = await seedThread(A);
 
         expect(await create(A, threadId, { when: "2099-01-01T09:00:00" })).toMatchObject({ status: "refused" });
-        expect(await create(A, threadId, { cron: "* * * * *", kind: "task", when: undefined })).toMatchObject({ status: "refused" });
-        expect(await create(A, threadId, { cron: "0 0 30 2 *", kind: "task", when: undefined })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { cron: "* * * * *", kind: "task", timezone: "UTC", when: undefined })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { cron: "0 0 30 2 *", kind: "task", timezone: "UTC", when: undefined })).toMatchObject({ status: "refused" });
         expect(await create(A, threadId, { cron: "0 8 * * 1" })).toMatchObject({ status: "refused" });
         expect(await rowsOf("triggers", A)).toHaveLength(0);
         expect(await rowsOf("tasks", A)).toHaveLength(0);
@@ -405,7 +407,7 @@ describe("createFollowUp", () => {
 
                 return rows.filter((row) => row.scope === "agent-follow-up");
             });
-        const task = { cron: "0 8 * * 1", kind: "task", toolCallId: "call-rollback", when: undefined };
+        const task = { cron: "0 8 * * 1", kind: "task", timezone: "UTC", toolCallId: "call-rollback", when: undefined };
 
         await expect(create(A, threadId, task)).rejects.toThrow();
         expect(await claims()).toHaveLength(0);
@@ -429,7 +431,7 @@ describe("createFollowUp", () => {
             const result =
                 index % 2 === 0
                     ? await create(A, threadId, { when: reminderIn(index + 2) })
-                    : await create(A, threadId, { cron: "0 8 * * 1", kind: "task", title: `Task ${String(index)}`, when: undefined });
+                    : await create(A, threadId, { cron: "0 8 * * 1", kind: "task", timezone: "UTC", title: `Task ${String(index)}`, when: undefined });
 
             expect(result.status).toBe("created");
         }
@@ -516,7 +518,7 @@ describe("createFollowUp", () => {
         const threadId = await seedThread(A);
 
         expect(await create(A, threadId, { toolCallId: "call-guest" })).toMatchObject({ status: "refused" });
-        expect(await create(A, threadId, { cron: "0 8 * * 1", kind: "task", toolCallId: "call-guest-2", when: undefined })).toMatchObject({
+        expect(await create(A, threadId, { cron: "0 8 * * 1", kind: "task", timezone: "UTC", toolCallId: "call-guest-2", when: undefined })).toMatchObject({
             status: "refused",
         });
         expect(await rowsOf("triggers", A)).toHaveLength(0);
@@ -582,7 +584,7 @@ describe("createFollowUp retried after its claim expired", () => {
 
         const threadId = await seedThread(A);
         const reminder = { toolCallId: "call-reminder", when: reminderIn(5) };
-        const task = { cron: "0 8 * * 1", kind: "task", toolCallId: "call-task", when: undefined };
+        const task = { cron: "0 8 * * 1", kind: "task", timezone: "UTC", toolCallId: "call-task", when: undefined };
 
         expect(await statusOf(A, threadId, reminder)).toBe("created");
         expect(await statusOf(A, threadId, task)).toBe("created");
@@ -810,7 +812,7 @@ describe("the cap on agent-created follow-ups is counted with bounded reads", ()
         // Where several people share a database (the harness, a shard that is not one person's) another's rows must not count or crowd.
         await seedRecurringTasks(B, 150);
 
-        expect(await statusOf(A, threadId, { cron: "0 8 * * 1", kind: "task", when: undefined })).toBe("created");
+        expect(await statusOf(A, threadId, { cron: "0 8 * * 1", kind: "task", timezone: "UTC", when: undefined })).toBe("created");
         expect(await statusOf(A, threadId, { when: reminderIn(3) })).toBe("created");
     });
 
@@ -822,7 +824,7 @@ describe("the cap on agent-created follow-ups is counted with bounded reads", ()
         // More switched-on watchers than any person's own caps allow: the count cannot be trusted, so nothing more is created.
         await seedTriggers(A, 120, { enabled: true });
 
-        const task = await create(A, threadId, { cron: "0 8 * * 1", kind: "task", when: undefined });
+        const task = await create(A, threadId, { cron: "0 8 * * 1", kind: "task", timezone: "UTC", when: undefined });
 
         expect(task.status).toBe("refused");
         expect(task.reason).toContain(String(MAX_AGENT_AUTOMATIONS));
