@@ -361,7 +361,7 @@ interface StreamEvent {
     output?: unknown;
     status?: string;
     text?: string;
-    type: "status" | "node_start" | "node_complete" | "node_error" | "text_chunk" | "complete" | "error";
+    type: "status" | "node_start" | "node_complete" | "node_error" | "node_skipped" | "text_chunk" | "complete" | "error";
     usage?: {
         completionTokens: number;
         promptTokens: number;
@@ -494,6 +494,14 @@ export const useWorkflowStreamingExecution = (projectId: string | undefined) => 
                                         setNodeExecutionStatus(event.nodeId, "failed", {
                                             error: event.error,
                                         });
+                                    }
+
+                                    break;
+                                }
+
+                                case "node_skipped": {
+                                    if (event.nodeId) {
+                                        setNodeExecutionStatus(event.nodeId, "skipped");
                                     }
 
                                     break;

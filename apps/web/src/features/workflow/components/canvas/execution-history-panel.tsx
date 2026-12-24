@@ -18,7 +18,7 @@ import { Badge } from "@ui/components/badge";
 import { Button } from "@ui/components/button";
 import { ScrollArea } from "@ui/components/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui/components/tooltip";
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Clock, History, Loader2, X, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Clock, History, Loader2, MinusCircle, X, XCircle } from "lucide-react";
 import { useState } from "react";
 
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -64,6 +64,7 @@ const statusConfig: Record<string, StatusConfigEntry> = {
     failed: { color: "text-red-500", icon: <AlertCircle aria-hidden="true" className="size-3.5" />, label: msg`Failed` },
     pending: pendingStatusConfig,
     running: { color: "text-blue-500", icon: <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />, label: msg`Running` },
+    skipped: { color: "text-muted-foreground", icon: <MinusCircle aria-hidden="true" className="size-3.5" />, label: msg`Skipped` },
 };
 
 /** `status` is a free-form string from the backend; unknown values render as "Pending". */
