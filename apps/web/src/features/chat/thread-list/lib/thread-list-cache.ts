@@ -129,7 +129,7 @@ const PIN_FIELDS = ["_id"] as const;
 const ORDER_FIELDS = ["_id", "order"] as const;
 const RELATIONSHIP_FIELDS = ["branchPoint", "branchType", "createdAt", "parentThreadId", "threadId"] as const;
 const TAG_FIELDS = ["_id", "color", "name", "order"] as const;
-const COLLECTION_FIELDS = ["_id", "color", "createdAt", "name", "pinnedAt", "updatedAt"] as const;
+const COLLECTION_FIELDS = ["_id", "color", "createdAt", "icon", "name", "pinnedAt", "tinted", "updatedAt"] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 

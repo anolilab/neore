@@ -44,13 +44,13 @@ export const THREAD_TAG_ICON_CLASSES: Record<ThreadTagColor, string> = {
 
 /** A light shade behind a whole section, per palette key: light enough that its rows read as they do without it. */
 export const THREAD_TAG_TINT_CLASSES: Record<ThreadTagColor, string> = {
-    amber: "bg-amber-500/7 dark:bg-amber-500/10",
-    blue: "bg-blue-500/7 dark:bg-blue-500/10",
-    gray: "bg-zinc-500/7 dark:bg-zinc-500/10",
-    green: "bg-green-500/7 dark:bg-green-500/10",
-    orange: "bg-orange-500/7 dark:bg-orange-500/10",
-    pink: "bg-pink-500/7 dark:bg-pink-500/10",
-    red: "bg-red-500/7 dark:bg-red-500/10",
-    teal: "bg-teal-500/7 dark:bg-teal-500/10",
-    violet: "bg-violet-500/7 dark:bg-violet-500/10",
+    amber: "bg-amber-500/3 shadow-[inset_2px_0_0_var(--color-amber-500)] dark:bg-amber-500/10",
+    blue: "bg-blue-500/3 shadow-[inset_2px_0_0_var(--color-blue-500)] dark:bg-blue-500/10",
+    gray: "bg-zinc-500/3 shadow-[inset_2px_0_0_var(--color-zinc-500)] dark:bg-zinc-500/10",
+    green: "bg-green-500/3 shadow-[inset_2px_0_0_var(--color-green-500)] dark:bg-green-500/10",
+    orange: "bg-orange-500/3 shadow-[inset_2px_0_0_var(--color-orange-500)] dark:bg-orange-500/10",
+    pink: "bg-pink-500/3 shadow-[inset_2px_0_0_var(--color-pink-500)] dark:bg-pink-500/10",
+    red: "bg-red-500/3 shadow-[inset_2px_0_0_var(--color-red-500)] dark:bg-red-500/10",
+    teal: "bg-teal-500/3 shadow-[inset_2px_0_0_var(--color-teal-500)] dark:bg-teal-500/10",
+    violet: "bg-violet-500/3 shadow-[inset_2px_0_0_var(--color-violet-500)] dark:bg-violet-500/10",
 };

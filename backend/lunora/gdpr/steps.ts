@@ -289,8 +289,10 @@ export const collectThreadCollections = internalQuery
                 _id: v.string(),
                 color: v.string(),
                 createdAt: v.number(),
+                icon: v.optional(v.string()),
                 name: v.string(),
                 pinnedAt: v.optional(v.number()),
+                tinted: v.optional(v.boolean()),
                 updatedAt: v.number(),
             }),
         ),
@@ -306,8 +308,10 @@ export const collectThreadCollections = internalQuery
                 _id: collection._id as string,
                 color: collection.color,
                 createdAt: collection.createdAt,
+                ...(collection.icon !== undefined && { icon: collection.icon }),
                 name: collection.name,
                 ...(collection.pinnedAt !== undefined && { pinnedAt: collection.pinnedAt }),
+                ...(collection.tinted !== undefined && { tinted: collection.tinted }),
                 updatedAt: collection.updatedAt,
             };
         });
