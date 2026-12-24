@@ -111,6 +111,20 @@ describe("a session's terminals", () => {
         expect(await answerTo(server.agent, 5)).toMatchObject({ error: { code: -32_601 } });
     });
 
+    it("count as running for a move only while the command runs, not once it exited without being released", async () => {
+        const { finish, host } = fakeHost();
+        const { agent, session } = await open({ gate: allow([]), host });
+
+        expect(session.terminalCount()).toBe(0);
+        await busy(agent, session);
+        create(agent, 5);
+        await answerTo(agent, 5);
+        expect(session.terminalCount()).toBe(1);
+
+        finish({ exitCode: 0, signal: null });
+        await expect.poll(() => session.terminalCount()).toBe(0);
+    });
+
     it("are not offered where the computer could not start one", async () => {
         const unavailable = await open({ gate: allow([]), host: { ...fakeHost().host, available: () => false } });
 

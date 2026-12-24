@@ -2723,6 +2723,10 @@ msgstr "运行的对话会归入此项目。将任务移到其他项目会新建
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
 msgstr "机器人在多次聊天之间保留的沙盒。空闲时暂停，暂停期间不计费。"
 
+#: src/features/chat/host/worktree-reasons.ts
+msgid "A second folder of this worktree, ending in .undo, is beside it on your computer and holds work. Move that folder somewhere else, then try again."
+msgstr "在你的电脑上，此工作树旁边还有一个以 .undo 结尾的文件夹，其中包含工作内容。请先将该文件夹移到别处，然后重试。"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "A server found in a folder's file is added to your whole account, not only to that folder."
 msgstr "在文件夹的文件中找到的服务器会添加到你的整个账户，而不仅限于该文件夹。"

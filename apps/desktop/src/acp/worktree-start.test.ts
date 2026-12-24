@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -293,6 +293,52 @@ describe("the folder a start runs in", () => {
             phrase: "worktrees are not available on a server",
         });
         expect(existsSync(`${folder}.neore-worktrees`)).toBe(false);
+    });
+});
+
+describe("a worktree whose folder an undo the app stopped in left under its other name", () => {
+    const setAside = async () => {
+        const folder = await makeRepo();
+        const made = await createWorktree({ folderPath: folder, id: ID, live: 0 }, roomy);
+
+        if (made.status !== "created") {
+            throw new Error("not created");
+        }
+
+        await writeFile(path.join(made.path, "mine.txt"), "my work\n");
+        await rename(made.path, `${made.path}.undo`);
+
+        const known: AcpWorktree = {
+            branch: made.branch,
+            containerDev: made.container.dev,
+            containerIno: made.container.ino,
+            createdAt: 1,
+            folderId: requestOf(folder).folderId,
+            id: ID,
+            path: made.path,
+            threadId: requestOf(folder).threadId,
+        };
+
+        return { core: fakeCore(folder, [known]), folder, path: made.path };
+    };
+
+    it("starts in that folder, with the work in it, and makes no new one", async () => {
+        const { core, folder, path: root } = await setAside();
+        const create = vi.fn();
+
+        await expect(resolveStartFolder(requestOf(folder), core, { create })).resolves.toMatchObject({ folder: root, kind: "worktree" });
+        expect(readFileSync(path.join(root, "mine.txt"), "utf8")).toBe("my work\n");
+        expect(create).not.toHaveBeenCalled();
+    });
+
+    it("refuses in a fixed phrase, and forgets nothing, when something is at the path too", async () => {
+        const { core, folder, path: root } = await setAside();
+
+        await mkdir(root);
+
+        await expect(resolveStartFolder(requestOf(folder), core)).rejects.toMatchObject({ phrase: WORKTREE_PHRASES.set_aside });
+        expect(core.unregistered).toEqual([]);
+        expect(existsSync(`${root}.undo`)).toBe(true);
     });
 });
 

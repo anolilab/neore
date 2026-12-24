@@ -53,6 +53,7 @@ export const WORKTREE_NOT_USED_REASON = "this thread works in the folder itself,
  * `apps/desktop/src/acp/worktree.ts`) and the backend's two above. A phrase that is not here is stored as {@link WORKTREE_OTHER_REASON}.
  */
 export const WORKTREE_REASONS: ReadonlySet<string> = new Set([
+    "a second folder of this worktree, ending in .undo, is beside it and holds work",
     "a start's worktree is not valid",
     "a worktree folder with this name already exists",
     "git could not make or read the worktree",

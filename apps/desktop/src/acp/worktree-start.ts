@@ -3,7 +3,7 @@ import { lstat } from "node:fs/promises";
 import type { StartWorktree } from "./commands";
 import type { AcpView, AcpWorktree } from "./types";
 import type { ContainerIdentity, CreateRequest, CreateResult } from "./worktree";
-import { createWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
+import { bringBack, createWorktree, removeWorktree, WORKTREE_PHRASES, WorktreeRefused } from "./worktree";
 import { registeredWorktree } from "./worktree-registry";
 
 /**
@@ -90,6 +90,15 @@ const phraseOf = (error: unknown): string => {
 
 const containerOf = (known: AcpWorktree | undefined): ContainerIdentity | undefined => (known === undefined ? undefined : { dev: known.containerDev, ino: known.containerIno });
 
+/** A folder that an undo the app stopped in left under its other name is still the thread's: it is never taken for one that is gone. */
+const findAgain = async (known: AcpWorktree, folderPath: string): Promise<void> => {
+    try {
+        await bringBack({ container: { dev: known.containerDev, ino: known.containerIno }, folderPath, id: known.id });
+    } catch (error) {
+        throw new WorktreeStartFailed(phraseOf(error));
+    }
+};
+
 /**
  * Finds or makes the worktree a start asked for, registers it with the core, and returns the folder the agent runs in (the core's own path for
  * it, `acpSessionRoot`, never one built here). A worktree this thread already has is reused when its folder is there, and made again from its
@@ -106,6 +115,10 @@ export const resolveStartFolder = async (request: WorktreeStartRequest, core: Wo
     }
 
     const siblings = (view.worktrees ?? []).filter((candidate) => candidate.folderId === folderId && candidate.id !== worktree.id);
+
+    if (known !== undefined) {
+        await findAgain(known, folderPath);
+    }
 
     if (known !== undefined && (await (dependencies.isFolder ?? defaultIsFolder)(known.path))) {
         return { branch: known.branch, folder: core.acpSessionRoot(agentKey, folderId, worktree.id), kind: "worktree" };

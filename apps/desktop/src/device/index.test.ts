@@ -461,6 +461,43 @@ describe("relay channels (the site window)", () => {
         });
     });
 
+    describe("a move of a thread's files into a worktree", () => {
+        const moveCommand = { agentKey: "alpha", folderId: "f1", folderLabel: "neore", folderPath: "/work", kind: "move", mode: "plan", sessionId: "s1" };
+        const prepared = (callId: string, extra: Record<string, unknown> = {}) => JSON.stringify({ callId, command: moveCommand, expiresAt: Date.now() + 60_000, refusal: null, ...extra });
+
+        it("is refused with a fixed word for a session this computer has no record of, and signs no document", async () => {
+            core.acpPrepare.mockReturnValue(prepared("mv1"));
+
+            await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+            expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "session_gone");
+            expect(core.acpSignList).not.toHaveBeenCalled();
+        });
+
+        it("is not carried out under a pairing that has changed since the call was prepared", async () => {
+            const { AcpManager } = await import("../acp/manager");
+            // A session this computer has no record of is `session_gone` either way, so what tells the guard apart is that the manager is never asked.
+            const asked = vi.spyOn(AcpManager.prototype, "isOpen");
+
+            try {
+                core.acpPrepare.mockReturnValue(prepared("mv1b"));
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+                expect(asked).toHaveBeenCalled();
+
+                asked.mockClear();
+                core.guidanceEpoch.mockReturnValue(2);
+                core.acpPrepare.mockReturnValue(prepared("mv2", { guidanceEpoch: 1 }));
+
+                await invoke(DEVICE_CHANNEL.execute, siteEvent(), { envelope: ACP_ENVELOPE, signature: ACP_SIGNATURE });
+
+                expect(core.acpSign).toHaveBeenLastCalledWith(ACP_ENVELOPE, ACP_SIGNATURE, "session_gone");
+                expect(asked).not.toHaveBeenCalled();
+            } finally {
+                asked.mockRestore();
+            }
+        });
+    });
+
     it("answer a coding-agent request from the web through the core, and report a request that is gone", async () => {
         const command = { kind: "permissionAnswer", optionId: "allow", requestId: "r1", sessionId: "s1" };
 
