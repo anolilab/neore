@@ -11,6 +11,7 @@ import { hasLiveDeltaStream, hasStreamFor, hasUnsettledStop, isThreadStreaming }
 import { systemDb } from "../../lib/rls/scope";
 import { findPendingApprovalOnLatestTurn } from "./tool-approval-claim";
 
+/** Why a switch was refused, for the client to word: the `data.code` of the error. */
 export const AGENT_SWITCH_STREAMING = "AGENT_SWITCH_STREAMING";
 
 /** Approval requests checked for being open on the latest turn — the newest few, never the thread's history. */
