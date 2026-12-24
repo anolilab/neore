@@ -167,8 +167,22 @@ describe("the pull request screens", () => {
         });
     };
 
+    const control = (name: string) => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
+
+    const field = (name: string) => container.querySelector<HTMLTextAreaElement>(`[aria-label="${CSS.escape(name)}"]`);
+
+    const type = async (name: string, value: string) => {
+        await settle(() => {
+            const input = field(name);
+
+            // React listens to the native setter, as it does for a person typing.
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(input, value);
+            input?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    };
+
     const press = async (name: string) => {
-        const button = [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
+        const button = control(name);
 
         if (button === undefined) {
             throw new Error(`No control "${name}" in: ${container.textContent ?? ""}`);
@@ -335,8 +349,6 @@ describe("the pull request screens", () => {
     });
 
     describe("merging", () => {
-        const control = (name: string) => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
-
         /** Opens a pull request that may be merged; the merge answers with `answer`. */
         const open = async (answer: Answer) => {
             harness.answers["getDevelopHost"] = async () => {
@@ -482,18 +494,6 @@ describe("the pull request screens", () => {
         });
 
         const draft = { body: "", comments: [], commitId: "h1", id: "r1", revision: 1, submitting: false, updatedAt: 0, verdict: "approve" };
-
-        const field = (name: string) => container.querySelector<HTMLTextAreaElement>(`[aria-label="${CSS.escape(name)}"]`);
-
-        const type = async (name: string, value: string) => {
-            await settle(() => {
-                const input = field(name);
-
-                // React listens to the native setter, as it does for a person typing.
-                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(input, value);
-                input?.dispatchEvent(new Event("input", { bubbles: true }));
-            });
-        };
 
         const openComposer = async () => {
             await show(PullRequestScreen);
@@ -716,18 +716,6 @@ describe("the pull request screens", () => {
             await settle(() => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent?.startsWith("a.ts"))?.click());
         };
 
-        const control = (name: string) => [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === name);
-
-        const typeReply = async (value: string) => {
-            await settle(() => {
-                const input = container.querySelector('[aria-label="Your reply"]');
-
-                // React listens to the native setter, as it does for a person typing.
-                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(input, value);
-                input?.dispatchEvent(new Event("input", { bubbles: true }));
-            });
-        };
-
         it("posts a reply once per press, keeps the text when no answer came, and shows the reply without reading the list again", async () => {
             take("replyToReviewThread", async () => {
                 throw new TransportError("no envelope");
@@ -735,7 +723,7 @@ describe("the pull request screens", () => {
             await show(PullRequestScreen);
             await openFile();
             await press("Reply");
-            await typeReply("Because of that");
+            await type("Your reply", "Because of that");
 
             const send = control("Send reply");
 
@@ -745,7 +733,7 @@ describe("the pull request screens", () => {
             });
             expect(calls).toStrictEqual([{ args: { body: "Because of that", commentId: "c1", number: 7, repository: "octo/hello" }, name: "replyToReviewThread" }]);
             expect(container.textContent).toContain("Look there before you try again");
-            expect(container.querySelector<HTMLTextAreaElement>('[aria-label="Your reply"]')?.value).toBe("Because of that");
+            expect(field("Your reply")?.value).toBe("Because of that");
 
             take("replyToReviewThread", async () => {
                 return { commentId: "c2", status: "ok" };
@@ -754,7 +742,7 @@ describe("the pull request screens", () => {
                 throw new Error("read again");
             };
             await press("Send reply");
-            expect(container.querySelector('[aria-label="Your reply"]')).toBeNull();
+            expect(field("Your reply")).toBeNull();
             expect(container.textContent).toContain("Because of that");
         });
 
