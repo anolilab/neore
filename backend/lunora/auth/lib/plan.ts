@@ -23,13 +23,30 @@ export const resolveUserPlan = (
     organizations: ReadonlyArray<Pick<Doc<"organization">, "baseTier"> | null | undefined>,
 ): UserPlan => (user?.baseTier === "pro" || organizations.some((organization) => isPaidOrganization(organization)) ? "premium" : null);
 
-/** The plan behind `getUserRunPlanQuery`, readable from a mutation's db too: every membership counts, as for a run. */
-export const readUserRunPlan = async (context: QueryCtx, userId: string): Promise<{ isAdmin: boolean; plan: UserPlan }> => {
-    const [user, memberships] = await Promise.all([getUser(context, userId), getMembersByUserId(context, userId)]);
+/**
+ * The plan of a run with no session, for a user row already read: every membership counts. The memberships are read only
+ * when the user's own plan does not settle it.
+ */
+export const readRunPlanOf = async (context: QueryCtx, user: Pick<Doc<"user">, "_id" | "baseTier"> | null): Promise<UserPlan> => {
+    if (user === null) {
+        return null;
+    }
+
+    const own = resolveUserPlan(user, []);
+
+    if (own !== null) {
+        return own;
+    }
+
+    const memberships = await getMembersByUserId(context, user._id);
     const organizations = await Promise.all(memberships.map(async (membership) => await getOrganization(context, membership.organizationId)));
 
-    return {
-        isAdmin: user?.role === "admin",
-        plan: resolveUserPlan(user, organizations),
-    };
+    return resolveUserPlan(user, organizations);
+};
+
+/** The plan behind `getUserRunPlanQuery`, readable from a mutation's db too. */
+export const readUserRunPlan = async (context: QueryCtx, userId: string): Promise<{ isAdmin: boolean; plan: UserPlan }> => {
+    const user = await getUser(context, userId);
+
+    return { isAdmin: user?.role === "admin", plan: await readRunPlanOf(context, user) };
 };

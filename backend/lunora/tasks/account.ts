@@ -14,12 +14,14 @@
  *
  * The account is read from the `user` row, not the session: rounds run from the
  * scheduler, where there is no session, and `SessionUser` does not carry
- * `isAnonymous` anyway.
+ * `isAnonymous` anyway. The tier is the plan of a run with no session: the user's
+ * own Pro, or any organization of theirs on a paid tier (`auth/lib/plan.ts`).
  */
 import { LunoraError } from "lunorash/server";
 
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getUser } from "../auth/lib/better-auth-queries";
+import { readRunPlanOf } from "../auth/lib/plan";
 import { createRatelimit, getUserTier } from "../lib/rate-limiter";
 
 export interface TaskAccount {
@@ -41,7 +43,7 @@ export const loadTaskAccount = async (ctx: QueryCtx, userId: string): Promise<Ta
     return {
         isAdmin: user.role === "admin",
         isAnonymous: user.isAnonymous === true,
-        tier: getUserTier({ plan: (user as { plan?: "premium" | null }).plan }) === "premium" ? "premium" : "free",
+        tier: getUserTier({ plan: await readRunPlanOf(ctx, user) }) === "premium" ? "premium" : "free",
     };
 };
 

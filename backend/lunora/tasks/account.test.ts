@@ -1,7 +1,40 @@
+import { lunoraTest } from "@lunora/testing";
 import { describe, expect, it } from "vitest";
 
 import { getRateLimitKey, RATE_LIMIT_CONFIGS } from "../lib/rate-limiter";
-import { ANONYMOUS_TASKS_MESSAGE, roundQuotaKeys, taskAccessProblem } from "./account";
+import { getOwnerRateLimitTier } from "../messenger/functions";
+import schema from "../schema";
+import { ANONYMOUS_TASKS_MESSAGE, loadTaskAccount, roundQuotaKeys, taskAccessProblem } from "./account";
+
+describe("the tier of work that runs with no session", () => {
+    /** The tiers a task round and an inbound messenger message get, for a user with this row and a membership of an organization with this one. */
+    const tiersOf = async (user: object, organization?: object) =>
+        await lunoraTest(schema, {}).run(async (ctx: any) => {
+            const now = 1;
+            const userId = await ctx.db.insert("user", { createdAt: now, email: "ada@example.com", emailVerified: true, name: "Ada", updatedAt: now, ...user });
+
+            if (organization) {
+                const organizationId = await ctx.db.insert("organization", { createdAt: now, name: "Acme", ...organization });
+
+                await ctx.db.insert("member", { createdAt: now, organizationId, role: "member", userId });
+            }
+
+            const account = await loadTaskAccount(ctx, userId);
+
+            return { messenger: await ctx.runQuery(getOwnerRateLimitTier, { userId }), task: account?.tier };
+        });
+
+    it.each([
+        ["the user's own Pro", { baseTier: "pro" }, undefined],
+        ["an organization on a paid tier", {}, { baseTier: "enterprise" }],
+    ])("is premium for %s", async (_case, user, organization) => {
+        expect(await tiersOf(user, organization)).toStrictEqual({ messenger: "premium", task: "premium" });
+    });
+
+    it("is free for a user and an organization that pay nothing", async () => {
+        expect(await tiersOf({ baseTier: "free" }, { baseTier: "free" })).toStrictEqual({ messenger: "free", task: "free" });
+    });
+});
 
 describe(taskAccessProblem, () => {
     it("refuses an anonymous or missing account and allows a real one", () => {
