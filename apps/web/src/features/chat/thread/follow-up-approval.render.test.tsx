@@ -98,7 +98,7 @@ const part = (input: unknown): ToolPart =>
     ({ approval: { id: "approval-1" }, input, state: "approval-requested", type: "tool-scheduleFollowUp" }) as unknown as ToolPart;
 
 const MOMENT_IN_TOKYO = /December 11, 2026 at 5:00:00 PM/;
-const WEEKLY_LABEL = /Mondays at 08:00 UTC|Every Monday at 08:00 UTC/;
+const WEEKLY_LABEL = /Every Monday at 08:00 \(UTC\)/;
 const APPROVE_BUTTON = /Approve scheduleFollowUp once/;
 const DENY_BUTTON = /Deny scheduleFollowUp/;
 const ALWAYS_ALLOW = /Always allow/;

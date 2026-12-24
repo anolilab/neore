@@ -16,6 +16,8 @@ import {
     validateTaskForm,
 } from "./task-board";
 
+const ZONE = "Europe/Berlin";
+
 const task = (id: string, overrides: Partial<BoardTask> = {}): BoardTask => {
     return {
         _id: id as Id<"tasks">,
@@ -96,14 +98,14 @@ describe(groupByStatus, () => {
 
 describe("task form", () => {
     it("requires a title and instructions and checks the schedule shape", () => {
-        const values = { ...getTaskFormDefaults(), cronExpression: "every monday" };
+        const values = { ...getTaskFormDefaults(null, ZONE), cronExpression: "every monday" };
 
         expect(validateTaskForm(values)).toStrictEqual({ cronExpression: "cronInvalid", instructions: "instructionsRequired", title: "titleRequired" });
         expect(validateTaskForm({ ...values, cronExpression: "0 9 * * 1", instructions: "x", title: "y" })).toStrictEqual({});
     });
 
     it("sends empty optionals as absent", () => {
-        const payload = toTaskPayload({ ...getTaskFormDefaults(), instructions: "  Do it  ", title: " T " });
+        const payload = toTaskPayload({ ...getTaskFormDefaults(null, ZONE), instructions: "  Do it  ", title: " T " });
 
         expect(payload).toStrictEqual({
             codingAgent: undefined,
@@ -123,9 +125,51 @@ describe("task form", () => {
         });
     });
 
+    it("sends the zone a new schedule starts in, and on an edit only a zone the person changed", () => {
+        const zoneOf = (...args: Parameters<typeof toTaskPayload>) => {
+            const { timezone, timezoneMode } = toTaskPayload(...args);
+
+            return { timezone, timezoneMode };
+        };
+        const kept = { timezone: undefined, timezoneMode: undefined };
+        const fresh = { ...getTaskFormDefaults(null, ZONE), cronExpression: "0 9 * * 1" };
+
+        expect(zoneOf(fresh)).toStrictEqual({ timezone: ZONE, timezoneMode: undefined });
+        expect(zoneOf({ ...fresh, timezoneMode: "follow" })).toStrictEqual({ timezone: undefined, timezoneMode: "follow" });
+
+        // A task saved before schedules had a zone runs in UTC: the form says so, and saving another change keeps it there.
+        const legacy = task("a", { cronExpression: "0 9 * * 1" });
+        const edited = getTaskFormDefaults(legacy, ZONE);
+
+        expect(edited.timezone).toBe("UTC");
+        expect(zoneOf(edited, { saved: legacy })).toStrictEqual(kept);
+        expect(zoneOf({ ...edited, timezone: ZONE }, { saved: legacy }).timezone).toBe(ZONE);
+
+        const following = task("b", { cronExpression: "0 9 * * 1", timezone: ZONE, timezoneMode: "follow" });
+        const followed = getTaskFormDefaults(following, ZONE);
+
+        expect(zoneOf(followed, { saved: following })).toStrictEqual(kept);
+        expect(zoneOf({ ...followed, timezoneMode: "fixed" }, { saved: following }).timezone).toBe(ZONE);
+
+        // A one-off task that starts to repeat has no zone to keep.
+        const oneOff = task("c");
+
+        const repeating = { ...getTaskFormDefaults(oneOff, ZONE), cronExpression: "0 9 * * 1" };
+
+        expect(zoneOf(repeating, { saved: oneOff }).timezone).toBe(ZONE);
+    });
+
+    it("refuses a zone the runtime does not know, only while it is used", () => {
+        const values = { ...getTaskFormDefaults(null, "Mars/Base"), instructions: "x", title: "y" };
+
+        expect(validateTaskForm({ ...values, cronExpression: "0 9 * * 1" })).toStrictEqual({ timezone: "timezoneUnknown" });
+        expect(validateTaskForm({ ...values, cronExpression: "0 9 * * 1", timezoneMode: "follow" })).toStrictEqual({});
+        expect(validateTaskForm(values)).toStrictEqual({});
+    });
+
     it("sends the destination, effort and project a recurring task keeps", () => {
         const payload = toTaskPayload({
-            ...getTaskFormDefaults(),
+            ...getTaskFormDefaults(null, ZONE),
             cronExpression: "0 9 * * 1",
             instructions: "Report",
             projectId: "project1" as never,
@@ -140,13 +184,13 @@ describe("task form", () => {
         expect(effortAppliesTo("model-a", { filterCapabilities: [] })).toBe(false);
         expect(effortAppliesTo("model-a", { filterCapabilities: ["reasoning"] })).toBe(true);
         expect(effortAppliesTo("model-hidden", undefined)).toBe(true);
-        expect(toTaskPayload({ ...getTaskFormDefaults(), reasoningEffort: 75 }, { effortApplies: false }).reasoningEffort).toBeUndefined();
-        expect(getTaskFormDefaults(task("a", { runDestination: "continue_thread" })).runDestination).toBe("continue_thread");
-        expect(getTaskFormDefaults().runDestination).toBe("new_thread");
+        expect(toTaskPayload({ ...getTaskFormDefaults(null, ZONE), reasoningEffort: 75 }, { effortApplies: false }).reasoningEffort).toBeUndefined();
+        expect(getTaskFormDefaults(task("a", { runDestination: "continue_thread" }), ZONE).runDestination).toBe("continue_thread");
+        expect(getTaskFormDefaults(null, ZONE).runDestination).toBe("new_thread");
     });
 
     it("requires a repository for a coding-agent assignee", () => {
-        const values = { ...getTaskFormDefaults(), assignee: "claude_code" as const, instructions: "Fix it", title: "T" };
+        const values = { ...getTaskFormDefaults(null, ZONE), assignee: "claude_code" as const, instructions: "Fix it", title: "T" };
 
         expect(validateTaskForm(values)).toStrictEqual({ repoUrl: "repoRequired" });
         expect(validateTaskForm({ ...values, repoUrl: "not a repo" })).toStrictEqual({ repoUrl: "repoInvalid" });
@@ -156,7 +200,7 @@ describe("task form", () => {
 
     it("sends a coding-agent assignee without skill or model", () => {
         const payload = toTaskPayload({
-            ...getTaskFormDefaults(),
+            ...getTaskFormDefaults(null, ZONE),
             assignee: "codex",
             branch: " ",
             instructions: "Fix it",

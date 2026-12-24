@@ -41911,6 +41911,12 @@
           "optional": true,
           "unique": false
         },
+        "autoUpdateTimezone": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "backupModel": {
           "kind": "string",
           "nullable": false,
