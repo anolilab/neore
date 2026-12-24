@@ -65,6 +65,13 @@ export const isOwnerLive = (ownerId: string | undefined): boolean => {
     return focusedThreadIdOf(layout) === ownerId;
 };
 
+interface AppendOptions {
+    isStillWanted: () => boolean;
+    onAdded: () => void;
+    /** Whose saved drafts to add to; none for nobody signed in. */
+    userId: string | undefined;
+}
+
 type ComposerContent = Pick<ComposerDraft, "attachedReferences" | "composerAttachments" | "composerDraftFrom" | "composerText">;
 
 /**
@@ -178,14 +185,11 @@ const whenDraftKeeps = (threadId: string, add: () => void): void => {
     stops.push(subscribeSendStarting(retry), useBoundDraftStore.subscribe(retry));
 };
 
-/**
- * Adds to the chat's draft, keeping what is in it: the live one while the composer is surely its own, else its parked one.
- * That may be later (`whenDraftKeeps`), so `isStillWanted` is asked then, and `onAdded` told once it is in.
- */
-export const appendToComposerFor = (
+const addWhenDraftKeeps = (
     ownerId: string,
     addition: ComposerAddition,
-    { isStillWanted, onAdded }: { isStillWanted: () => boolean; onAdded: () => void },
+    { isStillWanted, onAdded, userId }: AppendOptions,
+    storedDrafts: typeof import("./stored-drafts") | undefined,
 ): void => {
     whenDraftKeeps(ownerId, () => {
         if (!isStillWanted()) {
@@ -197,13 +201,31 @@ export const appendToComposerFor = (
             restoreLiveComposerFor(ownerId);
             useChatUIStore.getState().appendComposer(addition);
         } else {
-            const parked = peekComposerDraft(ownerId) ?? { attachedReferences: [], composerAttachments: [], composerText: "" };
+            const parked = peekComposerDraft(ownerId);
 
-            saveComposerDraft(ownerId, { ...parked, ...draftWithAddition(parked, addition) });
+            if (!parked && userId && storedDrafts) {
+                storedDrafts.addToStoredDraft(userId, ownerId, addition);
+            } else {
+                const draft = parked ?? { attachedReferences: [], composerAttachments: [], composerText: "" };
+
+                saveComposerDraft(ownerId, { ...draft, ...draftWithAddition(draft, addition) });
+            }
         }
 
         onAdded();
     });
+};
+
+/**
+ * Adds to the chat's draft, keeping what is in it: the live one while the composer is surely its own, else its parked one, else
+ * the one saved for `userId`. That is later (the storage module loads, and `whenDraftKeeps`), so `isStillWanted` is asked then,
+ * and `onAdded` told once it is in.
+ */
+export const appendToComposerFor = (ownerId: string, addition: ComposerAddition, options: AppendOptions): void => {
+    void import("./stored-drafts")
+        // The chunk did not load: no draft is stored on this page, so there is none to write over.
+        .catch(() => undefined)
+        .then((storedDrafts) => addWhenDraftKeeps(ownerId, addition, options, storedDrafts));
 };
 
 /**

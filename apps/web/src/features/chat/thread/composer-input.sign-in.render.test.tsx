@@ -18,7 +18,7 @@ import type { QueuedChatPrompt } from "@/features/chat/core/stores/prompt-queue-
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { requestComposerRestore } from "@/features/chat/core/utils/composer-restore";
 import { requestComposerSubmit } from "@/features/chat/core/utils/composer-submit";
-import { clearSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
+import { clearSendStarting, isSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { setDraftBound } from "@/features/chat/split/composer-drafts";
 import { leaveSplitView } from "@/features/chat/split/pane-state";
 import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
@@ -661,6 +661,7 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
     afterEach(() => {
         useChatUIStore.getState().clearComposer();
         harness.threadId = undefined;
+        useModelStore.setState({ comparisonMode: false, selectedModelsForComparison: [] });
         vi.clearAllMocks();
     });
 
@@ -773,6 +774,61 @@ describe("ComposerInput fix prompts from the pull request chip", () => {
 
         expect(useChatUIStore.getState().composerText).toBe("Resolve conflicts with main");
         expect(useChatUIStore.getState().composerAttachments).toStrictEqual([]);
+    });
+
+    it.each([
+        ["left as it was sent", "compare these"],
+        ["edited meanwhile", "something else"],
+    ] as const)("keeps a file that joined the draft while a comparison send ran, the text %s", async (_case: string, during: string) => {
+        let finish: () => void = () => {};
+        const onSubmitOverride = vi.fn(
+            async () =>
+                await new Promise<undefined>((resolve) => {
+                    finish = () => resolve(undefined);
+                }),
+        );
+
+        useChatUIStore.getState().setComposerText("compare these");
+        renderComposer({ onSubmitOverride });
+        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+        act(() => {
+            useChatUIStore.getState().setComposerText(during);
+            useChatUIStore.getState().appendComposer({
+                attachments: [{ file: new File([], "plan.pdf"), fileId: "file-2", id: "late", name: "plan.pdf", status: "complete", type: "document" }],
+                text: "",
+            });
+        });
+        await act(async () => {
+            finish();
+        });
+
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(useChatUIStore.getState().composerAttachments).toMatchObject([{ id: "late" }]);
+    });
+
+    it("counts a first comparison send as starting until it ends", async () => {
+        let finish: () => void = () => {};
+
+        harness.sendComparisonMessage.mockImplementationOnce(
+            async () =>
+                await new Promise<undefined>((resolve) => {
+                    finish = () => resolve(undefined);
+                }),
+        );
+        useModelStore.setState({ comparisonMode: true, selectedModelsForComparison: ["model-a", "model-b"] as never });
+        useChatUIStore.getState().setComposerText("compare these");
+        renderComposer();
+        fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+        expect(harness.sendComparisonMessage).toHaveBeenCalledOnce();
+        expect(isSendStarting("thread-1")).toBe(true);
+
+        await act(async () => {
+            finish();
+        });
+
+        expect(isSendStarting("thread-1")).toBe(false);
     });
 
     it("adds a prompt quoting hidden characters once, also on a second click", () => {

@@ -17,6 +17,7 @@ import {
 } from "@/features/chat/split/composer-drafts";
 import { clearSentDraft, paneFocusEpoch } from "@/features/chat/split/pane-state";
 import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
+import { resetStoredDraftsForTests } from "@/features/chat/split/stored-drafts";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import AskUserPrompt, { AskUserCard } from "./ask-user-prompt";
@@ -100,6 +101,7 @@ const single = partOf({ choices: ["Red", "Blue"], question: "Which colour?" });
 /** Lets what the request's answer sets off run. */
 const settle = async () => {
     await act(async () => {
+        await vi.dynamicImportSettled();
         await new Promise((resolve) => {
             setTimeout(resolve, 0);
         });
@@ -165,6 +167,8 @@ const finishSend = async (sentText: string, focusAtStart: number) => {
 
 describe("AskUserPrompt dismissal", () => {
     beforeEach(() => {
+        localStorage.clear();
+        resetStoredDraftsForTests();
         useChatUIStore.getState().reset();
         useModelStore.setState({ selectedModelThreadId: "thread-1" });
         setSplitView(false);
@@ -424,5 +428,17 @@ describe("AskUserPrompt dismissal", () => {
         expect(harness.mutateAsync).toHaveBeenCalledWith({ answer: null, approvalId: "approval-1", threadId: "thread-child" });
         expect(useChatUIStore.getState().composerText).toBe("Green");
         expect(peekComposerDraft("thread-child")).toBeUndefined();
+    });
+
+    it("moves nothing when the question had already been resolved", async () => {
+        harness.files = [{ fileId: "file-1", mediaType: "image/png", name: "photo.png", size: 12 }];
+        harness.mutateAsync.mockResolvedValue({ alreadyResolved: true, streamId: null });
+        render(<AskUserPrompt part={single} />);
+        type("Your answer", "Green");
+        await dismiss();
+
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(useChatUIStore.getState().composerAttachments).toHaveLength(0);
+        expect(harness.showInfo).not.toHaveBeenCalled();
     });
 });

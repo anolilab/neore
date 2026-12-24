@@ -1,8 +1,9 @@
 import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import {
     clearComposerDrafts,
@@ -11,9 +12,12 @@ import {
     peekComposerDraft,
     saveComposerDraft,
     setSplitViewMounted,
+    takeComposerDraftState,
     useBoundDraftStore,
 } from "./composer-drafts";
 import { appendToComposerFor, leaveSplitView } from "./pane-state";
+import { initialSplitLayout } from "./split-layout";
+import { useSplitLayoutStore } from "./split-layout-store";
 import { draftKey, flushStoredDrafts, resetStoredDraftsForTests } from "./stored-drafts";
 import useStoredDrafts, { keepsStoredDraft, storedDraftKnown } from "./use-stored-drafts";
 
@@ -120,29 +124,41 @@ describe("when the chat's draft is settled", () => {
     });
 });
 
-describe("content added to a draft that is still to be restored", () => {
+describe("content added to a draft from elsewhere", () => {
     // The one-chat view, showing this chat: its composer is the live one.
     beforeEach(() => {
         useModelStore.setState({ selectedModelThreadId: "thread-a" });
     });
 
+    const setSplitView = (enabled: boolean) => {
+        useUIStateStore.setState((state) => {
+            return { preferences: { ...state.preferences, splitViewEnabled: enabled } };
+        });
+        setSplitViewMounted(enabled);
+    };
+
+    afterEach(() => {
+        setSplitView(false);
+        useSplitLayoutStore.setState({ layout: initialSplitLayout() });
+    });
+
     const add = (onAdded = vi.fn()) => {
-        appendToComposerFor(
-            "thread-a",
-            { attachments: [], text: "recovered" },
-            {
-                isStillWanted: () => true,
-                onAdded,
-            },
-        );
+        appendToComposerFor("thread-a", { attachments: [], text: "recovered" }, { isStillWanted: () => true, onAdded, userId: "user-1" });
 
         return onAdded;
     };
 
-    const mount = () =>
+    const mount = (owner = "thread-a") =>
         renderHook(() => {
-            useStoredDrafts("thread-a", "user-1", false);
+            useStoredDrafts(owner, "user-1", false);
         });
+
+    /** The page is loaded again: what is in memory goes, what is stored stays. */
+    const reload = () => {
+        resetStoredDraftsForTests();
+        takeComposerDraftState("thread-a");
+        useChatUIStore.getState().clearComposer();
+    };
 
     it("goes in after the stored draft, which is not parked over meanwhile", async () => {
         storeDrafts({ "thread-a": "draft a" });
@@ -161,32 +177,88 @@ describe("content added to a draft that is still to be restored", () => {
         expect(onAdded).toHaveBeenCalledOnce();
     });
 
-    it("still waits once the composer left before the draft came back, until the chat's next one", async () => {
+    it.each([
+        ["before the addition", true],
+        ["while the addition waited", false],
+    ] as const)("joins the saved draft when the composer left before it came back, %s", async (_when: string, leftFirst: boolean) => {
         storeDrafts({ "thread-a": "draft a" });
-        mount().unmount();
-        add();
+
+        const { unmount } = mount();
+
+        if (leftFirst) {
+            unmount();
+        }
+
+        const onAdded = add();
+
+        if (!leftFirst) {
+            unmount();
+        }
+
         await vi.dynamicImportSettled();
-        flushStoredDrafts();
 
-        expect(peekComposerDraft("thread-a")).toBeUndefined();
-        expect(storedText("thread-a")).toBe("draft a");
+        expect(storedText("thread-a")).toBe("draft a\n\nrecovered");
+        expect(onAdded).toHaveBeenCalledOnce();
 
+        reload();
         mount();
         await vi.dynamicImportSettled();
 
         expect(useChatUIStore.getState().composerText).toBe("draft a\n\nrecovered");
     });
 
-    it("is parked at once for a chat whose draft has had its chance to come back", async () => {
-        const { unmount } = mount();
+    it("joins the saved draft of a split pane that never had focus, and leaves a later save of another tab alone", async () => {
+        storeDrafts({ "thread-a": "draft a" });
+        setSplitView(true);
+        useSplitLayoutStore.setState({
+            layout: {
+                focus: 0,
+                panes: [
+                    { active: 0, tabs: ["thread-b"] },
+                    { active: 0, tabs: ["thread-a"] },
+                ],
+                sizes: {},
+            },
+        });
+        // The focused pane writes drafts; the other one passes no user id, so its saved draft is never read.
+        mount("thread-b");
+        renderHook(() => {
+            useStoredDrafts("thread-a", undefined, false);
+        });
+        await vi.dynamicImportSettled();
+
+        add();
+        await vi.dynamicImportSettled();
+
+        expect(peekComposerDraft("thread-a")?.composerText).toBe("draft a\n\nrecovered");
+        expect(storedText("thread-a")).toBe("draft a\n\nrecovered");
+
+        storeDrafts({ "thread-a": "saved by another tab" });
+        flushStoredDrafts();
+
+        expect(storedText("thread-a")).toBe("saved by another tab");
+    });
+
+    it("is not written over by the text the composer carried on to another chat", async () => {
+        const { rerender } = renderHook(
+            ({ owner }: { owner: string }) => {
+                useStoredDrafts(owner, "user-1", false);
+            },
+            { initialProps: { owner: "thread-a" } },
+        );
 
         await vi.dynamicImportSettled();
-        unmount();
-        setSplitViewMounted(true);
-        add();
+        useChatUIStore.getState().setComposerText("draft a");
+        useModelStore.setState({ selectedModelThreadId: "thread-b" });
+        rerender({ owner: "thread-b" });
+        await vi.dynamicImportSettled();
 
-        expect(peekComposerDraft("thread-a")?.composerText).toBe("recovered");
-        setSplitViewMounted(false);
+        add();
+        await vi.dynamicImportSettled();
+        flushStoredDrafts();
+
+        expect(storedText("thread-a")).toBe("draft a\n\nrecovered");
+        expect(useChatUIStore.getState().composerText).toBe("draft a");
     });
 });
 

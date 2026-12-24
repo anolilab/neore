@@ -2,8 +2,8 @@ import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { parseNotTypedDraft } from "@neore/backend/not-typed-text";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
-import type { PendingAttachment } from "@/features/chat/core/stores/chat-ui-store";
-import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import type { ComposerAddition, PendingAttachment } from "@/features/chat/core/stores/chat-ui-store";
+import { draftWithAddition, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { fromStoredAttachment, toStoredAttachment } from "@/features/chat/core/stores/prompt-queue-store";
 import type { StoredAttachment } from "@/features/chat/core/utils/prompt-queue";
 
@@ -15,6 +15,7 @@ import {
     hasDraftContent,
     peekComposerDraft,
     pruneClearMarkers,
+    saveComposerDraft,
     setRestoreAfterSend,
     useParkedDraftStore,
     useSplitViewMountedStore,
@@ -442,20 +443,63 @@ export const lockStoredDraft = (owner: string): void => {
     }
 };
 
+/** A stored draft as the composer holds one; an empty one for none. */
+const contentOf = (stored: StoredDraft | undefined): Content => {
+    return {
+        attachedReferences: stored?.r ?? [],
+        composerAttachments: (stored?.a ?? []).map((attachment, index) => fromStoredAttachment(attachment, index)),
+        composerDraftFrom: stored?.o,
+        composerText: stored?.t ?? "",
+    };
+};
+
 /** Fills an empty composer with `owner`'s stored draft, unless the chat has one parked in split view (which is the newer). */
 const restore = (owner: string, userId: string): void => {
     const ui = useChatUIStore.getState();
     const entry = readEntry(draftKey(userId, owner));
 
     if (entry && !hasDraftContent(ui) && !hasDraftContent(peekComposerDraft(owner))) {
-        ui.restoreComposer({
-            attachedReferences: entry.v.r ?? [],
-            composerAttachments: (entry.v.a ?? []).map((attachment, index) => fromStoredAttachment(attachment, index)),
-            composerDraftFrom: entry.v.o,
-            composerText: entry.v.t,
-        });
+        ui.restoreComposer(contentOf(entry.v));
         // Restored here: sent or emptied before the next write, it is removed.
         state.mine.set(owner, { content: JSON.stringify(entry.v), w: entry.w });
+    }
+};
+
+/**
+ * Adds to the draft of a chat this page has none parked for: the saved one is read, added to, parked and written back in one
+ * step. Parked on its own, the addition would be written over the saved draft (`snapshot`); read now, another tab's newer save
+ * is added to rather than replaced.
+ */
+export const addToStoredDraft = (userId: string, owner: string, addition: ComposerAddition): void => {
+    // A draft sent or emptied here leaves storage first, so it is not read back.
+    flushStoredDrafts();
+
+    const key = draftKey(userId, owner);
+    const saved = contentOf(readEntry(key)?.v);
+    const merged = { ...saved, ...draftWithAddition(saved, addition) };
+
+    saveComposerDraft(owner, merged);
+
+    // Text the shared composer carried on from this chat is in the sum now: written under it again, it would replace the sum.
+    if (state.carriedFrom === owner) {
+        state.carriedFrom = undefined;
+    }
+
+    const draft = toStoredDraft(merged);
+    const store = storage();
+
+    if (!draft || !store || state.locked.has(owner)) {
+        return;
+    }
+
+    const w = newWriteId();
+
+    try {
+        store.setItem(key, JSON.stringify({ t: Date.now(), v: draft, w }));
+        // As restored: an unchanged parked copy is not written again over what another tab saves later.
+        state.mine.set(owner, { content: JSON.stringify(draft), w });
+    } catch {
+        // Full: the parked copy stays, and the next write tries again.
     }
 };
 

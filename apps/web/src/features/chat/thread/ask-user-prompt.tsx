@@ -147,8 +147,9 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
         const typed = questions ? askUserTypedNotes(questions, drafts) : stripHiddenText(draft).text.trim();
         const userId = sessionData?.user?.id;
         const generation = draftGeneration(userId);
-        const moveToComposer = () => {
-            if (!composerThreadId || (typed === "" && files.length === 0)) {
+        const moveToComposer = ({ alreadyResolved }: { alreadyResolved: boolean }) => {
+            // Another tab or an earlier press resolved the question: this press dismissed nothing, so nothing moves.
+            if (alreadyResolved || !composerThreadId || (typed === "" && files.length === 0)) {
                 return;
             }
 
@@ -164,6 +165,7 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
                     // Nothing lands in the composer of an account that signed in meanwhile.
                     isStillWanted: () => generation === draftGeneration(userId),
                     onAdded: () => showInfo(t`Your answer was moved to the message box.`),
+                    userId,
                 },
             );
         };

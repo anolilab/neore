@@ -149,8 +149,8 @@ export const useParkedDraftStore = create<{ threadIds: ReadonlySet<string> }>()(
  * back when the send ends (`stored-drafts.ts`), so text for that chat waits for it too; text for any other chat does not. Replaced
  * on each change, never mutated.
  */
-export const useBoundDraftStore = create<{ owners: ReadonlySet<string>; restoreAfterSendFor: string | undefined }>()(() => {
-    return { owners: new Set<string>(), restoreAfterSendFor: undefined };
+export const useBoundDraftStore = create<{ awaiting: ReadonlySet<string>; owners: ReadonlySet<string>; restoreAfterSendFor: string | undefined }>()(() => {
+    return { awaiting: new Set<string>(), owners: new Set<string>(), restoreAfterSendFor: undefined };
 });
 
 /** `owner`'s stored draft is due back once the send ends, or (`undefined`) that restore has had its chance. */
@@ -160,38 +160,48 @@ export const setRestoreAfterSend = (owner: string | undefined): void => {
     }
 };
 
-// Chats whose composer asked for the stored draft and has not had it back, kept when that composer goes first.
-const awaitingRestore = new Set<string>();
+/** Whether `owner`'s composer is still to have its stored draft back: content put in its draft first would keep it out. */
+export const awaitsStoredDraft = (owner: string): boolean => useBoundDraftStore.getState().awaiting.has(owner);
 
 export const awaitDraftRestore = (owner: string): void => {
-    awaitingRestore.add(owner);
+    if (!awaitsStoredDraft(owner)) {
+        useBoundDraftStore.setState(({ awaiting }) => {
+            return { awaiting: new Set(awaiting).add(owner) };
+        });
+    }
 };
 
-/** Whether `owner`'s stored draft is still to come back: content put in its draft first would keep it out. */
-export const awaitsStoredDraft = (owner: string): boolean => awaitingRestore.has(owner);
+const withoutOwner = (owners: ReadonlySet<string>, owner: string): Set<string> => {
+    const next = new Set(owners);
+
+    next.delete(owner);
+
+    return next;
+};
+
+/** `owner`'s composer went before its stored draft came back: nothing is left to wait for. */
+export const abandonDraftRestore = (owner: string): void => {
+    if (awaitsStoredDraft(owner)) {
+        useBoundDraftStore.setState(({ awaiting }) => {
+            return { awaiting: withoutOwner(awaiting, owner) };
+        });
+    }
+};
 
 /** Marks `owner`'s draft as settled, or no longer (its binding went away). */
 export const setDraftBound = (owner: string, bound: boolean): void => {
-    const { owners } = useBoundDraftStore.getState();
+    const { awaiting, owners } = useBoundDraftStore.getState();
+    // The wait ends in the same write that binds: a subscriber never sees the one without the other.
+    const settles = bound && awaiting.has(owner);
 
-    // Before the store's write, whose subscribers ask `awaitsStoredDraft`.
-    if (bound) {
-        awaitingRestore.delete(owner);
-    }
-
-    if (owners.has(owner) === bound) {
+    if (owners.has(owner) === bound && !settles) {
         return;
     }
 
-    const next = new Set(owners);
-
-    if (bound) {
-        next.add(owner);
-    } else {
-        next.delete(owner);
-    }
-
-    useBoundDraftStore.setState({ owners: next });
+    useBoundDraftStore.setState({
+        ...(settles && { awaiting: withoutOwner(awaiting, owner) }),
+        owners: bound ? new Set(owners).add(owner) : withoutOwner(owners, owner),
+    });
 };
 
 /**
@@ -255,7 +265,7 @@ const runSessionSwitchClear = (phase: "after" | "before"): void => {
 
 export const clearComposerDrafts = (userId?: string): void => {
     drafts.clear();
-    awaitingRestore.clear();
+    useBoundDraftStore.setState({ awaiting: new Set<string>() });
     parkedModels.clear();
     workerDrafts.clear();
     dropStoredDrafts(userId);
