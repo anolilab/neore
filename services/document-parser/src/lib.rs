@@ -75,6 +75,10 @@ fn config(format: ContentFormat, mime_type: &str) -> ExtractionConfig {
         // The result cache is file-backed; a Worker has no filesystem and no use for it.
         use_cache: false,
         security_limits: Some(security_limits()),
+        // The response holds nothing of a file inside a document: an embedding, an
+        // attachment, an archive entry that is not text. Extracting one would only
+        // cost, and take a presentation past the check in `slides`.
+        max_archive_depth: 0,
         ..ExtractionConfig::default()
     };
 
@@ -735,7 +739,11 @@ mod tests {
     fn refuses_a_deck_with_too_many_frames_on_one_part() {
         for mime in [PPTX, "application/octet-stream"] {
             assert_eq!(
-                refusal(deck_rereading_a_diagram(2_300, 0), mime).as_deref(),
+                refusal(
+                    deck_rereading_a_diagram(slides::MAX_PART_FRAMES + 1, 0),
+                    mime
+                )
+                .as_deref(),
                 Some("presentation holds too many chart and diagram frames")
             );
         }
@@ -746,18 +754,69 @@ mod tests {
         // 200,000 empty blocks are 1 MB to decode, 200 times over.
         assert_eq!(
             refusal(deck_rereading_a_diagram(200, 200_000), PPTX).as_deref(),
-            Some("presentation frames read too much chart and diagram data")
+            Some("presentation reads too much chart, diagram and notes data")
         );
     }
 
     #[test]
     fn extracts_a_deck_at_the_frame_cap() {
-        let body = deck_rereading_a_diagram(diagrams::MAX_DIAGRAM_PARTS, 0);
+        let body = deck_rereading_a_diagram(slides::MAX_PART_FRAMES, 0);
         let response = extract_bytes(body, PPTX, ContentFormat::Plain);
 
         assert_eq!(
             response.content.matches("Draft").count(),
-            diagrams::MAX_DIAGRAM_PARTS
+            slides::MAX_PART_FRAMES
+        );
+    }
+
+    #[test]
+    fn refuses_a_deck_whose_slides_share_a_costly_notes_part() {
+        let notes = test_fixtures::notes_part("Draft");
+        // 200,000 empty blocks are 1 MB to decode, 60 times over.
+        let body = test_fixtures::with_deflated_entry(
+            test_fixtures::deck_with_notes(
+                60,
+                |_| "../notesSlides/notesSlide1.xml".to_owned(),
+                &[],
+            ),
+            "ppt/notesSlides/notesSlide1.xml",
+            notes.as_bytes(),
+            200_000,
+            notes.len(),
+        );
+
+        assert_eq!(
+            refusal(body, PPTX).as_deref(),
+            Some("presentation reads too much chart, diagram and notes data")
+        );
+    }
+
+    #[test]
+    fn extracts_nothing_from_inside_a_document() {
+        let deck = test_fixtures::pptx_with_diagram_on_slide_2(&data_part(&[&["Gather"]]));
+        let zipped =
+            test_fixtures::zip_of(&[("readme.txt", b"Plain entry text."), ("deck.pptx", &deck)]);
+        let embedded = test_fixtures::zip_of(&[
+            ("ppt/presentation.xml", b"<presentation/>"),
+            ("ppt/embeddings/deck.pptx", &deck),
+        ]);
+
+        for (body, mime) in [(zipped, "application/zip"), (embedded, PPTX)] {
+            let result = block_on(run_xberg(body, mime.to_owned(), ContentFormat::Plain)).unwrap();
+
+            assert!(result.results[0].children.is_none(), "{mime}");
+        }
+    }
+
+    #[test]
+    fn reads_the_text_entries_of_a_zip() {
+        let body = test_fixtures::zip_of(&[("readme.txt", b"Plain entry text.")]);
+        let response = extract_bytes(body, "application/zip", ContentFormat::Plain);
+
+        assert!(
+            response.content.contains("Plain entry text."),
+            "{}",
+            response.content
         );
     }
 
@@ -776,12 +835,27 @@ mod tests {
     }
 
     /// The check reads a deck and changes nothing in it: these are the bytes the
-    /// two decks read as without it.
+    /// decks read as without it.
     #[test]
     fn reads_normal_decks_as_before() {
         let diagram = data_part(&[&[], &["Gather"], &[""], &["Publish"]]);
 
+        let notes = test_fixtures::notes_part("Say hello");
+        let noted = test_fixtures::deck_with_notes(
+            2,
+            |number| format!("../notesSlides/notesSlide{number}.xml"),
+            &[
+                ("ppt/notesSlides/notesSlide1.xml", &notes),
+                ("ppt/notesSlides/notesSlide2.xml", &notes),
+            ],
+        );
+
         for (body, plain, pages) in [
+            (
+                noted.finish().unwrap().into_inner(),
+                "  Slide 1\n\n  Slide 2",
+                &["Slide 1", "Slide 2"][..],
+            ),
             (
                 fixture("sample.pptx"),
                 "  Launch Plan The narwhal milestone ships in spring.",

@@ -185,6 +185,57 @@ pub fn deck(
     package
 }
 
+/// A deck of `slides` slides, each saying its number, the one at `number` with the speaker notes
+/// its relationship `target(number)` names; `extra` holds those parts.
+pub fn deck_with_notes(
+    slides: usize,
+    target: impl Fn(usize) -> String,
+    extra: &[(&str, &str)],
+) -> ZipWriter<Cursor<Vec<u8>>> {
+    let listed: Vec<usize> = (1..=slides).collect();
+    let mut package = deck(&listed, &[], extra);
+
+    for number in listed {
+        let target = target(number);
+        let rels = relationships(&[("rId1", "notesSlide", &target)]);
+
+        add(
+            &mut package,
+            &format!("ppt/slides/slide{number}.xml"),
+            &slide(&text_shape(&format!("Slide {number}"))),
+        );
+        add(
+            &mut package,
+            &format!("ppt/slides/_rels/slide{number}.xml.rels"),
+            &rels,
+        );
+    }
+
+    package
+}
+
+/// A speaker notes part saying `text`.
+pub fn notes_part(text: &str) -> String {
+    format!(
+        r#"<p:notes xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree>{}</p:spTree></p:cSld></p:notes>"#,
+        text_shape(text)
+    )
+}
+
+/// `parts` as one archive, each entry's content as given.
+pub fn zip_of(parts: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut package = writer(&[]);
+
+    for (path, content) in parts {
+        package
+            .start_file(*path, SimpleFileOptions::default())
+            .unwrap();
+        package.write_all(content).unwrap();
+    }
+
+    package.finish().unwrap().into_inner()
+}
+
 /// Two slides; the second holds a diagram with the given data part, and the
 /// rendered copy PowerPoint keeps beside it.
 pub fn pptx_with_diagram_on_slide_2(data: &str) -> Vec<u8> {

@@ -1,10 +1,12 @@
 //! What a presentation can make xberg do again and again. xberg reads the part
-//! behind a chart or SmartArt frame once for every frame that shows it, so a small
-//! upload with many frames on one costly part spends the isolate's CPU limit.
+//! behind a chart or SmartArt frame once for every frame that shows it, and a
+//! slide's speaker notes once for every slide that names them, so a small upload
+//! that names one costly part many times spends the isolate's CPU limit.
 //!
-//! Checked before xberg sees the package, and without inflating a chart or a
-//! diagram: only the slides and relationship lists are read, and the size of a
-//! part comes from the zip directory, past which the zip reader does not inflate it.
+//! Checked before xberg sees the package, and without inflating a chart, a diagram
+//! or a notes part: only the slides and relationship lists are read, and the size
+//! of a part comes from the zip directory, past which the zip reader does not
+//! inflate it.
 
 use std::{
     borrow::Cow,
@@ -20,17 +22,24 @@ use xberg::SecurityLimits;
 use zip::ZipArchive;
 
 /// The most chart and SmartArt frames one presentation may hold, all slides
-/// together: the number of diagram parts the Word pass opens. A real deck has a
-/// few, and a chart-heavy report some tens.
-const MAX_PART_FRAMES: usize = crate::diagrams::MAX_DIAGRAM_PARTS;
+/// together. The byte budget is what bounds the CPU spent on their parts; this
+/// bounds what each frame costs by itself, far above a deck with a chart on every
+/// slide.
+pub(crate) const MAX_PART_FRAMES: usize = 4096;
+
+/// The relationship types whose target xberg reads as a slide's speaker notes.
+const NOTES_SLIDE: [&str; 2] = [
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/notesSlide",
+];
 
 type Package<'a> = ZipArchive<Cursor<&'a [u8]>>;
 
-/// What xberg does for the frames of one slide.
+/// What xberg does for one slide.
 #[derive(Clone, Copy, Default)]
 struct Cost {
     frames: usize,
-    /// The bytes it decodes and inflates for them.
+    /// The bytes it decodes and inflates of the parts the slide names.
     bytes: u64,
 }
 
@@ -38,8 +47,8 @@ struct Cost {
 /// one xberg refuses by itself.
 ///
 /// Refused are a package whose entries share bytes, one that lists a slide twice,
-/// and one with more than [`MAX_PART_FRAMES`] frames or whose frames together read
-/// more than xberg may inflate of one archive.
+/// one with more than [`MAX_PART_FRAMES`] frames, and one whose frames and speaker
+/// notes together read more than xberg may inflate of one archive.
 pub fn check_presentation(package: &[u8], limits: &SecurityLimits) -> Result<(), &'static str> {
     let Ok(mut archive) = ZipArchive::new(Cursor::new(package)) else {
         return Ok(());
@@ -57,7 +66,7 @@ pub fn check_presentation(package: &[u8], limits: &SecurityLimits) -> Result<(),
 
     // Entries that share bytes make a small file decode them once for each, and
     // PowerPoint writes none.
-    if archive.has_overlapping_entries().unwrap_or(true) {
+    if entries_share_data(&mut archive) {
         return Err("presentation entries share data");
     }
 
@@ -105,12 +114,34 @@ pub fn check_presentation(package: &[u8], limits: &SecurityLimits) -> Result<(),
             }
 
             if total.bytes > max_bytes {
-                return Err("presentation frames read too much chart and diagram data");
+                return Err("presentation reads too much chart, diagram and notes data");
             }
         }
     }
 
     Ok(())
+}
+
+/// Whether two of the entries that can be opened share bytes. Not
+/// `has_overlapping_entries`: it fails as a whole on one unreadable header, where
+/// xberg loses only that entry. The Word pass can skip on that; here it would
+/// refuse the document.
+fn entries_share_data(archive: &mut Package<'_>) -> bool {
+    let mut ranges = Vec::with_capacity(archive.len());
+
+    for index in 0..archive.len() {
+        if let Ok(entry) = archive.by_index_raw(index)
+            && let Some(data) = entry.data_start()
+        {
+            ranges.push((
+                entry.header_start(),
+                data.saturating_add(entry.compressed_size()),
+            ));
+        }
+    }
+
+    ranges.sort_unstable();
+    ranges.windows(2).any(|pair| pair[1].0 < pair[0].1)
 }
 
 /// The slides the presentation lists, as xberg reads the list.
@@ -145,7 +176,8 @@ fn listed_slides(
     Ok(slides)
 }
 
-/// The chart and SmartArt frames of the slide `name`, and what their parts weigh.
+/// The chart and SmartArt frames of the slide `name`, and what the parts it names
+/// weigh.
 fn slide_cost(
     archive: &mut Package<'_>,
     name: &str,
@@ -174,14 +206,10 @@ fn slide_cost(
         }
     })?;
 
-    let mut cost = Cost { frames, bytes: 0 };
-
-    if frames == 0 {
-        return Ok(cost);
-    }
-
+    // Read for a slide without frames too: xberg takes its notes from here.
     let (directory, file) = name.rsplit_once('/').unwrap_or(("", name));
     let mut targets = HashMap::new();
+    let mut notes = None;
 
     each_element(
         archive,
@@ -189,30 +217,46 @@ fn slide_cost(
         remaining,
         |element| {
             if element.local_name().as_ref() == "Relationship"
-                && attribute(element, "Type").is_some()
+                && let Some(kind) = attribute(element, "Type")
                 && let Some(id) = attribute(element, "Id")
                 && let Some(target) = attribute(element, "Target")
             {
+                if NOTES_SLIDE.contains(&kind.as_str())
+                    && attribute(element, "TargetMode").is_none_or(|mode| mode == "Internal")
+                {
+                    notes = Some(target.clone());
+                }
+
                 targets.insert(id, target);
             }
         },
     )?;
 
-    for ids in references {
-        let bytes = ids
-            .iter()
-            .filter_map(|id| resolve(directory, targets.get(id)?))
-            .filter_map(|path| {
-                let part = archive.by_name(&path).ok()?;
+    let mut bytes = notes.map_or(0, |target| part_bytes(archive, directory, &target));
 
-                Some(part.compressed_size().saturating_add(part.size()))
-            })
+    for ids in references {
+        let shown = ids
+            .iter()
+            .filter_map(|id| targets.get(id))
+            .map(|target| part_bytes(archive, directory, target))
             .max();
 
-        cost.bytes = cost.bytes.saturating_add(bytes.unwrap_or(0));
+        bytes = bytes.saturating_add(shown.unwrap_or(0));
     }
 
-    Ok(cost)
+    Ok(Cost { frames, bytes })
+}
+
+/// What one read of the part `target` names decodes and inflates: nothing for one
+/// that is not there.
+fn part_bytes(archive: &mut Package<'_>, directory: &str, target: &str) -> u64 {
+    resolve(directory, target)
+        .and_then(|path| {
+            let part = archive.by_name(&path).ok()?;
+
+            Some(part.compressed_size().saturating_add(part.size()))
+        })
+        .unwrap_or(0)
 }
 
 /// The entry a slide's relationship `target` names, as xberg resolves it from the
@@ -312,7 +356,7 @@ mod tests {
 
     const TOO_MANY: Result<(), &str> = Err("presentation holds too many chart and diagram frames");
     const TOO_MUCH: Result<(), &str> =
-        Err("presentation frames read too much chart and diagram data");
+        Err("presentation reads too much chart, diagram and notes data");
 
     #[test]
     fn counts_chart_and_diagram_frames_of_all_slides_together() {
@@ -324,6 +368,16 @@ mod tests {
         assert_eq!(
             check(&[diagrams, charts, chart_frame("rId3")], &[]),
             TOO_MANY
+        );
+    }
+
+    #[test]
+    fn keeps_a_report_with_a_chart_on_every_slide() {
+        let slides = vec![chart_frame("rId3"); 300];
+
+        assert_eq!(
+            check(&slides, &[("ppt/charts/chart1.xml", "<chart/>")]),
+            Ok(())
         );
     }
 
@@ -384,6 +438,62 @@ mod tests {
             assert_eq!(check(&[frame.repeat(8)], extra), TOO_MUCH);
             assert_eq!(check(&[frame.repeat(4), frame.repeat(4)], extra), TOO_MUCH);
         }
+    }
+
+    #[test]
+    fn weighs_the_notes_of_every_slide_that_names_them() {
+        let part = " ".repeat(MIB as usize);
+        let relationship = |kind: &str, mode: &str| {
+            format!(
+                r#"<Relationships><Relationship Id="rId1" Type="{kind}" Target="../notesSlides/notesSlide1.xml"{mode}/></Relationships>"#
+            )
+        };
+        // Eight slides of one 1 MiB notes part are too much, seven are not.
+        let check_slides = |slides: usize, rels: &str| {
+            let paths: Vec<String> = (1..=slides)
+                .map(|number| format!("ppt/slides/_rels/slide{number}.xml.rels"))
+                .collect();
+            let mut extra = vec![("ppt/notesSlides/notesSlide1.xml", part.as_str())];
+            extra.extend(paths.iter().map(|path| (path.as_str(), rels)));
+            let listed: Vec<usize> = (1..=slides).collect();
+
+            check_listing(&listed, &[], &extra)
+        };
+
+        for kind in NOTES_SLIDE {
+            for mode in ["", r#" TargetMode="Internal""#] {
+                let rels = relationship(kind, mode);
+
+                assert_eq!(check_slides(7, &rels), Ok(()));
+                assert_eq!(check_slides(8, &rels), TOO_MUCH);
+            }
+        }
+
+        // What xberg does not read as notes is not weighed.
+        for rels in [
+            relationship(NOTES_SLIDE[0], r#" TargetMode="External""#),
+            relationship("urn:other/notesSlide", ""),
+        ] {
+            assert_eq!(check_slides(8, &rels), Ok(()));
+        }
+    }
+
+    #[test]
+    fn keeps_a_package_with_one_unreadable_header() {
+        let mut package = deck(&[1], &[String::new()], &[("ppt/media/lost.bin", "x")])
+            .finish()
+            .unwrap()
+            .into_inner();
+        let header = (0..package.len())
+            .find(|&at| {
+                package[at..].starts_with(b"PK\x03\x04")
+                    && package[at + 30..].starts_with(b"ppt/media/lost.bin")
+            })
+            .unwrap();
+
+        package[header] = 0;
+
+        assert_eq!(check_presentation(&package, &limits()), Ok(()));
     }
 
     #[test]

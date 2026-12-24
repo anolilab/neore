@@ -22,10 +22,15 @@ that holds the diagram. In Word (`.docx`) it follows the document's text under a
 `Diagram text:` line, one diagram item per line. Only the first 256 diagrams of a Word
 document are read, and an unusually large amount of diagram content is cut short.
 
-A PowerPoint file can hold at most 256 charts and SmartArt diagrams, all slides
-together. A file over that limit, or one whose charts and diagrams would take far
-more reading than its size suggests, is not read at all: extraction fails as it
-does for a corrupt file.
+A PowerPoint file can hold at most 4,096 charts and SmartArt diagrams, all
+slides together. A file over that limit, or one that names the same large chart,
+diagram or speaker notes so often that reading it would take far more work than
+its size suggests, is not read at all: extraction fails as it does for a corrupt
+file.
+
+A file inside another file is not read: not a spreadsheet embedded in a
+presentation, a PDF attachment, or a Word document in a ZIP archive. An archive
+gives its list of files and the text of its plain-text entries.
 
 ## How the backend reaches it
 
@@ -100,7 +105,7 @@ A paged document in Markdown adds `pages` and empties `content`:
 | --- | --- |
 | `400` | Empty request body, or an unknown `format` |
 | `413` | File exceeds 25 MB (`maxBytes` carries the limit) |
-| `500` | Extraction failed (unsupported or corrupt file, or a presentation over its chart and diagram limits) |
+| `500` | Extraction failed (unsupported or corrupt file, or a presentation over the limits on charts, diagrams and notes) |
 
 ### `GET /health` and `GET /health/live`
 

@@ -34,13 +34,15 @@ ingestion.
   inflated; text past that is dropped. It is skipped for a package whose zip
   entries share bytes, or with more entries than xberg accepts (10,000).
 - A presentation is checked before xberg sees it (`src/slides.rs`), because
-  xberg reads a chart or SmartArt part again for every frame that shows it. It
-  is refused like any other unreadable document (a 500) with more than 256 such
-  frames, with frames that together read more than 48 MB of parts (compressed
-  plus inflated size from the zip directory), with slide XML that declares more
-  than 48 MB, with a slide listed twice, or with zip entries that share bytes.
-  The check does not look inside a deck embedded in another document or in an
-  archive.
+  xberg reads a chart or SmartArt part again for every frame that shows it, and
+  a notes part for every slide that names it. It is refused like any other
+  unreadable document (a 500) with more than 4,096 chart and SmartArt frames,
+  with frames and notes that together reread more than xberg's archive limit
+  (48 MB of parts, compressed plus inflated, counted once per reference), with a
+  slide listed twice, or with zip entries that share bytes.
+- Nothing inside a document is extracted (`max_archive_depth: 0`): no embedded
+  file, no PDF attachment, and of an archive only its file list and text
+  entries. The response never held what xberg found in them.
 - The 25 MB cap is one number in three places: `MAX_DOCUMENT_BYTES` in
   `src/shape.rs`, and `backend/lunora/lib/document-limits.ts` (also used by the
   composer through `@neore/backend/document-limits`).
