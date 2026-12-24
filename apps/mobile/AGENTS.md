@@ -37,24 +37,13 @@
       delay at once (`abortableSleep`), and changes nothing on the screen if its start answers anyway (`afterStart`).
     - A start with `streaming: false` (no `streamToken`) follows no stream: the chat's saved reply is read instead.
     - Match codes lower-cased: the gateway passes `/chat/start`'s SCREAMING_CASE, the public API uses snake_case. Nothing is polled for or resent by the app on its own: a returned prompt waits for its person, and its resend is idempotent.
-- **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`) — expo-sharing's config plugin adds the iOS share extension and the
-  Android intent filters; a share opens a NEW chat with its text and files at the message box, never an existing chat's, and nothing is sent.
-  `useShareIn` reads the native payload and clears it at once, so it is taken once (iOS keeps it across launches until cleared). It waits in
-  memory (`incoming-shares.ts`) for the account that was signed in, or for the next one to sign in if nobody was; a sign-out drops what an
-  account took, and a share is left with the system while the session is still `loading`. The route names the share by id (`/chat/new?share=`), never by content. The draft carries `draftFrom: "shellLink"`
-  (`draft-store.ts`) until it is sent or emptied, and a returned prompt keeps it: the server binds the `clientMessageId` to it.
-  expo-sharing is patched on Android (`patches/expo-sharing@58.0.25.patch`: the text beside several files, an address that cannot be read),
-  so `package.json` has Android build it from source: without that the patch does nothing.
-  `plugins/with-share-in.ts` names the extension after the app and stops Android from handing a taken share over again (a restored
-  activity, Recents). Changes here need a native build; check them with `expo prebuild --no-install` in a copy outside the repo.
-- **Files of a message** (`src/chat/attachments/`) — they stay on the phone until Send, which uploads them one at a time through the backend's
-  upload route with the phone's own bearer (`upload-file.ts`; the bytes go from disk through the native uploader) and then starts the chat
-  with their `fileIds`. What goes out is the text as it stood at the press; words dictated meanwhile stay in the box. Cancel, and taking a
-  file out, stop the upload at once and send nothing. One that fails sends nothing and stays to try again; a returned prompt keeps its `files`, and its resend names the
-  same ones. The type rule is the web's (`attachmentContentType` in client-runtime). Types, sizes and the count come from `@neore/backend/upload-file-types` and `document-limits` (`file-rules.ts`), and the share
-  settings in `app.json` are tested against them. A shared file is moved to the app's cache (`share-in/kept-files.ts`) and deleted once it
-  uploaded, was removed, its chat was left or its account signed out; a launch deletes what an earlier run left. A shared photo is made
-  ready first (`photo-plan.ts`, `prepare-photo.ts`): the server takes no HEIC, so one becomes a JPEG, and a heavy JPEG or PNG is made smaller.
+- **Receiving a share** (`src/share-in/`, `app/+native-intent.ts`, [reference](../../docs/agents/mobile.md#receiving-a-share)) — a share opens a NEW chat with its
+  text and files at the message box; nothing is sent. The native payload is taken once and waits in memory for its account; a sign-out drops it. The route
+  names it by id, never by content, and the draft carries `draftFrom: "shellLink"` until it is sent or emptied. expo-sharing is patched and built from source
+  on Android. Changes here need a native build; check them with `expo prebuild --no-install` in a copy outside the repo.
+- **Files of a message** (`src/chat/attachments/`, [reference](../../docs/agents/mobile.md#files-of-a-message)) — they stay on the phone until Send, which uploads them
+  one at a time and then starts the chat with their `fileIds`. One that fails sends nothing and stays. Types, sizes and the count come from the backend's own
+  rules (`file-rules.ts`), and the share settings in `app.json` are tested against them. A shared file's copy is deleted once it is no longer needed.
 - **Stop** (`src/chat/use-stop-reply.ts`) — shown while `getActiveStreamForThread` answers a stream; cloud: `stopRun`, computer turn (`hostState`): `cancelHostTurn`, both with the `streamId` on screen; a group chat (`stopRun` refuses it): `stopGroupTurn`. It takes Send's place (Send stays only while it can send typed text). A stopped stream ends `done`. Media runs are no stream: not stopped here.
 - **A coding agent's form questions** (`src/chat/host-questions/`, [reference](../../docs/agents/mobile.md#form-questions)) — followed only while the reply is a
   computer's turn. Drafts live in `useHostQuestions` at the screen, never in a card. The rules are the backend's (`@neore/backend/acp/question-draft`), shared
@@ -81,13 +70,8 @@
   and Decline, never an "always"; decline only when it was cut, came after outside content, is of a resumed session, or is an `execute` call that names no
   command. One answer per request: the buttons stay off until the request leaves the list, or 75 s pass with the computer not having taken it. A lost
   connection under an answer is told as unconfirmed, never as not sent. No `channel` is sent (that is the alert's), and typed text never answers a request.
-- **Voice input paths** (`src/voice/`) — the cloud by default; "Transcribe on this device" (secure store, read on every
-  press by `createDictationRouter`) switches to the phone's recognizer. There is NO fallback between them: an on-device
-  press that cannot be served shows a message and records nothing, and a setting that cannot be read records nothing.
-  On-device means `requiresOnDeviceRecognition: true`, Android 13+ only (older Android merely prefers offline), and the
-  module's own iOS check (58.2.0 and later set `requiresOnDeviceRecognition` unconditionally and fail up front when the
-  recognizer cannot run on the device), which replaced our pnpm patch. Re-check this on every upgrade of the module. The recognizer is one per app (`createRecognizerLock`): an aborted
-  recognition holds it ("draining") until its `end`, heard by an app-wide listener, so a late end never closes a newer press.
+- **Voice input paths** (`src/voice/`, [reference](../../docs/agents/mobile.md#voice-input)) — the cloud by default, or the phone's own recognizer. There is NO
+  fallback between them: a press that cannot be served shows a message and records nothing. The recognizer is one per app (`createRecognizerLock`).
 - **Push registration** (`src/notifications/`; read [the reference](../../docs/agents/mobile.md) before a change) — the Expo push token is registered on
   sign-in, a CHANGED token and return to the front; the system prompt shows only after a sent message. The token is never logged; sign-out closes the
   gate, then releases the token before the grant is revoked. A push carries a generic alert and ids only. A host permission's Approve reads the pending
@@ -96,5 +80,7 @@
 - **Project writes after a reconnect** (`useProjectConfirm`, same reference) — a resumed subscription does not clear `canWrite`: a project screen reads its
   own project once per refresh tick and per minted token while it waits, with `primary: true`. Sub-agent questions in a chat and a project's "Servers and
   apps" screen: `docs/agents/mobile-sub-agent-questions-and-tools.md`.
+- **Pull requests** (`src/pull-requests/`, `app/pull-requests/`, [reference](../../docs/agents/mobile.md#pull-requests)) — read from the Git host on opening, on
+  Refresh and on a reconnect; never polled, never saved. A pull request and its checks are ONE read, so the checks are those of the commit on screen.
 - **Hardware Enter** (`src/chat/hardware-enter.ts`, same reference) — a send needs the wrapper's submit AND the field's newline within
   `ENTER_PAIR_WINDOW_MS`; either alone sends nothing. The keyboard dependency is patched and needs a native build.

@@ -19,7 +19,8 @@ Streaming goes through `expo/fetch` (`src/lib/streaming-fetch.ts`): React
 Native's global `fetch` exposes no readable body.
 
 The workspace packages (`@neore/client-runtime`, `@neore/backend`, `@neore/chat-ui`)
-are TypeScript source, so `metro.config.js` watches the monorepo root.
+are TypeScript source, so `metro.config.js` watches the monorepo root. They import
+the built `@neore/ai`: run `pnpm build:packages` once before the app is bundled.
 
 ## Configuration
 
