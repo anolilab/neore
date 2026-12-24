@@ -1522,6 +1522,10 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return options.browser?.enabled() === true;
     });
+    local(LOCAL_CHANNEL.browserProfiles, () => options.browser?.profiles() ?? []);
+    local(LOCAL_CHANNEL.browserClearProfile, (profile) => options.browser?.clearProfile(profile));
+    local(LOCAL_CHANNEL.browserImportSources, () => options.browser?.importSources() ?? []);
+    local(LOCAL_CHANNEL.browserImport, async (request) => await options.browser?.importCookies(request) ?? null);
     local(LOCAL_CHANNEL.mcpCommandsStart, () => mcpCommands.start());
     local(LOCAL_CHANNEL.mcpCommandsCurrent, () => mcpCommands.current());
     local(LOCAL_CHANNEL.mcpCommandsAdd, (reviewId, ids) => {
@@ -2198,7 +2202,7 @@ const promptSummary = ({ body }: Prompt): string => {
 
 export interface DeviceIpcOptions {
     /** The browser panel, whose switch is in the device window. Absent in tests that do not cover it. */
-    browser?: Pick<Browser, "enabled" | "setEnabled">;
+    browser?: Pick<Browser, "clearProfile" | "enabled" | "importCookies" | "importSources" | "profiles" | "setEnabled">;
     /** Replaces `fetch` for the registry and its downloads; tests only. */
     fetch?: typeof fetch;
     /** True when the sender is the site's main window (see `trust.ts`). */
