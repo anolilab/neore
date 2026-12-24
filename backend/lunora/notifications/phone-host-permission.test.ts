@@ -149,7 +149,6 @@ describe("the phone alert for a host-run thread's pause", () => {
     // The alert's own write brings the chat back: the push it schedules drops an archived chat.
     it("still alerts for a chat archived while its turn ran", async () => {
         const { stream, threadId } = await waiting();
-        const thread = async () => await run(async (ctx) => await ctx.db.get("threads", threadId as never));
 
         await run(async (ctx) => await ctx.runMutation(archiveThread, { threadId }));
 
@@ -157,7 +156,7 @@ describe("the phone alert for a host-run thread's pause", () => {
 
         await run(async (ctx) => await ctx.runMutation(raiseHostPermissionAlert, { pauseSeq: 0, requestId: "r1", streamId: stream._id }));
 
-        await expect(thread()).resolves.toMatchObject({ status: "running" });
+        await expect(run(async (ctx) => await ctx.db.get("threads", threadId as never))).resolves.toMatchObject({ status: "running" });
         expect(await names(stream._id, threadId)).toMatchObject({ requestId: "r1" });
     });
 
