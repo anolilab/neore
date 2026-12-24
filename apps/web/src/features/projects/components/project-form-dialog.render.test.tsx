@@ -82,6 +82,17 @@ vi.mock("@/features/projects/components/project-rule-files", () => {
     };
 });
 
+// The team notes panel stands in as a control that starts an entry, as typing in its form does.
+vi.mock("@/features/projects/components/project-team-notes", () => {
+    return {
+        default: ({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) => (
+            <button onClick={() => onDirtyChange(true)} type="button">
+                Write a team note
+            </button>
+        ),
+    };
+});
+
 vi.mock("@/features/knowledge/components/project-knowledge-collections", () => {
     return { default: () => null };
 });
@@ -195,6 +206,23 @@ describe("project form dialog", () => {
 
         expect(toastError).not.toHaveBeenCalled();
         expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("asks before a close drops a team note being written, in an organization project only", async () => {
+        const user = userEvent.setup();
+        const onClose = vi.fn();
+        const { rerender } = render(<ProjectFormDialog editingProject={project} onClose={onClose} open />);
+
+        expect(screen.queryByRole("button", { name: "Write a team note" })).toBeNull();
+        rerender(<ProjectFormDialog editingProject={{ ...project, organizationId: "org-1" }} onClose={onClose} open />);
+
+        await user.click(screen.getByRole("button", { name: "Write a team note" }));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(await screen.findByRole("alertdialog", { name: "Discard your team note?" })).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole("button", { name: "Discard changes" }));
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
     it("closes at once with no unsaved rule file changes", async () => {

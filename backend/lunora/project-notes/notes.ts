@@ -332,6 +332,7 @@ export const updateNoteRow = async (
     userId: string,
     noteId: Id<"projectNotes">,
     text: { body: string; title: string; why?: string },
+    seenUpdatedAt?: number,
 ): Promise<NoteRow> => {
     const row = await noteInProject(ctx, access.project._id, noteId);
 
@@ -355,6 +356,10 @@ export const updateNoteRow = async (
 
     if (!suggested && !mayChangeNote(access, userId, row)) {
         throwForbidden("Your level does not allow changing this note");
+    }
+
+    if (seenUpdatedAt !== undefined && row.updatedAt !== seenUpdatedAt) {
+        throw new LunoraError("CONFLICT", "The note was changed meanwhile. Reload it and save again.");
     }
 
     const state = await ensureNoteState(ctx, access);

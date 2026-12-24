@@ -67,6 +67,7 @@
         "./messenger/reply-tools": "./lunora/messenger/lib/reply-tools.ts",
         "./notifications/push-events": "./lunora/notifications/push-events.ts",
         "./package.json": "./package.json",
+        "./project-note-limits": "./lunora/project-notes/limits.ts",
         "./public-api/mcp-client-config": "./lunora/public-api/mcp-client-config.ts",
         "./public-api/scopes": "./lunora/public-api/scopes.ts",
         "./rule-file-limits": "./lunora/projects/rule-file-limits.ts",
