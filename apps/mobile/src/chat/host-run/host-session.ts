@@ -25,9 +25,12 @@ export const watchHostSession = (client: HostSessionClient, threadId: string, on
 export const isHostChat = async (client: HostSessionClient, threadId: string): Promise<boolean> =>
     await client.query(api.acp.functions.getHostSession, { threadId }) !== null;
 
-/** An ended session takes no message, except a fork whose agent never opened: the server opens a fresh session for it. */
-export const isSessionClosed = (session: HostSession): boolean => session.status === "ended" && session.canResumeFork !== true;
+/** An ended session takes no message, except one whose agent never opened: the server opens a fresh session for the next message. */
+export const isSessionClosed = (session: HostSession): boolean => session.status === "ended" && session.canReopen !== true;
+
+/** Whether the chat is on its way into a worktree of its own: its session is about to end, and the next one takes the messages. */
+export const isMoving = (session: HostSession): boolean => session.move !== undefined && session.move.state !== "failed";
 
 /** Whether the last turn stopped before it was done, by a restart or by going silent, and the agent can be asked to go on. */
 export const canContinue = (session: HostSession): boolean =>
-    session.liveStreamId === undefined && !isSessionClosed(session) && (session.lastEndReason === "interrupted" || session.lastEndReason === "timeout");
+    session.liveStreamId === undefined && !isSessionClosed(session) && !isMoving(session) && (session.lastEndReason === "interrupted" || session.lastEndReason === "timeout");

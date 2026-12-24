@@ -1,7 +1,6 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
-
 import type { HostSendError } from "@neore/client-runtime";
 
 /** What each refusal of `/hosts/send` says to the person. */

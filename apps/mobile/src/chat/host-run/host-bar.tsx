@@ -21,12 +21,12 @@ interface HostBarProps {
     /** Offline or still connecting: what is known of the computer is from before. */
     isStale: boolean;
     onContinue: () => void;
-    session: HostSession;
+    /** The chat's session, once it may be shown: there is no bar without one. */
+    session: HostSession | undefined;
     text: HostRunText;
 }
 
-/** Above the message box of a chat that runs on a computer: which agent and folder, how it stands, and Continue after a turn that was cut off. */
-export const HostBar = ({ isContinueDisabled, isStale, onContinue, session, text }: HostBarProps) => (
+const Bar = ({ isContinueDisabled, isStale, onContinue, session, text }: HostBarProps & { session: HostSession }) => (
     <View style={{ gap: 4, paddingHorizontal: 12, paddingTop: 8 }}>
         <Text numberOfLines={2} style={{ fontSize: 12 }}>
             {[session.agentLabel, session.folderLabel, session.worktree?.branch, statusWords(session, isStale, text)].filter(Boolean).join(" · ")}
@@ -49,3 +49,12 @@ export const HostBar = ({ isContinueDisabled, isStale, onContinue, session, text
             : null}
     </View>
 );
+
+/** Above the message box of a chat that runs on a computer: which agent and folder, how it stands, and Continue after a turn that was cut off. */
+export const HostBar = ({ session, ...props }: HostBarProps) => {
+    if (session === undefined) {
+        return null;
+    }
+
+    return <Bar {...props} session={session} />;
+};

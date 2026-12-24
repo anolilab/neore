@@ -285,6 +285,13 @@ export const useReturnedPrompts = (store: ReturnedPrompts, chat: string): Readon
     return useSyncExternalStore(store.subscribe, read, read);
 };
 
+/** Whether the server refused the chat, and nothing has read it since; it re-renders when that changes. */
+export const useIsChatRefused = (store: ReturnedPrompts, chat: string): boolean => {
+    const read = useCallback(() => store.isRefused(chat), [store, chat]);
+
+    return useSyncExternalStore(store.subscribe, read, read);
+};
+
 /** The ids of the items being resent, in any screen; it re-renders when they change. */
 export const useResendingPrompts = (store: ReturnedPrompts): ReadonlySet<string> => useSyncExternalStore(store.subscribe, store.resending, store.resending);
 
