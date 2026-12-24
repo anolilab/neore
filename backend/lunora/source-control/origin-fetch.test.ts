@@ -257,12 +257,16 @@ describe("createBoundRequester", () => {
             await expect(requester("/x")).rejects.toMatchObject({ detail: undefined, status: 422 });
         });
 
-        it("reads the host's reason from GraphQL-style errors, and from a truncated body gives none", async () => {
+        it("reads the host's reason from GraphQL-style errors, and from a truncated body only when it is there whole", async () => {
             const via = (body: string) => async () => new Response(body, { status: 422 });
             const ask = (body: string) => createBoundRequester({ origin: ORIGIN, token: "tkn", via: via(body) })("/x", { json: {}, method: "POST" });
 
             await expect(ask(JSON.stringify({ errors: [{ message: "Could not resolve" }] }))).rejects.toMatchObject({ detail: "Could not resolve" });
             await expect(ask(JSON.stringify({ errors: ["plain"] }))).rejects.toMatchObject({ detail: "plain" });
+            // Azure DevOps names the error's type after its message, so a body cut there still holds the reason whole.
+            await expect(ask(String.raw`{"$id":"1","message":"The \"main\" policy is not met","typeName":"Micro`)).rejects.toMatchObject({
+                detail: 'The "main" policy is not met',
+            });
             await expect(ask('{"errors":[{"message":"cut')).rejects.toMatchObject({ detail: undefined, status: 422 });
         });
 
