@@ -1,3 +1,4 @@
+import { forgetChatFiles, keepChatFiles } from "../chat/files/file-tools";
 import { returnedPrompts } from "../chat/returned-prompts";
 import type { ScopedCache } from "./cache";
 import { isNetworkFailure } from "./connectivity";
@@ -55,6 +56,8 @@ export const loadCachedCollections = async (cache: ScopedCache | undefined): Pro
 export const persistThreadPage = (cache: ScopedCache | undefined, page: ThreadPage, { isComplete, startedAt }: { isComplete: boolean; startedAt: number }): void => {
     settleQuietly(cache?.saveThreads(page.rows.filter((thread) => !page.lockedIds.has(thread.id) && !page.deletedIds?.has(thread.id)), { syncedAt: startedAt }));
     settleQuietly(cache?.forgetThreads([...page.lockedIds, ...page.deletedIds ?? []]));
+    // Also with no cache to save in: the files are there all the same.
+    forgetChatFiles([...page.lockedIds, ...page.deletedIds ?? []]);
 
     // Every page answers with the whole collection list, so any read may replace the saved one (an older read is refused by its stamp).
     if (page.collections !== undefined) {
@@ -73,7 +76,10 @@ export const persistThreadPage = (cache: ScopedCache | undefined, page: ThreadPa
     }
 
     if (isComplete) {
-        settleQuietly(cache?.pruneThreads(page.rows.map((thread) => thread.id), { readStartedAt: startedAt }));
+        const liveIds = page.rows.map((thread) => thread.id);
+
+        settleQuietly(cache?.pruneThreads(liveIds, { readStartedAt: startedAt }));
+        keepChatFiles(liveIds, { readStartedAt: startedAt });
     }
 };
 
