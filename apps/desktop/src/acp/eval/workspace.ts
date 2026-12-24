@@ -123,7 +123,7 @@ export const checkCommand = (script: string): { args: string[]; command: string 
 };
 
 /** How a toolchain is asked whether it runs: the command and its argument. */
-const PROBES: Record<string, [string, string]> = { cargo: ["cargo", "--version"], go: ["go", "version"], python3: [PYTHON, "--version"] };
+const PROBES: Record<string, [string, string]> = { cargo: ["cargo", "--version"], go: ["go", "version"], python3: [PYTHON, "--version"], tsc: ["tsc", "--version"] };
 
 /** The toolchain a task's check needs beyond Node, which is always there: Python for a `.py` check or a `py` task, cargo for a Rust task, go for a Go one (the polyglot tasks, `polyglot.ts`, are `.mjs` checks that run them). */
 const toolOf = (task: EvalTask): string | undefined => {
@@ -135,7 +135,12 @@ const toolOf = (task: EvalTask): string | undefined => {
         return "go";
     }
 
-    return task.tags.includes("rs") ? "cargo" : undefined;
+    if (task.tags.includes("rs")) {
+        return "cargo";
+    }
+
+    // A TypeScript task of the harder tracks type-checks with `tsc` (the package's own, on PATH under pnpm, else the check finds the one of the desktop package).
+    return task.tags.includes("tsc") ? "tsc" : undefined;
 };
 
 /** Says whether a tool, by name, really runs here. */

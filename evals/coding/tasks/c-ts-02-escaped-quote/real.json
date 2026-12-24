@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "typescript",
+  "hidden": [
+    "test/hidden-quotes.test.ts"
+  ],
+  "required": [
+    "hidden: a quoted value may hold escaped quotes, backslashes and line breaks",
+    "hidden: pairs keep what follows an escaped quote",
+    "hidden: parsing a line with a quoted message",
+    "hidden: plain values are unchanged",
+    "hidden: rule words keep an escaped quote inside the quoted text",
+    "hidden: rules compare against the unescaped text",
+    "hidden: template defaults may hold escaped quotes and backslashes"
+  ],
+  "minPassed": 41,
+  "testPaths": [
+    "test/*.test.ts"
+  ]
+}

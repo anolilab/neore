@@ -1,0 +1,21 @@
+# Configuration
+
+The configuration is one JSON object; an unknown key anywhere is an error, and all problems are reported together.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `destinations` | required | a list of destinations, see below |
+| `rules` | required | a list of rules, see below |
+| `maxLineLength` | `4096` | longest input line accepted, in characters; longer lines are counted and dropped |
+| `flushEveryMs` | `1000` | milliseconds a file destination buffers lines before it writes; the default of every destination that has no `flushEveryMs` of its own |
+
+Both numbers can be overridden from the environment: `RELAY_MAX_LINE_LENGTH` and `RELAY_FLUSH_EVERY_MS` (the key in capitals, words separated by underscores).
+
+## Destinations
+
+`name` (unique), `kind` (`console`, `file` or `memory`), `path` (a `file` destination needs one) and optionally `flushEveryMs`.
+
+## Rules
+
+`when` is an expression (see the header of `src/rules.ts`; empty matches every line), `to` the names of the destinations, `template` the output
+(see `src/format.ts`; the default is `{ts} {level} {msg}`). A line goes to every rule that matches it, and a rule that names a destination that is not defined is an error.
