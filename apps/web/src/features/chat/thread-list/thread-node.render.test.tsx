@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 /** The row's quick actions are icon-only buttons and the rest are menu items; each needs an accessible name of its own. */
+import { forgetUnlockProof, rememberUnlockProof } from "@neore/client-runtime";
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { MouseEventHandler } from "react";
@@ -543,6 +544,20 @@ describe("ThreadNode", () => {
 
             expect(screen.getByRole("menuitem", { name: "Chat lock: locked: Locked chat" })).toBeTruthy();
         });
+    });
+
+    it("offers Copy as Markdown on a locked chat once it is unlocked, though its row has no model", () => {
+        const node = { ...baseProps.node, lockedAt: 1, model: undefined };
+
+        renderWithMenu(<ThreadNode {...baseProps} node={node} />);
+        expect(screen.queryByRole("menuitem", { name: /^Copy as Markdown/u })).toBeNull();
+
+        cleanup();
+        rememberUnlockProof(node.threadId, "proof", Date.now() + 60_000);
+        renderWithMenu(<ThreadNode {...baseProps} node={node} />);
+
+        expect(screen.getByRole("menuitem", { name: /^Copy as Markdown/u })).toBeTruthy();
+        forgetUnlockProof(node.threadId);
     });
 
     it("words the time since the last activity in short form, in the title's line", () => {

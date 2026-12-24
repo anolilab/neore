@@ -2,6 +2,7 @@ import type { useSortable } from "@dnd-kit/sortable";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Plural, useLingui } from "@lingui/react/macro";
+import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { resolveRetiredModelId } from "@neore/ai/models";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
@@ -613,7 +614,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         </>
     );
 
-    const copyModel = node.model;
+    // A locked chat's row is a stub without its model, unlocked or not. The export reads a chat the same under any model.
+    const copyModel = node.model ?? (isUnlocked ? DEFAULT_CHAT_MODEL : undefined);
     const rowMenuItems = (
         <>
             {touchQuickActions}
