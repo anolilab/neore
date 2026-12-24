@@ -9,10 +9,13 @@
  *    drains with up to six dispatches in flight (anolilab/lunora#793), but six
  *    lanes and one 15-minute alarm budget still serve the whole app, so one
  *    user's slow jobs still queue everyone else's behind the sixth.
- * 2. `runAfter`/`runAt` still never default `shardKey` (alpha.79), so without
- *    this a job scheduled from a user's shard is dispatched to `__root__`,
- *    where none of that user's rows live. THIS is the part correctness needs;
- *    the per-user instance below is isolation.
+ * 2. Lunora defaults a job's `shardKey` to the shard that schedules it, but an
+ *    HTTP action bound to a user's shard (`http-shard.ts`) runs in no shard, so
+ *    without this its jobs are dispatched to `__root__`, where none of that
+ *    user's rows live. THIS is the part correctness needs; the per-user
+ *    instance below is isolation. Lunora sends its `shardKey: null` (the
+ *    default shard) as no key, which reads here as the calling shard: name
+ *    `ROOT_SHARD_KEY` instead.
  *
  * The namespace selector handed to `.scheduler(...)` is the one seam the
  * builder exposes, so both are fixed by wrapping the binding:

@@ -306,10 +306,9 @@ first real request. They were found by driving the app in a browser
   statement (`near ")": syntax error`). `args.x ?? undefined` is the trap;
   `args.x ?? null` is the fix.
 - **`ctx.db.patch` refuses `undefined` as a value** (`Cannot patch field 'x'
-to undefined`) although its type accepts it. **`null` is no way out** for a
-  `v.optional` column: it writes, then reads back as `null` and fails every
-  output validator declaring the column. Removing a field means replacing the
-  row — `lib/patch.ts`: `patchRow`/`patchById` (`undefined` = remove) or
+to undefined`) although its type accepts it. `null` removes a `v.optional`
+  column that does not accept `null`. The helpers remove a field by replacing
+  the row — `lib/patch.ts`: `patchRow`/`patchById` (`undefined` = remove) or
   `withoutUndefined` (`undefined` = leave unchanged). `insert` drops
   `undefined` keys, so only patches bite. `lib/patch-undefined.guard.test.ts`
   type-checks every `db.patch` call and fails on one that can pass `undefined`.

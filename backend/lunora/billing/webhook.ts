@@ -73,6 +73,15 @@ export const subscriptionEventOf = (body: string): { customerId?: string; fromCh
     };
 };
 
+/**
+ * Whether a completed checkout has no owner: the payment package adopts its reference only with a token this app recorded, and
+ * answers without one when it refused. No later event sets it, so the paid subscription has to be assigned by hand; the reference
+ * in the event's metadata is not a substitute, as a buyer can set that. Read from the package's answer, not the stored
+ * subscription, which does not exist yet when the checkout arrives before the subscription's own events.
+ */
+export const isOwnerlessCheckout = (event: { fromCheckout: boolean }, answer: unknown): boolean =>
+    event.fromCheckout && !(answer as { referenceId?: string } | null)?.referenceId;
+
 export const processCreemWebhook = internalAction
     .input({ body: v.string(), signature: v.string() })
     .output(v.object({ applied: v.boolean(), status: v.number() }))
@@ -94,17 +103,14 @@ export const processCreemWebhook = internalAction
             return { applied, status: response.status };
         }
 
+        if (isOwnerlessCheckout(event, payload)) {
+            billingLogger.error("Creem checkout completed without an owner; its plan is not granted", { subscriptionId: event.subscriptionId });
+        }
+
         const subscription = await ctx.payments.store.getSubscription("creem", event.subscriptionId);
 
-        // No reference yet: its `checkout.completed` has not arrived, and writes the tier when it does. Still none after that event
-        // means the payment package refused the checkout's reference (it carried no token this app recorded), and no later event
-        // sets one: a paid subscription without its plan, to be assigned by hand. The reference is never taken from the metadata,
-        // which a buyer can set.
+        // No reference yet: its `checkout.completed` has not arrived, and writes the tier when it does (or had no owner, above).
         if (subscription?.referenceId === "") {
-            if (event.fromCheckout) {
-                billingLogger.error("Creem checkout completed without an owner; its plan is not granted", { subscriptionId: event.subscriptionId });
-            }
-
             return { applied, status: response.status };
         }
 

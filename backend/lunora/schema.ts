@@ -3169,7 +3169,7 @@ export const schema = defineSchema({
 
     // A project's shared notes and decisions, one small capped row each (`project-notes/`). Not rows of `memories`: nothing of
     // memory's reflection, decay or retrieval sees them. `authorId` and `updatedById` are "" once their account is erased (`patch`
-    // refuses `undefined`, and a `null` on an optional `.global()` column reads back as `null`); readers treat "" as none.
+    // refuses `undefined`); readers treat "" as none.
     projectNotes: defineTable({
         authorGone: v.optional(v.boolean()),
         authorId: v.optional(v.string()),
