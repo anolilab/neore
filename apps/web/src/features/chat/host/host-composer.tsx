@@ -931,7 +931,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             ? []
             : [
                   ...matchingCommands(commands ?? [], slash.query),
-                  ...(ownsFork && forkRefusal === undefined && "fork".startsWith(slash.query.toLowerCase()) ? [forkChoice] : []),
+                  ...(slash.trigger === "/" && ownsFork && forkRefusal === undefined && "fork".startsWith(slash.query.toLowerCase()) ? [forkChoice] : []),
               ];
     // A session that has ended disables the input, so its menu must not stay open over a control nobody can use.
     const menuOpen = !blocked && focused && slash !== null && choices.length > 0;
