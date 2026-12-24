@@ -263,6 +263,34 @@ describe("a provider list in every space a run can be in", () => {
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
         expect(orgReads).toEqual([{ organizationId: ORG, policyUserId: "owner" }]);
     });
+
+    it("refuses a media call whose sign-in could not be placed on a chat with no organization of its own, and reads nothing for a placed personal one", async () => {
+        const unplaced = ctxOf(LIST, {}, { userId: "owner" });
+
+        await expect(
+            assertOrganizationAllowsModel(unplaced.ctx, { modelId: "fal-ai/flux/dev", organizationUnknown: true, threadId: "t1", userId: "owner" }),
+        ).rejects.toBeInstanceOf(OrganizationModelPolicyError);
+        expect(unplaced.orgReads).toEqual([]);
+
+        // The chat's own organization still decides, whether or not the sign-in was placed.
+        const filed = ctxOf(LIST, {}, { organizationId: ORG, userId: "owner" });
+
+        await expect(
+            assertOrganizationAllowsModel(filed.ctx, { modelId: "fal-ai/flux/dev", organizationUnknown: true, threadId: "t1", userId: "owner" }),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+        // A placed personal sign-in reads no policy.
+        const personal = ctxOf(LIST, {}, { userId: "owner" });
+
+        await expect(assertOrganizationAllowsModel(personal.ctx, { modelId: "fal-ai/flux/dev", threadId: "t1", userId: "owner" })).resolves.toBeUndefined();
+        expect(personal.orgReads).toEqual([]);
+    });
+
+    it("refuses a call with no chat whose sign-in could not be placed", async () => {
+        await expect(
+            assertOrganizationAllowsModel(ctxOf(LIST).ctx, { modelId: "fal-ai/flux/dev", organizationUnknown: true, userId: "owner" }),
+        ).rejects.toBeInstanceOf(OrganizationModelPolicyError);
+    });
 });
 
 describe("loadSharedModelFilterRules", () => {

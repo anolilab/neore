@@ -2999,7 +2999,10 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
     }
 
     // The organization the sign-in is in, read by the server: the media model is held to its model list on a chat with none of its own.
-    const policyOrganizationId = sessionOrganizationArgs(await readSessionOrganization(context, authenticatedUserId)).organizationId;
+    // A sign-in that cannot be placed is carried on too: a chat with no organization of its own is then refused by the job, never judged personal.
+    const { organizationId: policyOrganizationId, sessionOrganizationUnknown: policyOrganizationUnknown } = sessionOrganizationArgs(
+        await readSessionOrganization(context, authenticatedUserId),
+    );
 
     // Claimed once on the jobs queue (`lib/job-queue.ts`); if a delivery dies
     // mid-run, its pending row is failed rather than left spinning.
@@ -3060,6 +3063,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                     requestedAt,
                     seed,
                     ...(policyOrganizationId && { policyOrganizationId }),
+                    ...(policyOrganizationUnknown && { policyOrganizationUnknown }),
                     threadId,
                     userId: authenticatedUserId,
                     // Note: quality and style are provider-specific and would need to be handled
@@ -3095,6 +3099,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                     promptMessageId: messageId as Id<"messages">,
                     requestedAt,
                     ...(policyOrganizationId && { policyOrganizationId }),
+                    ...(policyOrganizationUnknown && { policyOrganizationUnknown }),
                     threadId,
                     userId: authenticatedUserId,
                 },
@@ -3131,6 +3136,7 @@ export const mediaGenerationHttpAction = async (context: HttpActionCtx, request:
                     promptMessageId: messageId as Id<"messages">,
                     requestedAt,
                     ...(policyOrganizationId && { policyOrganizationId }),
+                    ...(policyOrganizationUnknown && { policyOrganizationUnknown }),
                     threadId,
                     userId: authenticatedUserId,
                 },
