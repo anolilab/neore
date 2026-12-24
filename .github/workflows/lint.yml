@@ -190,8 +190,11 @@ jobs:
               shell: "bash"
               run: "bash .github/scripts/apt-retry.sh sudo apt-get install -y libdbus-1-dev pkg-config"
 
+            # The web app alone needs about 4.2 GB, just over Node's default limit on this runner.
             - name: "Type check"
               shell: "bash"
+              env:
+                  NODE_OPTIONS: "--max-old-space-size=6144"
               run: "pnpm lint:types"
 
             - name: "Package.json order"
