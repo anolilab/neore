@@ -38,3 +38,14 @@
   Judged in `apps/desktop/src/device/load.ts`. For the owner's screens only: no agent or model context reads
   `loadWarnings`. A screen shows them through `currentLoadWarnings` (online AND fresh). Servers over SSH and machines
   paired by code send none.
+- **Sign-in from another device** (`auth.ts`, `lib/auth-end.ts`, `lib/auth-document.ts`; calls `acp_auth_status`, `acp_auth_start`, `acp_auth_step`, protocol 11,
+  `MIN_AUTH_PROTOCOL`): the owner's own desktop only (never a server or a machine paired by code), never under impersonation, only while the computer's signed
+  `acpSignIn` switch is on (`devices.acpRemoteSignIn`, set only in its local window) and the agent is among its `acpOffers`. A call has NO thread (`createAcpCall`
+  takes none only for these kinds), names an agent key, a method id and an attempt id, and has its own open-call budget (`MAX_OPEN_ACP_AUTH_CALLS_PER_DEVICE`, 2). The
+  computer's answer is a closed document (`parseAuthDocument` mirrors `device-core/src/acp_auth.rs`; anything else reads as no answer). **It is never kept as the call's
+  `output`**: `completeDeviceCall` skips it for these tools, `onAcpCallEnded` hands it to `onAuthCallEnded`, which writes the state to the `agentSignIns` row and
+  `devices.agentAuth` (state and methods only). The `https` link and the agent's own words beside it live in the row ONLY while `state` is `waiting` and are cleared by every end
+  (a terminal answer, a failed or expired call, the reaper `sweepAgentSignIns`, `revokeDevice`, the erasure); the export holds neither. `agentSignIns` stays out of `AUDIT_TABLES`,
+  and no log line, error or reason holds a field of the document: a reason is one of the fixed words. A late answer (another attempt, an older `revision`, a finished row) changes
+  nothing; one sign-in runs per computer, and a start deletes that agent's earlier rows, so an answer finds one row. The waits are the backend's (`chainAgentSignInWait`, scheduled by a start or wait that ends non-terminal); a cancel never schedules one. Never relay a pasted code:
+  there is no such field. Reasoning: `docs/agents/desktop-agent-sign-in.md`.

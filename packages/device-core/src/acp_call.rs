@@ -39,8 +39,11 @@ pub const CONTEXT_OFF: &str = "context_off";
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 10] = [
+const TOOLS: [&str; 13] = [
     "acp_answer",
+    "acp_auth_start",
+    "acp_auth_status",
+    "acp_auth_step",
     "acp_cancel",
     "acp_clone",
     "acp_commit",
@@ -73,6 +76,22 @@ pub struct CommitWorktree {
     tag = "kind"
 )]
 pub enum AcpCommand {
+    /// Starts a sign-in with a method the agent says sends a link ([`crate::acp_auth::REMOTE_METHOD_IDS`]). The agent and the method are
+    /// ids; the launch is the core's own spawn plan.
+    AuthStart {
+        agent_key: String,
+        method_id: String,
+    },
+    /// Asks what the agent says about its account and how it can sign in.
+    AuthStatus { agent_key: String },
+    /// Waits for, cancels or signs out: `attempt_id` names the attempt a wait or cancel is for, `seen` the revision the caller already has.
+    AuthStep {
+        action: AuthAction,
+        agent_key: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attempt_id: Option<String>,
+        seen: u32,
+    },
     Cancel {
         /// Keep the prompts queued behind the turn (a worker's stop, whose later messages are other runs). Absent or
         /// anything but `true` drops them, as a person's Stop does.
@@ -199,6 +218,14 @@ pub enum AcpCommand {
         #[serde(skip_serializing_if = "Option::is_none")]
         worktree: Option<StartWorktree>,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthAction {
+    Cancel,
+    SignOut,
+    Wait,
 }
 
 /// An agent's own session ids are longer than the ids the backend mints.
@@ -454,7 +481,8 @@ impl DeviceState {
 
     /// Like [`Self::acp_sign`] for an accepted `acp_restore`: the one document a restore answers with (a plan's list of
     /// rows, or a result phrase with counts), checked and re-serialised by [`crate::acp_checkpoint::output`]. Only that
-    /// call carries one, and an accepted `acp_move` carries its own (a plan, or `ready`), checked by [`crate::acp_move::output`]. It rides in the
+    /// call carries one, an accepted `acp_move` carries its own (a plan, or `ready`), checked by [`crate::acp_move::output`], and a sign-in call
+    /// (`acp_auth_*`) its closed state document, checked by [`crate::acp_auth::output`]. It rides in the
     /// result's `output` and is never written to the audit log.
     pub fn acp_sign_list(&self, signed: &Signed, body: &str) -> Result<Signed, String> {
         let (call, _) = self.verified_acp_call(signed)?;
@@ -462,7 +490,10 @@ impl DeviceState {
         let document = match call.tool.as_str() {
             "acp_restore" => crate::acp_checkpoint::output(body)?,
             "acp_move" => crate::acp_move::output(body)?,
-            _ => return Err("only a restore or a move carries a list".to_owned()),
+            "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
+                crate::acp_auth::output(body)?
+            }
+            _ => return Err("only a restore, a move or a sign-in carries a document".to_owned()),
         };
 
         self.acp_sign_result(signed, "accepted", Some(&document))
@@ -527,6 +558,9 @@ impl DeviceState {
                 }),
                 _ => refusal("a cancel names a session and a turn"),
             },
+            "acp_auth_start" | "acp_auth_status" | "acp_auth_step" => {
+                self.acp_auth_command(call, host)
+            }
             "acp_clone" => self.acp_clone_command(input, host),
             "acp_commit" => self.acp_commit_command(input, host),
             "acp_restore" => self.acp_restore_command(input, host),
@@ -599,6 +633,101 @@ impl DeviceState {
                 }
             }
             _ => self.acp_start_command(input, host),
+        }
+    }
+
+    /// A sign-in call from another device (`acp_auth_*`). Refused for a server (its agents sign in on it), for a call that names a chat, while
+    /// the person's switch is off, and for an agent the person has not approved for a folder here. A start names a method only when it is
+    /// on the allowlist; the launch is the core's own and never comes from the call.
+    fn acp_auth_command(
+        &self,
+        call: &CallEnvelope,
+        host: Option<&Host>,
+    ) -> Result<AcpCommand, String> {
+        use crate::acp_auth::{
+            agent_key_ok, id_ok, is_remote_method, NOT_APPROVED, NOT_REMOTE, NO_THREAD_FOR_SIGN_IN,
+            SWITCH_OFF,
+        };
+
+        let input = &call.input;
+
+        if host.is_some() {
+            return refusal("a server's agents are signed in on the server");
+        }
+
+        if call.thread_id.is_some() {
+            return refusal(NO_THREAD_FOR_SIGN_IN);
+        }
+
+        let settings = self.settings();
+
+        // The person's switch comes first: a computer that did not turn it on answers the same to any call, whatever it names.
+        if !settings.acp_remote_sign_in {
+            return refusal(SWITCH_OFF);
+        }
+
+        let Some(agent_key) = id_of(input, "agentKey").filter(|key| agent_key_ok(key)) else {
+            return refusal("a sign-in call names an agent");
+        };
+
+        let approved = settings
+            .acp_agents
+            .iter()
+            .any(|agent| agent.key == agent_key)
+            && settings
+                .acp_consents
+                .iter()
+                .any(|consent| consent.agent_key == agent_key);
+
+        if !approved {
+            return refusal(NOT_APPROVED);
+        }
+
+        match call.tool.as_str() {
+            "acp_auth_status" => Ok(AcpCommand::AuthStatus { agent_key }),
+            "acp_auth_start" => match id_of(input, "methodId").filter(|id| id_ok(id)) {
+                Some(method_id) if is_remote_method(&method_id) => Ok(AcpCommand::AuthStart {
+                    agent_key,
+                    method_id,
+                }),
+                Some(_) => refusal(NOT_REMOTE),
+                None => refusal("a start names a method"),
+            },
+            _ => {
+                let action = match input.get("action").and_then(Value::as_str) {
+                    Some("cancel") => AuthAction::Cancel,
+                    Some("sign_out") => AuthAction::SignOut,
+                    Some("wait") => AuthAction::Wait,
+                    _ => return refusal("a step is a wait, a cancel or a sign out"),
+                };
+                let attempt_id = id_of(input, "attemptId").filter(|id| id_ok(id));
+                let seen = input
+                    .get("seen")
+                    .and_then(Value::as_u64)
+                    .and_then(|seen| u32::try_from(seen).ok());
+
+                match (action, &attempt_id, seen) {
+                    (AuthAction::SignOut, None, None) => Ok(AcpCommand::AuthStep {
+                        action,
+                        agent_key,
+                        attempt_id: None,
+                        seen: 0,
+                    }),
+                    (AuthAction::Cancel, Some(_), None) => Ok(AcpCommand::AuthStep {
+                        action,
+                        agent_key,
+                        attempt_id,
+                        seen: 0,
+                    }),
+                    (AuthAction::Wait, Some(_), Some(seen)) => Ok(AcpCommand::AuthStep {
+                        action,
+                        agent_key,
+                        attempt_id,
+                        seen,
+                    }),
+                    _ => refusal("a step names what its action needs"),
+                }
+            }
         }
     }
 
@@ -3336,5 +3465,260 @@ mod tests {
         assert!(state
             .acp_sign_list(&call("acp_commit", commit_input("f1", "fix: x")), &plan)
             .is_err());
+    }
+
+    /// A sign-in call as the backend signs it: no chat.
+    fn auth_call(tool: &str, input: Value) -> Signed {
+        envelope::sign_value(
+            &secret(),
+            Domain::Call,
+            &json!({
+                "v": 1, "kind": "call", "callId": "c1", "deviceId": "dev1", "tool": tool,
+                "input": input, "threadTitle": "", "taintedBy": [],
+                "issuedAt": 1, "expiresAt": now_ms() + 60_000, "nonce": "n1"
+            }),
+        )
+    }
+
+    fn sign_in_on(settings: &mut Settings) {
+        settings.acp_remote_sign_in = true;
+    }
+
+    fn auth_refusal(state: &DeviceState, tool: &str, input: Value) -> Option<String> {
+        state.acp_prepare(&auth_call(tool, input)).unwrap().refusal
+    }
+
+    #[test]
+    fn a_sign_in_call_is_refused_while_the_switch_is_off() {
+        let (state, _dir, _) = state("auth-off");
+
+        for (tool, input) in [
+            ("acp_auth_status", json!({ "agentKey": "claude" })),
+            (
+                "acp_auth_start",
+                json!({ "agentKey": "claude", "methodId": "chat-gpt-device-code" }),
+            ),
+            (
+                "acp_auth_step",
+                json!({ "agentKey": "claude", "action": "sign_out" }),
+            ),
+        ] {
+            assert_eq!(
+                auth_refusal(&state, tool, input).as_deref(),
+                Some(crate::acp_auth::SWITCH_OFF),
+                "{tool}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sign_in_call_is_for_an_approved_agent_and_names_no_chat() {
+        let (state, _dir, _) = state_with("auth-approved", sign_in_on);
+        let status =
+            |agent: &str| auth_refusal(&state, "acp_auth_status", json!({ "agentKey": agent }));
+
+        assert_eq!(status("claude"), None);
+        // Registered nowhere, or the shape of a path.
+        assert_eq!(
+            status("gemini").as_deref(),
+            Some(crate::acp_auth::NOT_APPROVED)
+        );
+        assert_eq!(
+            status("../claude").as_deref(),
+            Some("a sign-in call names an agent")
+        );
+
+        // A call that names a chat is not a sign-in call.
+        let with_thread = call("acp_auth_status", json!({ "agentKey": "claude" }));
+
+        assert_eq!(
+            state.acp_prepare(&with_thread).unwrap().refusal.as_deref(),
+            Some(crate::acp_auth::NO_THREAD_FOR_SIGN_IN)
+        );
+    }
+
+    #[test]
+    fn an_agent_registered_but_approved_for_no_folder_is_refused() {
+        let (state, _dir, _) = state_with("auth-no-folder", |settings| {
+            settings.acp_remote_sign_in = true;
+            settings.acp_consents.clear();
+        });
+
+        assert_eq!(
+            auth_refusal(&state, "acp_auth_status", json!({ "agentKey": "claude" })).as_deref(),
+            Some(crate::acp_auth::NOT_APPROVED)
+        );
+    }
+
+    #[test]
+    fn only_a_method_on_the_allowlist_starts_remotely() {
+        let (state, _dir, _) = state_with("auth-start", sign_in_on);
+        let start = |method: Value| {
+            auth_refusal(
+                &state,
+                "acp_auth_start",
+                json!({ "agentKey": "claude", "methodId": method }),
+            )
+        };
+
+        assert_eq!(start(json!("chat-gpt-device-code")), None);
+        // The agent's own browser method and a terminal login are finished on the computer.
+        assert_eq!(
+            start(json!("chat-gpt")).as_deref(),
+            Some(crate::acp_auth::NOT_REMOTE)
+        );
+        assert_eq!(
+            start(json!("login")).as_deref(),
+            Some(crate::acp_auth::NOT_REMOTE)
+        );
+        assert_eq!(start(json!(1)).as_deref(), Some("a start names a method"));
+        assert_eq!(start(json!("")).as_deref(), Some("a start names a method"));
+
+        let command = state
+            .acp_prepare(&auth_call(
+                "acp_auth_start",
+                json!({ "agentKey": "claude", "methodId": "chat-gpt-device-code" }),
+            ))
+            .unwrap()
+            .command
+            .unwrap();
+
+        assert_eq!(
+            serde_json::to_value(&command).unwrap(),
+            json!({ "kind": "authStart", "agentKey": "claude", "methodId": "chat-gpt-device-code" })
+        );
+    }
+
+    #[test]
+    fn a_step_names_what_its_action_needs() {
+        let (state, _dir, _) = state_with("auth-step", sign_in_on);
+        let step = |input: Value| auth_refusal(&state, "acp_auth_step", input);
+        let shape = Some("a step names what its action needs".to_owned());
+
+        assert_eq!(
+            step(json!({ "agentKey": "claude", "action": "sign_out" })),
+            None
+        );
+        assert_eq!(
+            step(json!({ "agentKey": "claude", "action": "cancel", "attemptId": "a1" })),
+            None
+        );
+        assert_eq!(
+            step(json!({ "agentKey": "claude", "action": "wait", "attemptId": "a1", "seen": 3 })),
+            None
+        );
+        assert_eq!(
+            step(json!({ "agentKey": "claude", "action": "wait", "attemptId": "a1" })),
+            shape
+        );
+        assert_eq!(
+            step(json!({ "agentKey": "claude", "action": "cancel" })),
+            shape
+        );
+        assert_eq!(
+            step(json!({ "agentKey": "claude", "action": "sign_out", "attemptId": "a1" })),
+            shape
+        );
+        assert_eq!(
+            step(json!({ "agentKey": "claude", "action": "remove" })).as_deref(),
+            Some("a step is a wait, a cancel or a sign out")
+        );
+    }
+
+    #[test]
+    fn a_sign_in_call_is_never_a_servers() {
+        use crate::store::Host;
+
+        let host = |id: &str| Host {
+            acp_agents: Vec::new(),
+            acp_consents: Vec::new(),
+            acp_context: false,
+            address: "build.example.com".into(),
+            allow_shell_network: false,
+            allow_unsandboxed_shell: false,
+            device_id: id.into(),
+            forward_agent: false,
+            identity_file: None,
+            name: "build-box".into(),
+            port: 22,
+            roots: Vec::new(),
+            secret: "c".repeat(64),
+            user: "deploy".into(),
+        };
+        let (state, _dir, _) = state_with("auth-server", |settings| {
+            settings.acp_remote_sign_in = true;
+            settings.hosts.push(host("dev-host"));
+        });
+        let command = state.acp_auth_command(
+            &CallEnvelope {
+                call_id: "c1".into(),
+                device_id: "dev-host".into(),
+                expires_at: 0,
+                input: json!({ "agentKey": "claude" }),
+                issued_at: 0,
+                shell_jobs: false,
+                kind: "call".into(),
+                nonce: "n".into(),
+                tainted_by: Vec::new(),
+                thread_id: None,
+                thread_title: String::new(),
+                tool: "acp_auth_status".into(),
+                v: 1,
+            },
+            Some(&host("dev-host")),
+        );
+
+        assert!(command.is_err());
+    }
+
+    #[test]
+    fn a_sign_in_document_is_signed_only_for_a_sign_in_call_and_only_as_a_closed_shape() {
+        let (state, _dir, _) = state_with("auth-sign", sign_in_on);
+        let status =
+            json!({ "kind": "status", "canSignOut": true, "methods": [], "state": "signed_in" })
+                .to_string();
+        let signed = auth_call("acp_auth_status", json!({ "agentKey": "claude" }));
+        let result = result_of(&state.acp_sign_list(&signed, &status).unwrap());
+
+        assert_eq!(result["status"], "completed");
+        assert!(result["output"].as_str().unwrap().contains("signed_in"));
+        assert!(state
+            .acp_sign_list(
+                &signed,
+                r#"{"kind":"status","state":"signed_in","note":"x"}"#
+            )
+            .is_err());
+        // Not for a call of another kind.
+        assert!(state
+            .acp_sign_list(&call("acp_commit", commit_input("f1", "fix: x")), &status)
+            .is_err());
+    }
+
+    #[test]
+    fn the_signed_sign_in_document_never_reaches_the_audit_log() {
+        let (state, _dir, _) = state_with("auth-audit", sign_in_on);
+        let waiting = json!({
+            "kind": "attempt", "attemptId": "a1", "methodName": "Device code", "revision": 1, "state": "waiting",
+            "link": "https://auth.example.com/device?code=SECRETLINK", "message": "SECRETWORDS"
+        })
+        .to_string();
+
+        state
+            .acp_sign_list(
+                &auth_call(
+                    "acp_auth_start",
+                    json!({ "agentKey": "claude", "methodId": "chat-gpt-device-code" }),
+                ),
+                &waiting,
+            )
+            .unwrap();
+
+        let audit = state.audit_tail().join("\n");
+
+        // The call itself is audited, so an empty read cannot be what makes the next two assertions hold.
+        assert!(audit.contains("acp_auth_start"));
+
+        assert!(!audit.contains("SECRETLINK"));
+        assert!(!audit.contains("SECRETWORDS"));
     }
 }

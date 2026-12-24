@@ -2815,6 +2815,10 @@ msgstr "Czat udostępniony lub tymczasowy nie może rozpocząć czatu bocznego."
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "Krótkie podsumowanie każdego ranka: co się zakończyło, co trwa i co wymaga Twojej uwagi. Wlicza się do dziennego limitu."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "A sign-in is already running on this computer."
+msgstr "Na tym komputerze już trwa logowanie."
+
 #: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "A sign-in you already have keeps working. Sign in again to use the change."
 msgstr "Istniejące logowanie nadal działa. Zaloguj się ponownie, aby użyć zmiany."
@@ -7064,6 +7068,7 @@ msgstr "Kanada"
 #: src/features/develop/components/comment-composer.tsx
 #: src/features/develop/components/pull-request-edit-action.tsx
 #: src/features/develop/components/pull-request-reviewers-action.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/evals/components/case-form-dialog.tsx
 #: src/features/evals/components/dataset-form-dialog.tsx
 #: src/features/evals/components/import-cases-dialog.tsx
@@ -7669,6 +7674,10 @@ msgstr "Najtańszy poziom Hailuo 2.3 o średniej jakości — najlepszy stosunek
 msgid "Cheapest medium-quality video model"
 msgstr "Najtańszy model wideo średniej jakości"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Check"
+msgstr "Sprawdź"
+
 #. placeholder {0}: String(index + 1)
 #: src/features/evals/components/case-fields.tsx
 msgid "Check {0} type"
@@ -7695,6 +7704,10 @@ msgstr ""
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Check for old packages"
 msgstr "Sprawdzić stare pakiety"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Check the agent first, then start the sign-in."
+msgstr "Najpierw sprawdź agenta, a potem rozpocznij logowanie."
 
 #: src/features/chat/host/host-question-card.tsx
 msgid "Check this answer."
@@ -9997,6 +10010,7 @@ msgstr "Skopiowano!"
 #: src/features/chat/sharing/thread-share-button.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/chat/thread/text-selection-menu.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Copy"
@@ -26307,6 +26321,10 @@ msgstr "Niedostępne w tym uruchomieniu: {list}. Te narzędzia mogą wysyłać l
 msgid "Not changed"
 msgstr "Bez zmian"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Not checked"
+msgstr "Niesprawdzony"
+
 #: src/features/chat/thread/host-questions-record.tsx
 msgid "Not collected"
 msgstr "Nie zebrano"
@@ -27510,6 +27528,10 @@ msgstr "Otwórz rozmowę przebiegu"
 msgid "Open the side-question panel without interrupting a running reply ({0})"
 msgstr "Otwórz panel pytania pobocznego bez przerywania trwającej odpowiedzi ({0})"
 
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Open the sign-in page"
+msgstr "Otwórz stronę logowania"
+
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "Open the sub-agent's thread"
 msgstr "Otwórz wątek podagenta"
@@ -27526,6 +27548,11 @@ msgstr "Otwórz ten czat w aplikacji na komputer"
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 msgid "Open this model's chat on its own to take control of its browser."
 msgstr "Otwórz osobno czat tego modelu, aby przejąć kontrolę nad jego przeglądarką."
+
+#. placeholder {0}: link.host
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Open this page to finish signing in. It opens {0}."
+msgstr "Otwórz tę stronę, aby dokończyć logowanie. Otwiera ona {0}."
 
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
 msgid "Open thread"
@@ -28197,6 +28224,11 @@ msgstr "Inne modele tekstowe"
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Other video models"
 msgstr "Inne modele wideo"
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Other ways to sign in are finished in the Neore app on {0}."
+msgstr "Inne sposoby logowania kończy się w aplikacji Neore na {0}."
 
 #: src/features/marketing/landing-chat/make-bands.tsx
 msgid "Our checkout test has failed since yesterday. Find out why and fix it."
@@ -35247,6 +35279,11 @@ msgstr "Zaloguj się na swoje konto"
 msgid "Sign in to your account to use it."
 msgstr "Zaloguj się na swoje konto, aby z tego korzystać."
 
+#. placeholder {0}: method.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign in with {0}"
+msgstr ""
+
 #: src/features/auth/components/auth/email-otp-button.tsx
 msgid "Sign in with email code"
 msgstr "Zaloguj się kodem z e-maila"
@@ -35263,6 +35300,10 @@ msgstr "Zaloguj się kluczem dostępu"
 #: src/features/auth/components/auth/magic-link-button.tsx
 msgid "Sign in with password"
 msgstr "Zaloguj się hasłem"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign out"
+msgstr "Wyloguj"
 
 #: src/features/auth/components/settings/account/account-cell.tsx
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx
@@ -35305,6 +35346,11 @@ msgstr "Zarejestruj się, aby odblokować wszystkie modele"
 msgid "Sign-in expired"
 msgstr "Logowanie wygasło"
 
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Sign-in of the coding agents on {0}"
+msgstr "Logowanie agentów programistycznych na {0}"
+
 #: src/features/vault/components/site-logins.tsx
 msgid "Sign-in page (optional)"
 msgstr "Strona logowania (opcjonalnie)"
@@ -35330,6 +35376,7 @@ msgstr "Rejestracja wymaga zaproszenia"
 msgid "Signature"
 msgstr "Podpis"
 
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in"
 msgstr "Zalogowano"
@@ -35352,6 +35399,7 @@ msgid "Signed in. Return to the Neore app — you can close this tab."
 msgstr "Zalogowano. Wróć do aplikacji Neore — możesz zamknąć tę kartę."
 
 #: src/features/auth/components/auth/signed-out.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 #: src/routes/auth/signed-out.tsx
 msgid "Signed out"
 msgstr "Wylogowano"
@@ -35367,6 +35415,14 @@ msgstr "Znaczne ulepszenia możliwości względem Gemini 2.5 Pro"
 #: src/features/marketing/data/models-data.ts
 msgid "Significant improvements over Gemini 3 Pro"
 msgstr "Znaczne ulepszenia względem Gemini 3 Pro"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Signing in from other devices is switched off on this computer. Turn it on in the Neore app there."
+msgstr "Logowanie z innych urządzeń jest wyłączone na tym komputerze. Włącz je tam w aplikacji Neore."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Signing in from other devices was switched off on the computer."
+msgstr "Logowanie z innych urządzeń zostało wyłączone na komputerze."
 
 #: src/lib/native/native-bridge.tsx
 msgid "Signing in through your browser did not work. Try again."
@@ -36548,6 +36604,10 @@ msgstr "Uruchamianie agenta na Twoim komputerze. Wiadomość wysłana teraz zost
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx
 msgid "Starting the coding agent…"
 msgstr "Uruchamianie agenta kodującego…"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Starting the sign-in…"
+msgstr "Rozpoczynanie logowania…"
 
 #: src/features/chat/thread/composer-voice-input.tsx
 msgid "Starting voice input…"
@@ -38397,6 +38457,7 @@ msgid "That did not work. Please try again."
 msgstr "Nie udało się. Spróbuj ponownie."
 
 #: src/features/develop/components/guide-tab.tsx
+#: src/features/devices/lib/agent-sign-in-text.ts
 msgid "That did not work. Try again."
 msgstr "To się nie udało. Spróbuj ponownie."
 
@@ -38535,6 +38596,14 @@ msgstr "To żądanie było nieprawidłowe. Zamknij to okno i spróbuj ponownie."
 msgid "that session no longer exists"
 msgstr "ta sesja już nie istnieje"
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "That sign-in is finished on the computer itself."
+msgstr "To logowanie kończy się na samym komputerze."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "That sign-in is no longer running."
+msgstr "To logowanie już nie trwa."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "That suggestion cannot be added any more."
 msgstr "Tej sugestii nie można już dodać."
@@ -38615,6 +38684,10 @@ msgstr "Agent potwierdził. Czekam, aż {0} pokaże {1}."
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "The agent could not be started on that computer."
 msgstr "Nie udało się uruchomić agenta na tym komputerze."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent could not finish the sign-in. Its own message is on the computer."
+msgstr "Agent nie mógł dokończyć logowania. Jego własny komunikat jest na komputerze."
 
 #: src/features/chat/host/host-options.tsx
 msgid "the agent did not accept the change"
@@ -38709,9 +38782,17 @@ msgstr "Pętla agenta jest zawsze włączona, aby zadania były wykonywane syste
 msgid "The agent made no file changes."
 msgstr "Agent nie wprowadził zmian w plikach."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent offered a sign-in link that is not a plain https address, so it was not shown."
+msgstr "Agent podał link logowania, który nie jest zwykłym adresem https, więc nie został wyświetlony."
+
 #: src/features/develop/components/guide-tab.tsx
 msgid "The agent on your computer is reading the change…"
 msgstr "Agent na Twoim komputerze czyta zmianę…"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The agent sent no sign-in link. Sign in on the computer instead."
+msgstr "Agent nie wysłał linku logowania. Zaloguj się zamiast tego na komputerze."
 
 #: src/features/chat/move/move-dialog.tsx
 msgid "The agent starts a new session with a summary of this chat."
@@ -39066,6 +39147,7 @@ msgid "The computer could not commit and push."
 msgstr "Komputer nie mógł wykonać commita i pusha."
 
 #: src/features/chat/header/commit-reasons.ts
+#: src/features/devices/lib/agent-sign-in-text.ts
 msgid "The computer did not answer."
 msgstr "Komputer nie odpowiedział."
 
@@ -39084,6 +39166,10 @@ msgstr "Komputer tworzy osobny folder dla tego wątku. Agent uruchomi się, gdy 
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The computer must allow worktrees for the folder (Folder features, in the Neore desktop app), and run a version that supports them. Otherwise a new thread here does not start, and says why."
 msgstr "Komputer musi zezwalać na worktree dla folderu (Funkcje folderu w aplikacji Neore na komputer) i mieć wersję, która je obsługuje. W przeciwnym razie nowy wątek tutaj się nie uruchomi i poda powód."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The computer's answer could not be read."
+msgstr "Nie udało się odczytać odpowiedzi komputera."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
@@ -40086,9 +40172,21 @@ msgstr "Udostępniony folder nie jest dostępny na tym komputerze."
 msgid "The sharing history could not be loaded."
 msgstr "Nie udało się wczytać historii udostępniania."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in finished but the agent still shows no account."
+msgstr "Logowanie się zakończyło, ale agent nadal nie pokazuje żadnego konta."
+
 #: src/features/vault/components/site-logins.tsx
 msgid "The sign-in page must be an https:// address on the same site, with no username or password in it."
 msgstr "Strona logowania musi być adresem https:// w tej samej witrynie, bez nazwy użytkownika ani hasła."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in took too long and was stopped."
+msgstr "Logowanie trwało zbyt długo i zostało zatrzymane."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "The sign-in was cancelled."
+msgstr "Logowanie zostało anulowane."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The size of the repository could not be read."
@@ -40522,6 +40620,10 @@ msgstr "Tej operacji nie można cofnąć. Wszyscy członkowie zespołu zostaną 
 msgid "This action cannot be undone. This will permanently delete the organization and all associated data."
 msgstr "Tej operacji nie można cofnąć. Organizacja i wszystkie powiązane dane zostaną trwale usunięte."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This agent cannot be signed out from Neore. Use the agent's own sign-out on the computer."
+msgstr "Neore nie może wylogować tego agenta. Użyj własnego wylogowania agenta na komputerze."
+
 #: src/features/chat/host/host-composer.tsx
 msgid "This agent cannot fork a session."
 msgstr "Ten agent nie może rozwidlić sesji."
@@ -40874,6 +40976,10 @@ msgstr "Ten komputer nie wznowił własnej sesji, więc rozmowa została przekaz
 msgid "This computer has no settings file for the agents you picked."
 msgstr "Ten komputer nie ma pliku ustawień dla wybranych agentów."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This computer is busy. Try again in a moment."
+msgstr "Ten komputer jest zajęty. Spróbuj ponownie za chwilę."
+
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Ten komputer jest ograniczony do projektów, które nie są dla Ciebie dostępne."
@@ -40901,6 +41007,10 @@ msgstr "Ten komputer nie jest jeszcze sparowany."
 #: src/features/chat/files/files-notice.tsx
 msgid "This computer is offline"
 msgstr "Ten komputer jest offline"
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This computer is offline."
+msgstr "Ten komputer jest offline."
 
 #. placeholder {0}: pairedHere.name
 #: src/features/devices/components/devices-settings.tsx
@@ -41540,6 +41650,10 @@ msgstr "Ten arkusz wydaje się pusty."
 msgid "This sign-in link is incomplete. Start signing in from the extension again."
 msgstr "Ten link logowania jest niekompletny. Rozpocznij logowanie z rozszerzenia ponownie."
 
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "This sign-in method is finished on the computer itself."
+msgstr "Ta metoda logowania kończy się na samym komputerze."
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 #: src/features/skills/components/skill-list.tsx
 msgid "This skill is no longer available."
@@ -41983,6 +42097,11 @@ msgstr "Do zrobienia"
 #: src/features/download/components/download-page.tsx
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "Aby zainstalować Neore na iPhonie lub iPadzie, w Safari stuknij Udostępnij, a potem „Dodaj do ekranu początkowego”."
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "To sign in to the coding agents on {0} from here, turn on \"Let my other devices sign in coding agents on this computer\" in the Neore app on that computer."
+msgstr "Aby zalogować stąd agentów programistycznych na {0}, włącz w aplikacji Neore na tym komputerze opcję „Pozwól moim innym urządzeniom logować agentów programistycznych na tym komputerze”."
 
 #: src/features/marketing/landing-chat/memory-answer.tsx
 msgid "today"
@@ -43118,6 +43237,7 @@ msgstr "nieznany"
 
 #: src/features/admin/components/user-sessions-dialog.tsx
 #: src/features/auth/components/team/team-member-cell.tsx
+#: src/features/devices/components/agent-sign-in.tsx
 msgid "Unknown"
 msgstr "Nieznany"
 
@@ -43357,6 +43477,15 @@ msgstr "Najpierw zaktualizuj aplikację desktopową na tym komputerze."
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Update the instructions and settings for this skill."
 msgstr "Zaktualizuj instrukcje i ustawienia tej umiejętności."
+
+#. placeholder {0}: device.name
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Update the Neore app on {0} to sign in to its coding agents from here."
+msgstr "Zaktualizuj aplikację Neore na {0}, aby logować stąd jego agentów programistycznych."
+
+#: src/features/devices/lib/agent-sign-in-text.ts
+msgid "Update the Neore app on this computer to sign in from here."
+msgstr "Zaktualizuj aplikację Neore na tym komputerze, aby logować się stąd."
 
 #: src/features/chat/files/files-notice.tsx
 msgid "Update the Neore desktop app on this computer to see its files here."
@@ -44685,6 +44814,10 @@ msgstr "Czekam, aż agent zmieni {changeName} na {changeValueName}."
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "Waiting for the agent…"
 msgstr "Oczekiwanie na agenta…"
+
+#: src/features/devices/components/agent-sign-in.tsx
+msgid "Waiting for the agent's sign-in link…"
+msgstr "Czekam na link logowania agenta…"
 
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx

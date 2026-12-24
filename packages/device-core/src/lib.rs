@@ -13,6 +13,8 @@
 #[cfg(feature = "keychain")]
 pub mod acp;
 #[cfg(feature = "keychain")]
+pub mod acp_auth;
+#[cfg(feature = "keychain")]
 pub mod acp_call;
 pub mod acp_checkpoint;
 pub mod acp_clone;

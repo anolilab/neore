@@ -24,7 +24,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/internal";
 import type { MutationCtx } from "../../_generated/server";
 import { isForwardHostState, updateHostStream } from "../../chat/streaming/persistent/host";
-import { carriesContext, clearContextPush, isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
+import { onAuthCallEnded } from "../../devices/lib/auth-end";
+import { carriesContext, clearContextPush, isAcpAuthTool, isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
 import { START_GRACE_MS } from "./constants";
 import { finishHostTurn } from "./finish";
 import { dropBranchLinks } from "./fork-fallback";
@@ -196,6 +197,13 @@ export const recordRemovedDeviceOptions = async (ctx: MutationCtx, deviceId: Id<
  */
 export const onAcpCallEnded = async (ctx: MutationCtx, call: Call, end: AcpCallEnd, now: number): Promise<void> => {
     if (!isAcpTool(call.toolName)) {
+        return;
+    }
+
+    // A sign-in call belongs to no turn or session: its end is read by the sign-in rows (`devices/lib/auth-end.ts`).
+    if (isAcpAuthTool(call.toolName)) {
+        await onAuthCallEnded(ctx, call, end, now);
+
         return;
     }
 

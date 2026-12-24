@@ -205,6 +205,8 @@ export interface SettingsView {
     accountLabel: string | null;
     /** Whether the backend may hand this computer's coding agents a block of account guidance (skills, project rules) with a prompt. Off until the person turns it on here. */
     acpContext: boolean;
+    /** Whether the person's other devices may check, start and cancel a coding agent's sign-in on this computer. Off until the person turns it on here. */
+    acpRemoteSignIn: boolean;
     allowRules: string[];
     /** `shellNetwork === "on"`; kept for the Rust view's older readers. */
     allowShellNetwork: boolean;

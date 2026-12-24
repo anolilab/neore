@@ -114,3 +114,30 @@ export const vDeviceCallStatusView = v.object({
     status: vDeviceCallStatus,
     toolName: v.string(),
 });
+
+/** One way a coding agent signs in, as its own status says (`devices/lib/auth-document.ts`): ids and names, never a command or a value. */
+export const vAgentSignInMethod = v.object({
+    id: v.string().max(128),
+    kind: v.union(v.literal("agent"), v.literal("terminal")),
+    name: v.string().max(80),
+    /** Another device may start it: the computer knows the agent sends a link for it. */
+    remote: v.boolean(),
+});
+
+export const vAccountState = v.union(v.literal("signed_in"), v.literal("signed_out"), v.literal("unknown"));
+
+/**
+ * What a computer's coding agent said about its account the last time another device asked (`acp_auth_status`, or a sign-in or sign-out that
+ * ended): the state, how it can sign in, and when. No token, link or login is kept. `problem` is a fixed word for why the last ask failed.
+ */
+export const vAgentAuth = v.object({
+    agentKey: v.string().max(128),
+    canSignOut: v.boolean(),
+    checkedAt: v.number(),
+    methods: v.array(vAgentSignInMethod).max(8),
+    problem: v.optional(v.string().max(40)),
+    state: vAccountState,
+});
+
+/** Where one sign-in attempt is (`agentSignIns`). */
+export const vAttemptState = v.union(v.literal("starting"), v.literal("waiting"), v.literal("signed_in"), v.literal("failed"), v.literal("cancelled"));

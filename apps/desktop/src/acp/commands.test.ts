@@ -1467,3 +1467,37 @@ describe("a move", () => {
         expect(applied).toEqual([]);
     });
 });
+
+describe("a sign-in call from another device", () => {
+    const AUTH_START: AcpCommand = { agentKey: "helper", kind: "authStart", methodId: "device" };
+    const WAITING = JSON.stringify({ attemptId: "a1", kind: "attempt", link: "https://login.example.com/device?state=s3cret", message: "Enter ABCD-1234", methodName: "Device", revision: 1, state: "waiting" });
+    const envelope = JSON.stringify({ callId: "c1", command: AUTH_START, refusal: null, tool: "acp_auth_start" });
+    const listOf = (signed: { payload: string }): string | undefined => (JSON.parse(signed.payload) as { list?: string }).list;
+
+    it("is signed with its document from memory, keeps the link out of the receipt log, and answers a redelivery with a bare acceptance", async () => {
+        const applied: AcpCommand[] = [];
+        const commands = make(applied, {
+            apply: (command) => {
+                applied.push(command);
+
+                return { list: WAITING };
+            },
+        });
+
+        expect(listOf(await commands.execute(envelope, "sig"))).toBe(WAITING);
+        expect(applied).toStrictEqual([AUTH_START]);
+
+        // Nothing on disk holds the link or the words, whether the document was kept by a restart or not.
+        const stored = readFileSync(receiptFile, "utf8");
+
+        expect(stored).not.toContain("s3cret");
+        expect(stored).not.toContain("ABCD-1234");
+
+        // The same call delivered again (its answer was lost): acknowledged without running again, and with no document to sign.
+        const again = await make(applied, { apply: () => "accepted" }).execute(envelope, "sig");
+
+        expect(listOf(again)).toBeUndefined();
+        expect(outcomeOf(again)).toBe("accepted");
+        expect(applied).toHaveLength(1);
+    });
+});
