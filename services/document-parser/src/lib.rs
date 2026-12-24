@@ -54,6 +54,16 @@ fn error(status: u16, error: &str, details: Option<String>) -> Result<Response> 
     json(status, &ErrorBody::new(error, details))
 }
 
+/// xberg's defaults (500 MB archives, 100 MB content) are sized for a server,
+/// not a 128 MB isolate.
+fn security_limits() -> SecurityLimits {
+    SecurityLimits {
+        max_archive_size: 48 * 1024 * 1024,
+        max_content_size: 32 * 1024 * 1024,
+        ..SecurityLimits::default()
+    }
+}
+
 /// The extraction config. `Plain` is exactly what the Worker always ran with;
 /// `Markdown` changes only the output format, and per-page content for the
 /// paged formats (see `ExtractedPage`).
@@ -61,13 +71,7 @@ fn config(format: ContentFormat, mime_type: &str) -> ExtractionConfig {
     let mut config = ExtractionConfig {
         // The result cache is file-backed; a Worker has no filesystem and no use for it.
         use_cache: false,
-        // xberg's defaults (500 MB archives, 100 MB content) are sized for a server,
-        // not a 128 MB isolate.
-        security_limits: Some(SecurityLimits {
-            max_archive_size: 48 * 1024 * 1024,
-            max_content_size: 32 * 1024 * 1024,
-            ..SecurityLimits::default()
-        }),
+        security_limits: Some(security_limits()),
         ..ExtractionConfig::default()
     };
 
@@ -153,7 +157,7 @@ pub async fn extract_document(
 ) -> core::result::Result<ExtractResponse, ExtractFailure> {
     // Read before xberg takes the body, so a 25 MB document is never copied.
     let diagrams = if is_docx(&mime_type) {
-        diagrams::docx_diagram_text(&body)
+        diagrams::docx_diagram_text(&body, security_limits().max_files_in_archive)
     } else {
         None
     };

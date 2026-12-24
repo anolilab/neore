@@ -19,7 +19,8 @@ PDF has no text to extract.
 
 Text inside SmartArt diagrams is included. In PowerPoint it is part of the slide
 that holds the diagram. In Word (`.docx`) it follows the document's text under a
-`Diagram text:` line, one diagram item per line.
+`Diagram text:` line, one diagram item per line. Only the first 256 diagrams of a Word
+document are read, and an unusually large amount of diagram content is cut short.
 
 ## How the backend reaches it
 
