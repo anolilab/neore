@@ -73,6 +73,7 @@ import type { ToolRunConfig } from "./tool-run-config";
 import { getMaxSteps } from "./auto-continue";
 import { gatewayFetch } from "../../lib/services";
 import getAgent from "./get-agent";
+import { LastModelRequest, type ModelRequest } from "./last-model-request";
 import { closeMCPClients } from "./mcp-tools";
 import { modelSupportsTools, type SearchMode } from "./tool-builder";
 import { servesUser } from "../../lib/shard-context";
@@ -172,6 +173,8 @@ export interface HeadlessRunOptions {
      * `generateText`. The rounds run inside this call, so they also stop at a time budget (`headless.ts`).
      */
     goal?: { maxRounds?: number; text: string };
+    /** Hands back the last request the run's model answered ({@link HeadlessRunResult.lastRequest}), for a caller that continues it. */
+    keepLastRequest?: boolean;
     /** Leave an existing thread's status as it is, instead of marking it active when the run ends. */
     keepThreadStatus?: boolean;
     /**
@@ -296,6 +299,8 @@ export interface HeadlessRunResult {
     costMicrodollars?: number;
     /** With {@link HeadlessRunOptions.goal}: how the goal ended. */
     goal?: Pick<HeadlessGoalOutcome, "ended" | "reason" | "rounds">;
+    /** With {@link HeadlessRunOptions.keepLastRequest}, on a run that ended without a goal or a pause: that request, and the row its answer was saved as. */
+    lastRequest?: { messageId: string; request: ModelRequest };
     /** With {@link HeadlessRunOptions.pauseForApproval}: the run stopped on an approval request; `text` is not an answer. */
     paused?: boolean;
     text: string;
@@ -474,11 +479,13 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         // Listed only while the run still offers `instruction_read`: the cap, the bot's selection, a skill, the permissions or the
         // allowlist may have removed it like any other tool.
         const instructions = Object.hasOwn(runTools, INSTRUCTION_READ_TOOL) ? (options.projectInstructions?.instructions ?? []) : [];
+        const lastRequest = options.keepLastRequest ? new LastModelRequest() : undefined;
         const agent = await getAgent(model, {
             backupModelIds,
             customProvider,
             gateway: gatewayFetch(ctx),
             language: prefs.language,
+            lastRequest,
             location: personal ? prefs.location : undefined,
             maxSteps: options.maxSteps ?? getMaxSteps(true),
             modelFilterRules,
@@ -767,7 +774,16 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                 await recordEnd("succeeded");
             }
 
-            return { costMicrodollars: first.priced, text, threadId, totalTokens: result.totalUsage?.totalTokens };
+            const request = lastRequest?.get();
+            const messageId = savedMessages?.at(-1)?._id;
+
+            return {
+                costMicrodollars: first.priced,
+                ...(request && messageId !== undefined && { lastRequest: { messageId, request } }),
+                text,
+                threadId,
+                totalTokens: result.totalUsage?.totalTokens,
+            };
         }
 
         const goalText = options.goal.text;

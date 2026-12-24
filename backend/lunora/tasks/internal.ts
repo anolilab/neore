@@ -118,7 +118,7 @@ export const queueCycle = async (ctx: MutationCtx, task: Doc<"tasks">, origin: T
 };
 
 /** Whether a pause holds the task: everything of its owner's, or the bot of the chat it would continue. */
-const isTaskPaused = async (ctx: Pick<MutationCtx, "db">, task: Doc<"tasks">): Promise<boolean> => {
+export const isTaskPaused = async (ctx: Pick<QueryCtx, "db">, task: Doc<"tasks">): Promise<boolean> => {
     if ((await pauseScopeOf(ctx, { userId: task.userId })) !== undefined) {
         return true;
     }
@@ -615,7 +615,7 @@ export const claimRound = internalMutation
  * moved, locked or start a chat reply in between. Write access, not read access, decides the project
  * (`writableProject`): a run never files into a project the owner could not move a thread into.
  */
-const resolveRunPlace = async (ctx: QueryCtx, task: Doc<"tasks">, round: number) => {
+export const resolveRunPlace = async (ctx: QueryCtx, task: Doc<"tasks">, round: number) => {
     const project = task.projectId ? await writableProject(ctx, task.projectId, task.userId) : null;
     const cycle = task.activeCycle;
     // A repair round continues the thread its cycle's previous round ran in, where the attempt it repairs is: after a

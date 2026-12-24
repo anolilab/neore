@@ -36079,6 +36079,13 @@
     "threadContextSummaries": {
       "commitOrdered": false,
       "fields": {
+        "bySetting": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "coveredCount": {
           "kind": "number",
           "nullable": false,

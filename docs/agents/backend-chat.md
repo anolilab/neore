@@ -157,6 +157,25 @@ The rules are summarized in `backend/lunora/chat/AGENTS.md`, which agents load a
   `apps/web/src/features/chat/compaction/`) — replaces a thread's older turns in the model's input only; stored
   messages are never touched. It is a `threadContextSummaries` row with `kind: "compact"`. Auto-compact runs in
   `runStreamingAgent` before the reply builds its context.
+- **Compaction while the cache is warm** (`backend/lunora/tasks/warm-compaction*.ts`) — a recurring task with
+  `continue_thread` sends its whole thread again at the next run, long after the provider's prompt cache expired. Right
+  after a run (its verdict passed or no repair follows) the older turns are summarised instead, and stored as a normal
+  `kind: "compact"` row.
+  - A cache only matches the same model and an unchanged start of the request. So the call is the run's last recorded
+    request (`chat/lib/last-model-request.ts`) with one user message more, on the run's own model: same system prompt, tools,
+    tool choice, reasoning and output limit. Its tools have no `execute` at that level, and an answer that calls one is dropped.
+  - Only models `cachesWholeRequest` names (`packages/ai/src/models/prompt-cache.ts`): Anthropic's on the gateway's OpenRouter
+    route, the only one that marks the end of the conversation. The provider's own usage must also say that at least 80% of the
+    last request was read from or written to the cache, and a run that fell back to a backup model records nothing.
+  - `warmCompactionPays` holds the rest of the rule: the next run is more than `PROMPT_CACHE_LIFETIME_MS` away, the context
+    is at least `PROMPT_CACHE_COLD_START_TOKENS`, and the tokens the cut removes, at the cache-write price, are worth more
+    than reading the context at the cache price and writing the summary. When the run reasoned between its steps, its own
+    steps count at full price: some models drop that reasoning once a new user message follows.
+  - Wanted only by a person with summaries of long chats on, or past their auto-compact threshold. Claimed and charged to
+    the chat allowance in one mutation (`claimWarmCompaction`).
+  - A row the summaries setting asked for carries `bySetting`: it is read only while the setting holds and erased with the
+    idle summaries (`isStanding`, `eraseUserThreadSummaries`). A compaction that extends one inherits it, and one the owner
+    asked for is kept beside the row that extends it.
 - **Time-boxed tool allows** ("Allow for 1 hour" / "for today" on the approval card) — a key -> expiry record in
   `aiUserPreferences.toolPermissionGrants`, NOT an `auto` override, and deliberately absent from `auth/fields.ts` so no
   client input can set one. `resolveToolPermission` lifts only an `ask` to `auto`, before the API-key clamp; `off` wins,

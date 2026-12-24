@@ -4828,6 +4828,11 @@ export const schema = defineSchema({
      * per thread (`SUMMARIES_KEPT_PER_THREAD`), erased with the thread.
      */
     threadContextSummaries: defineTable({
+        /**
+         * A compaction nobody asked for by itself: the idle-summary opt-in did (`tasks/warm-compaction.ts`), or it extends one made so.
+         * It is read and kept only while that opt-in holds, as an idle summary is.
+         */
+        bySetting: v.optional(v.literal(true)),
         /** Rows of the path covered, counted from its top; orders the rows of one thread. */
         coveredCount: v.number(),
         coveredUpToMessageId: v.id("messages"),

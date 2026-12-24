@@ -21,8 +21,7 @@ ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` bef
 - **Stale rounds are failed BEFORE the due scan.** A round that went silent during an outage is failed first, so its slot starts the catch-up instead of being skipped as "still running".
 - **A slot a task cannot run now is recorded, not dropped.** `lastSkippedAt` and `lastSkipReason` on the task: `still_running` (queued or running), `awaiting_review` (needs review), `blocked` (already blocked, or found
   blocked by `startTask` at this slot; it runs once its dependencies finish). The task view shows it while the task repeats (`task-skipped-slot.tsx`). A skipped slot is NOT run later.
-- **Only real slots are recorded** (`latestSlotAtOrBefore`): the latest slot at or before the sweep on the
-  scheduler's own 15-minute grid, never before `createdAt`, at most a week back. A schedule that matches no date records no skip, and costs one cron search, so a skipped task never holds up the rest of the batch.
+- **Only real slots are recorded** (`latestSlotAtOrBefore`): the latest slot at or before the sweep on the scheduler's own 15-minute grid, never before `createdAt`, at most a week back. A schedule that matches no date records no skip, and costs one cron search, so a skipped task never holds up the rest of the batch.
 - **A cron is read in `timezone`, UTC when none.** `timezoneMode: "follow"` stores the zone in force too; every writer of `userSettings.timezone` moves those rows in its save (`applyPersonTimeZone`, triggers too).
 - **A moved schedule keeps its pending wall-clock slot** (`movePendingSlot`), not "the next match after now", which repeats or loses a slot. One already due keeps its old zone until it is served (`zoneAfterSlot`).
 - **A skip never touches `updatedAt`.** The stale-round check reads it as the run's last sign of life; bumping it would keep a dead run alive.
@@ -87,6 +86,7 @@ ideas job (`schedule-ideas*.ts`): read `docs/agents/tasks-schedule-ideas.md` bef
 - The run gets the project's `always` rule files as `PROJECT CONTEXT:` in `system` and its `auto` ones as
   `projectInstructions`, from `projectRunContext` (the chat runs' helper, same cap), re-read with `runProjectFor` right before the run uses them (access can go in between).
 - A repair round continues the thread its cycle's previous round ran in (`resolveRunPlace`), after a passing fallback not `lastRunThreadId`.
+- `continue_thread`: after the verdict the thread may be compacted from the provider's still warm cache (`warm-compaction*.ts`). Its call is the run's last request plus one message: change nothing else in it, or it pays full price. Detail: `docs/agents/backend-chat.md`.
 - The divider is `agent/context-reset.ts` (`appendContextReset`): a `system` row with no text and
   `providerMetadata.neoreContextReset`, written through `addMessagesHandler` with the displayed leaf as its parent. Models never see it
   (`docsToModelMessages` drops empty rows); `toUIMessages` turns it into a `data-contextReset` part. It is written

@@ -32,7 +32,7 @@ vi.mock("../chat/lib/headless-run", () => {
                 await (options.onThread as (id: string) => Promise<void>)(threadId);
             }
 
-            return { text: "The weekly report.", threadId };
+            return { ...(options.keepLastRequest === true && { lastRequest: { messageId: "m1", request: {} } }), text: "The weekly report.", threadId };
         },
     };
 });
@@ -78,6 +78,14 @@ const teamNotes = vi.hoisted(() =>
 
 vi.mock("../project-notes/load", () => {
     return { loadTeamNotes: teamNotes, NO_TEAM_NOTES: { count: 0 } };
+});
+
+vi.mock("./warm-compaction", () => {
+    return {
+        compactWhileWarm: async (_ctx: unknown, args: Record<string, unknown>) => {
+            state.mutations.push({ args, name: "compactWhileWarm" });
+        },
+    };
 });
 
 const { runTaskRound } = await import("./execute");
@@ -153,6 +161,22 @@ describe("runTaskRound destination", () => {
         expect(state.runs[0]!.freshContext).toBeUndefined();
         expect(names()).not.toContain("appendContextReset");
         expect(state.mutations.find((mutation) => mutation.name === "completeRound")?.args).toMatchObject({ threadId: "thread-run-1" });
+    });
+
+    it("offers a continued thread for compaction once its round is complete, and no other thread", async () => {
+        state.claim = claimWith({ continueThreadId: "thread-run-1" });
+        await runRound();
+
+        expect(names().slice(-2)).toStrictEqual(["completeRound", "compactWhileWarm"]);
+        expect(state.mutations.at(-1)?.args).toMatchObject({ lastRequest: { messageId: "m1" }, runId: "run-2", threadId: "thread-run-1", userId: "owner" });
+
+        state.mutations = [];
+        state.claim = claimWith({ continueThreadId: "thread-run-1", freshContext: true });
+        await runRound();
+        state.claim = claimWith({});
+        await runRound();
+
+        expect(names()).not.toContain("compactWhileWarm");
     });
 
     it("writes a divider and sends no earlier turns when the task keeps one thread with a fresh context", async () => {
