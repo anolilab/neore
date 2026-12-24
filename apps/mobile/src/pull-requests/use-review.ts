@@ -1,0 +1,211 @@
+import type { PullRequestRef, ReviewVerdict } from "@neore/backend/source-control/types";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo } from "react-native";
+
+import { useAuth } from "@/auth/auth-state";
+import { getClient } from "@/lib/lunora";
+import { useLive } from "@/lib/use-live";
+
+import type { PullRequestSnapshot } from "./pull-requests-api";
+import { comparisonOf } from "./pull-requests-api";
+import type { CommentPlace, DraftEdit, ReviewDraft } from "./review-api";
+import { deleteComment, discardReview, saveComment, saveReview, submitReview, watchDraft } from "./review-api";
+import { submitWords } from "./review-rules";
+import { reviewText } from "./review-text";
+import { pullRequestText } from "./text";
+
+/** The comment being typed. Held by the screen, so a refresh of the diff under it does not take the text away. */
+export interface Composer {
+    body: string;
+    /** Why the last save did not go through; the text stays. */
+    error: string | undefined;
+    place: CommentPlace;
+}
+
+export interface ReviewState {
+    composer: Composer | undefined;
+    discard: (confirmed: ReviewDraft) => Promise<void>;
+    /** The stored draft, `null` when there is none, `undefined` until the server has answered. */
+    draft: ReviewDraft | null | undefined;
+    /** The server refused the draft: there is nothing to write on. */
+    hasLoadError: boolean;
+    /** A write is out: every other one waits for it. */
+    isBusy: boolean;
+    isSubmitting: boolean;
+    notice: string | undefined;
+    remove: (commentId: string) => Promise<void>;
+    saveComposer: () => Promise<void>;
+    saveSummary: (snapshot: PullRequestSnapshot) => Promise<void>;
+    setComposer: (composer: Composer | undefined) => void;
+    setSummary: (text: string) => void;
+    setVerdict: (snapshot: PullRequestSnapshot, verdict: ReviewVerdict) => Promise<void>;
+    submit: (snapshot: PullRequestSnapshot) => Promise<void>;
+    summary: string;
+}
+
+/** A summary this screen stored, over the draft it held then: shown until the live draft has caught up with it. */
+interface Stored {
+    over: ReviewDraft | null | undefined;
+    revision: number;
+    text: string;
+}
+
+/** The stored summary: the live draft's, except for the moment it still lags behind a save made here. */
+const storedSummary = (draft: ReviewDraft | null | undefined, stored: Stored | undefined): string => {
+    const isLags = stored !== undefined && (draft === stored.over || (draft?.id === stored.over?.id && (draft?.revision ?? 0) < stored.revision));
+
+    return isLags ? stored.text : draft?.body ?? "";
+};
+
+/**
+ * The review of one pull request: the server's draft, live, and its writes, one at a time. Nothing is written to the Git host before
+ * `submit`, which posts what is STORED, once, after the text on screen has been stored.
+ */
+export const useReview = (address: PullRequestRef, host: string, onSubmitted: () => void): ReviewState => {
+    const userId = useAuth().user?.id;
+    const { error: loadError, rows } = useLive<ReviewDraft | null>(
+        (onRows, onError) => watchDraft(getClient(), address, (draft) => onRows([draft]), onError),
+        `review-draft:${address.repository}#${address.number}`,
+    );
+    const draft = rows?.[0];
+    const [composer, setComposer] = useState<Composer | undefined>();
+    const [notice, setNotice] = useState<string | undefined>();
+    const [out, setOut] = useState<"edit" | "submit" | undefined>();
+    // What is being typed, `undefined` while the box shows the stored summary and so follows an edit made on the web.
+    const [typed, setTyped] = useState<string | undefined>();
+    const [stored, setStored] = useState<Stored | undefined>();
+    // Answers at the press, before the next render: two presses send one write.
+    const isOut = useRef(false);
+    const isMounted = useRef(true);
+    const summary = typed ?? storedSummary(draft, stored);
+
+    useEffect(() => {
+        isMounted.current = true;
+
+        return () => {
+            isMounted.current = false;
+        };
+    }, []);
+
+    const tell = (message: string): void => {
+        setNotice(message);
+        AccessibilityInfo.announceForAccessibility(message);
+    };
+
+    /** Runs one write while no other is out. The writes answer with outcomes and never throw. */
+    const alone = async (kind: "edit" | "submit", write: () => Promise<void>): Promise<void> => {
+        if (isOut.current) {
+            return;
+        }
+
+        isOut.current = true;
+        setOut(kind);
+        await write();
+        isOut.current = false;
+        setOut(undefined);
+    };
+
+    const wasStored = ({ status }: DraftEdit): boolean => {
+        if (status === "ok") {
+            setNotice(undefined);
+        } else {
+            tell(reviewText().edits[status]);
+        }
+
+        return status === "ok";
+    };
+
+    const store = async (snapshot: PullRequestSnapshot, verdict?: ReviewVerdict): Promise<boolean> => {
+        const edit = await saveReview(getClient(), address, { body: summary, commitId: snapshot.info.headSha, ...verdict !== undefined && { verdict } });
+        const isStored = wasStored(edit);
+
+        if (isStored) {
+            setStored({ over: draft, revision: edit.revision ?? 0, text: summary });
+            // Text typed while this was out stays, and is stored by its own save.
+            setTyped((current) => {
+                if (current === summary) {
+                    return undefined;
+                }
+
+                return current;
+            });
+        }
+
+        return isStored;
+    };
+
+    return {
+        composer,
+        discard: async (confirmed) =>
+            await alone("edit", async () => {
+                if (userId === undefined || !wasStored(await discardReview(getClient(), address, confirmed, userId))) {
+                    return;
+                }
+
+                setTyped(undefined);
+                setStored(undefined);
+                tell(reviewText().discarded);
+            }),
+        draft,
+        hasLoadError: loadError !== undefined,
+        isBusy: out !== undefined,
+        isSubmitting: out === "submit",
+        notice,
+        remove: async (commentId) =>
+            await alone("edit", async () => {
+                wasStored(await deleteComment(getClient(), address, commentId));
+            }),
+        saveComposer: async () =>
+            await alone("edit", async () => {
+                if (composer === undefined) {
+                    return;
+                }
+
+                const { status } = await saveComment(getClient(), address, composer.place, composer.body);
+
+                if (status === "ok") {
+                    setComposer(undefined);
+                    AccessibilityInfo.announceForAccessibility(reviewText().commentSaved);
+                } else {
+                    const error = reviewText().edits[status];
+
+                    setComposer({ ...composer, error });
+                    AccessibilityInfo.announceForAccessibility(error);
+                }
+            }),
+        saveSummary: async (snapshot) =>
+            await alone("edit", async () => {
+                if (typed !== undefined) {
+                    await store(snapshot);
+                }
+            }),
+        setComposer,
+        setSummary: setTyped,
+        setVerdict: async (snapshot, verdict) =>
+            await alone("edit", async () => {
+                await store(snapshot, verdict);
+            }),
+        submit: async (snapshot) =>
+            await alone("submit", async () => {
+                // The review posts what is stored: text that could not be stored is not left out of it silently.
+                if (userId === undefined || (typed !== undefined && !await store(snapshot)) || !isMounted.current) {
+                    return;
+                }
+
+                const answer = await submitReview(getClient(), address, comparisonOf(snapshot.info), userId);
+
+                // The screen is gone, or another account's: what came of it is not said there.
+                if (!isMounted.current) {
+                    return;
+                }
+
+                if (answer.status === "ok") {
+                    setStored(undefined);
+                }
+
+                tell(submitWords(answer, host, reviewText(), pullRequestText()));
+                onSubmitted();
+            }),
+        summary,
+    };
+};

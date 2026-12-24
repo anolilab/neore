@@ -6,20 +6,24 @@ import { ScrollView, Text } from "react-native";
 
 import { useAuth } from "@/auth/auth-state";
 import { fill } from "@/chat/collections/text";
+import { settleQuietly } from "@/offline/quietly";
 import { addressFromRoute } from "@/pull-requests/address";
+import { CommentComposer } from "@/pull-requests/comments";
 import { Commits } from "@/pull-requests/commits";
 import { Files } from "@/pull-requests/files";
 import { MergePanel } from "@/pull-requests/merge-panel";
 import { Overview } from "@/pull-requests/overview";
 import { ReadAge, ReadNotice, Tabs } from "@/pull-requests/parts";
 import { comparisonOf } from "@/pull-requests/pull-requests-api";
+import { ReviewPanel } from "@/pull-requests/review-panel";
 import { reviewText } from "@/pull-requests/review-text";
 import { pullRequestText } from "@/pull-requests/text";
 import { useMerge } from "@/pull-requests/use-merge";
 import { useHostInfo, usePullRequest, useThreads } from "@/pull-requests/use-pull-requests";
+import { useReview } from "@/pull-requests/use-review";
 import { failureWords } from "@/pull-requests/words";
 
-type View = "commits" | "files" | "overview";
+type View = "commits" | "files" | "overview" | "review";
 
 const PullRequest = ({ address }: { address: PullRequestRef }) => {
     const text = pullRequestText();
@@ -33,6 +37,7 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
         threads.refresh();
     };
     const merging = useMerge(address, label, pull.refresh);
+    const review = useReview(address, label, refresh);
     const [view, setView] = useState<View>("overview");
     const { data: snapshot } = pull;
     const status = (
@@ -47,14 +52,22 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
     }
 
     const shown = comparisonOf(snapshot.info);
+    // Nothing is written over what may be behind the host: a read is under way, the last one failed, or no base commit was named.
+    const isStale = pull.isReading || pull.failure !== undefined;
+    const openView = (next: View): void => {
+        // A summary being typed is stored before its box leaves the screen: a press on a tab takes no focus from it.
+        settleQuietly(review.saveSummary(snapshot));
+        setView(next);
+    };
     const header = (
         <>
             <Tabs
-                onSelect={setView}
+                onSelect={openView}
                 selected={view}
                 tabs={[
                     { key: "overview", label: text.overview },
                     { key: "files", label: reviewText().files },
+                    ...snapshot.info.state === "open" ? [{ key: "review" as const, label: reviewText().review }] : [],
                     { key: "commits", label: text.commits },
                 ]}
             />
@@ -75,16 +88,31 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
 
     if (view === "files") {
         return (
-            <Files
-                address={address}
-                header={header}
-                host={label}
-                leftOut={snapshot.leftOut.files}
-                pressed={pressed}
-                shown={shown}
-                threads={threads}
-                total={snapshot.info.changedFiles}
-            />
+            <>
+                <Files
+                    address={address}
+                    header={header}
+                    host={label}
+                    isStale={isStale}
+                    leftOut={snapshot.leftOut.files}
+                    offersComments={snapshot.info.state === "open" && isHostCapabilityAvailable(host?.capabilities, "review.lineComments")}
+                    pressed={pressed}
+                    review={review}
+                    shown={shown}
+                    threads={threads}
+                    total={snapshot.info.changedFiles}
+                />
+                <CommentComposer review={review} />
+            </>
+        );
+    }
+
+    if (view === "review" && snapshot.info.state === "open") {
+        return (
+            <>
+                <ReviewPanel capabilities={host?.capabilities} header={header} isStale={isStale} review={review} snapshot={snapshot} />
+                <CommentComposer review={review} />
+            </>
         );
     }
 
