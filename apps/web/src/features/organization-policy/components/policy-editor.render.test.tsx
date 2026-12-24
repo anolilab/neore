@@ -59,7 +59,9 @@ const STORED = JSON.stringify({ permissionCap: "ask", schemaVersion: 1 }, null, 
 
 const NEWER = { document: JSON.stringify({ schemaVersion: 1, telemetry: "off" }, null, 2), revision: 5 };
 
-const open = (stored: StoredPolicy = { document: STORED, revision: 4 }) => {
+const AS_STORED: StoredPolicy = { document: STORED, revision: 4 };
+
+const open = (stored = AS_STORED) => {
     const onReload = vi.fn(async () => undefined);
     const view = render(<PolicyEditor onReload={onReload} stored={stored} />);
 
