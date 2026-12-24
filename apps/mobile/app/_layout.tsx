@@ -11,6 +11,7 @@ import { AuthProvider } from "@/auth/auth-context";
 import { useAuth } from "@/auth/auth-state";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import { searchText } from "@/chat/search/text";
+import { computersText } from "@/computers/text";
 import { loadConfig } from "@/lib/config";
 import { revocationFlag } from "@/lib/crash-report-revocation";
 import { crashReportStore } from "@/lib/crash-report-store";
@@ -123,6 +124,7 @@ const SignInGate = () => {
             <Stack.Screen name="sign-in" options={{ title: "Sign in" }} />
             <Stack.Screen name="chat/[threadId]" options={{ title: "Chat" }} />
             <Stack.Screen name="browser/[threadId]" options={{ title: "Browser" }} />
+            <Stack.Screen name="computers" options={{ title: computersText().title }} />
             <Stack.Screen name="projects/index" options={{ title: "Projects" }} />
             <Stack.Screen name="projects/[projectId]" options={{ title: "Project" }} />
             <Stack.Screen name="projects/tools/[projectId]" options={{ title: "Servers and apps" }} />

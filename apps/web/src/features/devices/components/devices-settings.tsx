@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { isDeviceOnline } from "@neore/client-runtime";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
@@ -33,7 +34,6 @@ import {
 
 import { buildDeviceDiagnostics, routeOf } from "../lib/device-diagnostics";
 import { DEVICE_PAIRED_EVENT } from "../lib/device-events";
-import { isDeviceOnline } from "../lib/device-relay";
 import type { DeviceLoad } from "../lib/load-warnings";
 import AgentSignIn from "./agent-sign-in";
 import DeviceLoadWarnings from "./device-load-warnings";
