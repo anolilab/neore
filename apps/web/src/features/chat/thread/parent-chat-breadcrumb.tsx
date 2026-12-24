@@ -88,6 +88,7 @@ const ParentChatBreadcrumb: FC<ParentChatBreadcrumbProps> = ({ className, thread
     return (
         <nav aria-label={t`Parent chat`} className={className}>
             <Tooltip>
+                {/* The content goes inside `render`: with it set, `TooltipTrigger` drops its own children. */}
                 <TooltipTrigger
                     render={
                         <Link
@@ -95,12 +96,12 @@ const ParentChatBreadcrumb: FC<ParentChatBreadcrumbProps> = ({ className, thread
                             {...openChatLinkProps(parentThreadId, threadId)}
                             params={{ threadId: parentThreadId }}
                             to="/chat/$threadId"
-                        />
+                        >
+                            <ChevronLeftIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                            <span className="max-w-[40ch] truncate">{label}</span>
+                        </Link>
                     }
-                >
-                    <ChevronLeftIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                    <span className="max-w-[40ch] truncate">{label}</span>
-                </TooltipTrigger>
+                />
                 <TooltipContent>{label}</TooltipContent>
             </Tooltip>
         </nav>

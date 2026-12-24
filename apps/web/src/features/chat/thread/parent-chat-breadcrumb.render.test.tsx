@@ -8,7 +8,7 @@
 import { forgetAllUnlockProofs, rememberUnlockProof } from "@neore/client-runtime";
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ElementType, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -101,13 +101,12 @@ vi.mock("@tanstack/react-router", () => {
     };
 });
 
-// The real tooltip mounts its content only while open: render it inline so the full title is observable.
-vi.mock("@neore/ui/components/tooltip", () => {
+// The tooltip and its trigger are the real ones, so a label the trigger drops is missing here too. Only the popup, which mounts
+// while open, is rendered inline so the full label is observable.
+vi.mock("@neore/ui/components/tooltip", async (importOriginal) => {
     return {
-        Tooltip: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+        ...(await importOriginal<typeof import("@neore/ui/components/tooltip")>()),
         TooltipContent: ({ children }: { children: ReactNode }) => createElement("div", { "data-testid": "tooltip" }, children),
-        TooltipTrigger: ({ children, render: element }: { children: ReactNode; render: { props: object; type: ElementType } }) =>
-            createElement(element.type, element.props, children),
     };
 });
 
