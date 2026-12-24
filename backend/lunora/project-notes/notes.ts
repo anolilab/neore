@@ -13,6 +13,8 @@
  * - update:                   access 6 + row 1 + bump 3 + patch 3 + bump 3                                        = 16
  * - retire:                   access 6 + row 1 + bump 3 + patch 3 + bump 3                                        = 16
  *
+ * A change to a suggestion (`suggestions.ts` creates and accepts them) reaches no run, so it moves no revision.
+ *
  * The caps are checked by one read before the insert and are soft under a race: two writers can both pass one. Nothing locks.
  */
 import { LunoraError } from "lunorash/server";
@@ -29,6 +31,7 @@ import { dayOf, isDecidedOn, noteRefusal } from "./text";
 export type NoteRow = StoredRow<Doc<"projectNotes">>;
 
 const notFound = () => new LunoraError("NOT_FOUND", "Project not found");
+const noteNotFound = () => new LunoraError("NOT_FOUND", "Note not found");
 
 /** Team notes belong to an organization project: a personal one, or one that left its organization, takes no new write. */
 const noOrganization = () => noteRefusal(PROJECT_NOTE_REFUSALS.STATE_STALE, "Team notes belong to a project of an organization.");
@@ -100,17 +103,17 @@ export const bumpNoteRevision = async (ctx: MutationCtx, state: NoteState): Prom
 };
 
 /** The row of `noteId` in `projectId` from the primary, or `null`: another project's row is as good as none. */
-const noteInProject = async (ctx: MutationCtx, projectId: Id<"projects">, noteId: Id<"projectNotes">): Promise<NoteRow | null> => {
+export const noteInProject = async (ctx: MutationCtx, projectId: Id<"projects">, noteId: Id<"projectNotes">): Promise<NoteRow | null> => {
     const row = (await systemDb(ctx).projectNotes.findFirst({ consistency: "primary", where: { _id: noteId } })) as NoteRow | null;
 
     return row !== null && row.projectId === projectId ? row : null;
 };
 
 /** Writes `projectNotes.write` and nothing of the text: who wrote what, at which level, how big, so a bad note can be traced. */
-const logNoteWrite = (
+export const logNoteWrite = (
     ctx: MutationCtx,
     fields: {
-        action: "create" | "retire" | "supersede" | "update";
+        action: "accept" | "create" | "reject" | "retire" | "suggest" | "supersede" | "update";
         actorId: string;
         bytes: number;
         kind: "decision" | "note";
@@ -132,26 +135,86 @@ export interface NewNote {
     why?: string;
 }
 
-/** What `supersedesId` names, once checked: an active decision of this project that no active decision already replaces. */
-const supersededDecision = async (ctx: MutationCtx, access: NoteAccess, userId: string, supersedesId: Id<"projectNotes">): Promise<NoteRow> => {
+/** What `supersedesId` names, once checked: an active row of this project and the same kind that no active row already replaces. */
+export const replaceableRow = async (ctx: MutationCtx, access: NoteAccess, kind: NewNote["kind"], supersedesId: Id<"projectNotes">): Promise<NoteRow> => {
     const old = await noteInProject(ctx, access.project._id, supersedesId);
 
-    if (old === null || old.kind !== "decision" || old.status !== "active" || old.organizationId !== access.project.organizationId) {
-        throw noteRefusal(PROJECT_NOTE_REFUSALS.BAD_SUPERSEDES, "That decision cannot be replaced.");
-    }
-
-    // Under "only their own notes", writing the decision that replaces another person's is changing it.
-    if (!access.manage && old.authorId !== userId) {
-        throwForbidden("Only the decision's author or the project owner can replace it");
+    if (old === null || old.kind !== kind || old.status !== "active" || old.organizationId !== access.project.organizationId) {
+        throw noteRefusal(PROJECT_NOTE_REFUSALS.BAD_SUPERSEDES, `That ${kind} cannot be replaced.`);
     }
 
     const { page } = await systemDb(ctx).projectNotes.findMany({ consistency: "primary", limit: 1, where: { status: "active", supersedesId } });
 
     if (page.length > 0) {
-        throw noteRefusal(PROJECT_NOTE_REFUSALS.BAD_SUPERSEDES, "That decision was already replaced.");
+        throw noteRefusal(PROJECT_NOTE_REFUSALS.BAD_SUPERSEDES, `That ${kind} was already replaced.`);
     }
 
     return old;
+};
+
+/**
+ * The second write of a replacement: the replaced row ends, naming who only if that person may stand on it ({@link actorStamp}).
+ * Only the version that was checked: a row changed in between stays, listed as replaced, with the change to be seen.
+ */
+export const retireReplacedRow = async (ctx: MutationCtx, access: NoteAccess, userId: string, old: NoteRow): Promise<void> => {
+    const actor = actorStamp(access, userId, old);
+
+    await systemDb(ctx).patchIf("projectNotes", old._id, {
+        patch: { retiredAt: ctx.now, retiredById: actor, retiredReason: "superseded", status: "retired", updatedAt: ctx.now, updatedById: actor },
+        where: { status: "active", updatedAt: old.updatedAt },
+    });
+};
+
+/** A day given for a decision must be a real one, no later than today. */
+export const requireDecidedOn = (ctx: MutationCtx, decidedOn: string | undefined): void => {
+    if (decidedOn !== undefined && !isDecidedOn(decidedOn, dayOf(ctx.now))) {
+        throw noteRefusal(PROJECT_NOTE_REFUSALS.BAD_DATE, "The date is not a real day, or lies in the future.", "decidedOn");
+    }
+};
+
+/** The columns of a new row that the writer's input and the project decide, whatever its status. */
+export const newNoteFields = (ctx: MutationCtx, access: NoteAccess, userId: string, input: NewNote) => {
+    const { project } = access;
+
+    return {
+        authorId: userId,
+        body: input.body,
+        createdAt: ctx.now,
+        kind: input.kind,
+        organizationId: project.organizationId!,
+        ownerId: project.userId!,
+        projectId: project._id,
+        title: input.title,
+        updatedAt: ctx.now,
+        updatedById: userId,
+        ...(input.kind === "decision" && { decidedOn: input.decidedOn ?? dayOf(ctx.now) }),
+        ...(input.why !== undefined && { why: input.why }),
+        ...(input.standing === true && { standing: true }),
+        ...(input.supersedesId !== undefined && { supersedesId: input.supersedesId }),
+    };
+};
+
+/**
+ * Inserts a row for the project `access` was read for, and takes it back when the project went meanwhile: its delete may have
+ * erased its rows before this insert.
+ */
+export const insertNoteRow = async (
+    ctx: MutationCtx,
+    access: NoteAccess,
+    fields: ReturnType<typeof newNoteFields> & { status: "active" | "suggested" },
+): Promise<NoteRow> => {
+    const { project } = access;
+    const db = systemDb(ctx);
+    const id = await db.insert("projectNotes", fields);
+    const current = await db.projects.findFirst({ consistency: "primary", where: { _id: project._id } });
+
+    if (current === null || current.organizationId !== project.organizationId || current.userId !== project.userId) {
+        await db.delete("projectNotes", id);
+
+        throw notFound();
+    }
+
+    return { ...fields, _creationTime: ctx.now, _id: id } as NoteRow;
 };
 
 /**
@@ -159,7 +222,7 @@ const supersededDecision = async (ctx: MutationCtx, access: NoteAccess, userId: 
  * project's active rows through its index, at most one more than the cap (`count` would scan the table: no aggregate index), charged
  * whole, which the row caps keep to about 240 KB.
  */
-const checkCaps = async (ctx: MutationCtx, projectId: Id<"projects">, input: NewNote, old: NoteRow | null): Promise<void> => {
+export const checkCaps = async (ctx: MutationCtx, projectId: Id<"projects">, input: Pick<NewNote, "kind" | "standing">, old: NoteRow | null): Promise<void> => {
     const { page } = await systemDb(ctx).projectNotes.findMany({ consistency: "primary", limit: MAX_ACTIVE_NOTES + 1, where: { projectId, status: "active" } });
     const gone = old ? 1 : 0;
 
@@ -186,7 +249,7 @@ const checkCaps = async (ctx: MutationCtx, projectId: Id<"projects">, input: New
 /**
  * Creates an ACTIVE note or decision for a caller whose level is `edit` or who owns the project: the text is already checked
  * (`checkNoteText`). The new row goes in first and the replaced decision is retired after it, so a failed second write leaves two
- * active decisions where a reader treats the older as replaced, never none. A project that went meanwhile takes the row back.
+ * active decisions where a reader treats the older as replaced, never none.
  */
 export const createNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId: string, input: NewNote): Promise<NoteRow> => {
     if (!access.manage && !levelAtLeast(access.level, "edit")) {
@@ -195,52 +258,22 @@ export const createNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId
 
     const { project } = access;
     let state = await ensureNoteState(ctx, access);
-    const old = input.supersedesId === undefined ? null : await supersededDecision(ctx, access, userId, input.supersedesId);
+    const old = input.supersedesId === undefined ? null : await replaceableRow(ctx, access, input.kind, input.supersedesId);
 
-    if (input.decidedOn !== undefined && !isDecidedOn(input.decidedOn, dayOf(ctx.now))) {
-        throw noteRefusal(PROJECT_NOTE_REFUSALS.BAD_DATE, "The date is not a real day, or lies in the future.", "decidedOn");
+    // Under "only their own notes", writing the decision that replaces another person's is changing it.
+    if (old && !access.manage && old.authorId !== userId) {
+        throwForbidden("Only the decision's author or the project owner can replace it");
     }
 
+    requireDecidedOn(ctx, input.decidedOn);
     await checkCaps(ctx, project._id, input, old);
-
-    const db = systemDb(ctx);
 
     state = await bumpNoteRevision(ctx, state);
 
-    const fields = {
-        authorId: userId,
-        body: input.body,
-        createdAt: ctx.now,
-        kind: input.kind,
-        organizationId: project.organizationId!,
-        ownerId: project.userId!,
-        projectId: project._id,
-        status: "active" as const,
-        title: input.title,
-        updatedAt: ctx.now,
-        updatedById: userId,
-        ...(input.kind === "decision" && { decidedOn: input.decidedOn ?? dayOf(ctx.now) }),
-        ...(input.why !== undefined && { why: input.why }),
-        ...(input.standing === true && { standing: true }),
-        ...(old && { supersedesId: old._id }),
-    };
-    const id = await db.insert("projectNotes", fields);
-    const row = { ...fields, _creationTime: ctx.now, _id: id } as NoteRow;
-
-    // Deleted or moved since the check above: its delete may have erased its rows before this insert, so this one goes.
-    const current = await db.projects.findFirst({ consistency: "primary", where: { _id: project._id } });
-
-    if (current === null || current.organizationId !== project.organizationId || current.userId !== project.userId) {
-        await db.delete("projectNotes", id);
-
-        throw notFound();
-    }
+    const row = await insertNoteRow(ctx, access, { ...newNoteFields(ctx, access, userId, input), status: "active" });
 
     if (old) {
-        await db.patchIf("projectNotes", old._id, {
-            patch: { retiredAt: ctx.now, retiredById: userId, retiredReason: "superseded", status: "retired", updatedAt: ctx.now, updatedById: userId },
-            where: { status: "active" },
-        });
+        await retireReplacedRow(ctx, access, userId, old);
     }
 
     await bumpNoteRevision(ctx, state);
@@ -250,84 +283,135 @@ export const createNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId
         actorId: userId,
         bytes: byteSize(input),
         kind: input.kind,
-        level: access.manage ? "owner" : access.level,
-        noteId: id,
+        level: levelName(access),
+        noteId: row._id,
         projectId: project._id,
     });
 
     return row;
 };
 
-const byteSize = (input: { body: string; title: string; why?: string }): number =>
+/** The level a write log names. */
+export const levelName = (access: NoteAccess): string => (access.manage ? "owner" : access.level);
+
+export const byteSize = (input: { body: string; title: string; why?: string }): number =>
     new TextEncoder().encode(input.title + input.body + (input.why ?? "")).length;
 
-/** Whether the caller may change `row`: the owner any, an `edit` member only their own. */
+/**
+ * The id to write as `updatedById` or `retiredById`: the row's author or the project's owner, else "". Erasing an account finds the
+ * rows that name it by their author and their project's owner (`gdpr.ts`), so no one else's id may stand on a row: who accepted or
+ * rejected a suggestion is in the write's log.
+ */
+export const actorStamp = (access: NoteAccess, userId: string, row: Pick<NoteRow, "authorId">): string =>
+    access.manage || row.authorId === userId ? userId : "";
+
+/** Whether the caller may change the active `row`: the owner any, an `edit` member only their own. */
 export const mayChangeNote = (access: NoteAccess, userId: string, row: Pick<NoteRow, "authorId">): boolean =>
     access.manage || (levelAtLeast(access.level, "edit") && row.authorId === userId);
 
-/** Changes the title and body of an active NOTE. A decision is immutable: it ends by retiring it or by a newer decision replacing it. */
+/** Whether the caller's level shows them other people's waiting suggestions: `edit` and the owner. */
+export const seesAllSuggestions = (access: NoteAccess): boolean => access.manage || levelAtLeast(access.level, "edit");
+
+/** The refusal to someone who is not a suggestion's author: a suggestion they cannot see is answered like a missing one. */
+const notTheirSuggestion = (access: NoteAccess, message: string): never => {
+    if (!seesAllSuggestions(access)) {
+        throw noteNotFound();
+    }
+
+    return throwForbidden(message);
+};
+
+/**
+ * Changes the title and body of an active NOTE, or of the caller's own waiting suggestion (and a suggested decision's reason). An
+ * active decision is immutable: it ends by retiring it or by a newer decision replacing it. A suggestion reaches no run, so changing
+ * one moves no revision; it moves `updatedAt` forward, which is what an accept is checked against.
+ */
 export const updateNoteRow = async (
     ctx: MutationCtx,
     access: NoteAccess,
     userId: string,
     noteId: Id<"projectNotes">,
-    text: { body: string; title: string },
+    text: { body: string; title: string; why?: string },
 ): Promise<NoteRow> => {
     const row = await noteInProject(ctx, access.project._id, noteId);
 
-    if (row === null || row.status !== "active" || row.organizationId !== access.project.organizationId) {
-        throw new LunoraError("NOT_FOUND", "Note not found");
+    if (row === null || row.status === "retired" || row.organizationId !== access.project.organizationId) {
+        throw noteNotFound();
     }
 
-    if (row.kind === "decision") {
+    const suggested = row.status === "suggested";
+
+    if (suggested && row.authorId !== userId) {
+        notTheirSuggestion(access, "Only its author can change a suggestion");
+    }
+
+    if (!suggested && !access.manage && !levelAtLeast(access.level, "edit")) {
+        throwForbidden("Your level does not allow writing team notes");
+    }
+
+    if (!suggested && row.kind === "decision") {
         throw noteRefusal(PROJECT_NOTE_REFUSALS.DECISION_IMMUTABLE, "A decision cannot be changed. Retire it or write a newer decision that replaces it.");
     }
 
-    if (!mayChangeNote(access, userId, row)) {
+    if (!suggested && !mayChangeNote(access, userId, row)) {
         throwForbidden("Your level does not allow changing this note");
     }
 
     const state = await ensureNoteState(ctx, access);
     const db = systemDb(ctx);
-    const bumped = await bumpNoteRevision(ctx, state);
-    const { applied } = await db.patchIf("projectNotes", row._id, {
-        patch: { body: text.body, title: text.title, updatedAt: ctx.now, updatedById: userId },
-        where: { status: "active", updatedAt: row.updatedAt },
-    });
+    const bumped = suggested ? state : await bumpNoteRevision(ctx, state);
+    const patch = {
+        body: text.body,
+        title: text.title,
+        // Past the version read even within one millisecond, so no accept of the old text matches the new one.
+        updatedAt: Math.max(ctx.now, row.updatedAt + 1),
+        updatedById: userId,
+        ...(row.kind === "decision" && text.why !== undefined && { why: text.why }),
+    };
+    const { applied } = await db.patchIf("projectNotes", row._id, { patch, where: { status: row.status, updatedAt: row.updatedAt } });
 
     if (!applied) {
         throw new LunoraError("CONFLICT", "The note was changed meanwhile. Reload it and save again.");
     }
 
-    await bumpNoteRevision(ctx, bumped);
+    if (!suggested) {
+        await bumpNoteRevision(ctx, bumped);
+    }
 
     logNoteWrite(ctx, {
         action: "update",
         actorId: userId,
         bytes: byteSize(text),
-        kind: "note",
-        level: access.manage ? "owner" : access.level,
+        kind: row.kind,
+        level: levelName(access),
         noteId: row._id,
         projectId: access.project._id,
     });
 
-    return { ...row, ...text, updatedAt: ctx.now, updatedById: userId };
+    return { ...row, ...patch };
 };
 
 /**
  * Retires an active note or decision: the owner any, and its author their own at ANY level that still reaches the project, so a
- * person can pull text that names them. A retired row stays in the table with its text and author link and is returned by no
- * procedure: the project's deletion removes it, and an erased author's account drops the link as for any accepted row.
+ * person can pull text that names them. On a waiting suggestion the same call withdraws it (its author) or rejects it (the owner).
+ * A retired row stays in the table with its text and author link and is returned by no procedure: the project's deletion removes
+ * it, and erasing its author's account deletes it.
  */
 export const retireNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId: string, noteId: Id<"projectNotes">): Promise<void> => {
     const row = await noteInProject(ctx, access.project._id, noteId);
     const own = row !== null && row.authorId === userId;
 
-    if (row === null || row.status !== "active" || (!access.manage && !own && access.level === "hidden")) {
-        throw new LunoraError("NOT_FOUND", "Note not found");
+    if (row === null || row.status === "retired" || (!access.manage && !own && access.level === "hidden")) {
+        throw noteNotFound();
     }
 
+    const suggested = row.status === "suggested";
+
     if (!access.manage && !own) {
+        if (suggested) {
+            notTheirSuggestion(access, "Reject the suggestion instead of retiring it");
+        }
+
         throwForbidden("Your level does not allow retiring this note");
     }
 
@@ -339,22 +423,27 @@ export const retireNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId
     const db = systemDb(ctx);
     let { state } = access;
 
-    state = state === null ? null : await bumpNoteRevision(ctx, state);
+    state = state === null || suggested ? null : await bumpNoteRevision(ctx, state);
+
+    let reason: "author" | "owner" | "rejected" = "author";
+
+    if (!own) {
+        reason = suggested ? "rejected" : "owner";
+    }
 
     const { applied } = await db.patchIf("projectNotes", row._id, {
-        patch: {
-            retiredAt: ctx.now,
-            retiredById: userId,
-            retiredReason: own ? "author" : "owner",
-            status: "retired",
-            updatedAt: ctx.now,
-            updatedById: userId,
-        },
-        where: { status: "active" },
+        patch: { retiredAt: ctx.now, retiredById: userId, retiredReason: reason, status: "retired", updatedAt: ctx.now, updatedById: userId },
+        where: { status: row.status },
     });
 
     if (state !== null) {
         await bumpNoteRevision(ctx, state);
+    }
+
+    // Accepted in between: the text is now active, so saying it was withdrawn would be false. An active row that did not apply was
+    // already retired, which is what was asked.
+    if (!applied && suggested) {
+        throw new LunoraError("CONFLICT", "The suggestion was changed meanwhile. Read it again first.");
     }
 
     if (applied) {
@@ -363,7 +452,7 @@ export const retireNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId
             actorId: userId,
             bytes: byteSize(row),
             kind: row.kind,
-            level: access.manage ? "owner" : access.level,
+            level: levelName(access),
             noteId: row._id,
             projectId: access.project._id,
         });
