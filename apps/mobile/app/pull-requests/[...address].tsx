@@ -37,7 +37,7 @@ const PullRequest = ({ address }: { address: PullRequestRef }) => {
         threads.refresh();
     };
     const merging = useMerge(address, label, pull.refresh);
-    const review = useReview(address, label, refresh);
+    const review = useReview(address, label, pull.data?.info.headSha, refresh);
     const [view, setView] = useState<View>("overview");
     const { data: snapshot } = pull;
     const status = (

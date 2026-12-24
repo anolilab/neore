@@ -13,6 +13,7 @@ import { AuthContext } from "@/auth/auth-state";
 import { drainMicrotasks } from "@/lib/drain-microtasks";
 import { OfflineContext } from "@/offline/offline-context";
 import { CONFIRM_AFTER_MS } from "@/pull-requests/merge-rules";
+import { unsavedText } from "@/pull-requests/unsaved-text";
 
 import PullRequestScreen from "../../app/pull-requests/[...address]";
 import PullRequestsScreen from "../../app/pull-requests/index";
@@ -134,6 +135,7 @@ describe("the pull request screens", () => {
         harness.answers = { getMergeStatus: async () => mergeStatus, getPullRequestChecks: async () => checks };
         harness.merges = [];
         harness.writes = [];
+        unsavedText.clear();
         container = document.createElement("div");
         root = createRoot(container);
         // React reads this to know the test drives updates through `act`.
@@ -561,6 +563,40 @@ describe("the pull request screens", () => {
                 { body: "Looks good", verdict: "comment" },
                 { body: "Looks good", verdict: "approve" },
             ]);
+        });
+
+        const Elsewhere = () => null;
+
+        it("saves the summary when the screen is left with the box still in focus", async () => {
+            harness.answers["setDraftReview"] = async () => {
+                return { commentId: null, revision: 2, status: "ok" };
+            };
+            await openReview();
+            await show(Elsewhere);
+
+            expect(harness.writes.map(({ args }) => args)).toStrictEqual([{ body: "Looks good", commitId: "h1", number: 7, repository: "octo/hello" }]);
+        });
+
+        it("shows a summary again that could not be saved on the way out", async () => {
+            harness.answers["setDraftReview"] = async () => {
+                throw new TransportError("no envelope");
+            };
+            await openReview();
+            await show(Elsewhere);
+            await show(PullRequestScreen);
+            await settle(() => harness.draft?.(draft));
+            await press("Review");
+
+            expect(field("Summary")?.value).toBe("Looks good");
+        });
+
+        it("writes nothing on the way out for an account that signed out", async () => {
+            await openReview();
+            // As sign-out does (`auth-context.tsx`), before the screen goes.
+            unsavedText.clear();
+            await show(Elsewhere);
+
+            expect(harness.writes).toStrictEqual([]);
         });
 
         it("submits nothing when the summary could not be stored", async () => {

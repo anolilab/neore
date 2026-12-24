@@ -124,7 +124,7 @@ export const FileDiffView = ({
         const target = diffLineTarget(row.line);
 
         if (target !== null) {
-            review.setComposer({ body: "", error: undefined, place: { ...target, commitId: headSha, path: file.path, startLine: null } });
+            review.openComposer({ ...target, commitId: headSha, path: file.path, startLine: null }, "");
             setSelected(undefined);
         }
     };

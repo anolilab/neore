@@ -62,7 +62,7 @@ export const DraftCard = ({ comment, draft, review }: { comment: DraftComment; d
                     accessibilityRole="button"
                     accessibilityState={{ disabled: isOff }}
                     disabled={isOff}
-                    onPress={() => review.setComposer({ body: comment.body, error: undefined, place })}
+                    onPress={() => review.openComposer(place, comment.body)}
                     style={{ ...QUIET_BUTTON, opacity: isOff ? 0.5 : 1 }}
                 >
                     <Text>{text.edit}</Text>
@@ -85,7 +85,7 @@ export const DraftCard = ({ comment, draft, review }: { comment: DraftComment; d
 export const CommentComposer = ({ review }: { review: ReviewState }) => {
     const text = reviewText();
     const control = useWriteControl("composer");
-    const { composer, isBusy, setComposer } = review;
+    const { closeComposer, composer, discardComposer, isBusy, typeComment } = review;
 
     if (composer === undefined) {
         return null;
@@ -93,10 +93,9 @@ export const CommentComposer = ({ review }: { review: ReviewState }) => {
 
     const { body, error, place } = composer;
     const isOff = control.disabled || isBusy || body.trim() === "";
-    const close = (): void => setComposer(undefined);
 
     return (
-        <Modal animationType="fade" onRequestClose={close} transparent visible>
+        <Modal animationType="fade" onRequestClose={closeComposer} transparent visible>
             <View style={{ backgroundColor: "rgba(0, 0, 0, 0.4)", flex: 1, padding: 24, paddingTop: 80 }}>
                 <View accessibilityViewIsModal style={{ backgroundColor: COLORS.paper, borderRadius: 12, gap: 12, padding: 16 }}>
                     <Text accessibilityRole="header" numberOfLines={3} style={{ ...HEADING, color: COLORS.ink }}>
@@ -107,7 +106,7 @@ export const CommentComposer = ({ review }: { review: ReviewState }) => {
                         autoFocus
                         editable={!isBusy}
                         multiline
-                        onChangeText={(next) => setComposer({ body: next, error: undefined, place })}
+                        onChangeText={typeComment}
                         placeholder={text.commentLabel}
                         style={{ borderColor: COLORS.edge, borderRadius: 8, borderWidth: 1, color: COLORS.ink, maxHeight: 200, minHeight: 88, padding: 12 }}
                         value={body}
@@ -123,7 +122,7 @@ export const CommentComposer = ({ review }: { review: ReviewState }) => {
                     >
                         <Text style={{ color: COLORS.paper }}>{isBusy ? text.saving : text.save}</Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" onPress={close} style={QUIET_BUTTON}>
+                    <Pressable accessibilityRole="button" onPress={discardComposer} style={QUIET_BUTTON}>
                         <Text style={{ color: COLORS.ink }}>{text.cancel}</Text>
                     </Pressable>
                 </View>
