@@ -41,18 +41,13 @@ interface Control {
     root: HTMLElement;
 }
 
-const mark = (field: HostQuestionField): string => (field.required ? " *" : " (optional)");
+/** The star of a required field, or "(optional)": for the eye only, since the control's own attribute says "required" aloud. */
+const markFor = (field: HostQuestionField): HTMLElement => {
+    const mark = element("span", field.required ? " *" : " (optional)", field.required ? "required-mark" : "muted");
 
-/** The label of a single control: the text, and a star for a required one (read aloud as "required" by the control's own attribute). */
-const labelFor = (field: HostQuestionField, controlId: string): HTMLLabelElement => {
-    const label = element("label", field.label);
-    const star = element("span", mark(field), field.required ? "required-mark" : "muted");
+    mark.setAttribute("aria-hidden", "true");
 
-    label.htmlFor = controlId;
-    star.setAttribute("aria-hidden", "true");
-    label.append(star);
-
-    return label;
+    return mark;
 };
 
 const hints = (field: HostQuestionField, describedBy: string[]): HTMLElement[] => {
@@ -90,65 +85,24 @@ const showError = (line: HTMLElement, controls: HTMLElement[], message: string |
     }
 };
 
-/** A box for text, a number, or a yes/no: one labelled control. */
-const singleControl = (field: HostQuestionField, drafts: Map<string, Draft>): Control => {
+type SingleControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** One control with its label, its hint and its error line. */
+const labelled = (field: HostQuestionField, control: SingleControl): Control => {
     const root = element("div", undefined, "field");
-    const id = nextId("input");
+    const label = element("label", field.label);
     const describedBy: string[] = [];
-    const longText = field.kind === "text" && field.format === undefined && (field.max === undefined || field.max > SHORT_TEXT);
-    let control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
-    if (field.kind === "boolean") {
-        const select = element("select");
-        const none = element("option", field.required ? "Choose…" : "(no answer)");
-
-        none.value = "";
-        select.append(none);
-
-        for (const [value, text] of [
-            ["yes", "Yes"],
-            ["no", "No"],
-        ] as const) {
-            const option = element("option", text);
-
-            option.value = value;
-            select.append(option);
-        }
-
-        select.value = drafts.get(field.id) as string;
-        select.addEventListener("change", () => drafts.set(field.id, select.value));
-        control = select;
-    } else if (longText) {
-        const area = element("textarea");
-
-        area.rows = 3;
-        area.value = drafts.get(field.id) as string;
-        area.addEventListener("input", () => drafts.set(field.id, area.value));
-        control = area;
-    } else {
-        const input = element("input");
-
-        input.type = "text";
-        input.autocomplete = "off";
-        input.spellcheck = false;
-
-        if (field.kind === "number" || field.kind === "integer") {
-            input.inputMode = field.kind === "integer" ? "numeric" : "decimal";
-        }
-
-        input.value = drafts.get(field.id) as string;
-        input.addEventListener("input", () => drafts.set(field.id, input.value));
-        control = input;
-    }
-
-    control.id = id;
+    control.id = nextId("input");
     control.setAttribute("aria-required", String(field.required));
+    label.htmlFor = control.id;
+    label.append(markFor(field));
 
     const hintNodes = hints(field, describedBy);
     const error = errorLine(describedBy);
 
     control.setAttribute("aria-describedby", describedBy.join(" "));
-    root.append(labelFor(field, id), control, ...hintNodes, error);
+    root.append(label, control, ...hintNodes, error);
 
     return {
         fail: (message) => showError(error, [control], message),
@@ -157,50 +111,83 @@ const singleControl = (field: HostQuestionField, drafts: Map<string, Draft>): Co
     };
 };
 
+/** A drop-down whose first entry is no answer. */
+const dropDown = (field: HostQuestionField, options: Iterable<readonly [value: string, text: string]>, chosen: string, choose: (value: string) => void): HTMLSelectElement => {
+    const select = element("select");
+
+    for (const [value, text] of [["", field.required ? "Choose…" : "(no answer)"] as const, ...options]) {
+        const option = element("option", text);
+
+        option.value = value;
+        select.append(option);
+    }
+
+    select.value = chosen;
+    select.addEventListener("change", () => choose(select.value));
+
+    return select;
+};
+
+/** A box for text, a number, or a yes/no. */
+const singleControl = (field: HostQuestionField, drafts: Map<string, Draft>): Control => {
+    const draft = drafts.get(field.id) as string;
+
+    if (field.kind === "boolean") {
+        const options = [
+            ["yes", "Yes"],
+            ["no", "No"],
+        ] as const;
+
+        return labelled(field, dropDown(field, options, draft, (value) => drafts.set(field.id, value)));
+    }
+
+    if (field.kind === "text" && field.format === undefined && (field.max === undefined || field.max > SHORT_TEXT)) {
+        const area = element("textarea");
+
+        area.rows = 3;
+        area.value = draft;
+        area.addEventListener("input", () => drafts.set(field.id, area.value));
+
+        return labelled(field, area);
+    }
+
+    const input = element("input");
+
+    input.type = "text";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+
+    if (field.kind === "number" || field.kind === "integer") {
+        input.inputMode = field.kind === "integer" ? "numeric" : "decimal";
+    }
+
+    input.value = draft;
+    input.addEventListener("input", () => drafts.set(field.id, input.value));
+
+    return labelled(field, input);
+};
+
 /** A group of choices: radio buttons (one), a drop-down (one of many), or check boxes (several). */
 const choiceControl = (field: HostQuestionField, drafts: Map<string, Draft>): Control => {
     const choices = field.choices ?? [];
     const picked = (): number[] => (drafts.get(field.id) as number[] | undefined) ?? [];
-    const describedBy: string[] = [];
 
     if (field.kind === "choice" && choices.length > RADIO_LIMIT) {
-        const root = element("div", undefined, "field");
-        const id = nextId("input");
-        const select = element("select");
-        const none = element("option", field.required ? "Choose…" : "(no answer)");
+        const options = choices.map((text, index) => [String(index), text] as const);
 
-        none.value = "";
-        select.append(none);
-
-        for (const [index, text] of choices.entries()) {
-            const option = element("option", text);
-
-            option.value = String(index);
-            select.append(option);
-        }
-
-        select.value = picked().length === 1 ? String(picked()[0]) : "";
-        select.addEventListener("change", () => drafts.set(field.id, select.value === "" ? [] : [Number(select.value)]));
-        select.id = id;
-        select.setAttribute("aria-required", String(field.required));
-
-        const hintNodes = hints(field, describedBy);
-        const error = errorLine(describedBy);
-
-        select.setAttribute("aria-describedby", describedBy.join(" "));
-        root.append(labelFor(field, id), select, ...hintNodes, error);
-
-        return { fail: (message) => showError(error, [select], message), focus: () => select.focus(), root };
+        return labelled(
+            field,
+            dropDown(field, options, picked().join(","), (value) => drafts.set(field.id, value === "" ? [] : [Number(value)])),
+        );
     }
 
+    const describedBy: string[] = [];
     const root = element("fieldset", undefined, "field");
     const legend = element("legend", field.label);
-    const star = element("span", mark(field), field.required ? "required-mark" : "muted");
     const name = nextId("group");
     const inputs: HTMLInputElement[] = [];
 
-    star.setAttribute("aria-hidden", "true");
-    legend.append(star);
+    legend.append(markFor(field));
     root.append(legend);
 
     for (const [index, text] of choices.entries()) {

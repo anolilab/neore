@@ -25,7 +25,7 @@ import type { CheckpointEvent } from "./checkpoints/types";
 import { childEventOf, childParentOf, completionText, contentText, isRecord, text, toolIdOf } from "./child-updates";
 import type { ChildEvent } from "./children";
 import { ChildLedger } from "./children";
-import type { AgentOption, AgentUsage, TerminalExit, TurnSummary } from "./host-events";
+import type { AgentOption, AgentUsage, QuestionResolvedEvent, TerminalExit, TurnSummary } from "./host-events";
 import { questionFitsOnePost } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
@@ -68,6 +68,7 @@ const sleep = (ms: number): Promise<void> =>
 
 /** After the agent's output closes, how long to wait for its exit status so the error can say why. */
 const EXIT_WAIT_MS = 500;
+
 /** After a cancel answered, how long a turn waits for the commands the cancel killed to report how they ended. */
 const KILLED_TERMINAL_WAIT_MS = 2000;
 
@@ -2119,6 +2120,10 @@ export class AgentSession {
             return { action: "cancel" };
         }
 
+        const tellEnd = (end: Pick<QuestionResolvedEvent, "answers" | "outcome">): void => {
+            this.observe((observer) => observer.questionResolved?.(this.id, turn.id, { ...end, kind: "question_resolved", requestId }));
+        };
+
         this.pendingQuestions.set(requestId, { agentRequestId, turn });
         this.observe((observer) => observer.questionRequested?.(this.id, turn.id, event));
 
@@ -2137,7 +2142,7 @@ export class AgentSession {
 
         // A Stop or a new turn while it waited: the agent is told cancelled and the backend hears how it ended.
         if (this.current !== turn || this.cancelRequested || this.status !== "busy") {
-            this.observe((observer) => observer.questionResolved?.(this.id, turn.id, { kind: "question_resolved", outcome: "cancelled", requestId }));
+            tellEnd({ outcome: "cancelled" });
 
             return { action: "cancel" };
         }
@@ -2146,12 +2151,12 @@ export class AgentSession {
             // The record the backend keeps is masked like a typed prompt; the agent gets the answer as it was given.
             const posted = outcome.answers.map((answer) => (typeof answer.value === "string" ? { ...answer, value: this.options.process.scrub(answer.value) } : answer));
 
-            this.observe((observer) => observer.questionResolved?.(this.id, turn.id, { answers: posted, kind: "question_resolved", outcome: "answered", requestId }));
+            tellEnd({ answers: posted, outcome: "answered" });
 
             return { action: "accept", content: mapping.toContent(outcome.answers) };
         }
 
-        this.observe((observer) => observer.questionResolved?.(this.id, turn.id, { kind: "question_resolved", outcome: outcome.outcome, requestId }));
+        tellEnd({ outcome: outcome.outcome });
 
         return { action: outcome.outcome === "declined" ? "decline" : "cancel" };
     }

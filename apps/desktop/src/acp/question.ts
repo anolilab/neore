@@ -410,9 +410,9 @@ interface Posed {
 }
 
 /** The bounds of a number: given, finite and in order. `false` for a bound pair that cannot be met. */
-const rangeOf = (property: Record<string, unknown>, lower: string, upper: string): false | { max?: number; min?: number } => {
-    const min = finite(property[lower]);
-    const max = finite(property[upper]);
+const rangeOf = (property: Record<string, unknown>): false | { max?: number; min?: number } => {
+    const min = finite(property.minimum);
+    const max = finite(property.maximum);
 
     if (!inOrder(min, max)) {
         return false;
@@ -476,7 +476,7 @@ const textField = (context: Context, property: Record<string, unknown>): Posed |
 };
 
 const numberField = (context: Context, property: Record<string, unknown>, whole: boolean): Posed | undefined => {
-    const range = rangeOf(property, "minimum", "maximum");
+    const range = rangeOf(property);
 
     // No answer can fit: bounds that cross, or whole numbers wanted between two that hold none.
     if (range === false || (whole && range.min !== undefined && range.max !== undefined && Math.ceil(range.min) > Math.floor(range.max))) {
@@ -721,7 +721,6 @@ const poseAll = (properties: Record<string, Record<string, unknown>>, required: 
         );
 
         if (posed === undefined || (posed === UNKNOWN && required.has(key))) {
-            // A field of a known type that cannot be posed as it is, or one the agent needs and this host does not know: the form is not asked at all.
             return undefined;
         }
 

@@ -159,6 +159,15 @@ struct Pending {
     sender: Sender<Outcome>,
 }
 
+impl Pending {
+    /// Whether the backend's ids name this question. One without a request id is only the window's.
+    fn is_named(&self, session_id: &str, request_id: &str) -> bool {
+        !request_id.is_empty()
+            && self.request.request_id == request_id
+            && self.request.session_id == session_id
+    }
+}
+
 #[derive(Default)]
 pub struct AcpQuestions {
     next_id: Mutex<u64>,
@@ -508,11 +517,13 @@ impl AcpQuestions {
     /// Queues a question and blocks until it is answered, declined, cancelled or the wait runs out (`expired`).
     /// A form the core will not ask (counts, lengths, ids) and a session with too many waiting are `cancelled` at once.
     /// `on_queued` runs once the question is visible, with its id.
-    pub fn ask(&self, request: QuestionRequest, on_queued: impl FnOnce(u64)) -> Outcome {
+    #[cfg(test)]
+    fn ask(&self, request: QuestionRequest, on_queued: impl FnOnce(u64)) -> Outcome {
         self.ask_within(request, WAIT, on_queued)
     }
 
-    pub(crate) fn ask_within(
+    #[cfg(test)]
+    fn ask_within(
         &self,
         request: QuestionRequest,
         wait: Duration,
@@ -614,11 +625,7 @@ impl AcpQuestions {
                 Target::Remote {
                     request_id,
                     session_id,
-                } => {
-                    !request_id.is_empty()
-                        && pending.request.request_id == request_id
-                        && pending.request.session_id == session_id
-                }
+                } => pending.is_named(session_id, request_id),
             })
             .ok_or(ALREADY_ANSWERED)?;
         let (outcome, decision) = match verdict {
@@ -681,11 +688,10 @@ impl AcpQuestions {
     /// Answers one question `cancelled`: the agent withdrew its own request. `false` when it is already gone.
     pub fn cancel_request(&self, session_id: &str, request_id: &str) -> bool {
         let mut queue = self.queue.lock().unwrap();
-        let Some(index) = queue.iter().position(|pending| {
-            !request_id.is_empty()
-                && pending.request.request_id == request_id
-                && pending.request.session_id == session_id
-        }) else {
+        let Some(index) = queue
+            .iter()
+            .position(|pending| pending.is_named(session_id, request_id))
+        else {
             return false;
         };
         let pending = queue.remove(index);
