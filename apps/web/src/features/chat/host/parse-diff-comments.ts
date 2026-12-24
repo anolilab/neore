@@ -16,7 +16,7 @@ const WHOLE_FILE = " (the whole file)";
 const LINES = /^(.+), lines (\d+)(?:-(\d+))?( \(removed\))?$/u;
 const FENCE = /^(`{3,})diff$/u;
 const HUNK = /^@@ /u;
-const LEFT_OUT = /^… \d+ more diff lines? not shown$/u;
+const LEFT_OUT = /^… (\d+) more diff lines? not shown$/u;
 
 /** The place a heading names, and its lines when it names some. */
 const placeOf = (place: string): { path: string; range?: Pick<DiffLineRange, "from" | "side" | "to"> } | undefined => {
@@ -105,18 +105,24 @@ export const parseDiffComments = (message: string): { comments: SentComment[]; i
     return again.ok && again.text === text ? { comments, isShortened } : undefined;
 };
 
-/** The range as the diff has it now, with its marks: the same side and numbers, and the quoted lines still what they were. */
+/**
+ * The range as a diff has it, with its marks: consecutive lines at the same numbers, side and hunk, whose text is still what was quoted.
+ * A quote that was cut to fit says how many lines it lost: they follow the ones it kept, so it is filled up again.
+ */
 const locate = (range: DiffLineRange, file: DiffFile): DiffLineRange | undefined => {
-    const quoted = range.quoted.filter((line) => !LEFT_OUT.test(line));
+    const kept = range.quoted.filter((line) => !LEFT_OUT.test(line));
+    const count = range.quoted.reduce((sum, line) => sum + Number(LEFT_OUT.exec(line)?.[1] ?? 1), 0);
     const selectable = file.lines.filter((line) => line.selectable);
 
-    for (let start = 0; start + quoted.length <= selectable.length; start += 1) {
-        const lines = selectable.slice(start, start + quoted.length);
+    if (kept.length === 0) {
+        return undefined;
+    }
 
-        if (lines.every((line, index) => line.text === quoted[index])) {
-            const found = rangeOf(lines);
+    for (let start = 0; start + count <= selectable.length; start += 1) {
+        if (kept.every((line, index) => selectable[start + index]?.text === line)) {
+            const found = rangeOf(selectable.slice(start, start + count));
 
-            if (found !== undefined && found.side === range.side && found.from === range.from) {
+            if (found?.side === range.side && found.from === range.from && found.to === range.to && found.hunk === range.hunk) {
                 return found;
             }
         }
@@ -125,35 +131,43 @@ const locate = (range: DiffLineRange, file: DiffFile): DiffLineRange | undefined
     return undefined;
 };
 
+/** A reply a review can have been made on: the files it changed, and their diff when it was kept. */
+export interface ReviewedReply {
+    id: string;
+    patch?: string;
+    paths: ReadonlyArray<string>;
+}
+
 /**
- * The comments as a draft on the reply they were made on: that reply's diff marks their lines again. Lines the diff no longer has
- * (a patch too large to keep) keep the quote they were sent with. A quote that was cut to fit is filled up from the diff when the
- * comment's whole range is still in it.
+ * The comments as a draft on the replies they were made on, so those replies' diffs mark their lines again. The review does not say which
+ * reply that was: it is the latest (`replies` is newest first) whose diff has the lines as they were quoted. Lines no diff has (a patch
+ * too large to keep) keep the quote they were sent with, on the latest reply that changed the file.
  */
-export const draftFromSent = (comments: ReadonlyArray<SentComment>, reply: { id: string; patch?: string } | undefined): Omit<DiffComment, "id">[] => {
-    const files = reply?.patch === undefined ? [] : parsePatchFiles(reply.patch);
+export const draftFromSent = (comments: ReadonlyArray<SentComment>, replies: ReadonlyArray<ReviewedReply>): Omit<DiffComment, "id">[] => {
+    const patches = new Map<string, DiffFile[]>();
+    const fileOf = ({ id, patch }: ReviewedReply, path: string): DiffFile | undefined => {
+        const files = patches.get(id) ?? (patch === undefined ? [] : parsePatchFiles(patch));
+
+        patches.set(id, files);
+
+        return files.find((file) => file.path === path);
+    };
 
     return comments.map((comment) => {
-        const base = { ...comment, messageId: reply?.id ?? "" };
-        const file = files.find(({ path }) => path === comment.path);
+        const { path, range } = comment;
+        const changed = replies.filter((reply) => reply.paths.includes(path));
 
-        if (comment.range === undefined || file === undefined) {
-            return base;
+        if (range !== undefined) {
+            for (const reply of changed) {
+                const file = fileOf(reply, path);
+                const found = file && locate(range, file);
+
+                if (found !== undefined) {
+                    return { ...comment, messageId: reply.id, range: found };
+                }
+            }
         }
 
-        const { from, side, to } = comment.range;
-        const wasCut = comment.range.quoted.some((line) => LEFT_OUT.test(line));
-        const numbered = (line: (typeof file.lines)[number]): number | undefined => (side === "new" ? line.newNumber : line.oldNumber);
-        const whole = wasCut
-            ? rangeOf(
-                  file.lines.filter((line) => {
-                      const number = numbered(line);
-
-                      return line.selectable && number !== undefined && number >= from && number <= to;
-                  }),
-              )
-            : undefined;
-
-        return { ...base, range: whole ?? locate(comment.range, file) ?? comment.range };
+        return { ...comment, messageId: changed[0]?.id ?? "" };
     });
 };

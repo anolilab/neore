@@ -24,7 +24,7 @@ const COMMENTS = [
 /** Above a coding agent's composer: the comments written on the diff, sent together as one message. */
 const meta = {
     args: { threadId: THREAD_ID },
-    beforeEach: () => () => useDiffCommentStore.setState({ drafts: {}, editing: {} }),
+    beforeEach: () => () => useDiffCommentStore.setState({ drafts: {}, editing: {}, focusDue: {} }),
     component: DiffCommentsDraft,
     parameters: {
         msw: {

@@ -109,7 +109,7 @@ const mount = (patch: string | { tooLarge: true }) =>
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <HostChanges changes={{ files: FILES, patch }} messageId="m1" threadId="thread-1" />
-            <DiffCommentsDraft threadId="thread-1" />
+            <DiffCommentsDraft takesFocus threadId="thread-1" />
         </QueryClientProvider>,
     );
 
@@ -229,8 +229,10 @@ describe("commenting on a turn's diff", () => {
         mount(PATCH);
         reopen();
 
-        const draft = within(screen.getByRole("region", { name: "Comments for the agent" }));
+        const region = screen.getByRole("region", { name: "Comments for the agent" });
+        const draft = within(region);
 
+        expect(region).toHaveFocus();
         fireEvent.click(draft.getByRole("button", { name: "Send to agent" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
         expect(harness.calls[0]?.[1]).toMatchObject({ fromMessageId: "review-1" });

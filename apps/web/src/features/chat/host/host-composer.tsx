@@ -1205,7 +1205,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                 </ul>
             )}
             <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
-            <DiffCommentsDraft threadId={threadId} />
+            <DiffCommentsDraft takesFocus threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
                     <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />

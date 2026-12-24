@@ -212,14 +212,16 @@ const ReviewReopener: FC<{ message: UIMessage; review: NonNullable<ReturnType<ty
             0,
             messages.findIndex((candidate) => candidate.id === message.id),
         );
-        const paths = new Set(review.comments.map((comment) => comment.path));
-        // The review is of the latest changes before it that hold its files.
-        const reply = before.findLast((candidate) => candidate.hostChanges?.files.some((file) => paths.has(file.path)));
-        const patch = reply?.hostChanges?.patch;
+        const replies = before.toReversed().flatMap(({ hostChanges, id }) => {
+            if (!hostChanges) {
+                return [];
+            }
 
-        const isOpened = useDiffCommentStore
-            .getState()
-            .reopen(threadId, message.id, draftFromSent(review.comments, reply && { id: reply.id, ...(typeof patch === "string" && { patch }) }));
+            const { files, patch } = hostChanges;
+
+            return [{ id, paths: files.map((file) => file.path), ...(typeof patch === "string" && { patch }) }];
+        });
+        const isOpened = useDiffCommentStore.getState().reopen(threadId, message.id, draftFromSent(review.comments, replies));
 
         if (!isOpened) {
             showError(t`There are too many drafted comments to open this review beside them. Send or discard those first.`);

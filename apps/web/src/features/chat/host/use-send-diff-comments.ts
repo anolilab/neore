@@ -30,7 +30,7 @@ const useSendDiffComments = (
         }
 
         const sent = comments.map((comment) => comment.id);
-        const fromMessageId = useDiffCommentStore.getState().editing[threadId];
+        const fromMessageId = useDiffCommentStore.getState().editing[threadId]?.messageId;
         const requestId = requestIdForAttempt(threadId, comments, composed.text);
 
         busy.current = true;

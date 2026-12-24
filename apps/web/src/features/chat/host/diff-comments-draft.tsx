@@ -23,7 +23,7 @@ import useSendDiffComments from "./use-send-diff-comments";
 
 const placeOf = (comment: DiffComment, removed: string): string => (comment.range ? `${comment.path}:${describeRange(comment.range, removed)}` : comment.path);
 
-const DiffCommentsDraft: FC<{ threadId: string }> = ({ threadId }) => {
+const DiffCommentsDraft: FC<{ takesFocus?: boolean; threadId: string }> = ({ takesFocus = false, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const { comments, composed, send, sending } = useSendDiffComments(threadId);
@@ -37,12 +37,15 @@ const DiffCommentsDraft: FC<{ threadId: string }> = ({ threadId }) => {
     const removed = t`removed`;
     const section = useRef<HTMLElement>(null);
 
-    // Opened from a message further up: the person is taken to the comments they asked to change.
+    const isFocusDue = useDiffCommentStore((state) => takesFocus && state.focusDue[threadId] === true);
+
+    // Opened from a message further up: the person is taken to the comments they asked to change, once for each time they ask.
     useEffect(() => {
-        if (edited !== undefined) {
+        if (isFocusDue) {
             section.current?.focus();
+            useDiffCommentStore.getState().focused(threadId);
         }
-    }, [edited]);
+    }, [isFocusDue, threadId]);
 
     return (
         <section
