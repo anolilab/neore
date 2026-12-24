@@ -14,13 +14,14 @@ import {
     MIN_CONTEXT_PROTOCOL,
     MIN_DEVICE_PROTOCOL,
     MIN_FILES_PROTOCOL,
+    MIN_MOVE_PROTOCOL,
     MIN_WORKTREE_COMMIT_PROTOCOL,
     MIN_WORKTREE_PROTOCOL,
     SHELL_JOB_STOP_TOOL,
 } from "./constants";
 
 /** The calls that answer when their work ends, long after the claim window: they keep their open-call slot until their deadline. */
-const LONG_RUNNING_ACP_TOOLS: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_restore"]);
+const LONG_RUNNING_ACP_TOOLS: ReadonlySet<string> = new Set(["acp_clone", "acp_commit", "acp_move", "acp_restore"]);
 
 export const isLongRunningAcpCall = (toolName: string): boolean => LONG_RUNNING_ACP_TOOLS.has(toolName);
 
@@ -60,6 +61,13 @@ export const isWorktreeCommitCapable = (device: DeviceKind): boolean => isWorktr
  */
 export const isCheckpointCapable = (device: DeviceKind): boolean =>
     isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_CHECKPOINT_PROTOCOL;
+
+/**
+ * Whether the computer answers `acp_move`: the desktop app itself (a server over SSH and a machine paired by code run no folder worktrees of the
+ * person's own) that reported a protocol which knows it. Unreported is NOT capable: an older build never signs a result for an unknown call.
+ */
+export const isMoveCapable = (device: DeviceKind): boolean =>
+    isDesktopApp(device) && device.hostProtocol !== undefined && device.hostProtocol >= MIN_MOVE_PROTOCOL;
 
 /** Why no files ticket is signed for a folder of this device: not the desktop app itself, a build without the ticket check, or the folder's switch off. */
 type FilesRefusal = "outdated" | "switched_off" | "unpaired";

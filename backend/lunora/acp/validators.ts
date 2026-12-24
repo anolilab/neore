@@ -164,6 +164,62 @@ export const vStartFailure = v.literal("agent_signed_out");
 /** Where a session's worktree stands. Unset on a session that never asked for one, and until the computer reports. */
 export const vWorktreeState = v.union(v.literal("active"), v.literal("removed"), v.literal("kept"), v.literal("failed"));
 
+/**
+ * Why a move of a chat into its own worktree was refused or did not finish: one closed list of codes, never text. The web words each in the person's
+ * language. `moving` is the refusal every other action of the chat answers while a move is under way.
+ */
+export const vMoveReason = v.union(
+    v.literal("already_in_worktree"),
+    v.literal("archived"),
+    v.literal("busy"),
+    v.literal("changed_since"),
+    v.literal("failed"),
+    v.literal("fork_running"),
+    v.literal("interrupted"),
+    v.literal("locked"),
+    v.literal("moving"),
+    v.literal("no_room"),
+    v.literal("not_a_repository"),
+    v.literal("not_enabled"),
+    v.literal("not_found"),
+    v.literal("offline"),
+    v.literal("organization"),
+    v.literal("other_chat_running"),
+    v.literal("outdated"),
+    v.literal("session_not_open"),
+    v.literal("temporary"),
+    v.literal("timed_out"),
+    v.literal("too_many_changes"),
+    v.literal("too_many_worktrees"),
+    v.literal("turn_running"),
+    v.literal("unsafe_state"),
+    v.literal("unsupported"),
+    v.literal("unsupported_platform"),
+    v.literal("work_running"),
+);
+
+/**
+ * A move of a chat, on its newest session row, written in the same transaction as the `acp_move` call. `copying`: the computer is making the worktree
+ * (the apply is open); `ready`: it answered, and the job that switches the chat over is scheduled; `failed`: it ended without a switch, with its reason, and
+ * only informs until the next plan, apply or turn. A `copying` or `ready` marker blocks the chat's other actions only until `until`: every reader applies it
+ * (`lib/move-marker.ts`), so nothing keeps a chat blocked for good. No path, no file name and no token: the branch and the count of copied files only.
+ */
+export const vMoveMarker = v.object({
+    at: v.number(),
+    // The branch the computer made, and how many files it copied: set with `ready`.
+    branch: v.optional(v.string().max(100)),
+    callId: v.string().max(128),
+    copied: v.optional(v.number()),
+    // The organization that caps the chat, as the apply resolved it: the job has no caller to ask.
+    organizationId: v.optional(v.string().max(128)),
+    reason: v.optional(vMoveReason),
+    requestId: v.string().max(128),
+    state: v.union(v.literal("copying"), v.literal("failed"), v.literal("ready")),
+    // The time past which a `copying` or `ready` marker no longer blocks anything.
+    until: v.optional(v.number()),
+    worktreeId: v.string().max(8),
+});
+
 const CHECKPOINT_ID = /^ckpt_[0-9a-f]{40}$/u;
 
 /**

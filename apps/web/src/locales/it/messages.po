@@ -1073,9 +1073,21 @@ msgstr "{count, plural, one {# cella copiata} other {# celle copiate}}"
 msgid "{count, plural, one {# cell cut} other {# cells cut}}"
 msgstr "{count, plural, one {# cella tagliata} other {# celle tagliate}}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# change is carried over to the worktree} other {# changes are carried over to the worktree}}"
+msgstr "{count, plural, one {# modifica viene riportata nel worktree} other {# modifiche vengono riportate nel worktree}}"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, one {# commento pronto da inviare all’agente} other {# commenti pronti da inviare all’agente}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# ignored item stays in the project folder} other {# ignored items stay in the project folder}}"
+msgstr "{count, plural, one {# elemento ignorato resta nella cartella del progetto} other {# elementi ignorati restano nella cartella del progetto}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# item stays in the project folder} other {# items stay in the project folder}}"
+msgstr "{count, plural, one {# elemento resta nella cartella del progetto} other {# elementi restano nella cartella del progetto}}"
 
 #: src/features/settings/components/chat/archived-chats-settings.tsx
 msgid "{count, plural, one {# matching chat} other {# matching chats}}"
@@ -1085,9 +1097,21 @@ msgstr "{count, plural, one {# chat corrispondente} other {# chat corrispondenti
 msgid "{count, plural, one {# message selected} other {# messages selected}}"
 msgstr "{count, plural, one {# messaggio selezionato} other {# messaggi selezionati}}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# more item stays in the project folder, but is not listed here.} other {# more items stay in the project folder, but are not listed here.}}"
+msgstr "{count, plural, one {Resta nella cartella del progetto # altro elemento, ma non è elencato qui.} other {Restano nella cartella del progetto # altri elementi, ma non sono elencati qui.}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# more item stays: its name cannot be shown.} other {# more items stay: their names cannot be shown.}}"
+msgstr "{count, plural, one {Resta # altro elemento: il suo nome non può essere mostrato.} other {Restano # altri elementi: i loro nomi non possono essere mostrati.}}"
+
 #: src/features/chat/thread/composer-references-button.tsx
 msgid "{count, plural, one {# of {maxReferenceImages} reference attached} other {# of {maxReferenceImages} references attached}}"
 msgstr "{count, plural, one {# di {maxReferenceImages} riferimento allegato} other {# di {maxReferenceImages} riferimenti allegati}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {# running command will stop.} other {# running commands will stop.}}"
+msgstr "{count, plural, one {# comando in esecuzione si fermerà.} other {# comandi in esecuzione si fermeranno.}}"
 
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "{count, plural, one {# steering — the reply reads it at its next step} other {# steering — the reply reads them at its next step}}"
@@ -1096,6 +1120,14 @@ msgstr "{count, plural, one {# indicazione: la risposta la legge al passaggio su
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "{count, plural, one {# thread deleted.} other {# threads deleted.}}"
 msgstr "{count, plural, one {# conversazione eliminata.} other {# conversazioni eliminate.}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {and # more} other {and # more}}"
+msgstr "{count, plural, one {e un altro} other {e altri #}}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "{count, plural, one {Copying # change to the new worktree…} other {Copying # changes to the new worktree…}}"
+msgstr "{count, plural, one {Copia di # modifica nel nuovo worktree…} other {Copia di # modifiche nel nuovo worktree…}}"
 
 #: ../../packages/ui/src/components/ai-elements/sources.tsx
 msgid "{count, plural, one {Used # source, toggle to show} other {Used # sources, toggle to show}}"
@@ -2400,6 +2432,14 @@ msgstr "Un commit viene eseguito su questo computer, non su un server."
 msgid "A commit stages plain paths inside the repository."
 msgstr "Un commit mette in stage percorsi semplici all'interno del repository."
 
+#: src/features/chat/move/move-copy.ts
+msgid "A commit, a restore or a clone is running on this chat. Try again when it has ended."
+msgstr "In questa chat è in corso un commit, un ripristino o una clonazione. Riprova quando è finito."
+
+#: src/features/chat/move/move-copy.ts
+msgid "A commit, a restore or a clone was running on this chat."
+msgstr "In questa chat era in corso un commit, un ripristino o una clonazione."
+
 #: src/features/notifications/lib/notification-labels.ts
 msgid "A connector needs you to sign in again"
 msgstr "Un connettore richiede di accedere di nuovo"
@@ -2463,8 +2503,13 @@ msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "A fork of this chat is still opening. Try again in a moment."
 msgstr "Un fork di questa chat si sta ancora aprendo. Riprova tra un attimo."
+
+#: src/features/chat/move/move-copy.ts
+msgid "A fork of this chat was still opening."
+msgstr "Un fork di questa chat era ancora in apertura."
 
 #: src/features/projects/components/team-note-entry.tsx
 msgid "A former member"
@@ -2760,6 +2805,10 @@ msgstr "Uno slot che non può partire (ancora in esecuzione, in attesa di revisi
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "Una chat senza stato non può essere condivisa con la tua organizzazione."
 
+#: src/features/chat/move/move-copy.ts
+msgid "A submodule"
+msgstr "Un sottomodulo"
+
 #: src/features/develop/components/guide-view.tsx
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "Solo un suggerimento. Aggiungi tu l’etichetta su {hostLabel} se sei d’accordo."
@@ -2791,6 +2840,14 @@ msgstr "Una chat temporanea non può essere aggiunta a una raccolta."
 #: src/features/chat/sharing/organization-share.tsx
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "Una chat temporanea non può essere condivisa con la tua organizzazione."
+
+#: src/features/chat/move/move-copy.ts
+msgid "A temporary chat cannot move to a worktree."
+msgstr "Una chat temporanea non può essere spostata in un worktree."
+
+#: src/features/chat/move/move-copy.ts
+msgid "A temporary chat cannot move."
+msgstr "Una chat temporanea non può essere spostata."
 
 #: src/features/settings/components/chat/precheck-fields.tsx
 msgid "A thread"
@@ -4494,6 +4551,10 @@ msgstr "Una chat archiviata non può avviare una chat laterale."
 msgid "An attached image was not accepted. Remove it or attach a PNG, JPEG, WebP or GIF image."
 msgstr "Un’immagine allegata non è stata accettata. Rimuovila o allega un’immagine PNG, JPEG, WebP o GIF."
 
+#: src/features/chat/move/move-copy.ts
+msgid "An earlier list of this chat's changes is still being read. Try again in a moment."
+msgstr "Un elenco precedente delle modifiche di questa chat è ancora in lettura. Riprova tra un momento."
+
 #: src/features/develop/components/files-tab.tsx
 msgid "An earlier revision is shown while the latest loads…"
 msgstr "Viene mostrata una revisione precedente mentre carica la più recente…"
@@ -4641,6 +4702,22 @@ msgstr "Un'altra azione usa questa combinazione di tasti, quindi non esegue il c
 #: src/features/settings/components/personalization/memory-import-apps.ts
 msgid "Another assistant"
 msgstr "Un altro assistente"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another chat in this folder is working. Try again when it has finished."
+msgstr "Un'altra chat di questa cartella sta lavorando. Riprova quando ha finito."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another chat in this folder was working."
+msgstr "Un'altra chat di questa cartella stava lavorando."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another move was already under way."
+msgstr "Era già in corso un altro spostamento."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Another repository"
+msgstr "Un altro repository"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Another session of this folder is running. Stop it, then try again."
@@ -6908,6 +6985,7 @@ msgstr "Canada"
 #: src/features/chat/host/host-composer.tsx
 #: src/features/chat/lock/thread-lock-dialog.tsx
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx
+#: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/pins/pin-item.tsx
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 #: src/features/chat/sharing/snapshot-review.tsx
@@ -7268,6 +7346,7 @@ msgstr "Cambia il nome visualizzato della tua organizzazione"
 msgid "Change your organization's unique identifier"
 msgstr "Cambia l'identificatore univoco della tua organizzazione"
 
+#: src/features/chat/move/move-copy.ts
 #: src/features/develop/components/files-tab.tsx
 msgid "Changed"
 msgstr "Modificato"
@@ -7284,6 +7363,10 @@ msgstr "Modificato su {hostLabel}"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Changed since this turn"
 msgstr "Modificato dopo questo turno"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Changes carried over to the worktree"
+msgstr "Modifiche riportate nel worktree"
 
 #: src/features/skills/components/skill-builder-diff.tsx
 msgid "Changes from the last refinement"
@@ -8152,6 +8235,7 @@ msgstr "Il tuo computer sta clonando. Può volerci un minuto."
 #: src/features/chat/files/host-file-panel.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-clone.tsx
+#: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 #: src/features/develop/components/thread-pull-requests.tsx
 #: src/features/evals/components/save-eval-case-action.tsx
@@ -12232,6 +12316,10 @@ msgstr "Eliminare il trigger?"
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Delete with files"
 msgstr "Elimina con i file"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Deleted"
+msgstr "Eliminato"
 
 #. placeholder {0}: promptIds.length
 #: src/features/prompts/components/prompt-list.tsx
@@ -16703,6 +16791,10 @@ msgstr "Caricamento file"
 msgid "File upload rejected."
 msgstr "Caricamento del file rifiutato."
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "File-event hooks stay off in the worktree until you approve them in the desktop app on your computer."
+msgstr "Gli hook degli eventi sui file restano disattivati nel worktree finché non li approvi nell'app desktop sul tuo computer."
+
 #: src/features/tasks/components/task-run-notice.tsx
 msgid "filed in no project: you can no longer add chats to the task's project"
 msgstr "archiviata senza progetto: non puoi più aggiungere chat al progetto dell'attività"
@@ -16742,6 +16834,10 @@ msgstr "I file trascinati in precedenza per un altro account non sono stati alle
 #: src/features/projects/components/repo-rule-file-import.tsx
 msgid "Files found"
 msgstr "File trovati"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Files in the folder changed while they were being copied."
+msgstr "I file nella cartella sono cambiati durante la copia."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Files not imported"
@@ -17434,6 +17530,10 @@ msgstr "Da {title}"
 #: src/features/marketing/components/landing-page.tsx
 msgid "From prompt to production-ready visuals."
 msgstr "Dal prompt a immagini pronte per la produzione."
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "From then on, its requests can be allowed only on your computer, not from the web or the phone."
+msgstr "Da quel momento le sue richieste potranno essere consentite solo sul tuo computer, non dal web né dal telefono."
 
 #: src/features/marketing/data/models-data.ts
 msgid "frontier"
@@ -18775,6 +18875,10 @@ msgstr "Eccoli: pianificazione, budget e prossimi passi."
 msgid "Hidden characters were removed from your message."
 msgstr "Sono stati rimossi caratteri nascosti dal tuo messaggio."
 
+#: src/features/chat/move/move-copy.ts
+msgid "Hidden from git"
+msgstr "Nascosto a git"
+
 #: src/features/settings/components/chat/model-filter-settings.tsx
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Hidden in Model Picker"
@@ -19324,6 +19428,14 @@ msgstr "Se la attivi, la prossima esecuzione sarà {0}."
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "If your chosen model is unavailable, the reply is retried on these models in order"
 msgstr "Se il modello scelto non è disponibile, la risposta viene ritentata con questi modelli in ordine"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Ignored by git"
+msgstr "Ignorato da git"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Ignored items that stay in the project folder"
+msgstr "Elementi ignorati che restano nella cartella del progetto"
 
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "Ignored, not available here:"
@@ -20481,6 +20593,10 @@ msgstr "Le issue sono disattivate"
 msgid "Issues of {repo}"
 msgstr "Issue di {repo}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "It already works in its own worktree."
+msgstr "Lavora già nel suo worktree."
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
 msgstr "Può inviare o pagare, quindi non può essere impostato su Auto."
@@ -20589,6 +20705,10 @@ msgstr "Italia"
 #: ../../packages/ui/src/components/file-renderers/json-viewer.tsx
 msgid "Item {keyName}"
 msgstr "Elemento {keyName}"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Items that stay in the project folder"
+msgstr "Elementi che restano nella cartella del progetto"
 
 #: src/features/marketing/data/models-data.ts
 msgid "iteration"
@@ -21673,6 +21793,10 @@ msgstr "Modifiche collegate"
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "Pull request collegate: {linkedPullRequests}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Linked to another file"
+msgstr "Collegato a un altro file"
+
 #: src/components/command-palette.tsx
 msgid "Linked to the issue"
 msgstr "Collegati alla issue"
@@ -22484,6 +22608,10 @@ msgstr "Cerca AGENTS.md, CLAUDE.md e GEMINI.md nella radice di {0} e una cartell
 msgid "Looks for the global CLAUDE.md, AGENTS.md, GEMINI.md and global_rules.md in your home folder on {name}, and nothing else. You approve each request in the desktop app."
 msgstr "Cerca i file globali CLAUDE.md, AGENTS.md, GEMINI.md e global_rules.md nella tua cartella home su {name}, e nient’altro. Approvi ogni richiesta nell’app desktop."
 
+#: src/features/chat/move/move-copy.ts
+msgid "Looks like a credential"
+msgstr "Sembra una credenziale"
+
 #: src/features/marketing/data/models-data.ts
 msgid "LoRA"
 msgstr "LoRA"
@@ -22644,6 +22772,10 @@ msgstr "Prima di disattivare la 2FA, assicurati di avere accesso all'app di aute
 #: src/features/chat/host/host-worktree.tsx
 msgid "Making a worktree…"
 msgstr "Creazione di un worktree…"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Making the new worktree…"
+msgstr "Creazione del nuovo worktree…"
 
 #: src/features/chat/host/host-worktree.tsx
 msgid "Making this thread's worktree"
@@ -24096,6 +24228,10 @@ msgstr "Movimento: {motionPercent}%"
 msgid "Mountain Time (US & Canada)"
 msgstr "Ora delle Montagne Rocciose (USA e Canada)"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Move"
+msgstr "Sposta"
+
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Move \"{fileName}\" to a collection"
 msgstr "Sposta \"{fileName}\" in una raccolta"
@@ -24172,6 +24308,14 @@ msgstr "Vai alla prima colonna (stessa riga)"
 msgid "Move to first row (same column)"
 msgstr "Vai alla prima riga (stessa colonna)"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Move to its own worktree"
+msgstr "Sposta nel suo worktree"
+
+#: src/features/chat/move/move-action.tsx
+msgid "Move to its own worktree…"
+msgstr "Sposta nel suo worktree…"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx
 msgid "Move to last cell"
 msgstr "Vai all’ultima cella"
@@ -24217,10 +24361,30 @@ msgstr "Sali di una pagina"
 msgid "Moved selected node {0}. New position, x: {x}, y: {y}"
 msgstr "Nodo selezionato spostato {0}. Nuova posizione, x: {x}, y: {y}"
 
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree on {branch}."
+msgstr "Spostata nel suo worktree su {branch}."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree on {branch}. {copied, plural, one {# change was carried over.} other {# changes were carried over.}} Your project folder stays as it is."
+msgstr "Spostata nel suo worktree su {branch}. {copied, plural, one {# modifica è stata riportata.} other {# modifiche sono state riportate.}} La cartella del progetto resta com'è."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree on {branch}. No changes were carried over."
+msgstr "Spostata nel suo worktree su {branch}. Nessuna modifica è stata riportata."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moved to its own worktree."
+msgstr "Spostata nel suo worktree."
+
 #. placeholder {0}: to + 1
 #: src/features/chat/thread/composer-prompt-queue.tsx
 msgid "Moved to position {0}"
 msgstr "Spostato in posizione {0}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Moving a chat to a worktree is not available on Windows yet."
+msgstr "Spostare una chat in un worktree non è ancora disponibile su Windows."
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx
 msgid "MP4/MOV video"
@@ -24650,7 +24814,12 @@ msgstr "Neore li tiene aggiornati e ti avvisa quando qualcuno chiede la tua revi
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "Neore su questo computer non è aggiornato, quindi l’agente non può usarlo. Aggiorna l’app su quel computer per riattivarlo."
 
+#: src/features/chat/move/move-copy.ts
+msgid "Neore on your computer is out of date."
+msgstr "Neore sul tuo computer non è aggiornato."
+
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "Neore sul tuo computer non è aggiornato. Aggiornalo e riprova."
 
@@ -24736,6 +24905,7 @@ msgstr "Mai usata"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx
 #: src/components/model-picker/model-picker.tsx
+#: src/features/chat/move/move-copy.ts
 #: src/features/settings/components/chat/models-settings.tsx
 msgid "New"
 msgstr "Nuovo"
@@ -26045,6 +26215,10 @@ msgstr "Norvegese"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Norwegian (Norway)"
 msgstr "Norvegese (Norvegia)"
+
+#: src/features/chat/move/move-copy.ts
+msgid "Not a plain file"
+msgstr "Non è un file normale"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Not added"
@@ -30522,6 +30696,10 @@ msgstr "Leggi la documentazione"
 msgid "Read the guide"
 msgstr "Leggi la guida"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Read the list again"
+msgstr "Rileggi l'elenco"
+
 #: src/features/marketing/use-cases/use-cases-index-page.tsx
 msgid "Read the page"
 msgstr "Leggi la pagina"
@@ -30553,6 +30731,10 @@ msgstr "Lettura di «{attachmentName}»…"
 #: src/features/develop/components/guide-view.tsx
 msgid "Reading order"
 msgstr "Ordine di lettura"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Reading the folder on your computer…"
+msgstr "Lettura della cartella sul tuo computer…"
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "Reading…"
@@ -34549,6 +34731,10 @@ msgstr "Mostra un messaggio nell'app quando una chat attende la tua risposta o a
 msgid "Show all"
 msgstr "Mostra tutto"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "Show all {changes}"
+msgstr "Mostra tutte e {changes}"
+
 #: ../../packages/ui/src/components/chat-markdown.tsx
 msgid "Show all {lines} lines"
 msgstr "Mostra tutte le {lines} righe"
@@ -38309,6 +38495,14 @@ msgstr "l’agente non offre quella scelta"
 msgid "The agent finished without giving a guide. Write it again."
 msgstr "L’agente ha terminato senza fornire una guida. Scrivila di nuovo."
 
+#: src/features/chat/move/move-copy.ts
+msgid "The agent had not opened its session."
+msgstr "L'agente non aveva aperto la sua sessione."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The agent has not opened its session, or it has ended. Wait until it is ready, then try again."
+msgstr "L'agente non ha aperto la sua sessione, oppure è terminata. Attendi che sia pronto, poi riprova."
+
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "L'agente sta completando un'azione nel browser, che può durare più di un minuto. Riprova tra poco."
@@ -38345,6 +38539,10 @@ msgstr "L’agente sta ancora lavorando all’ultimo messaggio."
 msgid "The agent is using a browser"
 msgstr "L'agente sta usando un browser"
 
+#: src/features/chat/move/move-copy.ts
+msgid "The agent is working on a message. Wait for it to finish, or stop it, then try again."
+msgstr "L'agente sta lavorando a un messaggio. Attendi che finisca, o fermalo, poi riprova."
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "The agent is working. You can send these when it is done."
 msgstr "L’agente sta lavorando. Potrai inviarli quando avrà finito."
@@ -38365,9 +38563,17 @@ msgstr "L'agente non ha modificato alcun file."
 msgid "The agent on your computer is reading the change…"
 msgstr "L’agente sul tuo computer sta leggendo la modifica…"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "The agent starts a new session with a summary of this chat."
+msgstr "L'agente avvia una nuova sessione con un riassunto di questa chat."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The agent still remembers the whole conversation, including the later turns. Your next message tells it that files were restored."
 msgstr "L'agente ricorda ancora l'intera conversazione, compresi i turni successivi. Il tuo prossimo messaggio gli dirà che i file sono stati ripristinati."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The agent was working on a message."
+msgstr "L'agente stava lavorando a un messaggio."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "The agent's browser closed while the page loaded."
@@ -38575,6 +38781,18 @@ msgstr "La chat è cambiata prima che l’incolla fosse pronto, quindi non è st
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "The chat could not be copied"
 msgstr "Impossibile copiare la chat"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The chat could not be found."
+msgstr "La chat non è stata trovata."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The chat is archived."
+msgstr "La chat è archiviata."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The chat is locked."
+msgstr "La chat è bloccata."
 
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
@@ -38881,6 +39099,10 @@ msgstr "I file qui sotto vengono sottoposti a commit sul computer su cui gira qu
 msgid "The files could not be read."
 msgstr "Non è stato possibile leggere i file."
 
+#: src/features/chat/move/move-copy.ts
+msgid "The files in your folder changed since the list was made. Read the list again."
+msgstr "I file nella tua cartella sono cambiati da quando è stato creato l'elenco. Rileggi l'elenco."
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The files of a folder you shared"
 msgstr "I file di una cartella che hai condiviso"
@@ -38917,6 +39139,10 @@ msgstr "Il testo finale di ogni scambio viene salvato nella cronologia delle cha
 msgid "The first two other participants debate, for and against, in list order."
 msgstr "I primi due altri partecipanti dibattono, a favore e contro, nell’ordine dell’elenco."
 
+#: src/features/chat/move/move-copy.ts
+msgid "The folder already has as many worktrees as Neore keeps."
+msgstr "La cartella ha già tanti worktree quanti ne conserva Neore."
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The folder changed since the list was made. Check again."
 msgstr "La cartella è cambiata da quando è stato creato l'elenco. Controlla di nuovo."
@@ -38933,9 +39159,21 @@ msgstr "La cartella per i worktree non è stata creata da questa app."
 msgid "The folder has no supported documents."
 msgstr "La cartella non contiene documenti supportati."
 
+#: src/features/chat/move/move-copy.ts
+msgid "The folder is in the middle of a merge, rebase, cherry-pick, revert or bisect, or uses a sparse checkout. Finish or leave that, then try again."
+msgstr "La cartella è nel mezzo di un merge, rebase, cherry-pick, revert o bisect, oppure usa uno sparse checkout. Concludi o abbandona l'operazione, poi riprova."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The folder is not a git repository with a commit."
+msgstr "La cartella non è un repository git con un commit."
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The folder next to the repository is not writable."
 msgstr "La cartella accanto al repository non è scrivibile."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The folder was in the middle of a merge, rebase or similar."
+msgstr "La cartella era nel mezzo di un merge, un rebase o simile."
 
 #: src/features/chat/host/host-fork.tsx
 msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
@@ -39130,7 +39368,12 @@ msgstr "Il link potrebbe essere errato oppure il proprietario ha reso privata la
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "Il link potrebbe essere errato oppure il proprietario ha annullato la pubblicazione o eliminato la pagina."
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "The list is not available any more. Read it again."
+msgstr "L'elenco non è più disponibile. Rileggilo."
+
 #: src/features/chat/checkpoints/restore-copy.ts
+#: src/features/chat/move/move-dialog.tsx
 msgid "The list is not available any more. Try again."
 msgstr "L'elenco non è più disponibile. Riprova."
 
@@ -39255,6 +39498,30 @@ msgstr "I compiti di ingegneria del software più impegnativi, che richiedono la
 #: src/features/chat/goal/composer-goal.tsx
 msgid "The most review rounds before it stops"
 msgstr "Il numero massimo di round di revisione prima di fermarsi"
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move did not finish."
+msgstr "Lo spostamento non è stato completato."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move did not finish. This chat stays in the project folder. Try again."
+msgstr "Lo spostamento non è terminato. Questa chat resta nella cartella del progetto. Riprova."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move took too long."
+msgstr "Lo spostamento ha richiesto troppo tempo."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move took too long. This chat stays in the project folder. Try again."
+msgstr "Lo spostamento ha richiesto troppo tempo. Questa chat resta nella cartella del progetto. Riprova."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move was interrupted."
+msgstr "Lo spostamento è stato interrotto."
+
+#: src/features/chat/move/move-copy.ts
+msgid "The move was interrupted. This chat stays in the project folder. Try again."
+msgstr "Lo spostamento è stato interrotto. Questa chat resta nella cartella del progetto. Riprova."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "The name cannot be used"
@@ -39781,6 +40048,14 @@ msgstr "Non è stato possibile usare il worktree"
 msgid "The worktree id is not one this app makes."
 msgstr "L'id del worktree non è di quelli creati da questa app."
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "The worktree is ready. Waiting for the agent to start in the worktree…"
+msgstr "Il worktree è pronto. In attesa che l'agente si avvii nel worktree…"
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "The worktree starts from your last commit."
+msgstr "Il worktree parte dal tuo ultimo commit."
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "The worktree step was cancelled."
 msgstr "Il passaggio del worktree è stato annullato."
@@ -39822,6 +40097,10 @@ msgstr "Non c'è uno stato salvato per questo turno."
 msgid "There is not enough free disk space for another worktree."
 msgstr "Non c'è abbastanza spazio libero su disco per un altro worktree."
 
+#: src/features/chat/move/move-copy.ts
+msgid "There is not enough free disk space on your computer for the worktree and the copies. Free some space, then try again."
+msgstr "Non c'è abbastanza spazio libero sul tuo computer per il worktree e le copie. Libera spazio, poi riprova."
+
 #: src/features/chat/compaction/use-compact-thread.ts
 msgid "There is nothing to compact yet."
 msgstr "Non c'è ancora nulla da compattare."
@@ -39829,6 +40108,14 @@ msgstr "Non c'è ancora nulla da compattare."
 #: src/features/develop/components/review-panel.tsx
 msgid "There is nothing to submit."
 msgstr "Non c’è nulla da inviare."
+
+#: src/features/chat/move/move-copy.ts
+msgid "There was not enough free disk space on your computer."
+msgstr "Non c'era abbastanza spazio libero sul disco del tuo computer."
+
+#: src/features/chat/move/move-copy.ts
+msgid "There were too many changes to move."
+msgstr "C'erano troppe modifiche da spostare."
 
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "There's a problem with your internet connection or our servers."
@@ -40073,6 +40360,10 @@ msgstr "Questa modifica è stata aggiornata mentre la tua revisione veniva salva
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "Questa modifica, o le tue istruzioni, sono troppo grandi perché quel computer le gestisca in un solo messaggio."
 
+#: src/features/chat/move/move-copy.ts
+msgid "This chat already works in its own worktree."
+msgstr "Questa chat lavora già nel suo worktree."
+
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat belongs to a worker. Send it messages from its own message box."
 msgstr "Questa chat appartiene a un worker. Invia i messaggi dalla sua casella di messaggi."
@@ -40109,9 +40400,30 @@ msgstr "Questa chat non può avviare una chat laterale."
 msgid "This chat changed since you reviewed it. Review it again."
 msgstr "Questa chat è cambiata dopo il controllo. Controllala di nuovo."
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "This chat continues in a separate git worktree of the same repository, on its own branch."
+msgstr "Questa chat continua in un worktree git separato dello stesso repository, su un suo branch."
+
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "This chat could not be found."
 msgstr "Impossibile trovare questa chat."
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder."
+msgstr "Questa chat non è stata spostata e resta nella cartella del progetto."
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder. {why}"
+msgstr "Questa chat non è stata spostata e resta nella cartella del progetto. {why}"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder. {why} The worktree it made is still there, on {branch}."
+msgstr "Questa chat non è stata spostata e resta nella cartella del progetto. {why} Il worktree creato è ancora presente, su {branch}."
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat could not move and stays in the project folder. The worktree it made is still there, on {branch}."
+msgstr "Questa chat non è stata spostata e resta nella cartella del progetto. Il worktree creato è ancora presente, su {branch}."
 
 #: src/features/chat/compaction/compaction-chip.tsx
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
@@ -40120,6 +40432,10 @@ msgstr "Questa chat è inattiva, quindi la cache del modello è scaduta. Riassum
 #: src/features/chat/sharing/copy-shared-chat-button.tsx
 msgid "This chat has no messages to copy."
 msgstr "Questa chat non ha messaggi da copiare."
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat is archived. Restore it, then try again."
+msgstr "Questa chat è archiviata. Ripristinala, poi riprova."
 
 #: src/features/chat/sharing/organization-share.tsx
 msgid "This chat is busy right now. Try again in a moment."
@@ -40136,6 +40452,23 @@ msgstr "Questa chat è bloccata. Sbloccala per vederne i dettagli."
 #: src/features/chat/host/host-send-errors.ts
 msgid "This chat is locked. Unlock it to send."
 msgstr "Questa chat è bloccata. Sbloccala per inviare."
+
+#: src/features/chat/move/move-copy.ts
+msgid "This chat is locked. Unlock it, then try again."
+msgstr "Questa chat è bloccata. Sbloccala, poi riprova."
+
+#: src/features/chat/checkpoints/restore-copy.ts
+#: src/features/chat/context-reset/use-clear-context.ts
+#: src/features/chat/fork/use-fork-chat.ts
+#: src/features/chat/host/host-fork.tsx
+#: src/features/chat/move/move-copy.ts
+msgid "This chat is moving to its worktree. Try again in a moment."
+msgstr "Questa chat si sta spostando nel suo worktree. Riprova tra un momento."
+
+#: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-send-errors.ts
+msgid "This chat is moving to its worktree. You can send in a moment."
+msgstr "Questa chat si sta spostando nel suo worktree. Potrai inviare tra un momento."
 
 #: src/features/chat/shared/shared-thread-list.tsx
 msgid "This chat is no longer shared with you."
@@ -40168,6 +40501,10 @@ msgstr "Questa chat è troppo lunga per essere condivisa come istantanea."
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "This chat now runs in another folder or on another computer than the saved state, so it cannot be restored here."
 msgstr "Questa chat ora viene eseguita in un'altra cartella o su un altro computer rispetto allo stato salvato, quindi non può essere ripristinata qui."
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "This chat now works in its own worktree."
+msgstr "Questa chat ora lavora nel suo worktree."
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "This chat was locked or removed before the computer took the commit."
@@ -40266,6 +40603,14 @@ msgstr "questo computer"
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "This computer"
 msgstr "Questo computer"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This computer cannot move a chat to a worktree."
+msgstr "Questo computer non può spostare una chat in un worktree."
+
+#: src/features/chat/move/move-copy.ts
+msgid "This computer cannot move a chat to a worktree. A server, or a computer paired by code, cannot."
+msgstr "Questo computer non può spostare una chat in un worktree. Un server, o un computer associato con un codice, non può."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "This computer could not read those settings. Nothing was sent."
@@ -40460,6 +40805,10 @@ msgstr "Questo file è troppo grande (~{0} token) e supera la finestra di contes
 msgid "This file is too large to copy."
 msgstr "Questo file è troppo grande per essere copiato."
 
+#: src/features/chat/move/move-copy.ts
+msgid "This folder already has as many worktrees as Neore keeps. Remove one, then try again."
+msgstr "Questa cartella ha già tanti worktree quanti ne conserva Neore. Rimuovine uno, poi riprova."
+
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."
 msgstr "Questa cartella ha già tanti worktree quanti ne conserva questa app."
@@ -40471,6 +40820,14 @@ msgstr "Questa cartella non può essere letta."
 #: src/features/chat/files/files-tree.tsx
 msgid "This folder could not be read"
 msgstr "Impossibile leggere questa cartella"
+
+#: src/features/chat/move/move-copy.ts
+msgid "This folder is not a git repository with a commit, so it cannot get a worktree."
+msgstr "Questa cartella non è un repository git con un commit, quindi non può avere un worktree."
+
+#: src/features/chat/host/host-fork.tsx
+#~ msgid "This fork is still being made. Try again in a moment."
+#~ msgstr "Questo duplicato è ancora in creazione. Riprova tra un momento."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
@@ -41543,6 +41900,10 @@ msgstr "Troppi tentativi. Attendi qualche secondo, poi riprova."
 msgid "Too many changes in a short time. Try again shortly."
 msgstr "Troppe modifiche in poco tempo. Riprova tra poco."
 
+#: src/features/chat/move/move-copy.ts
+msgid "Too many changes to move: more than 5,000 files, 1 GiB in all, or one file over 100 MiB. Commit or remove some, then try again."
+msgstr "Troppe modifiche da spostare: più di 5.000 file, 1 GiB in totale o un file oltre 100 MiB. Fai un commit o rimuovine alcune, poi riprova."
+
 #: src/features/chat/sharing/organization-share.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 msgid "Too many changes. Try again in a moment."
@@ -42018,6 +42379,7 @@ msgstr "Prova a modificare i termini di ricerca."
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
 #: src/features/chat/host/host-questions.tsx
+#: src/features/chat/move/move-dialog.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/create-agent-details.tsx
@@ -44466,6 +44828,10 @@ msgstr ""
 msgid "What happened?"
 msgstr "Cosa è successo?"
 
+#: src/features/chat/move/move-dialog.tsx
+msgid "What happens when this chat moves"
+msgstr "Cosa succede quando questa chat viene spostata"
+
 #. placeholder {0}: digest.localDay
 #: src/features/settings/components/personalization/memory-digest-card.tsx
 msgid "What I learned ({0})"
@@ -44993,6 +45359,14 @@ msgstr "I worktree non sono disponibili su un server."
 msgid "Worktrees are off for that folder."
 msgstr "I worktree sono disattivati per quella cartella."
 
+#: src/features/chat/move/move-copy.ts
+msgid "Worktrees are off for this folder."
+msgstr "I worktree sono disattivati per questa cartella."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Worktrees are off for this folder. Turn on Worktrees for it under Folder features, in the Neore desktop app on that computer."
+msgstr "I worktree sono disattivati per questa cartella. Attiva Worktree per essa in Funzioni della cartella, nell'app desktop di Neore su quel computer."
+
 #: src/features/marketing/data/models-data.ts
 msgid "world knowledge"
 msgstr "conoscenza del mondo"
@@ -45309,6 +45683,10 @@ msgstr "Stai monitorando il numero massimo di repository consentito."
 #: src/features/skills/components/bundle-import-dialog.tsx
 msgid "You can add {0} more skills on this plan. Untick some skills or upgrade."
 msgstr "Puoi aggiungere altre {0} skill con questo piano. Deseleziona alcune skill oppure passa a un piano superiore."
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "You can close this. Closing it does not stop the move."
+msgstr "Puoi chiudere questa finestra. Chiuderla non ferma lo spostamento."
 
 #: src/features/pages/components/page-view.tsx
 msgid "You can comment on this page but not edit it."
@@ -45696,6 +46074,7 @@ msgid "Your computer is already cloning a repository. One clone at a time: try a
 msgstr "Il tuo computer sta già clonando un repository. Si clona un repository alla volta: riprova quando ha finito."
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "Your computer is busy. Try again in a moment."
 msgstr "Il tuo computer è occupato. Riprova tra un attimo."
 
@@ -45704,8 +46083,17 @@ msgid "Your computer is offline."
 msgstr "Il tuo computer è offline."
 
 #: src/features/chat/host/host-send-errors.ts
+#: src/features/chat/move/move-copy.ts
 msgid "Your computer is offline. Open Neore on it and try again."
 msgstr "Il tuo computer è offline. Apri Neore su di esso e riprova."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Your computer was busy."
+msgstr "Il tuo computer era occupato."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Your computer went offline."
+msgstr "Il tuo computer è andato offline."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "Your computers could not be loaded."
@@ -45877,6 +46265,14 @@ msgstr "Impossibile caricare i tuoi messaggi. Sono ancora lì; riprova tra un at
 msgid "Your organization does not allow agents on your computer."
 msgstr "La tua organizzazione non consente agenti sul tuo computer."
 
+#: src/features/chat/move/move-copy.ts
+msgid "Your organization does not allow it."
+msgstr "La tua organizzazione non lo consente."
+
+#: src/features/chat/move/move-copy.ts
+msgid "Your organization does not allow this chat to move."
+msgstr "La tua organizzazione non permette di spostare questa chat."
+
 #: src/features/home/components/daily-brief-offer.tsx
 msgid "Your organization manages the Daily Brief."
 msgstr "La tua organizzazione gestisce il Daily Brief."
@@ -45928,6 +46324,10 @@ msgstr "Il tuo piano"
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Your plan and credit allowance follow your subscription."
 msgstr "Il tuo piano e i tuoi crediti dipendono dal tuo abbonamento."
+
+#: src/features/chat/move/move-dialog.tsx
+msgid "Your project folder stays as it is."
+msgstr "La cartella del progetto resta com'è."
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Your projects could not be loaded."

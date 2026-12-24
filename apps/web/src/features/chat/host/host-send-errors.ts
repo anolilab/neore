@@ -14,6 +14,7 @@ const useHostSendErrorMessages = (): Record<HostSendError, string> => {
         fork_pending: t`A fork of this chat is still opening. Try again in a moment.`,
         left_organization: t`You are no longer a member of this chat's organization, so its agent cannot run.`,
         locked: t`This chat is locked. Unlock it to send.`,
+        moving: t`This chat is moving to its worktree. You can send in a moment.`,
         not_allowed: t`Your organization does not allow agents on your computer.`,
         not_authenticated: t`Sign in again to send.`,
         not_found: t`This chat could not be found.`,

@@ -23,6 +23,7 @@ import {
     vCheckpointStateRecord,
     vHostEvent,
     vLastRestore,
+    vMoveReason,
     vWorktreeState,
 } from "./validators";
 
@@ -113,6 +114,16 @@ const vExportSession = v.object({
     importedTurns: v.optional(v.number()),
     importState: v.optional(v.union(v.literal("importing"), v.literal("done"))),
     lastEventAt: v.optional(v.number()),
+    // A move of the chat into a worktree of its own: where it stands or how it ended, with the closed reason, the branch the computer made and the number of
+    // files copied (never a path, a token or the plan's list). The note it left in the conversation is exported with the messages.
+    move: v.optional(
+        v.object({
+            branch: v.optional(v.string()),
+            copied: v.optional(v.number()),
+            reason: v.optional(vMoveReason),
+            state: v.union(v.literal("copying"), v.literal("failed"), v.literal("ready")),
+        }),
+    ),
     nativeSessionId: v.optional(v.string()),
     // The session ended before its agent opened (the chat goes on with a new one), and the mark that a reopen runs in the folder, not the worktree.
     openFailed: v.optional(v.boolean()),
@@ -255,6 +266,7 @@ export const collectAcpSessionsForExport = internalQuery
                     importedTurns,
                     importState,
                     lastEventAt,
+                    move,
                     nativeSessionId,
                     openFailed,
                     optionResult,
@@ -283,6 +295,14 @@ export const collectAcpSessionsForExport = internalQuery
                         ...(importedTurns !== undefined && { importedTurns }),
                         ...(importState !== undefined && { importState }),
                         ...(lastEventAt !== undefined && { lastEventAt }),
+                        ...(move !== undefined && {
+                            move: {
+                                state: move.state,
+                                ...(move.branch !== undefined && { branch: move.branch }),
+                                ...(move.copied !== undefined && { copied: move.copied }),
+                                ...(move.reason !== undefined && { reason: move.reason }),
+                            },
+                        }),
                         ...(nativeSessionId !== undefined && { nativeSessionId }),
                         ...(openFailed !== undefined && { openFailed }),
                         ...(optionResult !== undefined && { optionResult }),
