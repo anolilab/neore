@@ -494,6 +494,7 @@ for a schema table that is neither policed nor listed:
 | `chat_thread_state.snoozeThread` | mutation | authMutation + RL | threads | owner helper (`requireOwnedThreadIgnoringLock`) | ok |
 | `chat_thread_state.unsnoozeThread` | mutation | authMutation + RL | threads | owner helper (`requireOwnedThreadIgnoringLock`) | ok |
 | `chat_thread_state.setThreadPermissionMode` | mutation | authMutation + RL | threads | owner helper (`requireOwnedThreadIgnoringLock`); refuses a host thread; refused while impersonating | ok |
+| `chat_connector_sign_in_request.getConnectorSignInRequest` | query | authQuery | toolApprovalRuns, threads, connectorDefinitions, userConnectors | caller-scoped (ctx.user): the request must be the caller's own sign-in request on a chat they own (else null, one answer for every miss); returns the connector's name, slug, a signed-in flag and the request's state only | ok |
 | `chat_thread_servers.setThreadServerOff` | mutation | authMutation + RL | threads | owner helper (`requireOwnedThreadIgnoringLock`): a collaborator, grantee or reader is refused as a chat that is not found; refused while impersonating; entry built on the server from a kind and a name, at most 50 | ok |
 | `chat_thread_state.getEffectivePermissionMode` | query | authQuery | threads | owner helper (`requireOwnedThreadIgnoringLock`); the mode its own runs use, or its comparison parent's | ok |
 | `chat_tool_permissions.getToolPermissionSettings` | query | authQuery | — | caller-scoped (ctx.user) | ok |

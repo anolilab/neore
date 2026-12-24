@@ -1653,6 +1653,7 @@ msgstr "{name} è di nuovo connesso"
 msgid "{name} is turned off for this chat"
 msgstr "{name} è disattivato per questa chat"
 
+#: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "{name} needs you to sign in again"
 msgstr "{name} richiede di accedere di nuovo"
@@ -9728,6 +9729,7 @@ msgstr "Generazione consapevole del contesto"
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 #: src/features/auth/components/device-code-parts.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/message-item.tsx
 #: src/features/skills/components/skill-builder-dialog.tsx
 msgid "Continue"
@@ -9757,6 +9759,10 @@ msgstr "Continua con l'app di autenticazione"
 msgid "Continue with Google"
 msgstr "Continua con Google"
 
+#: src/features/chat/thread/connector-sign-in-approval.tsx
+msgid "Continue without it"
+msgstr "Continua senza"
+
 #: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Continued from {title}"
 msgstr "Continuazione di {title}"
@@ -9772,6 +9778,10 @@ msgstr "Ulteriori miglioramenti nel ragionamento e nel seguire le istruzioni"
 #: src/features/marketing/data/models-data.ts
 msgid "Continued quality improvements over 2.5"
 msgstr "Ulteriori miglioramenti di qualità rispetto alla 2.5"
+
+#: src/features/chat/thread/connector-sign-in-approval.tsx
+msgid "Continuing without {name}"
+msgstr "Si continua senza {name}"
 
 #: src/features/appearance/components/appearance-controls.tsx
 #: src/features/canvas/canvas-panel.tsx
@@ -10844,6 +10854,7 @@ msgid "Could not send your answer."
 msgstr "Impossibile inviare la tua risposta."
 
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/tool-approval.tsx
 msgid "Could not send your answer. Please try again."
 msgstr "Impossibile inviare la tua risposta. Riprova."
@@ -27804,6 +27815,7 @@ msgstr "Apertura della pagina. Può richiedere fino a un minuto."
 msgid "Opening the shared page…"
 msgstr "Apertura della pagina condivisa…"
 
+#: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Opening…"
 msgstr "Apertura…"
@@ -35066,6 +35078,7 @@ msgstr "Barra laterale destra"
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
 #: src/features/marketing/components/landing-page.tsx
@@ -35108,6 +35121,10 @@ msgstr "Accedi di nuovo a {label}"
 #: src/features/chat/thread/connector-sign-in-row.tsx
 msgid "Sign in to {name}"
 msgstr "Accedi a {name}"
+
+#: src/features/chat/thread/connector-sign-in-approval.tsx
+msgid "Sign in to {name} first, then continue."
+msgstr "Accedi prima a {name}, poi continua."
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."
@@ -35239,6 +35256,14 @@ msgstr "Accesso effettuato"
 #: src/features/settings/components/chat/mcp/server-list.tsx
 msgid "Signed in · {0}"
 msgstr "Accesso effettuato · {0}"
+
+#: src/features/chat/thread/connector-sign-in-approval.tsx
+msgid "Signed in. Continue when you are ready"
+msgstr "Accesso effettuato. Continua quando sei pronto"
+
+#: src/features/chat/thread/connector-sign-in-approval.tsx
+msgid "Signed in. Continuing"
+msgstr "Accesso effettuato. Si continua"
 
 #: src/routes/auth/extension.tsx
 msgid "Signed in. Return to the Neore app — you can close this tab."
@@ -39902,6 +39927,10 @@ msgstr "La cartella delle regole contiene {0, plural, one {# file in più} other
 msgid "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
 msgstr "L’esecuzione va dove hai scelto: una nuova chat ogni volta, la stessa chat di prima, oppure la stessa chat con un contesto nuovo."
 
+#: src/features/chat/thread/connector-sign-in-approval.tsx
+msgid "The run is paused before it uses {tool}."
+msgstr "L'esecuzione è in pausa prima di usare {tool}."
+
 #: src/features/marketing/data/models-data.ts
 msgid "The same price as Claude Opus 5.6"
 msgstr "Lo stesso prezzo di Claude Opus 5.6"
@@ -41302,6 +41331,10 @@ msgstr "Questo repository non è stato trovato."
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This repository's own git settings are not ones this app will run git under."
 msgstr "Le impostazioni git proprie di questo repository non sono tra quelle con cui questa app esegue git."
+
+#: src/features/chat/thread/connector-sign-in-approval.tsx
+msgid "This request was closed when the conversation moved on"
+msgstr "Questa richiesta è stata chiusa quando la conversazione è andata avanti"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
@@ -44635,6 +44668,10 @@ msgstr "In attesa di te"
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
 msgstr "Ti aspettano nella finestra del computer. Rispondi lì; l’attesa termina se chiudi qui."
+
+#: src/features/chat/thread/connector-sign-in-approval.tsx
+msgid "Waiting for you to sign in"
+msgstr "In attesa che tu acceda"
 
 #: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/split/pane-tab-strip.tsx

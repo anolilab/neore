@@ -1,0 +1,169 @@
+"use client";
+
+/**
+ * A paused tool call that waits for a connector's sign-in, shown as that: the connector needs the person to sign in again, with
+ * **Sign in** and **Continue without it**. The run stays paused. When the sign-in completes (the callback returns here and the
+ * connector's state changes) the same card turns to "Signed in", and **Continue** answers the request, which the server accepts
+ * only after it reads the connector as signed in itself. **Continue without it** denies the call and the run goes on without the
+ * connector's tools.
+ *
+ * Only the thread's owner answers, as for any approval. What identifies the request is the server's own read
+ * (`getConnectorSignInRequest`), never anything on the call or its input.
+ */
+
+import { useLingui } from "@lingui/react/macro";
+import { CONNECTOR_SIGN_IN_FLAG } from "@neore/backend/agent/connector-state-shape";
+import type { Id } from "@neore/backend/dataModel";
+import { Button } from "@neore/ui/components/button";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { Check, KeyRound, X } from "lucide-react";
+import type { FC, ReactNode } from "react";
+import { useId, useState } from "react";
+
+import { errorCode } from "@/features/chat/guest-links/error-code";
+import { useFeatureFlagEnabled } from "@/lib/analytics/posthog-client";
+import { useCRPC } from "@/lib/lunora/crpc";
+import { showError } from "@/lib/toast";
+
+import { useConnectorSignIn } from "./use-connector-sign-in";
+
+type Answer = "continue" | "without";
+
+interface ConnectorSignInApprovalProps {
+    approvalId: string;
+    request: { name: string; signedIn: boolean; slug: string; state: "closed" | "continued" | "declined" | "open" };
+    threadId: Id<"threads">;
+    tool: string;
+}
+
+const ConnectorSignInApproval: FC<ConnectorSignInApprovalProps> = ({ approvalId, request, threadId, tool }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const headingId = useId();
+    const { name, signedIn, slug, state } = request;
+    const [answer, setAnswer] = useState<Answer | null>(null);
+    // The answer that was refused because the request had been closed, before the live read said so.
+    const [refusedAsClosed, setRefusedAsClosed] = useState(false);
+    const closed = refusedAsClosed || state === "closed";
+    const answered = answer !== null || state === "continued" || state === "declined";
+    const { isPending, mutate } = useMutation(crpc.chat.tool_permissions.respondToToolApproval.mutationOptions());
+    const { signIn, startingSlug } = useConnectorSignIn();
+    const starting = startingSlug === slug;
+
+    const respond = (next: Answer) => {
+        setAnswer(next);
+        mutate(
+            { approvalId, decision: next === "continue" ? "approve" : "deny", threadId },
+            {
+                onError: (error) => {
+                    setAnswer(null);
+
+                    const code = errorCode(error);
+
+                    if (code === "TOOL_REQUEST_ABANDONED") {
+                        setRefusedAsClosed(true);
+
+                        return;
+                    }
+
+                    // The connector's state moved back since the card read it: the live read corrects the card, and this says why.
+                    if (code === "CONNECTOR_STILL_SIGNED_OUT") {
+                        showError(t`Sign in to ${name} first, then continue.`);
+
+                        return;
+                    }
+
+                    showError(error instanceof Error ? error : t`Could not send your answer. Please try again.`);
+                },
+            },
+        );
+    };
+
+    let statusText = t`Waiting for you to sign in`;
+
+    if (closed) {
+        statusText = t`This request was closed when the conversation moved on`;
+    } else if (answer === "without" || state === "declined") {
+        statusText = t`Continuing without ${name}`;
+    } else if (answer === "continue" || state === "continued") {
+        statusText = t`Signed in. Continuing`;
+    } else if (signedIn) {
+        statusText = t`Signed in. Continue when you are ready`;
+    }
+
+    return (
+        <div aria-labelledby={headingId} className="surface-flat mb-4 rounded-xl p-3" role="group">
+            <div className="flex items-start gap-2">
+                <KeyRound aria-hidden="true" className="text-attention mt-0.5 size-4 shrink-0" />
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium" id={headingId}>
+                        {t`${name} needs you to sign in again`}
+                    </p>
+                    <p className="text-muted-foreground text-xs">{t`The run is paused before it uses ${tool}.`}</p>
+                    <p className="text-muted-foreground text-xs" role="status">
+                        {statusText}
+                    </p>
+                </div>
+            </div>
+
+            {!closed && !answered && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                    {signedIn ? (
+                        <Button disabled={isPending} onClick={() => respond("continue")} size="sm">
+                            <Check aria-hidden="true" />
+                            {t`Continue`}
+                            <span className="sr-only">, {name}</span>
+                        </Button>
+                    ) : (
+                        <Button disabled={isPending || startingSlug !== undefined} onClick={() => signIn(slug)} size="sm">
+                            <KeyRound aria-hidden="true" />
+                            {starting ? t`Opening…` : t`Sign in`}
+                            <span className="sr-only">, {name}</span>
+                        </Button>
+                    )}
+                    <Button disabled={isPending || starting} onClick={() => respond("without")} size="sm" variant="outline">
+                        <X aria-hidden="true" />
+                        {t`Continue without it`}
+                        <span className="sr-only">, {name}</span>
+                    </Button>
+                </div>
+            )}
+        </div>
+    );
+};
+
+interface ConnectorSignInGateProps {
+    approvalId: string | undefined;
+    children: ReactNode;
+    isOwner: boolean;
+    threadId: string | undefined;
+    tool: string;
+}
+
+/**
+ * Around the plain approval card of an MCP tool: with the rollout flag on for the person, when the server says the request waits for a
+ * connector's sign-in, the sign-in card is shown instead; for every other request, and with the flag off (nothing is read then), the
+ * plain card. Only the thread's owner is asked (the read is theirs alone). While the flag has not arrived the plain card shows, as
+ * for the cards above the composer.
+ */
+const ConnectorSignInGate: FC<ConnectorSignInGateProps> = ({ approvalId, children, isOwner, threadId, tool }) => {
+    const crpc = useCRPC();
+    const thread = threadId as Id<"threads"> | undefined;
+    const enabled = useFeatureFlagEnabled(CONNECTOR_SIGN_IN_FLAG) === true && isOwner && approvalId !== undefined && thread !== undefined;
+    const { data, isPending } = useQuery(
+        crpc.chat.connector_sign_in_request.getConnectorSignInRequest.queryOptions(enabled ? { approvalId, threadId: thread } : skipToken),
+    );
+
+    // Until the server has said which kind of request this is, no answer button is shown: a sign-in request has none that works.
+    if (enabled && isPending) {
+        return null;
+    }
+
+    if (enabled && data) {
+        return <ConnectorSignInApproval approvalId={approvalId} request={data} threadId={thread} tool={tool} />;
+    }
+
+    return <>{children}</>;
+};
+
+export default ConnectorSignInGate;
