@@ -276,6 +276,15 @@ export const setThreadCollection = async (db: Database, thread: Doc<"threads">, 
 };
 
 /**
+ * Sets the servers the owner turned off for this chat (`chat/thread-servers.ts`), or removes the column with an empty list
+ * (`patchRow` removes a column set to `undefined`). Leaves `updatedAt` alone: it is the owner's setting, not activity, and the lists
+ * sort by `updatedAt`. The caller has checked the thread is its owner's and the list is within its cap.
+ */
+export const setThreadOffServers = async (db: Database, thread: Doc<"threads">, entries: ReadonlyArray<string>): Promise<void> => {
+    await patchRow(db, "threads", thread, { disabledConnectors: entries.length > 0 ? [...entries] : undefined });
+};
+
+/**
  * A message row written straight to the table, NOT through `addMessagesHandler`
  * (no branch parent, no leaf advance, no embedding) — what messenger and the
  * chat import have always done. Prefer `addMessagesHandler` for anything new.

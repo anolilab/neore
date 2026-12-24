@@ -125,6 +125,10 @@ const ctx = () =>
 
                     return selection && { ownerId: botOwner, ownerServerKeys, selection };
                 }
+                // Nothing is turned off for these chats.
+                case "chat_thread_servers:getRunOffServers": {
+                    return [];
+                }
                 case "chat_tool_permissions:getLowRiskApprovalContext": {
                     return false;
                 }

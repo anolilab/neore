@@ -5014,6 +5014,10 @@ export const schema = defineSchema({
         // posts into it (`isGoneParent`), whatever page the delete is on.
         deletingAt: v.optional(v.number()),
         dictationLanguage: v.optional(v.string()),
+        // Entries (`connector:<slug>`, `server:<name>`) of the servers the owner turned off for this chat, at most 50
+        // (`chat/thread-servers.ts`). Owner-only state: a viewer's read never carries it (`OWNER_STATE_KEYS`); every run in the chat
+        // leaves them out. Absent = nothing off.
+        disabledConnectors: v.optional(v.array(v.string())),
         enabledFeatures: v.optional(v.array(v.string())),
         externalThreadId: v.optional(v.string()),
         // The suggestion request in flight on this chat, and the grant removal holding requests back: a short lease on the chat's own

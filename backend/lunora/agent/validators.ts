@@ -742,6 +742,8 @@ export const vThreadDocFields = {
     createdAt: v.optional(v.number()),
     // Written only by a hard delete's first page (`agent/threads.ts`): the thread is going, so not a create or patch field.
     deletingAt: v.optional(v.number()),
+    // Written only by `chat/thread-servers.ts#setThreadServerOff` (the owner), and never on a viewer's read (`OWNER_STATE_KEYS`).
+    disabledConnectors: v.optional(v.array(v.string())),
     // Written only by the suggestion dispatch and the grant removal (`agent/followup-suggestions.ts`), as short leases.
     followupDispatch: v.optional(v.object({ claimedAt: v.number(), expiresAt: v.number(), requestId: v.optional(v.string()) })),
     followupRevoke: v.optional(v.object({ claimedAt: v.number(), expiresAt: v.number() })),
