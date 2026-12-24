@@ -3,6 +3,7 @@
 /** The row's quick actions are icon-only buttons and the rest are menu items; each needs an accessible name of its own. */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { MouseEventHandler } from "react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -84,8 +85,18 @@ vi.mock("@tanstack/react-query", () => {
 vi.mock("@tanstack/react-router", () => {
     return {
         // The thread title is a router link (#548); it renders as a plain anchor here.
-        Link: ({ "aria-describedby": describedBy, children, to }: { "aria-describedby"?: string; children: unknown; to: string }) => (
-            <a aria-describedby={describedBy} href={to}>
+        Link: ({
+            "aria-describedby": describedBy,
+            children,
+            onAuxClick,
+            to,
+        }: {
+            "aria-describedby"?: string;
+            children: unknown;
+            onAuxClick?: MouseEventHandler;
+            to: string;
+        }) => (
+            <a aria-describedby={describedBy} href={to} onAuxClick={onAuxClick}>
                 {children as never}
             </a>
         ),
@@ -244,7 +255,7 @@ vi.mock("./stores/thread-list-ui-store", () => {
 });
 
 const { default: ThreadNode } = await import("./thread-node");
-const { readRecentSearches, setRecentSearchAccount } = await import("./lib/recent-searches");
+const { readRecentSearches, startRecentSearches } = await import("./lib/recent-searches");
 const { isOwnAvatarSource } = await import("./thread-participants");
 const { KeyboardSelectionProvider } = await import("./contexts/keyboard-selection-context");
 
@@ -331,12 +342,12 @@ describe("ThreadNode opened from a search", () => {
     afterEach(() => {
         cleanup();
         uiState.searchQuery = "";
-        setRecentSearchAccount(undefined);
         localStorage.clear();
     });
 
     it("keeps the search as its title link opens the chat, and nothing when no search runs", () => {
-        setRecentSearchAccount("alice");
+        const stop = startRecentSearches("alice");
+
         render(<ThreadNode {...baseProps} />);
         fireEvent.click(screen.getByRole("link", { name: "Quarterly plan" }));
 
@@ -346,6 +357,14 @@ describe("ThreadNode opened from a search", () => {
         fireEvent.click(screen.getByRole("link", { name: "Quarterly plan" }));
 
         expect(readRecentSearches("alice")).toStrictEqual([{ query: "quarter", type: "threads" }]);
+
+        // The middle button opens a new tab, which is no click.
+        uiState.searchQuery = "plan";
+        fireEvent(screen.getByRole("link", { name: "Quarterly plan" }), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+
+        expect(readRecentSearches("alice")[0]).toStrictEqual({ query: "plan", type: "threads" });
+
+        stop();
     });
 });
 

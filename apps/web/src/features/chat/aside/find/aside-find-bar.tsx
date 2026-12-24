@@ -9,15 +9,9 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useS
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { clampIndex, MAX_FIND_QUERY_LENGTH, stepIndex } from "@/features/chat/thread/find/match";
 import { ASIDE_FIND_EVENT, ASIDE_FIND_HOST_ATTRIBUTE } from "@/features/keyboard/lib/aside-find-target";
+import isImeKey from "@/lib/is-ime-key";
 
 import useAsideFindHighlights from "./use-aside-find-highlights";
-
-/**
- * Whether a key press belongs to an input method. Safari fires the key that ends a composition after `compositionend`, when
- * `isComposing` is already false, and marks it with keyCode 229 instead.
- */
-// eslint-disable-next-line no-restricted-syntax -- Safari reports that key as `Enter` or `Escape` too, so keyCode is the only signal
-const isImeKey = (event: globalThis.KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
 
 /**
  * Find in the side questions: a bar at the top of the panel that searches the questions and answers as they are shown,

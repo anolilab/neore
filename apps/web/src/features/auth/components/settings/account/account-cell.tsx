@@ -12,7 +12,6 @@ import { useState } from "react";
 import type { SettingsCardClassNames } from "@/components/settings/settings-card";
 import { useSession } from "@/features/auth/hooks/session-user-management";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
-import { dropRecentSearches } from "@/features/chat/thread-list/lib/recent-searches";
 import { clearThreadListCacheFor, releaseThreadListWrites } from "@/features/chat/thread-list/lib/thread-list-cache";
 
 import { getLocalizedError } from "../../../lib/utilities";
@@ -69,7 +68,6 @@ const AccountCell = ({ className, classNames, deviceSession, deviceSessions, ref
             // another session of it remains: that session keeps using (and refreshing) the list.
             if (!accountStays) {
                 clearThreadListCacheFor(deviceSession.user.id);
-                dropRecentSearches(deviceSession.user.id);
 
                 if (failed) {
                     releaseThreadListWrites(deviceSession.user.id);

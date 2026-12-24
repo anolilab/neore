@@ -73,6 +73,10 @@ vi.mock("@/features/chat/tags/use-thread-tags", () => {
     return { useThreadTags: () => [] };
 });
 
+vi.mock("@/lib/lunora/crpc", () => {
+    return { useCRPCClient: () => {} };
+});
+
 // Whose past searches the field offers: nobody's here (`search-bar.render.test.tsx` covers them).
 vi.mock("@/features/chat/thread-list/hooks/use-thread-list-cache", () => {
     return { useCacheUserId: () => undefined };

@@ -6,6 +6,8 @@ import { Search, X } from "lucide-react";
 import type { FC, FocusEvent, KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 
+import isImeKey from "@/lib/is-ime-key";
+
 import type { RecentSearchesControl } from "./hooks/use-recent-searches";
 import RecentSearchesList from "./recent-searches-list";
 
@@ -83,34 +85,12 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
     const moveActive = (step: 1 | -1) => {
         // From the field itself, down goes to the first search and up to the last.
         const from = active === -1 && step === -1 ? 0 : active;
-        const next = (from + step + searches.length) % searches.length;
 
-        setActiveIndex(next);
-        // Every option is in the page already: only which one is selected changes.
-        document.querySelector(`#${CSS.escape(`${baseId}-option-${next}`)}`)?.scrollIntoView({ block: "nearest" });
+        setActiveIndex((from + step + searches.length) % searches.length);
     };
 
-    const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        // While an input method is composing, its keys are its own: the arrows pick a candidate and Enter confirms the text.
-        if (event.nativeEvent.isComposing) {
-            return;
-        }
-
-        if (event.key === "Enter") {
-            if (activeSearch) {
-                event.preventDefault();
-                runSearch(activeSearch);
-            } else {
-                recent.onSubmit();
-            }
-
-            return;
-        }
-
-        if (searchQuery !== "" || searches.length === 0) {
-            return;
-        }
-
+    /** The keys of the offered list; the field is empty, so none of them has any text to act on. */
+    const handleListKey = (event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
 
@@ -125,9 +105,31 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
             event.stopPropagation();
             closeRecent();
         } else if (activeSearch && (event.key === "Delete" || event.key === "Backspace")) {
-            // The field is empty, so neither key has any text to delete. A Mac's Delete key reports Backspace.
+            // A Mac's Delete key reports Backspace.
             event.preventDefault();
-            removeSearch(activeSearch);
+
+            // A held key would take the next ones too.
+            if (!event.repeat) {
+                removeSearch(activeSearch);
+            }
+        }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        // An input method's keys are its own: the arrows pick a candidate and Enter confirms the text.
+        if (isImeKey(event.nativeEvent)) {
+            return;
+        }
+
+        if (event.key !== "Enter") {
+            if (searchQuery === "" && searches.length > 0) {
+                handleListKey(event);
+            }
+        } else if (activeSearch) {
+            event.preventDefault();
+            runSearch(activeSearch);
+        } else {
+            recent.onSubmit();
         }
     };
 
@@ -156,7 +158,8 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
                 enterKeyHint="search"
                 onChange={(e) => {
                     onSearchQueryChange(e.target.value);
-                    setActiveIndex(-1);
+                    // Emptied by hand, the field offers them again.
+                    openRecent();
                 }}
                 onClick={() => {
                     setIsRecentOpen(true);
@@ -226,14 +229,13 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
                         inputReference.current?.focus();
                         closeRecent();
                     }}
-                    onHighlight={setActiveIndex}
                     onPick={runSearch}
                     onRemove={removeSearch}
                     searches={searches}
                     size={size}
                 />
             )}
-            <span aria-live="polite" className="sr-only" role="status">
+            <span aria-live="polite" className="ph-no-capture sr-only" role="status">
                 {announcement}
             </span>
         </div>

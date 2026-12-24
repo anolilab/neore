@@ -1,33 +1,34 @@
 /**
- * The last thread searches of each account, on this device. `localStorage` is the only copy (every read goes to it, no store
+ * The last thread searches of the signed-in account, on this device. `localStorage` is the only copy (every read goes to it, no store
  * holds one), so tabs agree and a sign-out in one tab leaves nothing for another to write back. Every storage access is guarded:
  * a browser that refuses storage just offers no past searches.
  */
 import type { RecentSearch } from "@neore/client-runtime";
 import { addRecentSearch, parseRecentSearches, removeRecentSearch } from "@neore/client-runtime";
 
-import { useThreadListUIStore } from "../stores/thread-list-ui-store";
+import { draftClearMarks } from "@/features/chat/split/composer-drafts";
 
-const KEY_PREFIX = "neore-recent-searches:";
+import { useThreadListUIStore } from "../stores/thread-list-ui-store";
+import { dropOtherRecentSearches, notifyRecentSearchesChange, onRecentSearchesChange, recentSearchesKey } from "./recent-searches-storage";
 
 const NO_SEARCHES: ReadonlyArray<RecentSearch> = [];
 
-const storageKey = (userId: string): string => `${KEY_PREFIX}${userId}`;
+/**
+ * Whose searches are kept, set by the search field, which is on every page a search can start from. `clearMarks` are the account's
+ * clear markers as it was set: a sign-out in any tab changes them, and nothing more is kept for the account from then on.
+ */
+interface SearchAccount {
+    clearMarks: string;
+    userId: string;
+}
 
-/** The account searches are kept for: the one whose search field is on the page. None while signed out, or once its list was dropped. */
-const account: { userId: string | undefined } = { userId: undefined };
+const current: { account?: SearchAccount; lastUserId?: string } = {};
 
-const listeners = new Set<() => void>();
-
-const notify = (): void => {
-    for (const listener of listeners) {
-        listener();
-    }
-};
+const clearMarksOf = (userId: string): string => draftClearMarks(userId).join("|");
 
 const readRaw = (userId: string): string | null => {
     try {
-        return globalThis.localStorage.getItem(storageKey(userId));
+        return globalThis.localStorage.getItem(recentSearchesKey(userId));
     } catch {
         return null;
     }
@@ -51,46 +52,47 @@ export const readRecentSearches = (userId: string | undefined): ReadonlyArray<Re
     return parsed.searches;
 };
 
-const update = (change: (searches: ReadonlyArray<RecentSearch>) => ReadonlyArray<RecentSearch>): void => {
-    const { userId } = account;
-
-    if (userId === undefined) {
-        return;
-    }
-
+const write = (userId: string, searches: ReadonlyArray<RecentSearch>): void => {
     try {
-        // An emptied list is stored as one: only a dropped account's entry is removed, which is how another tab tells the two apart.
-        const next = change(readRecentSearches(userId));
-
-        globalThis.localStorage.setItem(storageKey(userId), JSON.stringify(next));
+        globalThis.localStorage.setItem(recentSearchesKey(userId), JSON.stringify(searches));
     } catch {
         // Blocked or full: the search is just not kept.
     }
 
-    notify();
+    notifyRecentSearchesChange();
 };
 
-/** Says whose searches are kept from now on. Called by the search field, which is on every page a search can start from. */
-export const setRecentSearchAccount = (userId: string | undefined): void => {
-    account.userId = userId;
+/**
+ * Keeps searches for `userId` from now on; returns the way to stop. Another account than the last one starts with an empty field: the
+ * text in it is the account's that typed it, and opening a chat would keep it for this one.
+ */
+export const startRecentSearches = (userId: string): (() => void) => {
+    const account: SearchAccount = { clearMarks: clearMarksOf(userId), userId };
+
+    if (current.lastUserId !== undefined && current.lastUserId !== userId) {
+        useThreadListUIStore.getState().setSearchQuery("");
+    }
+
+    current.account = account;
+    current.lastUserId = userId;
+    dropOtherRecentSearches(userId);
+
+    return () => {
+        // A second field can mount before the first one goes (a window resized to a phone's width): only its own account ends.
+        if (current.account === account) {
+            current.account = undefined;
+        }
+    };
 };
 
 export const subscribeToRecentSearches = (listener: () => void): (() => void) => {
-    const onStorage = (event: StorageEvent): void => {
-        // Another tab dropped this account's list (its sign-out): this tab keeps nothing more for it either.
-        if (account.userId !== undefined && event.key === storageKey(account.userId) && event.newValue === null) {
-            account.userId = undefined;
-        }
+    const stop = onRecentSearchesChange(listener);
 
-        listener();
-    };
-
-    listeners.add(listener);
-    globalThis.addEventListener("storage", onStorage);
+    globalThis.addEventListener("storage", listener);
 
     return () => {
-        listeners.delete(listener);
-        globalThis.removeEventListener("storage", onStorage);
+        stop();
+        globalThis.removeEventListener("storage", listener);
     };
 };
 
@@ -99,41 +101,27 @@ export const subscribeToRecentSearches = (listener: () => void): (() => void) =>
  * empty field there is no search and nothing happens. The Shared view passes `"threads"`: it has no message search.
  */
 export const recordCurrentSearch = (type?: RecentSearch["type"]): void => {
+    const { account } = current;
     const { searchQuery, searchType } = useThreadListUIStore.getState();
 
-    if (searchQuery.trim() === "") {
+    if (!account || searchQuery.trim() === "" || clearMarksOf(account.userId) !== account.clearMarks) {
         return;
     }
 
-    update((searches) => addRecentSearch(searches, { query: searchQuery, type: type ?? searchType }));
+    write(account.userId, addRecentSearch(readRecentSearches(account.userId), { query: searchQuery, type: type ?? searchType }));
 };
 
-export const forgetRecentSearch = (search: RecentSearch): void => {
-    update((searches) => removeRecentSearch(searches, search));
-};
+/** Removes these searches from the account's list. What is no longer stored stays that way. */
+export const forgetRecentSearches = (userId: string, forgotten: ReadonlyArray<RecentSearch>): void => {
+    let searches = readRecentSearches(userId);
 
-export const forgetAllRecentSearches = (): void => {
-    update(() => NO_SEARCHES);
-};
-
-/**
- * Removes `userId`'s stored searches; every account's when it is undefined (a sign-out that could not read who signs out). For
- * sign-out, a session that ended and an account switch. Nothing more is kept for that account until its search field mounts again.
- */
-export const dropRecentSearches = (userId?: string): void => {
-    if (userId === undefined || account.userId === userId) {
-        account.userId = undefined;
+    if (searches.length === 0) {
+        return;
     }
 
-    try {
-        const keys = userId === undefined ? Object.keys(globalThis.localStorage).filter((key) => key.startsWith(KEY_PREFIX)) : [storageKey(userId)];
-
-        for (const key of keys) {
-            globalThis.localStorage.removeItem(key);
-        }
-    } catch {
-        // Blocked storage holds nothing to remove.
+    for (const search of forgotten) {
+        searches = removeRecentSearch(searches, search);
     }
 
-    notify();
+    write(userId, searches);
 };

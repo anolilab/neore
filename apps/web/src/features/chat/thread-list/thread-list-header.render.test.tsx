@@ -55,6 +55,10 @@ vi.mock("@/features/auth/components/team/team-switcher", () => {
     return { default: () => <button type="button">Team switcher</button> };
 });
 
+vi.mock("@/lib/lunora/crpc", () => {
+    return { useCRPCClient: () => {} };
+});
+
 // Whose past searches the sheet's field offers: nobody's here (`search-bar.render.test.tsx` covers them).
 vi.mock("./hooks/use-thread-list-cache", () => {
     return { useCacheUserId: () => undefined };

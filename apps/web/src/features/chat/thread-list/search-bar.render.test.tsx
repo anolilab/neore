@@ -6,6 +6,7 @@
  */
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { FC } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,13 +29,30 @@ vi.mock("./hooks/use-thread-list-cache", () => {
     return { useCacheUserId: () => account.userId };
 });
 
+const tokens = vi.hoisted(() => {
+    return { listeners: new Set<() => void>() };
+});
+
+vi.mock("@/lib/lunora/crpc", () => {
+    const client = {
+        onAuthTokenChange: (listener: () => void) => {
+            tokens.listeners.add(listener);
+
+            return () => tokens.listeners.delete(listener);
+        },
+    };
+
+    return { useCRPCClient: () => client };
+});
+
 vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonating: () => account.impersonating };
 });
 
 const { default: SearchBar } = await import("./search-bar");
 const { default: useRecentSearches } = await import("./hooks/use-recent-searches");
-const { dropRecentSearches, recordCurrentSearch } = await import("./lib/recent-searches");
+const { recordCurrentSearch } = await import("./lib/recent-searches");
+const { dropStoredDrafts } = await import("@/features/chat/split/composer-drafts");
 const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 
 const baseProps = {
@@ -233,6 +251,11 @@ describe("SearchBar recent searches", () => {
         press("Delete");
 
         expect(offered()).toHaveLength(2);
+
+        press("ArrowDown");
+        fireEvent.keyDown(field(), { key: "Backspace", repeat: true });
+
+        expect(offered()).toHaveLength(2);
     });
 
     it("removes one with its button and clears all, keeping the focus in the field", () => {
@@ -279,6 +302,8 @@ describe("SearchBar recent searches", () => {
         expect(localStorage.getItem(ALICE_KEY)).not.toContain("roadmap");
 
         fireEvent.keyDown(field(), { isComposing: true, key: "Enter" });
+        // Safari's, which ends the composition first.
+        fireEvent.keyDown(field(), { key: "Enter", keyCode: 229 });
 
         expect(localStorage.getItem(ALICE_KEY)).not.toContain("roadmap");
 
@@ -288,16 +313,22 @@ describe("SearchBar recent searches", () => {
         expect(offered()[0]).toBe("roadmap");
     });
 
-    it("offers title searches only in the Shared view, and leaves what Mine searches alone", () => {
+    it("offers title searches only in the Shared view, clears only those, and leaves what Mine searches alone", async () => {
         useThreadListUIStore.getState().setSearchType("messages");
         render(<Shell isShared />);
         fireEvent.focus(field());
 
         expect(offered()).toStrictEqual(["budget", "launch"]);
 
-        fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "budget" }));
+        // A real press moves the focus first, which must not close the list before the click lands.
+        await userEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "budget" }));
 
         expect(useThreadListUIStore.getState()).toMatchObject({ searchQuery: "budget", searchType: "messages" });
+
+        fireEvent.change(field(), { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+
+        expect(JSON.parse(localStorage.getItem(ALICE_KEY) ?? "")).toStrictEqual([{ query: "invoice", type: "messages" }]);
     });
 
     it("waits for a tap in the phone sheet, which can focus the field by itself as it opens", () => {
@@ -327,19 +358,34 @@ describe("SearchBar recent searches", () => {
         expect(screen.queryByRole("listbox")).toBeNull();
     });
 
-    it("keeps nothing more for an account once its sign-out dropped its list, here or in another tab", () => {
+    it("keeps nothing more for an account that signed out in any tab, until it signs in again", () => {
         render(<Shell />);
+        // Every sign-out path goes through this; another tab's leaves the same marker.
+        dropStoredDrafts("alice");
         useThreadListUIStore.getState().setSearchQuery("late");
-        dropRecentSearches("alice");
         recordCurrentSearch();
 
         expect(localStorage.getItem(ALICE_KEY)).toBeNull();
 
-        cleanup();
-        render(<Shell />);
-        globalThis.dispatchEvent(new StorageEvent("storage", { key: ALICE_KEY, newValue: null }));
+        for (const listener of tokens.listeners) {
+            listener();
+        }
+
         recordCurrentSearch();
 
+        expect(localStorage.getItem(ALICE_KEY)).toContain("late");
+    });
+
+    it("starts the next account with an empty field and no list but its own", () => {
+        const { rerender } = render(<Shell />);
+
+        fireEvent.change(field(), { target: { value: "salary dispute" } });
+        account.userId = "bob";
+        rerender(<Shell />);
+        recordCurrentSearch();
+
+        expect(useThreadListUIStore.getState().searchQuery).toBe("");
+        expect(localStorage.getItem("neore-recent-searches:bob")).toBeNull();
         expect(localStorage.getItem(ALICE_KEY)).toBeNull();
     });
 });

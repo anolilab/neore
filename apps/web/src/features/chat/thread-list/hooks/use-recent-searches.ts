@@ -2,20 +2,15 @@ import type { RecentSearch } from "@neore/client-runtime";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
+import { useCRPCClient } from "@/lib/lunora/crpc";
 
-import {
-    forgetAllRecentSearches,
-    forgetRecentSearch,
-    readRecentSearches,
-    recordCurrentSearch,
-    setRecentSearchAccount,
-    subscribeToRecentSearches,
-} from "../lib/recent-searches";
+import { forgetRecentSearches, readRecentSearches, recordCurrentSearch, startRecentSearches, subscribeToRecentSearches } from "../lib/recent-searches";
 import { useThreadListUIStore } from "../stores/thread-list-ui-store";
 import { useCacheUserId } from "./use-thread-list-cache";
 
 /** The past searches a search field offers while it is empty, and what the person can do with them. */
 export interface RecentSearchesControl {
+    /** Removes the offered ones. */
     onClear: () => void;
     /** The person runs a past search again: `query` still has to reach the field, which opens a folded list. */
     onPick: (search: RecentSearch) => void;
@@ -29,35 +24,57 @@ const readNothing = (): ReadonlyArray<RecentSearch> => readRecentSearches(undefi
 
 /** The signed-in account's past searches. An admin acting as someone else neither sees nor adds to them. */
 const useRecentSearches = (isShared: boolean): RecentSearchesControl => {
+    const client = useCRPCClient();
     const signedInId = useCacheUserId();
     const userId = useImpersonating() ? undefined : signedInId;
     const setSearchType = useThreadListUIStore((state) => state.setSearchType);
     const stored = useSyncExternalStore(subscribeToRecentSearches, () => readRecentSearches(userId), readNothing);
 
     useEffect(() => {
-        setRecentSearchAccount(userId);
+        if (userId === undefined) {
+            return undefined;
+        }
+
+        let stop = startRecentSearches(userId);
+        // A sign-out in another tab stopped the keeping. A new token for the same account says it is signed in again.
+        const unsubscribe = client.onAuthTokenChange(() => {
+            stop();
+            stop = startRecentSearches(userId);
+        });
 
         return () => {
-            setRecentSearchAccount(undefined);
+            unsubscribe();
+            stop();
         };
-    }, [userId]);
+    }, [client, userId]);
 
     return useMemo(() => {
+        // The Shared view searches titles only, whatever Mine was left on.
+        const searches = isShared ? stored.filter((search) => search.type === "threads") : stored;
+        const forget = (forgotten: ReadonlyArray<RecentSearch>): void => {
+            if (userId !== undefined) {
+                forgetRecentSearches(userId, forgotten);
+            }
+        };
+
         return {
-            onClear: forgetAllRecentSearches,
+            onClear: () => {
+                forget(searches);
+            },
             onPick: (search) => {
-                // The Shared view searches titles only, whatever Mine was left on: a pick there leaves Mine's choice alone.
                 if (!isShared) {
                     setSearchType(search.type);
                 }
             },
-            onRemove: forgetRecentSearch,
+            onRemove: (search) => {
+                forget([search]);
+            },
             onSubmit: () => {
                 recordCurrentSearch(isShared ? "threads" : undefined);
             },
-            searches: isShared ? stored.filter((search) => search.type === "threads") : stored,
+            searches,
         };
-    }, [isShared, setSearchType, stored]);
+    }, [isShared, setSearchType, stored, userId]);
 };
 
 export default useRecentSearches;

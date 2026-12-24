@@ -133,7 +133,14 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone" | "onFocused" | "shouldFo
             <Link
                 aria-busy={isOpening}
                 className="hover:bg-surface-row-hover focus-visible:ring-ring flex items-center gap-2 rounded-lg px-2 py-1.5 focus-visible:ring-2 focus-visible:outline-none"
-                onAuxClick={() => registerThreadShard(row.threadId, row.ownerId)}
+                onAuxClick={(event) => {
+                    registerThreadShard(row.threadId, row.ownerId);
+
+                    // The middle button opens the chat in a new tab; the right one opens a menu.
+                    if (event.button === 1) {
+                        recordCurrentSearch("threads");
+                    }
+                }}
                 onClick={(event) => onOpen(row, event)}
                 params={{ threadId: row.threadId }}
                 search={{}}

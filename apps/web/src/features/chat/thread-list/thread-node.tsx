@@ -964,6 +964,12 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
                                             isUnread && "font-medium",
                                         )}
+                                        onAuxClick={(event) => {
+                                            // The middle button opens the chat in a new tab and fires no click.
+                                            if (event.button === 1) {
+                                                recordCurrentSearch();
+                                            }
+                                        }}
                                         params={{ threadId: node.threadId }}
                                         search={{}}
                                         to="/chat/$threadId"

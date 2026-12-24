@@ -4,7 +4,7 @@ import { create } from "zustand";
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
 import type { PendingAttachment } from "@/features/chat/core/stores/chat-ui-store";
 import type { ParkedModelState } from "@/features/chat/core/stores/model-store";
-import { dropRecentSearches } from "@/features/chat/thread-list/lib/recent-searches";
+import { dropRecentSearches } from "@/features/chat/thread-list/lib/recent-searches-storage";
 
 /**
  * Unsent composer state by thread, for the split view. The composer's draft (text, attachments, references) is one global
