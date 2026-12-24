@@ -14,6 +14,7 @@ import { useRef } from "react";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 import { showError, showSuccess } from "@/lib/toast";
 
+import useCopyChatLink from "../copy-chat/use-copy-chat-link";
 import { useThreadFollow } from "../follows/use-thread-follow";
 import { useOpenChatClick } from "../split/use-open-chat";
 
@@ -66,6 +67,7 @@ const ThreadOptionsMenu = ({
         networkMode: "always",
         retry: 0,
     });
+    const copyChatLink = useCopyChatLink();
     const follow = useThreadFollow(threadId, { enabled: open && !isLocked });
 
     const sideChatRefusal = (reason: string): string => {
@@ -158,6 +160,7 @@ const ThreadOptionsMenu = ({
                 <DropdownMenuContent>
                     {!isLocked && <DropdownMenuItem onClick={onRename}>{t`Rename`}</DropdownMenuItem>}
                     {onOpenInSplitView && <DropdownMenuItem onClick={onOpenInSplitView}>{t`Open in split view`}</DropdownMenuItem>}
+                    <DropdownMenuItem onClick={() => copyChatLink(threadId)}>{t`Copy chat link`}</DropdownMenuItem>
                     {!isHostRun && !isLocked && (
                         <DropdownMenuItem
                             onClick={() =>

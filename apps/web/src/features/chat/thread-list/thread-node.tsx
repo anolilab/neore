@@ -35,6 +35,7 @@ import {
     ChevronDown,
     ChevronRight,
     CircleStop,
+    ClipboardCopyIcon,
     DownloadIcon,
     ExternalLink,
     Folder,
@@ -60,6 +61,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import ThreadCollectionMenuItems from "@/features/chat/collections/thread-collection-menu-items";
+import useCopyChatMarkdown from "@/features/chat/copy-chat/use-copy-chat-markdown";
 import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
 import { pauseQueueForStop, useStopErrorToast } from "@/features/chat/core/utils/owner-run-refusal";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
@@ -276,6 +278,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isActive = useLocation({ select: (location) => location.pathname.match(CHAT_THREAD_PATH_RE)?.[1] === node.threadId });
     const isKeyboardSelected = useIsKeyboardSelected(node.threadId);
     const queryClient = useQueryClient();
+    const { copyMarkdown, isCopying: isCopyingMarkdown } = useCopyChatMarkdown();
     const { mutateAsync: convertToPermanent } = useMutation(crpc.chat.functions.convertTemporaryToPermanent.mutationOptions());
     const { isPending: isStopping, mutate: stopThreadStream } = useMutation(crpc.chat.functions.abortThreadStream.mutationOptions());
     const toastStopError = useStopErrorToast();
@@ -610,6 +613,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         </>
     );
 
+    const copyModel = node.model;
     const rowMenuItems = (
         <>
             {touchQuickActions}
@@ -706,6 +710,16 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         )}
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
+            )}
+            {copyModel !== undefined && (
+                <DropdownMenuItem
+                    aria-label={named(isCopyingMarkdown ? t`Copying...` : t`Copy as Markdown`)}
+                    disabled={isCopyingMarkdown}
+                    onClick={() => copyMarkdown(node.threadId, copyModel)}
+                >
+                    {isCopyingMarkdown ? <Loader2 aria-hidden="true" className="animate-spin" /> : <ClipboardCopyIcon aria-hidden="true" />}
+                    {isCopyingMarkdown ? t`Copying...` : t`Copy as Markdown`}
+                </DropdownMenuItem>
             )}
             <DropdownMenuSub>
                 <DropdownMenuSubTrigger aria-label={named(isDownloading ? t`Downloading...` : t`Download thread`)} disabled={isDownloading}>

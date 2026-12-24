@@ -7378,7 +7378,7 @@ msgstr "聊天智能体"
 msgid "Chat Completions (/v1/chat/completions) — Ollama, LM Studio, vLLM and most proxies."
 msgstr "Chat Completions（/v1/chat/completions）——Ollama、LM Studio、vLLM 及大多数代理。"
 
-#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/copy-chat/use-copy-chat-markdown.ts
 msgid "Chat copied to clipboard as Markdown"
 msgstr "已将聊天以 Markdown 格式复制到剪贴板"
 
@@ -7401,6 +7401,10 @@ msgstr "对话导入失败"
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Chat import finished"
 msgstr "对话导入完成"
+
+#: src/features/chat/copy-chat/use-copy-chat-link.ts
+msgid "Chat link copied"
+msgstr "已复制聊天链接"
 
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Chat lock"
@@ -9835,13 +9839,21 @@ msgstr "复制"
 msgid "Copy {0} to clipboard"
 msgstr "复制 {0} 到剪贴板"
 
+#: src/components/command-palette.tsx
 #: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/thread-list/thread-node.tsx
 msgid "Copy as Markdown"
 msgstr "复制为 Markdown"
 
 #: src/features/chat/thread/message-item.tsx
 msgid "Copy as plain text"
 msgstr "复制为纯文本"
+
+#: src/components/command-palette.tsx
+#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/thread-list/thread-options-menu.tsx
+msgid "Copy chat link"
+msgstr "复制聊天链接"
 
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Copy command: {label}"
@@ -9994,6 +10006,10 @@ msgstr "复制 webhook URL"
 #: src/features/pages/components/page-kept-draft.tsx
 msgid "Copy your unsaved version"
 msgstr "复制你未保存的版本"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Copying..."
+msgstr "正在复制..."
 
 #: src/features/develop/components/guide-view.tsx
 msgid "Core change"
@@ -10254,6 +10270,7 @@ msgid "Could not copy the secret. Select it and copy it manually."
 msgstr "无法复制密钥。请选中后手动复制。"
 
 #: src/features/auth/components/settings/api-key/use-copy-to-clipboard.ts
+#: src/features/chat/copy-chat/use-copy-chat-link.ts
 #: src/features/chat/thread/copy-last-code-block.tsx
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not copy to the clipboard"
@@ -15427,7 +15444,7 @@ msgstr "连接 {name} 失败"
 msgid "Failed to copy"
 msgstr "复制失败"
 
-#: src/features/chat/header/thread-download-button.tsx
+#: src/features/chat/copy-chat/use-copy-chat-markdown.ts
 msgid "Failed to copy chat"
 msgstr "复制聊天失败"
 
