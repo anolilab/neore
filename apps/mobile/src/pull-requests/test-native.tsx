@@ -26,7 +26,7 @@ const Box = ({ children, ...props }: BaseProps) => <div {...ariaOf(props)}>{chil
 
 const slot = (part: ReactNode): ReactNode => part;
 
-/** On screen once mounted, as the real one says after its animation. */
+/** Says it is on screen as soon as it is mounted, as Android does while the real one still fades in. */
 const Dialog = ({ children, onShow }: { children?: ReactNode; onShow?: () => void }) => {
     useEffect(() => onShow?.(), [onShow]);
 

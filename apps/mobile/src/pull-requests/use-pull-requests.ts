@@ -9,12 +9,12 @@ import type { HostPages, HostRead } from "./use-host-read";
 import { useHostPages, useHostRead, useRetryOnRefresh } from "./use-host-read";
 
 /** The Git host's name and abilities. Until they are known its place is held by neutral words, and nothing that needs an ability is offered. */
-export const useHostInfo = (pressed: number): { host: HostInfo | undefined; label: string } => {
+export const useHostInfo = (pressed: number): { host: HostInfo | undefined; isUnread: boolean; label: string } => {
     const read = useHostRead<HostInfo>("host", async (context) => await readHostInfo(getClient(), context));
 
     useRetryOnRefresh(pressed, read);
 
-    return { host: read.data, label: read.data?.label ?? pullRequestText().hostFallback };
+    return { host: read.data, isUnread: read.data === undefined && read.failure !== undefined, label: read.data?.label ?? pullRequestText().hostFallback };
 };
 
 export const useInbox = (section: InboxSection): HostPages<PullRequestSummary, number> => {
