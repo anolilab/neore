@@ -771,7 +771,7 @@ export const recordPendingToolApprovals = internalMutation
         // tool calls — they notify as "a question is waiting", not "approve".
         askUserApprovalIds: v.optional(v.array(v.string())),
         // A headless pause (`runHeadlessAgent`) marks its thread here, with the rows and the notification, never apart from them.
-        awaitingInput: v.optional(v.literal("approval")),
+        awaitingInput: v.optional(v.union(v.literal("approval"), v.literal("question"))),
         config: vToolRunConfig,
         // The run that records: refused here, in this mutation and before any row or notification, once a newer run holds its stream.
         run: v.optional(vRunHold),
