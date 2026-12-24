@@ -33,7 +33,7 @@ import { AuthQueryProvider } from "@/features/auth/lib/auth-query-provider";
 import { clearLastAccountHint, hasLastAccountHint, startsSignedIn, writeLastAccountHint } from "@/features/auth/lib/last-account-hint";
 import AuthUIProviderTanstack from "@/features/auth/lib/tanstack/auth-ui-provider-tanstack";
 import { closeSidePanelForSessionSwitch } from "@/features/chat/core/stores/chat-ui-store";
-import { clearPromptQueues } from "@/features/chat/core/stores/prompt-queue-session";
+import { clearPromptQueues, clearTabQueues } from "@/features/chat/core/stores/prompt-queue-session";
 import { clearClones } from "@/features/chat/host/host-clone-memory";
 import { clearComposerDrafts, clearDraftsForSessionSwitch } from "@/features/chat/split/composer-drafts";
 import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
@@ -287,7 +287,8 @@ const AuthRecovery = ({ children, serverAuthStatus }: { children: ReactNode; ser
                 clearEndedSession();
             } else {
                 // A session that expired before the reload left its queued prompts in this tab: the next account must not get them.
-                clearPromptQueues();
+                // The copies kept for the next tab are filed by account, and stay for theirs.
+                clearTabQueues();
                 clearClones();
                 void setNativeBadge(0);
             }

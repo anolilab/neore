@@ -43,6 +43,15 @@ const harness = vi.hoisted(() => {
     };
 });
 
+// Whose queue it is: signed in as one account throughout.
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: { id: "user-1" } } };
+        },
+    };
+});
+
 vi.mock("@lingui/core/macro", () => {
     return {
         plural: (count: number, forms: { one: string; other: string }) => (count === 1 ? forms.one : forms.other),

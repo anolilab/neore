@@ -11,7 +11,9 @@
  * instead. The queue lives in the tab's
  * sessionStorage, not shared by every tab on the thread: each tab drains its own
  * queue, so a shared one would send its head once per open tab. A duplicated tab
- * starts with a copy, which is restored paused like any other. A restored queue is
+ * starts with a copy, which is restored paused like any other. Closing the tab
+ * does not lose the queue either: the next tab on that thread takes it over, once
+ * (`closed-tab-queues.ts`). A restored queue is
  * always paused — it waits for "Send next" rather than auto-sending prompts the
  * user may no longer remember queuing. Storage can be unavailable (private
  * windows, blocked site data), so every access is guarded and failure just
@@ -38,11 +40,12 @@ import {
 } from "@/features/chat/core/utils/prompt-queue";
 
 import type { PendingAttachment } from "./chat-ui-store";
+import { endClosedTabQueues, keepForNextTab, noteCopy, startClosedTabQueues, takeClosedTabQueues, wasTakenOver } from "./closed-tab-queues";
 import {
     claimPromptQueueRestore,
     isPromptQueueRestoreAllowed,
     PROMPT_QUEUE_STORAGE_KEY_PREFIX as STORAGE_KEY_PREFIX,
-    registerPromptQueueReset,
+    registerPromptQueueStore,
 } from "./prompt-queue-session";
 import { useQueueEditStore } from "./queue-edit-store";
 
@@ -65,7 +68,7 @@ interface PromptQueueStore {
      */
     holdOffline: (threadId: string, explicit: boolean) => void;
 
-    /** Loads a thread's queue from sessionStorage once per page load, if memory has none. */
+    /** Loads a thread's queue from sessionStorage once per page load, if memory has none, and takes over what closed tabs left for it. */
     hydrate: (threadId: string) => void;
     /** Moves a queued message to `toIndex`, or one place up (`-1`) or down (`1`). */
     move: (threadId: string, id: string, to: number | { step: -1 | 1 }) => void;
@@ -121,9 +124,22 @@ const readStoredQueue = (threadId: string): string | null => {
     }
 };
 
+const removeStoredQueue = (threadId: string): void => {
+    try {
+        globalThis.sessionStorage?.removeItem(STORAGE_KEY_PREFIX + threadId);
+    } catch {
+        // Storage is blocked altogether: there is nothing stored to come back.
+    }
+};
+
+/** The messages this page load read back from storage, by thread: another tab may turn out to have taken them (`keepFor`). */
+const restoredIds = new Map<string, ReadonlySet<string>>();
+
 const writeStoredQueue = (threadId: string, queue: ThreadQueue): void => {
     try {
         const serialized = serializePromptQueue(queue, toStoredAttachment);
+
+        keepForNextTab(threadId, serialized);
 
         if (serialized) {
             globalThis.sessionStorage?.setItem(STORAGE_KEY_PREFIX + threadId, serialized);
@@ -133,21 +149,43 @@ const writeStoredQueue = (threadId: string, queue: ThreadQueue): void => {
     } catch {
         // Quota or blocked storage: the queue still works for this page load. An older stored copy must not come back on a
         // reload with messages already sent in it, so it goes (a removal needs no quota).
-        try {
-            globalThis.sessionStorage?.removeItem(STORAGE_KEY_PREFIX + threadId);
-        } catch {
-            // Storage is blocked altogether: there is nothing stored to come back.
-        }
+        removeStoredQueue(threadId);
     }
 };
 
 export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
     // `clearPromptQueues` lives apart from the store (`prompt-queue-session`) and drops what is in memory through this.
-    registerPromptQueueReset(() => {
-        // The ended session's held sends go too: a later queue under the same thread id must not inherit its request.
-        set({ offlineHolds: {}, queues: {} });
-        // An editor left open by the ended session goes with its queue, or the next message in that thread could not be edited.
-        useQueueEditStore.getState().clear();
+    registerPromptQueueStore({
+        keepFor: (userId) => {
+            startClosedTabQueues(userId, () => {
+                const waiting = Object.entries(get().queues);
+
+                for (const [threadId, queue] of waiting) {
+                    // Read back from this tab's storage a moment before another tab took the queue over: the messages are that tab's.
+                    const taken = wasTakenOver(threadId) ? restoredIds.get(threadId) : undefined;
+
+                    if (taken !== undefined) {
+                        const items = queue.items.filter((item) => !taken.has(item.id));
+
+                        set((state) => {
+                            return { queues: { ...state.queues, [threadId]: { ...queue, items } } };
+                        });
+                        writeStoredQueue(threadId, { ...queue, items });
+                        continue;
+                    }
+
+                    keepForNextTab(threadId, serializePromptQueue(queue, toStoredAttachment));
+                }
+            });
+        },
+        reset: () => {
+            endClosedTabQueues();
+            restoredIds.clear();
+            // The ended session's held sends go too: a later queue under the same thread id must not inherit its request.
+            set({ offlineHolds: {}, queues: {} });
+            // An editor left open by the ended session goes with its queue, or the next message in that thread could not be edited.
+            useQueueEditStore.getState().clear();
+        },
     });
 
     const update = (threadId: string, next: (queue: ThreadQueue) => ThreadQueue) => {
@@ -172,6 +210,22 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
         }
     };
 
+    /** Messages of a tab that was closed, behind this tab's own. All of them wait then: the person queued these in another moment. */
+    const takeOver = (threadId: string, serialized: string) => {
+        const taken = restorePromptQueue(serialized, fromStoredAttachment);
+
+        if (taken === undefined) {
+            return;
+        }
+
+        update(threadId, (queue) => {
+            const known = new Set(queue.items.map((item) => item.id));
+            const items = taken.items.filter((item) => !known.has(item.id));
+
+            return items.length === 0 ? queue : { ...queue, items: [...queue.items, ...items], paused: true };
+        });
+    };
+
     return {
         edit: (threadId, id, text, overrides) => update(threadId, (queue) => editQueuedPrompt(queue, id, text, generatePromptId(), overrides)),
         enqueue: (threadId, prompt) => update(threadId, (queue) => enqueuePrompt(queue, { ...prompt, id: prompt.id ?? generatePromptId() })),
@@ -185,14 +239,24 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
                 return;
             }
 
+            takeClosedTabQueues(threadId, (serialized) => takeOver(threadId, serialized));
+
             const current = get().queues[threadId];
-            const restored = restorePromptQueue(readStoredQueue(threadId), fromStoredAttachment);
+            const isTaken = wasTakenOver(threadId);
+            const restored = isTaken ? undefined : restorePromptQueue(readStoredQueue(threadId), fromStoredAttachment);
+
+            if (isTaken) {
+                removeStoredQueue(threadId);
+                noteCopy(threadId, undefined);
+            }
 
             if (!current?.items.length) {
                 if (restored) {
+                    restoredIds.set(threadId, new Set(restored.items.map((item) => item.id)));
                     set((state) => {
                         return { queues: { ...state.queues, [threadId]: restored } };
                     });
+                    writeStoredQueue(threadId, restored);
                 }
 
                 return;
@@ -200,9 +264,12 @@ export const usePromptQueueStore = create<PromptQueueStore>()((set, get) => {
 
             // Queued before the session was confirmed, so kept in memory only (`update`): the stored queue comes first, in
             // its paused state, then what was queued since; then both are stored.
-            const restoredIds = new Set(restored?.items.map((item) => item.id));
+            const storedIds = new Set(restored?.items.map((item) => item.id));
+
+            restoredIds.set(threadId, storedIds);
+
             const merged: ThreadQueue = restored
-                ? { ...restored, items: [...restored.items, ...current.items.filter((item) => !restoredIds.has(item.id))] }
+                ? { ...restored, items: [...restored.items, ...current.items.filter((item) => !storedIds.has(item.id))] }
                 : current;
 
             set((state) => {
