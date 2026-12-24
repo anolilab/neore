@@ -17,6 +17,7 @@ import { confirmationEpochs, failureText, GuidanceFailures } from "./guidance-sw
 import { initLoadCard } from "./load-card";
 import { initMcpCommands } from "./mcp-commands-panel";
 import { initMcpImport } from "./mcp-import-panel";
+import { noteForRoot } from "./root-note";
 import { serverAgentsSection } from "./server-agents";
 import { defaultServerTier, networkUnrestricted, serverNeedsAttention, serverSandboxText, tierAvailable } from "./server-network";
 
@@ -779,8 +780,16 @@ const openTerminal = async (folder: string | null): Promise<void> => {
     }
 };
 
-const rootItem = (root: string): HTMLLIElement => {
+const rootItem = (root: string, note?: string): HTMLLIElement => {
     const item = listItem(root, "Remove", () => removeRoot(root));
+
+    if (note !== undefined) {
+        const warning = document.createElement("small");
+
+        warning.className = "muted";
+        warning.textContent = note;
+        item.append(warning);
+    }
 
     if (state.terminalAvailable) {
         item.append(button("Terminal", () => openTerminal(root), root));
@@ -911,7 +920,7 @@ const renderSettings = (): void => {
     none.textContent = "None.";
     $("hosts").replaceChildren(...view.hosts.length === 0 ? [none] : view.hosts.map((host) => hostCard(host)));
     announceLinkChanges(view.hosts);
-    $("roots").replaceChildren(...view.roots.map((root) => rootItem(root)));
+    $("roots").replaceChildren(...view.roots.map((root) => rootItem(root, noteForRoot(view.rootNotes, root))));
     $("servers").replaceChildren(
         ...view.mcpServers.map((server, index) => serverItem(server, view.mcpStatus[index], view)),
     );

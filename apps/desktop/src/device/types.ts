@@ -221,9 +221,17 @@ export interface SettingsView {
     /** Moves with every pairing and unpair: what a confirmation is given under, so it is not applied under another pairing. */
     pairingEpoch: number;
     requireShellSandbox: boolean;
+    /** Windows only (absent elsewhere): an approved folder the sandbox cannot reach, and why. The folder stays approved. */
+    rootNotes?: RootNote[];
     roots: string[];
     sandboxUnavailable: string | null;
     shellNetwork: NetworkTier;
+}
+
+/** What the settings view says about one approved folder the sandbox cannot reach (`rootNotes`). */
+export interface RootNote {
+    note: string;
+    path: string;
 }
 
 /** What the engine emits, parsed from the addon's JSON event strings. */
