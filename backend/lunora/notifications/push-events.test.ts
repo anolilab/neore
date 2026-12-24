@@ -47,7 +47,7 @@ describe("pushEventOf", () => {
         const source = readFileSync(join(import.meta.dirname, "validators.ts"), "utf8");
         const block = NOTIFICATION_TYPE_UNION.exec(source)?.[1] ?? "";
         const declared = [...block.matchAll(LITERAL)].map((match) => match[1] ?? "");
-        const classified = ["ask_user", "coding_agent", "eval", "secret_request", "sub_agent", "task", "tool_approval", "trigger"];
+        const classified = ["ask_user", "coding_agent", "eval", "secret_request", "sub_agent", "task", "teammate_message", "tool_approval", "trigger"];
         const always = ["chat_import", "connector_sign_in", "daily_brief", "data_export", "device_paired", "review_request", "task_stuck", "usage_alert"];
 
         expect(declared.toSorted(byName)).toStrictEqual([...classified, ...always].toSorted(byName));
