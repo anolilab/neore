@@ -361,9 +361,13 @@ describe("what an organization that limits models owns", () => {
         await seedContent();
         await joinOrganization(NO_LIST);
 
-        expect(everything(await inputs())).toContain("Acme merger");
-        expect(everything(await inputs())).toContain("Acme audit");
-        expect(everything(await inputs())).toContain("Acme diligence");
+        const kept = everything(await inputs());
+
+        expect(kept).toContain("Acme merger");
+        expect(kept).toContain("Acme audit");
+        expect(kept).toContain("Acme diligence");
+        // One read of the organization's policy, however many items name it.
+        expect(policyReads).toEqual([ORG]);
 
         await harness.run(async (ctx: any) => {
             const row = await ctx.db.organizationPolicies.findFirst({ where: { organizationId: ORG } });
@@ -374,7 +378,7 @@ describe("what an organization that limits models owns", () => {
         expect(everything(await inputs())).toContain("Acme merger");
     });
 
-    it("reads no policy and no membership for a person whose brief names no organization", async () => {
+    it("reads no policy for a person whose brief names no organization (one membership read, for the unlinked notification)", async () => {
         const result = await inputs(NOW - 7_200_000);
 
         expect(result.events).toEqual([{ outcome: "success", title: "Nightly report", type: "task" }]);
@@ -394,6 +398,41 @@ describe("what an organization that limits models owns", () => {
 
         expect(everything(result)).not.toContain("Quarterly numbers");
         expect(everything(result)).not.toContain("Nightly report");
+    });
+
+    it("leaves out a notification of a chat that is gone, and a coding agent with no chat, when the person belongs to an organization that lists models", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("notifications", {
+                createdAt: NOW - 200,
+                link: "/chat/k17a1b2c3d4e5f6g7h8j9k0m1n2p3q4r",
+                title: "Gone chat",
+                type: "task",
+                userId: USER,
+            });
+            await ctx.db.insert("codingAgentRuns", {
+                agent: "claude_code",
+                createdAt: NOW,
+                log: "",
+                openPr: false,
+                prompt: "Fix the Acme build",
+                repoUrl: "https://github.com/acme/app",
+                status: "running",
+                updatedAt: NOW,
+                userId: USER,
+            });
+        });
+
+        const before = everything(await inputs());
+
+        expect(before).toContain("Gone chat");
+        expect(before).toContain("Fix the Acme build");
+
+        await joinOrganization(LIST);
+
+        const after = everything(await inputs());
+
+        expect(after).not.toContain("Gone chat");
+        expect(after).not.toContain("Fix the Acme build");
     });
 
     it("keeps a notification that names no subject when the person belongs to an organization that lists models", async () => {

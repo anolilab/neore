@@ -6,8 +6,9 @@
  * read makes no policy read at all.
  *
  * Titles are placed by the row they came from (a chat's, a task's, a sub-agent run's organization). A notification carries none, so it is
- * placed by the chat its link names; one that names no chat and can carry a subject is left out when the person belongs to an organization
- * that limits models (a membership read made only then), because nothing proves it is theirs alone.
+ * placed by the chat its link names. Anything that cannot be placed (a notification that names no chat or a chat that is gone, a coding-agent
+ * run with no chat) is left out when the person belongs to an organization that limits models, a membership read made only then, because
+ * nothing proves it is theirs alone. Each organization's policy is read once per brief.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -66,15 +67,17 @@ export const withholdOrganizationContent = async (
             ...overview.subAgents.map((run) => threadOrganization(run.parentThreadId)),
         ].filter((id): id is string => id !== null),
     );
-    const withheld = new Set<string>();
+    // One verdict per organization, whichever way it falls: each is two primary reads.
+    const verdicts = new Map<string, boolean>();
     const isWithheld = async (organizationId: string): Promise<boolean> => {
-        if (!withheld.has(organizationId) && !(await limitsModels(ctx, userId, organizationId))) {
-            return false;
+        let verdict = verdicts.get(organizationId);
+
+        if (verdict === undefined) {
+            verdict = await limitsModels(ctx, userId, organizationId);
+            verdicts.set(organizationId, verdict);
         }
 
-        withheld.add(organizationId);
-
-        return true;
+        return verdict;
     };
     const held = async (organizationId: string | null): Promise<boolean> => organizationId !== null && (await isWithheld(organizationId));
 
@@ -82,18 +85,24 @@ export const withholdOrganizationContent = async (
         await isWithheld(organizationId);
     }
 
-    // A notification with no chat link says nothing of where it came from: it is left out when any organization of the person limits models.
-    const unplaced = rows.filter((row) => chatOfLink(row.link) === undefined && !SUBJECTLESS_TYPES.has(row.type));
-    let anyOrganizationLimits = withheld.size > 0;
+    // Whether any organization of the person limits models, for the items that cannot be placed. The memberships are read only then, and
+    // only when no organization named so far already answered yes.
+    let limitsAnywhere: boolean | undefined;
+    const anyOrganizationLimits = async (): Promise<boolean> => {
+        if (limitsAnywhere === undefined) {
+            limitsAnywhere = [...verdicts.values()].includes(true);
 
-    if (!anyOrganizationLimits && unplaced.length > 0) {
-        const memberships = await getMembersByUserId(ctx as never, userId);
+            if (!limitsAnywhere) {
+                const memberships = await getMembersByUserId(ctx as never, userId);
 
-        for (const member of memberships) {
-            anyOrganizationLimits = (await isWithheld(member.organizationId)) || anyOrganizationLimits;
+                for (const member of memberships) {
+                    limitsAnywhere = (await isWithheld(member.organizationId)) || limitsAnywhere;
+                }
+            }
         }
-    }
 
+        return limitsAnywhere;
+    };
     const keepItem = async <T>(items: T[], organizationOf: (item: T) => string | null | Promise<string | null>): Promise<T[]> => {
         const kept: T[] = [];
 
@@ -111,18 +120,38 @@ export const withholdOrganizationContent = async (
         const chatId = chatOfLink(row.link);
         const chat = chatId === undefined ? undefined : threadById.get(chatId);
 
-        // A row with no chat, or a chat that cannot be found, cannot be placed: it stays only while no organization of the person limits models.
-        const keep = chat ? !(await held(threadOrganization(chatId!))) : !anyOrganizationLimits || (chatId === undefined && SUBJECTLESS_TYPES.has(row.type));
+        // A row with no chat, or a chat that cannot be found (deleted, or not on this shard), cannot be placed: it stays only while no
+        // organization of the person limits models. A row that names no subject at all (an export, a device) is kept.
+        let keep: boolean;
+
+        if (chat) {
+            keep = !(await held(threadOrganization(chatId!)));
+        } else if (chatId === undefined && SUBJECTLESS_TYPES.has(row.type)) {
+            keep = true;
+        } else {
+            keep = !(await anyOrganizationLimits());
+        }
 
         if (keep) {
             keptRows.push(row);
         }
     }
 
+    // A coding-agent run names its chat or nothing else: one with no chat, or whose chat cannot be found, is placed the same way.
+    const codingAgents: BriefOrganizationFilter["overview"]["codingAgents"] = [];
+
+    for (const run of overview.codingAgents) {
+        const chat = run.threadId ? threadById.get(run.threadId) : undefined;
+
+        if (chat ? !(await held(threadOrganization(run.threadId!))) : !(await anyOrganizationLimits())) {
+            codingAgents.push(run);
+        }
+    }
+
     return {
         overview: {
             approvals: await keepItem(overview.approvals, (approval) => threadOrganization(approval.threadId)),
-            codingAgents: await keepItem(overview.codingAgents, (run) => (run.threadId ? threadOrganization(run.threadId) : null)),
+            codingAgents,
             recentThreads: await keepItem(overview.recentThreads, (thread) => threadOrganization(thread._id)),
             reviews: await keepItem(overview.reviews, (task) => taskOrganization.get(task._id) ?? null),
             runningTasks: await keepItem(overview.runningTasks, (task) => taskOrganization.get(task._id) ?? null),

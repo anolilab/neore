@@ -59,6 +59,7 @@ import {
     mergeToOps,
     nextReflectionRunAt,
     planActivityUpdate,
+    planDecay,
     planReflection,
     reflectionSourceIds,
     promotionToOp,
@@ -748,7 +749,12 @@ const reflectScope = async (
 
     const everyRow = [...new Map([...inputs.memories, ...expiredRows].map((m) => [m.id, m])).values()];
     const { expire, live } = splitExpired(everyRow, today);
-    // A memory learned in a chat of an organization that limits models still expires, but it is not merged, promoted, revised or shown to the model.
+    // A memory learned in a chat of an organization that limits models still expires and decays (neither needs a model), but it is not merged,
+    // promoted, revised or shown to the model.
+    const heldDecay = planDecay(
+        live.filter((m) => m.held === true),
+        now,
+    );
     const memories: ReflectionMemory[] = selectReflectionInputs(
         live.filter((m) => m.held !== true),
         now,
@@ -757,7 +763,7 @@ const reflectScope = async (
     const byId = new Map(memories.map((m) => [m.id, m]));
     const plan = planReflection(memories, now);
     const learnedToday = memories.filter((m) => m.createdAt >= now - DAY_MS);
-    const ops: ReflectionOp[] = decayToOps(plan);
+    const ops: ReflectionOp[] = [...decayToOps(plan), ...decayToOps(heldDecay)];
 
     // 1. One synthesis call: merge wording, promotion decisions, the digest.
     let synthesis: z.infer<typeof synthesisSchema> | undefined;
@@ -917,7 +923,7 @@ const reflectScope = async (
         stats: {
             // Counted from what is written: a revision whose wording was only a secret resolves nothing.
             contradictionsResolved: countResolvedContradictions(revisedPairs, committedOps),
-            decayed: plan.decay.length,
+            decayed: plan.decay.length + heldDecay.decay.length,
             merged: countAppliedMerges(plan.merges, committedOps),
             newMemories: learnedToday.length,
             promoted: result.promotedIds.filter((id) => id !== null).length,

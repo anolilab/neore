@@ -57,7 +57,7 @@ const once = <T>(read: () => Promise<T>): (() => Promise<T>) => {
  * The reads for `userId`'s role checks in the organization `organizationId` names (the delegating chat's, else the one the run started
  * in; `null` is a personal run, which reads no policy). The person is the chat's owner, whose membership decides the policy.
  */
-export const roleCheckReads = (ctx: QueryCtx | MutationCtx, userId: string, organizationId: string | null = null): RoleCheckReads => {
+export const roleCheckReads = (ctx: QueryCtx | MutationCtx, userId: string, organizationId: string | null): RoleCheckReads => {
     return {
         organizationList: once(async () => (organizationId === null ? { kind: "none" } : modelListOf(await readRunPolicy(ctx, userId, organizationId)))),
         plan: once(async () => await readUserRunPlan(ctx, userId)),
@@ -78,12 +78,7 @@ export const roleCheckReads = (ctx: QueryCtx | MutationCtx, userId: string, orga
  * and provider lists hold here too (`reads`' organization), so a role is refused at admission and not when the run starts; a policy that
  * cannot be read refuses.
  */
-export const roleModelRefusal = async (
-    ctx: QueryCtx | MutationCtx,
-    userId: string,
-    modelId: string,
-    reads: RoleCheckReads = roleCheckReads(ctx, userId),
-): Promise<string | undefined> => {
+export const roleModelRefusal = async (modelId: string, reads: RoleCheckReads): Promise<string | undefined> => {
     if (!isRoleModelAllowed(modelId)) {
         return `${modelId} cannot run sub-agents.`;
     }
@@ -141,7 +136,8 @@ export const roleConfigRefusal = async (ctx: QueryCtx | MutationCtx, userId: str
         return "Reasoning effort must be between 0 and 100.";
     }
 
-    return config?.model ? await roleModelRefusal(ctx, userId, config.model) : undefined;
+    // A saved role belongs to no run, so no organization judges it here; admission does (`resolveRunRole`).
+    return config?.model ? await roleModelRefusal(config.model, roleCheckReads(ctx, userId, null)) : undefined;
 };
 
 /**
@@ -238,7 +234,7 @@ export const getRoleCatalogForRun = internalQuery
                 activeRoles(roles).map(async (name) => {
                     const model = roles[name]?.model;
 
-                    return model && (await roleModelRefusal(ctx, userId, model, reads)) ? name : undefined;
+                    return model && (await roleModelRefusal(model, reads)) ? name : undefined;
                 }),
             ),
         );

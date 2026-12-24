@@ -214,6 +214,24 @@ describe("what the reflection sends to its model", () => {
         expect(sentToTheModel()).toContain("User grows tomatoes");
     });
 
+    it("still decays a stale activity of such a chat, which needs no model, and leaves it out of the model's input", async () => {
+        const filed = await insertThread({ organizationId: ORG, title: "Acme merger" });
+        const stale = await insertMemory("User was reviewing the Acme deck", filed, {
+            confidence: 80,
+            lastConfirmedAt: NIGHT - 40 * 24 * 60 * 60 * 1000,
+            type: "activity",
+            updatedAt: NIGHT - 10 * 24 * 60 * 60 * 1000,
+        });
+
+        await joinOrganization(LIST);
+        await reflect();
+
+        const row = await harness.run(async (ctx: any) => await ctx.db.get("memories", stale));
+
+        expect(row.confidence).toBe(65);
+        expect(generateText).not.toHaveBeenCalled();
+    });
+
     it("still retires an expired memory of such a chat, which needs no model", async () => {
         const filed = await insertThread({ organizationId: ORG, title: "Acme merger" });
         const expired = await insertMemory("User is in Lisbon until 2026-09-20", filed, { validUntil: "2026-09-20" });

@@ -1006,7 +1006,7 @@ export const resolveRunRole = async (
     // is in (the lead chat's, else the one the run started in, as the admission stamps the row).
     const parent = await ctx.db.get("threads", args.parentThreadId as Id<"threads">);
     const organizationId = policyOrganizationOf(parent, args.organizationId);
-    const refusal = await roleModelRefusal(ctx, args.userId, launch.role.model, roleCheckReads(ctx, args.userId, organizationId));
+    const refusal = await roleModelRefusal(launch.role.model, roleCheckReads(ctx, args.userId, organizationId));
 
     return refusal
         ? {
