@@ -34618,6 +34618,7 @@ msgstr "Skip tour"
 #: src/features/evals/components/run-detail.tsx
 #: src/features/onboarding/components/setup-checklist.tsx
 #: src/features/settings/components/chat/trigger-settings.tsx
+#: src/features/workflow/components/canvas/execution-history-panel.tsx
 msgid "Skipped"
 msgstr "Skipped"
 

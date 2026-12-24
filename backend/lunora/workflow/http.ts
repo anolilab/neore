@@ -20,6 +20,7 @@ import { rateLimitTierOf } from "../chat/lib/daily-limit";
 import { checkRateLimit, getRateLimitKey } from "../lib/rate-limiter";
 import {
     accumulateUsage,
+    createBranchRouter,
     createEmptyUsage,
     executeBranchNode,
     executeCodeNode,
@@ -62,7 +63,7 @@ interface StreamEvent {
     output?: unknown;
     status?: string;
     text?: string;
-    type: "status" | "node_start" | "node_complete" | "node_error" | "text_chunk" | "complete" | "error";
+    type: "status" | "node_start" | "node_complete" | "node_error" | "node_skipped" | "text_chunk" | "complete" | "error";
     usage?: TokenUsage;
 }
 
@@ -159,6 +160,7 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
         const executionContext = buildExecutionContext({ account, content: workflowContent, runId: executionId, variables });
 
         const totalUsage = createEmptyUsage();
+        const branchRouter = createBranchRouter(workflowContent);
 
         try {
             await context.runMutation(internal.agent.workflow_executions.updateStatus, {
@@ -175,6 +177,18 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
                 const node = workflowContent.nodes.find((n) => n.id === nodeId);
 
                 if (!node) {
+                    continue;
+                }
+
+                if (branchRouter.isSkipped(nodeId)) {
+                    await context.runMutation(internal.agent.node_executions.create, {
+                        executionId,
+                        nodeId,
+                        nodeType: node.type,
+                        startedAt: Date.now(),
+                        status: "skipped",
+                    });
+                    await sendEvent({ nodeId, nodeType: node.type, type: "node_skipped" });
                     continue;
                 }
 
@@ -276,6 +290,11 @@ const streamWorkflowHttpAction = async (context: HttpActionCtx, request: Request
 
                         case "branch": {
                             const result = executeBranchNode(node, executionContext);
+
+                            // A branch that fails to evaluate chooses nothing, so every edge out of it stays live.
+                            if (result.success && result.branchId !== undefined) {
+                                branchRouter.choose(nodeId, result.branchId);
+                            }
 
                             output = result.output;
                             break;
