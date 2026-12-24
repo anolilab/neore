@@ -260,6 +260,8 @@ const vVerdict = v.union(
         steers: v.optional(
             v.array(v.object({ messageId: v.string(), notTyped: v.optional(v.boolean()), sentAt: v.optional(v.number()), textLength: v.optional(v.number()) })),
         ),
+        /** The reply took a teammate's message, or answered a row that holds one: nothing of it is mined (`lib/run-latch.ts`). */
+        teammateLatched: v.optional(v.boolean()),
         threadId: v.string(),
         timeZone: v.optional(v.string()),
         userId: v.string(),
@@ -410,6 +412,7 @@ export const inspectRun = internalMutation
                 ...(pausedRun.skill && { skill: pausedRun.skill }),
                 ...(steerRowIds.length > 0 && { steerRowIds }),
                 ...(steers.length > 0 && { steers }),
+                ...(stream.teammateLatched === true && { teammateLatched: true }),
                 threadId: stream.threadId,
                 ...(pausedRun.timeZone && { timeZone: pausedRun.timeZone }),
                 userId: stream.userId,

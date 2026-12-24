@@ -8,6 +8,7 @@
     "add-approval-procedure-scopes",
     "add-approval-project-id",
     "add-approval-run-turn",
+    "add-approval-teammate-steered",
     "add-approval-tool-origins",
     "add-connector-delivery-marks",
     "add-connector-event-cursor",
@@ -25651,6 +25652,13 @@
             }
           }
         },
+        "teammateLatched": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "true"
+        },
         "threadId": {
           "kind": "string",
           "nullable": false,
@@ -37589,6 +37597,12 @@
                 "refined": true
               },
               "refined": true
+            },
+            "teammateSteered": {
+              "kind": "boolean",
+              "nullable": false,
+              "optional": true,
+              "unique": false
             },
             "toolNames": {
               "kind": "array",

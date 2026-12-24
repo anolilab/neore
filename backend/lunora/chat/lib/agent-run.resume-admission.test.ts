@@ -310,7 +310,7 @@ describe("an answer whose tool left the rebuilt set", () => {
         const tools = await toolsOfResumedAgent("askUser", { answer: "Blue" });
 
         expect(createAnsweredAskUserTool).toHaveBeenLastCalledWith("Blue", [], []);
-        expect(tools).toStrictEqual({ askUser: { answered: "askUser" } });
+        expect(tools).toMatchObject({ askUser: { answered: "askUser" } });
         expect(approveToolCall).toHaveBeenCalledTimes(1);
         expect(denyToolCall).not.toHaveBeenCalled();
     });
@@ -319,7 +319,7 @@ describe("an answer whose tool left the rebuilt set", () => {
         const tools = await toolsOfResumedAgent("requestSecret", { answer: "secret-ref-1" });
 
         expect(createAnsweredRequestSecretTool).toHaveBeenLastCalledWith("secret-ref-1");
-        expect(tools).toStrictEqual({ requestSecret: { answered: "requestSecret" } });
+        expect(tools).toMatchObject({ requestSecret: { answered: "requestSecret" } });
         expect(approveToolCall).toHaveBeenCalledTimes(1);
         expect(denyToolCall).not.toHaveBeenCalled();
     });
@@ -354,5 +354,41 @@ describe("the dispatch origin of a resumed run", () => {
 
     it("stays an outside agent's when the run that paused was one, so its workers' policy still applies", async () => {
         expect(await originAfterResume({ dispatchOrigin: "outside_agent" })).toBe("outside_agent");
+    });
+});
+
+describe("a continuation of a reply that holds a teammate's message", () => {
+    it("asks the owner for every tool of its rebuilt set, and leaves an unlatched one as built", async () => {
+        const probe = { execute: async () => "ok" };
+
+        vi.mocked(buildAgentTools).mockResolvedValue({ mcpClients: [], mcpLabels: {}, mcpServerNames: [], permissionKeys: {}, tools: { probe } } as never);
+
+        const asks = async (config: Record<string, unknown>) => {
+            vi.mocked(getAgent).mockClear();
+            vi.mocked(getAgent).mockRejectedValueOnce(new Error("stop at the agent"));
+            const approvalRead = vi.fn(async () => {
+                return { toolName: "probe" };
+            });
+
+            await resumeApprovedRun({ runQuery: approvalRead } as never, {
+                approvalId: "approval-1",
+                approved: true,
+                config: { ...(CONFIG as object), ...config } as never,
+                streamId: "stream-1",
+                threadId: "thread-1",
+                userId: "owner-1",
+            }).catch(() => undefined);
+
+            const [, options] = vi.mocked(getAgent).mock.calls[0] as unknown as [
+                string,
+                { tools: { probe: { needsApproval?: (input: unknown, options: unknown) => unknown } } },
+            ];
+
+            return await options.tools.probe.needsApproval?.({}, { toolCallId: "call" });
+        };
+
+        await expect(asks({ teammateSteered: true })).resolves.toBe(true);
+        // With the feature flag on an unlatched tool is wrapped too, and answers `false`.
+        await expect(asks({})).resolves.toBeFalsy();
     });
 });

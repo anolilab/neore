@@ -777,6 +777,8 @@ export const recordPendingToolApprovals = internalMutation
         run: v.optional(vRunHold),
         // The subset that are `requestSecret` cards: answered with a value, not approved, so they notify as their own thing.
         secretApprovalIds: v.optional(v.array(v.string().max(MAX_LENGTH.id))),
+        // The paused run's stream: read for its latch in this transaction, whatever the run knows of a take it lost the answer to.
+        streamId: v.optional(v.id("persistentStreams")),
         // A sub-agent's pause: the resume it runs under (`continuingRun`), 0 for the run's first pause. Its wait is bound to it.
         subAgentResumedWith: v.optional(v.number()),
         threadId: v.string(),
@@ -784,8 +786,14 @@ export const recordPendingToolApprovals = internalMutation
     })
     .output(v.boolean())
     .mutation(
-        async ({ args: { approvalIds, askUserApprovalIds, awaitingInput, config, run, secretApprovalIds, subAgentResumedWith, threadId, userId }, ctx }) => {
+        async ({
+            args: { approvalIds, askUserApprovalIds, awaitingInput, config, run, secretApprovalIds, streamId, subAgentResumedWith, threadId, userId },
+            ctx,
+        }) => {
             await assertRunHeld(ctx, run);
+
+            const stream = streamId === undefined ? null : await ctx.db.get("persistentStreams", streamId);
+            const snapshot = stream?.teammateLatched === true ? { ...config, teammateSteered: true } : config;
 
             const createdAt = ctx.now;
             const thread = await ctx.db.get("threads", threadId as Id<"threads">);
@@ -807,7 +815,7 @@ export const recordPendingToolApprovals = internalMutation
             for (const approvalId of uniqueIds) {
                 const recordedId = await ctx.db.insert("toolApprovalRuns", {
                     approvalId,
-                    config,
+                    config: snapshot,
                     createdAt,
                     ...(pauseId !== undefined && { pauseId }),
                     // The same key `replyKeyOfStream` resolves: a first run's snapshot is stamped with it.

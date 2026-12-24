@@ -692,3 +692,15 @@ export const addTeammateSteerFields = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * The stored config gained an optional `teammateSteered` (`chat/lib/tool-run-config.ts`): the paused reply holds another
+ * person's message. A row without it is not latched, which is right: no reply took one before the key existed. A no-op,
+ * so `lunora prepare` records the added optional key in the baseline.
+ */
+export const addApprovalTeammateSteered = defineMigration({
+    id: "add-approval-teammate-steered",
+    table: "toolApprovalRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

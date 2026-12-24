@@ -347,32 +347,41 @@ What `backend/lunora/chat/AGENTS.md` states as the rule, in detail:
 
 ## A teammate's message into the owner's running reply
 
-A teammate with write access proposes it (`proposeSteer`); the owner sees it and vetoes or accepts it. It is held on the
-run's `persistentStreams` row. Nothing delivers it yet.
+A teammate with write access proposes it (`proposeSteer`); it is held on the run's `persistentStreams` row, where the
+owner accepts or vetoes it; the run takes it at a step boundary.
 
 **Why it is not the run user's steer.** The owner's run holds the owner's tools, keys and answers, so a teammate's text
 is untrusted input there. It gets its own states, its own caps (so it cannot use up the owner's) and a namespaced id.
 It is `held`, never `queued`: `takeQueuedSteers` takes every queued entry, including in an older build during a rollout.
 
 **Why an action.** The sender's sensitive terms are stored on the sender's shard, which a mutation cannot read, and
-`insertSteerRow` answers `null` for an author it cannot mask. So the text is masked before it is stored, and the owner
-reads the label. It is also content-checked: the gateway filters every user message of every model call, so a flagged
-one in the chat would fail the owner's later replies. Nothing is masked or checked before the preflight query has
-authorized the call, and the writing mutation checks everything again.
+`insertSteerRow` answers `null` for an author it cannot mask. So the text is masked before it is stored (before it is
+tidied, or a term holding a double space or a joiner would not match), and the owner reads the label. It is also
+content-checked: the gateway filters every user message of every model call, so a flagged one in the chat would fail
+the owner's later replies. Nothing is masked or checked before the preflight query has authorized the call.
 
 **Only a run that says so.** `userId` does not prove a run is the owner's: a tool-approval continuation is created under
 the owner's id whoever's turn it continues. So a proposal is held only for a stream with `openToTeammates`, which the
-run itself sets.
+run sets for the owner's own turn: started by them, not by an API key or an impersonating session. The take also needs
+the run to say it latches and the epoch it holds, so an older build or a replaced worker takes nothing.
 
-**What a run must do before it sets `openToTeammates`** (none does): be started by the owner (proven, not assumed from a
-missing `startedBy`), not by an API key or an impersonating session; take a due entry only when the owner accepted it,
-or confirmed seeing it again after their window ended (`ackedAt >= seenAt + windowMs`, and recently); and from that
-take on treat the whole reply as not the owner's alone: every tool call asks, nothing that spends the owner's standing
-runs, and nothing of it is mined into memory or learned procedures, in the live run, an approval continuation, crash
-recovery and a regeneration from that message alike.
+**When it is due.** The owner pressed accept, or confirmed seeing it again after their window ended and recently
+(`ackedAt >= seenAt + windowMs`). One confirmation when the chip appeared is never enough: the owner may have left.
 
-**Also settle before the first run opens.** A sender's account erasure selects stream rows by their own `userId`, so it
-does not reach their entries on the owner's rows: the text goes when the run ends, the ids stay until the stream is
-purged. The data export does list a message still waiting, for both (`gdpr/steps.ts#collectHeldMessages`): the owner's
-as they are shown it, the sender's read by the recorded route with their own terms put back. And a build from before these states keeps `held` on an entry it strips, so this build is the oldest one to roll
-back to once entries exist.
+**The latch.** It closes with the take, in one transaction with the row, and never opens again for that reply. Tools are
+wrapped (`toolsUnderLatch`) because permissions are resolved when tools are built, while a message arrives between two
+steps. A delegated run's `auto` tools would ask nobody, so delegation is refused outright rather than asked. The row is
+guest text with a reserved id, so later turns read it as untrusted, a regeneration from it starts latched, and it is
+never mined; nothing of the reply is, since the reply and its tool steps were shaped by it. An owner steer delivered
+after it carries the same mark. A goal is refused: its next round would be a new, unlatched run.
+
+**What stays open to the teammate.** They can ask the reply to repeat what is already in the run's context
+(instructions, project context, retrieved knowledge, earlier results): only the owner reading their text stops that.
+Later turns read the row as history, as they read a teammate's ordinary message.
+
+**Erasure, export, rollback.** Holding a message records the owner shard in `startClaimRoutes`, and the sender's account
+erasure removes their waiting entries from its live replies; ids on ended replies go when the stream is purged. A message
+still waiting is in the data export of both (`gdpr/steps.ts#collectHeldMessages`): the owner's as they are shown it, the
+sender's read by the same route with their own terms put back. A build from before the held states keeps `held` on an
+entry it strips, so roll back no further than the first build that knows them. That build does not latch: while a latched
+reply waits on an approval, or its messages may be regenerated, roll back no further than the first build that does.

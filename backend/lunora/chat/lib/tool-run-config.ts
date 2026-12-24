@@ -124,6 +124,8 @@ export const vToolRunConfig = v.object({
      * `instructions`, the same text, so the saved-login verdict reads it from here. Absent = no answer, no login.
      */
     systemContext: v.optional(v.array(v.string().max(40)).max(32)),
+    // The paused reply holds a teammate's message, or answered a row that did: the continuation stays latched (`run-latch.ts`).
+    teammateSteered: v.optional(v.boolean()),
     toolNames: v.array(v.string()),
     /**
      * Runtime tool name -> stable permission key, taken from the tools as they

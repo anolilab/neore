@@ -14,9 +14,11 @@
  * A text-only reply has no step boundary, so a steer sent during one is always
  * withdrawn and sent after it, as the queue would have done.
  *
- * Only the run's own user may steer it, and only an interactive run: the
- * delivery hook exists in the non-group paths of `chat/execute.ts` alone, and a
- * group thread is refused here so its composer falls back to the queue.
+ * Only the run's own user may steer it with `steerRun`, and only an interactive
+ * run: the delivery hook exists in the non-group paths of `chat/execute.ts`
+ * alone, and a group thread is refused here so its composer falls back to the
+ * queue. A teammate's message goes through `teammate-steering.ts`, is held for
+ * the owner, and is taken here once due (`lib/take-teammate-steer.ts`).
  *
  * A steer is not charged to the daily message quota: it is delivered only at a
  * step boundary of a run already under way, and whatever it makes the run do
@@ -37,6 +39,7 @@ import { vDraftFrom, vNotTypedMarks } from "../lib/not-typed-text-validator";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { queueSteer, type SteerEntry, takeQueuedSteers, withdrawQueuedSteer } from "./lib/steer-queue";
+import { takeTeammateSteer } from "./lib/take-teammate-steer";
 import { lockedAfterCreation, threadGateOutcome, throwUnlessGranted } from "./lib/thread-gate";
 
 const isLive = (status: string): boolean => status === "pending" || status === "streaming";
@@ -175,8 +178,12 @@ export const withdrawSteer = authMutation
  */
 export const deliverSteers = internalMutation
     .input({
+        /** The run already holds a teammate's text (`lib/run-latch.ts`). */
+        latched: v.optional(v.boolean()),
         pendingMessageId: v.string().max(MAX_LENGTH.id),
         streamId: v.id("persistentStreams"),
+        /** Passed only by a run that latches on a teammate's message (`lib/run-latch.ts`), with the epoch it holds the stream under. */
+        teammate: v.optional(v.object({ runEpoch: v.number() })),
         threadId: v.id("threads"),
         userId: v.string().max(MAX_LENGTH.id),
     })
@@ -188,11 +195,13 @@ export const deliverSteers = internalMutation
                 messageId: v.string(),
                 notTyped: v.optional(vNotTypedMarks),
                 parts: v.array(v.object({ notTyped: v.optional(v.boolean()), sentAt: v.number(), text: v.string() })),
+                /** A teammate's message, or one steered in after one: the run latches (`lib/run-latch.ts`). */
+                teammate: v.optional(v.boolean()),
                 text: v.string(),
             }),
         ),
     )
-    .mutation(async ({ args: { pendingMessageId, streamId, threadId, userId }, ctx }) => {
+    .mutation(async ({ args: { latched: runLatched, pendingMessageId, streamId, teammate, threadId, userId }, ctx }) => {
         const stream = await ctx.db.persistentStreams.findFirst({ where: { _id: streamId } });
 
         // A reply asked to pause takes no steer at this step: it stays queued, and the run can still stop here.
@@ -208,26 +217,33 @@ export const deliverSteers = internalMutation
             return null;
         }
 
+        // The run user's own queued steers go first; a teammate's waits for a later boundary.
         const taken = takeQueuedSteers(stream.steers as SteerEntry[]);
 
         if (!taken) {
-            return null;
+            return teammate ? await takeTeammateSteer(ctx, { pendingMessageId, runEpoch: teammate.runEpoch, stream, threadId }) : null;
         }
 
         // One marked steer marks the one row they are all delivered as.
         const notTypedIds = new Set((stream.notTypedSteers ?? []).filter((entry) => hasNotTypedMarks(entry.notTyped)).map((entry) => entry.id));
         const notTyped = mergeNotTypedMarks(...(stream.notTypedSteers ?? []).filter((entry) => taken.ids.includes(entry.id)).map((entry) => entry.notTyped));
-        const row = await insertSteerRow(ctx, { notTyped, pendingMessageId, text: taken.text, threadId, userId });
+        // Steered in after a teammate's message: a run that later answers this row starts latched too.
+        const latched = runLatched === true || stream.teammateLatched === true;
+        const row = await insertSteerRow(ctx, { latched, notTyped, pendingMessageId, text: taken.text, threadId, userId });
 
         if (!row) {
             return null;
         }
 
-        await patchRow(ctx.db, "persistentStreams", stream, { steers: taken.deliver(row.messageId, pendingMessageId) });
+        await patchRow(ctx.db, "persistentStreams", stream, {
+            steers: taken.deliver(row.messageId, pendingMessageId),
+            ...(latched && { teammateLatched: true as const }),
+        });
 
         return {
             messageId: row.messageId,
             ...(hasNotTypedMarks(notTyped) && { notTyped }),
+            ...(latched && { teammate: true }),
             // Flagged one by one: the row above is marked whole, but memory must still quote a typed steer delivered beside a marked one.
             parts: taken.parts.map((part, index) => {
                 return { ...(notTypedIds.has(taken.ids[index] ?? "") && { notTyped: true }), sentAt: part.sentAt ?? ctx.now, text: part.text };

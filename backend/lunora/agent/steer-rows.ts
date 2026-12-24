@@ -30,20 +30,29 @@
  */
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { type NotTypedMarks, userTextContent } from "../lib/not-typed-text";
+import { TEAMMATE_STEER_GUEST_ID } from "../lib/guest-text";
+import { type NotTypedMarks, userTextContent, withNotTypedMarks } from "../lib/not-typed-text";
 import { patchRow } from "../lib/patch";
 import { childrenOf, getThreadRow, parentOf } from "./branch-rows";
+import { guestTextPart } from "../chat/lib/attached-text";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
 import { addMessagesHandler } from "./messages";
 
 export interface SteerRowArgs {
+    /** A steer delivered into a reply that already holds a teammate's: saved marked as guest text (`chat/lib/run-latch.ts`). */
+    latched?: boolean;
     /** Text the owner did not type (`lib/not-typed-text.ts`): the row is saved marked. */
     notTyped?: NotTypedMarks;
     /** The run's pending row: where its next step will be saved. */
     pendingMessageId: string;
+    /**
+     * `text` is a teammate's, masked with their terms when they proposed it (`chat/teammate-steering.ts`): it is not
+     * masked again (their terms are on their shard), and the row is guest text under their id.
+     */
+    teammate?: boolean;
     text: string;
     threadId: Id<"threads">;
-    /** The run's user, who sent the message. */
+    /** Who sent the message: the run's user, or the teammate. */
     userId: string;
 }
 
@@ -74,14 +83,23 @@ export const insertSteerRow = async (ctx: MutationCtx, args: SteerRowArgs): Prom
         return null;
     }
 
-    // The steer is the run's user's own text, which another member of a shared thread reads: stored masked with their terms. Terms on
-    // another shard cannot be read here, so the steer stays queued (as for any refusal above) and goes out as an ordinary message.
-    const thread = await ctx.db.get("threads", threadId);
-    const masked = thread
-        ? await maskRowsOnThisShard(ctx, thread, args.userId, [
-              { message: { content: userTextContent(args.text, args.notTyped ?? {}), role: "user" as const } },
-          ])
-        : null;
+    const guest = [withNotTypedMarks(guestTextPart(args.text, TEAMMATE_STEER_GUEST_ID), args.notTyped ?? {})];
+    let masked: { maskOwner?: string; rows: { message: { content: ReturnType<typeof userTextContent> | typeof guest; role: "user" } }[] } | null;
+
+    if (args.teammate === true) {
+        masked = {
+            // A placeholder or an escaped marker in the text is read through its author's terms.
+            ...(args.text.includes("\u{27E6}") && { maskOwner: args.userId }),
+            rows: [{ message: { content: guest, role: "user" as const } }],
+        };
+    } else {
+        // The steer is the run's user's own text, which another member of a shared thread reads: stored masked with their terms. Terms on
+        // another shard cannot be read here, so the steer stays queued (as for any refusal above) and goes out as an ordinary message.
+        const thread = await ctx.db.get("threads", threadId);
+        const content = args.latched === true ? guest : userTextContent(args.text, args.notTyped ?? {});
+
+        masked = thread ? await maskRowsOnThisShard(ctx, thread, args.userId, [{ message: { content, role: "user" as const } }]) : null;
+    }
 
     if (!masked) {
         return null;
