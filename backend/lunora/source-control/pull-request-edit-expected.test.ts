@@ -92,7 +92,7 @@ describe("an edit held to the comparison the editor saw", () => {
         vi.spyOn(DEVELOP_DRIVER, "getPullRequest").mockResolvedValue({ body: "read", bodyTruncated: false, title: "t" } as never);
         vi.spyOn(DEVELOP_DRIVER, "editPullRequest").mockImplementation(async () => {
             const { HostApiError } = await import("./origin-fetch");
-            const { DESCRIPTION_CHANGED_REASON } = await import("./drivers/github");
+            const { DESCRIPTION_CHANGED_REASON } = await import("./types");
 
             throw new HostApiError("changed", 409, false, { detail: DESCRIPTION_CHANGED_REASON });
         });

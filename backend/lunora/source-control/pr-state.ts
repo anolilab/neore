@@ -22,9 +22,8 @@ import {
     keepsOpenPullRequestChats,
     selectAutoArchiveDue,
 } from "../agent/auto-archive-logic";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { currentUserShard } from "../lib/shard-context";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { setThreadMergeOwed } from "./pr-thread-links";
 import { readFromHost } from "./read-host";
 
@@ -335,9 +334,10 @@ export const checkLinkedPullRequest = internalAction
             return null;
         }
 
-        const token = await resolveGithubToken(ctx, target.userId);
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
-            const detail = await DEVELOP_DRIVER.getPullRequest(request, { number: target.number, repository: target.repository });
+        const { driver, readToken } = await openHost(ctx, target.userId);
+        const token = await readToken();
+        const outcome = await readFromHost(driver, token, async (request) => {
+            const detail = await driver.getPullRequest(request, { number: target.number, repository: target.repository });
 
             return { state: detail.state };
         });

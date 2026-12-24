@@ -8,10 +8,9 @@
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { internalAction } from "../_generated/server";
 import type { HostDriver } from "./driver";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { cachedRequestsOf } from "./freshness-logic";
 import type { ReadOutcome } from "./read-host";
 import { readFromHost } from "./read-host";
@@ -98,7 +97,11 @@ export const pollWatchedRepo = internalAction
         async ({ args, ctx }) =>
             await runRepoPoll(
                 {
-                    fetch: async (target) => await hostPoll(DEVELOP_DRIVER, await resolveGithubToken(ctx, target.userId))(target),
+                    fetch: async (target) => {
+                        const { driver, readToken } = await openHost(ctx, target.userId);
+
+                        return await hostPoll(driver, await readToken())(target);
+                    },
                     read: async () => await ctx.runQuery(internal.source_control.freshness_internal.getWatchForPoll, { watchId: args.watchId }),
                     record: async (outcome) =>
                         await ctx.runMutation(internal.source_control.freshness_internal.recordRepoPoll, { lease: args.lease, outcome, watchId: args.watchId }),

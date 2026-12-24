@@ -3,8 +3,8 @@
  * throwing for the failures a person can act on: not connected, the grant needs
  * signing in again, no access, rate limited. An unexpected error stays unhandled.
  */
-import type { GithubTokenOutcome } from "../connectors/lib/github-token";
 import type { HostDriver } from "./driver";
+import type { HostTokenOutcome } from "./host-token";
 import type { HostRequest } from "./origin-fetch";
 import { createBoundRequester, HostApiError } from "./origin-fetch";
 import type { BoundRequesterConfig } from "./origin-fetch";
@@ -39,7 +39,7 @@ export const PROBLEM_STATUS = { expired: "needs_reconnect", not_connected: "not_
 
 export const readFromHost = async <T extends object>(
     driver: HostDriver,
-    token: GithubTokenOutcome,
+    token: HostTokenOutcome,
     read: (request: HostRequest) => Promise<T>,
     via?: BoundRequesterConfig["via"],
 ): Promise<ReadOutcome<T>> => {

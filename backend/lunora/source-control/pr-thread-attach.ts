@@ -11,12 +11,11 @@ import { LunoraError, v } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
-import type { GithubTokenOutcome } from "../connectors/lib/github-token";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import type { HostTokenOutcome } from "./host-token";
+import { openHost } from "./open-host";
 import { rereadRelinkedLink } from "./pr-state";
 import { linksFor, MAX_THREADS_PER_PULL_REQUEST, partitionLinks, pullRequestUrl, requireAddress, toOutput, vPullRequestThread } from "./pr-threads";
 import { readFromHost } from "./read-host";
@@ -167,8 +166,9 @@ export const attachPullRequests = authAction
 
         // Every address is checked before the first host call, so a malformed one costs no reads.
         const addresses = args.pullRequests.map((pr) => requireAddress(pr.repository, pr.number));
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
         // A token renewed during one read is the one the next read starts from, so a batch refreshes it once.
-        const remember = (outcome: GithubTokenOutcome): GithubTokenOutcome =>
+        const remember = (outcome: HostTokenOutcome): HostTokenOutcome =>
             "problem" in outcome
                 ? outcome
                 : {
@@ -179,11 +179,11 @@ export const attachPullRequests = authAction
                           return token;
                       },
                   };
-        let token = remember(await resolveGithubToken(ctx, ctx.user.userId));
+        let token = remember(await readToken());
         const reads = [];
 
         for (const address of addresses) {
-            reads.push({ address, outcome: await readFromHost(DEVELOP_DRIVER, token, (request) => DEVELOP_DRIVER.getPullRequest(request, address)) });
+            reads.push({ address, outcome: await readFromHost(driver, token, (request) => driver.getPullRequest(request, address)) });
         }
 
         const verified = reads.flatMap(({ address, outcome }) =>
