@@ -19,7 +19,7 @@ describe("readPreviewTheme", () => {
     it("reads the look the app has now, and hears of a change", async () => {
         const root = document.createElement("div");
 
-        document.body.append(root);
+        document.body.appendChild(root);
         root.style.setProperty("--background", "#f0efeb");
 
         const changed = vi.fn();
