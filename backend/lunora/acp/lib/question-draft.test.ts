@@ -1,7 +1,8 @@
-import type { HostQuestionField } from "@neore/backend/acp/question-answers";
 import { describe, expect, it } from "vitest";
 
-import { answersOfDraft, draftProblems, fromLocalDateTime, initialDraft, parseTypedNumber, toLocalDateTime } from "./host-question-draft";
+import type { HostQuestionField } from "./question-answers";
+
+import { answersOfDraft, draftProblems, fromLocalDateTime, initialDraft, parseTypedNumber, toLocalDateTime } from "./question-draft";
 
 const FIELDS: HostQuestionField[] = [
     { default: "main", id: "f0", kind: "text", label: "Branch", required: true },
@@ -13,6 +14,7 @@ const FIELDS: HostQuestionField[] = [
 
 const ZONE = /Z$/u;
 const SECONDS = /:\d\d:\d\d/u;
+const TWELVE_AND_A_HALF = /^12[,.]5$/u;
 
 describe("a form question's draft", () => {
     it("starts from the defaults and sends them as the answers", () => {
@@ -50,6 +52,14 @@ describe("a form question's draft", () => {
         expect(String(answer?.value)).toMatch(ZONE);
         expect(fromLocalDateTime("nope")).toBe("");
         expect(draftProblems([field], { f0: { picks: [], text: "nope" } })).toEqual({ f0: "wrong_format" });
+    });
+
+    it("takes a typed date and time with a space, and refuses one that does not exist", () => {
+        expect(fromLocalDateTime("2026-03-31 14:30")).toBe(fromLocalDateTime("2026-03-31T14:30"));
+        expect(fromLocalDateTime("2026-03-31 14:30")).toMatch(ZONE);
+        expect(fromLocalDateTime("2026-02-30 10:00")).toBe("");
+        expect(fromLocalDateTime("2026-03-31 25:00")).toBe("");
+        expect(fromLocalDateTime("31.03.2026 14:30")).toBe("");
     });
 
     it("reads a number with the locale's own decimal separator, and plain decimal text only", () => {
@@ -116,6 +126,22 @@ describe("a form question's draft", () => {
         const edited = answersOfDraft([field], { f0: { picks: [], text: "2026-12-24T10:30" } });
 
         expect(edited).toEqual([{ id: "f0", value: new Date("2026-12-24T10:30").toISOString() }]);
+    });
+
+    it.each(["ar-EG", "fa", "mr", "de", "en"])("writes a number default in ASCII digits and sends it back as the same number in %s", (locale) => {
+        const field: HostQuestionField = { default: 12.5, id: "f0", kind: "number", label: "N", required: false };
+        const draft = initialDraft([field], locale);
+
+        expect(draft.f0?.text).toMatch(TWELVE_AND_A_HALF);
+        expect(draftProblems([field], draft, locale)).toEqual({});
+        expect(answersOfDraft([field], draft, locale)).toEqual([{ id: "f0", value: 12.5 }]);
+    });
+
+    it("reads digits typed in another script", () => {
+        expect(parseTypedNumber("١٢.٥", "ar-EG")).toBe(12.5);
+        expect(parseTypedNumber("۱۲.۵", "fa")).toBe(12.5);
+        expect(parseTypedNumber("१२.५", "mr")).toBe(12.5);
+        expect(parseTypedNumber("-٣", "en")).toBe(-3);
     });
 
     it("keeps the seconds of a date-time default that is left alone", () => {

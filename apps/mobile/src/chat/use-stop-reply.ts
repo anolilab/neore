@@ -12,6 +12,8 @@ interface Scoped<T> {
 export interface StopReplyState {
     /** Counts replies that left the chat (finished or stopped): the screen reads the saved messages again on each. */
     endedCount: number;
+    /** The running reply is a coding agent's turn on a computer. */
+    isHost: boolean;
     isRunning: boolean;
     isStopping: boolean;
     /** What the server said of the last Stop, until the next one or the next reply. */
@@ -91,5 +93,5 @@ export const useStopReply = ({
         }
     };
 
-    return { endedCount, isRunning: reply !== undefined, isStopping: threadId !== undefined && stoppingIn.includes(threadId), notice: said?.threadId === threadId ? said?.value : undefined, stop };
+    return { endedCount, isHost: reply?.isHost === true, isRunning: reply !== undefined, isStopping: threadId !== undefined && stoppingIn.includes(threadId), notice: said?.threadId === threadId ? said?.value : undefined, stop };
 };
