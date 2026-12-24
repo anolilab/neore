@@ -8,6 +8,8 @@
 import { MODEL_LOOKUP } from "@neore/ai/models";
 import { stripHiddenText } from "@neore/ai/utils";
 
+import { isVoiceTranscriptPart } from "../../lib/voice-transcript";
+
 /** The most characters a transcript may hold: well past what is said in the longest note, and no way to send a document. */
 const MAX_VOICE_TRANSCRIPT_CHARS = 10_000;
 
@@ -39,15 +41,13 @@ export const parseVoiceTranscript = (value: unknown): string | null | undefined 
     return stripHiddenText(value).text.trim() || undefined;
 };
 
-const isTranscript = (part: Part): boolean =>
-    part.type === "text" && (part.providerOptions as { neore?: { voiceTranscript?: unknown } } | undefined)?.neore?.voiceTranscript === true;
-
 export const isRecording = (part: Part): boolean => part.type === "file" && typeof part.mediaType === "string" && part.mediaType.startsWith("audio/");
 
 const partsOf = (content: unknown): Part[] => (Array.isArray(content) ? (content as Part[]) : []);
 
 /** The transcript a stored message holds, so an edit that keeps the recording keeps its words. */
-export const storedTranscriptOf = (content: unknown): string | undefined => partsOf(content).find((part) => isTranscript(part))?.text as string | undefined;
+export const storedTranscriptOf = (content: unknown): string | undefined =>
+    partsOf(content).find((part) => isVoiceTranscriptPart(part))?.text as string | undefined;
 
 /** Whether a model takes recordings. A custom endpoint is not in the registry, so it reads the transcript. */
 export const hearsVoiceNotes = (modelId: string): boolean => MODEL_LOOKUP.get(modelId)?.supportsAudioInput === true;
@@ -56,7 +56,7 @@ export const hearsVoiceNotes = (modelId: string): boolean => MODEL_LOOKUP.get(mo
 export const withoutRecordings = <P extends Part>(content: P[]): (P | { text: string; type: "text" })[] => {
     const read = content.filter((part) => !isRecording(part));
 
-    return read.length === content.length || content.some((part) => isTranscript(part)) ? read : [...read, { text: UNHEARD_VOICE_NOTE, type: "text" }];
+    return read.length === content.length || content.some((part) => isVoiceTranscriptPart(part)) ? read : [...read, voiceTranscriptPart(UNHEARD_VOICE_NOTE)];
 };
 
 /**

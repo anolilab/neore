@@ -45,7 +45,7 @@ describe(withVoiceNotesFor, () => {
     });
 
     it("says that a note without a transcript was left out, instead of dropping it silently", () => {
-        expect(turnsOf(call([recording("only")]), false)).toStrictEqual([[typed(UNHEARD_VOICE_NOTE)]]);
+        expect(turnsOf(call([recording("only")]), false)).toStrictEqual([[voiceTranscriptPart(UNHEARD_VOICE_NOTE)]]);
     });
 
     it("leaves messages without a recording alone", () => {
