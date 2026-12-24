@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { SshTerminal } from "../terminal/index";
+import type { LoginLaunch, SshTerminal } from "../terminal/index";
 import { isTrustedUrl } from "../trust.js";
 import type { DeviceIpcOptions } from "./index";
 
@@ -2559,6 +2559,9 @@ describe("opening a terminal", () => {
     const terminal = {
         availability: { available: true } as const,
         open: vi.fn(async (_folder: string | null) => {}),
+        openLogin: vi.fn(async (_login: LoginLaunch) => {
+            return { close: () => {}, ended: new Promise<void>(() => {}) };
+        }),
         openSsh: vi.fn(async (_server: SshTerminal) => {}),
         sshAvailability: { available: true } as const,
     };

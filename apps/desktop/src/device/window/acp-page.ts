@@ -312,7 +312,9 @@ const attemptText = (attempt: SignInAttempt): string => {
         }
 
         default: {
-            return "waiting for you to finish signing in in your browser";
+            return attempt.terminal === true
+                ? "waiting for you to finish the agent's login in the terminal window that opened. Neore does not see what you type there"
+                : "waiting for you to finish signing in in your browser";
         }
     }
 };

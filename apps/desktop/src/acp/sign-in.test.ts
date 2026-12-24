@@ -6,8 +6,9 @@ import { once } from "node:events";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { LoginLaunch, LoginTerminal } from "../terminal/index";
 import { AcpManager } from "./manager";
 import { spawnAgent } from "./process";
 import type { SignInAttempt } from "./sign-in";
@@ -149,11 +150,13 @@ describe("the sign-in methods", { timeout: 30_000 }, () => {
         const status = await signIn.status("fake");
 
         expect(status.state).toBe("signed_out");
-        expect(status.methods).toStrictEqual([{ id: "device", name: "Device code" }, { id: "browser", name: "Browser" }]);
+        expect(status.methods).toStrictEqual([{ id: "device", kind: "agent", name: "Device code" }, { id: "browser", kind: "agent", name: "Browser" }]);
 
         const init = scratch.log().find((entry) => entry.received?.method === "initialize")?.received?.params as { clientCapabilities: { elicitation?: unknown } };
 
         expect(init.clientCapabilities.elicitation).toStrictEqual({ url: {} });
+        // No terminal on this computer: the agent is not told it may list its login command, and none is.
+        expect(init.clientCapabilities).not.toHaveProperty("auth");
     });
 
     it("never advertises a link or a terminal method to a session connection, and refuses what a session is asked for a link", async () => {
@@ -361,5 +364,183 @@ describe("signing in with a link", { timeout: 30_000 }, () => {
             // eslint-disable-next-line no-await-in-loop -- one agent
             await expectGone(agent as number);
         }
+    });
+});
+
+// ─── Signing in with the agent's own login command in a terminal ────────────
+
+/** A terminal that records what it was asked to run and ends when the test says so. It has no output and takes no input, like the real one's handle. */
+const fakeTerminal = (): { close: ReturnType<typeof vi.fn>; end: () => void; opened: LoginLaunch[]; terminal: { open: (login: LoginLaunch) => Promise<LoginTerminal> } } => {
+    const opened: LoginLaunch[] = [];
+    const close = vi.fn();
+    let end: () => void = () => {};
+    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+    const ended = new Promise<void>((resolve) => {
+        end = resolve;
+    });
+
+    return {
+        close,
+        end: () => end(),
+        opened,
+        terminal: {
+            open: async (login) => {
+                opened.push(login);
+
+                return { close, ended };
+            },
+        },
+    };
+};
+
+const TERMINAL_ENV = { FAKE_AGENT_METHODS: "terminal" };
+
+describe("signing in with the agent's own login command", { timeout: 30_000 }, () => {
+    it("lists the login only where there is a terminal, and says so to a sign-in connection alone", async () => {
+        signedOutSetup();
+
+        const withTerminal = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile }, { terminal: fakeTerminal().terminal });
+
+        await expect(withTerminal.signIn.status("fake")).resolves.toMatchObject({ methods: [{ id: "login", kind: "terminal", name: "Login command" }] });
+
+        const init = scratch.log().find((entry) => entry.received?.method === "initialize")?.received?.params as { clientCapabilities: { auth?: unknown } };
+
+        expect(init.clientCapabilities.auth).toStrictEqual({ terminal: true });
+        // The commands behind the method stay in the main process: a status carries an id, a kind and a name.
+        expect(JSON.stringify(await withTerminal.signIn.status("fake"))).not.toContain("FAKE_LOGIN_REGION");
+
+        const without = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile });
+
+        await expect(without.signIn.status("fake")).resolves.toMatchObject({ methods: [] });
+    });
+
+    it("never advertises the login command to a session connection", async () => {
+        const { manager } = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile });
+
+        await manager.startSession("fake", "Fake", scratch.work);
+
+        const init = scratch.log().find((entry) => entry.received?.method === "initialize")?.received?.params as { clientCapabilities: Record<string, unknown> };
+
+        expect(init.clientCapabilities).not.toHaveProperty("auth");
+        manager.killAll();
+    });
+
+    it("runs the agent's own launch with the method's arguments and variables in the terminal, and lets a fresh check decide", async () => {
+        signedOutSetup();
+
+        const { close, end, opened, terminal } = fakeTerminal();
+        const { signIn } = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile, PWD: "/gone" }, { terminal });
+
+        signIn.start("fake", "login");
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+
+        expect(attemptOf(signIn)).toMatchObject({ methodId: "login", methodName: "Login command", terminal: true });
+        expect(attemptOf(signIn)).not.toHaveProperty("link");
+
+        const [launch] = opened;
+
+        expect(opened).toHaveLength(1);
+        expect(launch).toMatchObject({
+            args: [expect.stringContaining("fake-agent.mjs"), "login"],
+            command: process.execPath,
+            cwd: path.join(scratch.dir, "sign-in", "fake"),
+            env: { FAKE_LOGIN_REGION: "global" },
+            key: "fake",
+            title: "Sign in to Fake Agent",
+        });
+        expect(launch?.env).not.toHaveProperty("PWD");
+        // The agent that listed the method is gone before its login runs, and the method was never passed to `authenticate`.
+        expect(scratch.methods()).not.toContain("authenticate");
+
+        // The command ended without success of its own: the person's login wrote the agent's own store, and a new check says so.
+        writeFileSync(authFile, "");
+        end();
+        await expect.poll(stateOf(signIn), POLL).toBe("signed_in");
+        expect(attemptOf(signIn)).not.toHaveProperty("terminal");
+        expect(attemptOf(signIn)?.status).toMatchObject({ state: "signed_in" });
+        // The window of a login that ended is left for the person to read, not closed.
+        expect(close).not.toHaveBeenCalled();
+    });
+
+    it("does not call a login signed in because the command ended: the agent still says it is signed out", async () => {
+        signedOutSetup();
+
+        const { end, terminal } = fakeTerminal();
+        const { signIn } = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile }, { terminal });
+
+        signIn.start("fake", "login");
+        await expect.poll(stateOf(signIn), POLL).toBe("waiting");
+        end();
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        expect(attemptOf(signIn)?.error).toContain("login command ended");
+    });
+
+    it("closes the terminal, and ends the command, when the person cancels or takes too long", async () => {
+        signedOutSetup();
+
+        const cancelled = fakeTerminal();
+        const first = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile }, { terminal: cancelled.terminal });
+
+        first.signIn.start("fake", "login");
+        await expect.poll(stateOf(first.signIn), POLL).toBe("waiting");
+        first.signIn.cancel("fake");
+        await expect.poll(stateOf(first.signIn), POLL).toBe("cancelled");
+        expect(cancelled.close).toHaveBeenCalledTimes(1);
+
+        const slow = fakeTerminal();
+        const second = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile }, { deadlineMs: 2500, terminal: slow.terminal });
+
+        second.signIn.start("fake", "login");
+        await expect.poll(stateOf(second.signIn), { interval: 25, timeout: 8000 }).toBe("failed");
+        expect(attemptOf(second.signIn)?.error).toContain("took too long");
+        expect(slow.close).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes a terminal that opens after the person cancelled", async () => {
+        signedOutSetup();
+
+        const close = vi.fn();
+        let asked: () => void = () => {};
+        let release: (login: LoginTerminal) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const requested = new Promise<void>((resolve) => {
+            asked = resolve;
+        });
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const opened = new Promise<LoginTerminal>((resolve) => {
+            release = resolve;
+        });
+        const { signIn } = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile }, {
+            terminal: {
+                open: async () => {
+                    asked();
+
+                    return await opened;
+                },
+            },
+        });
+
+        signIn.start("fake", "login");
+        await requested;
+        signIn.cancel("fake");
+        await expect.poll(stateOf(signIn), POLL).toBe("cancelled");
+        release({ close, ended: new Promise<void>(() => {}) });
+        await expect.poll(() => close.mock.calls.length, POLL).toBe(1);
+    });
+
+    it("fails with the reason when the terminal cannot open", async () => {
+        signedOutSetup();
+
+        const { signIn } = setUp({ ...TERMINAL_ENV, FAKE_AGENT_AUTH_FILE: authFile }, {
+            terminal: {
+                open: async () => {
+                    throw new Error("terminal: a sign-in terminal of this agent is already open");
+                },
+            },
+        });
+
+        signIn.start("fake", "login");
+        await expect.poll(stateOf(signIn), POLL).toBe("failed");
+        expect(attemptOf(signIn)?.error).toContain("already open");
     });
 });

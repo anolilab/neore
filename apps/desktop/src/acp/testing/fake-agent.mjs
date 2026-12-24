@@ -37,7 +37,8 @@ const REQUEST_SCHEMAS = {
 // FAKE_AGENT_LOGOUT=1 advertises `auth.logout`. FAKE_AGENT_AUTH_FILE names a file that stands for the agent's own
 // stored sign-in: signed in while it exists, and `logout` deletes it, so the next start of the agent is signed out.
 // FAKE_AGENT_METHODS = any of "link", "secret" and "terminal", comma-separated: the sign-in methods `initialize` offers. "link" is
-// offered only to a client that advertised `elicitation.url`, as Codex's device-code method is. FAKE_AGENT_AUTHENTICATE picks
+// offered only to a client that advertised `elicitation.url`, as Codex's device-code method is, and "terminal" only to one that advertised
+// `auth.terminal`, as Claude's login is (the method carries a variable and an argument, which a host adds to its own launch). FAKE_AGENT_AUTHENTICATE picks
 // what `authenticate` does: "link" (asks the host to show FAKE_AGENT_LINK, then finishes when the file FAKE_AGENT_GATE exists),
 // "browser" (no request, finishes at the gate), "fail", "linkfail" (shows the link, then fails quoting it), "form" (asks with a form, which a host must decline) and "silent"
 // (answers at once without signing in). FAKE_AGENT_ELICIT_IN_SESSION=1 makes `session/new` ask for a link first.
@@ -582,7 +583,9 @@ const handle = async (message) => {
                     ...(methods.has("link") && message.params.clientCapabilities?.elicitation?.url !== undefined ? [{ id: "device", name: "Device code" }] : []),
                     ...(methods.has("browser") ? [{ id: "browser", name: "Browser" }] : []),
                     ...(methods.has("secret") ? [{ id: "api-key", name: "API key", _meta: { "api-key": { provider: "fake" } } }] : []),
-                    ...(methods.has("terminal") ? [{ id: "login", name: "Login command", type: "terminal", args: ["login"] }] : []),
+                    ...(methods.has("terminal") && message.params.clientCapabilities?.auth?.terminal === true
+                        ? [{ id: "login", name: "Login command", type: "terminal", args: ["login"], env: { FAKE_LOGIN_REGION: "global" } }]
+                        : []),
                 ],
             },
         });
