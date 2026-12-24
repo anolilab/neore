@@ -126,7 +126,7 @@ const askedFields = (input: StoredRequest): AskedField[] | undefined => {
 };
 
 /** The destination with the address of the server it names, which must be exactly one of the owner's saved ones. */
-const withServerUrl = async (ctx: Pick<MutationCtx, "db">, ownerId: string, use: SecretUse, expectedUrl: string | undefined): Promise<SecretUse> => {
+export const withServerUrl = async (ctx: Pick<MutationCtx, "db">, ownerId: string, use: SecretUse, expectedUrl: string | undefined): Promise<SecretUse> => {
     if (use.kind !== "mcp_header") {
         return use;
     }

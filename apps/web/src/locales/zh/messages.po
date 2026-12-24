@@ -1665,6 +1665,10 @@ msgstr "{providerName} · 你自己的 API 密钥"
 msgid "{providerName} · your own Bedrock account ({region})"
 msgstr "{providerName} · 你自己的 Bedrock 账号（{region}）"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "{providerName} API key"
+msgstr "{providerName} API 密钥"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, other {# 个链接无法跟随到仓库列出的文件。}}未读取：{refusedNames}。"
@@ -2417,6 +2421,10 @@ msgstr "访客的消息只能通过托管模型发送。请选择一个模型后
 #: src/features/develop/components/guide-tab.tsx
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "此{requestNoun}的指南已在撰写中。"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "A header on an MCP server"
+msgstr "MCP 服务器的请求头"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
@@ -5318,6 +5326,11 @@ msgstr "两次检查之间至少间隔 {EVENT_MIN_INTERVAL_MINUTES} 分钟。"
 msgid "At least {minLength} characters"
 msgstr "至少 {minLength} 个字符"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/composer-input-area.tsx
+msgid "Attach a secret"
+msgstr "附加密钥"
+
 #: src/features/chat/thread/composer-length-notice.tsx
 msgid "Attach as file"
 msgstr "作为文件附加"
@@ -6749,6 +6762,7 @@ msgstr "加拿大"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
@@ -7516,6 +7530,10 @@ msgstr "选择云端模型…"
 msgid "Choose a day that is not in the future."
 msgstr "请选择不晚于今天的日期。"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Choose a destination"
+msgstr "选择目标位置"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "选择模型"
@@ -7527,6 +7545,10 @@ msgstr "为助手交给子代理的每类工作选择模型。设置了模型的
 #: src/features/devices/components/devices-settings.tsx
 msgid "Choose a project"
 msgstr "选择项目"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Choose a server"
+msgstr "选择服务器"
 
 #: src/features/workflow/components/template-picker.tsx
 msgid "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
@@ -18410,6 +18432,7 @@ msgstr "有主项目"
 msgid "HD — sharp & detailed"
 msgstr "高清——清晰细腻"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Header name"
 msgstr "请求头名称"
@@ -18542,6 +18565,10 @@ msgstr "隐藏原始内容"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Hide run history"
 msgstr "隐藏运行历史"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Hide the secret"
+msgstr "隐藏密钥"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Hide this side question. It is already being answered and still counts as a message."
@@ -18927,6 +18954,14 @@ msgstr "匈牙利语（匈牙利）"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Hungary"
 msgstr "匈牙利"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "I saved my {providerName} API key."
+msgstr "我已保存我的 {providerName} API 密钥。"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "I saved the {headerName} header for my {server} MCP server."
+msgstr "我已保存我的 MCP 服务器 {server} 的 {headerName} 请求头。"
 
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "I trust this server"
@@ -20184,6 +20219,10 @@ msgstr "现已在 {hostLabel} 上。"
 #: src/features/projects/components/project-team-notes.tsx
 msgid "It is removed for everyone and cannot be brought back."
 msgstr "将对所有人删除，且无法恢复。"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "It is saved encrypted in your settings and used from your next message. The message carries a short note, never the secret."
+msgstr "它会加密保存在你的设置中，从你的下一条消息开始使用。消息中只带一条简短说明，绝不包含密钥。"
 
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
@@ -22586,6 +22625,7 @@ msgstr "MCP"
 msgid "MCP Registry"
 msgstr "MCP 注册表"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "MCP server"
 msgstr "MCP 服务器"
@@ -32323,6 +32363,10 @@ msgstr "保存可复用的系统提示词，并将其绑定到特定模型。使
 msgid "Save rule files"
 msgstr "保存规则文件"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Save secret"
+msgstr "保存密钥"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Save Shortcuts"
 msgstr "保存快捷键"
@@ -32920,6 +32964,7 @@ msgstr "席位/月"
 msgid "secret"
 msgstr "密钥"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Secret"
@@ -34050,6 +34095,10 @@ msgstr "显示源码"
 #: src/features/chat/files/host-file-panel.tsx
 msgid "Show the new version"
 msgstr "显示新版本"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Show the secret"
+msgstr "显示密钥"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -38773,6 +38822,10 @@ msgstr "无法保存屏幕截图。"
 msgid "The search failed. Try again."
 msgstr "搜索失败，请重试。"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "The secret could not be saved. Type it again and retry."
+msgstr "无法保存密钥。请重新输入后再试。"
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "服务器尚未列出任何模型——请先拉取或加载一个"
@@ -40043,6 +40096,10 @@ msgstr "此服务器需要登录。请先保存，然后选择“登录”。"
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This server's address changed. Check the address below and save again."
 msgstr "此服务器的地址已更改。请检查下方地址并重新保存。"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "This server's address changed. Check the server and try again."
+msgstr "此服务器的地址已更改。请检查服务器后重试。"
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
@@ -43748,6 +43805,10 @@ msgstr "每次运行的去向"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Where is the project?"
 msgstr "项目在哪里？"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Where it goes"
+msgstr "用于何处"
 
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Where it runs"

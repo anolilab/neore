@@ -1665,6 +1665,10 @@ msgstr "{providerName} · sua própria chave de API"
 msgid "{providerName} · your own Bedrock account ({region})"
 msgstr "{providerName} · sua própria conta Bedrock ({region})"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "{providerName} API key"
+msgstr "Chave de API da {providerName}"
+
 #: src/features/projects/components/project-rule-files.tsx
 msgid "{refusedCount, plural, one {# link could not be followed to a file the repository listed.} other {# links could not be followed to a file the repository listed.}} Not read: {refusedNames}."
 msgstr "{refusedCount, plural, one {# link não pôde ser seguido até um arquivo listado pelo repositório.} other {# links não puderam ser seguidos até um arquivo listado pelo repositório.}} Não lidos: {refusedNames}."
@@ -2417,6 +2421,10 @@ msgstr "A mensagem de um convidado só é enviada por um modelo hospedado. Escol
 #: src/features/develop/components/guide-tab.tsx
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "Um guia para este {requestNoun} já está sendo escrito."
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "A header on an MCP server"
+msgstr "Um cabeçalho de um servidor MCP"
 
 #: src/features/chat/header/commit-reasons.ts
 msgid "A hook changed what the commit holds, so it was not pushed; the commit stays on this computer."
@@ -5318,6 +5326,11 @@ msgstr "Pelo menos {EVENT_MIN_INTERVAL_MINUTES} minutos entre as verificações.
 msgid "At least {minLength} characters"
 msgstr "Pelo menos {minLength} caracteres"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/chat/thread/composer-input-area.tsx
+msgid "Attach a secret"
+msgstr "Anexar um segredo"
+
 #: src/features/chat/thread/composer-length-notice.tsx
 msgid "Attach as file"
 msgstr "Anexar como arquivo"
@@ -6749,6 +6762,7 @@ msgstr "Canadá"
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/composer-draw-dialog.tsx
 #: src/features/chat/thread/composer-prompt-queue.tsx
 #: src/features/chat/thread/edit-composer.tsx
@@ -7516,6 +7530,10 @@ msgstr "Escolher um modelo na nuvem…"
 msgid "Choose a day that is not in the future."
 msgstr "Escolha um dia que não esteja no futuro."
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Choose a destination"
+msgstr "Escolha um destino"
+
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Choose a model"
 msgstr "Escolha um modelo"
@@ -7527,6 +7545,10 @@ msgstr "Escolha um modelo para cada tipo de trabalho que o assistente passa a um
 #: src/features/devices/components/devices-settings.tsx
 msgid "Choose a project"
 msgstr "Escolha um projeto"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Choose a server"
+msgstr "Escolha um servidor"
 
 #: src/features/workflow/components/template-picker.tsx
 msgid "Choose a template to get started quickly. Templates provide pre-configured workflows for common tasks."
@@ -18410,6 +18432,7 @@ msgstr "Tem um projeto principal"
 msgid "HD — sharp & detailed"
 msgstr "HD — nítido e detalhado"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "Header name"
 msgstr "Nome do cabeçalho"
@@ -18542,6 +18565,10 @@ msgstr "Ocultar bruto"
 #: src/features/workflow/components/canvas/workflow-controls.tsx
 msgid "Hide run history"
 msgstr "Ocultar histórico de execuções"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Hide the secret"
+msgstr "Ocultar o segredo"
 
 #: src/features/chat/aside/aside-panel.tsx
 msgid "Hide this side question. It is already being answered and still counts as a message."
@@ -18927,6 +18954,14 @@ msgstr "Húngaro (Hungria)"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Hungary"
 msgstr "Hungria"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "I saved my {providerName} API key."
+msgstr "Salvei minha chave de API da {providerName}."
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "I saved the {headerName} header for my {server} MCP server."
+msgstr "Salvei o cabeçalho {headerName} do meu servidor MCP {server}."
 
 #: src/features/settings/components/chat/mcp-settings.tsx
 msgid "I trust this server"
@@ -20184,6 +20219,10 @@ msgstr "Agora está em {hostLabel}."
 #: src/features/projects/components/project-team-notes.tsx
 msgid "It is removed for everyone and cannot be brought back."
 msgstr "É removido para todos e não pode ser recuperado."
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "It is saved encrypted in your settings and used from your next message. The message carries a short note, never the secret."
+msgstr "É salvo criptografado nas suas configurações e usado a partir da sua próxima mensagem. A mensagem leva apenas uma nota curta, nunca o segredo."
 
 #: src/features/pages/components/page-view.tsx
 msgid "It may have been deleted, or you no longer have access."
@@ -22586,6 +22625,7 @@ msgstr "MCP"
 msgid "MCP Registry"
 msgstr "MCP Registry"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "MCP server"
 msgstr "Servidor MCP"
@@ -32323,6 +32363,10 @@ msgstr "Salve prompts de sistema reutilizáveis e vincule-os a modelos específi
 msgid "Save rule files"
 msgstr "Salvar arquivos de regras"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Save secret"
+msgstr "Salvar segredo"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Save Shortcuts"
 msgstr "Salvar atalhos"
@@ -32920,6 +32964,7 @@ msgstr "assento/mês"
 msgid "secret"
 msgstr "segredo"
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Secret"
@@ -34050,6 +34095,10 @@ msgstr "Mostrar código-fonte"
 #: src/features/chat/files/host-file-panel.tsx
 msgid "Show the new version"
 msgstr "Mostrar a nova versão"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Show the secret"
+msgstr "Mostrar o segredo"
 
 #: src/features/tasks/components/goal-list.tsx
 msgid "Show this goal's tasks"
@@ -38773,6 +38822,10 @@ msgstr "Não foi possível salvar a captura de tela."
 msgid "The search failed. Try again."
 msgstr "A pesquisa falhou. Tente novamente."
 
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "The secret could not be saved. Type it again and retry."
+msgstr "Não foi possível salvar o segredo. Digite-o novamente e tente de novo."
+
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "O servidor ainda não lista nenhum modelo — baixe ou carregue um primeiro"
@@ -40043,6 +40096,10 @@ msgstr "Este servidor exige login. Salve e depois escolha Entrar."
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "This server's address changed. Check the address below and save again."
 msgstr "O endereço deste servidor mudou. Confira o endereço abaixo e salve novamente."
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "This server's address changed. Check the server and try again."
+msgstr "O endereço deste servidor mudou. Verifique o servidor e tente de novo."
 
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "This server's registry entry asks for the values below. They fill in the URL and headers."
@@ -43748,6 +43805,10 @@ msgstr "Para onde vai cada execução"
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Where is the project?"
 msgstr "Onde está o projeto?"
+
+#: src/features/chat/thread/attach-secret-dialog.tsx
+msgid "Where it goes"
+msgstr "Para onde vai"
 
 #: src/features/chat/thread/composer-runs-on.tsx
 msgid "Where it runs"
