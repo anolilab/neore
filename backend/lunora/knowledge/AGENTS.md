@@ -10,6 +10,6 @@
   requester's rules and the run's organization allow them (`chat/lib/embedding-policy.ts`; `search` takes the run's `organizationId`, or
   `organizationUnknown`): otherwise retrieval is keyword-only and the fused order stands. Ingest reads no organization (an upload carries
   none): its chunks are embedded under the owner's own rules, and a chunk saved without a vector is read by keyword search as any other.
-- **Keyword terms** — `hybrid.ts` splits with `lib/search-tokens.ts`, the mirror of Lunora's analyzer (not exported,
-  anolilab/lunora#2153) memory search uses too (Cyrillic `ё`/`й` kept, CJK runs as pairs). A CJK question is looked up as its first six pairs
+- **Keyword terms** — `hybrid.ts` splits with `lib/search-tokens.ts`, the mirror of Lunora's analyzer (it exports only
+  a query's terms, each once) memory search uses too (Cyrillic `ё`/`й` kept, CJK runs as pairs). A CJK question is looked up as its first six pairs
   (`MAX_KEYWORD_TERMS`), so words later in a long CJK question reach only the vector leg.

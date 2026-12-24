@@ -1146,7 +1146,7 @@ export const checkDueTasks = internalMutation
             const skipRecord = (reason: TaskSkipReason) => {
                 const at = latestSlotAtOrBefore(cronExpression, dueSlot, now, dueTask.createdAt);
 
-                return at === undefined ? {} : { lastSkippedAt: at, lastSkipReason: reason };
+                return withoutUndefined(at === undefined ? {} : { lastSkippedAt: at, lastSkipReason: reason });
             };
             // A slot that falls in a pause is recorded like any other skip and never run later.
             const skipped = paused ? "paused" : recurrenceSkipReason(task.status);

@@ -4,6 +4,8 @@
  * runs in `retrieve.ts` and in the offline retrieval eval (`retrieval-eval.test.ts`).
  */
 
+import { MAX_SEARCH_TERMS } from "lunorash/server";
+
 import { bm25Idf, bm25TermFactor, MAX_KEYWORD_TERMS, reciprocalRankFusion, scoreKeywordCandidates } from "../knowledge/hybrid";
 import { factDatesOf } from "./dates";
 import { canonicalOf, salientTermsOf, termCount, termIndexOf } from "./search-terms";
@@ -264,16 +266,13 @@ export const keywordLookupTerms = (searchText: string): LookupTerm[] =>
             return { code, term, tokens };
         });
 
-/** The most distinct terms the search index takes in one query. */
-export const INDEX_MAX_SEARCH_TERMS = 16;
-
 const LETTER_DIGIT_BOUNDARY_RE = /(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u;
 const DIGIT_LETTER_BOUNDARY_RE = /(?<=\p{N})(?=\p{L})/u;
 const LETTER_RE = /\p{L}/u;
 const DIGIT_RE = /\p{N}/u;
 
 /**
- * What one lookup asks the index for, each search at most `INDEX_MAX_SEARCH_TERMS` distinct tokens (a longer identifier
+ * What one lookup asks the index for, each search at most `MAX_SEARCH_TERMS` distinct tokens (a longer identifier
  * is searched by its first ones; `keywordLookupOf` still checks the whole of it on every row returned). A word is
  * searched as itself. An identifier is searched as written (`qz 5508`), with each token split where letters meet digits
  * (`abc def 123` of `ABC-DEF123`), joined (`qz5508`), joined and split where letters meet digits (`qz 5508` of
@@ -282,7 +281,7 @@ const DIGIT_RE = /\p{N}/u;
  * are not searched one by one, nor another spelling made only of single characters: those are in every numbered list.
  */
 export const lookupSearchesOf = ({ code, tokens }: { code: boolean; tokens: ReadonlyArray<string> }): string[] => {
-    const capped = (parts: ReadonlyArray<string>): string => [...new Set(parts)].slice(0, INDEX_MAX_SEARCH_TERMS).join(" ");
+    const capped = (parts: ReadonlyArray<string>): string => [...new Set(parts)].slice(0, MAX_SEARCH_TERMS).join(" ");
 
     if (!code) {
         return [capped(tokens)];

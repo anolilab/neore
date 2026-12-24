@@ -131,7 +131,6 @@ export const ensureShareCard = async (ctx: Writer, thread: Doc<"threads">): Prom
     }
 
     if (thread.shareCard === undefined) {
-        // Not through `patchRow`'s replace: a plain patch of the one field, so a stale copy of the row cannot undo another write.
         await ctx.db.patch("threads", thread._id, { shareCard: 0 });
     }
 };

@@ -447,15 +447,14 @@ export const patchMemoryVectorKeys = async (
     row: Pick<Doc<"embeddings_1024">, "_id" | "vector" | "vectorText">,
     fields: { memory_bucket?: string; model_table_userId?: string },
 ): Promise<void> => {
-    await db.patch("embeddings_1024", row._id, { ...fields, ...(row.vectorText === undefined && { vectorText: encodeVector(row.vector) }) });
+    await db.patch("embeddings_1024", row._id, { ...withoutUndefined(fields), ...(row.vectorText === undefined && { vectorText: encodeVector(row.vector) }) });
 };
 
 /**
  * Marks a project changed by a save of its rule files (`projects.functions.setProjectRuleFiles`), and with
  * `clearContext`, the legacy `context` text the save moved into the list, empties it while it is still that text, in
- * one conditional write (`patchIf`): a `.global()` read and a later write are not one transaction, and removing the
- * column would replace the whole row from a copy another write may have overtaken. An empty `context` reads as none
- * everywhere. A `context` written since never reached the list, so it stays, for the next save to carry.
+ * one conditional write (`patchIf`): a `.global()` read and a later write are not one transaction. An empty `context`
+ * reads as none everywhere. A `context` written since never reached the list, so it stays, for the next save to carry.
  */
 export const markRuleFilesSaved = async (
     db: Database,

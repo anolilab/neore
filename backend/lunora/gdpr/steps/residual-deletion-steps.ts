@@ -579,7 +579,6 @@ export const minimiseUserRecords = async (context: MutationCtx, userId: string, 
             await scheduleObjectDeletion(context, stored);
         }
 
-        // `undefined` removes an optional column through `patchRow` (a `null` would be stored in a field that allows none).
         await patchRow(context.db, "gdprRequests", request, {
             downloadUrl: undefined,
             errorMessage: undefined,

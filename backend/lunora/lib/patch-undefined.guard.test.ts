@@ -5,7 +5,7 @@
  * patch type accepts it, so `tsc` is silent and the failure waits for the first
  * request that takes that branch — `updateTriggerStats` threw on every
  * successful trigger run this way. This test type-checks every patch call under
- * `lunora/` and fails on one whose second argument can carry `undefined`:
+ * `lunora/` and fails on one whose values can carry `undefined`:
  *
  * - an object-literal property whose value's type includes `undefined`, or is
  *   `any`/`unknown` (a `v.any()` argument can arrive without a value);
@@ -67,9 +67,10 @@ const findUnsafePatches = (): string[] => {
                 ts.isPropertyAccessExpression(node.expression) &&
                 PATCHING_METHODS.has(node.expression.name.text) &&
                 DB_RECEIVER_RE.test(node.expression.expression.getText(sourceFile)) &&
-                node.arguments.length >= 2
+                node.arguments.length >= 3
             ) {
-                const argument = node.arguments[1]!;
+                // `(table, id, values)`.
+                const argument = node.arguments[2]!;
                 const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
                 const where = `${path.relative(BACKEND_ROOT, file)}:${String(line + 1)}`;
 

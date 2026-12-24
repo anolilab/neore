@@ -191,7 +191,7 @@ const repairStoppedUpdate = async (ctx: MutationCtx, install: Doc<"pluginInstall
 
     // One conditional write on the generation and status read at the start, so a concurrent claim is never overwritten (`STALE_LEASE`).
     // The file hash stays the old file's, so the version stays the old one: a later repair must not promote it to the target. The target
-    // version is set equal to the version (it reads as none), since removing it would replace the whole row.
+    // version is set equal to the version, which reads as none.
     await patchInstallIf(
         ctx,
         install._id as Id<"pluginInstalls">,
@@ -513,8 +513,7 @@ export const repairRows = async (
         // An update kept for repair holds its target version; finishing the repair makes it the installed one. The next generation
         // fences out the action that stopped: an installed row carries no lease, so its generation is all that refuses it.
         // One conditional write on the generation and status read at the start, so a concurrent uninstall's claim is never overwritten.
-        // The target version is set equal to the version (it reads as none), since removing it would replace the whole row; the lease
-        // stays, which an installed row ignores.
+        // The target version is set equal to the version, which reads as none; the lease stays, which an installed row ignores.
         const version = install.targetVersion ?? install.version;
 
         await patchInstallIf(

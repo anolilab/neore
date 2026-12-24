@@ -8,6 +8,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx as QueryContext } from "../_generated/server";
 import { getUser } from "../auth/lib/better-auth-queries";
 import { claimFence, claimRow, holdClaim, holdTtlFrom, releaseClaim } from "../lib/claim-once";
+import { withoutUndefined } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
 import { viewText } from "../chat/lib/sensitive-terms";
 import { isLocalBrowserModel, LOCAL_BROWSER_PROVIDER, loadCustomProviders } from "../chat/lib/local-turn";
@@ -490,7 +491,7 @@ export const cacheFollowupSuggestions = internalMutation
 
         // A reply's own row is rewritten in place, so its clear or retry is never refused by another reply's row.
         // Suggestions start uncharged: the reply's unit is taken next, and `markFollowupCharged` then makes them readable.
-        const uncharged = suggestions.length > 0 ? { charged: false } : {};
+        const uncharged = withoutUndefined(suggestions.length > 0 ? { charged: false } : {});
 
         if (own) {
             await context.db.patch("followupSuggestions", own._id, { lastMessageId, order, replyAt, suggestions, updatedAt: now, ...uncharged });

@@ -42,8 +42,8 @@ export const isDeliverable = (connection: DeliveryConnection | null | undefined)
 export const CLEAR_MAX_ROWS = 50;
 
 /**
- * Bytes one clearing mutation may read and write, counting each row twice (read, then replaced whole: removing a field
- * replaces the row). A row holds up to a few MB of prompt text, so the cap, not the row count, keeps a mutation inside the
+ * Bytes one clearing mutation may read and write, counting each row twice (a patch reads the row and writes it back
+ * whole). A row holds up to a few MB of prompt text, so the cap, not the row count, keeps a mutation inside the
  * transaction's budget.
  */
 export const CLEAR_MAX_BYTES = 8 * 1024 * 1024;

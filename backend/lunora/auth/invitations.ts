@@ -170,8 +170,7 @@ export const parseAdminEmails = (value: string): string[] => [
  * link that was lost; the token is stored hashed, so that is the only recovery.
  *
  * The links are returned rather than logged, and go nowhere else. The operator
- * entry point is `POST /admin/seed-invitations` (`seed-invitations-http.ts`) —
- * `lunora run` cannot reach an internal function.
+ * entry point is `POST /admin/seed-invitations` (`seed-invitations-http.ts`).
  */
 export const seedAdminInvitationLinks = async (options: { reissue?: boolean } = {}): Promise<SeededInvitation[]> => {
     const emails = parseAdminEmails(ADMIN);

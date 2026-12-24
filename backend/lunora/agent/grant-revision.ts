@@ -27,7 +27,7 @@ const ADVANCE_ATTEMPTS = 5;
 
 /**
  * D1 queries a write takes: a patch, a conditional patch and a delete each read the row before they write it. A
- * conditional patch goes round again (up to 16 times, with no cap a caller can set) only when a commit landed between
+ * conditional patch goes round again (up to 16 times) only when a commit landed between
  * its read and its write and left its `where` true; every write here but a merge's own `userId`/`ownerId` move changes
  * the `revision` it is conditional on, so a race usually costs one read more and a miss. The headroom left out of
  * {@link GRANT_PAGE_STATEMENTS} pays for that, not for the 16-round worst case (`docs/agents/lunora-upstream.md`).
