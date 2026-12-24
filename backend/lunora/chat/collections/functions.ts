@@ -356,7 +356,9 @@ export const unsnoozeCollectionThreads = authMutation
         const stamp = snoozeChoiceStamp(chosenAt, context.now);
         const unsnoozed: string[] = [];
 
-        for (const member of await readMembers(context, userId, collectionId)) {
+        const members = await readMembers(context, userId, collectionId);
+
+        for (const member of members) {
             if (member.snoozedUntil !== undefined && (await setThreadSnooze(context.db, member, undefined, stamp))) {
                 unsnoozed.push(member._id);
             }

@@ -420,7 +420,9 @@ describe("snoozing a collection", () => {
 
         await expect(unsnooze(OTHER)).rejects.toThrow(COLLECTION_NOT_FOUND);
 
-        expect([...(await unsnooze()).unsnoozed].toSorted(byId)).toEqual(ids.slice(0, 2).toSorted(byId));
+        const { unsnoozed } = await unsnooze();
+
+        expect([...unsnoozed].toSorted(byId)).toEqual(ids.slice(0, 2).toSorted(byId));
         expect(await thread(ids[0]!)).not.toHaveProperty("snoozedUntil");
         expect(await thread(ids[2]!)).toMatchObject({ snoozedUntil: SNOOZE_NO_END });
         // The rest are awake: a second call has nothing to do for them.
