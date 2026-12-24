@@ -7,8 +7,10 @@ import { useSyncExternalStore } from "react";
  * send: `get` is always the composer as the last write left it, not as some render saw it.
  */
 export interface DraftStore {
-    /** Where the draft came from when the person did not type it (a share); a send names it. It ends with the draft: sent or emptied. */
+    /** Where the draft came from when the person did not type it (a share, a suggestion); a send names it. It ends with the draft: sent or emptied. */
     draftFrom: () => DraftFrom | undefined;
+    /** Puts words the person did not type into an empty composer, marked with where they came from. A composer that holds text keeps it. */
+    fill: (text: string, from: DraftFrom) => void;
     get: () => string;
     set: (update: string | ((current: string) => string)) => void;
     subscribe: (listener: () => void) => () => void;
@@ -18,9 +20,24 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
     let value = initial;
     let origin = from;
     const listeners = new Set<() => void>();
+    const write = (next: string) => {
+        value = next;
+
+        for (const listener of listeners) {
+            listener();
+        }
+    };
 
     return {
         draftFrom: () => origin,
+        fill: (text, source) => {
+            if (value !== "" || text === "") {
+                return;
+            }
+
+            origin = source;
+            write(text);
+        },
         get: () => value,
         set: (update) => {
             const next = typeof update === "function" ? update(value) : update;
@@ -29,15 +46,11 @@ export const createDraftStore = (initial = "", from?: DraftFrom): DraftStore => 
                 return;
             }
 
-            value = next;
-
             if (next === "") {
                 origin = undefined;
             }
 
-            for (const listener of listeners) {
-                listener();
-            }
+            write(next);
         },
         subscribe: (listener) => {
             listeners.add(listener);

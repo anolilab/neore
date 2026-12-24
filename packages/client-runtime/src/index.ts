@@ -8,6 +8,7 @@
 export * from "./attachment-type";
 export * from "./auth-errors";
 export * from "./browser-control";
+export * from "./context-reset";
 export * from "./host-send";
 export * from "./hydrate-auth-token";
 export * from "./ids";
@@ -15,6 +16,7 @@ export * from "./live-queries";
 export * from "./live-socket";
 export * from "./live-query-entry";
 export * from "./lunora-helpers";
+export * from "./next-prompt";
 export * from "./query-client";
 export * from "./recent-searches";
 export * from "./restore-own-text";
