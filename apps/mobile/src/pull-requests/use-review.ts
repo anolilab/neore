@@ -5,6 +5,8 @@ import { AccessibilityInfo } from "react-native";
 import { useAuth } from "@/auth/auth-state";
 import { getClient } from "@/lib/lunora";
 import { useLive } from "@/lib/use-live";
+import { useWriteControl } from "@/offline/offline-context";
+import { settleQuietly } from "@/offline/quietly";
 
 import type { PullRequestSnapshot } from "./pull-requests-api";
 import { comparisonOf } from "./pull-requests-api";
@@ -13,6 +15,7 @@ import { deleteComment, discardReview, saveComment, saveReview, submitReview, wa
 import { submitWords } from "./review-rules";
 import { reviewText } from "./review-text";
 import { pullRequestText } from "./text";
+import { unsavedText } from "./unsaved-text";
 
 /** The comment being typed. Held by the screen, so a refresh of the diff under it does not take the text away. */
 export interface Composer {
@@ -23,8 +26,12 @@ export interface Composer {
 }
 
 export interface ReviewState {
+    /** Closes the box; its text comes back when a comment is written on the same line again. */
+    closeComposer: () => void;
     composer: Composer | undefined;
     discard: (confirmed: ReviewDraft) => Promise<void>;
+    /** Closes the box and drops its text. */
+    discardComposer: () => void;
     /** The stored draft, `null` when there is none, `undefined` until the server has answered. */
     draft: ReviewDraft | null | undefined;
     /** The server refused the draft: there is nothing to write on. */
@@ -33,14 +40,15 @@ export interface ReviewState {
     isBusy: boolean;
     isSubmitting: boolean;
     notice: string | undefined;
+    openComposer: (place: CommentPlace, body: string) => void;
     remove: (commentId: string) => Promise<void>;
     saveComposer: () => Promise<void>;
     saveSummary: (snapshot: PullRequestSnapshot) => Promise<void>;
-    setComposer: (composer: Composer | undefined) => void;
     setSummary: (text: string) => void;
     setVerdict: (snapshot: PullRequestSnapshot, verdict: ReviewVerdict) => Promise<void>;
     submit: (snapshot: PullRequestSnapshot) => Promise<void>;
     summary: string;
+    typeComment: (body: string) => void;
 }
 
 /** A summary this screen stored, over the draft it held then: shown until the live draft has caught up with it. */
@@ -61,8 +69,12 @@ const storedSummary = (draft: ReviewDraft | null | undefined, stored: Stored | u
  * The review of one pull request: the server's draft, live, and its writes, one at a time. Nothing is written to the Git host before
  * `submit`, which posts what is STORED, once, after the text on screen has been stored.
  */
-export const useReview = (address: PullRequestRef, host: string, onSubmitted: () => void): ReviewState => {
+export const useReview = (address: PullRequestRef, host: string, headSha: string | undefined, onSubmitted: () => void): ReviewState => {
     const userId = useAuth().user?.id;
+    const control = useWriteControl("manage");
+    const boxes = `${userId ?? ""}:${address.repository}#${String(address.number)}`;
+    const summaryBox = `${boxes}:summary`;
+    const commentBox = ({ commentId, line, path, side }: CommentPlace): string => `${boxes}:comment:${commentId ?? `${side}:${String(line)}:${path}`}`;
     const { error: loadError, rows } = useLive<ReviewDraft | null>(
         (onRows, onError) => watchDraft(getClient(), address, (draft) => onRows([draft]), onError),
         `review-draft:${address.repository}#${address.number}`,
@@ -72,7 +84,7 @@ export const useReview = (address: PullRequestRef, host: string, onSubmitted: ()
     const [notice, setNotice] = useState<string | undefined>();
     const [out, setOut] = useState<"edit" | "submit" | undefined>();
     // What is being typed, `undefined` while the box shows the stored summary and so follows an edit made on the web.
-    const [typed, setTyped] = useState<string | undefined>();
+    const [typed, setTyped] = useState(() => unsavedText.get(summaryBox));
     const [stored, setStored] = useState<Stored | undefined>();
     // Answers at the press, before the next render: two presses send one write.
     const isOut = useRef(false);
@@ -86,6 +98,30 @@ export const useReview = (address: PullRequestRef, host: string, onSubmitted: ()
             isMounted.current = false;
         };
     }, []);
+
+    // Leaving with the box still in focus gives it no blur: the summary is saved on the way out. A write still out saves it or is the
+    // submit that takes it along. Sign-out has emptied `unsavedText` by then, so nothing is written for an account that is gone.
+    const leave = useRef<() => void>(() => undefined);
+
+    useEffect(() => {
+        leave.current = () => {
+            const text = unsavedText.get(summaryBox);
+
+            if (text === undefined || headSha === undefined || isOut.current || control.disabled) {
+                return;
+            }
+
+            settleQuietly(async () => {
+                const { status } = await saveReview(getClient(), address, { body: text, commitId: headSha });
+
+                if (status === "ok") {
+                    unsavedText.forget(summaryBox, text);
+                }
+            });
+        };
+    });
+
+    useEffect(() => () => leave.current(), []);
 
     const tell = (message: string): void => {
         setNotice(message);
@@ -121,6 +157,7 @@ export const useReview = (address: PullRequestRef, host: string, onSubmitted: ()
 
         if (isStored) {
             setStored({ over: draft, revision: edit.revision ?? 0, text: summary });
+            unsavedText.forget(summaryBox, summary);
             // Text typed while this was out stays, and is stored by its own save.
             setTyped((current) => {
                 if (current === summary) {
@@ -135,6 +172,7 @@ export const useReview = (address: PullRequestRef, host: string, onSubmitted: ()
     };
 
     return {
+        closeComposer: () => setComposer(undefined),
         composer,
         discard: async (confirmed) =>
             await alone("edit", async () => {
@@ -142,15 +180,25 @@ export const useReview = (address: PullRequestRef, host: string, onSubmitted: ()
                     return;
                 }
 
+                unsavedText.set(summaryBox, undefined);
                 setTyped(undefined);
                 setStored(undefined);
                 tell(reviewText().discarded);
             }),
+        discardComposer: () => {
+            if (composer === undefined) {
+                return;
+            }
+
+            unsavedText.set(commentBox(composer.place), undefined);
+            setComposer(undefined);
+        },
         draft,
         hasLoadError: loadError !== undefined,
         isBusy: out !== undefined,
         isSubmitting: out === "submit",
         notice,
+        openComposer: (place, body) => setComposer({ body: unsavedText.get(commentBox(place)) ?? body, error: undefined, place }),
         remove: async (commentId) =>
             await alone("edit", async () => {
                 wasStored(await deleteComment(getClient(), address, commentId));
@@ -164,6 +212,7 @@ export const useReview = (address: PullRequestRef, host: string, onSubmitted: ()
                 const { status } = await saveComment(getClient(), address, composer.place, composer.body);
 
                 if (status === "ok") {
+                    unsavedText.forget(commentBox(composer.place), composer.body);
                     setComposer(undefined);
                     AccessibilityInfo.announceForAccessibility(reviewText().commentSaved);
                 } else {
@@ -179,8 +228,10 @@ export const useReview = (address: PullRequestRef, host: string, onSubmitted: ()
                     await store(snapshot);
                 }
             }),
-        setComposer,
-        setSummary: setTyped,
+        setSummary: (text) => {
+            unsavedText.set(summaryBox, text);
+            setTyped(text);
+        },
         setVerdict: async (snapshot, verdict) =>
             await alone("edit", async () => {
                 await store(snapshot, verdict);
@@ -207,5 +258,13 @@ export const useReview = (address: PullRequestRef, host: string, onSubmitted: ()
                 onSubmitted();
             }),
         summary,
+        typeComment: (body) => {
+            if (composer === undefined) {
+                return;
+            }
+
+            unsavedText.set(commentBox(composer.place), body);
+            setComposer({ ...composer, body, error: undefined });
+        },
     };
 };
