@@ -309,6 +309,9 @@ pub(crate) fn cache_env(
         .collect()
 }
 
+/// The empty file a run's `GIT_CONFIG_GLOBAL` names, made in its temp folder.
+pub(crate) const GIT_CONFIG_FILE: &str = "gitconfig";
+
 /// The variables that give `git` a global configuration of the run's own, in the run's temp folder `temp`: an empty file
 /// ([`GIT_CONFIG_FILE`]) for `GIT_CONFIG_GLOBAL`, no system-level file (`GIT_CONFIG_NOSYSTEM`), and an `XDG_CONFIG_HOME` that
 /// holds nothing, where `git` looks for its global ignore and attributes files. A sandboxed run cannot read the home folder,
@@ -326,9 +329,6 @@ pub(crate) fn git_config_env(temp: &Path) -> Vec<(&'static str, std::ffi::OsStri
         ("XDG_CONFIG_HOME", temp.join("config").into_os_string()),
     ]
 }
-
-/// The empty file a run's `GIT_CONFIG_GLOBAL` names, made in its temp folder.
-pub(crate) const GIT_CONFIG_FILE: &str = "gitconfig";
 
 /// Whether a run is to use Windows PowerShell 5.1 even where `pwsh` is installed: only the tests ask.
 #[cfg_attr(not(windows), allow(dead_code))]

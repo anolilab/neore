@@ -737,7 +737,7 @@ message, a name, a format), to use the conventional wording of the language's st
 where the project has its own build or test command, to run it and read what it prints. It names no task and no test, and it is left out in plan
 mode (nothing is changed or run there). With the arm off the prompt is byte for byte what it was (`session.rs` and `tests/agent_binary.rs` pin it).
 
-**Why an arm.** It changes what the model is told and nothing in the app measures yet whether that helps: on the polyglot set the model's own
+**Why an arm.** It changes what the model is told and nothing in the app measures yet whether that helps: in the runs measured the model's own
 checks left an unstated case untested in most of the failing runs, but the cases that decided those runs were recalled wording, which a paragraph
 may not touch. **How the eval judges it.** On success, not on turns: the exercises where agents differ, with repeats and an interval, and whole-set
 success no lower (`arms.ts#ARMS.s7.judgedAs`). Turns and tokens are only reported. It is kept only by the owner's decision.
