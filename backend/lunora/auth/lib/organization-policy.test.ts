@@ -7,7 +7,7 @@ import {
     MAX_POLICY_CHARS,
     parseOrganizationPolicy,
     parseOrganizationPolicyForSave,
-    POLICY_PROVIDER_IDS,
+    policyProviderIds,
     permissionCapOf,
     readPolicyState,
     serializeOrganizationPolicy,
@@ -62,7 +62,7 @@ describe("parseOrganizationPolicyForSave providers", () => {
 
     it("accepts every provider id a run can be served by", () => {
         expect(save(["openrouter", "google", "openai"]).ok).toBe(true);
-        expect(save([...POLICY_PROVIDER_IDS]).ok).toBe(true);
+        expect(save([...policyProviderIds()]).ok).toBe(true);
     });
 
     it("refuses an id no provider has, names it and the valid ids, and points Claude at openrouter", () => {

@@ -316,8 +316,11 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
     return { ok: true, policy };
 };
 
-/** The provider ids a policy can name: every provider that serves a run (`external` is listed-only and serves none). */
-export const POLICY_PROVIDER_IDS: ReadonlyArray<string> = PROVIDER_KINDS.filter((id) => id !== "external");
+/**
+ * The provider ids a policy can name: every provider that serves a run (`external` is listed-only and serves none). Read when called,
+ * not at import, so a test that replaces `@neore/ai/models` with a few exports still loads this module.
+ */
+export const policyProviderIds = (): ReadonlyArray<string> => PROVIDER_KINDS.filter((id) => id !== "external");
 
 /**
  * `parseOrganizationPolicy` for a WRITE: also refuses a `providers.allowed` id no provider has. A list that names none would save and
@@ -331,14 +334,15 @@ export const parseOrganizationPolicyForSave = (text: string): PolicyParseResult 
         return parsed;
     }
 
-    const unknown = parsed.policy.providers?.allowed.filter((id) => !POLICY_PROVIDER_IDS.includes(id));
+    const valid = policyProviderIds();
+    const unknown = parsed.policy.providers?.allowed.filter((id) => !valid.includes(id));
 
     if (unknown === undefined || unknown.length === 0) {
         return parsed;
     }
 
     return fail(
-        `providers.allowed names ${unknown.map((id) => show(id)).join(", ")}, which no provider has. Valid provider ids: ${POLICY_PROVIDER_IDS.join(", ")}. Claude models are served through "openrouter".`,
+        `providers.allowed names ${unknown.map((id) => show(id)).join(", ")}, which no provider has. Valid provider ids: ${valid.join(", ")}. Claude models are served through "openrouter".`,
     );
 };
 
