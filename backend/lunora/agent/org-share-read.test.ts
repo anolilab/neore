@@ -5,7 +5,6 @@
  *
  * The harness is one database for every shard: routing and the shard gate on real shards are not proven here.
  */
-import type { DatabaseSync } from "node:sqlite";
 
 import type { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +17,7 @@ import { getThreadAccess, resolveThreadShard, setThreadOrgShare } from "../chat/
 import { getThreadCollections } from "../knowledge/collections";
 import { getThreadKnowledge } from "../knowledge/functions";
 import { getAttachmentsForChat } from "../vault/functions";
+import type { GlobalSqlite } from "../../test/better-auth-dates";
 import { harnessWithSqlite, storeDatesAsText } from "../../test/better-auth-dates";
 import { measureDb } from "../../test/db-cost";
 import schema from "../schema";
@@ -72,7 +72,7 @@ const OUTSIDER = "org-outsider";
 let ORG = "";
 
 let harness: ReturnType<typeof lunoraTest>;
-let sqlite: DatabaseSync;
+let sqlite: GlobalSqlite;
 
 const as = (userId: string) => harness.withIdentity({ userId } as never);
 const run = <T>(body: (ctx: any) => Promise<T>): Promise<T> => harness.run(body as never);
@@ -503,7 +503,7 @@ describe("a member row as better-auth stores it", () => {
 
         const id = await joined(OWNER, 0);
 
-        sqlite.prepare(`UPDATE "member" SET __doc__ = json_set(__doc__, '$.createdAt', 'not a date') WHERE id = ?`).run(id);
+        sqlite.prepare(`UPDATE "member" SET "createdAt" = 'not a date' WHERE id = ?`).run(id);
         expect(await read(threadId, MEMBER)).toBeNull();
     });
 });

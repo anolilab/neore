@@ -43,8 +43,15 @@ const OTHER = "user-other";
 const seed = async (harness: ReturnType<typeof lunoraTest>) =>
     await harness.run(async (context: any) => {
         const laptop = await context.db.insert("devices", { createdAt: 1, name: "Studio Laptop", platform: "macos", userId: OWNER });
-        const billing = await context.db.insert("projects", { machineId: laptop, path: "/home/ada/billing-service", title: "Billing Rewrite", userId: OWNER });
+        const billing = await context.db.insert("projects", {
+            createdAt: 0,
+            machineId: laptop,
+            path: "/home/ada/billing-service",
+            title: "Billing Rewrite",
+            userId: OWNER,
+        });
         const orgProject = await context.db.insert("projects", {
+            createdAt: 0,
             machineId: laptop,
             organizationId: "org-1",
             path: "/home/grace/secret-folder",
@@ -53,6 +60,7 @@ const seed = async (harness: ReturnType<typeof lunoraTest>) =>
         });
         // In an organization the caller belongs to but is not signed in to: the session's active one is org-1.
         const otherOrgProject = await context.db.insert("projects", {
+            createdAt: 0,
             machineId: laptop,
             organizationId: "org-2",
             path: "/home/grace/hiring",

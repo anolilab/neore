@@ -25,7 +25,14 @@ describe("deleting a skill with a long history", () => {
 
     const seed = async () =>
         await harness.run(async (context: any) => {
-            const skillId = await context.db.insert("skills", { description: "d", instructions: "i", name: "Long", slug: "long", userId: OWNER });
+            const skillId = await context.db.insert("skills", {
+                description: "d",
+                instructions: "i",
+                name: "Long",
+                slug: "long",
+                source: { type: "editor" },
+                userId: OWNER,
+            });
 
             for (let version = 1; version <= REVISIONS; version += 1) {
                 await context.db.insert("skillHistory", { changeType: "edit", createdAt: version, instructions: "i", skillId, userId: OWNER, version });
@@ -120,7 +127,14 @@ describe("deleting a skill with a long history", () => {
 
     it("deletes a short history entirely in the one call", async () => {
         const skillId = await harness.run(async (context: any) => {
-            const id = await context.db.insert("skills", { description: "d", instructions: "i", name: "Short", slug: "short", userId: OWNER });
+            const id = await context.db.insert("skills", {
+                description: "d",
+                instructions: "i",
+                name: "Short",
+                slug: "short",
+                source: { type: "editor" },
+                userId: OWNER,
+            });
 
             await context.db.insert("skillHistory", { changeType: "create", createdAt: 1, instructions: "i", skillId: id, userId: OWNER, version: 1 });
 
@@ -174,7 +188,14 @@ describe("deleting a skill with a long history", () => {
 
     it("erases a revision of the user whose skill is gone, by its author", async () => {
         const stranded = await harness.run(async (context: any) => {
-            const id = await context.db.insert("skills", { description: "d", instructions: "i", name: "Gone", slug: "gone", userId: OWNER });
+            const id = await context.db.insert("skills", {
+                description: "d",
+                instructions: "i",
+                name: "Gone",
+                slug: "gone",
+                source: { type: "editor" },
+                userId: OWNER,
+            });
 
             await context.db.insert("skillHistory", { changeType: "edit", createdAt: 1, instructions: "secret", skillId: id, userId: OWNER, version: 1 });
             await context.db.delete("skills", id);
@@ -194,7 +215,14 @@ describe("deleting a skill with a long history", () => {
 
     it("pages the by-author revisions: a full page reports more, the last one reports none", async () => {
         const stranded = await harness.run(async (context: any) => {
-            const id = await context.db.insert("skills", { description: "d", instructions: "i", name: "Gone", slug: "gone", userId: OWNER });
+            const id = await context.db.insert("skills", {
+                description: "d",
+                instructions: "i",
+                name: "Gone",
+                slug: "gone",
+                source: { type: "editor" },
+                userId: OWNER,
+            });
 
             for (let version = 1; version <= 12; version += 1) {
                 await context.db.insert("skillHistory", {

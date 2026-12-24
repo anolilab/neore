@@ -259,7 +259,7 @@ describe("who else a pause of a bot reaches", () => {
 
         await expect(stateOfGuest()).resolves.toStrictEqual({});
 
-        await insert("threadAccess", { ownerId: OWNER, permission: "write", threadId: botThread, userId: guest });
+        await insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, ownerId: OWNER, permission: "write", threadId: botThread, userId: guest });
 
         await expect(stateOfGuest()).resolves.toStrictEqual({ byOwner: true });
     });

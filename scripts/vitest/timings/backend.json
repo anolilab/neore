@@ -360,7 +360,6 @@
     "lunora/lib/extension-origins.test.ts": 98,
     "lunora/lib/fetch-timeout.test.ts": 78,
     "lunora/lib/global-get.guard.test.ts": 10640,
-    "lunora/lib/global-table-reader.test.ts": 182,
     "lunora/lib/http-shard.test.ts": 78,
     "lunora/lib/id-assignment.test.ts": 779,
     "lunora/lib/job-dispatch.test.ts": 38,

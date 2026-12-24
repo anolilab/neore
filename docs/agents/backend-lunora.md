@@ -10,10 +10,9 @@ anyone editing handlers here:
 - `.global()` (D1) tables **cannot** use `ctx.db.query(t).withIndex(...)` — that
   reader is DO-only and throws at runtime. Use the facade:
   `ctx.db.<table>.findFirst({ where })` / `.findMany({ where, orderBy, limit })`.
-  **This is caught by a test, not by the compiler** (anolilab/lunora#2152).
-  `lib/global-table-reader.test.ts` reads the `.global()` tables out of `schema.ts`
-  and fails naming the offending call site, so it follows a table that becomes
-  `.global()` with no edit here.
+  **The compiler catches it**: the generated `server.ts` types `ctx.db.query(<global table>)`
+  without `withIndex`, `collect`, `first`, `take`, `unique` or `paginate`, so `pnpm lint:types`
+  fails at the call site, and a table that becomes `.global()` needs no edit here.
 - `findMany` with no `limit` returns EVERY matching row — it does not refuse an
   unsized scan, and `DEFAULT_LIMIT = 25` does not apply to it (verified by writing
   40 rows and reading 40 back). So an unbounded read IS complete. Use
@@ -32,8 +31,9 @@ anyone editing handlers here:
   `shardOf`); an HTTP action wraps its handler with `lib/http-shard.ts`
   (`onCallerShard`, `inShard`, `onRoutedShard`); reaching another user's shard is
   `lib/cross-shard.ts#callOnShard`, from actions or HTTP only. In tests the harness
-  is one database for every shard (`test/setup-harness.ts`), so cross-shard bugs
-  do not show there — the e2e suite is what exercises routing.
+  gives each shard its own rows and shares the `.global()` tables, but
+  `test/setup-harness.ts` runs `callOnShard` on the current shard, so cross-shard bugs
+  of code that uses it do not show there — the e2e suite is what exercises routing.
 - `rateLimits` is intentionally NOT `.global()` — `@lunora/ratelimit` reads it via
   the legacy builder and relies on the DO input gate for atomicity.
 

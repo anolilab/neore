@@ -79,7 +79,7 @@ const NOW = Date.UTC(2026, 0, 15, 12);
 let harness: ReturnType<typeof lunoraTest>;
 let threadId: string;
 
-const rows = async (table: string) => await harness.run(async (ctx: any) => await ctx.db.query(table).collect());
+const rows = async (table: string) => await harness.run(async (ctx: any) => await ctx.db[table].findMany({}).then((found: { page: any[] }) => found.page));
 
 /** A link on `thread` with `messages` held notes and its route, as a guest's posts would leave them. */
 const seedLink = async (thread: string, linkHash: string, expiresAt: number, messages = 1, createdAt = 0) =>

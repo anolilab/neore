@@ -70,7 +70,7 @@ const followRowsOf = async (userId: string): Promise<unknown[]> =>
 
 const grantsOf = async (userId: string): Promise<unknown[]> =>
     await harness.run(async (ctx: any) =>
-        ((await ctx.db.query("threadAccess").collect()) as { threadId: string; userId: string }[]).filter(
+        ((await ctx.db.threadAccess.findMany({}).then((found: { page: any[] }) => found.page)) as { threadId: string; userId: string }[]).filter(
             (row) => row.threadId === threadId && row.userId === userId,
         ),
     );

@@ -484,7 +484,7 @@ describe("createSideChat", () => {
         await withMessages(parentId, OWNER, ["hello"]);
 
         const outcome = (await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)) as { status: string; threadId: string };
-        const rows = await harness.run(async (ctx: any) => await ctx.db.query("documentHistory").collect());
+        const rows = await harness.run(async (ctx: any) => await ctx.db.documentHistory.findMany({}).then((found: { page: any[] }) => found.page));
 
         expect(rows.some((row: any) => String(row.documentId) === outcome.threadId)).toBe(true);
     });
@@ -813,7 +813,7 @@ describe("createSideChat", () => {
             key,
             internalQuery.input({ threadId: v.id("threads") }).query(async () => {
                 await harness.run(async (ctx: any) => {
-                    const members = await ctx.db.query("teamMember").collect();
+                    const members = await ctx.db.teamMember.findMany({}).then((found: { page: any[] }) => found.page);
 
                     for (const row of members) {
                         await ctx.db.delete("teamMember", row._id);

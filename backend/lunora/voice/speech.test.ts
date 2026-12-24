@@ -167,7 +167,10 @@ describe("synthesizeSpeech", () => {
         expect(gatewayCalls[0]?.body).toMatchObject({ modelId: DEFAULT_SPEECH_MODEL, text: "Hello there.", userId: MEMBER, voice: "Calm_Woman" });
         expect(gatewayCalls[0]?.body.providerApiKey).toBeUndefined();
 
-        const rows = await harness.run(async (ctx: any) => [...(await ctx.db.query("messages").take(1)), ...(await ctx.db.query("chatFiles").take(1))]);
+        const rows = await harness.run(async (ctx: any) => [
+            ...(await ctx.db.messages.findMany({ limit: 1 }).then((found: { page: any[] }) => found.page)),
+            ...(await ctx.db.chatFiles.findMany({ limit: 1 }).then((found: { page: any[] }) => found.page)),
+        ]);
 
         expect(rows).toEqual([]);
     });

@@ -302,7 +302,7 @@ describe("a link that is not live", () => {
         const { token } = await create();
 
         await run(async (ctx) => {
-            const bodies = await ctx.db.query("chatSnapshotBodies").collect();
+            const bodies = await ctx.db.chatSnapshotBodies.findMany({}).then((found: { page: any[] }) => found.page);
 
             for (const body of bodies) {
                 await ctx.db.delete("chatSnapshotBodies", body._id);

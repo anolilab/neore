@@ -76,7 +76,7 @@ describe.each(TABLES)("$table sweep", ({ page, retention, row, sweep, table, tar
             };
 
             const deleted = await ctx.runMutation(sweep, {});
-            const rows = await ctx.db.query(table).collect();
+            const rows = await ctx.db[table].findMany({}).then((found: { page: any[] }) => found.page);
 
             return { deleted, keys: rows.map((r: { key: string }) => r.key).toSorted((a: string, b: string) => a.localeCompare(b)), scheduled };
         });

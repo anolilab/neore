@@ -290,10 +290,8 @@ first real request. They were found by driving the app in a browser
 - **`.global()` tables have no legacy reader.** `ctx.db.query(t).withIndex(...)`
   throws at runtime. Global tables must go through the ORM facade:
   `ctx.db.<table>.findFirst({ where })` / `.findMany({ where, orderBy, limit, cursor })`.
-  It type-checks all the same (anolilab/lunora#2152).
-  Sharded/root tables still accept the old builder, which is why this hides until
-  a D1 table is hit. `backend/lunora/lib/global-table-reader.test.ts` catches it
-  and names the call site.
+  The generated `server.ts` makes it a type error, so `pnpm lint:types` catches it.
+  Sharded/root tables still accept the old builder.
 - **`findMany` with no `limit` returns EVERY matching row.** It does not refuse
   an unsized scan and `DEFAULT_LIMIT = 25` does not apply. It always returns a
   `QueryPage`, so `.page` is required even unbounded. **Test a write-then-read
