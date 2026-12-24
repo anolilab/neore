@@ -12,6 +12,16 @@ import { msg } from "@lingui/core/macro";
  * English; `model-descriptions.test.ts` fails until it is added.
  */
 export const MODEL_DESCRIPTIONS: Record<string, MessageDescriptor> = {
+    "Fast, affordable Claude model of the 4.5 generation": msg`Fast, affordable Claude model of the 4.5 generation`,
+    "Sonnet model of the 4.6 generation from Anthropic": msg`Sonnet model of the 4.6 generation from Anthropic`,
+    "Opus model of the 4.6 generation from Anthropic": msg`Opus model of the 4.6 generation from Anthropic`,
+    "Opus model of the 4.5 generation from Anthropic": msg`Opus model of the 4.5 generation from Anthropic`,
+    "Fast, low-cost Claude model with a 1M-token context": msg`Fast, low-cost Claude model with a 1M-token context`,
+    "Previous Sonnet: speed and capability for everyday work": msg`Previous Sonnet: speed and capability for everyday work`,
+    "Anthropic's best balance of speed and intelligence": msg`Anthropic's best balance of speed and intelligence`,
+    "Previous Opus for long-running coding and knowledge work": msg`Previous Opus for long-running coding and knowledge work`,
+    "Anthropic's flagship for agentic coding and knowledge work": msg`Anthropic's flagship for agentic coding and knowledge work`,
+    "Anthropic's most capable model for demanding reasoning": msg`Anthropic's most capable model for demanding reasoning`,
     "Advanced reasoning Kling video model with native 4K output": msg`Advanced reasoning Kling video model with native 4K output`,
     "Advanced yet efficient model from BFL": msg`Advanced yet efficient model from BFL`,
     "Affordable lightweight model from Google": msg`Affordable lightweight model from Google`,

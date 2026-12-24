@@ -133,7 +133,7 @@ import { getMessageFileIds, redactUIMessagesForPublicViewer } from "./lib/public
 import type { ReferenceRow } from "./lib/message-reference-ids";
 import { loadChatFiles, referenceFileIds, stampReferenceIds } from "./lib/message-reference-ids";
 import { toolResultRowIds, trimToolOutputs } from "./tool-output-trim";
-import { buildReasoningProviderOptions } from "./lib/reasoning-options";
+import { buildReasoningProviderOptions, effortForRun } from "./lib/reasoning-options";
 import {
     buildFalReferenceImageInput,
     buildFalReferenceVideoInput,
@@ -5918,7 +5918,7 @@ export const streamAsync = internalAction
         // three separate reasons the previous flat bag never reached a provider.
         const primaryProvider = modelDefinition?.provider?.replace(INTERNAL_PREFIX_RE, "") || "";
         const providerOptions: Record<string, Record<string, unknown>> = buildReasoningProviderOptions(
-            threadReasoningEffort,
+            effortForRun(model, threadReasoningEffort),
             primaryProvider,
             supportsReasoningEffort,
         ) ?? {};

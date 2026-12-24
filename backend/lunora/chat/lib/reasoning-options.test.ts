@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildReasoningProviderOptions, lowReasoningUtilityOptions, toReasoningLevel } from "./reasoning-options";
+import { buildReasoningProviderOptions, effortForRun, lowReasoningUtilityOptions, toReasoningLevel } from "./reasoning-options";
 
 describe("toReasoningLevel", () => {
     it("collapses the slider's five stops onto three levels", () => {
@@ -41,6 +41,22 @@ describe("buildReasoningProviderOptions", () => {
     it("sends nothing when unset or unsupported", () => {
         expect(buildReasoningProviderOptions(undefined, "openai", true)).toBeUndefined();
         expect(buildReasoningProviderOptions(100, "openai", false)).toBeUndefined();
+    });
+});
+
+describe("effortForRun", () => {
+    it("keeps a chat saved on a removed thinking variant thinking, at medium", () => {
+        expect(effortForRun("anthropic/claude-sonnet-4.6:thinking", undefined)).toBe(50);
+        expect(buildReasoningProviderOptions(effortForRun("anthropic/claude-opus-4.6:thinking", undefined), "openrouter", true)).toStrictEqual({
+            openrouter: { reasoning: { effort: "medium" } },
+        });
+    });
+
+    it("sends the stored effort over the default, and nothing for any other id without one", () => {
+        expect(effortForRun("anthropic/claude-sonnet-4.6:thinking", 0)).toBe(0);
+        expect(effortForRun("anthropic/claude-sonnet-4.6", undefined)).toBeUndefined();
+        expect(effortForRun("anthropic/claude-opus-4", undefined)).toBeUndefined();
+        expect(effortForRun("some/model:thinking", undefined)).toBeUndefined();
     });
 });
 
