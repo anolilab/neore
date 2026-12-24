@@ -58,7 +58,9 @@ export type ThreadPatch = Partial<
 >;
 
 /** The `messages` columns other modules set. */
-export type MessagePatch = Partial<Pick<Doc<"messages">, "agentName" | "fileIds" | "message" | "retrievedMemories" | "sources" | "speakerSkillId" | "text">> & {
+export type MessagePatch = Partial<
+    Pick<Doc<"messages">, "agentName" | "fileIds" | "message" | "providerMetadata" | "retrievedMemories" | "sources" | "speakerSkillId" | "text">
+> & {
     status?: MessageStatus;
 };
 

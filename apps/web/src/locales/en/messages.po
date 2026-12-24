@@ -1539,6 +1539,10 @@ msgstr "{name} connected."
 msgid "{name} connection activated"
 msgstr "{name} connection activated"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} could not be reached"
+msgstr "{name} could not be reached"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} could not read the files."
 msgstr "{name} could not read the files."
@@ -1571,6 +1575,14 @@ msgstr "{name} is offline. Open the desktop app on it and try again."
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{name} is responding"
 msgstr "{name} is responding"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is signed in again"
+msgstr "{name} is signed in again"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} needs you to sign in again"
+msgstr "{name} needs you to sign in again"
 
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "{name} paused"
@@ -15676,6 +15688,7 @@ msgstr "Failed to start import"
 msgid "Failed to start test run"
 msgstr "Failed to start test run"
 
+#: src/features/chat/thread/use-connector-sign-in.ts
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "Failed to start the connection"
@@ -26971,6 +26984,10 @@ msgstr "Opening the page. This can take up to a minute."
 msgid "Opening the shared page…"
 msgstr "Opening the shared page…"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Opening…"
+msgstr "Opening…"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
 msgstr "Operating system"
@@ -33961,6 +33978,7 @@ msgstr "Sidebar Right"
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
 #: src/features/marketing/components/landing-page.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -33998,6 +34016,10 @@ msgstr "Sign in the command line?"
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "Sign in to {label} again"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Sign in to {name}"
+msgstr "Sign in to {name}"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."

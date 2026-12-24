@@ -1540,6 +1540,10 @@ msgstr "Połączono {name}."
 msgid "{name} connection activated"
 msgstr "Aktywowano połączenie {name}"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} could not be reached"
+msgstr "Nie udało się połączyć z {name}"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} could not read the files."
 msgstr "{name} nie mógł odczytać plików."
@@ -1572,6 +1576,14 @@ msgstr "{name} jest offline. Otwórz na nim aplikację desktopową i spróbuj po
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{name} is responding"
 msgstr "{name} odpowiada"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is signed in again"
+msgstr "Ponownie zalogowano do {name}"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} needs you to sign in again"
+msgstr "{name} wymaga ponownego zalogowania"
 
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "{name} paused"
@@ -15673,6 +15685,7 @@ msgstr "Nie udało się rozpocząć importu"
 msgid "Failed to start test run"
 msgstr "Nie udało się uruchomić przebiegu testowego"
 
+#: src/features/chat/thread/use-connector-sign-in.ts
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "Nie udało się rozpocząć łączenia"
@@ -26968,6 +26981,10 @@ msgstr "Otwieranie strony. Może to potrwać do minuty."
 msgid "Opening the shared page…"
 msgstr "Otwieranie udostępnionej strony…"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Opening…"
+msgstr "Otwieranie…"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
 msgstr "System operacyjny"
@@ -33958,6 +33975,7 @@ msgstr "Prawy pasek boczny"
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
 #: src/features/marketing/components/landing-page.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -33995,6 +34013,10 @@ msgstr "Zalogować wiersz poleceń?"
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "Zaloguj się ponownie do {label}"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Sign in to {name}"
+msgstr "Zaloguj się do {name}"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."

@@ -59,6 +59,8 @@ const { autoState, groupState, modelState, prefsState, registry, skillState, too
             removesInstructionRead: false,
             /** The tools' own gates removed `procedure_read`. */
             removesProcedureRead: false,
+            /** The connectors the tools could not use, as `buildAgentTools` reports them. */
+            signedOut: undefined as { kind: "error" | "signed_out"; name: string; slug: string }[] | undefined,
             /** When set, the tools the run is given, in place of the rule-file tool. */
             tools: undefined as Record<string, unknown> | undefined,
         },
@@ -177,6 +179,7 @@ vi.mock("./lib/agent-tools", async (importOriginal) => {
                     permissionKeys: {},
                     ...(toolsState.refusedServers && { refusedServers: ["Quokka Docs"] }),
                     repeatable: [],
+                    ...(toolsState.signedOut && { signedOutConnectors: toolsState.signedOut }),
                     tools,
                 };
             },
@@ -313,6 +316,7 @@ beforeEach(async () => {
     toolsState.options = undefined;
     toolsState.refusedServers = false;
     toolsState.removesInstructionRead = false;
+    toolsState.signedOut = undefined;
 
     harness = lunoraTest(schema as never);
 
@@ -631,6 +635,36 @@ describe("runStreamingAgent: the owner's learned procedures", () => {
 
         expect(tools).not.toContain("procedure_read");
         expect(system).not.toContain("LEARNED PROCEDURES");
+    });
+});
+
+describe("runStreamingAgent: a connector the person has to sign in to again", () => {
+    it("tells the model one fixed line for each, and hands the note to the work after the run", async () => {
+        toolsState.allowTools = true;
+        toolsState.signedOut = [
+            { kind: "signed_out", name: "Notion", slug: "notion" },
+            { kind: "error", name: "Linear", slug: "linear" },
+        ];
+
+        await run();
+
+        const { system } = firstCall();
+
+        expect(system).toContain("The connector Notion is signed out, so its tools are not available. Tell the person to sign in again.");
+        expect(system).toContain(
+            "The connector Linear could not be reached, so its tools are not available. Tell the person to sign in again if it keeps failing.",
+        );
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ connectorStates: toolsState.signedOut });
+        expect(toolsState.options).toMatchObject({ reportSignedOutConnectors: true });
+    });
+
+    it("adds no line and no note when every connector was usable", async () => {
+        toolsState.allowTools = true;
+
+        await run();
+
+        expect(firstCall().system).not.toContain("The connector");
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).not.toHaveProperty("connectorStates");
     });
 });
 

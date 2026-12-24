@@ -1540,6 +1540,10 @@ msgstr "{name} を接続しました。"
 msgid "{name} connection activated"
 msgstr "{name} の接続を有効化しました"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} could not be reached"
+msgstr "{name}に接続できませんでした"
+
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} could not read the files."
 msgstr "{name} はファイルを読み込めませんでした。"
@@ -1572,6 +1576,14 @@ msgstr "{name} はオフラインです。そのコンピューターでデス�
 #: src/features/chat/thread/streaming-placeholder.tsx
 msgid "{name} is responding"
 msgstr "{name} が応答中です"
+
+#: src/features/chat/thread/connector-state-card.tsx
+msgid "{name} is signed in again"
+msgstr "{name}に再度サインインしました"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "{name} needs you to sign in again"
+msgstr "{name}への再サインインが必要です"
 
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx
 msgid "{name} paused"
@@ -15673,6 +15685,7 @@ msgstr "インポートを開始できませんでした"
 msgid "Failed to start test run"
 msgstr "テスト実行を開始できませんでした"
 
+#: src/features/chat/thread/use-connector-sign-in.ts
 #: src/features/settings/connectors/hooks/use-connector-actions.ts
 msgid "Failed to start the connection"
 msgstr "接続を開始できませんでした"
@@ -26968,6 +26981,10 @@ msgstr "ページを開いています。最大 1 分ほどかかることがあ
 msgid "Opening the shared page…"
 msgstr "共有ページを開いています…"
 
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Opening…"
+msgstr "開いています…"
+
 #: src/features/local-models/components/local-setup-guide.tsx
 msgid "Operating system"
 msgstr "オペレーティングシステム"
@@ -33958,6 +33975,7 @@ msgstr "サイドバーを右に"
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
 #: src/features/marketing/components/landing-page.tsx
 #: src/features/settings/components/chat/mcp/server-list.tsx
@@ -33995,6 +34013,10 @@ msgstr "コマンドラインにサインインしますか？"
 #: src/features/develop/components/failure-notice.tsx
 msgid "Sign in to {label} again"
 msgstr "{label} に再度サインイン"
+
+#: src/features/chat/thread/connector-sign-in-row.tsx
+msgid "Sign in to {name}"
+msgstr "{name}にサインイン"
 
 #: src/features/develop/components/guide-tab.tsx
 msgid "Sign in to an account to write a guide."

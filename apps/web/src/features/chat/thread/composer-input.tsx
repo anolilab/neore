@@ -118,6 +118,7 @@ import { composerSubmitIntent } from "./composer-submit-intent";
 import { isEditable, TextAttachmentEditorDialog } from "./composer-text-attachment-editor";
 import { quoteRestoreDraft } from "./composer-tiptap/extensions/quote-chip";
 import useComposerAutocomplete from "./composer-tiptap/use-composer-autocomplete";
+import ConnectorSignInNotice from "./connector-sign-in-notice";
 import interruptAndSend from "./interrupt-and-send";
 import { readChatMessages } from "./read-chat-messages";
 import ReplyCompleteAnnouncement from "./reply-complete-announcement";
@@ -2649,57 +2650,59 @@ const ComposerInput = ({
                 bannedWordError={bannedContent?.message ?? null}
                 bannedWordMatches={bannedWordMatches}
                 beforeInput={
-                    !compact &&
-                    (contextWarning || hasAttachments || hasAttachedReferences) && (
-                        <div className="space-y-2">
-                            {/* Context Warning Banner */}
-                            {contextWarning && (
-                                <div
-                                    className={cn(
-                                        "mx-2 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2",
-                                        contextWarning.level === "error"
-                                            ? "border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/30"
-                                            : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30",
-                                    )}
-                                >
-                                    {contextWarning.level === "error" ? (
-                                        <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
-                                    ) : (
-                                        <InfoIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                                    )}
-                                    <p
+                    <>
+                        {isThreadComposer && <ConnectorSignInNotice />}
+                        {!compact && (contextWarning || hasAttachments || hasAttachedReferences) && (
+                            <div className="space-y-2">
+                                {/* Context Warning Banner */}
+                                {contextWarning && (
+                                    <div
                                         className={cn(
-                                            "text-xs leading-relaxed",
-                                            contextWarning.level === "error" ? "text-red-800 dark:text-red-200" : "text-amber-800 dark:text-amber-200",
+                                            "mx-2 mt-2 flex items-start gap-2 rounded-lg border px-3 py-2",
+                                            contextWarning.level === "error"
+                                                ? "border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/30"
+                                                : "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30",
                                         )}
                                     >
-                                        {contextWarning.message}
-                                    </p>
-                                </div>
-                            )}
+                                        {contextWarning.level === "error" ? (
+                                            <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                                        ) : (
+                                            <InfoIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                                        )}
+                                        <p
+                                            className={cn(
+                                                "text-xs leading-relaxed",
+                                                contextWarning.level === "error" ? "text-red-800 dark:text-red-200" : "text-amber-800 dark:text-amber-200",
+                                            )}
+                                        >
+                                            {contextWarning.message}
+                                        </p>
+                                    </div>
+                                )}
 
-                            {/* Reference images strip — numbered "1, 2, 3..." badges so the order
+                                {/* Reference images strip — numbered "1, 2, 3..." badges so the order
                                 is visible to the user and matches what downstream tools forward. */}
-                            {hasAttachedReferences && (
-                                <ReferenceStrip className="mx-2 mt-2" onRemove={removeAttachedReference} references={attachedReferences} />
-                            )}
+                                {hasAttachedReferences && (
+                                    <ReferenceStrip className="mx-2 mt-2" onRemove={removeAttachedReference} references={attachedReferences} />
+                                )}
 
-                            {/* Attachments */}
-                            {hasAttachments && (
-                                <div className="mb-2 flex flex-wrap gap-2 px-2 pt-2">
-                                    {attachments.map((attachment) => (
-                                        <AttachmentItem
-                                            attachment={attachment}
-                                            key={attachment.id}
-                                            removeAttachment={removeAttachment}
-                                            retryAttachment={retryAttachment}
-                                            setEditingAttachmentId={setEditingAttachmentId}
-                                        />
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    )
+                                {/* Attachments */}
+                                {hasAttachments && (
+                                    <div className="mb-2 flex flex-wrap gap-2 px-2 pt-2">
+                                        {attachments.map((attachment) => (
+                                            <AttachmentItem
+                                                attachment={attachment}
+                                                key={attachment.id}
+                                                removeAttachment={removeAttachment}
+                                                retryAttachment={retryAttachment}
+                                                setEditingAttachmentId={setEditingAttachmentId}
+                                            />
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </>
                 }
                 canQueueWhileStreaming={isThreadComposer && !isComparisonValid}
                 currentThreadId={threadId}
