@@ -26,6 +26,8 @@ export interface BranchNode {
     createdAt: number;
     depth: number;
     expiresAt?: number; // Present if thread is temporary
+    /** A background command of the chat waits for its owner, at the latest until then (`isInputNeeded`). Owned threads only. */
+    inputNeededUntil?: number;
     /** Finished and waiting on nothing: shown with a quiet Idle marker, root threads only (`isIdleThread`). */
     isIdle?: boolean;
     isPinned?: boolean;

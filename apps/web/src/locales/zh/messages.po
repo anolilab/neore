@@ -2372,6 +2372,11 @@ msgstr "编码代理聊天在你的电脑上运行，无法共享。"
 msgid "A collection holds at most 25 chats."
 msgstr "一个集合最多包含 25 个对话。"
 
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer needs you"
+msgstr "你电脑上的一个命令需要你操作"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
 msgstr "提交需要一条提交信息。"
@@ -20040,6 +20045,10 @@ msgstr "输入图像"
 #: src/features/evals/components/case-fields.tsx
 msgid "Input is required"
 msgstr "请输入内容"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Input needed"
+msgstr "需要你操作"
 
 #: src/features/workflow/types/index.ts
 msgid "Input or generate images"

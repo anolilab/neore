@@ -281,6 +281,7 @@ const useThreadGroups = (
                 isIdle: isIdleThread(
                     {
                         awaitingInput: thread.awaitingInput,
+                        inputNeededUntil: thread.inputNeededUntil,
                         lastReplyAt: thread.lastReplyAt,
                         lastUserMessageAt: thread.lastUserMessageAt,
                         scheduled,
@@ -294,6 +295,7 @@ const useThreadGroups = (
                 createdAt: thread.createdAt ?? thread._creationTime,
                 depth,
                 expiresAt: thread.expiresAt,
+                inputNeededUntil: thread.inputNeededUntil,
                 isPinned: optimisticPin === undefined ? pinnedThreadsSet.has(threadId) : optimisticPin,
                 lastReplyAt: thread.lastReplyAt,
                 lastUserMessageAt: thread.lastUserMessageAt,

@@ -34,6 +34,7 @@ vi.mock("./tool-builder", () => {
             { available: true, category: "interaction", name: "askUser" },
             { available: true, category: "interaction", name: "requestSecret" },
             { available: true, category: "issue", name: "linkIssue" },
+            { available: true, category: "interaction", name: "waitForPerson" },
             { available: true, category: "pullRequest", name: "readPullRequest" },
             { available: true, category: "pullRequest", name: "mergePullRequest" },
             { available: true, category: "code", name: "codeExecution" },

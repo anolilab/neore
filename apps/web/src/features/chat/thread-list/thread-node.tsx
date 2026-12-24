@@ -92,7 +92,7 @@ import type { Elapsed } from "./lib/elapsed";
 import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { recordCurrentSearch } from "./lib/recent-searches";
-import { hasUnreadReply, isSnoozed } from "./lib/thread-state-rules";
+import { hasUnreadReply, isSnoozed, waitOf } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
 import SortableThreadItem from "./sortable-thread-item";
 import { selectSetShowManageTagsDialog, useThreadListUIStore } from "./stores/thread-list-ui-store";
@@ -372,7 +372,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isStreaming = node.status === "running";
     // Owner-only fields: absent on a thread shared with the caller, so none of the states below can show there.
     const linkedPullRequests = usePullRequestCount(node.threadId);
-    const needsYou = isStreaming ? undefined : node.awaitingInput;
+    const needsYou = waitOf(node, clock);
+    const needsYouLabels = { action: t`Input needed`, approval: t`Approval`, question: t`Question` };
+    const needsYouLabel = needsYou && needsYouLabels[needsYou];
     const isFailed = node.status === "error" && needsYou === undefined;
     const isUnread = hasUnreadReply(node, { isOpen: isActive, isStreaming });
     const { snoozedUntil } = node;
@@ -1008,6 +1010,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         {isFailed && <p className="text-destructive mt-1 text-xs">{t`Response failed - try again`}</p>}
                         {needsYou === "approval" && <p className="mt-1 text-xs">{t`Waiting for your approval`}</p>}
                         {needsYou === "question" && <p className="mt-1 text-xs">{t`Waiting for your answer`}</p>}
+                        {needsYou === "action" && <p className="mt-1 text-xs">{t`A command on your computer needs you`}</p>}
                     </TooltipContent>
                 </Tooltip>
 
@@ -1022,6 +1025,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 <span className="sr-only" role="status">
                     {needsYou === "approval" && t`Waiting for your approval`}
                     {needsYou === "question" && t`Waiting for your answer`}
+                    {needsYou === "action" && t`A command on your computer needs you`}
                 </span>
 
                 {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
@@ -1029,9 +1033,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     {node.participants !== undefined && sharedWith !== undefined && (
                         <ThreadParticipantsMark label={sharedWith} participants={node.participants} />
                     )}
-                    {needsYou !== undefined && (
-                        <span className={cn("text-[11.5px] font-medium", NEEDS_YOU_TEXT_CLASS)}>{needsYou === "approval" ? t`Approval` : t`Question`}</span>
-                    )}
+                    {needsYou !== undefined && <span className={cn("text-[11.5px] font-medium", NEEDS_YOU_TEXT_CLASS)}>{needsYouLabel}</span>}
                     <time className="text-muted-foreground text-xs tabular-nums" dateTime={new Date(lastActiveAt).toISOString()}>
                         {timeLabel}
                     </time>

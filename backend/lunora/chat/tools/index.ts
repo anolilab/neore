@@ -40,6 +40,7 @@ import imageGenerationTool from "./image-generation";
 import imageSearchTool from "./image-search";
 import knowledgeSearchTool from "./knowledge-search";
 import { linkIssueTool } from "./link-issue";
+import { waitForPersonTool } from "./wait-for-person";
 import { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
 import movieTvSearchTool from "./movie-tv-search";
 import messageWorkerTool from "./message-worker";
@@ -179,6 +180,7 @@ export {
 export { default as videoGenerationTool } from "./video-generation";
 export { default as videoSearchTool } from "./video-search";
 export { default as visionAnalysisTool } from "./vision-analysis";
+export { waitForPersonTool } from "./wait-for-person";
 export { default as weatherTool } from "./weather";
 export { default as webSearchTool } from "./web-search";
 export { default as wolframAlphaTool } from "./wolfram-alpha";
@@ -250,7 +252,6 @@ export enum ToolName {
     // Linking the chat to the issue it works on
     LinkIssue = "linkIssue",
     ListCurrencies = "listCurrencies",
-
     ListLanguages = "listLanguages",
 
     // Pull requests linked to the thread
@@ -258,21 +259,21 @@ export enum ToolName {
 
     // Sub-agent workers
     MessageWorker = "messageWorker",
+
     // Entertainment Tools
     MovieTvSearch = "movieTvSearch",
-
     MusicGeneration = "musicGeneration",
-    NearbyPlacesSearch = "nearbyPlacesSearch",
 
+    NearbyPlacesSearch = "nearbyPlacesSearch",
     // People & Company Search Tools
     PeopleSearch = "peopleSearch",
+
     ReadFailingChecks = "readFailingChecks",
     ReadPullRequest = "readPullRequest",
-
     RedditSearch = "redditSearch",
+
     // Saving a fact the user asked to be remembered, and deleting one they asked to be forgotten
     Remember = "remember",
-
     // Generative UI Tools
     RenderUI = "renderUI",
 
@@ -285,13 +286,13 @@ export enum ToolName {
 
     // Content Tools
     Retrieve = "retrieve",
+
     SaveSecretAsProviderKey = "saveSecretAsProviderKey",
     // Memory Tools
     ScheduleFollowUp = "scheduleFollowUp",
     SearchMemory = "searchMemory",
     SearchPastChats = "searchPastChats",
     SetMcpServerSecret = "setMcpServerSecret",
-
     // Sandbox Tools
     ShellExecution = "shellExecution",
 
@@ -299,27 +300,30 @@ export enum ToolName {
     SignInWithSavedLogin = "signInWithSavedLogin",
 
     SpotifySearch = "spotifySearch",
+
     StockChart = "stockChart",
     // Task Management Tools
     TaskList = "taskList",
-
     // Language Tools
     TextTranslate = "textTranslate",
 
     TrendingMovies = "trendingMovies",
+
     TrendingTv = "trendingTv",
-
     UnwatchPullRequest = "unwatchPullRequest",
+
     UpdateDesign = "updateDesign",
-
     UpdateDocument = "updateDocument",
-    UpdateSlide = "updateSlide",
 
+    UpdateSlide = "updateSlide",
     VideoGeneration = "videoGeneration",
 
     VideoSearch = "videoSearch",
+
     // Vision / Analysis Tools
     VisionAnalysis = "visionAnalysis",
+    // A background command on the person's computer waits for them
+    WaitForPerson = "waitForPerson",
 
     // Information Tools
     WatchPullRequest = "watchPullRequest",
@@ -432,6 +436,7 @@ export const getAllTools = () => {
         [ToolName.VideoGeneration]: videoGenerationTool,
         [ToolName.VideoSearch]: videoSearchTool,
         [ToolName.VisionAnalysis]: visionAnalysisTool,
+        [ToolName.WaitForPerson]: waitForPersonTool,
         [ToolName.WatchPullRequest]: watchPullRequestTool,
         [ToolName.Weather]: weatherTool,
         [ToolName.WebSearch]: webSearchTool,

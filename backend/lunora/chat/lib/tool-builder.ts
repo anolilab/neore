@@ -49,6 +49,7 @@ import {
     isToolAvailable,
     knowledgeSearchTool,
     linkIssueTool,
+    waitForPersonTool,
     listCurrenciesTool,
     listLanguagesTool,
     messageWorkerTool,
@@ -416,65 +417,67 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.ListCurrencies]: listCurrenciesTool,
     [ToolName.ListLanguages]: listLanguagesTool,
     [ToolName.MergePullRequest]: mergePullRequestTool,
-
     [ToolName.MessageWorker]: messageWorkerTool,
+
     // Entertainment Tools
     [ToolName.MovieTvSearch]: movieTvSearchTool,
     [ToolName.MusicGeneration]: musicGenerationTool,
     [ToolName.NearbyPlacesSearch]: nearbyPlacesSearchTool,
-
     // People & Company Search Tools
     [ToolName.PeopleSearch]: peopleSearchTool,
+
     [ToolName.ReadFailingChecks]: readFailingChecksTool,
     [ToolName.ReadPullRequest]: readPullRequestTool,
-
     [ToolName.RedditSearch]: redditSearchTool,
+
     // Saving a fact the user asked to be remembered, and deleting one they asked to be forgotten
     [ToolName.Remember]: rememberTool,
-
     // Generative UI Tools
     [ToolName.RenderUI]: renderUITool,
-    [ToolName.ReplyToReviewComment]: replyToReviewCommentTool,
 
+    [ToolName.ReplyToReviewComment]: replyToReviewCommentTool,
     // Asking the user for a secret, and spending it
     [ToolName.RequestSecret]: requestSecretTool,
+
     [ToolName.RerunFailedChecks]: rerunFailedChecksTool,
     // Content Tools
     [ToolName.Retrieve]: retrieveTool,
     [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
-
     // Memory Tools
     [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
+
     [ToolName.SearchMemory]: searchMemoryTool,
     [ToolName.SearchPastChats]: searchPastChatsTool,
     [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
     // Sandbox Tools
     [ToolName.ShellExecution]: shellExecutionTool,
     [ToolName.SignInWithSavedLogin]: signInWithSavedLoginTool,
-
     [ToolName.SpotifySearch]: spotifySearchTool,
+
     [ToolName.StockChart]: stockChartTool,
     // Task Management Tools
     [ToolName.TaskList]: taskListTool,
-
     // Language Tools
     [ToolName.TextTranslate]: textTranslateTool,
 
     [ToolName.TrendingMovies]: trendingMoviesTool,
+
     [ToolName.TrendingTv]: trendingTvTool,
-
     [ToolName.UnwatchPullRequest]: unwatchPullRequestTool,
-    [ToolName.UpdateDesign]: updateDesignTool,
 
+    [ToolName.UpdateDesign]: updateDesignTool,
     [ToolName.UpdateDocument]: updateDocumentTool,
 
     [ToolName.UpdateSlide]: updateSlideTool,
-    [ToolName.VideoGeneration]: videoGenerationTool,
 
+    [ToolName.VideoGeneration]: videoGenerationTool,
     [ToolName.VideoSearch]: videoSearchTool,
 
     // Vision / Analysis Tools
     [ToolName.VisionAnalysis]: visionAnalysisTool,
+
+    // In no mode's list either: only a run that can leave a command running on a paired computer offers it.
+    [ToolName.WaitForPerson]: waitForPersonTool,
 
     [ToolName.WatchPullRequest]: watchPullRequestTool,
     // Information Tools
@@ -534,6 +537,7 @@ const TOOLS_BY_CATEGORY = {
         ToolName.SetMcpServerSecret,
         ToolName.ScheduleFollowUp,
         ToolName.CreateAgent,
+        ToolName.WaitForPerson,
     ],
     issue: [ToolName.LinkIssue],
     knowledge: [ToolName.KnowledgeSearch],

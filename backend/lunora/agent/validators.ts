@@ -754,6 +754,8 @@ export const vThreadDocFields = {
     hasContextReset: v.optional(v.boolean()),
     // Written only by `chat/agent-switch.ts`, when a switch stores a handoff.
     hasHandoff: v.optional(v.boolean()),
+    // Written only by `chat/thread-state.ts` (snooze / unsnooze), which checks the caller owns the thread.
+    inputNeededUntil: v.optional(v.number()),
     // Written with the status write that ends a successful run, never by a client.
     lastReplyAt: v.optional(v.number()),
     // Written only by `agent/messages.ts#addMessagesHandler`, never by a client.
@@ -803,7 +805,6 @@ export const vThreadDocFields = {
     snapshotsEndedAt: v.optional(v.number()),
     // The newest snooze ordering, a choice or a wake (`agent/table-writes.ts#setThreadSnooze`, `#patchThread`).
     snoozeChosenAt: v.optional(v.number()),
-    // Written only by `chat/thread-state.ts` (snooze / unsnooze), which checks the caller owns the thread.
     snoozedUntil: v.optional(v.number()),
     status: vThreadStatus,
     // Written only by `agent/thread-summaries.ts` and `agent/branches.ts` (the edit bumps the epoch).

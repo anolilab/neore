@@ -113,6 +113,38 @@ export const AllSections: Story = {
     },
 };
 
+/** A command the assistant left running waits for the person: the chat says so while its reply goes on. */
+export const InputNeeded: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        threads: [
+                            THREADS.main,
+                            thread({
+                                _id: "0193c1b2-7d1e-7a3c-9f00-000000000041",
+                                inputNeededUntil: ago(-20 * MINUTE),
+                                status: "running",
+                                title: "Publish the package",
+                                updatedAt: ago(MINUTE),
+                            }),
+                        ],
+                    }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvasElement }) => {
+        const root = await sidebar(canvasElement);
+
+        await expect(await root.findByRole("link", { name: "Publish the package" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await root.findByText("Input needed", undefined, PAGE_WAIT)).toBeVisible();
+    },
+};
+
 /** A click on one section shows only that section; the open thread stays in view. */
 export const ArchivedOnly: Story = {
     play: async ({ canvasElement }) => {

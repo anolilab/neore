@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { customSnoozeUntil, hasUnreadReply, hasUnseenReply, isSnoozed, nextSnoozeChoiceAt, snoozeUntil } from "./thread-state-rules";
+import { customSnoozeUntil, hasUnreadReply, hasUnseenReply, isSnoozed, nextSnoozeChoiceAt, snoozeUntil,waitOf } from "./thread-state-rules";
 
 const idle = { isOpen: false, isStreaming: false };
 
@@ -88,5 +88,18 @@ describe("nextSnoozeChoiceAt", () => {
         const second = nextSnoozeChoiceAt(5_000_000);
 
         expect(second).toBeGreaterThan(first);
+    });
+});
+
+describe("waitOf", () => {
+    it("says a command waits for the owner even while the reply runs, until the command must have ended", () => {
+        expect(waitOf({ inputNeededUntil: 101, status: "running" }, 100)).toBe("action");
+        expect(waitOf({ inputNeededUntil: 101, status: "active" }, 100)).toBe("action");
+        expect(waitOf({ inputNeededUntil: 100, status: "running" }, 100)).toBeUndefined();
+    });
+
+    it("lets a pause go first, and shows none while a reply runs", () => {
+        expect(waitOf({ awaitingInput: "approval", inputNeededUntil: 101, status: "active" }, 100)).toBe("approval");
+        expect(waitOf({ awaitingInput: "question", status: "running" }, 100)).toBeUndefined();
     });
 });

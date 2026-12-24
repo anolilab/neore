@@ -924,6 +924,13 @@ describe("ThreadNode", () => {
         expect(screen.getByRole("button", { expanded: true, name: COLLAPSE_BRANCHES_NAME })).toBeTruthy();
     });
 
+    it("says a running chat needs input when a command it left running waits for the person", () => {
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, inputNeededUntil: Date.now() + 600_000, status: "running" }} />);
+
+        expect(screen.getByText("Input needed")).toBeTruthy();
+        expect(screen.getAllByText("A command on your computer needs you").length).toBeGreaterThan(0);
+    });
+
     it("announces a thread that starts waiting for the user, and clears when it stops", () => {
         const { rerender } = render(<ThreadNode {...baseProps} />);
         const region = screen.getByRole("status");

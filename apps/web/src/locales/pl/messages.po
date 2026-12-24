@@ -2372,6 +2372,11 @@ msgstr "Czat agenta kodującego działa na Twoim komputerze i nie można go udos
 msgid "A collection holds at most 25 chats."
 msgstr "Kolekcja może zawierać co najwyżej 25 czatów."
 
+#: src/features/chat/thread-list/thread-node.tsx
+#: src/features/notifications/lib/notification-labels.ts
+msgid "A command on your computer needs you"
+msgstr "Polecenie na twoim komputerze czeka na ciebie"
+
 #: src/features/chat/header/commit-reasons.ts
 msgid "A commit has a message."
 msgstr "Commit wymaga komunikatu."
@@ -20040,6 +20045,10 @@ msgstr "Obraz wejściowy"
 #: src/features/evals/components/case-fields.tsx
 msgid "Input is required"
 msgstr "Dane wejściowe są wymagane"
+
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Input needed"
+msgstr "Potrzebne działanie"
 
 #: src/features/workflow/types/index.ts
 msgid "Input or generate images"
