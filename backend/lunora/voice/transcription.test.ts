@@ -33,6 +33,15 @@ const { activeOrganization, binding, providerKeys, registry, sessionFrom, users 
     };
 });
 
+// The test identity has no sign-in session to place: its space is the personal one.
+vi.mock("../chat/lib/session-organization", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        readSessionOrganization: async () => {
+            return { kind: "personal" };
+        },
+    };
+});
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
@@ -98,6 +107,7 @@ const remainingSeconds = async (userId: string): Promise<number> =>
 
 beforeAll(async () => {
     registerModule(registry, "auth_functions", await import("../auth/functions"));
+    registerModule(registry, "auth_organization_policy", await import("../auth/organization-policy"));
     registerModule(registry, "lib_rate_limiter_mutations", await import("../lib/rate-limiter-mutations"));
     // Decrypting real BYOK ciphertext is not under test: answer with plaintext keys.
     registry.set(

@@ -33,6 +33,7 @@ import { authAction, authMutation, rateLimit } from "../lib/crpc";
 import { logger } from "../lib/logger";
 import type { ActionCtx } from "../_generated/server";
 import { getUtilityModelForUser } from "../chat/lib/model-filter-rules";
+import { sessionPolicySpace } from "../chat/lib/session-space";
 import { gatewayFetch } from "../lib/services";
 import type { BuilderDraft, BuilderWhitelist, RawBuilderDraft, RawBuilderResponse } from "./builder-logic";
 import {
@@ -226,7 +227,12 @@ const callModel = async <SCHEMA extends z.ZodType>(
     prompt: { prompt: string; system: string },
 ): Promise<z.infer<SCHEMA>> => {
     // Through the LLM gateway, so the call is metered and attributed like every other.
-    const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { userId }, DEFAULT_PROMPT_IMPROVEMENT_MODEL);
+    const model = await getUtilityModelForUser(
+        ctx,
+        gatewayFetch(ctx),
+        { space: await sessionPolicySpace(ctx, userId), userId },
+        DEFAULT_PROMPT_IMPROVEMENT_MODEL,
+    );
 
     const result = await generateText({
         maxOutputTokens: 6000,

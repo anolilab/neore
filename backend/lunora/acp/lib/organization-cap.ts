@@ -2,13 +2,14 @@
  * An organization's cap on coding agents on a paired computer. Their tools are approved on the computer, out of the
  * backend's reach, so an organization allows them only at the `auto` cap. Every way an agent is started or sent a turn
  * checks it: the worker path (`sub-agents/functions.ts`), a start from the web, a send, a switch, a context reset and the
- * pull-request guide.
+ * pull-request guide. An organization that lists the models its members may use (`models.allowed`) allows no such agent at all.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { getMemberByOrganizationAndUser } from "../../auth/lib/better-auth-queries";
 import { LEFT_ORGANIZATION_MESSAGE } from "../../auth/lib/organization-policy";
 import { readOrganizationPermissionCap } from "../../auth/lib/permission-cap-read";
+import { modelListOf, readRunPolicy } from "../../auth/lib/run-settings";
 
 export const HOST_NOT_UNDER_AUTO = "Your organization does not allow agents on your computer.";
 
@@ -40,7 +41,13 @@ export const hostOrganizationRefusalCode = async (
         return "left_organization";
     }
 
-    return (await readOrganizationPermissionCap(ctx, organizationId)) === "auto" ? null : "not_allowed";
+    if ((await readOrganizationPermissionCap(ctx, organizationId)) !== "auto") {
+        return "not_allowed";
+    }
+
+    // An agent on a computer calls a model of its own, out of the backend's reach, so an organization that lists the models its
+    // members may use cannot hold it to that list: it allows no such agent. A policy that cannot be read counts as a list.
+    return modelListOf(await readRunPolicy(ctx, userId, organizationId)).kind === "none" ? null : "not_allowed";
 };
 
 /** The message shown to the owner for {@link hostOrganizationRefusalCode}'s refusal, or `null`. */

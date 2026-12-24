@@ -14,6 +14,7 @@ import { authAction, rateLimit } from "../lib/crpc";
 import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { callOnShard } from "../lib/cross-shard";
 import { assertOk, fetchWithDeadline, HttpError } from "../lib/fetch-timeout";
 import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
@@ -59,7 +60,7 @@ const SCOPED_VECTOR_TOP_K = 100;
 const embedQuery = async (ctx: ActionCtx, query: string, userId: string): Promise<number[] | null> => {
     try {
         const { createGatewayEmbeddingModel, embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
-        const modelFilterRules = await loadModelFilterRules(ctx, userId);
+        const modelFilterRules = await loadModelFilterRules(ctx, userId, PERSONAL_SPACE);
 
         if (!embeddingModelAllowed(modelFilterRules)) {
             return null;

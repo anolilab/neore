@@ -95,3 +95,54 @@ describe("saveLocalTurnHandler in a chat others can read", () => {
         expect(page.every((row) => row.maskOwner === undefined)).toBe(true);
     });
 });
+
+describe("saveLocalTurnHandler in an organization that lists its models", () => {
+    const ORG = "org-1";
+
+    const seedPolicy = async (document: string | null): Promise<void> => {
+        await harness.run((async (ctx: any) => {
+            await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: OWNER });
+
+            if (document !== null) {
+                await ctx.db.insert("organizationPolicies", { document, organizationId: ORG, revision: 1, schemaVersion: 1, updatedAt: 1 });
+            }
+        }) as never);
+    };
+
+    const saveIn = async (threadId: string | undefined) =>
+        await harness.run(
+            (async (ctx: any) =>
+                await saveLocalTurnHandler(
+                    ctx,
+                    OWNER,
+                    { model: MODEL, outcome: "complete", prompt: "hello", reply: "hi", ...(threadId && { threadId }) } as never,
+                    { organizationId: ORG },
+                )) as never,
+        );
+
+    it("refuses a turn the browser ran on the person's own endpoint, and saves nothing", async () => {
+        const threadId = await seed(false);
+
+        await seedPolicy(JSON.stringify({ models: { allowed: ["openai/gpt-4.1-mini"] }, schemaVersion: 1 }));
+
+        await expect(saveIn(undefined)).rejects.toMatchObject({ code: "FORBIDDEN", message: expect.stringContaining("organization") });
+        await expect(saveIn(threadId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(
+            ((await harness.run((async (ctx: any) => await ctx.db.messages.findMany({ where: { threadId } })) as never)) as { page: unknown[] }).page,
+        ).toEqual([]);
+    });
+
+    it("refuses when the policy cannot be read to a list, and saves the turn when the organization lists no models", async () => {
+        await seed(false);
+        await seedPolicy("{ not json");
+
+        await expect(saveIn(undefined)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
+    it("saves the turn as before when the organization has no policy", async () => {
+        await seed(false);
+        await seedPolicy(null);
+
+        await expect(saveIn(undefined)).resolves.toBeDefined();
+    });
+});

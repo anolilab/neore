@@ -35,6 +35,7 @@ import { loadHomeOverview } from "../home/overview";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
@@ -341,7 +342,7 @@ export const runDailyBrief = internalAction
                 model: await withUserSensitiveTerms(
                     ctx,
                     userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId, PERSONAL_SPACE), userId }),
                 ),
                 prompt: buildBriefPrompt(inputs),
                 system: BRIEF_SYSTEM_PROMPT,

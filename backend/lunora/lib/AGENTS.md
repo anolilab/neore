@@ -4,7 +4,8 @@
 
 - **Background model calls follow the user's model filter rules.** `getUtilityModel`
   (`backend/lunora/lib/utility-model.ts`) takes the user's `modelFilterRules` in its
-  context (`loadModelFilterRules`; the type refuses a `userId` without them), picks the
+  context (`loadModelFilterRules(ctx, userId, space)`: the type refuses a `userId` without them, and a call without its
+  organization's space; `auth/AGENTS.md`), picks the
   first candidate the same predicate as the backup model allows, and hands the rules to the
   gateway (where `requireZDR` / `denyDataCollection` route). When none is allowed it throws
   `NoAllowedUtilityModelError` and the step is skipped (the low-risk classifier, which is

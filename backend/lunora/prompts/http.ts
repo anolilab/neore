@@ -3,6 +3,7 @@ import type { HttpActionCtx } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { getCurrentUserInternal } from "../auth/lib/helper";
+import { readSessionOrganization, sessionOrganizationArgs } from "../chat/lib/session-organization";
 import { promptsLogger } from "../lib/logger";
 
 /**
@@ -39,6 +40,8 @@ const optimizePromptHttpAction = async (context: HttpActionCtx, request: Request
         const result = await context.runAction(internal.prompts.functions.optimizePrompt, {
             content,
             improvementInstructions,
+            // From the sign-in, never from the body: the space whose model list applies.
+            ...sessionOrganizationArgs(await readSessionOrganization(context, user._id)),
             userId: user._id,
         });
 

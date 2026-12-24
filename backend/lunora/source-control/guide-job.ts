@@ -63,6 +63,8 @@ export const runCloudGuide = internalAction
         guideId: v.id("pullRequestGuides"),
         /** Set by `runJobOnce`: the claim key. */
         jobId: v.optional(v.string().max(MAX_LENGTH.id)),
+        /** The organization the request came from (`generateGuide`): its model list holds for the job's model. */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         userId: v.string().max(MAX_LENGTH.id),
     })
     .output(v.null())
@@ -102,7 +104,10 @@ export const runCloudGuide = internalAction
                 model: await withUserSensitiveTerms(
                     ctx,
                     userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                    await getUtilityModel(gatewayFetch(ctx), {
+                        rules: await loadModelFilterRules(ctx, userId, { organizationId: args.organizationId ?? null }),
+                        userId,
+                    }),
                 ),
                 prompt,
                 schema: guideOutputSchema,

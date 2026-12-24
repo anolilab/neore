@@ -21,6 +21,7 @@ import { chatLogger } from "../lib/logger";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "./lib/sensitive-terms-read";
+import { sessionPolicySpace } from "./lib/session-space";
 import { loadModelFilterRules } from "./lib/model-filter-rules";
 import { autocompleteContext, buildAutocompletePrompt, cleanCompletion, MAX_AUTOCOMPLETE_ARG_CHARS, MIN_AUTOCOMPLETE_CHARS } from "./lib/autocomplete";
 
@@ -75,7 +76,10 @@ export const suggestCompletion = authAction
                 model: await withUserSensitiveTerms(
                     ctx,
                     userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                    await getUtilityModel(gatewayFetch(ctx), {
+                        rules: await loadModelFilterRules(ctx, userId, await sessionPolicySpace(ctx, userId)),
+                        userId,
+                    }),
                 ),
                 prompt,
                 system,

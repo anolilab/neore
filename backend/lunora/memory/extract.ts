@@ -43,6 +43,8 @@ import {
 } from "./gate";
 import { withoutQuotedLines } from "../chat/lib/attached-text";
 import { loadModelFilterRules, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
+import type { PolicySpace } from "../chat/lib/policy-space";
+import { jobPolicySpace, OrganizationModelPolicyError, PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { lowReasoningUtilityOptions } from "../chat/lib/reasoning-options";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import { runAfterOnShard } from "../lib/shard-scheduler";
@@ -225,6 +227,14 @@ interface GateArgs {
 }
 
 /**
+ * The space of an extraction: its chat's, whose organization's model list also covers the model that reads the turn. The job runs on the
+ * sender's shard, which may not hold the chat (a collaborator's turn in the owner's), so the space the run resolved comes with it
+ * (`organizationId`, `policyUserId`). An extraction with no chat (a pasted fact, an import) works on the person's own memory.
+ */
+const extractionSpace = async (ctx: ActionContext, args: { organizationId?: string; policyUserId?: string; threadId?: Id<"threads"> }): Promise<PolicySpace> =>
+    args.threadId === undefined ? PERSONAL_SPACE : await jobPolicySpace(ctx, args.threadId, args);
+
+/**
  * Stage 2: one small structured yes/no call. Fails OPEN — a classifier outage
  * must degrade to "extract everything", never to "remember nothing".
  */
@@ -313,7 +323,7 @@ const runExtractionGate = async (ctx: ActionContext, args: GateArgs): Promise<Ga
                   gatewayFetch(ctx),
                   args,
                   heuristic.assistantQuestion,
-                  async () => await loadModelFilterRules(ctx, args.userId),
+                  async () => await loadModelFilterRules(ctx, args.userId, await extractionSpace(ctx, args)),
               )
             : heuristic;
 
@@ -528,7 +538,7 @@ export const extractMemories = internalAction
         let rules: ModelFilterRules;
 
         try {
-            rules = await loadModelFilterRules(ctx, args.userId);
+            rules = await loadModelFilterRules(ctx, args.userId, await extractionSpace(ctx, args));
             model = await withUserSensitiveTerms(
                 ctx,
                 args.userId,
@@ -542,7 +552,11 @@ export const extractMemories = internalAction
             // The user's model filters leave no background model to read the turn with: nothing is extracted.
             if (error instanceof NoAllowedUtilityModelError) {
                 // An unreadable rules read is transient: the turn must stay extractable on a retry, so it is not left marked processed.
-                if (error instanceof ModelFilterRulesUnavailableError && gate.processedKey !== undefined && gate.processedAttempt !== undefined) {
+                if (
+                    (error instanceof ModelFilterRulesUnavailableError || error instanceof OrganizationModelPolicyError) &&
+                    gate.processedKey !== undefined &&
+                    gate.processedAttempt !== undefined
+                ) {
                     await ctx
                         .runMutation(internal.lib.action_cache.removeIfAttempt, { attempt: gate.processedAttempt, key: gate.processedKey })
                         .catch(() => null);
@@ -1175,6 +1189,8 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
             try {
                 await ctx.scheduler.runAfter(0, internal.memory.compress.maybeCompressThreadMemories, {
                     botId: args.botId,
+                    ...(args.organizationId && { organizationId: args.organizationId }),
+                    ...(args.policyUserId && { policyUserId: args.policyUserId }),
                     threadId: args.threadId,
                     userId: args.userId,
                 });
@@ -1417,7 +1433,7 @@ export const regenerateMemoryEmbedding = internalAction
         }
 
         try {
-            const rules = await loadModelFilterRules(ctx, args.userId);
+            const rules = await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE);
             const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
             // The gateway would refuse the call: the memory is found by keyword.

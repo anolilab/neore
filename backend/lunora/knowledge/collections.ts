@@ -25,6 +25,7 @@ import { internalQuery } from "../_generated/server";
 import { isLockedWithoutProof } from "../agent/thread-passcode";
 import { requireOwnedThread, requireThreadPermission } from "../agent/thread-read-access";
 import { getMemberByOrganizationAndUser, getMembersByUserId } from "../auth/lib/better-auth-queries";
+import { modelListOf, readRunPolicy } from "../auth/lib/run-settings";
 import { callOnShard } from "../lib/cross-shard";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
@@ -635,6 +636,21 @@ export const resolveRetrievalScope = internalQuery
                 : Promise.resolve([]),
             collectionIds.length > 0 ? getMembersByUserId(ctx as never, userId) : Promise.resolve([]),
         ]);
+        // The space the run is in: another organization's shared collection reaches its model only if that organization lists no models.
+        const runOrganizationId = thread?.organizationId || thread?.capOrganizationId || null;
+        const foreignOrganizations = new Set(
+            collections
+                .filter((collection) => collection.userId !== userId && !!collection.organizationId && collection.organizationId !== runOrganizationId)
+                .map((collection) => collection.organizationId as string),
+        );
+        const withheld = new Set<string>();
+
+        for (const organizationId of foreignOrganizations) {
+            if (modelListOf(await readRunPolicy(ctx, userId, organizationId)).kind !== "none") {
+                withheld.add(organizationId);
+            }
+        }
+
         const plan = planRetrievalScope(
             {
                 projectCollectionIds: projectCollectionLinks.map((link) => link.collectionId),
@@ -645,6 +661,7 @@ export const resolveRetrievalScope = internalQuery
             collections,
             userId,
             new Set(memberships.map((member) => member.organizationId)),
+            withheld,
         );
         const collectionFiles = await Promise.all(
             plan.ownCollectionIds.map(

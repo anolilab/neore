@@ -61,6 +61,8 @@ import { gatewayFetch } from "../lib/services";
 import { getUtilityModel, NO_ALLOWED_UTILITY_MODEL_MESSAGE, NoAllowedUtilityModelError } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "./lib/sensitive-terms-read";
 import { loadSharedModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "./lib/model-filter-rules";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError, threadPolicySpace } from "./lib/policy-space";
+import { sessionPolicySpace } from "./lib/session-space";
 import { MAX_LENGTH } from "../lib/validators";
 import { chargeRound, hasRoundAllowance, loadTaskAccount } from "../tasks/account";
 import { getModelContextWindow } from "./lib/auto-continue";
@@ -574,7 +576,10 @@ export const beginSwitchSummary = internalMutation
 export type Summarise = (older: HandoffTurn[], omittedEarlier: boolean, limits?: HandoffLimits) => Promise<string>;
 
 export const summariseWith =
-    (ctx: Parameters<typeof gatewayFetch>[0] & Pick<ActionCtx, "runQuery">, who: { threadId: string; userId: string }): Summarise =>
+    (
+        ctx: Parameters<typeof gatewayFetch>[0] & Pick<ActionCtx, "runQuery">,
+        who: { organizationId?: string | null; sessionUnknown?: boolean; threadId: string; userId: string },
+    ): Summarise =>
     async (older, omittedEarlier, limits) => {
         try {
             // The history is the owner's and the switch is the caller's, so a model must satisfy both users' rules.
@@ -584,8 +589,17 @@ export const summariseWith =
                 throw new Error("thread not found");
             }
 
-            const rules = await loadSharedModelFilterRules(ctx, who.userId, thread.userId);
-            const model = await withUserSensitiveTerms(ctx, who.userId, await getUtilityModel(gatewayFetch(ctx), { ...who, rules }));
+            const rules = await loadSharedModelFilterRules(
+                ctx,
+                who.userId,
+                thread.userId,
+                await threadPolicySpace(ctx, who.threadId, who.organizationId, undefined, who.sessionUnknown),
+            );
+            const model = await withUserSensitiveTerms(
+                ctx,
+                who.userId,
+                await getUtilityModel(gatewayFetch(ctx), { rules, threadId: who.threadId, userId: who.userId }),
+            );
             const { text } = await generateText({
                 maxOutputTokens: (limits ?? DEFAULT_HANDOFF_LIMITS).summaryMaxTokens,
                 model,
@@ -601,6 +615,10 @@ export const summariseWith =
             return text;
         } catch (error) {
             // The user's own settings said no: a refusal they can read and act on, not a server fault.
+            if (error instanceof OrganizationModelPolicyError) {
+                throw new LunoraError("BAD_REQUEST", ORGANIZATION_MODEL_POLICY_MESSAGE);
+            }
+
             if (error instanceof ModelFilterRulesUnavailableError) {
                 throw new LunoraError("BAD_REQUEST", MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE);
             }
@@ -745,11 +763,19 @@ export const switchThreadAgent = authAction
             runQuery: async (reference, runArgs) => await ctx.runQuery(reference as never, runArgs as never),
         };
 
+        // The space the person works in, from the request's own sign-in (a grant's is no `activeOrganization`): the summary's model is
+        // held to its organization's model list on a chat with none of its own, and a sign-in that cannot be placed is refused there.
+        const session = await sessionPolicySpace(ctx, userId);
         const result = await runAgentSwitch(
             runner,
             { ...args, userId },
-            summariseWith(ctx, { threadId: args.threadId, userId }),
-            ctx.user.activeOrganization?.id,
+            summariseWith(ctx, {
+                organizationId: session.organizationId,
+                sessionUnknown: session.organizationUnknown === true,
+                threadId: args.threadId,
+                userId,
+            }),
+            session.organizationId ?? undefined,
         );
 
         ctx.log.event("chat.switch_thread_agent", { forked: result.forkedThreadId !== undefined, switched: result.switched, targetKind: args.target.kind });

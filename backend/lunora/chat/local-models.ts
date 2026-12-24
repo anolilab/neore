@@ -21,6 +21,7 @@ import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx as MutationContext } from "../_generated/server";
 import { callerSessionMarks } from "../auth/lib/caller-session";
+import { modelListOf, policyOrganizationOf, readRunPolicy } from "../auth/lib/run-settings";
 import { syncActiveAgent } from "../agent/agent-switch";
 import { getThreadRow } from "../agent/branch-rows";
 import { saveEditedSiblingHandler } from "../agent/branches";
@@ -29,6 +30,7 @@ import { maskRowsOnThisShard } from "./sensitive-terms-store";
 import { insertThread, patchThread, takeThreadRunSeq } from "../agent/table-writes";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
+import { ORGANIZATION_ENDPOINT_MESSAGE } from "./lib/custom-providers";
 import type { ThreadPermissionMode } from "./lib/thread-permission-mode";
 import { isWorkerThread } from "../sub-agents/functions";
 import { storedRetentionHours } from "../lib/temporary-retention";
@@ -96,7 +98,16 @@ export const saveLocalTurnHandler = async (
     userId: string,
     args: SaveLocalTurnArgs,
     /** What the caller's sign-in marks (`auth/lib/caller-session.ts#callerSessionMarks`): the prompt is saved with them, as `/chat/start` saves theirs. */
-    { newThreadMode, sessionMarks = {} }: { newThreadMode?: ThreadPermissionMode; sessionMarks?: NotTypedMarks } = {},
+    {
+        newThreadMode,
+        organizationId,
+        sessionMarks = {},
+    }: {
+        newThreadMode?: ThreadPermissionMode;
+        /** The organization the caller's sign-in is in: the space of a new chat, whose model list a model of the person's own endpoint is outside. */
+        organizationId?: string | null;
+        sessionMarks?: NotTypedMarks;
+    } = {},
 ): Promise<SaveLocalTurnResult> => {
     // The browser sends what the person typed or said; hidden characters never become a saved turn.
     const prompt = stripHiddenText(args.prompt).text;
@@ -113,6 +124,14 @@ export const saveLocalTurnHandler = async (
 
     if (args.branch && !args.threadId) {
         throw new LunoraError("BAD_REQUEST", "Regenerate and edit need a thread");
+    }
+
+    // The browser ran this turn on the person's own endpoint, which the gateway's filter never sees: an organization that lists the
+    // models its members may use is outside it, so the turn is not saved there. A policy that cannot be read counts as a list.
+    const spaceOf = policyOrganizationOf(args.threadId ? await ctx.db.get("threads", args.threadId) : null, organizationId);
+
+    if (spaceOf !== null && modelListOf(await readRunPolicy(ctx, userId, spaceOf)).kind !== "none") {
+        throw new LunoraError("FORBIDDEN", ORGANIZATION_ENDPOINT_MESSAGE);
     }
 
     const now = Date.now();
@@ -306,7 +325,11 @@ export const saveLocalTurn = authMutation
     .mutation(async ({ args, ctx }) => {
         // A new thread starts in the owner's default mode (`ownerNewChatMode`); a turn on an existing thread keeps its own.
         const newThreadMode = args.threadId === undefined ? await ownerNewChatMode(ctx, ctx.user.userId, () => callerRestrictsFull(ctx)) : undefined;
-        const result = await saveLocalTurnHandler(ctx, ctx.user.userId, args, { newThreadMode, sessionMarks: await callerSessionMarks(ctx) });
+        const result = await saveLocalTurnHandler(ctx, ctx.user.userId, args, {
+            newThreadMode,
+            organizationId: ctx.user.activeOrganization?.id ?? null,
+            sessionMarks: await callerSessionMarks(ctx),
+        });
 
         ctx.log.event("chat.save_local_turn", { branched: args.branch !== undefined, newThread: args.threadId === undefined, outcome: args.outcome });
 

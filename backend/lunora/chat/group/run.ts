@@ -59,6 +59,7 @@ import {
     finishRun,
     loadRunContext,
     resolveRunModel,
+    threadPolicySpace,
     resumeApprovedRun,
     discardRunSecrets,
     setDispatchOrigin,
@@ -281,12 +282,13 @@ const runSpeaker = async (
     let mcpClients: MCPClient[] = [];
 
     try {
-        const modelFilterRules = await loadModelFilterRules(ctx, turn.userId);
+        // The rules of the thread's space, the organization's model list included (a speaker is one run of the chat).
+        const modelFilterRules = await loadModelFilterRules(ctx, turn.userId, await threadPolicySpace(ctx, turn.threadId, turn.organizationId));
         const skillModel = resolveSkillModel(turn.baseModel, speaker.config?.preferredModel, (id) => MODEL_LOOKUP.get(id), turn.isAnonymous);
         // The Workers AI default cannot keep to a region rule: a user with one runs on a default their rules allow.
         const model = isDefaultChatModel(skillModel) ? defaultModelUnderRules(skillModel, modelFilterRules, readsImagesAndCallsTools) : skillModel;
         const searchMode = (speaker.config?.searchMode ?? turn.searchMode) as SearchMode;
-        const { allowTools, customProvider } = await resolveRunModel(ctx, model, turn.userId);
+        const { allowTools, customProvider } = await resolveRunModel(ctx, model, turn.userId, modelFilterRules);
 
         const toolResult = allowTools
             ? await buildAgentTools(ctx, {
@@ -863,7 +865,7 @@ export const runGroupTurn = async (ctx: ActionCtx, input: GroupTurnInput, config
             ctx,
             gateway: gatewayFetch(ctx),
             history,
-            loadRules: async () => await loadModelFilterRules(ctx, userId),
+            loadRules: async () => await loadModelFilterRules(ctx, userId, await threadPolicySpace(ctx, threadId, input.organizationId)),
             participants,
             threadId,
             userId,

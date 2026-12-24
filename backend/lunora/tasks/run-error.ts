@@ -30,7 +30,7 @@ export const stopsRecurrence = (error: unknown): boolean => isAgentRunError(erro
  * payloads). The raw error is logged by the caller.
  */
 export const taskErrorMessage = (error: unknown, model: string | undefined): string => {
-    if (error instanceof TaskRunError || isAgentRunError(error, "left-organization")) {
+    if (error instanceof TaskRunError || isAgentRunError(error, "left-organization") || isAgentRunError(error, "organization-policy")) {
         return error.message;
     }
 

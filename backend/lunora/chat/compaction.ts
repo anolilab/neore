@@ -9,7 +9,7 @@
  *   when the thread was last active, and when the standing compaction was made. It is read on demand, not live:
  *   a live query would re-run on every streamed row.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import { leafRowOf } from "../agent/agent-switch";
@@ -19,6 +19,8 @@ import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { chargeCompactionCall } from "./lib/compaction-quota";
 import { isLocalBrowserModel, loadCustomProviders } from "./lib/local-turn";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE } from "./lib/policy-space";
+import { sessionPolicySpace } from "./lib/session-space";
 import { throwUnlessGranted, threadGateOutcome } from "./lib/thread-gate";
 
 export const compactThread = authAction
@@ -35,6 +37,14 @@ export const compactThread = authAction
 
         throwUnlessGranted(gate.outcome, "Access denied to this thread");
 
+        // The space the call is in, from the request's own sign-in (a grant's is no `activeOrganization`): the chat's organization, else the
+        // one the person works in. A sign-in that cannot be placed, on a chat with none of its own, is refused.
+        const space = await sessionPolicySpace(ctx, userId, threadId, true);
+
+        if (space.organizationUnknown) {
+            throw new LunoraError("BAD_REQUEST", ORGANIZATION_MODEL_POLICY_MESSAGE);
+        }
+
         const outcome = await compactThreadContext(ctx, {
             // Charged only once a model call is certain: a thread with nothing to fold, or a busy one, costs nothing.
             beforeFirstCall: async () => {
@@ -42,8 +52,7 @@ export const compactThread = authAction
 
                 await chargeCompactionCall(ctx, { _id: userId, isAnonymous: flags.isAnonymous, plan: plan ?? null, role: role ?? null });
             },
-            // The space the person works in: an unfiled chat is read in it by their runs (`policyOrganizationOf`).
-            organizationId: ctx.user.activeOrganization?.id,
+            organizationId: space.organizationId,
             threadId,
             userId,
         });

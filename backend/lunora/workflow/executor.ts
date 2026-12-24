@@ -18,6 +18,7 @@ import type { ActionCtx as ActionContext } from "../_generated/server";
 import { backupFilterRejection } from "../chat/lib/backup-model";
 import { GatewayLanguageModel } from "../chat/lib/gateway-language-model";
 import { loadModelFilterRules, MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE, ModelFilterRulesUnavailableError } from "../chat/lib/model-filter-rules";
+import { ORGANIZATION_MODEL_POLICY_MESSAGE, OrganizationModelPolicyError } from "../chat/lib/policy-space";
 import { throwPaused } from "../chat/lib/pause-scope";
 import { authAction, internalAction, rateLimit } from "../lib/crpc";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
@@ -94,7 +95,7 @@ const generateOnGateway = async (ctx: Pick<ActionContext, "runQuery">, gateway: 
     }
 
     const definition = MODEL_LOOKUP.get(request.modelId)!;
-    const rules = await loadModelFilterRules(ctx, request.userId);
+    const rules = await loadModelFilterRules(ctx, request.userId, { organizationId: request.orgId ?? null });
 
     return await generateText({
         abortSignal: AbortSignal.timeout(GATEWAY_NODE_TIMEOUT_MS),
@@ -123,8 +124,12 @@ const generateOnGateway = async (ctx: Pick<ActionContext, "runQuery">, gateway: 
  * provider's own SDK never passes the gateway, which is where the filters are otherwise enforced, so it is checked
  * here before the call. Read fail-closed (`loadModelFilterRules`).
  */
-export const directModelRefusal = async (ctx: Pick<ActionContext, "runQuery">, userId: string, modelId: string): Promise<string | undefined> =>
-    refusalUnder(await loadModelFilterRules(ctx, userId), modelId);
+export const directModelRefusal = async (
+    ctx: Pick<ActionContext, "runQuery">,
+    userId: string,
+    orgId: string | undefined,
+    modelId: string,
+): Promise<string | undefined> => refusalUnder(await loadModelFilterRules(ctx, userId, { organizationId: orgId ?? null }), modelId);
 
 /** Why `rules` exclude `modelId`, or `undefined` when they allow it. An id the registry does not know cannot be checked, so it is refused while any rule is active. */
 const refusalUnder = (rules: ModelFilterRules, modelId: string): string | undefined => {
@@ -146,8 +151,12 @@ export const AI_NODE_DEFAULT_MODEL = DEFAULT_TEXT_TO_TEXT_MODEL;
  * The model an AI node runs on: the one it names, else the default, moved to the first fallback the runner's rules
  * allow when they exclude it (`defaultModelUnderRules`), as a chat on the default model would be. Read fail-closed.
  */
-export const aiNodeModel = async (ctx: Pick<ActionContext, "runQuery">, userId: string, model: string | undefined): Promise<string> =>
-    model ?? defaultModelUnderRules(AI_NODE_DEFAULT_MODEL, await loadModelFilterRules(ctx, userId));
+export const aiNodeModel = async (
+    ctx: Pick<ActionContext, "runQuery">,
+    userId: string,
+    orgId: string | undefined,
+    model: string | undefined,
+): Promise<string> => model ?? defaultModelUnderRules(AI_NODE_DEFAULT_MODEL, await loadModelFilterRules(ctx, userId, { organizationId: orgId ?? null }));
 
 /** The most output tokens a node may ask for. */
 export const MAX_NODE_OUTPUT_TOKENS = 32_768;
@@ -162,7 +171,12 @@ export const nodeMaxTokens = (maxTokens: number | undefined): number | undefined
  * an earlier clip or image. Read fail-closed (`loadModelFilterRules`). The per-node checks stay: the rules may change
  * while a long run is in flight.
  */
-export const workflowModelRefusals = async (ctx: Pick<ActionContext, "runQuery">, userId: string, nodes: ReadonlyArray<WorkflowNode>): Promise<string[]> => {
+export const workflowModelRefusals = async (
+    ctx: Pick<ActionContext, "runQuery">,
+    userId: string,
+    orgId: string | undefined,
+    nodes: ReadonlyArray<WorkflowNode>,
+): Promise<string[]> => {
     const aiNodes = nodes.filter((node) => node.type === "ai");
 
     if (aiNodes.length === 0) {
@@ -172,8 +186,12 @@ export const workflowModelRefusals = async (ctx: Pick<ActionContext, "runQuery">
     let rules: ModelFilterRules;
 
     try {
-        rules = await loadModelFilterRules(ctx, userId);
+        rules = await loadModelFilterRules(ctx, userId, { organizationId: orgId ?? null });
     } catch (error) {
+        if (error instanceof OrganizationModelPolicyError) {
+            return [ORGANIZATION_MODEL_POLICY_MESSAGE];
+        }
+
         if (error instanceof ModelFilterRulesUnavailableError) {
             return [MODEL_FILTER_RULES_UNAVAILABLE_MESSAGE];
         }
@@ -233,7 +251,7 @@ const executeAINode = async (
     }
 
     try {
-        const modelId = await aiNodeModel(run.ctx, run.userId, data.model);
+        const modelId = await aiNodeModel(run.ctx, run.userId, run.orgId, data.model);
 
         if (runsOnGatewayOnly(modelId)) {
             const result = await generateOnGateway(run.ctx, run.gateway, {
@@ -251,7 +269,7 @@ const executeAINode = async (
             return { output: result.text, success: true, usage: { completionTokens, promptTokens, totalTokens: promptTokens + completionTokens } };
         }
 
-        const refusal = await directModelRefusal(run.ctx, run.userId, modelId);
+        const refusal = await directModelRefusal(run.ctx, run.userId, run.orgId, modelId);
 
         if (refusal) {
             return { error: refusal, success: false };
@@ -444,6 +462,7 @@ const executeUpscaleNode = async (
             enhanceFace: data.enhanceFace ?? false,
             imageUrl,
             model: resolveWorkflowModel("upscale", data.model),
+            organizationId: context.orgId ?? null,
             scale: data.scale ?? 2,
             threadId: "workflow",
             userId,
@@ -789,6 +808,7 @@ const executeTranscriptionNode = async (
             audioUrl,
             language: data.language,
             model: resolveWorkflowModel("transcription", data.model),
+            organizationId: context.orgId ?? null,
             threadId: "workflow",
             userId,
         });
@@ -880,6 +900,7 @@ const executeBackgroundRemovalNode = async (
             backgroundColor: data.backgroundColor,
             imageUrl,
             model: data.model,
+            organizationId: context.orgId ?? null,
             outputFormat: data.outputFormat,
             refineMask: data.refineMask,
             threadId: "workflow",
@@ -1106,7 +1127,10 @@ export const executeWorkflow = authAction
         const account = await resolveRunAccount(context, userId);
 
         // Checked before any node runs, so a run that cannot finish never bills an earlier clip.
-        const inputErrors = [...workflowRunErrors(account, workflowContent), ...(await workflowModelRefusals(context, userId, workflowContent.nodes))];
+        const inputErrors = [
+            ...workflowRunErrors(account, workflowContent),
+            ...(await workflowModelRefusals(context, userId, account.orgId, workflowContent.nodes)),
+        ];
 
         if (inputErrors.length > 0) {
             throw new LunoraError("BAD_REQUEST", inputErrors.join("; "));

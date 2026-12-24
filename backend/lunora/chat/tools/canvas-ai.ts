@@ -86,6 +86,7 @@ For generate_element, add the result as a FabricImage object in the canvas JSON 
                     imageSize: "1:1",
                     model: MEDIA_DEFAULT_MODELS.image,
                     numImages: 1,
+                    ...(context.organizationId && { policyOrganizationId: context.organizationId }),
                     prompt,
                     threadId: context.threadId,
                     userId: context.userId,

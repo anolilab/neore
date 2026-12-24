@@ -19,7 +19,7 @@ const { charge, enqueue, generateObject, hostRead, registry, rulesFlag, sessionF
         generateObject: vi.fn(),
         hostRead: vi.fn(),
         registry: new Map<string, unknown>(),
-        rulesFlag: { noModel: false, unreadable: false },
+        rulesFlag: { noModel: false, spaces: [] as unknown[], unreadable: false },
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId
                 ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, plan: null, role: null, userId: context.auth.userId }
@@ -44,12 +44,24 @@ vi.mock("../lib/utility-model", async (importOriginal) => {
     };
 });
 
+// The test identity has no sign-in session to place: its space is the personal one.
+vi.mock("../chat/lib/session-organization", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        readSessionOrganization: async () => {
+            return { kind: "personal" };
+        },
+    };
+});
+
 vi.mock("../chat/lib/model-filter-rules", async (importOriginal) => {
     const original = await importOriginal<typeof import("../chat/lib/model-filter-rules")>();
 
     return {
         ...original,
         loadModelFilterRules: async (...args: Parameters<typeof original.loadModelFilterRules>) => {
+            rulesFlag.spaces.push(args[2]);
+
             if (rulesFlag.unreadable) {
                 throw new original.ModelFilterRulesUnavailableError();
             }
@@ -203,6 +215,7 @@ afterEach(() => {
     users.clear();
     rulesFlag.unreadable = false;
     rulesFlag.noModel = false;
+    rulesFlag.spaces = [];
 
     for (const mock of [charge, enqueue, generateObject, hostRead]) {
         mock.mockReset();
@@ -323,6 +336,16 @@ describe("runCloudGuide", () => {
 
         expect(guide).toMatchObject({ headSha: MOVED, status: "ready", summary: "Adds a thing." });
         expect(guide?.stops.map((stop: Row) => stop.title)).toEqual(["Core"]);
+    });
+
+    it("holds the model call to the organization the request came from, which is not the job's own", async () => {
+        const guideId = await reserved();
+
+        hostRead.mockResolvedValue(pullRequest(MOVED));
+        generateObject.mockResolvedValue({ object: ANSWER });
+        await harness.action(async (ctx: any) => await ctx.runAction(runCloudGuide, { guideId, organizationId: "org-1", userId: MEMBER }));
+
+        expect(rulesFlag.spaces).toContainEqual({ organizationId: "org-1" });
     });
 
     it.each([

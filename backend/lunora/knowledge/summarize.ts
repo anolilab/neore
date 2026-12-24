@@ -18,6 +18,7 @@ import z from "zod/v4";
 import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 
 ("use node");
@@ -53,7 +54,7 @@ export const resummarizeFile = internalAction
             const model = await withUserSensitiveTerms(
                 ctx,
                 file.userId,
-                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, file.userId), userId: file.userId }),
+                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, file.userId, PERSONAL_SPACE), userId: file.userId }),
             );
 
             const result = await generateText({
@@ -140,7 +141,7 @@ export const summarizeCollection = internalAction
             const model = await withUserSensitiveTerms(
                 ctx,
                 userId,
-                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId), userId }),
+                await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, userId, PERSONAL_SPACE), userId }),
             );
 
             const result = await generateText({

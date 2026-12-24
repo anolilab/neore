@@ -17,6 +17,7 @@ import { fetchWithTimeout, isSafeUrl } from "../chat/tools/utilities";
 import { MARKDOWN_EXTRACTION_MAX_BYTES, MAX_EXTRACTION_DOCUMENT_BYTES, MAX_EXTRACTION_DOCUMENT_MEGABYTES } from "../lib/document-limits";
 import { FETCH_TIMEOUT_LONG_MS } from "../lib/fetch-timeout";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { gatewayFetch, isServiceBound, serviceFetch, type ServicesContext } from "../lib/services";
 import { readStoredObject } from "../lib/storage-read";
 import {
@@ -287,7 +288,7 @@ export const ingestFile = internalAction
             // 5. Generate embeddings for all chunks via LLM Gateway. Rules that refuse the embedding model leave the
             // file to keyword search: its chunks are saved without vectors rather than the file failing.
             const { createGatewayEmbeddingModel, embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
-            const modelFilterRules = await loadModelFilterRules(ctx, args.userId);
+            const modelFilterRules = await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE);
             let embeddings: (number[] | null)[] = chunks.map(() => null);
 
             if (embeddingModelAllowed(modelFilterRules)) {
@@ -366,7 +367,7 @@ export const ingestFile = internalAction
                 const model = await withUserSensitiveTerms(
                     ctx,
                     args.userId,
-                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, args.userId), userId: args.userId }),
+                    await getUtilityModel(gatewayFetch(ctx), { rules: await loadModelFilterRules(ctx, args.userId, PERSONAL_SPACE), userId: args.userId }),
                 );
 
                 const summaryResult = await generateText({

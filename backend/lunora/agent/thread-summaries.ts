@@ -67,6 +67,7 @@ import { vDeviceTaintSource } from "../devices/validators";
 import { claimedAtOf, claimFence, releaseClaim } from "../lib/claim-once";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { threadPolicySpace } from "../chat/lib/policy-space";
 import { gatewayFetch } from "../lib/services";
 import { isThreadLocked } from "../lib/thread-lock";
 import { getUtilityModel } from "../lib/utility-model";
@@ -595,6 +596,8 @@ export const summariseTranscript = async (
     args: {
         /** Runs once the utility model is resolved, just before the call: a charge for the call goes here, not before a model that cannot be used. */
         beforeCall?: () => Promise<void>;
+        /** The organization the run started in, for a chat with none of its own (`policyOrganizationOf`). */
+        organizationId?: string | null;
         previous: string | undefined;
         signal?: AbortSignal;
         threadId: Id<"threads">;
@@ -606,7 +609,7 @@ export const summariseTranscript = async (
         ctx,
         args.userId,
         await getUtilityModel(gatewayFetch(ctx), {
-            rules: await loadModelFilterRules(ctx, args.userId),
+            rules: await loadModelFilterRules(ctx, args.userId, await threadPolicySpace(ctx, args.threadId, args.organizationId)),
             threadId: args.threadId,
             userId: args.userId,
         }),
@@ -672,6 +675,7 @@ export const runThreadSummary = internalAction
 
         try {
             summary = await summariseTranscript(ctx, {
+                ...(args.organizationId && { organizationId: args.organizationId }),
                 previous: job.previousSummary,
                 threadId: args.threadId,
                 transcript: job.transcript,

@@ -43,6 +43,22 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 vi.mock("ai", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("ai")>()), generateText };
 });
+// The thread's space is not what these tests are about: a personal one, so no organization's model list is read.
+const policySpaceCalls = vi.hoisted(() => [] as unknown[][]);
+
+vi.mock("../chat/lib/policy-space", async (importOriginal) => {
+    return {
+        ...(await importOriginal<Record<string, unknown>>()),
+        jobPolicySpace: async () => {
+            return { organizationId: null };
+        },
+        threadPolicySpace: async (...args: unknown[]) => {
+            policySpaceCalls.push(args.slice(1));
+
+            return { organizationId: null };
+        },
+    };
+});
 vi.mock("../chat/lib/model-filter-rules", () => {
     return {
         loadModelFilterRules: async () => {
@@ -410,6 +426,14 @@ describe("compacting a thread", () => {
         expect(outcome).toStrictEqual({ compacted: false, reason: "nothing" });
         expect(await stored()).toHaveLength(0);
         expect(generateText).not.toHaveBeenCalled();
+    });
+
+    it("holds the summary's model to the organization the run started in, for a chat with none of its own", async () => {
+        await seedThread(TURNS);
+        policySpaceCalls.length = 0;
+        await compact({ organizationId: "org-1" });
+
+        expect(policySpaceCalls).toContainEqual([threadId, "org-1"]);
     });
 
     it("folds a long thread from its recent window, so the cover lands where the context builder reads it", async () => {

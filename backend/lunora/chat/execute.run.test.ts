@@ -227,6 +227,8 @@ let harness: Harness;
 let ids: { messageId: string; streamId: string; threadId: string };
 
 beforeAll(async () => {
+    // No organization of these tests lists models.
+    registerModule(registry, "auth_organization_policy", await import("../auth/organization-policy"));
     registerModule(registry, "agent_branches", await import("../agent/branches"));
     registerModule(registry, "agent_context_reset_read", await import("../agent/context-reset-read"));
     registerModule(registry, "agent_messages", await import("../agent/messages"));

@@ -58,6 +58,7 @@ export {
     type GatewaySpeechModelInfo,
     type GatewayVideoModelInfo,
     type GatewayVideoPricingSkus,
+    VOICE_TRANSCRIPTION_MODEL,
 } from "./gateway-models";
 export type { GatewayModel } from "./gateway-types";
 export {
