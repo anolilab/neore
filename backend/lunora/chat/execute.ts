@@ -16,7 +16,7 @@
  */
 import { isDefaultChatModel } from "@neore/ai/constants";
 import { promptCannotBeQuoted, typedTextOf } from "./lib/attached-text";
-import { estimateTokensFromCharacters, hasActiveFilters, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
+import { estimateTokensFromCharacters, hasActiveFilters, MODEL_LOOKUP, parseCustomModelId, resolveRetiredModelId } from "@neore/ai/models";
 import { withoutMemoryContext } from "@neore/ai/prompts";
 import { v } from "lunorash/server";
 
@@ -709,9 +709,20 @@ export const runStreamingAgent = internalAction
 
                 // Recorded in the approval snapshot below, so a resumed run keeps it.
                 // A chat saved on a removed thinking variant keeps thinking: the send resolves that id before the run, so the
-                // thread's own saved model is the one that still names it. Any effort the message, skill or thread sets wins.
+                // thread's own saved model is the one that still names it. It is read only when the run is on that saved model,
+                // as the compaction window above decides it: a bot, a switched agent, Auto or a skill picked the model
+                // otherwise, and gets no effort it did not ask for. Any effort the message, skill or thread sets wins.
+                const onSavedModel =
+                    model === requestedModel &&
+                    liveBot === null &&
+                    !thread?.activeAgent &&
+                    !thread?.autoModel &&
+                    !invokedSkill?.config?.preferredModel &&
+                    routedModel === undefined;
+                const savedVariant =
+                    onSavedModel && appThread?.model !== undefined && resolveRetiredModelId(appThread.model) === model ? appThread.model : model;
                 const threadReasoningEffort = effortForRun(
-                    appThread?.model ?? model,
+                    savedVariant,
                     resolveReasoningEffort({
                         messageEffort: reasoningEffort,
                         skillEffort: invokedSkill?.config?.reasoningEffort,
