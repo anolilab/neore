@@ -15,7 +15,7 @@ use windows_sys::Win32::Security::Isolation::{
 };
 use windows_sys::Win32::Security::{
     FreeSid, GetKernelObjectSecurity, SetKernelObjectSecurity, DACL_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR,
+    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_DIRECTORY,
@@ -184,6 +184,10 @@ fn registry_text(name: &str) -> Option<String> {
 }
 
 fn registry_number(name: &str) -> Option<u32> {
+    registry_number_in(VERSION_KEY, name)
+}
+
+fn registry_number_in(key: &str, name: &str) -> Option<u32> {
     let mut value = 0u32;
     let mut size = 4u32;
 
@@ -191,7 +195,7 @@ fn registry_number(name: &str) -> Option<u32> {
     let status = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
-            wide_str(VERSION_KEY).as_ptr(),
+            wide_str(key).as_ptr(),
             wide_str(name).as_ptr(),
             RRF_RT_REG_DWORD,
             ptr::null_mut(),
@@ -201,6 +205,22 @@ fn registry_number(name: &str) -> Option<u32> {
     };
 
     (status == 0).then_some(value)
+}
+
+/// Where an administrator's policy for the agent lives: the machine's own policy hive, which only an administrator writes (a
+/// standard user cannot set it, and no environment variable, setting or file of the person's can). Read each time it is asked, so a
+/// change takes effect at the next command.
+const POLICY_KEY: &str = r"SOFTWARE\Policies\Neore\Agent";
+
+/// The policy value `HomeFolderGrantExpected` (a DWORD, `1`): the machine carries the entry `neore-host windows-allow-home-folders`
+/// makes, so the app counts on it. **Off unless that value is exactly `1`**, which is also what a machine with no policy reads as.
+pub fn policy_expects_home_folder_grant() -> bool {
+    registry_number_in(POLICY_KEY, "HomeFolderGrantExpected") == Some(1)
+}
+
+/// Whether this account may change the permissions of `path` (it can open it for `WRITE_DAC`). Opening only: nothing is changed.
+pub fn can_change_permissions(path: &Path) -> bool {
+    open(path, WRITE_DAC).is_ok()
 }
 
 fn build() -> Result<Build> {
@@ -371,18 +391,20 @@ fn facts_of(handle: &Owned) -> Result<Facts> {
 /// take a name or call `GetSecurityInfo` mark inherited entries by comparing with the parent's present descriptor, so one
 /// object reads differently once its parent has changed (measured); a restore compared that way is not a restore.
 fn dacl_text(handle: HANDLE) -> Result<String> {
+    security_text(handle, DACL_SECURITY_INFORMATION)
+}
+
+/// The owner of `path` as the text the system writes it in (`O:BA`), read raw.
+pub fn owner_text(path: &Path) -> Result<String> {
+    security_text(open(path, READ_CONTROL)?.0, OWNER_SECURITY_INFORMATION)
+}
+
+/// The part of an open object's descriptor that `part` names, as text.
+fn security_text(handle: HANDLE, part: u32) -> Result<String> {
     let mut needed = 0u32;
 
     // SAFETY: the first call only asks how much room the descriptor needs.
-    unsafe {
-        GetKernelObjectSecurity(
-            handle,
-            DACL_SECURITY_INFORMATION,
-            ptr::null_mut(),
-            0,
-            &mut needed,
-        )
-    };
+    unsafe { GetKernelObjectSecurity(handle, part, ptr::null_mut(), 0, &mut needed) };
 
     if needed == 0 {
         return Err(format!(
@@ -398,7 +420,7 @@ fn dacl_text(handle: HANDLE) -> Result<String> {
     if unsafe {
         GetKernelObjectSecurity(
             handle,
-            DACL_SECURITY_INFORMATION,
+            part,
             buffer.as_mut_ptr().cast(),
             needed,
             &mut needed,
@@ -418,7 +440,7 @@ fn dacl_text(handle: HANDLE) -> Result<String> {
         ConvertSecurityDescriptorToStringSecurityDescriptorW(
             buffer.as_ptr() as PSECURITY_DESCRIPTOR,
             1,
-            DACL_SECURITY_INFORMATION,
+            part,
             &mut text,
             ptr::null_mut(),
         )

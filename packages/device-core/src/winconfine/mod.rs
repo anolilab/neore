@@ -30,6 +30,8 @@ pub mod ancestors;
 pub mod cmdline;
 pub mod dacl;
 pub mod journal;
+pub mod machine;
+pub mod reach;
 pub mod spec;
 pub mod tree;
 
@@ -37,6 +39,8 @@ pub mod tree;
 mod launch;
 #[cfg(windows)]
 pub mod launcher;
+#[cfg(windows)]
+pub mod machine_cli;
 #[cfg(windows)]
 mod session;
 #[cfg(windows)]
@@ -366,13 +370,64 @@ pub(crate) fn temp_base(policy: &crate::sandbox::Policy) -> Result<Option<PathBu
 }
 
 /// Wraps `target` (the program, arguments, environment and the policy's folders) for the launcher. `cwd` is the run's folder.
+///
+/// An error is a sandbox that cannot be set up for this command (`SpawnError::Confinement` to the shell module): where Tier B
+/// knows the approved folder is out of the container's reach, the command is not started into a shell that would only fail to enter
+/// it, and the person is told why ([`reach`]).
 #[cfg(windows)]
 pub(crate) fn wrap(
     target: &std::process::Command,
     policy: &crate::sandbox::Policy,
     cwd: &Path,
 ) -> Result<Wrapped, String> {
+    if tier() == Tier::AppContainer && preflight() {
+        if let Some(why) = session::entry_problem(cwd) {
+            return Err(why);
+        }
+    }
+
     launch::wrap(target, policy, cwd)
+}
+
+/// Whether [`wrap`] refuses a folder known to be out of reach before the shell is started. Always, except where a test turned it
+/// off to see what the host does when the shell is started and cannot enter its folder.
+#[cfg(windows)]
+fn preflight() -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    return !NO_PREFLIGHT.load(std::sync::atomic::Ordering::SeqCst);
+
+    #[cfg(not(any(test, feature = "test-support")))]
+    true
+}
+
+#[cfg(all(windows, any(test, feature = "test-support")))]
+static NO_PREFLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Starts the shell even for a folder known to be out of reach (`true`), or goes back to refusing it first (`false`). For tests.
+#[cfg(all(windows, any(test, feature = "test-support")))]
+#[doc(hidden)]
+pub fn force_no_preflight(off: bool) {
+    NO_PREFLIGHT.store(off, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// For a shell that started and could not enter `cwd` (Tier B): the cause in words for the person, when the folders above the
+/// approved folder explain it; `None` where they do not (the shell's own report stands then).
+#[cfg(windows)]
+pub fn entry_words(cwd: &Path) -> Option<String> {
+    session::entry_words(cwd)
+}
+
+/// For the agent's start notice (Tier B): what is wrong with the approved `roots` before any command runs, when something is
+/// known to be. Reads descriptors and opens folders for `WRITE_DAC`; changes nothing. `None` off Windows and where all is well.
+pub fn roots_note(roots: &[PathBuf]) -> Option<String> {
+    #[cfg(windows)]
+    if tier() == Tier::AppContainer {
+        return session::roots_note(roots);
+    }
+
+    let _ = roots;
+
+    None
 }
 
 #[cfg(test)]

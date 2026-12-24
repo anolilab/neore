@@ -24,8 +24,10 @@ mod windows_process;
 
 mod fixture;
 mod lifecycle;
+mod machine;
 mod matrix;
 mod recovery;
+mod standard_user;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, Once};
@@ -79,6 +81,7 @@ impl Drop for Serial {
     fn drop(&mut self) {
         winconfine::end_session();
         winconfine::force_tier(None);
+        winconfine::force_no_preflight(false);
     }
 }
 

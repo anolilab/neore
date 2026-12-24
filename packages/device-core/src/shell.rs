@@ -549,6 +549,7 @@ fn not_run_note(
     not_up: bool,
     status: Option<std::process::ExitStatus>,
     written: &str,
+    cwd: &Path,
 ) -> Option<String> {
     if not_up {
         return Some(not_up_note(spawned.start_signal_removable()));
@@ -562,20 +563,32 @@ fn not_run_note(
             status.and_then(|status| status.code()),
             written,
         )
-        .map(with_confinement_report)
+        .map(|note| with_confinement_report(note, cwd))
 }
 
-/// A refusal to enter the working folder, with what the confinement did for the folders above it (Windows, Tier B).
+/// A refusal to enter the working folder, with the cause when the confinement knows it (Windows, Tier B: a folder above the approved
+/// one that this account cannot open up for the sandbox, said in words and without naming the folders above), else what it did for
+/// the folders above it.
 #[cfg(windows)]
-fn with_confinement_report(note: String) -> String {
+fn with_confinement_report(note: String, cwd: &Path) -> String {
+    if !note.contains("working folder") {
+        return note;
+    }
+
+    if let Some(cause) = crate::winconfine::entry_words(cwd) {
+        return format!(
+            "the shell could not enter the working folder, so the command was not run: {cause}"
+        );
+    }
+
     match crate::winconfine::above_report() {
-        Some(report) if note.contains("working folder") => format!("{note} [{report}]"),
-        _ => note,
+        Some(report) => format!("{note} [{report}]"),
+        None => note,
     }
 }
 
 #[cfg(not(windows))]
-fn with_confinement_report(note: String) -> String {
+fn with_confinement_report(note: String, _cwd: &Path) -> String {
     note
 }
 
@@ -1632,7 +1645,7 @@ pub fn run_with(line: &str, cwd: &Path, options: &RunOptions) -> Result<ShellOut
     if failure.is_none() && !cancelled && spawned.awaiting_start() {
         let written = String::from_utf8_lossy(&buffer.lock().unwrap().bytes).into_owned();
 
-        failure = not_run_note(&spawned, false, status, &written);
+        failure = not_run_note(&spawned, false, status, &written, cwd);
 
         if failure.is_none() && status.and_then(|status| status.code()).is_some() {
             clock.mark_started(Instant::now());
@@ -1861,6 +1874,7 @@ impl Terminal {
             [thread::JoinHandle<()>; 2],
             Arc<AtomicBool>,
         )>(1);
+        let folder = cwd.to_path_buf();
         let watcher = thread::Builder::new().spawn(move || {
             crate::thread_hardening::this_thread();
             let Ok((mut spawned, readers, stop)) = handed.recv() else {
@@ -1916,7 +1930,7 @@ impl Terminal {
             let written =
                 String::from_utf8_lossy(&watched.buffer.lock().unwrap().bytes).into_owned();
 
-            if let Some(note) = not_run_note(&spawned, not_up, status, &written) {
+            if let Some(note) = not_run_note(&spawned, not_up, status, &written, &folder) {
                 store_tail(&watched.buffer, note.as_bytes(), cap);
             }
 

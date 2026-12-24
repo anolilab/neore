@@ -450,7 +450,7 @@ pub fn main() -> ExitCode {
     }
 
     // Windows: where the tools are confined and by what, and what a crashed session left undone, before any tool can run.
-    let confinement = windows_confinement(data_dir.as_deref());
+    let confinement = windows_confinement(data_dir.as_deref(), &roots);
 
     // How shell commands will run, from the decision the tools themselves take (`actions::support_for`): after the confinement
     // is set up, since on Windows the sandbox is whatever it decided (asked earlier, the process would cache "none").
@@ -537,7 +537,7 @@ pub fn main() -> ExitCode {
 /// Sets the Windows confinement up (its launcher is this program, its journal lives in the app's data folder), undoes what a
 /// session that crashed left, and says on standard error and in the handshake whether the tools are confined. Nothing on
 /// other platforms.
-fn windows_confinement(data_dir: Option<&str>) -> Option<String> {
+fn windows_confinement(data_dir: Option<&str>, roots: &[std::path::PathBuf]) -> Option<String> {
     if !cfg!(windows) {
         return None;
     }
@@ -555,7 +555,14 @@ fn windows_confinement(data_dir: Option<&str>) -> Option<String> {
         eprintln!("neore-host agent: confinement recovery: {line}");
     }
 
-    let notice = crate::winconfine::notice(&recovery);
+    // Said when the folders are approved, not only when the first command in one fails: a folder the sandbox cannot be given access to
+    // for this account (Tier B, a folder above it that only an administrator may change).
+    let notice = crate::winconfine::notice(&recovery).map(|notice| {
+        match crate::winconfine::roots_note(roots) {
+            Some(note) => format!("{notice} {note}."),
+            None => notice,
+        }
+    });
 
     if let Some(notice) = &notice {
         eprintln!("neore-host agent: {notice}");
