@@ -50,7 +50,7 @@ describe("/chat/start body limit", () => {
         await expect(response.json()).resolves.toStrictEqual({ error: "Invalid guestMessageId" });
     });
 
-    it("answers 413 for a body past the cap, signed or not", async () => {
+    it("answers 413 for a body past the cap, even when signed", async () => {
         const response = await chatStartHttpAction(context, await signedRequest("x".repeat(MAX_CHAT_START_BODY_BYTES + 1)));
 
         expect(response.status).toBe(413);

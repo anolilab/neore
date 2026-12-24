@@ -18,7 +18,7 @@ interface UsageReport {
 }
 
 /**
- * The largest usage report read: one flat record of five short strings (ids and a
+ * The largest usage report read: one flat record of four short strings (ids and a
  * model id, about 200 characters each) and five numbers or flags, a few KB even
  * with every character escaped.
  */
