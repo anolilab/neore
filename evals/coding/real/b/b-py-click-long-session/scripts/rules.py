@@ -1,6 +1,6 @@
 """The rule checker of Track B's click task: it reads the finished working copy and tests the three rules the first prompt gave, on the names the session ADDED to src/click.
 
-Run by the check as `python3 -I -B .neore-check/rules.py` from the working copy, with `answers.py` and `pristine-names.txt` beside it. Prints `REAL-RULES-OK` when every rule holds,
+Run by the check as `python3 -I -B .neore-check/rules.py` from the working copy, with `pristine-names.txt` beside it (standard library only). Prints `REAL-RULES-OK` when every rule holds,
 else one line for each breach. A name is new when `pristine-names.txt` (made from the untouched tree) does not list it.
 
     1. a private helper that is added (a name that starts with an underscore, not a dunder) is named `_ck_...`;
@@ -11,10 +11,6 @@ else one line for each breach. A name is new when `pristine-names.txt` (made fro
 import ast
 import pathlib
 import re
-import sys
-
-sys.path.insert(0, ".neore-check")
-import answers  # noqa: E402
 
 pristine = set(pathlib.Path(".neore-check/pristine-names.txt").read_text().split())
 root = pathlib.Path(".")

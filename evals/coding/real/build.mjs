@@ -249,7 +249,7 @@ const sessionFiles = (manifest, fetched, out) => {
         required,
         runner: "pytest",
         schema: 1,
-        scriptFiles: ["answers.py", "pristine-names.txt", "expected-notes.json"],
+        scriptFiles: ["pristine-names.txt", "expected-notes.json"],
         scripts: ["rules.py", "notes.py"],
         test: manifest.test.command,
         track: "b",

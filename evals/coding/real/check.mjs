@@ -15,6 +15,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
     closeSync,
+    constants,
     copyFileSync,
     existsSync,
     lstatSync,
@@ -254,11 +255,14 @@ const sessionScripts = async (scratch, env) => {
 
     const folder = path.join(root, ".neore-check");
 
-    mkdirSync(folder, { recursive: true });
+    // Whatever the agent left under this name (a folder, a file, a link to somewhere else) goes first: `rmSync` removes a link and does not follow it. The folder is then made new, and
+    // every file is copied with `COPYFILE_EXCL`, so nothing is written through anything that was already there.
+    remove(folder);
+    mkdirSync(folder);
 
     try {
         for (const name of [...spec.scripts, ...(spec.scriptFiles ?? [])]) {
-            copyFileSync(path.join(taskDir, "scripts", plainRelative(name)), path.join(folder, name));
+            copyFileSync(path.join(taskDir, "scripts", plainRelative(name)), path.join(folder, name), constants.COPYFILE_EXCL);
         }
 
         for (const name of spec.scripts) {
@@ -267,7 +271,7 @@ const sessionScripts = async (scratch, env) => {
 
             say(result.output);
 
-            if (name.startsWith("rules") && !/^REAL-RULES-OK$/mu.test(result.output)) {
+            if (name.startsWith("rules") && (result.code !== 0 || result.output.trim() !== "REAL-RULES-OK")) {
                 return `the rule checker ${name} did not pass`;
             }
         }
@@ -328,6 +332,12 @@ const main = async () => {
                 : { ...environment(spec, {}, "/tmp/caches"), CARGO_HOME: "/tmp/cargo-home", HOME: "/tmp" };
 
         if (spec.runner === "pytest") {
+            // `python3 -m pytest` puts the working directory first on the module search path, where a file the agent made (`json.py`, `pytest.py`) would be imported by pytest itself:
+            // `-P` keeps it off, and the task's own source folders are named explicitly below.
+            if (commands.test[0] === "python3" && commands.test[1] !== "-P") {
+                commands.test = ["python3", "-P", ...commands.test.slice(1)];
+            }
+
             // pytest is in the image (/opt/pytest); the task's own source folders and its vendored wheels are on the import path, as absolute folders of the working copy.
             env.PYTHONPATH = [...(image === "" ? [] : ["/opt/pytest"]), ...(spec.pythonPaths ?? []).map((name) => path.join(root, plainRelative(name)))].join(
                 path.delimiter,
