@@ -341,6 +341,8 @@ Object.defineProperty(Element.prototype, "getClientRects", { configurable: true,
 describe("ThreadNode opened from a search", () => {
     afterEach(() => {
         cleanup();
+        uiState.optionsMenuThreadId = null;
+        vi.unstubAllGlobals();
         uiState.searchQuery = "";
         localStorage.clear();
     });
@@ -363,6 +365,20 @@ describe("ThreadNode opened from a search", () => {
         fireEvent(screen.getByRole("link", { name: "Quarterly plan" }), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
 
         expect(readRecentSearches("alice")[0]).toStrictEqual({ query: "plan", type: "threads" });
+
+        stop();
+    });
+
+    it("keeps nothing as a row action is used, which opens no chat", () => {
+        const stop = startRecentSearches("alice");
+
+        uiState.searchQuery = "quarter";
+        renderWithMenu(<ThreadNode {...baseProps} />);
+        // Clicks in the menu bubble to the row through React, past the portal.
+        fireEvent.click(screen.getByRole("menuitem", { name: "Create branch: Quarterly plan" }));
+        fireEvent.click(screen.getByRole("button", { name: EXPAND_BRANCHES_NAME }));
+
+        expect(readRecentSearches("alice")).toStrictEqual([]);
 
         stop();
     });

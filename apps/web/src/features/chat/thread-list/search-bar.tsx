@@ -4,7 +4,7 @@ import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { Search, X } from "lucide-react";
 import type { FC, FocusEvent, KeyboardEvent } from "react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import isImeKey from "@/lib/is-ime-key";
 
@@ -31,11 +31,13 @@ interface SearchBarProperties {
  *
  * While it is empty the field is a combobox over the past searches: arrows pick one, Enter runs it, Delete removes it, Escape
  * closes the list. The top bar's opens as it takes the focus; the sheet's waits for a tap or an arrow key, since the sheet can
- * focus its first control by itself as it opens and the list would then cover the threads.
+ * focus its first control by itself as it opens and the list would then cover the threads. A press elsewhere closes it, and in
+ * the sheet a second tap on the field does.
  */
 const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSearchQueryChange, recent, searchQuery, searchType, size = "bar" }) => {
     const { t } = useLingui();
     const inputReference = useRef<HTMLInputElement>(null);
+    const rootReference = useRef<HTMLDivElement>(null);
     const baseId = useId();
     const [isRecentOpen, setIsRecentOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(-1);
@@ -52,6 +54,25 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
         searchLabel = t`Search shared chats by title or owner`;
         searchPlaceholder = t`Search shared chats...`;
     }
+
+    // A tap on something that takes no focus leaves it in the field on a touch screen, so the blur below does not close the list.
+    useEffect(() => {
+        if (!isExpanded) {
+            return undefined;
+        }
+
+        const closeOnPressElsewhere = (event: PointerEvent) => {
+            if (!rootReference.current?.contains(event.target as Node)) {
+                setIsRecentOpen(false);
+            }
+        };
+
+        document.addEventListener("pointerdown", closeOnPressElsewhere);
+
+        return () => {
+            document.removeEventListener("pointerdown", closeOnPressElsewhere);
+        };
+    }, [isExpanded]);
 
     const openRecent = () => {
         setIsRecentOpen(true);
@@ -162,7 +183,11 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
                     openRecent();
                 }}
                 onClick={() => {
-                    setIsRecentOpen(true);
+                    if (size === "sheet" && isExpanded) {
+                        closeRecent();
+                    } else {
+                        setIsRecentOpen(true);
+                    }
                 }}
                 onFocus={() => {
                     if (size === "bar") {
@@ -213,6 +238,7 @@ const SearchBar: FC<SearchBarProperties> = ({ hint = "", isShared = false, onSea
                     closeRecent();
                 }
             }}
+            ref={rootReference}
         >
             {field}
             {isExpanded && (

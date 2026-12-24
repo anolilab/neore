@@ -341,6 +341,16 @@ describe("SearchBar recent searches", () => {
         fireEvent.click(field());
 
         expect(screen.getByRole("listbox")).toBeTruthy();
+
+        // A phone has no Escape: a second tap closes it, and so does a tap on something that takes no focus.
+        fireEvent.click(field());
+
+        expect(screen.queryByRole("listbox")).toBeNull();
+
+        fireEvent.click(field());
+        fireEvent.pointerDown(document.body);
+
+        expect(screen.queryByRole("listbox")).toBeNull();
     });
 
     it("shows an account only its own searches, and an admin acting as it none", () => {
