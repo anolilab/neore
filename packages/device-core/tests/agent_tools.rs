@@ -781,6 +781,56 @@ fn a_read_of_a_secret_looking_file_needs_permission_even_through_a_link() {
 
 // --- (h) hostile git configuration ----------------------------------------------------------------------------------
 
+/// `git` in the agent's shell must not meet the hidden home folder as a refusal: `git status` in a repository works and
+/// says nothing on its error stream, and what it reads as its global configuration is an empty file of the run's own, never
+/// the person's.
+#[test]
+fn git_in_the_agents_shell_finds_an_empty_global_config_and_not_the_persons() {
+    let dir = folder("tools-git-sandbox");
+
+    // Made outside the shell: the agent's own protections refuse a `git init` in it.
+    assert!(std::process::Command::new("git")
+        .current_dir(&dir)
+        .args(["init", "-q", "-b", "main"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    std::fs::write(dir.join("a.txt"), "x").unwrap();
+
+    let kit = kit(&dir);
+    let run = |command: &str| ok(call(&kit, &dir, "bash", json!({ "command": command })));
+    let status = run("git status --short 2>&1; echo status=$?");
+
+    assert!(
+        status.contains("?? a.txt") && status.contains("status=0"),
+        "{status}"
+    );
+    assert!(
+        !status.contains("warning:")
+            && !status.contains("fatal:")
+            && !status.contains("unable to access"),
+        "{status}"
+    );
+
+    // Nothing of the person's configuration is read: the global list is empty, whatever their own file holds.
+    let listed = run("git config --global --list 2>&1; echo list=$?");
+
+    assert_eq!(listed.trim(), "list=0", "{listed}");
+
+    // The control, in the same sandbox: without the variables the person's own file is a refusal, not an absence.
+    let own = std::env::var_os("HOME").map(|home| Path::new(&home).join(".gitconfig"));
+
+    if own.is_some_and(|file| file.exists()) {
+        let without = run("env -u GIT_CONFIG_GLOBAL -u GIT_CONFIG_NOSYSTEM -u XDG_CONFIG_HOME git status 2>&1; echo status=$?");
+
+        assert!(
+            without.contains("unable to access") && !without.contains("status=0"),
+            "the control: git did not meet the hidden home folder as a refusal, so this proves nothing: {without}"
+        );
+    }
+}
+
 #[test]
 fn a_hostile_git_config_does_not_run_when_the_agent_inspects_the_repository() {
     let dir = folder("tools-git");

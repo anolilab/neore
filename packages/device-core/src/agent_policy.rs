@@ -339,6 +339,7 @@ impl AgentPolicy {
             confinement: Confinement {
                 clear_env: true,
                 hide_processes: true,
+                own_git_config: true,
                 protect_files: Some(protect_files),
                 refuse_hard_links: true,
                 // PowerShell on Windows; `sh` elsewhere ignores it.

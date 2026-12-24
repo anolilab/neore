@@ -707,6 +707,27 @@ chose to print, so it cannot stand in for the file the write replaces. That woul
 refusal say that a file a shell command printed does not count, and to read it with `read_file` first and write it again (or change part of it with
 `edit_file`), which the model can do in the one next call.
 
+**`git` in the agent's shell.** 30 to 46% of runs of one pilot met "unable to access `~/.gitconfig`: Operation not permitted" from `git`, because
+the sandbox hides the home folder. **Cause (macOS):** the profile denies `file-read*` under `$HOME` and allows only `file-read-metadata`, so the file
+*exists* (a `stat` works) and an `open` is refused with `EPERM`, not "no such file"; `git` treats a missing global config as nothing and a refused
+one as fatal (`access_or_die`), and a refused `~/.config/git/ignore` or `attributes` as a warning on every `status`. Linux (Landlock) answers an
+open of an existing file outside its rules with `EACCES`, which `git` treats the same, and Windows hides the person's profile too (`src/winconfine/`),
+so the same refusal is expected on both (measured on macOS only; the Linux run of the new test is the check).
+
+**Fix, chosen and why.** `Confinement::own_git_config` (set only by the first-party agent's tool path, `agent_policy.rs`; carried as
+`sandbox::Policy::own_git_config` so `bash` and `process` start from one plan) makes `spawn` write an empty file `gitconfig` in the run's own temp
+folder and set `GIT_CONFIG_GLOBAL` to it, `GIT_CONFIG_NOSYSTEM=1`, and `XDG_CONFIG_HOME` to a place under that folder that holds nothing
+(`shell::git_config_env`). The other way, answering "no such file" for that one path, would mean a hole in the sandbox profile (a rule that treats one
+path under the hidden home differently), a different mechanism per OS, and a pinned profile that the chat-side tools share; an environment is the
+same on all three and touches no profile. **What leaks: nothing.** The person's `~/.gitconfig` stays unreadable; the run sees an empty file it
+cannot use to learn anything about them (`git config --global --list` is empty even where their file holds a name, a signing key or a credential
+helper). **What changes:** a commit in the agent's shell has no global identity (it already could not read one), so the model must pass
+`-c user.name=… -c user.email=…` or set them in the repository's own config; `XDG_CONFIG_HOME` is also the empty place for any other tool the run
+starts (it could not read the person's `~/.config` either). A `git` older than 2.32 ignores `GIT_CONFIG_GLOBAL` and behaves as before. A file that
+cannot be made leaves the run as it was. The tests: the real sandbox runs `git status` in a repository and it works with nothing on its error
+stream, and, where the person's own `~/.gitconfig` exists, the same run with the variables removed fails with "unable to access" (the control);
+the variables' construction is a unit test on every OS; the chat-side plans carry none of it.
+
 ## The closing check arm
 
 `s7` adds no tool and changes no behaviour of the loop (`NEORE_AGENT_ARMS`, as for `apply_patch`; `Config::closing_check`, set in `equip`, off

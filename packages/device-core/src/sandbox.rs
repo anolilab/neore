@@ -114,6 +114,12 @@ pub struct Policy {
     /// writable folder, so on Linux the file tools refuse these paths (`fs.rs`) and a command can still write them
     /// ([`protect_gap`]).
     pub protect: Option<Protect>,
+    /// Caller's choice, off by default (the chat-side tools never set it): the run's `git` reads an empty global
+    /// configuration file in the run's temp folder, and no system one ([`crate::shell::git_config_env`]). The profile
+    /// hides the home folder's contents, so without it `git` meets `~/.gitconfig` as a refusal instead of an absence
+    /// and stops with "unable to access". Nothing of the person's own configuration (credentials, signing, an
+    /// identity) is made readable.
+    pub own_git_config: bool,
 }
 
 /// `name` as an SBPL/regex pattern that matches it in any letter case.
@@ -224,6 +230,7 @@ impl Policy {
             network_gap: None,
             hide_processes: false,
             protect: None,
+            own_git_config: false,
         }
     }
 }
@@ -1262,6 +1269,7 @@ mod tests {
             network_gap: None,
             hide_processes: false,
             protect: None,
+            own_git_config: false,
         }
     }
 
@@ -1526,6 +1534,7 @@ mod tests {
             network_gap: None,
             hide_processes: false,
             protect: None,
+            own_git_config: false,
         });
 
         assert_eq!(
