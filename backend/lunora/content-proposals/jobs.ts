@@ -8,14 +8,16 @@ import { v } from "lunorash/server";
 import { internal } from "../_generated/internal";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
+import { CLEANUP_RETRY } from "../agent/thread-search-triggers";
 import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
 import { ROOT_SHARD_KEY } from "../lib/shard-context";
+import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
 import { skillAccessLevel } from "../skills/access";
 import { suggestionApplied } from "../skills/proposal-content";
-import { BODY_KEEP_MS, HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
+import { BODY_KEEP_MS, CLAIM_TTL_MS, HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
 import { DECIDED_STATUSES, deleteProposalBody, isClaimed, type Proposal, recordProposalEvent, settleProposal } from "./rows";
 
 const proposalsLogger = logger.scope("content-proposals");
@@ -71,9 +73,14 @@ export const voidItemProposals = internalMutation
             ended += (await endUndecided(ctx, proposal, "void")) ? 1 : 0;
         }
 
-        // Only while this run made room: a page of claimed ones would otherwise reschedule without end.
-        if (page.length >= VOID_PAGE && ended > 0) {
-            await ctx.scheduler.runAfter(0, internal.content_proposals.jobs.voidItemProposals, { before, itemId, kind });
+        // At once while there is more and every one ended. One that did not is being applied, or was claimed while this ran: it is
+        // taken again once a claim has lapsed, with the same cutoff.
+        const isHeld = ended < page.length;
+
+        if (isHeld || page.length >= VOID_PAGE) {
+            const delay = isHeld ? CLAIM_TTL_MS : 0;
+
+            await runAfterWithRetry(ctx.scheduler, delay, internal.content_proposals.jobs.voidItemProposals, { before, itemId, kind }, CLEANUP_RETRY);
         }
 
         return null;
@@ -140,8 +147,8 @@ export const sweepContentProposals = internalMutation
     });
 
 /**
- * Voids what is pending on a skill that no longer takes it. `voidItemProposals` is queued where that happens, but the queueing can
- * fail after the skill row is written, and it passes over one being applied: this daily walk, a page a call, is what settles both.
+ * Voids what is pending on an item that no longer takes it. The job queued where that happens is lost when the mutation fails after
+ * the item's row is written, and can pass over one being applied: this daily walk, a page a call, settles both.
  */
 export const voidUntakenProposals = internalMutation
     .input({ cursor: v.optional(v.string()) })

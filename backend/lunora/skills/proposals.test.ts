@@ -556,6 +556,43 @@ describe("a skill that stops taking suggestions", () => {
         expect(statuses).toStrictEqual(["pending", "void", "void", "pending", "pending", "pending", "void"]);
     });
 
+    it("takes one being applied again once its claim lapses, with the same cutoff", async () => {
+        const skillId = await skill();
+        const id = await suggest(skillId);
+
+        await run(async (ctx) => await ctx.db.patch("contentProposals", id, { claimedAt: Date.now() }));
+        await internal(voidItemProposals, { before: Date.now(), itemId: skillId, kind: "skill" });
+
+        expect(await stored("contentProposals", id)).toMatchObject({ status: "pending" });
+        const retry = harness.scheduler.list().findLast((job) => job.functionPath?.includes("voidItemProposals"));
+
+        // Put off by the claim's length on the scheduler's own clock, which started at `NOW`: no hot loop while claimed.
+        expect(retry?.scheduledFor).toBeGreaterThanOrEqual(NOW + CLAIM_TTL_MS);
+        vi.setSystemTime(Date.now() + CLAIM_TTL_MS + 1000);
+        await internal(voidItemProposals, retry?.args as Record<string, unknown>);
+
+        expect(await stored("contentProposals", id)).toMatchObject({ status: "void" });
+    });
+
+    it("carries no suggestion over to a new period at suggest", async () => {
+        const skillId = await skill();
+        const old = await suggest(skillId);
+
+        // Lowered without its job having run, then offered again by the owner.
+        await run(async (ctx) => await ctx.db.patch("skills", skillId, { orgAccess: "view" }));
+        await call(OWNER, setSkillOrgAccess, { access: "suggest", skillId });
+        const queued = harness.scheduler.list().findLast((job) => job.functionPath?.includes("voidItemProposals"));
+
+        // Before the owner's write, so one offered in the same instant stays.
+        expect(queued?.args).toHaveProperty("before", Date.now() - 1);
+        const fresh = await suggest(skillId, OTHER, { instructions: "other" });
+
+        await internal(voidItemProposals, queued?.args as Record<string, unknown>);
+
+        expect(await stored("contentProposals", old)).toMatchObject({ status: "void" });
+        expect(await stored("contentProposals", fresh)).toMatchObject({ status: "pending" });
+    });
+
     it("voids in the daily walk what the queued job never did, and leaves what is still taken", async () => {
         const taken = await skill();
         const left = await skill({ slug: "left" });
