@@ -7,7 +7,15 @@ import type { HttpActionCtx } from "lunorash/server";
 import { httpAction, httpRouter } from "lunorash/server";
 
 import { HOST_UPLOAD_PATH } from "./acp/lib/constants";
-import { MAX_CHAT_EDIT_BODY_BYTES, MAX_CHAT_SEND_BODY_BYTES, MAX_OPTIMIZER_BODY_BYTES, MAX_SAVED_PROMPT_BODY_BYTES } from "./chat/lib/body-limits";
+import {
+    MAX_CHAT_EDIT_BODY_BYTES,
+    MAX_CHAT_SEND_BODY_BYTES,
+    MAX_MCP_RESOURCE_BODY_BYTES,
+    MAX_MCP_TOOL_BODY_BYTES,
+    MAX_OPTIMIZER_BODY_BYTES,
+    MAX_SAVED_PROMPT_BODY_BYTES,
+    MAX_WORKFLOW_RUN_BODY_BYTES,
+} from "./chat/lib/body-limits";
 import { ENVIRONMENT, PUBLIC_ORIGIN, SITE_URL, TURNSTILE_SECRET_KEY, TURNSTILE_SITE_KEY } from "./env";
 import { assertEnv } from "./lib/env-validation";
 import pailLogger from "./lib/hono-logger";
@@ -118,12 +126,21 @@ app.post(
     "/prompts/optimize",
     httpAction(withBodyLimit(MAX_SAVED_PROMPT_BODY_BYTES, onCallerShard(lazy(async () => await import("./prompts/http"), "default")))),
 );
-app.post("/workflow/stream", httpAction(onCallerShard(lazy(async () => await import("./workflow/http"), "default"))));
+app.post(
+    "/workflow/stream",
+    httpAction(withBodyLimit(MAX_WORKFLOW_RUN_BODY_BYTES, onCallerShard(lazy(async () => await import("./workflow/http"), "default")))),
+);
 
 // MCP Apps proxy endpoints — fetch ui:// resources and call tools on behalf of the browser
 // Auth headers stay server-side; the client authenticates via session cookie
-app.post("/mcp/resource", httpAction(onCallerShard(lazy(async () => await import("./chat/lib/mcp-apps"), "readMCPResourceHttpAction"))));
-app.post("/mcp/tool", httpAction(onCallerShard(lazy(async () => await import("./chat/lib/mcp-apps"), "callMCPToolFromAppHttpAction"))));
+app.post(
+    "/mcp/resource",
+    httpAction(withBodyLimit(MAX_MCP_RESOURCE_BODY_BYTES, onCallerShard(lazy(async () => await import("./chat/lib/mcp-apps"), "readMCPResourceHttpAction")))),
+);
+app.post(
+    "/mcp/tool",
+    httpAction(withBodyLimit(MAX_MCP_TOOL_BODY_BYTES, onCallerShard(lazy(async () => await import("./chat/lib/mcp-apps"), "callMCPToolFromAppHttpAction")))),
+);
 app.post("/billing/creem/webhook", httpAction(lazy(async () => await import("./billing/webhook"), "handleCreemWebhook")));
 
 // Messenger platform webhooks (no CORS/auth — platform-signed requests). Each

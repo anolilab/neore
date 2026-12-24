@@ -1,5 +1,5 @@
 /**
- * The largest request body each chat route reads, in bytes; past it the answer is
+ * The largest request body each session route reads, in bytes; past it the answer is
  * 413. The gateway's own cap (`MAX_FORWARDED_BODY_BYTES`, `routes/v1/chat.ts`)
  * stays at or above every one of these. Kept import-free: `http.ts` reads them at
  * startup, ahead of the handler modules.
@@ -39,3 +39,19 @@ export const MAX_SAVED_PROMPT_BODY_BYTES = 12 * MEBIBYTE;
  * limit in code. Two 100,000-character fields escaped are 1.2 MB.
  */
 export const MAX_OPTIMIZER_BODY_BYTES = 4 * MEBIBYTE;
+
+/**
+ * `/workflow/stream`: a project id and `variables`, the run's inputs, which have
+ * no limit in code. Room for one of `MAX_LENGTH.document` (2,000,000 characters)
+ * escaped, 12 MB.
+ */
+export const MAX_WORKFLOW_RUN_BODY_BYTES = 12 * MEBIBYTE;
+
+/** `/mcp/resource`: a server name and a URI. `MAX_LENGTH.url` (8,192 characters) escaped is 48 KB. */
+export const MAX_MCP_RESOURCE_BODY_BYTES = 64 * 1024;
+
+/**
+ * `/mcp/tool`: names, ids and the app's tool `arguments`, which have no limit in
+ * code and may carry a whole document (`MAX_LENGTH.document`, 12 MB escaped).
+ */
+export const MAX_MCP_TOOL_BODY_BYTES = 12 * MEBIBYTE;

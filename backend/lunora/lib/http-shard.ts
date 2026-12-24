@@ -109,13 +109,18 @@ export const onCallerShard =
     };
 
 /**
- * Refuse a body past `maxBytes` with 413 before anything reads it whole, and hand
- * `handler` the request with its body buffered. Outermost on a route:
- * {@link onThreadShard} reads the body itself.
+ * For a session route that reads its body: 401 for a signed-out request before
+ * any of the body is read, then 413 past `maxBytes` before anything reads it
+ * whole. `handler` gets the request with its body buffered. Outermost on a
+ * route: {@link onThreadShard} reads the body itself.
  */
 export const withBodyLimit =
     (maxBytes: number, handler: (context: HttpActionCtx, request: Request) => Promise<Response>) =>
     async (context: HttpActionCtx, request: Request): Promise<Response> => {
+        if (!context.auth.userId) {
+            return Response.json({ error: "Not authenticated" }, { status: 401 });
+        }
+
         const body = await readBodyWithin(request.body, maxBytes);
 
         return body === null
