@@ -884,6 +884,7 @@ describe("copy diagnostics", () => {
                 address: "build.example.com",
                 agentsSupported: true,
                 allowShellNetwork: false,
+                alternates: [],
                 connected: true,
                 deviceId: "srv-1",
                 forwardAgent: false,

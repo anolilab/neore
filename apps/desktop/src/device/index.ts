@@ -67,6 +67,7 @@ import { createLoadMonitor, systemLoad } from "./load";
 import { createAddProjectMachines } from "./machines";
 import { McpCommands } from "./mcp-commands";
 import { McpImport } from "./mcp-import";
+import { readOverlayPeers } from "./overlay-peers";
 import { isSettingsRequest, promptHeading } from "./prompt-origin";
 import { HERE } from "./saved-place";
 import { SavedSessionIds } from "./saved-session-ids";
@@ -1522,6 +1523,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
 
         return options.browser?.enabled() === true;
     });
+    local(LOCAL_CHANNEL.overlayPeers, () => readOverlayPeers());
     local(LOCAL_CHANNEL.mcpCommandsStart, () => mcpCommands.start());
     local(LOCAL_CHANNEL.mcpCommandsCurrent, () => mcpCommands.current());
     local(LOCAL_CHANNEL.mcpCommandsAdd, (reviewId, ids) => {

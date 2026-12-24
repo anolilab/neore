@@ -55,6 +55,8 @@ impl HostSpec {
 
         let target = Target {
             address: self.address.clone(),
+            alternates: Vec::new(),
+            route: None,
             forward_agent: false,
             identity_file: self.identity_file.clone(),
             port: self.port,
@@ -138,6 +140,7 @@ pub struct HostView {
     pub acp_consents: Vec<crate::acp::AcpConsent>,
     pub acp_context: bool,
     pub address: String,
+    pub alternates: Vec<String>,
     /// Whether the host software on the server runs coding agents; unknown (`None`) while not connected.
     pub agents_supported: Option<bool>,
     pub allow_shell_network: bool,
@@ -157,6 +160,8 @@ pub struct HostView {
     pub reconnect: Option<ReconnectView>,
     pub require_shell_sandbox: bool,
     pub roots: Vec<String>,
+    /// The address the open connection uses; `None` while not connected.
+    pub route: Option<String>,
     pub sandbox_detail: Option<String>,
     pub user: String,
 }
@@ -168,6 +173,8 @@ pub struct HostUpdate {
     /// Lets the backend hand this server's agents a block of account guidance with a prompt.
     pub acp_context: Option<bool>,
     pub allow_shell_network: Option<bool>,
+    /// The server's other addresses. Used from the next connection.
+    pub alternates: Option<Vec<String>>,
     pub device_id: String,
     /// The server's `guidance_epoch` the window read before it asked the person: an update that switches guidance on for it is
     /// refused when it is not the current one. Absent, nothing is checked.
@@ -217,6 +224,10 @@ pub(super) fn apply_update(settings: &mut Settings, update: &HostUpdate) -> Resu
         .iter_mut()
         .find(|host| host.device_id == update.device_id)
         .ok_or("that server is not paired with this computer")?;
+
+    if let Some(alternates) = &update.alternates {
+        host.alternates = crate::ssh_route::validate(&target_of(host), alternates)?;
+    }
 
     if let Some(roots) = roots {
         host.roots = roots;
@@ -279,6 +290,8 @@ fn upgrading(name: &str) -> ConnectError {
 pub(super) fn target_of(host: &Host) -> Target {
     Target {
         address: host.address.clone(),
+        alternates: host.alternates.clone(),
+        route: None,
         forward_agent: host.forward_agent,
         identity_file: host.identity_file.clone(),
         port: host.port,
@@ -603,6 +616,7 @@ impl DeviceState {
                     acp_consents: host.acp_consents.clone(),
                     acp_context: host.acp_context,
                     address: host.address.clone(),
+                    alternates: host.alternates.clone(),
                     agents_supported: link.as_ref().map(|link| link.hello().agents),
                     allow_shell_network: host.allow_shell_network,
                     connected: link.is_some(),
@@ -617,6 +631,10 @@ impl DeviceState {
                     reconnect: self.reconnect_view(&host.device_id),
                     require_shell_sandbox: !host.allow_unsandboxed_shell,
                     roots: host.roots.clone(),
+                    route: link
+                        .as_ref()
+                        .and_then(|link| link.target())
+                        .map(|target| target.dial().to_owned()),
                     sandbox_detail: link
                         .as_ref()
                         .map(|link| link.hello().sandbox.detail.clone()),
@@ -1063,6 +1081,7 @@ impl DeviceState {
                     acp_consents: Vec::new(),
                     acp_context: false,
                     address: target.address.clone(),
+                    alternates: Vec::new(),
                     allow_shell_network: false,
                     allow_unsandboxed_shell: false,
                     device_id: device_id.to_owned(),
@@ -1267,7 +1286,14 @@ impl DeviceState {
 
         self.host_connect(device_id, false)?;
 
-        crate::ssh::terminal_args(&target_of(&host), &self.ssh.paths)
+        crate::ssh::terminal_args(&self.live_target(&host), &self.ssh.paths)
+    }
+
+    /// Where the open connection to a server goes: a shell rides that connection's master, which is found by its address.
+    fn live_target(&self, host: &Host) -> Target {
+        self.connection(&host.device_id)
+            .and_then(|link| link.target().cloned())
+            .unwrap_or_else(|| target_of(host))
     }
 
     /// The same arguments, for a new shell on a connection that is still up. It never connects: restarting a
@@ -1276,7 +1302,7 @@ impl DeviceState {
     pub fn host_terminal_attach(&self, device_id: &str) -> Result<Vec<String>, String> {
         let host = self.paired_host(device_id)?;
 
-        crate::ssh::terminal_args(&target_of(&host), &self.ssh.paths)
+        crate::ssh::terminal_args(&self.live_target(&host), &self.ssh.paths)
             .map_err(|error| format!("{error}; connect it in the device window first"))
     }
 
@@ -2049,6 +2075,7 @@ mod tests {
             acp_consents: Vec::new(),
             acp_context: false,
             address: "build.example.com".into(),
+            alternates: Vec::new(),
             allow_shell_network: false,
             allow_unsandboxed_shell: false,
             device_id: device_id.into(),

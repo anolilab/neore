@@ -134,6 +134,8 @@ export interface HostView {
     /** Whether the host software on the server runs coding agents; null while not connected. */
     agentsSupported: boolean | null;
     allowShellNetwork: boolean;
+    /** Its other addresses, tried first when connecting. */
+    alternates: string[];
     connected: boolean;
     deviceId: string;
     forwardAgent: boolean;
@@ -148,6 +150,8 @@ export interface HostView {
     reconnect: ReconnectView | null;
     requireShellSandbox: boolean;
     roots: string[];
+    /** The address the open connection uses; null while not connected. */
+    route: string | null;
     sandboxDetail: string | null;
     user: string;
 }

@@ -72,22 +72,28 @@ const NULL_DEVICE: &str = "NUL";
 /// Where a server is and how to log in. The page supplies it, so [`Target::validate`] runs before it is used.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
+    /// Where the server was paired: its identity, whatever address a connection dials.
     pub address: String,
+    /// The server's other addresses, set in the local window (`ssh_route.rs`).
+    pub alternates: Vec<String>,
     pub forward_agent: bool,
     pub identity_file: Option<String>,
     pub port: u16,
+    /// The one of `alternates` a connection dials instead of `address`.
+    pub route: Option<String>,
     pub user: String,
 }
 
 impl Target {
     /// Rejects anything that could be read as an ssh option or break out of its argument.
     pub fn validate(&self) -> Result<(), String> {
-        let address_ok = (1..=253).contains(&self.address.len())
-            && !self.address.starts_with(['-', '.'])
-            && self
-                .address
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':'));
+        let address_ok = [self.address.as_str(), self.dial()].iter().all(|address| {
+            (1..=253).contains(&address.len())
+                && !address.starts_with(['-', '.'])
+                && address
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':'))
+        });
         let user_ok = (1..=32).contains(&self.user.len())
             && !self.user.starts_with(['-', '.'])
             && self
@@ -119,6 +125,11 @@ impl Target {
         }
 
         Ok(())
+    }
+
+    /// The address a connection dials.
+    pub fn dial(&self) -> &str {
+        self.route.as_deref().unwrap_or(&self.address)
     }
 
     /// The name known_hosts files this host under: the address, or `[address]:port` off port 22.
@@ -318,6 +329,12 @@ fn build_args(target: &Target, paths: &SshPaths, session: Session) -> Vec<String
         }
     ));
     option("ForwardX11=no".into());
+
+    // Another way to the same server: its key is looked up under the name it was paired and pinned by.
+    if target.route.is_some() {
+        option(format!("HostKeyAlias={}", target.host_spec()));
+    }
+
     option("ClearAllForwardings=yes".into());
     option("PermitLocalCommand=no".into());
     option("ConnectTimeout=15".into());
@@ -374,7 +391,7 @@ fn build_args(target: &Target, paths: &SshPaths, session: Session) -> Vec<String
     args.extend(["-p".into(), target.port.to_string()]);
     args.extend(["-l".into(), target.user.clone()]);
     args.push("--".into());
-    args.push(target.address.clone());
+    args.push(target.dial().to_owned());
 
     args
 }
@@ -504,17 +521,22 @@ pub(crate) fn base64_encode_unpadded(bytes: &[u8]) -> String {
 
 /// The keys `ssh-keyscan` reads from the server, without authenticating.
 fn scan_keys(target: &Target) -> Result<Vec<HostKey>, SshError> {
+    scan_keys_within(target, 10)
+}
+
+/// [`scan_keys`] with its own limit on how long the server may take, in seconds.
+pub(crate) fn scan_keys_within(target: &Target, seconds: u32) -> Result<Vec<HostKey>, SshError> {
     let output = Command::new("ssh-keyscan")
         .args([
             "-T",
-            "10",
+            &seconds.to_string(),
             "-p",
             &target.port.to_string(),
             "-t",
             "ed25519,ecdsa,rsa",
             "--",
         ])
-        .arg(&target.address)
+        .arg(target.dial())
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
@@ -1142,6 +1164,10 @@ impl HostConnection {
     ) -> Result<HostConnection, SshError> {
         target.validate().map_err(SshError::Other)?;
         paths.prepare().map_err(SshError::Other)?;
+
+        // Chosen anew for each connection: a reconnect after the office network went away takes another way.
+        let target = &crate::ssh_route::choose(target, paths);
+
         check_host_key(target, paths, interact.as_ref())?;
 
         let launch_id = crate::install::launch_id();
@@ -1744,6 +1770,9 @@ pub fn exec(
 ) -> Result<Exec, SshError> {
     target.validate().map_err(SshError::Other)?;
     paths.prepare().map_err(SshError::Other)?;
+
+    let target = &crate::ssh_route::choose(target, paths);
+
     check_host_key(target, paths, interact.as_ref())?;
 
     let mut process = Command::new("ssh");
@@ -1867,6 +1896,8 @@ mod tests {
     fn target() -> Target {
         Target {
             address: "build.example.com".into(),
+            alternates: Vec::new(),
+            route: None,
             forward_agent: false,
             identity_file: None,
             port: 22,
