@@ -640,7 +640,7 @@ export const setSkillOrgAccess = authMutation
 
         // Still shared: an unshare that lands in between must not leave this level for the next share.
         const { applied } = await ctx.db.patchIf("skills", existing._id, {
-            patch: { orgAccess: access },
+            patch: { orgAccess: access, ...(access === "suggest" && { suggestingSince: ctx.now }) },
             where: { orgAccess: existing.orgAccess ?? null, visibility: "organization" },
         });
 

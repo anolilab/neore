@@ -19,6 +19,7 @@ The rules for working in `backend/lunora/content-proposals/` (suggested changes 
   it is as old as a sharing event may get. An item that stops taking suggestions, or starts again, queues
   `voidItemProposals`, which takes a claimed one again after its claim; the daily
   `voidUntakenProposals` settles what that missed (a failed queueing, one being applied then).
+  A job may come late, so a decision checks for itself (`takesSuggestion`): a skill's `suggestingSince` voids an earlier period's.
 - Account erasure (`gdpr.ts`): suggestions against the account's items go, its pending ones go, its decided ones are
   pseudonymised. A deleted organization's go through its queued erase. A merge moves all user columns.
 - One call of a job or an erase step is one page of one kind of work: keep it under 50 D1 statements.

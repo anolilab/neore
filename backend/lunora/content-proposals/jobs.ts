@@ -15,8 +15,7 @@ import { ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
-import { skillAccessLevel } from "../skills/access";
-import { suggestionApplied } from "../skills/proposal-content";
+import { suggestionApplied, takesSuggestion } from "../skills/proposal-content";
 import { BODY_KEEP_MS, CLAIM_TTL_MS, HEADER_RETENTION_MS, PENDING_TTL_MS } from "./limits";
 import { DECIDED_STATUSES, deleteProposalBody, isClaimed, type Proposal, recordProposalEvent, settleProposal } from "./rows";
 
@@ -166,7 +165,7 @@ export const voidUntakenProposals = internalMutation
         for (const proposal of page) {
             const skill = await ctx.db.skills.findFirst({ consistency: "primary", where: { _id: proposal.itemId as never } });
 
-            if (!skill || skillAccessLevel(skill) !== "suggest" || skill.organizationId !== proposal.organizationId) {
+            if (!skill || !takesSuggestion(skill, proposal)) {
                 await endUndecided(ctx, proposal, "void");
             }
         }

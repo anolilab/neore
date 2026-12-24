@@ -4204,6 +4204,8 @@ export const schema = defineSchema({
             v.object({ originalSkillId: v.string(), type: v.literal("official") }),
             v.object({ filename: v.string(), type: v.literal("upload"), uploadedAt: v.number() }),
         ),
+        // When the level last became `suggest`. A suggestion made before it belongs to an earlier period and is void.
+        suggestingSince: v.optional(v.number()),
         tags: v.optional(v.array(v.string())),
         updatedAt: v.optional(v.number()),
         userId: v.string(),

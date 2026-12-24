@@ -29,9 +29,9 @@ import { authMutation, authQuery, rateLimit, refuseImpersonated } from "../lib/c
 import { MAX_LENGTH } from "../lib/validators";
 import { SYSTEM_ACTOR } from "../sharing-history/events";
 import { viaAdminOf } from "../sharing-history/record";
-import { canReadSkill, canSuggestSkill, canWriteSkill, changesSkillTools, isSkillEditorRole, sameSkillValue, skillAccessLevel } from "./access";
+import { canReadSkill, canSuggestSkill, canWriteSkill, changesSkillTools, isSkillEditorRole, sameSkillValue } from "./access";
 import { invalidateSkillsCache } from "./cache";
-import { contentHashOf, revisionOf, type SuggestedContent, suggestionApplied, versionOf } from "./proposal-content";
+import { contentHashOf, revisionOf, type SuggestedContent, suggestionApplied, takesSuggestion, versionOf } from "./proposal-content";
 import { vSkillConfigInput } from "./validators";
 
 const IMPERSONATING = "Suggestions cannot be made or decided while impersonating";
@@ -415,7 +415,13 @@ const applySuggestion = async (ctx: MutationCtx, skill: Skill, proposal: Proposa
                 updatedAt: ctx.now,
             },
             // Still taking this suggestion: an owner lowering the level or unsharing does not move the version.
-            where: { currentVersion: skill.currentVersion ?? null, orgAccess: "suggest", organizationId: proposal.organizationId, visibility: "organization" },
+            where: {
+                currentVersion: skill.currentVersion ?? null,
+                orgAccess: "suggest",
+                organizationId: proposal.organizationId,
+                suggestingSince: skill.suggestingSince ?? null,
+                visibility: "organization",
+            },
         });
     } catch (error) {
         await releaseProposal(ctx, proposal._id);
@@ -512,8 +518,8 @@ export const decideSkillProposal = authMutation
             throw new LunoraError("NOT_FOUND", "Suggestion not found");
         }
 
-        // It stopped taking suggestions since; the void job may not have run yet.
-        if (skillAccessLevel(skill) !== "suggest" || skill.organizationId !== proposal.organizationId) {
+        // It stopped taking suggestions since, perhaps to start again; the void job may not have run yet.
+        if (!takesSuggestion(skill, proposal)) {
             if (!(await settleProposal(ctx, proposal, { decidedBy: SYSTEM_ACTOR, status: "void" }))) {
                 throw alreadyDecided;
             }

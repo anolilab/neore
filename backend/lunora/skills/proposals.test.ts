@@ -595,6 +595,32 @@ describe("a skill that stops taking suggestions", () => {
         expect(await stored("contentProposals", fresh)).toMatchObject({ status: "pending" });
     });
 
+    it("applies none from an earlier period that the owner decides before the void has run", async () => {
+        const skillId = await skill();
+        const old = await suggest(skillId);
+        const claimed = await suggest(skillId, OTHER, { instructions: "other" });
+
+        // One an accept left claimed: the void passes it over, and it must not come back with the next period either.
+        await run(async (ctx) => await ctx.db.patch("contentProposals", claimed, { claimedAt: Date.now() }));
+        await call(OWNER, setSkillOrgAccess, { access: "view", skillId });
+        await call(OWNER, setSkillOrgAccess, { access: "suggest", skillId });
+        vi.setSystemTime(Date.now() + CLAIM_TTL_MS + 1000);
+
+        await expect(decide(OWNER, old, "accept")).resolves.toBe("void");
+        await expect(decide(OWNER, claimed, "accept")).resolves.toBe("void");
+        await expect(decide(OWNER, await suggest(skillId), "accept")).resolves.toBe("accepted");
+    });
+
+    it("voids an earlier period's in the daily walk, when its job never ran", async () => {
+        const skillId = await skill();
+        const old = await suggest(skillId);
+
+        await run(async (ctx) => await ctx.db.patch("skills", skillId, { suggestingSince: Date.now() + 1 }));
+        await internal(voidUntakenProposals);
+
+        expect(await stored("contentProposals", old)).toMatchObject({ status: "void" });
+    });
+
     it("carries no suggestion over to a new period at suggest", async () => {
         const skillId = await skill();
         const old = await suggest(skillId);
