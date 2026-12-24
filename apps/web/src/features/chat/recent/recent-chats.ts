@@ -1,6 +1,8 @@
 /** A chat as the switcher lists it. A locked chat has no title: only its placeholder may show. */
 export interface RecentChat {
     isLocked: boolean;
+    /** Not in the sidebar's list, so what became of it is not known until the server says (`settled`). */
+    isUnread: boolean;
     threadId: string;
     title?: string;
 }
@@ -27,22 +29,52 @@ export const withVisit = (visits: ReadonlyArray<string>, threadId: string): stri
 
 const activityOf = (chat: ListedChat): number => Math.max(chat.lastReplyAt ?? 0, chat.updatedAt ?? 0, chat._creationTime ?? 0);
 
+const rowOf = (chat: ListedChat): RecentChat => {
+    const isLocked = chat.lockedAt !== undefined && chat.lockedAt !== null;
+
+    return { isLocked, isUnread: false, threadId: chat._id, title: isLocked ? undefined : chat.title };
+};
+
+/**
+ * The chats with an unread one as the server answered: its row, or none when it is gone (`null`) or archived. The chosen chat stays
+ * chosen; when it is the one that goes, the next in line takes its place.
+ */
+export const settled = (
+    { chats, index }: { chats: RecentChat[]; index: number },
+    threadId: string,
+    answer: ListedChat | null,
+): { chats: RecentChat[]; index: number } => {
+    const at = chats.findIndex((chat) => chat.threadId === threadId);
+
+    if (at === -1) {
+        return { chats, index };
+    }
+
+    if (answer !== null && answer.status !== "archived") {
+        return { chats: chats.with(at, rowOf(answer)), index };
+    }
+
+    const left = chats.toSpliced(at, 1);
+
+    return { chats: left, index: left.length === 0 ? 0 : (at < index ? index - 1 : index) % left.length };
+};
+
 /**
  * The chats the switcher steps through: the open one first, then the ones visited in this window, newest visit first, then the
- * sidebar's by last activity, so the switcher also works right after a reload. A visited chat the sidebar's page does not hold
- * (an older one, or one shared with the person) comes from `visitedOffList`; one that neither knows is gone and is left out, as
- * is an archived one that is not open.
+ * sidebar's by last activity, so the switcher also works right after a reload. An archived chat that is not open is left out. A
+ * visited chat the sidebar's page does not hold may be an older one, one shared with the person, or one that was deleted: it is
+ * listed without a title, as unread, until the server says which.
  */
 export const recentChats = (
     visits: ReadonlyArray<string>,
     listed: ReadonlyArray<ListedChat>,
-    visitedOffList: ReadonlyMap<string, ListedChat>,
     openThreadId: string | undefined,
+    openThread?: ListedChat,
 ): RecentChat[] => {
-    const known = new Map(visitedOffList);
+    const known = new Map(listed.map((chat) => [chat._id, chat]));
 
-    for (const chat of listed) {
-        known.set(chat._id, chat);
+    if (openThread !== undefined && !known.has(openThread._id)) {
+        known.set(openThread._id, openThread);
     }
 
     const byActivity = listed.toSorted((a, b) => activityOf(b) - activityOf(a)).map((chat) => chat._id);
@@ -52,13 +84,11 @@ export const recentChats = (
         .flatMap((threadId) => {
             const chat = known.get(threadId);
 
-            if (chat === undefined || (chat.status === "archived" && threadId !== openThreadId)) {
-                return [];
+            if (chat === undefined) {
+                return [{ isLocked: false, isUnread: true, threadId }];
             }
 
-            const isLocked = chat.lockedAt !== undefined && chat.lockedAt !== null;
-
-            return [{ isLocked, threadId, title: isLocked ? undefined : chat.title }];
+            return chat.status === "archived" && threadId !== openThreadId ? [] : [rowOf(chat)];
         })
         .slice(0, RECENT_CHATS_SHOWN);
 };

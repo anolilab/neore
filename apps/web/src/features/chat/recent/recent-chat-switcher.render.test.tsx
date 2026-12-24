@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 const harness = vi.hoisted(() => {
-    return { openChat: vi.fn(), openThreadId: "a" as string | undefined };
+    return { openChat: vi.fn(), openThreadId: "a" as string | undefined, read: vi.fn() };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -26,6 +26,9 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
         useQuery: () => {
             return { data: undefined };
         },
+        useQueryClient: () => {
+            return { fetchQuery: async ({ queryKey }: { queryKey: string[] }): Promise<unknown> => await harness.read(queryKey[0]) };
+        },
     };
 });
 
@@ -36,8 +39,8 @@ vi.mock("@/lib/lunora/crpc", () => {
                 chat: {
                     functions: {
                         getThread: {
-                            queryOptions: () => {
-                                return {};
+                            queryOptions: (input: unknown) => {
+                                return { queryKey: [(input as { threadId?: string }).threadId] };
                             },
                         },
                     },
@@ -86,6 +89,7 @@ describe("RecentChatSwitcher", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         harness.openChat.mockReset();
+        harness.read.mockReset();
         harness.openThreadId = "a";
     });
 
@@ -106,6 +110,40 @@ describe("RecentChatSwitcher", () => {
         release();
 
         expect(harness.openChat).toHaveBeenCalledWith("a");
+    });
+
+    it("never opens a visited chat that was deleted: the next in line opens", async () => {
+        harness.openThreadId = "b";
+        const { rerender } = render(<RecentChatSwitcher />);
+
+        harness.openThreadId = "deleted";
+        rerender(<RecentChatSwitcher />);
+        // Deleting the open chat leaves for a new one.
+        harness.openThreadId = undefined;
+        rerender(<RecentChatSwitcher />);
+        harness.read.mockResolvedValue(null);
+        press();
+        release();
+        await act(async () => await vi.advanceTimersByTimeAsync(0));
+
+        expect(harness.openChat).toHaveBeenCalledExactlyOnceWith("b");
+    });
+
+    it("reads a visited chat the sidebar does not hold again, so a title of one locked since stays out", async () => {
+        harness.openThreadId = "old";
+        const { rerender } = render(<RecentChatSwitcher />);
+
+        harness.openThreadId = "a";
+        rerender(<RecentChatSwitcher />);
+        harness.read.mockResolvedValue({ _id: "old", lockedAt: 5 });
+        press();
+        expect(screen.getByRole("status").textContent).toBe("Chat, 2 of 4");
+
+        await act(async () => await vi.advanceTimersByTimeAsync(0));
+        expect(screen.getByRole("status").textContent).toBe("Locked chat, 2 of 4");
+
+        release();
+        expect(harness.openChat).toHaveBeenCalledExactlyOnceWith("old");
     });
 
     it("steps with each press while Control is held, says where it is, and keeps a locked chat's title out", () => {

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { recentChats, switchStepOf, withVisit } from "./recent-chats";
+import { recentChats, settled, switchStepOf, withVisit } from "./recent-chats";
 
 const ids = (chats: { threadId: string }[]): string[] => chats.map((chat) => chat.threadId);
-const none = new Map<string, never>();
 
 describe("recentChats", () => {
     const listed = [
@@ -13,23 +12,38 @@ describe("recentChats", () => {
     ];
 
     it("puts the open chat first, then the visits, then the rest by activity", () => {
-        expect(ids(recentChats(["old", "mid"], listed, none, "mid"))).toEqual(["mid", "old", "new"]);
+        expect(ids(recentChats(["old", "mid"], listed, "mid"))).toEqual(["mid", "old", "new"]);
     });
 
     it("lists the sidebar's chats by activity before anything was visited, as after a reload", () => {
-        expect(ids(recentChats([], listed, none, undefined))).toEqual(["new", "mid", "old"]);
+        expect(ids(recentChats([], listed, undefined))).toEqual(["new", "mid", "old"]);
     });
 
-    it("keeps a visited chat the list does not hold, and drops one that is gone or archived", () => {
-        const offList = new Map([["shared", { _id: "shared", title: "From Ada" }]]);
+    it("lists a visited chat the list does not hold as unread, and drops an archived one", () => {
         const withArchived = [...listed, { _id: "done", status: "archived", title: "Done" }];
+        const chats = recentChats(["shared", "done"], withArchived, undefined);
 
-        expect(ids(recentChats(["shared", "gone", "done"], withArchived, offList, undefined))).toEqual(["shared", "new", "mid", "old"]);
+        expect(ids(chats)).toEqual(["shared", "new", "mid", "old"]);
+        expect(chats[0]).toEqual({ isLocked: false, isUnread: true, threadId: "shared" });
+    });
+
+    it("fills an unread chat in, and passes the choice on when the chosen one is gone", () => {
+        const open = { chats: recentChats(["shared"], listed, "mid", { _id: "mid", title: "Mid" }), index: 1 };
+
+        expect(ids(open.chats)).toEqual(["mid", "shared", "new", "old"]);
+        expect(settled(open, "shared", { _id: "shared", title: "From Ada" })).toMatchObject({ chats: { 1: { isUnread: false, title: "From Ada" } }, index: 1 });
+
+        const without = settled(open, "shared", null);
+
+        expect(without.chats[without.index]?.threadId).toBe("new");
+        expect(ids(settled(open, "shared", { _id: "shared", status: "archived" }).chats)).toEqual(["mid", "new", "old"]);
+        // One before the chosen chat goes: the choice stays.
+        expect(settled({ ...open, index: 2 }, "shared", null)).toMatchObject({ index: 1 });
     });
 
     it("never carries a locked chat's title", () => {
-        expect(recentChats([], [{ _id: "a", lockedAt: 4, title: "Salary review" }], none, undefined)).toEqual([
-            { isLocked: true, threadId: "a", title: undefined },
+        expect(recentChats([], [{ _id: "a", lockedAt: 4, title: "Salary review" }], undefined)).toEqual([
+            { isLocked: true, isUnread: false, threadId: "a", title: undefined },
         ]);
     });
 });

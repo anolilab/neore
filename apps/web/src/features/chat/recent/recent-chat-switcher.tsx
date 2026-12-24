@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import cn from "@neore/ui/utils/cn";
 import { getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import type { FC } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -17,7 +17,10 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import { isNativeShell } from "@/lib/native/bridge";
 
 import type { ListedChat, RecentChat } from "./recent-chats";
-import { recentChats, switchStepOf, withVisit } from "./recent-chats";
+import { recentChats, settled, switchStepOf, withVisit } from "./recent-chats";
+
+/** The suffix that gives the read of a chat outside the sidebar's list a query key of its own. */
+const READ_KEY = "recent-chats";
 
 /** A quick press and release switches without drawing the list. */
 const SHOW_AFTER_MS = 150;
@@ -46,6 +49,7 @@ const isBoundByPerson = (event: KeyboardEvent): boolean => {
 const RecentChatSwitcher: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
+    const queryClient = useQueryClient();
     const openThreadId = useCurrentThreadId();
     const openChat = useOpenChatInMainView();
     const { collected, lunora, pinned, temporary } = useAllThreadsData();
@@ -55,7 +59,6 @@ const RecentChatSwitcher: FC = () => {
         enabled: false,
     });
     const visitsRef = useRef<string[]>([]);
-    const offListRef = useRef(new Map<string, ListedChat>());
     const [switcher, setSwitcher] = useState<OpenSwitcher>();
     // The keys arrive faster than React renders: a step reads and writes here, and the state follows it.
     const switcherRef = useRef<OpenSwitcher>(undefined);
@@ -67,15 +70,64 @@ const RecentChatSwitcher: FC = () => {
         }
     }, [openThreadId]);
 
-    useEffect(() => {
-        if (openThreadId !== undefined && openThread) {
-            offListRef.current.set(openThreadId, openThread as unknown as ListedChat);
-        }
-    }, [openThread, openThreadId]);
-
     const update = (next: OpenSwitcher | undefined): void => {
         switcherRef.current = next;
         setSwitcher(next);
+    };
+
+    /** What a chat outside the sidebar's list is now: `null` when it is gone, `undefined` when it could not be read. */
+    const read = async (threadId: string): Promise<ListedChat | null | undefined> => {
+        const options = crpc.chat.functions.getThread.queryOptions({ threadId: threadId as Id<"threads"> }, { live: false });
+
+        try {
+            return (await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, READ_KEY], retry: false, staleTime: 0 })) as unknown as
+                | ListedChat
+                | null;
+        } catch {
+            return undefined;
+        }
+    };
+
+    /** Fills in the unread rows while the switcher is open. */
+    const settle = async (threadId: string): Promise<void> => {
+        const answer = await read(threadId);
+        const open = switcherRef.current;
+
+        if (answer === undefined || open === undefined) {
+            return;
+        }
+
+        const next = { ...open, ...settled(open, threadId, answer) };
+
+        if (next.chats.length === 0) {
+            close();
+        } else {
+            update(next);
+        }
+    };
+
+    /** Opens the chosen chat. One not read yet is read first: when it is gone, the next in line opens in its place. */
+    const openChosen = async (chosenFrom: OpenSwitcher): Promise<void> => {
+        let line: { chats: RecentChat[]; index: number } = chosenFrom;
+
+        for (;;) {
+            const chat = line.chats[line.index];
+
+            if (chat === undefined || chat.threadId === openThreadId) {
+                return;
+            }
+
+            const answer = chat.isUnread ? await read(chat.threadId) : undefined;
+            const next = answer === undefined ? line : settled(line, chat.threadId, answer);
+
+            if (next.chats[next.index]?.threadId === chat.threadId) {
+                openChat(chat.threadId);
+
+                return;
+            }
+
+            line = next;
+        }
     };
 
     const close = (): void => {
@@ -115,7 +167,7 @@ const RecentChatSwitcher: FC = () => {
         }
 
         const listed = [...pinned, ...collected, ...lunora, ...temporary] as unknown as ListedChat[];
-        const chats = recentChats(visitsRef.current, listed, offListRef.current, openThreadId);
+        const chats = recentChats(visitsRef.current, listed, openThreadId, (openThread ?? undefined) as unknown as ListedChat | undefined);
         // The first chat is the open one, when one is open: the first step leaves it.
         const isFirstOpen = chats[0]?.threadId === openThreadId;
 
@@ -126,6 +178,13 @@ const RecentChatSwitcher: FC = () => {
         event.preventDefault();
         event.stopPropagation();
         update({ chats, index: step === 1 ? Number(isFirstOpen) : chats.length - 1, isShown: false });
+
+        for (const chat of chats) {
+            if (chat.isUnread) {
+                void settle(chat.threadId);
+            }
+        }
+
         showTimer.current = setTimeout(() => {
             if (switcherRef.current !== undefined) {
                 update({ ...switcherRef.current, isShown: true });
@@ -140,13 +199,8 @@ const RecentChatSwitcher: FC = () => {
             return;
         }
 
-        const chosen = open.chats[open.index]?.threadId;
-
         close();
-
-        if (chosen !== undefined && chosen !== openThreadId) {
-            openChat(chosen);
-        }
+        void openChosen(open);
     });
 
     const onBlur = useEffectEvent(() => {
@@ -173,7 +227,13 @@ const RecentChatSwitcher: FC = () => {
         };
     }, []);
 
-    const nameOf = (chat: RecentChat): string => (chat.isLocked ? t`Locked chat` : chat.title || t`Untitled Thread`);
+    const nameOf = (chat: RecentChat): string => {
+        if (chat.isUnread) {
+            return t`Chat`;
+        }
+
+        return chat.isLocked ? t`Locked chat` : chat.title || t`Untitled Thread`;
+    };
     const chosen = switcher?.chats[switcher.index];
     const position = (switcher?.index ?? 0) + 1;
     const total = switcher?.chats.length ?? 0;
