@@ -3178,6 +3178,9 @@ export const schema = defineSchema({
         decidedOn: v.optional(v.string()),
         kind: v.union(v.literal("decision"), v.literal("note")),
         organizationId: v.string(),
+        // `false` on a row made wholly of its writer's words, `true` once it may hold anyone else's (`project-notes/notes.ts#othersWroteOf`,
+        // and a change by another). Never cleared. A row without it is not sent to a paired computer.
+        othersWrote: v.optional(v.boolean()),
         ownerId: v.string(),
         projectId: v.id("projects"),
         // The `updatedAt` of the replaced row (`supersedesId`) when this one was made active in its place: what the sweep may retire.

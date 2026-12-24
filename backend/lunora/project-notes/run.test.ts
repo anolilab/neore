@@ -127,7 +127,7 @@ describe("who a run's notes are for", () => {
         ] as const) {
             const notes = await load(projectId, userId);
 
-            expect(notes.block, userId).toContain(`- note, 2026-10-12 ${label}: Releases: ${SECRET_NOTE}.`);
+            expect(notes.block, userId).toContain(`- note, 2026-10-12 ${label}: Releases — ${SECRET_NOTE}.`);
             expect(notes.block?.startsWith(TEAM_NOTES_PREAMBLE)).toBe(true);
             expect(notes).toMatchObject({ count: 1 });
         }
@@ -372,7 +372,7 @@ describe("a run's setup", () => {
     });
 });
 
-const BLOCK = teamNotesBlock([`- note, 2026-10-12 (a teammate): Releases: ${SECRET_NOTE}.`])!;
+const BLOCK = teamNotesBlock([`- note, 2026-10-12 (a teammate): Releases — ${SECRET_NOTE}.`])!;
 const WITHOUT_BLOCK = "You are a helpful assistant.\n\nPROJECT CONTEXT:\nShip.";
 const SAVED = `${WITHOUT_BLOCK}\n\n${BLOCK}`;
 

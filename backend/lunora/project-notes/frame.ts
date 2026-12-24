@@ -33,11 +33,11 @@ const AUTHORS: Record<TeamNoteEntry["by"], string> = { owner: "(project owner)",
 
 const field = (text: string): string => neutraliseMemoryText(withoutHiddenCharacters(text));
 
-/** The entry's one line. */
+/** The entry's one line. A dash, not a colon, joins title and body: a colon makes the two read as an assignment to a secret scan. */
 export const teamNoteLine = (entry: TeamNoteEntry): string => {
     const why = entry.why === undefined ? "" : ` Why: ${field(entry.why)}`;
 
-    return `- ${entry.kind}, ${field(entry.day)} ${AUTHORS[entry.by]}: ${field(entry.title)}: ${field(entry.body)}${why}`;
+    return `- ${entry.kind}, ${field(entry.day)} ${AUTHORS[entry.by]}: ${field(entry.title)} — ${field(entry.body)}${why}`;
 };
 
 /** The block for the lines of {@link teamNoteLine}; `undefined` for none. */

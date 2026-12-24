@@ -434,14 +434,18 @@ describe("the switch, the levels and a move to another organization", () => {
                     await ctx.runMutation(restampProjectNotes as never, { ...(cursor && { cursor }), organizationId: OTHER_ORG, projectId } as never)) as never,
             )) as null;
 
-        // A page of ten, then the cursor the job queued itself with for the rest; run again, nothing changes.
+        // A page of nine, then the cursor the job queued itself with for the rest; run again, nothing changes.
         await run();
-        expect(await rowsOf(harness, "projectNotes", { organizationId: OTHER_ORG })).toHaveLength(10);
+        expect(await rowsOf(harness, "projectNotes", { organizationId: OTHER_ORG })).toHaveLength(9);
 
         const next = harness.scheduler.list().filter((job: any) => job.functionPath === "project_notes_jobs:restampProjectNotes");
 
         expect(next).toHaveLength(2);
+        const before = (await rowById(harness, "projectNoteState", stateId))!.revision as number;
+
         await run((next[1] as any).args.cursor);
+        // The last page moves the revision: what was told meanwhile lacked these rows.
+        expect((await rowById(harness, "projectNoteState", stateId))!.revision).toBe(before + 1);
         await run();
         await run();
         expect(await rowsOf(harness, "projectNotes", { organizationId: OTHER_ORG })).toHaveLength(13);

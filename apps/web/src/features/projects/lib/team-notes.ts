@@ -19,6 +19,8 @@ export interface TeamNoteDraft {
     mode: "create" | "edit" | "suggest";
     noteId?: string;
     standing: boolean;
+    /** The entry the text was filled in from. It is sent even when the new entry replaces nothing. */
+    startedFromId?: string;
     /** The entry this one replaces, or "" for none. */
     supersedesId: string;
     title: string;
@@ -40,7 +42,7 @@ export const draftFrom = (note: TeamNote, mode: TeamNoteDraft["mode"]): TeamNote
         decidedOn: "",
         kind: note.kind,
         mode,
-        ...(edit && { noteId: note.id, version: note.updatedAt }),
+        ...(edit ? { noteId: note.id, version: note.updatedAt } : { startedFromId: note.id }),
         standing: !edit && note.standing === true,
         supersedesId: edit ? "" : note.id,
         title: note.title,
