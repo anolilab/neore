@@ -247,7 +247,9 @@ export const SnoozeMenu: Story = {
         const root = await sidebar(canvasElement);
 
         // By keyboard: the row's buttons take a pointer only under a real hover, which a synthetic one is not.
-        (await root.findByRole("button", { name: "Snooze thread: Pricing page copy" }, PAGE_WAIT)).focus();
+        const trigger = await root.findByRole("button", { name: "Snooze thread: Pricing page copy" }, PAGE_WAIT);
+
+        trigger.focus();
         await userEvent.keyboard("{Enter}");
 
         const menu = within(document.body);

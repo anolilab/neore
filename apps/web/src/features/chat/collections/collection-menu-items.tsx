@@ -87,7 +87,9 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoo
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
             {hasSnoozed && (
-                <DropdownMenuItem onClick={() => void actions.unsnoozeAll(collection.id)}>
+                <DropdownMenuItem onClick={() => {
+                        void actions.unsnoozeAll(collection.id);
+                    }}>
                     <AlarmClockOff aria-hidden="true" />
                     {t`Unsnooze all`}
                 </DropdownMenuItem>
