@@ -3,7 +3,7 @@
 
   python3 -I summarize.py tasks   <claude-dir> <opencode-dir> <pilot-full-2/runs.json> [runs.json out]
   python3 -I summarize.py polyglot <claude-dir> <opencode-dir> <neore-dir> [runs.json out]
-  python3 -I summarize.py arms    <ids> <old s3a folder> <new s3a folder> <s3a+s7 folder> <s8 folder or none> <no-arms folder or none> <runs.json out>
+  python3 -I summarize.py arms    <ids> <old s3a folder> <new s3a folder> <s3a+s7 folder> <no-arms folder or none> <runs.json out>
   python3 -I summarize.py targeted <ids, comma-separated> <default folder> <medium folder> <high folder or none> <opencode folders> <claude-pg> <neore final folders> <runs.json out>
   python3 -I summarize.py effort  <neore no-thinking folders> <claude-pg> <opencode folders> <medium folders> <high folders or none> <runs.json out>
   python3 -I summarize.py third   <neore folders, comma-separated> <claude-pg> <opencode folders, comma-separated> <runs.json out>
@@ -408,11 +408,9 @@ def arms_block(argv):
         "new build, s3a+s7 (10)": load(argv[3], "neore-s3a-s7"),
     }
     if argv[4] != "none":
-        named["new build, s8 alone (10)"] = load(argv[4], "neore-s8")
-    if argv[5] != "none":
-        named["new build, no arms (10)"] = load(argv[5], "neore")
+        named["new build, no arms (10)"] = load(argv[4], "neore")
     named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
-    json.dump([{**r, "set": "arms-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[6], "w"), indent=1)
+    json.dump([{**r, "set": "arms-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[5], "w"), indent=1)
     print("| Exercise | " + " | ".join(named) + " |\n|---|" + "---|" * len(named))
     for task in ids:
         cells = []
@@ -435,7 +433,7 @@ def arms_block(argv):
         cell = lambda key: f"{sum(1 for r in have if r[key])}/{len(have)} runs, {sum(r[key] for r in have)} results"
         print(f"| {name} | {cell('not_permitted')} | {cell('not_read_whole')} | {cell('unable_to_access')} |")
     print()
-    pairs = [("new build, s3a+s7 (10)", "new build, s3a (10)"), ("new build, s3a (10)", "old build, s3a (10)"), ("new build, s8 alone (10)", "new build, no arms (10)"), ("new build, s3a (10)", "new build, no arms (10)")]
+    pairs = [("new build, s3a+s7 (10)", "new build, s3a (10)"), ("new build, s3a (10)", "old build, s3a (10)"), ("new build, s3a (10)", "new build, no arms (10)")]
     print("| Pair (a minus b) | Metric | Mean difference over the exercises (95% interval) |\n|---|---|---|")
     for a, b in pairs:
         if a not in named or b not in named:

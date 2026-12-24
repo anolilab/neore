@@ -54,9 +54,6 @@ pub(in crate::agent::acp) enum Record {
     Abandon { note: String },
     /// The saving of this session stopped (a full file, a line too long, a write that failed): the record is not complete.
     Stopped { why: String },
-    /// The agent's own message to the model, between its reply and the next (arm `s8`): it is in the history the model is sent
-    /// and not in the transcript the person is shown, and it opens no turn.
-    Nudge { text: String },
 }
 
 /// A message as a line holds it: without its reasoning blocks.
@@ -110,7 +107,6 @@ impl Record {
             Record::Resume => json!({ "t": "resume" }),
             Record::Abandon { note } => json!({ "t": "abandon", "note": note }),
             Record::Stopped { why } => json!({ "t": "stopped", "why": why }),
-            Record::Nudge { text } => json!({ "t": "nudge", "text": text }),
         }
     }
 
@@ -164,9 +160,6 @@ impl Record {
                 note: text("note")?,
             },
             "stopped" => Record::Stopped { why: text("why")? },
-            "nudge" => Record::Nudge {
-                text: text("text")?,
-            },
             _ => return None,
         })
     }
@@ -192,15 +185,6 @@ pub(in crate::agent::acp) fn add_prompt(
     }
 
     history.len() - 1
-}
-
-/// The agent's own message to the model (arm `s8`), as a message of the person's side: the one place it is made, live and in
-/// [`restore`].
-pub(in crate::agent::acp) fn nudge_message(text: &str) -> Message {
-    Message {
-        role: Role::User,
-        blocks: vec![Block::Text(text.to_owned())],
-    }
 }
 
 /// A session read back from its record.
@@ -376,8 +360,6 @@ impl State {
                 self.join = false;
             }
             Record::Stopped { why } => self.stopped = Some(why.clone()),
-            // Only the history: the model was sent it, the person never saw it, and the turn it ended is still the open one.
-            Record::Nudge { text } => self.history.push(nudge_message(text)),
         }
 
         Ok(())

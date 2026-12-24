@@ -84,20 +84,6 @@
                 "price": [2, 10],
                 "cachePrice": [0.1, 2.5]
             }
-        },
-        {
-            "id": "neore-s8",
-            "kind": "first-party",
-            "label": "Neore, assumptions nudge (s8 alone)",
-            "arms": ["s8"],
-            "route": {
-                "provider": "anthropic",
-                "model": "claude-sonnet-5-6",
-                "keyEnv": "H2H_PLACEHOLDER_KEY",
-                "baseUrl": "__PROXY_LOCAL__/r/neore-s8",
-                "price": [2, 10],
-                "cachePrice": [0.1, 2.5]
-            }
         }
     ]
 }
