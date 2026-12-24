@@ -23,6 +23,7 @@ import { authLogger } from "../lib/logger";
 import { aiUserPreferencesFields, userSettingsFieldsWithoutUserId } from "./fields";
 import type { McpSecretHeader } from "./lib/mcp-secret-headers";
 import { assertSettingsWritable } from "./lib/preference-writes";
+import { pruneMcpOAuthClients } from "../connectors/lib/mcp-oauth-client-rows";
 import { mcpServersWithSecretHeaders, pruneMcpSecretHeaders } from "./lib/mcp-secret-headers";
 import { newCredentialedMcpServerNames } from "./lib/mcp-url-credentials";
 import { KEY_ENTRY_FIELDS, type KeyEntryInput, mergeKeyEntries, redactPreferences, type StoredKeyEntry } from "./lib/byok-keys";
@@ -357,6 +358,11 @@ const settingsUpsert = async (tableName: SettingsTable, { args: inputArguments, 
 
     // The generic settings write is the other way into a locked key: it takes the same refusal as `preference-writes.ts`.
     await assertSettingsWritable(context.db, user?.activeOrganization?.id ?? null, toStore);
+
+    // A server saved away takes its own OAuth client with it. After the last refusal above, so a refused save deletes nothing.
+    if (tableName === "aiUserPreferences" && Array.isArray(toStore.mcpServers)) {
+        await pruneMcpOAuthClients(context, userId, toStore.mcpServers as { name: string; url: string }[]);
+    }
 
     // Words an admin acting as the user put into their system prompt mark the row for good (`auth/lib/personalization.ts`).
     if (tableName === "userSettings" && user?.impersonatedBy && changesPersonalization(settings as Record<string, unknown> | null, toStore)) {

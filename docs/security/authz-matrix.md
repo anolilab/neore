@@ -263,7 +263,7 @@ for a schema table that is neither policed nor listed:
 | `auth_functions.hasPassword` | query | query | account | session; self | ok |
 | `auth_functions.initializeUserSettings` | mutation | authMutation | userSettings | caller-scoped (ctx.user) | ok |
 | `auth_functions.keepPersonalization` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); FORBIDDEN while impersonating; CONFLICT unless `seen` matches every stored personalization field | ok — new; drops only `personalizationByImpersonator` from the caller's own row ("Keep as mine"); an own edit never clears it |
-| `auth_functions.updateAIUserPreferences` | mutation | authMutation | — | identity (self-resolved); own row; BYOK RL | ok |
+| `auth_functions.updateAIUserPreferences` | mutation | authMutation | mcpOAuthClients (delete) | identity (self-resolved); own row; BYOK RL; a saved server list also deletes the caller's own `mcpOAuthClients` rows of servers no longer in it (`pruneMcpOAuthClients`, by `ctx.user.userId`, after the last refusal) | ok |
 | `auth_functions.setSubAgentRole` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); one role per call; a model the sub-agent rule refuses is refused | ok — new |
 | `auth_functions.updateUserSettings` | mutation | authMutation | — | identity (self-resolved); input excludes userId; turning learned procedures on (`learnedSkillsEnabled`) is refused from an impersonated or grant session (`callerRestrictsFull`) | ok |
 | `auth_setup_steps.setSetupStepSkipped` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); one step id, applied to the stored list | ok — new |
@@ -509,6 +509,9 @@ for a schema table that is neither policed nor listed:
 | `coding_agents_functions.listSetupApprovals` | query | authQuery | aiUserPreferences | caller-scoped (ctx.user) | ok — new; the caller's own saved approvals |
 | `coding_agents_functions.revokeRepoSetup` | mutation | authMutation + RL | aiUserPreferences | caller-scoped (ctx.user) | ok — new; removes one of the caller's own approvals; refused unless the request's own sign-in is the owner's live session |
 | `coding_agents_functions.getRunByToolCall` | query | authQuery | — | caller-scoped (ctx.user) | ok |
+| `connectors_mcp_oauth_clients.deleteMcpOAuthClient` | mutation | authMutation + RL (`connectors/oauth`) | mcpOAuthClients | caller-scoped (ctx.user), own shard only; refused while impersonating; deletes only the caller's rows for the server name; a grant already issued is untouched | ok — new |
+| `connectors_mcp_oauth_clients.listMcpOAuthClients` | query | authQuery | mcpOAuthClients | caller-scoped (ctx.user), own shard only (empty elsewhere), impersonating admin included (no secret in it); client id and `hasSecret` only, never the secret or its ciphertext | ok — new |
+| `connectors_mcp_oauth_clients.saveMcpOAuthClient` | mutation | authMutation + RL (`connectors/oauth`) | mcpOAuthClients, aiUserPreferences (read) | caller-scoped (ctx.user), own shard only; refused while impersonating, erasing or merging; the server must be one of the caller's saved servers and its address is read from it, never from the request; secret `v.sensitive`, stored encrypted (`encryptConnectorSecret`), never returned, logged or exported; at most 100 kept | ok — new |
 | `connectors_mcp_servers.listMcpServerSignIns` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `connectors_mcp_servers.signOutMcpServer` | action | authAction + RL | — | caller-scoped (ctx.user) | ok |
 | `connectors_mcp_servers.startMcpServerOAuth` | action | authAction + RL | — | caller-scoped (ctx.user) | ok |

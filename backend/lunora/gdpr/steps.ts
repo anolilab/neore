@@ -4,6 +4,7 @@ import { buildUsageJson, spliceUsageJson, usageObjectKey } from "./usage-export-
 import { MAX_COLLECTIONS_PER_USER } from "../chat/collections/logic";
 import { viewText } from "../chat/lib/sensitive-terms";
 import { readStoredTerms } from "../chat/sensitive-terms-store";
+import { collectMcpOAuthClientsForExport } from "../connectors/gdpr";
 import { readStoredText } from "../lib/storage-read";
 import { projectNotesExportKey } from "../project-notes/limits";
 import { contentProposalsExportKey } from "../content-proposals/gdpr";
@@ -110,6 +111,17 @@ export const collectSettings = internalQuery
     .output(
         v.object({
             aiUserPreferences: v.union(v.any(), v.null()),
+            // The OAuth clients kept for the person's own MCP servers (`connectors/mcp-oauth-clients.ts`): never the secret.
+            mcpOAuthClients: v.array(
+                v.object({
+                    clientId: v.string(),
+                    createdAt: v.number(),
+                    hasSecret: v.boolean(),
+                    serverName: v.string(),
+                    serverUrl: v.string(),
+                    updatedAt: v.number(),
+                }),
+            ),
             userSettings: v.union(v.any(), v.null()),
         }),
     )
@@ -150,6 +162,7 @@ export const collectSettings = internalQuery
                       sensitiveTermsUnreadable: sensitiveTerms === null,
                   }
                 : null,
+            mcpOAuthClients: await collectMcpOAuthClientsForExport(context, userId),
             userSettings: userSettings || null,
         };
     });
