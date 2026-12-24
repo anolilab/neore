@@ -11,7 +11,7 @@ import type { WithheldReason } from "./person-tools";
 import { isTypedChatKind } from "./typed-chat-kind";
 
 /** Chats a sub-agent or a worker runs in (`sub-agents/`): what they post goes to the chat that started them, not here. */
-const CHILD_RUN_TAGS: ReadonlySet<string> = new Set(["sub-agent", "worker"]);
+export const CHILD_RUN_TAGS: ReadonlySet<string> = new Set(["sub-agent", "worker"]);
 
 /**
  * Why past chats may not be searched for an answer in `thread`, or `undefined` when they may: the chat is not the caller's

@@ -168,6 +168,26 @@ export const issueLinksInText = (text: string, limit: number): IssueLink[] => {
     return [...found.values()];
 };
 
+/** The hosted trackers, beside every `*.atlassian.net` site. */
+const AGENT_ISSUE_ORIGINS: ReadonlySet<string> = new Set([GITHUB_WEB_ORIGIN, "https://gitlab.com", "https://linear.app"]);
+
+/**
+ * The issue a link an AGENT gives points at, or why it may not be linked. Narrower than what the owner may paste: an agent
+ * reads text that strangers wrote, and a link becomes something the owner clicks, so only the hosted trackers count. Any
+ * host may run GitLab: a self-hosted one is the owner's to paste.
+ */
+export const readAgentIssueLink = (link: string): { issue: IssueLink } | { refusal: "not_an_issue" | "unsupported_host" } => {
+    // A tool's input keeps a masked term's placeholder, and what is left of such an address names something else.
+    const issue = link.includes(MASK_START) ? null : parseIssueLink(link);
+
+    if (!issue) {
+        return { refusal: "not_an_issue" };
+    }
+
+    // A port leaves the origin outside both rules.
+    return AGENT_ISSUE_ORIGINS.has(issue.hostOrigin) || JIRA_HOST.test(issue.hostOrigin.replace("https://", "")) ? { issue } : { refusal: "unsupported_host" };
+};
+
 /** The issue a search query names, or `null` when it is not wholly one reference. */
 export const parseIssueQuery = (query: string): IssueQuery | null => {
     const trimmed = query.trim();

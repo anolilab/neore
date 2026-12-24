@@ -29,6 +29,7 @@ const OWN_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
     "createPresentation",
     "dateTime",
     "imageGeneration",
+    "linkIssue",
     "listCurrencies",
     "listLanguages",
     "musicGeneration",

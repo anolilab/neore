@@ -18,7 +18,7 @@ import { partitionLinks } from "./pr-threads";
  * device tools' rule), and not locked, since a locked chat sends nothing of its own anywhere new and a reply would.
  * Read at every call, so a lock or a share that came later counts. `null` for any other thread.
  */
-const agentThread = async (ctx: Pick<QueryCtx, "db">, threadId: string, userId: string): Promise<Doc<"threads"> | null> => {
+export const agentThread = async (ctx: Pick<QueryCtx, "db">, threadId: string, userId: string): Promise<Doc<"threads"> | null> => {
     const thread = await loadEligibleThread(ctx, threadId as Id<"threads">, userId);
 
     return thread && !isThreadLocked(thread) ? thread : null;
