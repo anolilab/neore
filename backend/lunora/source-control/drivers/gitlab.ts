@@ -12,7 +12,7 @@ import type { HostDriver } from "../driver";
 import type { HostRequest } from "../origin-fetch";
 import { HostApiError } from "../origin-fetch";
 import { pathOnServer } from "../repo-address";
-import { discard, parse, readJson } from "../response";
+import { discard, readJson } from "../response";
 import type {
     CheckRun,
     CheckState,
@@ -24,12 +24,12 @@ import type {
     PullRequestDetail,
     PullRequestFile,
     PullRequestRef,
-    PullRequestReview,
     PullRequestSummary,
 } from "../types";
 import { gitlabComments } from "./gitlab-comments";
 import type { GitlabServer, MergeRequest } from "./gitlab-host";
 import { byId, createGitlabHost, GITLAB_PAGE_SIZE, hasNextPage, headOf, isProject, readable, readList, totalOf, userSchema } from "./gitlab-host";
+import { gitlabReviews } from "./gitlab-review";
 import { BODY_MAX_CHARS, clampPage, fitPatches, toMs } from "./shared";
 
 /** Files a merge request's diff holds, by GitLab's default. */
@@ -43,8 +43,6 @@ const MAX_FILE_PAGE = GITLAB_FILE_LIMIT / GITLAB_PAGE_SIZE;
 const MAX_COMMIT_PAGE = GITLAB_COMMIT_LIMIT / GITLAB_PAGE_SIZE;
 /** Child pipelines (and theirs) whose jobs one read lists; past them, a child shows as one check. */
 const MAX_CHILD_PIPELINES = 10;
-/** The host lets one merge request have 200 reviewers. */
-const MAX_REVIEWER_PAGES = 2;
 
 /** The members of the interface this driver has so far. */
 type GitlabDriver = Pick<
@@ -71,6 +69,7 @@ type GitlabDriver = Pick<
     | "replyToThread"
     | "reviewSubmittedAt"
     | "setThreadResolved"
+    | "submitReview"
     | "webOrigin"
 >;
 
@@ -184,10 +183,6 @@ const diffSchema = z.object({
     too_large: z.boolean().nullable().optional(),
 });
 
-const approvalsSchema = z.object({ approved_by: z.array(z.object({ approved_at: z.string().nullable().optional(), user: userSchema })) });
-
-const reviewersSchema = z.array(z.object({ state: z.string(), user: userSchema }));
-
 /** The number of commits, which has to be exact: their order and the count ahead of the target branch are read from it. */
 const commitTotalOf = (response: Response, seen: number): number => {
     if (hasNextPage(response) && !response.headers.has("x-total")) {
@@ -250,9 +245,6 @@ const SECTION_QUERY: Partial<Record<InboxSection, (login: string) => Record<stri
         return { reviewer_username: login, scope: "all", wip: "no" };
     },
 };
-
-/** `approved:<user>:<time>` or `requested_changes:<user>:0`: GitLab gives a review no id, and this names one standing verdict. */
-const reviewIdOf = (state: "approved" | "requested_changes", user: number, at: number): string => `${state}:${String(user)}:${String(at)}`;
 
 export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
     const host = createGitlabHost(gitlab);
@@ -465,62 +457,10 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
         return explained ? { checks, required, total } : { checks: [...checks, whole(state, webUrl(newest.web_url))], required, total: total + 1 };
     };
 
-    const listReviewers = async (request: HostRequest, ref: PullRequestRef): Promise<z.infer<typeof reviewersSchema>> => {
-        const reviewers: z.infer<typeof reviewersSchema> = [];
-
-        for (let page = 1; page <= MAX_REVIEWER_PAGES; page += 1) {
-            const response = await request(`${mergeRequestPath(ref)}/reviewers`, { query: { page, per_page: GITLAB_PAGE_SIZE } });
-
-            reviewers.push(...parse(reviewersSchema, await readJson(response)));
-
-            if (!hasNextPage(response)) {
-                break;
-            }
-        }
-
-        return reviewers;
-    };
-
-    /** The verdicts that stand now: GitLab keeps no history of reviews here, only who approves and who asks for changes. */
-    const readReviews = async (request: HostRequest, ref: PullRequestRef): Promise<PullRequestReview[]> => {
-        const [approvals, reviewers] = await Promise.all([
-            request(`${mergeRequestPath(ref)}/approvals`).then(async (response) => parse(approvalsSchema, await readJson(response))),
-            listReviewers(request, ref),
-        ]);
-        const approved = approvals.approved_by.map(({ approved_at: approvedAt, user }): PullRequestReview => {
-            const submittedAt = toMs(approvedAt);
-
-            return {
-                authorId: String(user.id),
-                authorLogin: user.username,
-                body: "",
-                id: reviewIdOf("approved", user.id, submittedAt),
-                state: "approved",
-                submittedAt,
-            };
-        });
-        const requested = reviewers.flatMap(({ state, user }): PullRequestReview[] =>
-            state === "requested_changes"
-                ? [
-                      {
-                          authorId: String(user.id),
-                          authorLogin: user.username,
-                          body: "",
-                          id: reviewIdOf("requested_changes", user.id, 0),
-                          state: "changes_requested",
-                          // The host gives the time the person became a reviewer, not the time of the verdict.
-                          submittedAt: 0,
-                      },
-                  ]
-                : [],
-        );
-
-        return [...requested, ...approved.toSorted((left, right) => right.submittedAt - left.submittedAt)];
-    };
-
     return {
         apiOrigin: host.origin,
         ...gitlabComments(host),
+        ...gitlabReviews(host),
         compareWithBase: async (request, ref, baseBranch, headSha) => {
             const path = mergeRequestPath(ref);
             const [mergeRequest, commits] = await Promise.all([
@@ -589,11 +529,6 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
             return { files: fitPatches(files), hasMore: hasNextPage(response) && current < MAX_FILE_PAGE, page: current };
         },
         listInbox,
-        listReviews: async (request, ref) => {
-            const items = await readReviews(request, ref);
-
-            return { items, total: items.length };
-        },
         normalizeRepository: (input) => {
             const project = pathOnServer(input.trim(), server);
 
@@ -606,16 +541,6 @@ export const createGitlabDriver = (gitlab: GitlabServer): GitlabDriver => {
             return { baseBranch: mergeRequest.target_branch, baseSha: mergeRequest.diff_refs?.start_sha ?? "", headSha: headOf(mergeRequest) };
         },
         readLogin,
-        reviewSubmittedAt: async (request, ref, reviewId) => {
-            const standing = await readReviews(request, ref);
-            const review = standing.find((item) => item.id === reviewId);
-
-            if (!review) {
-                throw new HostApiError("That review no longer stands", 404);
-            }
-
-            return review.submittedAt;
-        },
         webOrigin: host.webRoot,
     };
 };
