@@ -7,15 +7,13 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { requireCapability } from "./capability-gate";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { requireComparison, requireSameComparison } from "./files-read";
-import { DESCRIPTION_CHANGED_REASON } from "./drivers/github";
 import { HostApiError } from "./origin-fetch";
-import { PULL_REQUEST_BODY_MAX_CHARS, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
+import { DESCRIPTION_CHANGED_REASON, PULL_REQUEST_BODY_MAX_CHARS, PULL_REQUEST_TITLE_MAX_CHARS } from "./types";
 import { vWriteFailed } from "./validators";
 import { writeToHost } from "./write-host";
 
@@ -82,7 +80,9 @@ export const editPullRequest = authAction
     })
     .output(v.union(vOk, vChanged, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        requireCapability("pullRequest.edit");
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+
+        requireCapability(driver, "pullRequest.edit");
 
         if (args.title === undefined && args.body === undefined) {
             throw new LunoraError("BAD_REQUEST", "Nothing to change");
@@ -95,23 +95,23 @@ export const editPullRequest = authAction
             throw new LunoraError("BAD_REQUEST", "A title cannot be empty");
         }
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
+        const token = await readToken();
         // Whether the mutation was about to be sent: a failure before that wrote nothing, so a 5xx from a read is a host error, not a possibly applied edit.
         let sent = false;
-        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+        const written = await writeToHost(driver, token, async (request) => {
             sent = false;
 
             // The comparison and the text the editor started from, read and checked together: true when the pull request has since moved on to a changed field.
             const checkNow = async (): Promise<{ body: string | undefined; changed: boolean }> => {
                 if (args.original === undefined) {
                     if (args.expected !== undefined) {
-                        await requireComparison(DEVELOP_DRIVER, request, args, args.expected);
+                        await requireComparison(driver, request, args, args.expected);
                     }
 
                     return { body: undefined, changed: false };
                 }
 
-                const current = await DEVELOP_DRIVER.getPullRequest(request, args);
+                const current = await driver.getPullRequest(request, args);
 
                 // The comparison is held to the very response the text is checked against, so a retarget between two separate reads cannot slip through.
                 if (args.expected !== undefined) {
@@ -133,7 +133,7 @@ export const editPullRequest = authAction
             try {
                 // The driver calls this after its node lookup, right before the mutation: the comparison and the text are read once more there,
                 // so only the mutation's own round trip is left open (the accepted residual).
-                await DEVELOP_DRIVER.editPullRequest(request, args, { body: args.body, bodyAtRead: first.body, title }, async () => {
+                await driver.editPullRequest(request, args, { body: args.body, bodyAtRead: first.body, title }, async () => {
                     const latest = await checkNow();
 
                     if (latest.changed) {
@@ -171,24 +171,26 @@ export const requestReviewers = authAction
     .input({ ...vRef, logins: v.array(v.string().max(MAX_LENGTH.short)).check((value) => value.length <= 100, { message: "Too many logins" }) })
     .output(v.union(vOk, vWriteFailed))
     .action(async ({ args, ctx }) => {
-        requireCapability("reviewers.request");
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+
+        requireCapability(driver, "reviewers.request");
 
         // Refused before the token is read, so an oversized list costs nothing. The limit is the driver's own.
-        const maxReviewers = DEVELOP_DRIVER.view.limits.reviewers;
+        const maxReviewers = driver.view.limits.reviewers;
 
         if (args.logins.length === 0 || args.logins.length > maxReviewers) {
             throw new LunoraError("BAD_REQUEST", `Request between 1 and ${String(maxReviewers)} reviewers at a time`);
         }
 
-        const badLogin = args.logins.find((login) => !DEVELOP_DRIVER.isReviewerLogin(login));
+        const badLogin = args.logins.find((login) => !driver.isReviewerLogin(login));
 
         if (badLogin !== undefined) {
             throw new LunoraError("BAD_REQUEST", `"${badLogin}" is not a valid login`);
         }
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
-            await DEVELOP_DRIVER.requestReviewers(request, args, args.logins);
+        const token = await readToken();
+        const outcome = await writeToHost(driver, token, async (request) => {
+            await driver.requestReviewers(request, args, args.logins);
 
             return {};
         });
@@ -204,7 +206,9 @@ export const revertPullRequest = authAction
     .input({ ...vRef, body: v.optional(vBody), title: v.optional(vTitle) })
     .output(v.union(v.object({ number: v.number(), repository: v.string(), status: v.literal("ok"), url: v.string() }), vWriteFailed))
     .action(async ({ args, ctx }) => {
-        requireCapability("pullRequest.revert");
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+
+        requireCapability(driver, "pullRequest.revert");
 
         // Sent trimmed, as an edit's title is; a title of only spaces is refused before the host is asked.
         const title = args.title?.trim();
@@ -213,12 +217,8 @@ export const revertPullRequest = authAction
             throw new LunoraError("BAD_REQUEST", "A title cannot be empty");
         }
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const outcome = await writeToHost(
-            DEVELOP_DRIVER,
-            token,
-            async (request) => await DEVELOP_DRIVER.revertPullRequest(request, args, { body: args.body, title }),
-        );
+        const token = await readToken();
+        const outcome = await writeToHost(driver, token, async (request) => await driver.revertPullRequest(request, args, { body: args.body, title }));
 
         ctx.log.event("source_control.revert_pull_request", { status: outcome.status });
 

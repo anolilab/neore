@@ -22,6 +22,8 @@ export interface NativeDroppedFile {
 /** What the Electron preload exposes (`apps/desktop/src/preload.ts`). */
 export interface NativeBridge {
     capabilities: ReadonlyArray<string>;
+    /** Puts a file of the app on the clipboard as a file (`copy-file.ts`). Only with the `copy-file` capability. */
+    copyFile?: (request: { name: string; url: string }) => Promise<unknown>;
     device?: NativeDeviceRelay;
     /** The OS accent colour as `#rrggbb`, or `null` when the OS has none. Only with the `system-accent` capability. */
     getSystemAccentColor?: () => Promise<string | null>;

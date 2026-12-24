@@ -30,7 +30,11 @@ const questionPart = ({ approvalId, question }: { approvalId: string; question: 
  * One live query per parent conversation, shared by its cards, each showing its own run's requests. The query answers
  * the parent's owner alone, so whoever sees a request may answer it.
  */
-const SubAgentApprovals: FC<{ parentThreadId: string; runId: string }> = ({ parentThreadId, runId }) => {
+const SubAgentApprovals: FC<{ composerThreadId: string | undefined; parentThreadId: string; runId: string }> = ({
+    composerThreadId,
+    parentThreadId,
+    runId,
+}) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     // A locked parent answers the list only with its unlock proof, as every read of the chat does.
@@ -71,7 +75,15 @@ const SubAgentApprovals: FC<{ parentThreadId: string; runId: string }> = ({ pare
         if (request.question !== null) {
             return (
                 <div className="mt-2" key={request.approvalId}>
-                    <AskUserCard asker={name} canAttach={false} isLocked={false} isOwner part={questionPart(request)} threadId={request.childThreadId} />
+                    <AskUserCard
+                        asker={name}
+                        canAttach={false}
+                        composerThreadId={composerThreadId}
+                        isLocked={false}
+                        isOwner
+                        part={questionPart(request)}
+                        threadId={request.childThreadId}
+                    />
                     {request.othersOpen > 0 && <p className="text-muted-foreground mt-1 text-xs">{othersNote}</p>}
                 </div>
             );

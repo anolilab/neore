@@ -12,13 +12,12 @@ import z from "zod/v4";
 
 import { internal } from "../_generated/internal";
 import { internalAction } from "../_generated/server";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { buildGuide, readPullRequestForGuide } from "./guide-generate";
 import type { AskModel } from "./guide-generate";
 import { readFromHost } from "./read-host";
@@ -81,11 +80,12 @@ export const runCloudGuide = internalAction
 
             return null;
         };
-        const token = await resolveGithubToken(ctx, userId);
+        const { driver, readToken } = await openHost(ctx, userId);
+        const token = await readToken();
         const read = await readFromHost(
-            DEVELOP_DRIVER,
+            driver,
             token,
-            async (request) => await readPullRequestForGuide(DEVELOP_DRIVER, request, { number: row.number, repository: row.repository }),
+            async (request) => await readPullRequestForGuide(driver, request, { number: row.number, repository: row.repository }),
         );
 
         if (read.status !== "ok") {

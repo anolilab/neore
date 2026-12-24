@@ -2070,6 +2070,10 @@ msgstr "16:9 ratio"
 msgid "1970s glass, dreamlike"
 msgstr "1970s glass, dreamlike"
 
+#: src/features/marketing/data/models-data.ts
+msgid "1M-token context and 128K-token output"
+msgstr "1M-token context and 128K-token output"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx
 msgid "2. Send it this prompt"
 msgstr "2. Send it this prompt"
@@ -4632,41 +4636,46 @@ msgstr "Anthropic API"
 msgid "Anthropic-compatible"
 msgstr "Anthropic-compatible"
 
+#: src/features/marketing/data/models-data.ts
+#: src/lib/model-descriptions.ts
+msgid "Anthropic's best balance of speed and intelligence"
+msgstr "Anthropic's best balance of speed and intelligence"
+
+#: src/lib/model-descriptions.ts
+msgid "Anthropic's flagship for agentic coding and knowledge work"
+msgstr "Anthropic's flagship for agentic coding and knowledge work"
+
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's latest and greatest LLM with thinking"
 msgstr "Anthropic's latest and greatest LLM with thinking"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Anthropic's latest and most capable Opus model"
-msgstr "Anthropic's latest and most capable Opus model"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Anthropic's latest Opus with full thinking transparency"
-msgstr "Anthropic's latest Opus with full thinking transparency"
 
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's latest Sonnet LLM with thinking"
 msgstr "Anthropic's latest Sonnet LLM with thinking"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Anthropic's latest Sonnet with thinking capability"
-msgstr "Anthropic's latest Sonnet with thinking capability"
-
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's most advanced LLM with thinking"
 msgstr "Anthropic's most advanced LLM with thinking"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Anthropic's most capable Claude model"
-msgstr "Anthropic's most capable Claude model"
+#: src/lib/model-descriptions.ts
+msgid "Anthropic's most capable model for demanding reasoning"
+msgstr "Anthropic's most capable model for demanding reasoning"
 
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's most capable premium model"
 msgstr "Anthropic's most capable premium model"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Anthropic's most capable widely released model"
+msgstr "Anthropic's most capable widely released model"
+
 #: src/lib/model-descriptions.ts
 msgid "Anthropic's previous advanced LLM with thinking"
 msgstr "Anthropic's previous advanced LLM with thinking"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Anthropic's recommended starting model for most work"
+msgstr "Anthropic's recommended starting model for most work"
 
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx
 msgid "Any model"
@@ -5999,10 +6008,6 @@ msgstr "Berlin"
 msgid "Best balance of speed and capability in the 4.6 generation"
 msgstr "Best balance of speed and capability in the 4.6 generation"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Best balance of speed and intelligence in the Claude 4 family"
-msgstr "Best balance of speed and intelligence in the Claude 4 family"
-
 #: src/features/marketing/components/model-detail-page.tsx
 msgid "Best for"
 msgstr "Best for"
@@ -6022,10 +6027,6 @@ msgstr "Best-in-class Chinese-origin frontier AI model"
 #: src/features/marketing/data/models-data.ts
 msgid "Best-in-class complex reasoning and analysis from Anthropic"
 msgstr "Best-in-class complex reasoning and analysis from Anthropic"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Best-in-class for complex multi-step problems"
-msgstr "Best-in-class for complex multi-step problems"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Best-in-class for demanding enterprise use cases"
@@ -6318,6 +6319,10 @@ msgstr "Branch from here"
 msgid "Branch Title"
 msgstr "Branch Title"
 
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Branched from {title}"
+msgstr "Branched from {title}"
+
 #: src/features/workflow/components/nodes/branch-node.tsx
 msgid "Branches"
 msgstr "Branches"
@@ -6514,6 +6519,10 @@ msgstr "Built for <0>real workflows.</0>"
 #: src/features/marketing/data/models-data.ts
 msgid "Built for expert developers and complex systems"
 msgstr "Built for expert developers and complex systems"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Built for long-horizon agentic tasks and deep analysis"
+msgstr "Built for long-horizon agentic tasks and deep analysis"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx
 msgid "Built-in Canvas Editor"
@@ -8806,10 +8815,6 @@ msgid "Completions · Embeddings · Images · Audio · Video"
 msgstr "Completions · Embeddings · Images · Audio · Video"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Complex analytical tasks requiring frontier intelligence with deep extended thinking"
-msgstr "Complex analytical tasks requiring frontier intelligence with deep extended thinking"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Complex compositions that require handling multiple reference images and high-intelligence scene generation"
 msgstr "Complex compositions that require handling multiple reference images and high-intelligence scene generation"
 
@@ -9530,6 +9535,10 @@ msgstr "Continue with authenticator"
 msgid "Continue with Google"
 msgstr "Continue with Google"
 
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Continued from {title}"
+msgstr "Continued from {title}"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Continued improvement over the V3.1 line"
 msgstr "Continued improvement over the V3.1 line"
@@ -9756,6 +9765,14 @@ msgstr "Copy diagnostics"
 #: src/features/devices/components/devices-settings.tsx
 msgid "Copy diagnostics for {0}"
 msgstr "Copy diagnostics for {0}"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file"
+msgstr "Copy file"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Copy file {filename}"
+msgstr "Copy file {filename}"
 
 #: src/features/pages/components/page-share-dialog.tsx
 msgid "Copy invite link"
@@ -10120,6 +10137,10 @@ msgstr "Could not copy automatically. Invite link: {inviteLink}"
 #: src/features/chat/sharing/thread-share-button.tsx
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "Could not copy automatically. Public link: {publicLink}"
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "Could not copy the file."
+msgstr "Could not copy the file."
 
 #: src/features/develop/components/copy-link-button.tsx
 msgid "Could not copy the link"
@@ -12137,6 +12158,10 @@ msgid "Demanding applications that require OpenAI's latest frontier model capabi
 msgstr "Demanding applications that require OpenAI's latest frontier model capabilities"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Demanding tasks on the Opus of the 4.6 generation"
+msgstr "Demanding tasks on the Opus of the 4.6 generation"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Demanding tasks requiring Alibaba's most advanced instruct-optimized model"
 msgstr "Demanding tasks requiring Alibaba's most advanced instruct-optimized model"
 
@@ -12467,12 +12492,12 @@ msgid "Developers who need an updated, capable Claude model with refined reasoni
 msgstr "Developers who need an updated, capable Claude model with refined reasoning"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Developers who need Anthropic's latest updated Sonnet with improved performance"
-msgstr "Developers who need Anthropic's latest updated Sonnet with improved performance"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Developers who need strong coding and general-purpose capabilities from an open-source model"
 msgstr "Developers who need strong coding and general-purpose capabilities from an open-source model"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Developers who want the Sonnet of the 4.6 generation"
+msgstr "Developers who want the Sonnet of the 4.6 generation"
 
 #: src/features/settings/connectors/connector-category.ts
 msgid "Development"
@@ -14658,6 +14683,14 @@ msgid "everyday"
 msgstr "everyday"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Everyday coding, writing and analysis on the Sonnet model before 5.6"
+msgstr "Everyday coding, writing and analysis on the Sonnet model before 5.6"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Everyday coding, writing and analysis that need speed and intelligence in balance"
+msgstr "Everyday coding, writing and analysis that need speed and intelligence in balance"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Everyday photorealistic image generation at an accessible quality and cost level"
 msgstr "Everyday photorealistic image generation at an accessible quality and cost level"
 
@@ -14724,10 +14757,6 @@ msgid "Excellent dynamic motion quality"
 msgstr "Excellent dynamic motion quality"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Excellent for complex multi-step analysis"
-msgstr "Excellent for complex multi-step analysis"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Excellent general instruction following"
 msgstr "Excellent general instruction following"
 
@@ -14750,10 +14779,6 @@ msgstr "Exceptional chain-of-thought reasoning quality"
 #: src/features/marketing/data/models-data.ts
 msgid "Exceptional long-context handling up to millions of tokens"
 msgstr "Exceptional long-context handling up to millions of tokens"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Exceptional performance on complex analysis and coding"
-msgstr "Exceptional performance on complex analysis and coding"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Exceptional performance on complex analytical tasks"
@@ -15113,16 +15138,8 @@ msgid "Extended Thinking"
 msgstr "Extended Thinking"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Extended thinking for deep, transparent reasoning chains"
-msgstr "Extended thinking for deep, transparent reasoning chains"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Extended thinking mode on the largest Qwen model"
 msgstr "Extended thinking mode on the largest Qwen model"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Extended thinking on Anthropic's most capable Opus"
-msgstr "Extended thinking on Anthropic's most capable Opus"
 
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Extra instructions"
@@ -16191,6 +16208,10 @@ msgid "Fast response with improved quality over 2.x Flash"
 msgstr "Fast response with improved quality over 2.x Flash"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Fast responses for high-volume tasks"
+msgstr "Fast responses for high-volume tasks"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Fast Seedance 2.0 iterations when speed matters more than maximum quality"
 msgstr "Fast Seedance 2.0 iterations when speed matters more than maximum quality"
 
@@ -16213,6 +16234,10 @@ msgstr "Fast vision reasoning requiring Z.AI's efficient flash-speed model"
 #: src/features/marketing/data/models-data.ts
 msgid "Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model"
 msgstr "Fast vision tasks requiring Alibaba's efficient Qwen3.5 Flash model"
+
+#: src/lib/model-descriptions.ts
+msgid "Fast, affordable Claude model of the 4.5 generation"
+msgstr "Fast, affordable Claude model of the 4.5 generation"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Fast, affordable video generation from an open-source model"
@@ -16253,6 +16278,10 @@ msgstr "Fast, high-quality video generation from ByteDance's professional-tier S
 #: src/lib/model-descriptions.ts
 msgid "Fast, inexpensive model with live previews"
 msgstr "Fast, inexpensive model with live previews"
+
+#: src/lib/model-descriptions.ts
+msgid "Fast, low-cost Claude model with a 1M-token context"
+msgstr "Fast, low-cost Claude model with a 1M-token context"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "Fast, low-cost models"
@@ -16311,10 +16340,6 @@ msgid "Fastest and most affordable Gemini variant"
 msgstr "Fastest and most affordable Gemini variant"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Fastest Claude response times for high-volume tasks"
-msgstr "Fastest Claude response times for high-volume tasks"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Fastest image generation available"
 msgstr "Fastest image generation available"
 
@@ -16325,6 +16350,10 @@ msgstr "Fastest in the Wan model family"
 #: src/lib/model-descriptions.ts
 msgid "Fastest low-quality model with video Lora support"
 msgstr "Fastest low-quality model with video Lora support"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Fastest model in the current Claude lineup"
+msgstr "Fastest model in the current Claude lineup"
 
 #: src/lib/model-descriptions.ts
 msgid "Fastest model. Realistic, low diversity"
@@ -16447,6 +16476,10 @@ msgstr "File access and AI-powered universal search across work apps"
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "File checkpoints are not turned on for this folder."
 msgstr "File checkpoints are not turned on for this folder."
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "File copied"
+msgstr "File copied"
 
 #. placeholder {0}: shown.title
 #: src/features/chat/thread/composer-project-hint.tsx
@@ -17235,6 +17268,10 @@ msgstr "Fri"
 msgid "From"
 msgstr "From"
 
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "From {title}"
+msgstr "From {title}"
+
 #: src/features/marketing/components/landing-page.tsx
 msgid "From prompt to production-ready visuals."
 msgstr "From prompt to production-ready visuals."
@@ -17312,10 +17349,6 @@ msgid "Frontier reasoning requiring Arcee's large open-weight MoE model"
 msgstr "Frontier reasoning requiring Arcee's large open-weight MoE model"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Frontier reasoning tasks requiring Anthropic's latest and most advanced thinking capabilities"
-msgstr "Frontier reasoning tasks requiring Anthropic's latest and most advanced thinking capabilities"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Frontier reasoning with long-context support"
 msgstr "Frontier reasoning with long-context support"
 
@@ -17330,10 +17363,6 @@ msgstr "Frontier video quality with native audio"
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level code generation and analysis"
 msgstr "Frontier-level code generation and analysis"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Frontier-level intelligence from Anthropic"
-msgstr "Frontier-level intelligence from Anthropic"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Frontier-level intelligence from Google DeepMind"
@@ -18439,6 +18468,10 @@ msgctxt "height abbreviation"
 msgid "H"
 msgstr "H"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Half the price of Claude Opus 5.6"
+msgstr "Half the price of Claude Opus 5.6"
+
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx
 msgid "Hand (pan)"
 msgstr "Hand (pan)"
@@ -18776,8 +18809,8 @@ msgid "High-throughput production tasks needing MiniMax's fastest reasoning mode
 msgstr "High-throughput production tasks needing MiniMax's fastest reasoning model"
 
 #: src/features/marketing/data/models-data.ts
-msgid "High-throughput tasks requiring fast responses at the lowest Claude cost"
-msgstr "High-throughput tasks requiring fast responses at the lowest Claude cost"
+msgid "High-throughput tasks on a fast, low-cost Claude 4.5 model"
+msgstr "High-throughput tasks on a fast, low-cost Claude 4.5 model"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-volume automation needing reliable OpenAI quality at maximum speed and minimal cost"
@@ -18790,6 +18823,10 @@ msgstr "High-volume generation workflows where generation speed and cost matter 
 #: src/features/marketing/data/models-data.ts
 msgid "High-volume lightweight tasks needing OpenAI's smallest and fastest model"
 msgstr "High-volume lightweight tasks needing OpenAI's smallest and fastest model"
+
+#: src/features/marketing/data/models-data.ts
+msgid "High-volume tasks such as classification, extraction and routing at the lowest Claude cost"
+msgstr "High-volume tasks such as classification, extraction and routing at the lowest Claude cost"
 
 #: src/features/marketing/data/models-data.ts
 msgid "High-volume, time-sensitive workflows where generation speed is the top priority"
@@ -19604,8 +19641,8 @@ msgid "Improved general-purpose model from DeepSeek"
 msgstr "Improved general-purpose model from DeepSeek"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Improved instruction following with reasoning transparency"
-msgstr "Improved instruction following with reasoning transparency"
+msgid "Improved instruction following over Sonnet 4.5"
+msgstr "Improved instruction following over Sonnet 4.5"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Improved motion dynamics over Kling 2.x"
@@ -21055,14 +21092,6 @@ msgstr "Latest OpenAI reasoning with GPT-5.2's transparent thinking capabilities
 msgid "Latest result"
 msgstr "Latest result"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Latest Sonnet update with improved instruction following"
-msgstr "Latest Sonnet update with improved instruction following"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Latest Sonnet with transparent reasoning for complex analytical tasks"
-msgstr "Latest Sonnet with transparent reasoning for complex analytical tasks"
-
 #: src/lib/model-descriptions.ts
 msgid "Latest updated Sonnet model from Anthropic"
 msgstr "Latest updated Sonnet model from Anthropic"
@@ -22205,6 +22234,14 @@ msgstr "Long-form video production requiring native audio, extended durations, a
 msgid "Long-lived channel access token from the Messaging API tab of your LINE channel"
 msgstr "Long-lived channel access token from the Messaging API tab of your LINE channel"
 
+#: src/features/marketing/data/models-data.ts
+msgid "Long-running coding and knowledge work on the Opus model before 5.6"
+msgstr "Long-running coding and knowledge work on the Opus model before 5.6"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Long-running coding and knowledge work that needs Anthropic's flagship Opus"
+msgstr "Long-running coding and knowledge work that needs Anthropic's flagship Opus"
+
 #: src/features/evals/components/case-fields.tsx
 msgid "Longest the answer may take, in milliseconds"
 msgstr "Longest the answer may take, in milliseconds"
@@ -22290,6 +22327,10 @@ msgstr "Lower reasoning effort"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Lower the composer's reasoning effort by one step. Not bound by default."
 msgstr "Lower the composer's reasoning effort by one step. Not bound by default."
+
+#: src/features/marketing/data/models-data.ts
+msgid "Lowest price of any current Claude model"
+msgstr "Lowest price of any current Claude model"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Lowest-cost Gemini 2.5 model"
@@ -23374,10 +23415,6 @@ msgstr "MiniMax's most refined production model"
 msgid "Missing captcha response"
 msgstr "Missing captcha response"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Mission-critical AI applications requiring Anthropic's most capable and premium model"
-msgstr "Mission-critical AI applications requiring Anthropic's most capable and premium model"
-
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Mistral"
 msgstr "Mistral"
@@ -23803,10 +23840,6 @@ msgstr "More than a proxy — an intelligent layer between your app and every LL
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
 msgstr "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
-
-#: src/features/marketing/data/models-data.ts
-msgid "Most advanced extended reasoning in the Claude family"
-msgstr "Most advanced extended reasoning in the Claude family"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Most affordable model in the Claude 4.x family"
@@ -27406,6 +27439,18 @@ msgstr "Optional. The voice this skill's replies are read aloud in — a voice n
 msgid "Optional. Used when the skill runs."
 msgstr "Optional. Used when the skill runs."
 
+#: src/lib/model-descriptions.ts
+msgid "Opus model of the 4.5 generation from Anthropic"
+msgstr "Opus model of the 4.5 generation from Anthropic"
+
+#: src/lib/model-descriptions.ts
+msgid "Opus model of the 4.6 generation from Anthropic"
+msgstr "Opus model of the 4.6 generation from Anthropic"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Opus of the 4.6 generation with a 1M-token context"
+msgstr "Opus of the 4.6 generation with a 1M-token context"
+
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 #: src/components/not-found.tsx
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
@@ -27873,7 +27918,7 @@ msgstr "Parallel means independent, not simultaneous: replies still come one aft
 msgid "Parallel replies"
 msgstr "Parallel replies"
 
-#: src/features/chat/thread/sub-agent-parent-breadcrumb.tsx
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Parent chat"
 msgstr "Parent chat"
 
@@ -28862,16 +28907,16 @@ msgid "Premium visual quality"
 msgstr "Premium visual quality"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Premium work on the Opus of the 4.5 generation"
+msgstr "Premium work on the Opus of the 4.5 generation"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Premium-tier code generation and analysis"
 msgstr "Premium-tier code generation and analysis"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Premium-tier reasoning and instruction following"
 msgstr "Premium-tier reasoning and instruction following"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Premium-tier reasoning transparency"
-msgstr "Premium-tier reasoning transparency"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Preparing a question…"
@@ -29097,6 +29142,10 @@ msgstr "Previous match"
 msgid "Previous option"
 msgstr "Previous option"
 
+#: src/lib/model-descriptions.ts
+msgid "Previous Opus for long-running coding and knowledge work"
+msgstr "Previous Opus for long-running coding and knowledge work"
+
 #: ../../packages/ui/src/components/file-renderers/pdf-viewer.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
 msgid "Previous page"
@@ -29107,6 +29156,10 @@ msgstr "Previous page"
 #: src/features/slides/components/full-screen-presentation-viewer.tsx
 msgid "Previous slide"
 msgstr "Previous slide"
+
+#: src/lib/model-descriptions.ts
+msgid "Previous Sonnet: speed and capability for everyday work"
+msgstr "Previous Sonnet: speed and capability for everyday work"
 
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx
 #: src/features/chat/thread/message-branch-switcher.tsx
@@ -31282,11 +31335,15 @@ msgstr "Reply"
 msgid "Reply complete"
 msgstr "Reply complete"
 
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Reply failed"
+msgstr "Reply failed"
+
 #: src/features/chat/thread/rate-limit-pause-notice.tsx
 msgid "Reply paused"
 msgstr "Reply paused"
 
-#: src/features/chat/core/context/chat-context.tsx
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "Reply ready"
 msgstr "Reply ready"
 
@@ -34367,6 +34424,20 @@ msgstr "shrink"
 msgid "Side chat"
 msgstr "Side chat"
 
+#: src/features/notifications/hooks/use-chat-run-toasts.ts
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Side chat failed"
+msgstr "Side chat failed"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Side chat of {title}"
+msgstr "Side chat of {title}"
+
+#: src/features/notifications/hooks/use-chat-run-toasts.ts
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "Side chat reply ready"
+msgstr "Side chat reply ready"
+
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Side panel"
 msgstr "Side panel"
@@ -35124,6 +35195,10 @@ msgstr "Something went wrong. Nothing was changed. Try again."
 msgid "Something went wrong. Try again."
 msgstr "Something went wrong. Try again."
 
+#: src/lib/model-descriptions.ts
+msgid "Sonnet model of the 4.6 generation from Anthropic"
+msgstr "Sonnet model of the 4.6 generation from Anthropic"
+
 #: ../../packages/ui/src/components/data-grid/data-grid-sort-menu.tsx
 msgid "Sort"
 msgstr "Sort"
@@ -35368,6 +35443,10 @@ msgstr "speech-to-text"
 #: src/features/chat/thread/composer-research-depth.tsx
 msgid "Speed"
 msgstr "Speed"
+
+#: src/features/marketing/data/models-data.ts
+msgid "Speed and capability for everyday work"
+msgstr "Speed and capability for everyday work"
 
 #: src/lib/model-descriptions.ts
 msgid "Speed tier of Nano Banana 2 for fast text-to-image generation"
@@ -36112,8 +36191,8 @@ msgid "Strong agentic focus for long-horizon coding"
 msgstr "Strong agentic focus for long-horizon coding"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Strong balance of speed and intelligence"
-msgstr "Strong balance of speed and intelligence"
+msgid "Strong at agentic coding across large codebases"
+msgstr "Strong at agentic coding across large codebases"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong character and scene consistency"
@@ -36134,10 +36213,6 @@ msgstr "Strong cinematic visual focus"
 #: src/features/marketing/data/models-data.ts
 msgid "Strong code generation and understanding"
 msgstr "Strong code generation and understanding"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Strong code generation, analysis, and vision capabilities"
-msgstr "Strong code generation, analysis, and vision capabilities"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong coding capabilities for software development"
@@ -36232,6 +36307,10 @@ msgid "Strong multimodal vision capabilities"
 msgstr "Strong multimodal vision capabilities"
 
 #: src/features/marketing/data/models-data.ts
+msgid "Strong Opus reasoning of the 4.5 generation"
+msgstr "Strong Opus reasoning of the 4.5 generation"
+
+#: src/features/marketing/data/models-data.ts
 msgid "Strong performance across diverse task types"
 msgstr "Strong performance across diverse task types"
 
@@ -36318,10 +36397,6 @@ msgstr "Strong vision and code generation"
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision and code generation capabilities"
 msgstr "Strong vision and code generation capabilities"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Strong vision and coding with chain-of-thought"
-msgstr "Strong vision and coding with chain-of-thought"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Strong vision and multi-step problem solving"
@@ -37175,10 +37250,6 @@ msgid "Tasks for {0}"
 msgstr "Tasks for {0}"
 
 #: src/features/marketing/data/models-data.ts
-msgid "Tasks requiring Anthropic's balanced model with transparent chain-of-thought reasoning"
-msgstr "Tasks requiring Anthropic's balanced model with transparent chain-of-thought reasoning"
-
-#: src/features/marketing/data/models-data.ts
 msgid "Tasks requiring xAI's vision capabilities and real-time information access via Grok 3"
 msgstr "Tasks requiring xAI's vision capabilities and real-time information access via Grok 3"
 
@@ -37262,10 +37333,6 @@ msgstr "Teams App Password"
 #: src/features/auth/components/team/teams-card.tsx
 msgid "Teams are only available within organizations"
 msgstr "Teams are only available within organizations"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Teams needing a balanced, capable Claude model for everyday production workloads"
-msgstr "Teams needing a balanced, capable Claude model for everyday production workloads"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Teams needing MiniMax's latest and most capable multimodal model"
@@ -38574,6 +38641,10 @@ msgid "The guide did not place these files. They are listed so none is missed."
 msgstr "The guide did not place these files. They are listed so none is missed."
 
 #: src/features/marketing/data/models-data.ts
+msgid "The hardest reasoning and long-running agent work, where Anthropic's most capable model pays off"
+msgstr "The hardest reasoning and long-running agent work, where Anthropic's most capable model pays off"
+
+#: src/features/marketing/data/models-data.ts
 msgid "The highest-quality AI video model available"
 msgstr "The highest-quality AI video model available"
 
@@ -38824,20 +38895,12 @@ msgid "The most demanding AI tasks requiring MiniMax's most capable model"
 msgstr "The most demanding AI tasks requiring MiniMax's most capable model"
 
 #: src/features/marketing/data/models-data.ts
-msgid "The most demanding analytical tasks requiring Anthropic's premium reasoning"
-msgstr "The most demanding analytical tasks requiring Anthropic's premium reasoning"
-
-#: src/features/marketing/data/models-data.ts
 msgid "The most demanding reasoning tasks requiring Z.AI's frontier model with thinking"
 msgstr "The most demanding reasoning tasks requiring Z.AI's frontier model with thinking"
 
 #: src/features/marketing/data/models-data.ts
 msgid "The most demanding software engineering tasks requiring OpenAI's maximum coding capability"
 msgstr "The most demanding software engineering tasks requiring OpenAI's maximum coding capability"
-
-#: src/features/marketing/data/models-data.ts
-msgid "The most demanding tasks requiring Anthropic's latest frontier reasoning and capabilities"
-msgstr "The most demanding tasks requiring Anthropic's latest frontier reasoning and capabilities"
 
 #: src/features/chat/goal/composer-goal.tsx
 msgid "The most review rounds before it stops"
@@ -39022,6 +39085,10 @@ msgstr "The refinement did not change any field."
 msgid "The region where you enabled model access in the Bedrock console."
 msgstr "The region where you enabled model access in the Bedrock console."
 
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
+msgid "The reply ended with an error."
+msgstr "The reply ended with an error."
+
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
 msgstr "The reply goes back to the same chat. Files are fetched when the reply is made, with a 20 MB limit and a list of allowed types."
@@ -39126,6 +39193,10 @@ msgstr "The rules folder holds {0, plural, one {# more file} other {# more files
 #: src/features/marketing/use-cases/use-case-data.ts
 msgid "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
 msgstr "The run goes where you chose: a new chat each time, the same chat as before, or the same chat with a fresh context."
+
+#: src/features/marketing/data/models-data.ts
+msgid "The same price as Claude Opus 5.6"
+msgstr "The same price as Claude Opus 5.6"
 
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "The saved state for this turn has expired."
@@ -39468,10 +39539,6 @@ msgstr "Thinking mode on DeepSeek's latest chat model"
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking mode on Google's fast Flash model"
 msgstr "Thinking mode on Google's fast Flash model"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Thinking mode reveals Anthropic's reasoning process"
-msgstr "Thinking mode reveals Anthropic's reasoning process"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Thinking-enabled 80B MoE architecture"
@@ -40017,6 +40084,10 @@ msgstr "This file is too large ({0} KB) to preview or edit in the browser. Files
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
+
+#: src/features/chat/copy-file/copy-file-button.tsx
+msgid "This file is too large to copy."
+msgstr "This file is too large to copy."
 
 #: src/features/chat/host/worktree-reasons.ts
 msgid "This folder already has as many worktrees as this app keeps."
@@ -41285,10 +41356,6 @@ msgstr "Top-tier performance on coding and STEM benchmarks"
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier performance on reasoning benchmarks"
 msgstr "Top-tier performance on reasoning benchmarks"
-
-#: src/features/marketing/data/models-data.ts
-msgid "Top-tier performance on the hardest AI benchmarks"
-msgstr "Top-tier performance on the hardest AI benchmarks"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Top-tier reasoning on complex benchmarks"
@@ -44361,10 +44428,6 @@ msgstr "Wide angle, storytelling"
 msgid "Wide banner"
 msgstr "Wide banner"
 
-#: src/features/marketing/data/models-data.ts
-msgid "Widely trusted for production workloads"
-msgstr "Widely trusted for production workloads"
-
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Width"
 msgstr "Width"
@@ -45107,9 +45170,13 @@ msgstr "Your answer"
 msgid "Your answer could not be saved. Try again."
 msgstr "Your answer could not be saved. Try again."
 
-#: src/features/chat/core/context/chat-context.tsx
+#: src/features/notifications/hooks/use-reply-ready-notice.ts
 msgid "Your answer in Neore has finished."
 msgstr "Your answer in Neore has finished."
+
+#: src/features/chat/thread/ask-user-prompt.tsx
+msgid "Your answer was moved to the message box."
+msgstr "Your answer was moved to the message box."
 
 #: src/features/chat/thread/ask-user-prompt.tsx
 #: src/features/chat/thread/ask-user-questions.tsx

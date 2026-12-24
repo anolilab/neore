@@ -259,6 +259,9 @@ export const PULL_REQUEST_TITLE_MAX_CHARS = 256;
 /** Longest description the host accepts (GitHub's limit). */
 export const PULL_REQUEST_BODY_MAX_CHARS = 65_536;
 
+/** The reason of a refused edit (409) whose description changed since the caller read it: ours, not the host's, so callers can tell it apart. */
+export const DESCRIPTION_CHANGED_REASON = "The description changed on the host since you opened it.";
+
 /** The fields a person may change on a pull request; an omitted field is left as it is. */
 export interface PullRequestEdit {
     body?: string;

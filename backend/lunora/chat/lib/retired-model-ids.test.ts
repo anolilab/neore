@@ -14,10 +14,10 @@ vi.mock("./agent-run", () => {
 
 const RETIRED = Object.entries(RETIRED_MODEL_ALIASES);
 
-/** A saved id for a model Cloudflare removed must behave, in every check that reads its row, as the model that runs it. */
+/** A saved id for a model its provider removed must behave, in every check that reads its row, as the model that runs it. */
 describe.each(RETIRED)("retired model id %s", (retired, replacement) => {
-    it("is free and enabled where a plan or an action reads it", () => {
-        expect(requiresPaidPlan({ id: retired })).toBe(false);
+    it("is as free as the model that runs it, and enabled, where a plan or an action reads it", () => {
+        expect(requiresPaidPlan({ id: retired })).toBe(requiresPaidPlan({ id: replacement }));
         expect(enabledModelOf(retired, { mode: "text" })?.id).toBe(replacement);
     });
 

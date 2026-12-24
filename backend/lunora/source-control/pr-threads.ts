@@ -16,7 +16,6 @@ import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { notTypedMarksOfStanding, signInStanding } from "../auth/lib/sign-in-standing";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { hasNotTypedMarks } from "../lib/not-typed-text";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { addMessagesHandler } from "../agent/messages";
@@ -28,7 +27,7 @@ import { ownerNewChatMode } from "../chat/lib/new-chat-mode";
 import { authAction, authQuery, rateLimit } from "../lib/crpc";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import { MAX_LENGTH } from "../lib/validators";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import { openHost } from "./open-host";
 import { GITHUB_WEB_ORIGIN, splitGithubRepo } from "./drivers/github";
 import { requireComparison } from "./files-read";
 import { HostApiError } from "./origin-fetch";
@@ -430,14 +429,15 @@ export const startWorkOnPullRequest = authAction
             throw new LunoraError("CONFLICT", "You were signed in to another account when you confirmed this. Nothing was started.");
         }
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
-        const held = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
+        const token = await readToken();
+        const held = await readFromHost(driver, token, async (request) => {
             try {
-                await requireComparison(DEVELOP_DRIVER, request, address, args.expected);
+                await requireComparison(driver, request, address, args.expected);
 
                 // The source branch is stored on the link and exported with the user's data: it is the host's, not the client's word.
                 if (args.headBranch !== undefined) {
-                    const pull = await DEVELOP_DRIVER.getPullRequest(request, address);
+                    const pull = await driver.getPullRequest(request, address);
 
                     // The same read names the current target too: a retarget between the two reads is as much a move as a new source branch.
                     if (

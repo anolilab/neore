@@ -6,8 +6,8 @@
  * nothing, so it gets one forced token renewal and one more try. The caller decides what
  * a person may do after anything else.
  */
-import type { GithubTokenOutcome } from "../connectors/lib/github-token";
 import type { HostDriver } from "./driver";
+import type { HostTokenOutcome } from "./host-token";
 import type { BoundRequesterConfig, HostRequest } from "./origin-fetch";
 import { createBoundRequester, HostApiError } from "./origin-fetch";
 import type { ReadFailure } from "./read-host";
@@ -46,7 +46,7 @@ const outcomeOfFailure = (error: HostApiError): WriteOutcome<never> => {
 
 export const writeToHost = async <T extends object>(
     driver: HostDriver,
-    token: GithubTokenOutcome,
+    token: HostTokenOutcome,
     write: (request: HostRequest) => Promise<T>,
     via?: BoundRequesterConfig["via"],
 ): Promise<WriteOutcome<T>> => {

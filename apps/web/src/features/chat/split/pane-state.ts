@@ -1,13 +1,16 @@
 import { stripHiddenText } from "@neore/ai/utils";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 
-import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import type { ComposerAddition } from "@/features/chat/core/stores/chat-ui-store";
+import { draftWithAddition, useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ComposerMode, PendingSettings } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { fanOutKeyOf, isSendStarting, subscribeSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { ComposerDraft } from "./composer-drafts";
 import {
+    awaitsStoredDraft,
     handOverDraftOwnership,
     hasDraftContent,
     peekComposerDraft,
@@ -17,6 +20,7 @@ import {
     saveParkedModelState,
     takeComposerDraftState,
     takeParkedModelState,
+    useBoundDraftStore,
     useSplitViewMountedStore,
 } from "./composer-drafts";
 import { focusedThreadIdOf, openThreadIds } from "./split-layout";
@@ -60,6 +64,13 @@ export const isOwnerLive = (ownerId: string | undefined): boolean => {
 
     return focusedThreadIdOf(layout) === ownerId;
 };
+
+interface AppendOptions {
+    isStillWanted: () => boolean;
+    onAdded: () => void;
+    /** Whose saved drafts to add to; none for nobody signed in. */
+    userId: string | undefined;
+}
 
 type ComposerContent = Pick<ComposerDraft, "attachedReferences" | "composerAttachments" | "composerDraftFrom" | "composerText">;
 
@@ -127,6 +138,99 @@ export const restoreLiveComposerFor = (threadId: string): void => {
     // An empty composer is this chat's from here on, whichever composer it was before: what comes back is not carried from there.
     handOverDraftOwnership(threadId);
     ui.restoreComposer(takeComposerDraftState(threadId));
+};
+
+/**
+ * Whether the live composer is surely `threadId`'s to write into. `isOwnerLive` lets a late write through while the model
+ * store describes no chat (on `/chat`), and a composer whose stored draft is not back yet would be filled ahead of it.
+ */
+export const holdsComposerOf = (threadId: string): boolean => {
+    const splitView = useUIStateStore.getState().preferences.splitViewEnabled === true;
+
+    return (
+        isOwnerLive(threadId) &&
+        (splitView || useModelStore.getState().selectedModelThreadId === threadId) &&
+        useBoundDraftStore.getState().owners.has(threadId)
+    );
+};
+
+/**
+ * Runs `add` once what it puts in the chat's draft will stay: no send of the chat is starting (its clear of the sent draft
+ * would take it along), and the chat's stored draft is not still to come back (content there first keeps it out, and the next
+ * write replaces it).
+ */
+const whenDraftKeeps = (threadId: string, add: () => void): void => {
+    const waits = (): boolean => isSendStarting(threadId) || isSendStarting(fanOutKeyOf(threadId)) || awaitsStoredDraft(threadId);
+
+    if (!waits()) {
+        add();
+
+        return;
+    }
+
+    const stops: (() => void)[] = [];
+    const retry = (): void => {
+        if (waits()) {
+            return;
+        }
+
+        for (const stop of stops) {
+            stop();
+        }
+
+        stops.length = 0;
+        add();
+    };
+
+    stops.push(subscribeSendStarting(retry), useBoundDraftStore.subscribe(retry));
+};
+
+/** Adds to the chat's parked draft, starting one if it has none. */
+const addToParkedDraft = (ownerId: string, addition: ComposerAddition): void => {
+    const draft = peekComposerDraft(ownerId) ?? { attachedReferences: [], composerAttachments: [], composerText: "" };
+
+    saveComposerDraft(ownerId, { ...draft, ...draftWithAddition(draft, addition) });
+};
+
+const addWhenDraftKeeps = (
+    ownerId: string,
+    addition: ComposerAddition,
+    { isStillWanted, onAdded, userId }: AppendOptions,
+    storedDrafts: typeof import("./stored-drafts") | undefined,
+): void => {
+    whenDraftKeeps(ownerId, () => {
+        if (!isStillWanted()) {
+            return;
+        }
+
+        if (holdsComposerOf(ownerId)) {
+            // The chat's parked draft first, or writing into the empty composer would hide it.
+            restoreLiveComposerFor(ownerId);
+            useChatUIStore.getState().appendComposer(addition);
+        } else if (!userId || !storedDrafts) {
+            addToParkedDraft(ownerId, addition);
+        } else if (!storedDrafts.addToShownDraft(userId, ownerId, addition)) {
+            if (peekComposerDraft(ownerId)) {
+                addToParkedDraft(ownerId, addition);
+            } else {
+                storedDrafts.addToStoredDraft(userId, ownerId, addition);
+            }
+        }
+
+        onAdded();
+    });
+};
+
+/**
+ * Adds to the chat's draft, keeping what is in it: the live one while the composer is surely its own or holds that draft, else
+ * its parked one, else the one saved for `userId`. It happens later (once the storage module has loaded and `whenDraftKeeps` lets it), so
+ * `isStillWanted` is asked then, and `onAdded` told once it is in.
+ */
+export const appendToComposerFor = (ownerId: string, addition: ComposerAddition, options: AppendOptions): void => {
+    void import("./stored-drafts")
+        // The chunk did not load: no draft is stored on this page, so there is none to write over.
+        .catch(() => undefined)
+        .then((storedDrafts) => addWhenDraftKeeps(ownerId, addition, options, storedDrafts));
 };
 
 /**

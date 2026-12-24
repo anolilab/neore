@@ -67,6 +67,7 @@ export type KeyPurpose =
     | "provider-keys"
     | "sensitive-terms"
     | "site-logins"
+    | "source-control-tokens"
     | "tool-keys"
     | "usage-cursor";
 

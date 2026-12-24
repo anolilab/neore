@@ -15,12 +15,12 @@ import { v } from "lunorash/server";
 
 import type { ActionCtx } from "../_generated/server";
 
-import type { GithubTokenOutcome } from "../connectors/lib/github-token";
-import { resolveGithubToken } from "../connectors/lib/github-token";
 import { authAction, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { requireCapability } from "./capability-gate";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import type { HostDriver } from "./driver";
+import type { HostTokenOutcome } from "./host-token";
+import { openHost } from "./open-host";
 import { HostApiError } from "./origin-fetch";
 import { recordMergedPullRequest } from "./pr-merged";
 import { MERGE_TIME_PRECISION_MS } from "./pr-thread-links";
@@ -57,18 +57,19 @@ const outcomeOf = (background: BackgroundMerge): BackgroundOutcome => {
  */
 const recordLanded = async (
     ctx: Pick<ActionCtx, "runMutation" | "scheduler">,
-    token: GithubTokenOutcome,
+    driver: HostDriver,
+    token: HostTokenOutcome,
     userId: string,
     repo: string,
     pullRequests: ConfirmedHead[],
 ) => {
     try {
-        const outcome = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
+        const outcome = await readFromHost(driver, token, async (request) => {
             return {
                 merged: await Promise.all(
                     pullRequests.map(async (confirmed) => {
                         try {
-                            const detail = await DEVELOP_DRIVER.getPullRequest(request, { number: confirmed.number, repository: repo });
+                            const detail = await driver.getPullRequest(request, { number: confirmed.number, repository: repo });
 
                             return detail.state === "merged" && detail.headSha === confirmed.headSha && detail.mergedAt !== undefined
                                 ? { mergedAt: detail.mergedAt, number: confirmed.number }
@@ -127,9 +128,11 @@ export const mergeStack = authAction
     })
     .output(v.union(vBackgroundMergeOutcome, v.object({ change: vStackChange, status: v.literal("stack_changed") }), vWriteFailed))
     .action(async ({ args, ctx }) => {
-        requireCapability("merge.stack");
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
 
-        const { mergeStack: merge, readStack } = DEVELOP_DRIVER;
+        requireCapability(driver, "merge.stack");
+
+        const { mergeStack: merge, readStack } = driver;
 
         if (merge === undefined || readStack === undefined) {
             return { status: "host_error" as const };
@@ -143,11 +146,11 @@ export const mergeStack = authAction
             return { change: "membership" as const, status: "stack_changed" as const };
         }
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
+        const token = await readToken();
         let change: StackChange | undefined;
         // Whether the driver got as far as the host call: only a failure from then on may have been taken by the host.
         let sent = false;
-        const written = await writeToHost(DEVELOP_DRIVER, token, async (request) => {
+        const written = await writeToHost(driver, token, async (request) => {
             change = undefined;
             sent = false;
 
@@ -181,7 +184,7 @@ export const mergeStack = authAction
         const outcome = outcomeOf(written.background);
 
         if (outcome.status === "merged") {
-            await recordLanded(ctx, token, ctx.user.userId, args.repository, args.expected.pullRequests);
+            await recordLanded(ctx, driver, token, ctx.user.userId, args.repository, args.expected.pullRequests);
         }
 
         return outcome;
@@ -204,17 +207,19 @@ export const getStackMergeResult = authAction
     })
     .output(v.union(vBackgroundMergeOutcome, vFailed))
     .action(async ({ args, ctx }) => {
-        requireCapability("merge.stack");
+        const { driver, readToken } = await openHost(ctx, ctx.user.userId);
 
-        const read = DEVELOP_DRIVER.readBackgroundMerge;
+        requireCapability(driver, "merge.stack");
+
+        const read = driver.readBackgroundMerge;
 
         if (read === undefined || args.pullRequests.at(-1)?.number !== args.number) {
             return { status: "host_error" as const };
         }
 
-        const token = await resolveGithubToken(ctx, ctx.user.userId);
+        const token = await readToken();
         const ref = { number: args.number, repository: args.repository };
-        const result = await readFromHost(DEVELOP_DRIVER, token, async (request) => {
+        const result = await readFromHost(driver, token, async (request) => {
             return { background: await read(request, ref, args.uuid) };
         });
 
@@ -227,7 +232,7 @@ export const getStackMergeResult = authAction
         const outcome = outcomeOf(result.background);
 
         if (outcome.status === "merged") {
-            await recordLanded(ctx, token, ctx.user.userId, args.repository, args.pullRequests);
+            await recordLanded(ctx, driver, token, ctx.user.userId, args.repository, args.pullRequests);
         }
 
         return outcome;

@@ -7,10 +7,10 @@ import { LunoraError } from "lunorash/server";
 
 import type { HostCapabilityKey } from "./capabilities";
 import { isHostCapabilityAvailable } from "./capabilities";
-import { DEVELOP_DRIVER } from "./develop-driver";
+import type { HostDriver } from "./driver";
 
-export const requireCapability = (key: HostCapabilityKey): void => {
-    if (!isHostCapabilityAvailable(DEVELOP_DRIVER.view.capabilities, key)) {
+export const requireCapability = (driver: HostDriver, key: HostCapabilityKey): void => {
+    if (!isHostCapabilityAvailable(driver.view.capabilities, key)) {
         throw new LunoraError("BAD_REQUEST", "This host does not offer that");
     }
 };

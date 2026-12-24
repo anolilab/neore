@@ -2,6 +2,8 @@
 export const CHANNEL = {
     closeQuickComposer: "neore:close-quick-composer",
     compose: "neore:compose",
+    /** Downloads a chat file and puts it on the clipboard as a file; the site passes its URL and name (`copy-file.ts`). */
+    copyFile: "neore:copy-file",
     draft: "neore:draft",
     /** Files dropped on the dock icon are waiting: the page then calls `takePendingFiles`. */
     files: "neore:files",

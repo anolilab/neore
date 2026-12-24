@@ -14,6 +14,7 @@ import { create } from "zustand";
 import { devtools, subscribeWithSelector } from "zustand/middleware";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
+import { textAfterRestore } from "@/features/chat/core/utils/composer-restore";
 import { updateParkedAttachment } from "@/features/chat/split/composer-drafts";
 
 /**
@@ -109,6 +110,38 @@ export interface PendingAttachment {
     type: "image" | "file" | "document";
 }
 
+/** Content added to a draft from elsewhere: text to follow what is typed, uploaded files, and the text's not-typed mark. */
+export interface ComposerAddition {
+    attachments: ReadonlyArray<PendingAttachment>;
+    draftFrom?: DraftFrom;
+    text: string;
+}
+
+/**
+ * A draft with `addition` in it: the text after a blank line, and the files it does not hold yet (the server dedupes uploads
+ * by content, so one may be there already). A mark the draft already has wins. `removed` counts the hidden characters taken out.
+ */
+export const draftWithAddition = (
+    draft: {
+        attachedReferences: ReadonlyArray<unknown>;
+        composerAttachments: ReadonlyArray<PendingAttachment>;
+        composerDraftFrom?: DraftFrom;
+        composerText: string;
+    },
+    addition: ComposerAddition,
+) => {
+    const { removed, text } = stripHiddenText(addition.text);
+    const composerText = text === "" ? draft.composerText : textAfterRestore(draft.composerText, { append: true, files: [], text }, "\n\n");
+    const held = new Set(draft.composerAttachments.map((attachment) => attachment.fileId));
+    const composerAttachments = [...draft.composerAttachments, ...addition.attachments.filter((attachment) => !held.has(attachment.fileId))];
+    const composerDraftFrom = keptDraftFrom(
+        { attachedReferences: draft.attachedReferences, composerAttachments, composerText },
+        draft.composerDraftFrom ?? addition.draftFrom,
+    );
+
+    return { composerAttachments, composerDraftFrom, composerText, removed };
+};
+
 interface ChatUIStore {
     // Canvas/Artifact state
     activeDocumentId: string | null;
@@ -117,6 +150,8 @@ interface ChatUIStore {
 
     addAttachment: (file: File) => string; // Returns attachment ID
     addEditAttachment: (file: File) => string;
+    /** Adds to the draft, keeping what is in it (`draftWithAddition`). */
+    appendComposer: (addition: ComposerAddition) => void;
     /** The prompt last written into a composer, keyed by chat and text, so a composer that remounts does not write it again. */
     appliedInitialMessageKey: string | null;
 
@@ -227,12 +262,13 @@ interface ChatUIStore {
 
 const generateAttachmentId = () => `attachment-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-const getAttachmentType = (file: File): "image" | "file" | "document" => {
-    if (file.type.startsWith("image/")) {
+/** How the composer shows an attachment of this media type. */
+export const attachmentKindOf = (mediaType: string): PendingAttachment["type"] => {
+    if (mediaType.startsWith("image/")) {
         return "image";
     }
 
-    if (file.type === "application/pdf" || file.type.includes("document") || file.type.includes("text/")) {
+    if (mediaType === "application/pdf" || mediaType.includes("document") || mediaType.includes("text/")) {
         return "document";
     }
 
@@ -285,7 +321,7 @@ export const useChatUIStore = create<ChatUIStore>()(
                         id,
                         name: file.name,
                         status: "pending",
-                        type: getAttachmentType(file),
+                        type: attachmentKindOf(file.type),
                     };
 
                     set((state) => {
@@ -304,7 +340,7 @@ export const useChatUIStore = create<ChatUIStore>()(
                         id,
                         name: file.name,
                         status: "pending",
-                        type: getAttachmentType(file),
+                        type: attachmentKindOf(file.type),
                     };
 
                     set((state) => {
@@ -314,6 +350,14 @@ export const useChatUIStore = create<ChatUIStore>()(
                     });
 
                     return id;
+                },
+
+                appendComposer: (addition) => {
+                    set((state) => {
+                        const { removed, ...draft } = draftWithAddition(state, addition);
+
+                        return { ...draft, composerHiddenRemoved: state.composerHiddenRemoved + removed };
+                    });
                 },
 
                 clearComposer: () => {
