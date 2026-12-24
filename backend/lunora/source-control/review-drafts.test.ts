@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_DRAFT_COMMENTS, SUBMIT_LEASE_MS } from "./draft-logic";
 
 import schema from "../schema";
+import { HostApiError } from "./origin-fetch";
 import { claimDraftForSubmit, finishDraftSubmit, releaseDraftSubmit } from "./review-internal";
 import { deleteDraftComment, discardReviewDraft, getReviewDraft, saveDraftComment, setDraftReview } from "./review-drafts";
 import type { SubmitPorts } from "./submit-review";
@@ -102,8 +103,10 @@ const portsFor = (userId: string, host: (submission: ReviewSubmission) => Promis
 
             return await host(submission);
         },
-        release: async (lease) => {
-            await harness.run(async (ctx: any) => await ctx.runMutation(releaseDraftSubmit, { ...address, lease }));
+        release: async (lease, sent) => {
+            await harness.run(
+                async (ctx: any) => await ctx.runMutation(releaseDraftSubmit, { ...address, lease, ...(sent !== undefined && { posted: sent }) }),
+            );
         },
     };
 
@@ -394,6 +397,29 @@ describe("submitting", () => {
 
         expect(after).toEqual({ ...before, submitting: false });
         expect(await submitDraft(portsFor(A, confirmed).value)).toMatchObject({ status: "ok" });
+        expect(await read(A)).toBeNull();
+    });
+
+    it("takes the comments the host holds off the draft when it stops half way, and sends only the rest the next time", async () => {
+        await seedReady();
+
+        const { value } = portsFor(A, async () => {
+            return {
+                review: { id: "1", stopped: { error: new HostApiError("Slow down", 429, true), postedComments: [0] }, url: null },
+                status: "ok",
+            };
+        });
+
+        expect(await submitDraft(value)).toMatchObject({ status: "rejected" });
+
+        const after = await read(A);
+
+        expect(after).toMatchObject({ body: "Two nits", comments: [{ line: 30 }], submitting: false, verdict: "request_changes" });
+
+        const again = portsFor(A, confirmed);
+
+        expect(await submitDraft(again.value)).toMatchObject({ status: "ok" });
+        expect(again.posted[0]?.comments.map((entry) => entry.line)).toEqual([30]);
         expect(await read(A)).toBeNull();
     });
 

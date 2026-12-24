@@ -268,14 +268,19 @@ export const submitReview = authAction
                     // on the one the draft happened to be stored at. One with comments stays on the commit its coordinates were written against.
                     const onHead = submission.comments.length === 0 ? { ...submission, commitId: args.expected.headSha } : submission;
 
-                    return { review: await driver.submitReview(request, args, onHead) };
+                    // The last time a host that takes the review in parts may start one: past it the draft may be another submit's.
+                    return { review: await driver.submitReview(request, args, { ...onHead, startBy: claimStartedAt + SUBMIT_POST_BY_MS }) };
                 });
 
                 // A server error from the comparison read comes before anything was sent: a plain host error, not a review to go and check.
                 return !postSent && written.status === "unconfirmed" ? ({ status: "host_error" } as const) : written;
             },
-            release: async (lease) => {
-                await ctx.runMutation(internal.source_control.review_internal.releaseDraftSubmit, { ...address, lease });
+            release: async (lease, posted) => {
+                await ctx.runMutation(internal.source_control.review_internal.releaseDraftSubmit, {
+                    ...address,
+                    lease,
+                    ...(posted !== undefined && { posted }),
+                });
             },
         });
 
