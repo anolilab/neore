@@ -2,7 +2,7 @@
  * An organization's model list on every run path: merged into the run's rules, refused for a user's own endpoint, and failing closed
  * when its policy cannot be read. The list is read for the thread's owner's membership, once per call, and not at all for a personal run.
  */
-import { DEFAULT_SPEECH_MODEL, getModelRejectionReason, MODEL_LOOKUP, MODEL_REGISTRY, parseCustomModelId, resolveWorkflowModel } from "@neore/ai/models";
+import { DEFAULT_SPEECH_MODEL, getModelRejectionReason, MODEL_LOOKUP, MODEL_REGISTRY, parseCustomModelId, VOICE_TRANSCRIPTION_MODEL } from "@neore/ai/models";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hostOrganizationRefusalCode } from "../../acp/lib/organization-cap";
@@ -217,6 +217,54 @@ describe("loadModelFilterRules with an organization's provider list", () => {
     });
 });
 
+describe("a provider list in every space a run can be in", () => {
+    const LIST: OrgAnswer = { kind: "list", providers: ["openrouter"] };
+
+    it("holds a chat with no organization of its own to the organization the run started in (a summary, compaction, goal review, learned capture, /chat/edit)", async () => {
+        const { ctx, orgReads } = ctxOf(LIST, {}, { userId: "owner" });
+
+        const rules = await loadSharedModelFilterRules(ctx, "owner", "owner", await threadPolicySpace(ctx, "t1", ORG));
+
+        expect(rules.allowedProviders).toEqual(["openrouter"]);
+        expect(orgReads).toEqual([{ organizationId: ORG, policyUserId: "owner" }]);
+    });
+
+    it("holds a chat to its own organization rather than the one the run started in", async () => {
+        const { ctx, orgReads } = ctxOf(LIST, {}, { organizationId: "thread-org", userId: "owner" });
+
+        const rules = await loadModelFilterRules(ctx, "owner", await threadPolicySpace(ctx, "t1", ORG));
+
+        expect(rules.allowedProviders).toEqual(["openrouter"]);
+        expect(orgReads).toEqual([{ organizationId: "thread-org", policyUserId: "owner" }]);
+    });
+
+    it("holds a job that carries the run's space to it, on a shard that does not hold the chat", async () => {
+        const { ctx } = ctxOf(LIST, {}, null);
+
+        const rules = await loadModelFilterRules(ctx, "owner", await jobPolicySpace(ctx, "t1", { organizationId: ORG, policyUserId: "owner" }));
+
+        expect(rules.allowedProviders).toEqual(["openrouter"]);
+    });
+
+    it("holds a grant sign-in's session space, and refuses one that cannot be placed", async () => {
+        const rules = await loadModelFilterRules(ctxOf(LIST).ctx, "member", spaceOfSession({ organizationId: ORG }));
+
+        expect(rules.allowedProviders).toEqual(["openrouter"]);
+        await expect(loadModelFilterRules(ctxOf(LIST).ctx, "member", spaceOfSession({ sessionOrganizationUnknown: true }))).rejects.toBeInstanceOf(
+            OrganizationModelPolicyError,
+        );
+    });
+
+    it("holds a media call that carries only the starting organization, on a chat with none of its own", async () => {
+        const { ctx, orgReads } = ctxOf(LIST, {}, { userId: "owner" });
+
+        await expect(
+            assertOrganizationAllowsModel(ctx, { modelId: "fal-ai/flux/dev", organizationId: ORG, threadId: "t1", userId: "member" }),
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(orgReads).toEqual([{ organizationId: ORG, policyUserId: "owner" }]);
+    });
+});
+
 describe("loadSharedModelFilterRules", () => {
     it("reads the organization's list once for both users, under the thread owner's membership", async () => {
         const { ctx, orgReads } = ctxOf(
@@ -404,14 +452,25 @@ describe("media and voice models", () => {
         await expect(assertOrganizationAllowsModel(ctxOf({ allowed: [fal.modelId], kind: "list", providers: ["fal"] }).ctx, fal)).resolves.toBeUndefined();
     });
 
-    it("lets a provider-only list name the default speech and transcription models' provider, which resolve in the registry", async () => {
-        for (const modelId of [DEFAULT_SPEECH_MODEL, resolveWorkflowModel("transcription", undefined)]) {
-            expect(MODEL_LOOKUP.get(modelId)?.provider).toBe("fal");
-            await expect(assertOrganizationAllowsModel(ctxOf({ kind: "list", providers: ["fal"] }).ctx, { ...call, modelId })).resolves.toBeUndefined();
+    it("lets a provider-only list name the provider of the speech model and of the voice transcription model", async () => {
+        // The speech model is a registry model; the transcription model is not, so its provider is the one the gateway route runs.
+        expect(MODEL_LOOKUP.get(DEFAULT_SPEECH_MODEL)?.provider).toBe("fal");
+        expect(MODEL_LOOKUP.get(VOICE_TRANSCRIPTION_MODEL)).toBeUndefined();
+
+        for (const [modelId, provider] of [
+            [DEFAULT_SPEECH_MODEL, "fal"],
+            [VOICE_TRANSCRIPTION_MODEL, "openai"],
+        ] as const) {
+            await expect(assertOrganizationAllowsModel(ctxOf({ kind: "list", providers: [provider] }).ctx, { ...call, modelId })).resolves.toBeUndefined();
             await expect(assertOrganizationAllowsModel(ctxOf({ kind: "list", providers: ["openrouter"] }).ctx, { ...call, modelId })).rejects.toMatchObject({
                 code: "FORBIDDEN",
             });
         }
+
+        // A model list naming the transcription model is judged as before.
+        await expect(
+            assertOrganizationAllowsModel(ctxOf({ allowed: [VOICE_TRANSCRIPTION_MODEL], kind: "list" }).ctx, { ...call, modelId: VOICE_TRANSCRIPTION_MODEL }),
+        ).resolves.toBeUndefined();
     });
 
     it("refuses when the policy cannot be read", async () => {

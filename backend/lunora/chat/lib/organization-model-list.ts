@@ -1,4 +1,4 @@
-import { getModelRejectionReason, MODEL_LOOKUP } from "@neore/ai/models";
+import { getModelRejectionReason, MODEL_LOOKUP, VOICE_TRANSCRIPTION_MODEL, VOICE_TRANSCRIPTION_PROVIDER } from "@neore/ai/models";
 import { LunoraError } from "lunorash/server";
 
 import type { ActionCtx } from "../../_generated/server";
@@ -30,7 +30,8 @@ export const assertOrganizationAllowsModel = async (
         return;
     }
 
-    const provider = MODEL_LOOKUP.get(call.modelId)?.provider ?? "";
+    // The voice transcription model is no registry model: its provider is the one the gateway route runs.
+    const provider = MODEL_LOOKUP.get(call.modelId)?.provider ?? (call.modelId === VOICE_TRANSCRIPTION_MODEL ? VOICE_TRANSCRIPTION_PROVIDER : "");
 
     const rules = { ...(list.allowed && { allowedModels: [...list.allowed] }), ...(list.providers && { allowedProviders: [...list.providers] }) };
 
