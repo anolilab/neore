@@ -10,9 +10,9 @@ import { HOST_ANSWER_UNKNOWN, HOST_COMMAND, HOST_REQUEST_GONE } from "./host-per
 const LOCALES = ["de", "en", "es", "fr", "it", "ja", "pl", "pt", "zh", "zh-Hant", "zh-TW"];
 
 describe("hostAnswerFailedText", () => {
-    it("says the answer was not sent, and points to the computer and the web, in English by default", () => {
+    it("says the answer was not sent, and points to the chat, in English by default", () => {
         expect(hostAnswerFailedText(HOST_REQUEST_GONE, undefined)).toStrictEqual({
-            body: "Open Neore on your computer or the web to answer.",
+            body: "Open the chat to answer.",
             title: "Your answer was not sent",
         });
         expect(hostAnswerFailedText("unknown", "sv-SE")).toStrictEqual(hostAnswerFailedText(HOST_REQUEST_GONE, "en"));
@@ -25,7 +25,7 @@ describe("hostAnswerFailedText", () => {
 
     it("says the request runs a command for an Approve refused for it", () => {
         expect(hostAnswerFailedText(HOST_COMMAND, "en")).toStrictEqual({
-            body: "Open Neore on your computer or the web to read it and answer.",
+            body: "Open the chat to read it and answer.",
             title: "This request runs a command",
         });
     });
@@ -41,7 +41,7 @@ describe("hostAnswerFailedText", () => {
     it.each(["HOST_REQUEST_GONE", "HOST_UNREACHABLE", "HOST_BUSY", "HOST_OFFLINE", "HOST_OUTDATED", "HOST_REFUSED", "FORBIDDEN", "unknown"])(
         "keeps the not-sent text for %s, a refusal or a read that sent nothing",
         (code) => {
-            expect(hostAnswerFailedText(code, "en")).toStrictEqual({ body: "Open Neore on your computer or the web to answer.", title: "Your answer was not sent" });
+            expect(hostAnswerFailedText(code, "en")).toStrictEqual({ body: "Open the chat to answer.", title: "Your answer was not sent" });
         },
     );
 

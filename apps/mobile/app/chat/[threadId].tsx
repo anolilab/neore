@@ -36,6 +36,8 @@ import {
 import type { ShownRow } from "@/chat/chunk-batcher";
 import { appendTexts, createChunkBatcher } from "@/chat/chunk-batcher";
 import { createDraftStore } from "@/chat/draft-store";
+import { HostPermissionList } from "@/chat/host-permissions/host-permissions-list";
+import { hostPermissionText } from "@/chat/host-permissions/text";
 import { HostQuestionList } from "@/chat/host-questions/host-questions-list";
 import { hostQuestionText } from "@/chat/host-questions/text";
 import { forgetLastThread, rememberLastThread } from "@/chat/last-thread-store";
@@ -221,6 +223,7 @@ const Chat = () => {
     const composer = useWriteControl("composer");
     const sendControl = useWriteControl("send");
     const cancelControl = useWriteControl("cancel");
+    const answerControl = useWriteControl("approve");
     // Once live rows are in, a late read of the cache must not touch the thread.
     const hasLiveRows = useRef(false);
     // Set when the server refused this chat (locked, gone): a late read of the cache must not paint it again.
@@ -676,17 +679,15 @@ const Chat = () => {
             AccessibilityInfo.announceForAccessibility(message);
         }
     };
-    const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: status === "signed-in" && hasToken ? threadId : undefined });
-
-    // A coding agent's form questions, while its turn is live. The phone has no unlock flow, so a locked chat answers none.
-    const answerControl = useWriteControl("approve");
+    const readableThreadId = status === "signed-in" && hasToken ? threadId : undefined;
+    const stopping = useStopReply({ announce: announceWhenShown, getClient, threadId: readableThreadId });
 
     useEffect(() => {
         // Without a token (a launch with no network) the saved messages are all there is; the read waits for one.
-        if (status === "signed-in" && hasToken && threadId && !sending) {
-            loadMessages(threadId);
+        if (readableThreadId && !sending) {
+            loadMessages(readableThreadId);
         }
-    }, [confirmTick, hasToken, loadMessages, refreshTick, sending, status, stopping.endedCount, threadId]);
+    }, [confirmTick, loadMessages, readableThreadId, refreshTick, sending, stopping.endedCount]);
 
     // A send the server did not accept, or whose answer was lost, keeps its prompt as a returned prompt and drops its local
     // rows: no read will confirm them. The prompt keeps its `clientMessageId`, so resending it cannot save it twice; the
@@ -1325,7 +1326,15 @@ const Chat = () => {
                     client={getClient}
                     enabled={stopping.isHost}
                     text={hostQuestionText()}
-                    threadId={status === "signed-in" && hasToken ? threadId : undefined}
+                    threadId={readableThreadId}
+                />
+                <HostPermissionList
+                    announce={announceWhenShown}
+                    canWrite={!answerControl.disabled}
+                    client={getClient}
+                    enabled={stopping.isHost}
+                    text={hostPermissionText()}
+                    threadId={readableThreadId}
                 />
                 <ChatComposer
                     control={composer}
