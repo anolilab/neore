@@ -21,10 +21,13 @@ import { sessionPolicySpace } from "./session-space";
 export interface OrganizationModelAccess {
     readonly embeddings: boolean;
     readonly rerank: boolean;
+    /** The policy could not be read: both are refused, but not because the organization said no, so a background job retries instead of parking. */
+    readonly unreadable?: true;
 }
 
 const OPEN: OrganizationModelAccess = { embeddings: true, rerank: true };
 const CLOSED: OrganizationModelAccess = { embeddings: false, rerank: false };
+const UNREADABLE: OrganizationModelAccess = { embeddings: false, rerank: false, unreadable: true };
 
 /**
  * What the organization of `space` lets the run send to the embedding model and the reranker. A personal space reads no policy
@@ -47,7 +50,7 @@ export const organizationModelAccess = async (ctx: Pick<ActionCtx, "runQuery">, 
 
         return { embeddings: allows(EMBEDDING_MODEL_ID), rerank: allows(RERANK_MODEL_ID) };
     } catch {
-        return CLOSED;
+        return UNREADABLE;
     }
 };
 
@@ -81,6 +84,20 @@ export const searchSpaceArgs = (space: PolicySpace): { organizationId?: string; 
 /** Whether the organization of `space` lets the run's text go to the embedding model (`organizationModelAccess`). */
 export const organizationAllowsEmbeddings = async (ctx: Pick<ActionCtx, "runQuery">, space: PolicySpace, userId: string): Promise<boolean> => {
     const access = await organizationModelAccess(ctx, space, userId);
+
+    return access.embeddings;
+};
+
+/**
+ * As {@link organizationAllowsEmbeddings}, but a policy that could not be read throws, for a job the scheduler retries: an
+ * organization's "no" is an answer to record, a failed read is not.
+ */
+export const organizationAllowsEmbeddingsOrThrow = async (ctx: Pick<ActionCtx, "runQuery">, space: PolicySpace, userId: string): Promise<boolean> => {
+    const access = await organizationModelAccess(ctx, space, userId);
+
+    if (access.unreadable) {
+        throw new Error("The organization's model policy could not be read");
+    }
 
     return access.embeddings;
 };

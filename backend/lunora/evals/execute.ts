@@ -222,6 +222,7 @@ const retrieve = async (ctx: ActionCtx, claim: Claim, fileIds: string[]): Promis
     const started = Date.now();
     const hits = (await ctx.runAction(internal.knowledge.retrieve.search, {
         fileIds: fileIds.length > 0 ? fileIds : undefined,
+        ...(claim.organizationId && { organizationId: claim.organizationId }),
         query: claim.input,
         userId: claim.userId,
     })) as { content: string; fileId?: string; fileName: string; score: number }[];

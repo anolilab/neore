@@ -433,7 +433,7 @@ describe("a late walk whose index upsert failed", () => {
         expect(second).toEqual({ read: 2, repaired: 0, verified: true });
         expect(index.upserts).toHaveLength(1);
         expect(await run(async (ctx) => await isMemoryVectorScopeVerified(ctx, OWNER))).toBe(true);
-        expect(await gate()).toEqual({ enabled: true, scopeFilter: true });
+        expect(await gate()).toMatchObject({ enabled: true, scopeFilter: true });
     });
 
     it("is found on the second page, and every page is read before the marker is recorded", async () => {

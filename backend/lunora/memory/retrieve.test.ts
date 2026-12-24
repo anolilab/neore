@@ -635,6 +635,34 @@ describe("an organization's model list", () => {
         expect(gateway).toHaveBeenCalledTimes(1);
     });
 
+    it("sends nothing to Workers AI for a chat that cannot be read, never reading it as a personal one", async () => {
+        await twelveRows();
+        const threadId = await harness.run(async (ctx: any) => {
+            const id = await ctx.db.insert("threads", { status: "regular", title: "T", updatedAt: Date.now(), userId: USER });
+
+            await ctx.db.delete("threads", id);
+
+            return id;
+        });
+
+        await harness.action(async (ctx: any) => await ctx.runAction(retrieveRelevantMemories, { searchText: "what rows do I have", threadId, userId: USER }));
+
+        expect(embedMany).not.toHaveBeenCalled();
+        expect(gateway).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing to Workers AI for a personal chat without reading a policy", async () => {
+        await twelveRows();
+        const threadId = await harness.run(
+            async (ctx: any) => await ctx.db.insert("threads", { status: "regular", title: "T", updatedAt: Date.now(), userId: USER }),
+        );
+
+        await harness.action(async (ctx: any) => await ctx.runAction(retrieveRelevantMemories, { searchText: "what rows do I have", threadId, userId: USER }));
+
+        expect(organizationList).not.toHaveBeenCalled();
+        expect(embedMany).toHaveBeenCalledTimes(1);
+    });
+
     it("fails closed when the policy cannot be read", async () => {
         await twelveRows();
         organizationList.mockRejectedValue(new Error("policy read failed"));

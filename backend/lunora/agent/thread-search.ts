@@ -15,7 +15,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { policyOrganizationOf } from "../auth/lib/run-settings";
-import { organizationAllowsEmbeddings, sessionEmbeddingSpace } from "../chat/lib/embedding-policy";
+import { organizationAllowsEmbeddingsOrThrow, sessionEmbeddingSpace } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import type { PolicySpace } from "../chat/lib/policy-space";
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
@@ -115,7 +115,7 @@ const embeddingAllowedFor = async (ctx: ActionCtx, userId: string, organizationI
 
     return (
         embeddingModelAllowed(await loadModelFilterRules(ctx, userId, EMBEDDING_SPACE)) &&
-        (await organizationAllowsEmbeddings(ctx, { organizationId, policyUserId: userId }, userId))
+        (await organizationAllowsEmbeddingsOrThrow(ctx, { organizationId, policyUserId: userId }, userId))
     );
 };
 
@@ -558,7 +558,7 @@ const searchByMeaning = async (
     const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
     const modelFilterRules = await loadModelFilterRules(ctx, args.userId, EMBEDDING_SPACE);
 
-    if (!embeddingModelAllowed(modelFilterRules) || !(await organizationAllowsEmbeddings(ctx, args.space, args.userId))) {
+    if (!embeddingModelAllowed(modelFilterRules) || !(await organizationAllowsEmbeddingsOrThrow(ctx, args.space, args.userId))) {
         throw new LunoraError("FORBIDDEN", "Search by meaning is not available under your model rules", { data: { code: MEANING_SEARCH_REFUSED } });
     }
 

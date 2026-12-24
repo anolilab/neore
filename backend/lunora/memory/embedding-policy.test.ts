@@ -107,11 +107,17 @@ describe("regenerateMemoryEmbedding", () => {
         await harness.run(
             async (ctx: any) => await ctx.db.insert("memories", { memory: "likes tea", source: "auto", type: "preference", updatedAt: 1, userId: USER }),
         );
-    const regenerate = async (organizationId?: string) => {
+    const regenerate = async (organizationId?: string, policyUserId?: string) => {
         const memoryId = await seedRow();
 
         await harness.action(
-            async (ctx: any) => await ctx.runAction(regenerateMemoryEmbedding, { memoryId, ...(organizationId && { organizationId }), userId: USER }),
+            async (ctx: any) =>
+                await ctx.runAction(regenerateMemoryEmbedding, {
+                    memoryId,
+                    ...(organizationId && { organizationId }),
+                    ...(policyUserId && { policyUserId }),
+                    userId: USER,
+                }),
         );
     };
 
@@ -137,6 +143,13 @@ describe("regenerateMemoryEmbedding", () => {
         expect(embedMany).not.toHaveBeenCalled();
     });
 
+    it("reads the policy for the chat owner's membership, as the fresh fact was judged", async () => {
+        organizationList.mockResolvedValue(WITH_THE_EMBEDDER);
+        await regenerate(ORG, "chat-owner");
+
+        expect(organizationList).toHaveBeenCalledWith(expect.anything(), { organizationId: ORG, policyUserId: "chat-owner" }, USER);
+    });
+
     it("embeds when the organization lists bge-m3 and cloudflare", async () => {
         organizationList.mockResolvedValue(WITH_THE_EMBEDDER);
         await regenerate(ORG);
@@ -146,7 +159,7 @@ describe("regenerateMemoryEmbedding", () => {
 });
 
 describe("a revision's re-embed", () => {
-    const revise = async (organizationId?: string) => {
+    const revise = async (organizationId?: string, policyUserId?: string) => {
         const memoryId = await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("memories", {
@@ -170,6 +183,7 @@ describe("a revision's re-embed", () => {
                         memory: "likes green tea",
                         memoryId,
                         ...(organizationId && { organizationId }),
+                        ...(policyUserId && { policyUserId }),
                         userId: USER,
                     } as never,
                 ),
@@ -180,15 +194,16 @@ describe("a revision's re-embed", () => {
         return harness.scheduler.list().filter((job) => job.functionPath?.includes("regenerateMemoryEmbedding") === true);
     };
 
-    it("hands the run's organization to the re-embed job, and none for a personal run", async () => {
-        const [withOrganization] = await revise(ORG);
+    it("hands the run's organization and its policy user to the re-embed job", async () => {
+        const [withOrganization] = await revise(ORG, "chat-owner");
 
-        expect(withOrganization?.args).toMatchObject({ organizationId: ORG, userId: USER });
+        expect(withOrganization?.args).toMatchObject({ organizationId: ORG, policyUserId: "chat-owner", userId: USER });
     });
 
     it("schedules a re-embed with no organization for a personal run", async () => {
         const [personal] = await revise();
 
         expect(personal?.args).not.toHaveProperty("organizationId");
+        expect(personal?.args).not.toHaveProperty("policyUserId");
     });
 });

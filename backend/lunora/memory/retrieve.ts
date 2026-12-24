@@ -15,7 +15,7 @@ import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction } from "../_generated/server";
 import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
-import { embeddingSpace, organizationModelAccess } from "../chat/lib/embedding-policy";
+import { organizationModelAccess } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { assertOk, fetchWithDeadline, HttpError } from "../lib/fetch-timeout";
@@ -261,7 +261,10 @@ export const retrieveRelevantMemories = internalAction
             // dispatch claim with no time left once the model is set up (`withClaimDeadline`).
             if (embeddingModelAllowed(rules)) {
                 // A personal run reads no policy; a policy that cannot be read allows neither model.
-                ({ embeddings: embeddingsAllowed, rerank: rerankAllowed } = await organizationModelAccess(ctx, await embeddingSpace(ctx, args), args.userId));
+                // The gate has placed the run already (the chat's organization, else the one it started in): no second read of the chat.
+                const space = gate.organizationUnknown ? { organizationId: null, organizationUnknown: true as const } : { organizationId: gate.organizationId };
+
+                ({ embeddings: embeddingsAllowed, rerank: rerankAllowed } = await organizationModelAccess(ctx, space, args.userId));
             }
 
             if (embeddingsAllowed) {

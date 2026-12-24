@@ -205,12 +205,17 @@ describe(runThreadSearchSync, () => {
             expect(mocks.embedMany).toHaveBeenCalledOnce();
         });
 
-        it("fails closed when the policy cannot be read", async () => {
+        it("fails the sync for the scheduler to retry when the policy cannot be read, and does not park the chat", async () => {
             mocks.organizationList.mockRejectedValue(new Error("policy read failed"));
+            const ctx = makeCtx({ readThreadSearchState: readyThread({ organizationId: "org-a" }) });
 
-            await sync("org-a");
+            await expect(runThreadSearchSync(ctx as never, { changed: ["title"], threadId: THREAD })).rejects.toThrow("could not be read");
 
             expect(mocks.embedMany).not.toHaveBeenCalled();
+            expect((ctx as unknown as MockRunContext).runMutation).not.toHaveBeenCalledWith(
+                internal.agent.thread_search.markThreadSearchRefused,
+                expect.anything(),
+            );
         });
 
         it("still clears the vectors a thread holds when its organization refuses the model", async () => {
@@ -535,11 +540,18 @@ describe(searchThreadsByMeaningFor, () => {
             expect(mocks.embedMany).toHaveBeenCalledOnce();
         });
 
-        it("is refused when the policy cannot be read or the session could not be placed", async () => {
-            mocks.organizationList.mockRejectedValue(new Error("policy read failed"));
-            await expect(search({ organizationId: "org-a" })).rejects.toMatchObject(refused);
+        it("is refused when the session could not be placed", async () => {
             await expect(search({ organizationId: null, organizationUnknown: true })).rejects.toMatchObject(refused);
 
+            expect(mocks.organizationList).not.toHaveBeenCalled();
+            expect(mocks.embedMany).not.toHaveBeenCalled();
+        });
+
+        it("fails as a failed search, not as a refusal, when the policy cannot be read", async () => {
+            mocks.organizationList.mockRejectedValue(new Error("policy read failed"));
+
+            await expect(search({ organizationId: "org-a" })).rejects.toThrow("could not be read");
+            await expect(search({ organizationId: "org-a" })).rejects.not.toMatchObject(refused);
             expect(mocks.embedMany).not.toHaveBeenCalled();
         });
     });

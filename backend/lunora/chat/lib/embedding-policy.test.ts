@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { parseOrganizationPolicy } from "../../auth/lib/organization-policy";
 import { EMBEDDING_MODEL_ID, RERANK_MODEL_ID, WORKERS_AI_PROVIDER } from "./embedding-model-ids";
-import { embeddingSpace, organizationModelAccess, searchSpaceArgs, sessionEmbeddingSpace } from "./embedding-policy";
+import { embeddingSpace, organizationAllowsEmbeddingsOrThrow, organizationModelAccess, searchSpaceArgs, sessionEmbeddingSpace } from "./embedding-policy";
 import { createGatewayEmbeddingModel } from "./gateway-embedding-model";
 import type { PolicySpace } from "./policy-space";
 
@@ -92,9 +92,10 @@ describe(organizationModelAccess, () => {
         expect(await accessOf({ allowed: [EMBEDDING_MODEL_ID], kind: "list", providers: ["cloudflare"] })).toEqual({ embeddings: true, rerank: false });
     });
 
-    it("fails closed when the policy cannot be read or is refused", async () => {
-        expect(await accessOf(new Error("policy read failed"))).toEqual(NEITHER);
-        expect(await accessOf({ kind: "refused" })).toEqual(NEITHER);
+    it("fails closed when the policy cannot be read or is refused, and says a failed read was no answer", async () => {
+        expect(await accessOf(new Error("policy read failed"))).toEqual({ ...NEITHER, unreadable: true });
+        expect(await accessOf({ kind: "refused" })).toEqual({ ...NEITHER, unreadable: true });
+        expect(await accessOf({ kind: "list", providers: ["openai"] })).not.toHaveProperty("unreadable");
     });
 });
 
@@ -219,5 +220,15 @@ describe(searchSpaceArgs, () => {
         expect(searchSpaceArgs({ organizationId: null })).toEqual({});
         expect(searchSpaceArgs({ organizationId: "org-a" })).toEqual({ organizationId: "org-a" });
         expect(searchSpaceArgs({ organizationId: null, organizationUnknown: true })).toEqual({ organizationUnknown: true });
+    });
+});
+
+describe(organizationAllowsEmbeddingsOrThrow, () => {
+    it("answers an organization's yes or no, and throws on a policy it could not read", async () => {
+        const ask = async (organization: OrgAnswer) => await organizationAllowsEmbeddingsOrThrow(ctxOf(organization).ctx, ORGANIZATION, "member");
+
+        expect(await ask({ kind: "none" })).toBe(true);
+        expect(await ask({ kind: "list", providers: ["openai"] })).toBe(false);
+        await expect(ask(new Error("policy read failed"))).rejects.toThrow("could not be read");
     });
 });

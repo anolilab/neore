@@ -1114,6 +1114,7 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                     observed: update.observed,
                     // The re-embed of the new wording is judged by the same organization as this run.
                     ...(space.organizationId && { organizationId: space.organizationId }),
+                    ...(space.organizationId && space.policyUserId && { policyUserId: space.policyUserId }),
                     requested,
                     userId: args.userId,
                 });
@@ -1420,6 +1421,8 @@ export const regenerateMemoryEmbedding = internalAction
         memoryId: v.id("memories"),
         /** The organization of the run that reworded the row (an extraction's revision): its model list decides whether the row is embedded. Unset: the person's own. */
         organizationId: v.optional(v.string()),
+        /** Whose membership decides that organization's policy: the owner of the chat the run was in. */
+        policyUserId: v.optional(v.string()),
         userId: v.string(),
     })
     .action(async ({ args, ctx }) => {
@@ -1445,7 +1448,12 @@ export const regenerateMemoryEmbedding = internalAction
             const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
             // The gateway would refuse the call, or the organization does not list the model: the memory is found by keyword.
-            if (!embeddingModelAllowed(rules) || !(await organizationAllowsEmbeddings(ctx, { organizationId: args.organizationId ?? null }, args.userId))) {
+            const space: PolicySpace = {
+                organizationId: args.organizationId ?? null,
+                ...(args.organizationId && args.policyUserId && { policyUserId: args.policyUserId }),
+            };
+
+            if (!embeddingModelAllowed(rules) || !(await organizationAllowsEmbeddings(ctx, space, args.userId))) {
                 return;
             }
 
