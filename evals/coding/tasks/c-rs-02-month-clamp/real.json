@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "track": "c",
+  "language": "rust",
+  "hidden": [
+    "tests/hidden_months.rs"
+  ],
+  "required": [
+    "hidden_every_generated_date_exists",
+    "hidden_monthly_series_returns_to_its_own_day",
+    "hidden_plus_months_clamps_to_the_last_day",
+    "hidden_plus_months_leaves_ordinary_days_alone",
+    "hidden_quarterly_series_counts_from_its_start",
+    "hidden_relative_months_in_a_query_clamp_too"
+  ],
+  "minPassed": 15
+}
