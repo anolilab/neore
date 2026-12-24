@@ -125,7 +125,8 @@ const noteMedia = (found: { files: boolean; images: boolean }, type: unknown, me
     } else if (FILE_PART_TYPES.has(type)) {
         if (typeof mediaType === "string" && mediaType.startsWith("image/")) {
             found.images = true;
-        } else {
+        } else if (!(typeof mediaType === "string" && mediaType.startsWith("audio/"))) {
+            // A recording is no need: a model that cannot hear it is sent its transcript (`voice-note.ts`).
             found.files = true;
         }
     }

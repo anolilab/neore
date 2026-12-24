@@ -105,7 +105,7 @@ const insertRow = async (name: string, order: number, stepOrder: number, role: "
 
 /** A runtime ctx whose lookups read the harness's rows. */
 const fakeContext = (): any => {
-    return {
+    const context = {
         auth: {
             getIdentity: async () => {
                 return { sessionId: "session-1" };
@@ -117,6 +117,10 @@ const fakeContext = (): any => {
         },
         runMutation: async (reference: { __lunoraRef: string }, args: any) => {
             mutationCalls.push({ args, ref: reference.__lunoraRef });
+
+            if (reference.__lunoraRef.endsWith("FileAttach") || reference.__lunoraRef.endsWith("ThreadAttach")) {
+                return { claimedAt: Date.now(), gated: [] };
+            }
 
             if (reference.__lunoraRef === "sub_agents_functions:afterOwnerMessage" && failAfterMessage) {
                 throw new Error("afterOwnerMessage failed");
@@ -159,6 +163,10 @@ const fakeContext = (): any => {
 
                     return await run(async (ctx) => await runAgentModelOf(ctx, args));
                 }
+                // A voice note the caller uploaded.
+                case "agent_files:getFileForUser": {
+                    return { filename: "note.wav", hash: "h", mediaType: "audio/wav", storageId: "agent-files/note" };
+                }
                 case "agent_messages:getMessagesByIds": {
                     return await run(async (ctx) => await Promise.all(args.messageIds.map(async (id: string) => await ctx.db.get("messages", id))));
                 }
@@ -190,7 +198,10 @@ const fakeContext = (): any => {
                 }
             }
         },
+        storage: { getSignedUrl: async () => "https://files.test/note" },
     };
+
+    return { ...context, forShard: () => context };
 };
 
 const start = async (body: Record<string, unknown>): Promise<Response> =>
@@ -494,6 +505,32 @@ describe("/chat/start after a switch", () => {
 
         expect(response.status).toBe(200);
         expect(streamingConfigs.at(-1)?.model).toBe(A);
+    });
+});
+
+describe("/chat/start with a voice note", () => {
+    const NOTE = "0193c1b2-7d1e-7a3c-9f00-0000000000a1";
+
+    it("saves the recording with its transcript marked beside it, and makes up no question for a note sent alone", async () => {
+        const response = await start({ fileIds: [NOTE], prompt: undefined, voiceTranscript: " Book the\u{202E} room " });
+
+        expect(response.status).toBe(200);
+
+        const saved = JSON.stringify(savedPrompts);
+
+        expect(saved).toContain(JSON.stringify({ providerOptions: { neore: { voiceTranscript: true } }, text: "Book the room", type: "text" }));
+        expect(saved).toContain('"mediaType":"audio/wav"');
+        expect(saved).not.toContain("Please analyze the uploaded file.");
+    });
+
+    it("refuses a transcript that is no text or longer than any note, before saving anything", async () => {
+        for (const voiceTranscript of [5, null, "x".repeat(10_001)]) {
+            const response = await start({ fileIds: [NOTE], voiceTranscript });
+
+            expect(response.status).toBe(400);
+        }
+
+        expect(savedPrompts).toStrictEqual([]);
     });
 });
 

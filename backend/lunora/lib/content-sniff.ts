@@ -20,6 +20,7 @@ const JPEG = [0xff, 0xd8, 0xff];
 const GIF = ascii("GIF8");
 const RIFF = ascii("RIFF");
 const WEBP = ascii("WEBP");
+const WAVE = ascii("WAVE");
 const BMP = ascii("BM");
 const ICO = [0x00, 0x00, 0x01, 0x00];
 /** Office Open XML (docx/xlsx/pptx) and every other zip. */
@@ -62,6 +63,9 @@ export const contentMatchesType = (head: Uint8Array, contentType: string): boole
         case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
         case "application/zip": {
             return startsWith(head, ZIP);
+        }
+        case "audio/wav": {
+            return startsWith(head, RIFF) && startsWith(head, WAVE, 8);
         }
         case "image/bmp": {
             return startsWith(head, BMP);

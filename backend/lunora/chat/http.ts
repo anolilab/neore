@@ -38,6 +38,7 @@ import { chargeDailyLimit, type DailyLimitKind, refundDailyLimit } from "./lib/d
 import { NO_SERVICE_FETCH } from "../lib/services";
 import getAgent from "./lib/get-agent";
 import { capTitlePrompt, fileOnlyPromptPart, imagePromptPart } from "./lib/first-user-prompt";
+import { parseVoiceTranscript, voiceTranscriptPart } from "./lib/voice-note";
 import { mediaPromptTexts, refuseUnsafeMediaPrompt, savedPromptText } from "./lib/media-prompt-safety";
 import { refundMediaCharge } from "./media-refund";
 import type { StartTitleJob } from "./lib/start-title-jobs";
@@ -423,6 +424,8 @@ export interface ChatStartBody {
     threadId?: string;
     /** The passcode proof for a locked thread (`agent/thread-passcode.ts`). Forwarded by the gateway as is. */
     unlockProof?: string;
+    /** The words of the voice note among `fileIds` (`lib/voice-note.ts`), for models that cannot hear it and for people who read. */
+    voiceTranscript?: string;
 }
 
 /** The answer to a chat turn aimed at a worker's thread, which runs only through `dispatchToWorker`. */
@@ -899,6 +902,7 @@ const startSettingsOf = (body: ChatStartBody, pageContext: ReturnType<typeof par
         statelessMode: body.statelessMode,
         style: body.style,
         temporary: body.temporary,
+        voiceTranscript: body.voiceTranscript,
     };
 };
 
@@ -1052,6 +1056,15 @@ const runChatStartOnShard = async (
         return Response.json({ error: "GUEST_NOTE_NEEDS_TEXT_MODEL", message: "Switch to a text model to send this message." }, { status: 400 });
     }
 
+    const sentTranscript = parseVoiceTranscript(body.voiceTranscript);
+
+    if (sentTranscript === null) {
+        return Response.json({ error: "Invalid voiceTranscript" }, { status: 400 });
+    }
+
+    // Only beside its recording in a text chat: an image or video prompt is what the person typed.
+    const voiceTranscript = contentType === "text" && body.fileIds?.length ? sentTranscript : undefined;
+
     // Build message content
     const messageContent: any[] = [];
 
@@ -1061,6 +1074,9 @@ const runChatStartOnShard = async (
     } else if (body.prompt) {
         // An outside agent's words are marked, so a regenerate never quotes them as the person's (`execute.ts`).
         messageContent.push(origin === "outside_agent" ? outsideAgentTextPart(body.prompt.trim()) : { text: body.prompt.trim(), type: "text" });
+    } else if (voiceTranscript !== undefined) {
+        // A note sent alone: its words are the prompt, so no stand-in question is made up for it.
+        messageContent.push(voiceTranscriptPart(voiceTranscript));
     } else if (contentType === "image") {
         messageContent.push(origin === "outside_agent" ? outsideAgentTextPart("Generate an image") : imagePromptPart());
     } else {
@@ -1069,6 +1085,10 @@ const runChatStartOnShard = async (
 
     // Marked once the sign-in is read, below: the prompt text the owner may not have typed.
     const promptPart = messageContent[0];
+
+    if (voiceTranscript !== undefined && body.prompt) {
+        messageContent.push(voiceTranscriptPart(voiceTranscript));
+    }
 
     // Page context goes in front of the typed text, like extracted documents,
     // wrapped as untrusted data (see `chat/lib/page-context.ts`). Text runs only:
@@ -1525,7 +1545,7 @@ const runChatStartOnShard = async (
     const titleJobs: { job: StartTitleJob; schedule: () => Promise<unknown> }[] = [];
     const scheduleTitleJobs = (titleThreadId: string, promptId: string, jobs: StartTitleJob[]): void => {
         // Capped where it is sent: the title is generated from the first characters of the prompt only.
-        const prompt = capTitlePrompt(body.prompt ?? " ");
+        const prompt = capTitlePrompt(body.prompt || (voiceTranscript ?? " "));
 
         for (const job of jobs) {
             if (job === "title") {
@@ -2164,6 +2184,7 @@ const editMessageAttached = async (
         fileIds,
         messageId,
         unlockProof,
+        voiceTranscript: rawVoiceTranscript,
     } = (await request.json()) as {
         content: ({ text: string; type: "text" } | { image: string; type: "image" } | { data: string; filename?: string; mimeType?: string; type: "file" })[];
         /** As `/chat/start`'s: the edit's text holds a draft the owner did not type. */
@@ -2171,7 +2192,15 @@ const editMessageAttached = async (
         fileIds?: string[];
         messageId: string;
         unlockProof?: string;
+        /** As `/chat/start`'s: the words of the voice note the edited message keeps. */
+        voiceTranscript?: string;
     };
+    const voiceTranscript = parseVoiceTranscript(rawVoiceTranscript);
+
+    if (voiceTranscript === null) {
+        return Response.json({ error: "Invalid voiceTranscript" }, { headers: { "Content-Type": "application/json" }, status: 400 });
+    }
+
     const draftFrom = parseNotTypedDraft(rawDraftFrom);
 
     if (draftFrom === null) {
@@ -2404,6 +2433,10 @@ const editMessageAttached = async (
 
                 return Response.json({ error: "Could not attach the file" }, { headers: { "Content-Type": "application/json" }, status: 400 });
             }
+        }
+
+        if (voiceTranscript !== undefined && fileIds && fileIds.length > 0) {
+            messageContent.push(voiceTranscriptPart(voiceTranscript));
         }
 
         // Add text and other content parts

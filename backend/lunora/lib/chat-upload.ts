@@ -17,7 +17,7 @@ import { storeFile } from "../agent/client";
 import { CHAT_UPLOAD_CONTENT_MISMATCH, CHAT_UPLOAD_EXPIRED, CHAT_UPLOAD_TOO_LARGE, CHAT_UPLOAD_UNSUPPORTED_TYPE } from "./chat-upload-codes";
 import { isUploadId, STAGING_TTL_MS, stagedPurposeIs, stagingKeyFor, stagingPrefixFor, uploadStatePrefixFor } from "./chat-upload-staging";
 import { contentMatchesType, SNIFF_BYTES } from "./content-sniff";
-import { chatAttachmentLimit, MAX_EXTRACTION_DOCUMENT_BYTES } from "./document-limits";
+import { MAX_EXTRACTION_DOCUMENT_BYTES, VOICE_NOTE_MIME_TYPE, chatAttachmentLimit } from "./document-limits";
 import { storageLogger } from "./logger";
 import { isServiceBound } from "./services";
 import { UPLOAD_ALLOWED_MIME } from "../vault/lib/file-constants";
@@ -28,7 +28,7 @@ const MEGABYTE = 1024 * 1024;
  * The most a chat finalize reads into memory. It hashes and re-stores the
  * object from one buffer, so this is a memory ceiling as much as a size cap.
  * It equals the largest per-kind limit of any type the chat allowlist accepts:
- * documents, 25 MB (images are 20 MB; audio and video are not on that
+ * documents, 25 MB (images are 20 MB, a voice note 4 MB; other audio and video are not on that
  * allowlist). Reference video and audio take the streaming finalize in
  * `lib/reference-media-upload.ts` instead.
  */
@@ -41,7 +41,10 @@ const PURGE_MAX_PAGES = 10;
 
 export const normalizeContentType = (contentType: string): string => contentType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
 
-const isAllowedType = (contentType: string): boolean => (UPLOAD_ALLOWED_MIME as ReadonlyArray<string>).includes(contentType);
+/** What a chat takes: the shared list, and a voice note, which the vault and a workflow bundle do not. */
+export const CHAT_UPLOAD_ALLOWED_MIME: ReadonlyArray<string> = [...UPLOAD_ALLOWED_MIME, VOICE_NOTE_MIME_TYPE];
+
+const isAllowedType = (contentType: string): boolean => CHAT_UPLOAD_ALLOWED_MIME.includes(contentType);
 
 /** The cap for `contentType`: its per-kind chat limit, never above what finalize can hold. */
 export const uploadLimitFor = (contentType: string): number => Math.min(chatAttachmentLimit(contentType).maxBytes, FINALIZE_MAX_BYTES);
@@ -186,7 +189,7 @@ export const finalizeStagedUploadFile = async (ctx: ActionCtx, userId: string, a
             ctx,
             { bytes, type: contentType },
             {
-                allowedContentTypes: UPLOAD_ALLOWED_MIME,
+                allowedContentTypes: CHAT_UPLOAD_ALLOWED_MIME,
                 filename: args.filename,
                 maxSize: maxBytes,
                 // The uploader's grant: what lets them attach this file to a message.
