@@ -97,6 +97,8 @@ export interface BuildAgentToolsOptions {
     headlessApproved?: ReadonlyArray<string>;
     /** Headless only: keep `ask` tools for a run that pauses for its owner's answer (`ToolPermissionOptions.headlessCanAsk`). */
     headlessCanAsk?: boolean;
+    /** Headless only, with `headlessCanAsk`: also keep `askUser` (`ToolPermissionOptions.headlessMayQuestion`). */
+    headlessMayQuestion?: boolean;
     /**
      * The project's `auto` rule files the run lists: offers `instruction_read` over them as one more built-in candidate, so the
      * organization's cap, a skill's disabled tools, a bot's selection and the user's permissions remove it like any other.
@@ -293,6 +295,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         headless,
         headlessApproved,
         headlessCanAsk,
+        headlessMayQuestion,
         instructions,
         mcpProgress,
         mcpServerNames,
@@ -640,6 +643,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         ...(quickCheck && { lowRiskCheck: quickCheck.check }),
         ...(trusted && { lowRiskTrusted: trusted }),
         ...(headlessCanAsk && { headlessCanAsk: true }),
+        ...(headlessMayQuestion && { headlessMayQuestion: true }),
         ...(threadMode && { threadMode }),
         ...(unattendedMode && { unattendedMode }),
         timedGrants,

@@ -22,6 +22,11 @@ import { pauseScopeOfThread, throwPaused } from "./pause-scope";
 export interface ResumeClaimedRunArgs {
     /** The user's answer for an approved `askUser` call, or the reference of a saved `requestSecret` — becomes the tool result. Never a secret value. */
     answer?: string;
+    /**
+     * Set by `answerAskUser`, for an answer or a dismissal. A sub-agent child's own question is what its thread waits on
+     * until this answer, so the thread does not keep it as a question the owner was asked in the child's own chat.
+     */
+    answeredQuestion?: boolean;
     /** The files an answer carries (`lib/ask-user-files.ts`), read by the continuation as the owner. */
     answerFileIds?: string[];
     /** The answers to a multi-question `askUser` call, one per question: they become the tool result in place of `answer`. */
@@ -38,7 +43,7 @@ export interface ResumeClaimedRunArgs {
 
 /** Returns the new stream's id, which the claimed row now records. */
 export const resumeClaimedRun = async (ctx: MutationCtx, args: ResumeClaimedRunArgs): Promise<string> => {
-    const { answer, answerFileIds, answers, approvalId, approved, config, denyReason, ownerId, runId, threadId } = args;
+    const { answer, answeredQuestion, answerFileIds, answers, approvalId, approved, config, denyReason, ownerId, runId, threadId } = args;
 
     // Answering starts a new run. Refused inside the claim's transaction, so the request stays open for later.
     const paused = await pauseScopeOfThread(ctx, threadId, config.startedBy ?? ownerId);
@@ -115,7 +120,8 @@ export const resumeClaimedRun = async (ctx: MutationCtx, args: ResumeClaimedRunA
 
     // In this transaction, not scheduled: a late write would wipe the `awaitingInput` of a continuation that paused again.
     // A sub-agent's answer leaves a question the owner was asked in the child's own chat as what the thread waits on.
-    const thread = config.subAgentRunId === undefined ? null : await ctx.db.get("threads", threadId);
+    // Not when the answer is to the question the child's own pause raised (`answeredQuestion`): that wait ends with its answer.
+    const thread = config.subAgentRunId === undefined || answeredQuestion === true ? null : await ctx.db.get("threads", threadId);
     const keepsQuestion = thread?.awaitingInput === "question";
 
     await patchThread(ctx.db, threadId, { status: "running", updatedAt: ctx.now, ...(keepsQuestion && { awaitingInput: "question" as const }) });

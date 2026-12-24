@@ -9,6 +9,7 @@ import { addMessagesHandler } from "../agent/messages";
 import { waitForSubAgentsTool } from "../chat/tools/wait-for-sub-agents";
 import schema from "../schema";
 import { postRunResult } from "./functions";
+import { readWaitedRuns } from "./waits";
 import { SUB_AGENT_POST_MAX_ATTEMPTS, WAIT_FOR_SUB_AGENTS_MAX_WAITING, WAIT_FOR_SUB_AGENTS_TOOL_NAME } from "./logic";
 import { acquireWaitSlot, releaseWaitSlot } from "./wait-slots";
 
@@ -19,6 +20,10 @@ const places = vi.hoisted(() => {
 vi.mock("../lib/cross-shard", () => {
     return { callOnShard: places.call };
 });
+
+const ASKING_A_QUESTION = /asking the user a question/u;
+const NOT_YOURSELF = /do not answer it yourself/iu;
+const APPROVE = /approve/iu;
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -256,6 +261,28 @@ describe("waitForSubAgents", () => {
         expect(runQuery).toHaveBeenCalledOnce();
     });
 
+    it("returns at once when a child asks the person a question, naming it one, without taking a place", async () => {
+        const runQuery = readings([{ needs: "question", runId: "r1", status: "awaiting" }, other]);
+        const output = await wait(runQuery);
+
+        expect(output).toMatchObject({ runs: [{ runId: "r1" }, { handedOver: true, runId: "r2" }], status: "needs_answer" });
+        expect(output.runs[0]).not.toHaveProperty("handedOver");
+        // The lead is told it is a question for the user to answer, never to answer or guess, and not to wait for it again.
+        expect(output.message).toMatch(ASKING_A_QUESTION);
+        expect(output.message).toMatch(NOT_YOURSELF);
+        expect(output.message).not.toMatch(APPROVE);
+        expect(runQuery).toHaveBeenCalledOnce();
+        expect(places.call).not.toHaveBeenCalled();
+    });
+
+    it("keeps calling it an approval when a question waits beside an approval, or the need is not stated", async () => {
+        const question = { needs: "question", runId: "r1", status: "awaiting" };
+
+        await expect(wait(readings([question, { needs: "approval", runId: "r2", status: "awaiting" }]))).resolves.toMatchObject({ status: "needs_approval" });
+        await expect(wait(readings([question, { runId: "r2", status: "awaiting" }]))).resolves.toMatchObject({ status: "needs_approval" });
+        await expect(wait(readings([{ needs: "approval", runId: "r1", status: "awaiting" }, other]))).resolves.toMatchObject({ status: "needs_approval" });
+    });
+
     it("takes nothing over when the reply is stopped", async () => {
         const output = await wait(readings([running, other]), { signal: AbortSignal.abort() });
 
@@ -334,5 +361,86 @@ describe("waiting places", () => {
         // A wait that died released nothing: its place lapses.
         vi.advanceTimersByTime(60_001);
         await expect(acquire("u0")).resolves.not.toBeNull();
+    });
+});
+
+describe("readWaitedRuns for a child that waits on its owner", () => {
+    const CONFIG = (subAgentRunId: string) => {
+        return {
+            autoMediaEnrichment: false,
+            instructions: "system prompt",
+            mcpServerNames: [],
+            model: "test-model",
+            researchDepth: "balanced" as const,
+            searchMode: "web",
+            shouldAutoContinue: true,
+            subAgentRunId,
+            toolNames: ["askUser"],
+            toolPermissionKeys: {},
+        };
+    };
+
+    /** A one-shot run `awaiting` with the requests its child's step saved: `calls` are `{ approvalId, label?, toolName }`. */
+    const waitingChild = async (calls: { approvalId: string; label?: boolean; toolName: string }[]) => {
+        const childId = await insert("threads", { status: "active", title: "Sub-agent", userId });
+        const runId = await insertRun({ childThreadId: childId, result: undefined, status: "awaiting" });
+
+        await insert("messages", {
+            message: {
+                content: calls.flatMap(({ approvalId, label, toolName }) => [
+                    {
+                        input: { question: "Which one?" },
+                        ...(label && { providerOptions: { neore: { mcpServerName: "Files", mcpToolName: toolName } } }),
+                        toolCallId: `call-${approvalId}`,
+                        toolName,
+                        type: "tool-call",
+                    },
+                    { approvalId, toolCallId: `call-${approvalId}`, type: "tool-approval-request" },
+                ]),
+                role: "assistant",
+            },
+            order: 1,
+            status: "success",
+            stepOrder: 0,
+            threadId: childId,
+            tool: true,
+            userId,
+        });
+
+        for (const { approvalId } of calls) {
+            await insert("toolApprovalRuns", { approvalId, config: CONFIG(runId), createdAt: Date.now(), status: "pending", threadId: childId, userId });
+        }
+
+        return runId;
+    };
+
+    const read = async (runIds: string[]) =>
+        (await harness.action(async (ctx: any) => await ctx.runQuery(readWaitedRuns, { parentThreadId: threadId, runIds, userId }))) as any[];
+
+    it("says a question, an approval, or an approval when both wait, and never calls an MCP tool named askUser a question", async () => {
+        const question = await waitingChild([{ approvalId: "a-question", toolName: "askUser" }]);
+        const approval = await waitingChild([{ approvalId: "a-tool", toolName: "mcp_Files__delete" }]);
+        const both = await waitingChild([
+            { approvalId: "b-question", toolName: "askUser" },
+            { approvalId: "b-tool", toolName: "mcp_Files__delete" },
+        ]);
+        const namedAlike = await waitingChild([{ approvalId: "c-mcp", label: true, toolName: "askUser" }]);
+
+        expect(await read([question, approval, both, namedAlike])).toStrictEqual([
+            { needs: "question", runId: question, status: "awaiting" },
+            { needs: "approval", runId: approval, status: "awaiting" },
+            { needs: "approval", runId: both, status: "awaiting" },
+            { needs: "approval", runId: namedAlike, status: "awaiting" },
+        ]);
+    });
+
+    it("says nothing of a need for a run that is working or has ended", async () => {
+        const working = await insertRun({ result: undefined, status: "running" });
+        const ended = await insertRun();
+
+        expect(await read([working, ended])).toStrictEqual([
+            { runId: working, status: "running" },
+            { result: "The answer is 42.", runId: ended, status: "succeeded" },
+        ]);
     });
 });

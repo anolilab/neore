@@ -80,7 +80,7 @@ export const SUB_AGENT_STALE_MS = 75 * 60_000;
 export const SUB_AGENT_REAP_SLACK_MS = 1000;
 
 /** What a one-shot run ends with when its approval request was never answered. */
-export const SUB_AGENT_APPROVAL_EXPIRED_MESSAGE = "The sub-agent's request for approval was not answered in time.";
+export const SUB_AGENT_APPROVAL_EXPIRED_MESSAGE = "The sub-agent's request (an approval or a question) was not answered in time.";
 
 /** The newest rows of a continuation handed to its run's end (`completeResumedRun`), searched for its answer. */
 export const COMPLETION_MESSAGE_IDS_MAX = 50;
@@ -232,6 +232,15 @@ export const applyToolAllowlist = (tools: ToolSet, allowlist: ReadonlyArray<stri
 
 export const SUB_AGENT_SYSTEM = `You are a sub-agent: another assistant delegated one task to you and is not watching while you work.
 Complete the task on your own, using your tools where they help. You cannot ask anyone questions — make reasonable assumptions and state them.
+Finish with a self-contained answer: the result first, then the key details, sources and any assumptions. It is posted back to the conversation that delegated the task.`;
+
+/**
+ * The system text of a one-shot run that has the `askUser` tool (`runHeadlessAgent`'s `systemWhenAsking`, chosen after the
+ * allowlist: a child without the tool keeps {@link SUB_AGENT_SYSTEM}, which says it cannot ask). The owner is not watching, so
+ * the run waits on the answer: asking is for a task that cannot go on without one.
+ */
+export const SUB_AGENT_SYSTEM_CAN_ASK = `You are a sub-agent: another assistant delegated one task to you and is not watching while you work.
+Complete the task on your own, using your tools where they help. Make reasonable assumptions and state them. Only when you cannot go on without an answer that you cannot find or sensibly assume, ask the person with the askUser tool: your run then waits, possibly for a long time, and continues with their answer or without one if they dismiss the question. Ask once, with everything you need, and never ask for a password or a secret.
 Finish with a self-contained answer: the result first, then the key details, sources and any assumptions. It is posted back to the conversation that delegated the task.`;
 
 /** The system text of a worker run: the same headless loop, but the thread is the worker's and it is messaged again. */
@@ -428,6 +437,16 @@ const chainSourceKind = (key: string | undefined): ChainSourceKind | undefined =
  * chain keeps the headless rule: an `ask` tool is refused, nothing waits.
  */
 export const chainPausesForApproval = (key: string | undefined): boolean => chainSourceKind(key) !== "eval";
+
+/**
+ * Whether a one-shot child may ask its owner a QUESTION (`askUser`): only in a chain the owner's own chat turn started, at any
+ * depth. A chain a task, a trigger or an eval started (`chainSource`), or one a messenger reply or an outside agent dispatched
+ * (`origin` is not the lead), has nobody reading it, and a question waits for up to a week and holds its task's later rounds
+ * (`chainWaitProblem`). Those children still pause on a tool the owner set to `ask`, as before. Read from the claim at the
+ * start of a run and from the snapshot at a resume, so an answer never widens what the child had.
+ */
+export const chainMayAskQuestions = (chainSource: string | undefined, origin: DispatchOrigin | undefined): boolean =>
+    chainSource === undefined && (origin ?? "lead") === "lead";
 
 const CHAIN_SOURCE_LABELS: Record<ChainSourceKind, string> = { eval: "an eval", task: "a task", trigger: "a trigger" };
 

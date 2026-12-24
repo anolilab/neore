@@ -31,6 +31,8 @@ vi.mock("./tool-builder", () => {
         },
         listBuiltInTools: () => [
             { available: true, category: "search", name: "webSearch" },
+            { available: true, category: "interaction", name: "askUser" },
+            { available: true, category: "interaction", name: "requestSecret" },
             { available: true, category: "pullRequest", name: "readPullRequest" },
             { available: true, category: "pullRequest", name: "mergePullRequest" },
             { available: true, category: "code", name: "codeExecution" },
@@ -387,6 +389,62 @@ describe("buildAgentTools MCP permission keys", () => {
         const { tools } = await headless(true);
 
         expect((tools["mcp_my_server__delete"] as { needsApproval?: unknown }).needsApproval).toBe(true);
+    });
+
+    it("keeps askUser alone among the tools that need a person for a headless run that pauses, fresh and rebuilt from its snapshot", async () => {
+        const headless = async (extra: {
+            headlessCanAsk?: boolean;
+            headlessMayQuestion?: boolean;
+            snapshot?: { mcpServerNames: string[]; toolNames: string[] };
+        }) =>
+            await buildAgentTools(fakeCtx(), {
+                headless: true,
+                model: "test-model",
+                organizationId: null,
+                searchMode: "web",
+                skillTools: { additionalTools: ["askUser", "requestSecret"] },
+                userId: "user",
+                ...extra,
+            });
+
+        const builtIns = (tools: ToolSet): string[] =>
+            Object.keys(tools)
+                .filter((name) => !name.startsWith("mcp_"))
+                .toSorted((a, b) => a.localeCompare(b));
+
+        // A trigger, a task or a messenger reply: neither person-only tool.
+        const unattended = await headless({});
+
+        expect(builtIns(unattended.tools)).toStrictEqual(["webSearch"]);
+
+        // A child of a task, a trigger or a messenger reply pauses on its ask tools too, but is not given the question.
+        const notRead = await headless({ headlessCanAsk: true });
+
+        expect(builtIns(notRead.tools)).toStrictEqual(["webSearch"]);
+
+        const fresh = await headless({ headlessCanAsk: true, headlessMayQuestion: true });
+
+        expect(builtIns(fresh.tools)).toStrictEqual(["askUser", "webSearch"]);
+        expect((fresh.tools["askUser"] as { needsApproval?: unknown }).needsApproval).toBe(true);
+        expect(fresh.requiresApproval).toContain("askUser");
+        expect(fresh.requiresApproval).not.toContain("requestSecret");
+        expect(fresh.permissionKeys["askUser"]).toBe("builtin:askUser");
+
+        // The answer's continuation rebuilds the child from what it was paused with, headless and able to ask again.
+        const rebuilt = await headless({
+            headlessCanAsk: true,
+            headlessMayQuestion: true,
+            snapshot: { mcpServerNames: [], toolNames: ["webSearch", "askUser"] },
+        });
+
+        expect(builtIns(rebuilt.tools)).toStrictEqual(["askUser", "webSearch"]);
+        expect((rebuilt.tools["askUser"] as { needsApproval?: unknown }).needsApproval).toBe(true);
+
+        // The owner turned it off: it stays off, whatever else.
+        overrides = { "builtin:askUser": "off" };
+        const turnedOff = await headless({ headlessCanAsk: true, headlessMayQuestion: true });
+
+        expect(builtIns(turnedOff.tools)).toStrictEqual(["webSearch"]);
     });
 
     it("builds a headless run under its bot's supervised mode, and no wider under full", async () => {

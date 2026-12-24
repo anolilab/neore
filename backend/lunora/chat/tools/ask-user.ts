@@ -14,7 +14,8 @@
  *   returns the answer, so the approved call's tool result IS the answer.
  *   Dismissing denies the call with a reason the model reads.
  *
- * Headless runs never see it (`tool-permissions.ts`: nobody is there to answer).
+ * Headless runs never see it (`tool-permissions.ts`: nobody is there to answer), except a one-shot sub-agent child
+ * that pauses for its owner (`headlessCanAsk`), who answers on the child's thread.
  * Its name and limits live in `ask-user-constants.ts`, which the run and claim
  * code import without pulling in the agent client.
  */

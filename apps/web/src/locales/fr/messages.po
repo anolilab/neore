@@ -998,6 +998,14 @@ msgstr "{agentName} a atteint sa limite d'utilisation. Vous pouvez continuer ave
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "{applied} ajoutés, {refused} non : {reason}"
 
+#: src/features/chat/thread/ask-user-prompt.tsx
+msgid "{asker} has a few questions"
+msgstr "{asker} a quelques questions"
+
+#: src/features/chat/thread/ask-user-prompt.tsx
+msgid "{asker} has a question"
+msgstr "{asker} a une question"
+
 #: src/features/chat/header/kb-attachment-button.tsx
 msgid "{attachedCount} source(s) attached to this thread"
 msgstr "{attachedCount} source(s) jointe(s) à cette conversation"
@@ -40229,6 +40237,10 @@ msgstr "Cet instantané n'est pas disponible"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This spreadsheet appears to be empty or could not be parsed."
 msgstr "Ce classeur semble vide ou n’a pas pu être analysé."
+
+#: src/features/sub-agents/components/sub-agent-approvals.tsx
+msgid "This sub-agent has other requests waiting. Answering this one lets it continue, and the others close unanswered."
+msgstr "Ce sous-agent a d'autres demandes en attente. Répondre à celle-ci le laisse continuer, et les autres sont fermées sans réponse."
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "This sub-agent run is no longer available."

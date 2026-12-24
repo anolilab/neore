@@ -998,6 +998,14 @@ msgstr "{agentName} は使用量の上限に達しました。別のエージェ
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "{applied} 件を追加、{refused} 件は追加できませんでした: {reason}"
 
+#: src/features/chat/thread/ask-user-prompt.tsx
+msgid "{asker} has a few questions"
+msgstr "{asker} からいくつか質問があります"
+
+#: src/features/chat/thread/ask-user-prompt.tsx
+msgid "{asker} has a question"
+msgstr "{asker} から質問があります"
+
 #: src/features/chat/header/kb-attachment-button.tsx
 msgid "{attachedCount} source(s) attached to this thread"
 msgstr "このスレッドに {attachedCount} 件のソースが添付されています"
@@ -40229,6 +40237,10 @@ msgstr "このスナップショットは利用できません"
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx
 msgid "This spreadsheet appears to be empty or could not be parsed."
 msgstr "このスプレッドシートは空か、解析できませんでした。"
+
+#: src/features/sub-agents/components/sub-agent-approvals.tsx
+msgid "This sub-agent has other requests waiting. Answering this one lets it continue, and the others close unanswered."
+msgstr "このサブエージェントには他にも待機中のリクエストがあります。これに答えると処理が続行され、他のリクエストは未回答のまま閉じられます。"
 
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "This sub-agent run is no longer available."

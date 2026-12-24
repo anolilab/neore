@@ -28,6 +28,7 @@
  */
 import type { ToolSet } from "ai";
 
+import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
 import type { LowRiskCheck } from "./low-risk-approval";
 import { lowRiskIneligibleReason } from "./low-risk-approval";
 import { isSendOrPayKey, isSendOrPayTool } from "./send-pay-tools";
@@ -217,9 +218,16 @@ export interface ToolPermissionOptions {
     /**
      * Headless only: an `ask` tool stays (with an approval request) instead of being removed, because the run pauses
      * and its owner answers in a conversation (a sub-agent child, `sub-agents/execute.ts`). Device tools and the tools
-     * that need a person's own input are still removed.
+     * that need a person's own input are still removed; a question (`askUser`) needs {@link ToolPermissionOptions.headlessMayQuestion} too.
      */
     headlessCanAsk?: boolean;
+    /**
+     * With {@link ToolPermissionOptions.headlessCanAsk}: `askUser` stays too (always at `ask`), because the run belongs to a chain
+     * the owner's own chat turn started (`sub-agents/logic.ts:chainMayAskQuestions`). A child of a task, a trigger, an eval, a
+     * messenger reply or an outside agent keeps today's rules: its `ask` tools pause, `askUser` is removed. A merge, a secret
+     * request and a saved-login sign-in stay removed whatever this says.
+     */
+    headlessMayQuestion?: boolean;
     /**
      * The user's opt-in quick check (`low-risk-approval.ts`). Given, an `ask` tool that is eligible for it asks the check
      * before pausing: `true` runs the call unasked, anything else pauses as before. Omitted (the setting is off, or the
@@ -362,6 +370,13 @@ export const resolveToolPermissionWithGrant = (
 
     if (descriptor.source === "device") {
         return { mode: "off" };
+    }
+
+    // A run that pauses for its owner's answer AND is read by them (`headlessMayQuestion`: a chain their own chat turn started) may
+    // ask a QUESTION and nothing else that needs a person: `askUser` is kept at `ask` (never `auto`, whatever the user set, so the
+    // last step still withholds it), and `off` stays off. Any cap only narrows. Without the second flag it stays removed.
+    if (builtinName === ASK_USER_TOOL_NAME && options.headlessCanAsk && options.headlessMayQuestion) {
+        return { mode: mode === "off" ? "off" : "ask" };
     }
 
     if (builtinName !== undefined && (BUILTIN_TOOLS_NEEDING_A_PERSON.has(builtinName) || BUILTIN_TOOLS_NOT_HEADLESS.has(builtinName))) {
