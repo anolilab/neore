@@ -14,8 +14,9 @@ import { app, ipcMain, session, WebContentsView } from "electron";
 import { isOwnFrame } from "../trust.js";
 import { addressToUrl, parsePageUrl } from "./address.js";
 import { BROWSER_CHANNEL, BROWSER_EVENT, GO_ACTIONS } from "./channels.js";
+import type { Size } from "./layout.js";
 import type { PageView } from "./page-view.js";
-import { openPage } from "./page-view.js";
+import { isCommand, openPage } from "./page-view.js";
 import type { PanelWindow } from "./panel.js";
 import { BrowserPanel } from "./panel.js";
 import { createSettingsStore } from "./settings.js";
@@ -46,7 +47,7 @@ export interface BrowserOptions {
 }
 
 /** The panel's views in one main window. The site keeps the whole window's surface, so it is told a narrower viewport instead. */
-const createPanelWindow = (win: BrowserWindow): PanelWindow & { controls: WebContentsView } => {
+const createPanelWindow = (win: BrowserWindow, onCloseTab: () => void): PanelWindow & { controls: WebContentsView } => {
     const controls = new WebContentsView({
         webPreferences: {
             contextIsolation: true,
@@ -68,6 +69,15 @@ const createPanelWindow = (win: BrowserWindow): PanelWindow & { controls: WebCon
     webContents.on("will-navigate", (event) => event.preventDefault());
     webContents.on("will-redirect", (event) => event.preventDefault());
     webContents.on("will-attach-webview", (event) => event.preventDefault());
+    webContents.on("before-input-event", (event, input) => {
+        // Taken before the app menu, whose Close would hide the whole window.
+        if (!(input.type === "keyDown" && isCommand(input) && input.key.toLowerCase() === "w")) {
+        return;
+        }
+
+        event.preventDefault();
+        onCloseTab();
+    });
     webContents.loadFile(PAGE);
 
     const replace = (page: PageView | undefined): void => {
@@ -86,6 +96,28 @@ const createPanelWindow = (win: BrowserWindow): PanelWindow & { controls: WebCon
         }
     };
 
+    /** Tells the site how much room it has; undefined gives it the whole window. A site whose process is gone cannot be told: asking crashes the app. */
+    const setSiteRoom = (viewSize: Size | undefined): void => {
+        const site = win.webContents;
+
+        if (site.isDestroyed() || site.isCrashed()) {
+            return;
+        }
+
+        if (viewSize === undefined) {
+            site.disableDeviceEmulation();
+        } else {
+            site.enableDeviceEmulation({
+                deviceScaleFactor: 0,
+                scale: 1,
+                screenPosition: "desktop",
+                screenSize: { height: 0, width: 0 },
+                viewPosition: { x: 0, y: 0 },
+                viewSize,
+            });
+        }
+    };
+
     return {
         controls,
         focusAddress: () => {
@@ -95,7 +127,7 @@ const createPanelWindow = (win: BrowserWindow): PanelWindow & { controls: WebCon
         hide: () => {
             replace(undefined);
             win.contentView.removeChildView(controls);
-            win.webContents.disableDeviceEmulation();
+            setSiteRoom(undefined);
             win.webContents.focus();
         },
         show: (layout, page) => {
@@ -106,14 +138,7 @@ const createPanelWindow = (win: BrowserWindow): PanelWindow & { controls: WebCon
             controls.setBounds(layout.controls);
             replace(page);
             page?.view.setBounds(layout.page);
-            win.webContents.enableDeviceEmulation({
-                deviceScaleFactor: 0,
-                scale: 1,
-                screenPosition: "desktop",
-                screenSize: { height: 0, width: 0 },
-                viewPosition: { x: 0, y: 0 },
-                viewSize: layout.site,
-            });
+            setSiteRoom(layout.site);
         },
         size: () => {
             const [width = 0, height = 0] = win.getContentSize();
@@ -154,6 +179,14 @@ export const createBrowser = (options: BrowserOptions): Browser => {
         window: () => current?.panel,
     });
 
+    const closeActiveTab = (): void => {
+        const active = panel.view().tabs.find((tab) => tab.active);
+
+        if (active !== undefined) {
+            panel.closeTab(active.id);
+        }
+    };
+
     /** Puts the panel in the main window there is now. False when there is none. */
     const attach = (): boolean => {
         const win = options.mainWindow();
@@ -172,7 +205,7 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             }
         };
 
-        current = { panel: createPanelWindow(win), win };
+        current = { panel: createPanelWindow(win, closeActiveTab), win };
         win.on("resize", refresh);
         // A new document starts with the window's full width again.
         win.webContents.on("did-navigate", refresh);
@@ -247,9 +280,9 @@ export const createBrowser = (options: BrowserOptions): Browser => {
             options.openExternally(url);
         }
     });
-    handle(BROWSER_CHANNEL.resize, (width) => {
+    handle(BROWSER_CHANNEL.resize, (width, isDone) => {
         if (typeof width === "number") {
-            panel.resize(width);
+            panel.resize(width, isDone === true);
         }
     });
 

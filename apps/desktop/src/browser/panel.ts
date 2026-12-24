@@ -58,6 +58,8 @@ const EMPTY: PageState = { canGoBack: false, canGoForward: false, loading: false
 export class BrowserPanel {
     private activeId: string | undefined;
 
+    private dragged: number | undefined;
+
     private isOpen = false;
 
     private readonly tabs: Tab[] = [];
@@ -179,14 +181,22 @@ export class BrowserPanel {
         this.options.onChange();
     }
 
-    /** The person dragged the panel's edge. */
-    public resize(width: number): void {
+    /** The person drags the panel's edge. The width is kept once they let go. */
+    public resize(width: number, isDone: boolean): void {
         const size = this.options.window()?.size();
 
-        if (size !== undefined && this.isOpen && Number.isFinite(width)) {
-            this.options.saveWidth(clampPanelWidth(width, size));
-            this.refresh();
+        if (size === undefined || !this.isOpen || !Number.isFinite(width)) {
+            return;
         }
+
+        this.dragged = clampPanelWidth(width, size);
+
+        if (isDone) {
+            this.options.saveWidth(this.dragged);
+            this.dragged = undefined;
+        }
+
+        this.refresh();
     }
 
     /** Puts everything where it belongs again: the window changed size, or loaded another document. */
@@ -194,7 +204,7 @@ export class BrowserPanel {
         const window = this.options.window();
 
         if (this.isOpen && window !== undefined) {
-            window.show(panelLayout(window.size(), this.options.width()), this.active()?.page);
+            window.show(panelLayout(window.size(), this.dragged ?? this.options.width()), this.active()?.page);
         }
 
         this.options.onChange();

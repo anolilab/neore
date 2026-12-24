@@ -2,7 +2,7 @@
  * One tab's page: a `WebContentsView` in its profile's session. The page is hostile: sandboxed, no preload, no Node, and every
  * navigation it starts goes through `address.ts`. What it says about itself (title, address, an error) goes to the panel as text.
  */
-import type { Certificate, WebContents, WebPreferences } from "electron";
+import type { Certificate, Input, WebContents, WebPreferences } from "electron";
 import { WebContentsView } from "electron";
 
 import { allowsFrameNavigation, allowsNavigation } from "./address.js";
@@ -48,6 +48,9 @@ export interface PageView {
 const SILENT: PageEvents = { mayOpen: () => false, onChange: () => {}, onClosed: () => {}, onOpened: (page) => page.close(), onShortcut: () => {} };
 
 const SHORTCUTS: Readonly<Record<string, PageShortcut>> = { l: "focus-address", r: "reload", w: "close-tab" };
+
+/** Whether only the platform's command key (⌘, or Ctrl elsewhere) is held with a key. */
+export const isCommand = (input: Input): boolean => !input.alt && !input.shift && (process.platform === "darwin" ? input.meta : input.control);
 
 const watch = (contents: WebContents, profile: string, events: () => PageEvents): (() => PageState) => {
     const error: { text?: string } = {};
@@ -118,8 +121,7 @@ const watch = (contents: WebContents, profile: string, events: () => PageEvents)
     });
     contents.on("destroyed", () => events().onClosed());
     contents.on("before-input-event", (event, input) => {
-        const command = process.platform === "darwin" ? input.meta : input.control;
-        const shortcut = command && !input.alt && !input.shift ? SHORTCUTS[input.key.toLowerCase()] : undefined;
+        const shortcut = isCommand(input) ? SHORTCUTS[input.key.toLowerCase()] : undefined;
 
         // Taken from the page and from the app menu, whose Close would hide the whole window.
         if (input.type === "keyDown" && shortcut !== undefined) {
@@ -135,11 +137,11 @@ const pagePreferences = (profile: string): WebPreferences => {
     return {
         allowRunningInsecureContent: false,
         contextIsolation: true,
+        // The system draws a page's alert as a dialog of the main window with only the page's words in it: it would pass as ours.
+        disableDialogs: true,
         nodeIntegration: false,
         nodeIntegrationInSubFrames: false,
         nodeIntegrationInWorker: false,
-        // A page that keeps opening dialogs can be told to stop.
-        safeDialogs: true,
         sandbox: true,
         session: profileSession(profile),
         spellcheck: false,
@@ -153,7 +155,7 @@ const wrap = (view: WebContentsView, profile: string): PageView => {
     let events: PageEvents = SILENT;
     const state = watch(contents, profile, () => events);
 
-    // WebRTC would otherwise tell a page this computer's local addresses; the session's request hook does not see its traffic.
+    // WebRTC would otherwise tell a page this computer's local addresses. The session's request hook does not see its traffic.
     contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     contents.setWindowOpenHandler(({ url }) => {
         // `about:blank` is how a page opens a window it then sends somewhere; that navigation is judged like any other.
@@ -175,6 +177,8 @@ const wrap = (view: WebContentsView, profile: string): PageView => {
 
                 return child.contents;
             },
+            // Closing a tab, or putting it away, must not take the tabs opened from it along.
+            outlivesOpener: true,
         };
     });
 

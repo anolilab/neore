@@ -40,34 +40,67 @@ const nameOf = (tab: TabView): string => {
     return tab.url === "" ? "New tab" : tab.url;
 };
 
-const tabElement = (tab: TabView): HTMLElement => {
+interface TabRow {
+    box: HTMLElement;
+    close: HTMLButtonElement;
+    select: HTMLButtonElement;
+}
+
+/** Each tab's row is made once and updated in place: a page that keeps changing its title must not take the buttons from under a click. */
+const rows = new Map<string, TabRow>();
+
+const createRow = (id: string): TabRow => {
     const box = document.createElement("div");
     const select = document.createElement("button");
     const close = document.createElement("button");
 
     box.className = "tab";
-    box.toggleAttribute("data-active", tab.active);
     // The tablist owns the tab itself; the box around it and its close button is layout only.
     box.setAttribute("role", "presentation");
     select.type = "button";
-    select.id = `tab-${tab.id}`;
     select.setAttribute("role", "tab");
-    select.setAttribute("aria-selected", String(tab.active));
-    select.tabIndex = tab.active ? 0 : -1;
-    select.textContent = `${tab.profile === "person" ? "" : "Agent: "}${nameOf(tab)}`;
-    select.title = tab.url;
     select.addEventListener("click", () => {
-        api.activateTab(tab.id);
+        api.activateTab(id);
     });
     close.type = "button";
     close.textContent = "×";
-    close.setAttribute("aria-label", `Close ${nameOf(tab)}`);
     close.addEventListener("click", () => {
-        api.closeTab(tab.id);
+        api.closeTab(id);
     });
     box.append(select, close);
 
-    return box;
+    return { box, close, select };
+};
+
+const renderTabs = (tabs: ReadonlyArray<TabView>): void => {
+    const known = new Set(tabs.map((tab) => tab.id));
+
+    for (const [id, row] of rows) {
+        if (known.has(id)) {
+        	continue;
+        }
+
+        row.box.remove();
+        rows.delete(id);
+    }
+
+    for (const [index, tab] of tabs.entries()) {
+        const row = rows.get(tab.id) ?? createRow(tab.id);
+        const list = $("tabs");
+
+        rows.set(tab.id, row);
+
+        if (list.children[index] !== row.box) {
+            list.insertBefore(row.box, list.children[index] ?? null);
+        }
+
+        row.box.toggleAttribute("data-active", tab.active);
+        row.select.setAttribute("aria-selected", String(tab.active));
+        row.select.tabIndex = tab.active ? 0 : -1;
+        row.select.textContent = `${tab.profile === "person" ? "" : "Agent: "}${nameOf(tab)}`;
+        row.select.title = tab.url;
+        row.close.setAttribute("aria-label", `Close ${nameOf(tab)}`);
+    }
 };
 
 const statusOf = (tab: TabView): string => {
@@ -80,20 +113,14 @@ const statusOf = (tab: TabView): string => {
 
 const render = (view: PanelView): void => {
     const active = view.tabs.find((tab) => tab.active);
-    const focused = document.activeElement?.id;
 
-    // Another tab: what was typed for the last one is not this one's.
-    if (active?.id !== page.active?.id) {
+    // Another tab, or another page in it: what was typed for the last one is not this one's address.
+    if (active?.id !== page.active?.id || active?.url !== page.active?.url) {
         page.editing = false;
     }
 
     page.active = active;
-    $("tabs").replaceChildren(...view.tabs.map((tab) => tabElement(tab)));
-
-    // The row is rebuilt, so the keyboard goes back to the tab it was on.
-    if (focused?.startsWith("tab-") === true) {
-        document.querySelector<HTMLElement>(`#${CSS.escape(focused)}`)?.focus();
-    }
+    renderTabs(view.tabs);
 
     if (!page.editing) {
         address.value = active?.url ?? "";
@@ -161,11 +188,13 @@ address.addEventListener("input", () => {
 });
 address.addEventListener("focus", () => address.select());
 address.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-        page.editing = false;
-        address.value = page.active?.url ?? "";
-        address.select();
+    if (event.key !== "Escape") {
+    	return;
     }
+
+    page.editing = false;
+    address.value = page.active?.url ?? "";
+    address.select();
 });
 $("address-row").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -186,15 +215,18 @@ $("address-row").addEventListener("submit", async (event) => {
 edge.addEventListener("pointerdown", (event) => edge.setPointerCapture(event.pointerId));
 edge.addEventListener("pointermove", (event) => {
     if (edge.hasPointerCapture(event.pointerId)) {
-        api.resize(window.innerWidth - event.clientX);
+        api.resize(window.innerWidth - event.clientX, false);
     }
+});
+edge.addEventListener("pointerup", (event) => {
+    api.resize(window.innerWidth - event.clientX, true);
 });
 edge.addEventListener("keydown", (event) => {
     const step = { ArrowLeft: EDGE_STEP, ArrowRight: -EDGE_STEP }[event.key];
 
     if (step !== undefined) {
         event.preventDefault();
-        api.resize(window.innerWidth + step);
+        api.resize(window.innerWidth + step, true);
     }
 });
 

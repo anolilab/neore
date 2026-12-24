@@ -11,14 +11,21 @@ import { partitionOf } from "./profile.js";
 /** Sites judge the browser by this string: Chromium's own, without the app's and Electron's names, which many refuse. */
 export const browserUserAgent = (raw: string): string => raw.replaceAll(/ (?:Electron|Neore|@neore\/desktop)\/\S+/gu, "");
 
-/** The address of the page a request belongs to: its tab's, or for a request with no tab (a worker's) the origin that made it. */
-const pageOf = ({ initiatorOrigin, webContents }: OnBeforeRequestListenerDetails): string =>
-    webContents === undefined || webContents.isDestroyed() ? (initiatorOrigin ?? "") : webContents.getURL();
+/**
+ * Who asks for a request: the tab's page, and the origin that made it. Both have to be allowed: a frame from the internet inside a
+ * local page is not the local page, and a request with no tab (a worker's) has only its origin.
+ */
+const askersOf = ({ initiatorOrigin, webContents }: OnBeforeRequestListenerDetails): string[] => {
+    const page = webContents === undefined || webContents.isDestroyed() ? undefined : webContents.getURL();
+    const askers = [page, initiatorOrigin].filter((asker) => asker !== undefined);
+
+    return askers.length === 0 ? [""] : askers;
+};
 
 const lockDown = (ses: Session): void => {
     ses.webRequest.onBeforeRequest((details, callback) => {
         // The tab's own page is judged as a navigation (`page-view.ts`), which knows whose profile it is.
-        const allowed = details.resourceType === "mainFrame" ? parsePageUrl(details.url) !== undefined : allowsRequest(pageOf(details), details.url);
+        const allowed = details.resourceType === "mainFrame" ? parsePageUrl(details.url) !== undefined : askersOf(details).every((asker) => allowsRequest(asker, details.url));
 
         callback({ cancel: !allowed });
     });

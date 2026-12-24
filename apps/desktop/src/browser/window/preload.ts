@@ -18,7 +18,7 @@ const api: BrowserControlsApi = {
         ipcRenderer.on(BROWSER_EVENT.focusAddress, () => handler());
     },
     openExternally: (id) => ipcRenderer.invoke(BROWSER_CHANNEL.openExternally, id),
-    resize: (width) => ipcRenderer.invoke(BROWSER_CHANNEL.resize, width),
+    resize: (width, isDone) => ipcRenderer.invoke(BROWSER_CHANNEL.resize, width, isDone),
     view: () => ipcRenderer.invoke(BROWSER_CHANNEL.view),
 };
 

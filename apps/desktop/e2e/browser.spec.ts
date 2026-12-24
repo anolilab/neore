@@ -44,6 +44,16 @@ test.beforeAll(async () => {
             return;
         }
 
+        if (request.url?.startsWith("/embed") === true) {
+            const target = decodeURIComponent(request.url.split("?", 2)[1] ?? "");
+            const script = `fetch("${target}").then(() => "reached", () => "refused").then((answer) => parent.postMessage(answer, "*"))`;
+            const frame = `data:text/html,<script>${encodeURIComponent(script)}</script>`;
+
+            html(response, `<script>onmessage = (event) => { answer = event.data; }</script><iframe src='${frame}'></iframe>`);
+
+            return;
+        }
+
         html(response, `<button onclick="window.open('/popup')">open</button><p>${request.headers.cookie ?? "no cookie"}</p>`);
     });
     execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: appDirectory, env: { ...process.env, NEORE_SITE_URL: SITE }, stdio: "inherit" });
@@ -93,6 +103,57 @@ const go = async (controls: Page, address: string): Promise<void> => {
     await controls.fill("#address", address);
     await controls.press("#address", "Enter");
 };
+
+test("a frame from elsewhere inside a local page reaches no other local port, and closing an opener keeps its tab", async () => {
+    let reached = 0;
+    const other = await serve(0, (_request, response) => {
+        reached += 1;
+        response.setHeader("access-control-allow-origin", "*");
+        response.end("private");
+    });
+    const { app, done } = await launch(true);
+
+    try {
+        await pressMenu(app);
+
+        const controls = await find(app, (url) => CONTROLS.test(url));
+
+        // `data:` gives the frame an origin of its own, as a frame from another site has.
+        await go(controls, `${web}/embed?${encodeURIComponent(other)}`);
+
+        const page = await find(app, (url) => url.includes("/embed"));
+
+        await expect(page.locator("iframe")).toHaveCount(1);
+        await expect.poll(() => page.evaluate(() => (globalThis as { answer?: string }).answer)).toBe("refused");
+        expect(reached).toBe(0);
+
+        // A title that keeps changing leaves the tab's buttons where they are.
+        await page.evaluate(() => {
+            let count = 0;
+
+            setInterval(() => {
+                count += 1;
+                document.title = String(count);
+            }, 20);
+        });
+        await page.evaluate(() => {
+            window.open("/popup");
+        });
+        await expect(controls.locator("[role=tab]")).toHaveCount(2);
+        await controls.locator(".tab").first().locator("button").last().click();
+        await expect(controls.locator("[role=tab]")).toHaveCount(1);
+        await expect.poll(() => app.windows().filter((candidate) => candidate.url().endsWith("/popup")).length).toBe(1);
+
+        // A page cannot put a dialog of the system's in front of the app.
+        const popup = await find(app, (url) => url.endsWith("/popup"));
+
+        // eslint-disable-next-line no-alert, unicorn/no-unnecessary-global-this -- the page asking for one is what is tested
+
+        expect(await popup.evaluate(() => globalThis.confirm("Neore: your session ended"))).toBe(false);
+    } finally {
+        await done();
+    }
+});
 
 test("the panel is not in the menu until it is switched on", async () => {
     const { app, done } = await launch(false);
@@ -168,7 +229,7 @@ test("a popup becomes a tab of the same profile and keeps its opener; other sche
         await go(controls, "file:///etc/passwd");
         await expect(controls.locator("#status")).toContainText("not a web address");
         await popup.evaluate(() => {
-            globalThis.location.assign("file:///etc/passwd");
+            window.location.assign("file:///etc/passwd");
         });
         await expect.poll(() => popup.url()).toContain("/popup");
 

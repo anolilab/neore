@@ -14,6 +14,13 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
 - **Local addresses.** Loopback, private, link-local and tailnet (`100.64/10`) ranges, `localhost` and `.local`. The URL parser has
   already written `2130706433`, `0x7f.1` and `::ffff:…` in one form by the time they are judged. A public NAME that resolves to a
   local address is not caught: nothing here resolves names.
+- **Who asks.** A request is allowed only if both the tab's page and the origin that made it may make it. Judged by the page alone, a frame
+  from the internet inside a local dev page could read every other local port (shown in a real Electron, and in the e2e test).
+- **WebRTC is the one gap.** `disable_non_proxied_udp` stops UDP, but a page can still make the browser open a TCP connection to a local
+  port as a "TURN server", which tells it whether the port is open; it reads nothing. Every Chromium browser allows this. Tried and
+  dropped: deleting `RTCPeerConnection` from a preload (a blank frame still has it), Chromium's local-network-access features (no effect in
+  Electron 45), and a proxy rule for loopback (works, but replaces the person's own proxy settings and breaks intranet names).
+- **Page dialogs are off** (`disableDialogs`): the system draws `alert` as a sheet of the main window with only the page's words.
 - **Idle tabs** (30 minutes off screen) lose their page and keep their address.
 
 ## Checked in a real Electron
@@ -21,4 +28,5 @@ Code: `apps/desktop/src/browser/`. The rules are in its `AGENTS.md`; this is the
 `pnpm --filter @neore/desktop exec playwright test e2e/browser.spec.ts` (not part of CI, like the other desktop e2e tests): the menu
 entry only when switched on; the site narrower with the panel and after a reload, and full again after it closes; the site's cookie
 absent from a page on the same host; no bridge and no app name in a page; a popup that reaches its opener; `file:` refused from the
-address field and from a page.
+address field and from a page; a foreign frame in a local page reaching no other port; a tab that outlives its opener; tab buttons that
+still work under a page that keeps changing its title.

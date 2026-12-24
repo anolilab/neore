@@ -13,6 +13,7 @@ export interface BrowserControlsApi {
     onChanged: (handler: () => void) => void;
     onFocusAddress: (handler: () => void) => void;
     openExternally: (id: string) => Promise<void>;
-    resize: (width: number) => Promise<void>;
+    /** The panel's width while its edge is dragged; `isDone` when the person let go, and it is kept. */
+    resize: (width: number, isDone: boolean) => Promise<void>;
     view: () => Promise<PanelView>;
 }

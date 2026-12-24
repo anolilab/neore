@@ -18,8 +18,8 @@ const BARE_ADDRESS = /^(?:\[[\da-f:.]+\]|[^\s/:?#@[\]]+)(?::\d{1,5})?(?:[/?#]\S*
 
 const OCTET = /^\d{1,3}$/u;
 const MAPPED_V4 = /^::ffff:([\da-f]{1,4}):([\da-f]{1,4})$/u;
-/** Unique local (`fc00::/7`) and link-local (`fe80::/10`) addresses. */
-const LOCAL_V6 = /^f(?:[cd]|e[89ab])/u;
+/** The public range (`2000::/3`), without the old tunnel range that wraps any IPv4 address (`2002::/16`). */
+const PUBLIC_V6 = /^(?!2002:)[23][\da-f]{3}:/u;
 const TRAILING_DOT = /\.$/u;
 
 const ipv4Octets = (host: string): number[] | undefined => {
@@ -28,6 +28,7 @@ const ipv4Octets = (host: string): number[] | undefined => {
     return parts.length === 4 && parts.every((part) => OCTET.test(part) && Number(part) <= 255) ? parts.map(Number) : undefined;
 };
 
+/** This computer, a private network, or no single host at all (multicast and broadcast). */
 const isLocalV4 = ([a = 0, b = 0]: number[]): boolean =>
     a === 0
     || a === 10
@@ -35,7 +36,8 @@ const isLocalV4 = ([a = 0, b = 0]: number[]): boolean =>
     || (a === 100 && b >= 64 && b <= 127)
     || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31)
-    || (a === 192 && b === 168);
+    || (a === 192 && b === 168)
+    || a >= 224;
 
 /** The IPv4 address inside `::ffff:a.b.c.d`, which the URL parser writes as two hexadecimal groups. */
 const mappedV4 = (address: string): number[] | undefined => {
@@ -62,7 +64,7 @@ export const isLocalHost = (hostname: string): boolean => {
         const address = host.slice(1, -1);
         const mapped = mappedV4(address);
 
-        return mapped === undefined ? address === "::" || address === "::1" || LOCAL_V6.test(address) : isLocalV4(mapped);
+        return mapped === undefined ? !PUBLIC_V6.test(address) : isLocalV4(mapped);
     }
 
     const octets = ipv4Octets(host);
@@ -105,15 +107,26 @@ export const addressToUrl = (text: string): URL | undefined => {
     return url.hostname.includes(".") ? parsePageUrl(`https://${typed}`) : undefined;
 };
 
+/** Names that only a private network answers: one word (`nas`), and the endings kept for them. */
+const PRIVATE_ENDINGS = [".home.arpa", ".internal", ".lan", ".netbird.cloud", ".netbird.selfhosted", ".ts.net"];
+
+/** Wider than `isLocalHost`, which decides how a typed address is opened: one typed word is not a site. */
+const isPrivateHost = (hostname: string): boolean => {
+    const host = hostname.toLowerCase().replace(TRAILING_DOT, "");
+
+    // No host at all is a page with no address of its own (`about:blank`): it is no private one.
+    return isLocalHost(host) || (host !== "" && !host.startsWith("[") && !host.includes(".")) || PRIVATE_ENDINGS.some((ending) => host.endsWith(ending));
+};
+
 /** Whether a page reaches from the internet into this computer or its network. A page with no address of its own counts as the internet. */
 const reachesIn = (page: string, target: URL): boolean => {
-    if (!isLocalHost(target.hostname)) {
+    if (!isPrivateHost(target.hostname)) {
         return false;
     }
 
     const from = URL.parse(page);
 
-    return from === null || !isLocalHost(from.hostname);
+    return from === null || !isPrivateHost(from.hostname);
 };
 
 /**

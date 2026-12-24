@@ -36,7 +36,7 @@ describe("what counts as this computer or its network", () => {
         expect(isLocalHost(host)).toBe(false);
     });
 
-    it.each(["http://2130706433/", "http://0x7f.1/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:c0a8:1]/"])("sees through %s", (raw) => {
+    it.each(["http://2130706433/", "http://0x7f.1/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:c0a8:1]/", "http://[64:ff9b::7f00:1]/", "http://[::7f00:1]/", "http://[2002:7f00:1::]/", "http://239.1.1.1/", "http://255.255.255.255/"])("sees through %s", (raw) => {
         expect(isLocalHost(new URL(raw).hostname)).toBe(true);
     });
 });
@@ -49,6 +49,12 @@ describe("what a page may reach", () => {
         // A blank popup has no address of its own; it must not be a way around the rule.
         expect(allowsRequest("about:blank", "http://127.0.0.1:9229/json")).toBe(false);
         expect(allowsRequest("", "http://127.0.0.1:9229/json")).toBe(false);
+    });
+
+    it.each(["nas", "router", "nas.lan", "host.docker.internal", "box.home.arpa", "gpu.tail1234.ts.net", "gpu.netbird.cloud"])("counts the private name %s as this network, but opens no typed word", (host) => {
+        expect(allowsRequest(PUBLIC, `http://${host}:3000/`)).toBe(false);
+        expect(allowsRequest(`http://${host}/`, "http://localhost:3000/")).toBe(true);
+        expect(isLocalHost(host)).toBe(false);
     });
 
     it("lets a local page use local services, and any page the web", () => {

@@ -13,7 +13,7 @@ interface FakePage extends PageView {
 const pages: FakePage[] = [];
 const clock = { now: 0 };
 const stored = { width: 500 };
-const window = { focusAddress: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size: () => ({ height: 800, width: 1200 }) };
+const window = { focusAddress: vi.fn(), hide: vi.fn(), show: vi.fn<PanelWindow["show"]>(), size: () => { return { height: 800, width: 1200 }; } };
 
 const createPage = (): FakePage => {
     const shown: PageState = { canGoBack: true, canGoForward: false, loading: false, title: "Title", url: "" };
@@ -88,14 +88,17 @@ describe("the browser panel", () => {
         const panel = createPanel();
 
         panel.open();
-        panel.resize(5000);
+        panel.resize(5000, false);
+        // Kept once the person lets go, not on every move.
+        expect(stored.width).toBe(500);
+        panel.resize(5000, true);
         expect(stored.width).toBe(780);
         expect(window.show.mock.calls.at(-1)?.[0]).toEqual({
             controls: { height: 84, width: 780, x: 420, y: 0 },
             page: { height: 716, width: 780, x: 420, y: 84 },
             site: { height: 800, width: 420 },
         });
-        panel.resize(Number.NaN);
+        panel.resize(NaN, true);
         expect(stored.width).toBe(780);
     });
 
