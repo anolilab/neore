@@ -66,6 +66,8 @@ vi.mock(import("@/lib/lunora"), () => {
 
             return await harness.answers[name]?.(args);
         },
+        /** The draft asked for directly, as `getReviewDraft`. */
+        query: async (_reference: unknown, args: unknown) => await harness.answers["getReviewDraft"]?.(args),
         subscribe: (_reference: unknown, _args: unknown, onDraft: (draft: unknown) => void) => {
             harness.draft = onDraft;
 
@@ -479,6 +481,8 @@ describe("the pull request screens", () => {
             };
         });
 
+        const draft = { body: "", comments: [], commitId: "h1", id: "r1", revision: 1, submitting: false, updatedAt: 0, verdict: "approve" };
+
         const field = (name: string) => container.querySelector<HTMLTextAreaElement>(`[aria-label="${CSS.escape(name)}"]`);
 
         const type = async (name: string, value: string) => {
@@ -510,8 +514,10 @@ describe("the pull request screens", () => {
             await type("Your comment", "Rename this");
             await press("Save to your review");
             expect(field("Your comment")?.value).toBe("Rename this");
-            expect(container.textContent).toContain("Could not save.");
+            expect(container.textContent).toContain("No answer came, so it may or may not be saved.");
 
+            // The draft has no such comment: the save had not gone through, so it is made again.
+            harness.answers["getReviewDraft"] = async () => null;
             harness.answers["saveDraftComment"] = async () => {
                 return { commentId: "d1", revision: 1, status: "ok" };
             };
@@ -524,7 +530,41 @@ describe("the pull request screens", () => {
             });
         });
 
-        const draft = { body: "", comments: [], commitId: "h1", id: "r1", revision: 1, submitting: false, updatedAt: 0, verdict: "approve" };
+        it("does not add a comment twice whose save went through without an answer", async () => {
+            await openComposer();
+            harness.answers["saveDraftComment"] = async () => {
+                throw new TransportError("no envelope");
+            };
+            await type("Your comment", "Rename this");
+            await press("Save to your review");
+
+            const saved = { body: "Rename this", createdAt: 0, id: "d1", line: 2, path: "a.ts", side: "new", startLine: null };
+
+            harness.answers["getReviewDraft"] = async () => {
+                return { ...draft, comments: [saved] };
+            };
+            await press("Save to your review");
+
+            expect(harness.writes).toHaveLength(1);
+            expect(field("Your comment")).toBeNull();
+        });
+
+        it("leaves another line's box alone when a cancelled save ends", async () => {
+            const slow = Promise.withResolvers<unknown>();
+
+            await openComposer();
+            harness.answers["saveDraftComment"] = async () => await slow.promise;
+            await type("Your comment", "Rename this");
+            await press("Save to your review");
+            await press("Cancel");
+            await settle(() => container.querySelector<HTMLButtonElement>('[aria-label="Line 1: keep"]')?.click());
+            await press("Comment");
+            await type("Your comment", "About the first line");
+            await settle(() => slow.resolve({ status: "too_many" }));
+
+            expect(field("Your comment")?.value).toBe("About the first line");
+            expect(container.textContent).not.toContain("too long to keep");
+        });
 
         const openReview = async () => {
             harness.answers["submitReview"] = async (args) => {
@@ -563,6 +603,23 @@ describe("the pull request screens", () => {
                 { body: "Looks good", verdict: "comment" },
                 { body: "Looks good", verdict: "approve" },
             ]);
+        });
+
+        it("does not bring a summary back once its draft was submitted or discarded elsewhere", async () => {
+            harness.answers["setDraftReview"] = async () => {
+                return { commentId: null, revision: 1, status: "ok" };
+            };
+            await show(PullRequestScreen);
+            await settle(() => harness.draft?.(null));
+            await press("Review");
+            await type("Summary", "Looks good");
+            await press("○ Approve");
+            expect(field("Summary")?.value).toBe("Looks good");
+
+            await settle(() => harness.draft?.({ ...draft, body: "Looks good" }));
+            await settle(() => harness.draft?.(null));
+
+            expect(field("Summary")?.value).toBe("");
         });
 
         const Elsewhere = () => null;
