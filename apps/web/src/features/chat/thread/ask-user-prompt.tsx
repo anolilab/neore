@@ -112,16 +112,15 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
 
         // Read at the press: the move happens once the dismissal went through, so a failed one leaves it all in the card.
         const typed = questions ? askUserTypedNotes(questions, drafts) : draft.trim();
-        const attached = files;
         const userId = sessionData?.user?.id;
         const generation = draftGeneration(userId);
         const moveDismissed = () => {
             // Nothing lands in the composer of an account that signed in meanwhile.
-            if (!composerThreadId || (typed === "" && attached.length === 0) || generation !== draftGeneration(userId)) {
+            if (!composerThreadId || (typed === "" && files.length === 0) || generation !== draftGeneration(userId)) {
                 return;
             }
 
-            moveToComposer(composerThreadId, typed, attached);
+            moveToComposer(composerThreadId, typed, files);
             showInfo(t`Your answer was moved to the message box.`);
         };
 
