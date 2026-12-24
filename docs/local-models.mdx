@@ -10,9 +10,12 @@ Chat with a model that runs on your own computer. Your browser talks to the mode
 ## Set Up
 
 1. Start your model server: Ollama, LM Studio, or any server with an OpenAI-compatible API.
-2. Open **Settings → Models → Custom Endpoints** and choose **Add Endpoint**.
-3. Choose **On this computer**. The page shows the commands that let this site talk to your server.
-4. Choose **Fetch models**, then save. The models appear in the model picker.
+2. In Settings, find **Custom Endpoints** and choose **Find servers on this computer**. It looks at the usual ports of Ollama, LM Studio, llama.cpp, vLLM and Jan, only when you ask, and sends no key.
+3. Choose **Add**. The models appear in the model picker. **Use for new chats** also makes the chosen model your default.
+
+A server on another port: choose **Add Endpoint**, then **On this computer**, enter its address and choose **Fetch models**.
+
+Ollama and LM Studio only answer websites you allow. If the search says a server refused this site, the setup guide in the same form shows the commands that allow it.
 
 The server must run on the same computer as the browser: only `localhost` and `127.0.0.1` are accepted. Safari cannot be used, because it blocks a secure page from calling `http://localhost`. Chrome and Edge may ask to allow access to your local network.
 

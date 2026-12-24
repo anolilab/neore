@@ -388,6 +388,8 @@ msgid "{0, plural, one {# message} other {# messages}}"
 msgstr "{0, plural, other {# 条消息}}"
 
 #. placeholder {0}: provider.models.length
+#. placeholder {0}: server.models.length
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "{0, plural, one {# model} other {# models}}"
@@ -3194,6 +3196,7 @@ msgid "Activity per month"
 msgstr "每月活动"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3593,6 +3596,7 @@ msgid "added"
 msgstr "已添加"
 
 #: src/features/develop/components/files-tab.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Added"
 msgstr "已添加"
@@ -16168,6 +16172,7 @@ msgstr "更新配置失败"
 msgid "Failed to update connection"
 msgstr "更新连接失败"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Failed to update default model"
 msgstr "更新默认模型失败"
@@ -17010,6 +17015,10 @@ msgstr "在对话中查找"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Find in Thread"
 msgstr "在对话中查找"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Find servers on this computer"
+msgstr "查找此电脑上的服务器"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Find the best restaurants near me for Italian cuisine"
@@ -24005,6 +24014,11 @@ msgstr "模型筛选"
 msgid "Model info"
 msgstr "模型信息"
 
+#. placeholder {0}: server.name
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Model on {0}"
+msgstr "{0} 上的模型"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Model per kind of work"
 msgstr "按工作类型选择模型"
@@ -25012,6 +25026,10 @@ msgstr "新对话：打开新对话视图，发送后该对话会成为一个标
 msgid "New chats are deleted automatically after the retention period above. You can make one permanent from its menu."
 msgstr "新聊天会在上述保留期限后自动删除。你可以从其菜单中将某个聊天设为永久保留。"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "New chats now start on {modelId}"
+msgstr "新聊天现在将使用 {modelId}"
+
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "New chats start in this permission mode. A chat that already exists keeps its own mode, and you can still change a chat's mode in its composer."
 msgstr "新聊天将以此权限模式开始。已有的聊天保留其自身的模式，你仍可在输入框中更改某个聊天的模式。"
@@ -25761,6 +25779,10 @@ msgstr "无麦克风"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "No microphone found."
 msgstr "未找到麦克风。"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
+msgstr "没有模型服务器响应。请启动 Ollama、LM Studio 或 llama.cpp 后重新查找，或使用其地址添加端点。"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "No models available"
@@ -34524,6 +34546,10 @@ msgstr "服务器"
 msgid "Servers and apps for this project"
 msgstr "此项目的服务器和应用"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Servers found on this computer"
+msgstr "在此电脑上找到的服务器"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Servers from this computer"
 msgstr "来自这台电脑的服务器"
@@ -40093,6 +40119,7 @@ msgstr "无法保存密钥。请重新输入后再试。"
 msgid "The server did not accept this policy"
 msgstr "服务器未接受此策略"
 
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "服务器尚未列出任何模型——请先拉取或加载一个"
@@ -43758,6 +43785,10 @@ msgstr "使用绘图"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 msgstr "使用五个 cron 字段，例如“0 9 * * 1”表示每周一 09:00 UTC"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Use for new chats"
+msgstr "用于新聊天"
 
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"

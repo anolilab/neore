@@ -388,6 +388,8 @@ msgid "{0, plural, one {# message} other {# messages}}"
 msgstr "{0, plural, one {# message} other {# messages}}"
 
 #. placeholder {0}: provider.models.length
+#. placeholder {0}: server.models.length
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "{0, plural, one {# model} other {# models}}"
@@ -3194,6 +3196,7 @@ msgid "Activity per month"
 msgstr "Activité par mois"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3593,6 +3596,7 @@ msgid "added"
 msgstr "ajouté"
 
 #: src/features/develop/components/files-tab.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Added"
 msgstr "Ajouté"
@@ -16168,6 +16172,7 @@ msgstr "Impossible de mettre à jour la configuration"
 msgid "Failed to update connection"
 msgstr "Impossible de mettre à jour la connexion"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Failed to update default model"
 msgstr "Impossible de mettre à jour le modèle par défaut"
@@ -17010,6 +17015,10 @@ msgstr "Rechercher dans le fil"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Find in Thread"
 msgstr "Rechercher dans le fil"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Find servers on this computer"
+msgstr "Rechercher des serveurs sur cet ordinateur"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Find the best restaurants near me for Italian cuisine"
@@ -24005,6 +24014,11 @@ msgstr "Filtre de modèle"
 msgid "Model info"
 msgstr "Infos sur le modèle"
 
+#. placeholder {0}: server.name
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Model on {0}"
+msgstr "Modèle sur {0}"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Model per kind of work"
 msgstr "Modèle par type de travail"
@@ -25012,6 +25026,10 @@ msgstr "Nouveau chat : ouvre la vue de nouveau chat, et le chat devient un ongle
 msgid "New chats are deleted automatically after the retention period above. You can make one permanent from its menu."
 msgstr "Les nouveaux chats sont supprimés automatiquement après la durée de conservation ci-dessus. Vous pouvez en rendre un permanent depuis son menu."
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "New chats now start on {modelId}"
+msgstr "Les nouvelles discussions démarrent maintenant avec {modelId}"
+
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "New chats start in this permission mode. A chat that already exists keeps its own mode, and you can still change a chat's mode in its composer."
 msgstr "Les nouveaux chats démarrent dans ce mode d’autorisation. Un chat existant conserve son propre mode ; vous pouvez toujours changer le mode d’un chat dans sa zone de saisie."
@@ -25761,6 +25779,10 @@ msgstr "Aucun microphone"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "No microphone found."
 msgstr "Aucun micro trouvé."
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
+msgstr "Aucun serveur de modèles n'a répondu. Démarrez Ollama, LM Studio ou llama.cpp et relancez la recherche, ou ajoutez un point de terminaison avec son adresse."
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "No models available"
@@ -34524,6 +34546,10 @@ msgstr "serveurs"
 msgid "Servers and apps for this project"
 msgstr "Serveurs et applications de ce projet"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Servers found on this computer"
+msgstr "Serveurs trouvés sur cet ordinateur"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Servers from this computer"
 msgstr "Serveurs de cet ordinateur"
@@ -40093,6 +40119,7 @@ msgstr "Le secret n'a pas pu être enregistré. Saisissez-le à nouveau et rées
 msgid "The server did not accept this policy"
 msgstr "Le serveur n'a pas accepté cette politique"
 
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "Le serveur ne liste encore aucun modèle — téléchargez-en ou chargez-en un d’abord"
@@ -43758,6 +43785,10 @@ msgstr "Utiliser le dessin"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 msgstr "Utilisez cinq champs cron, par ex. « 0 9 * * 1 » pour le lundi à 09:00 UTC"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Use for new chats"
+msgstr "Utiliser pour les nouvelles discussions"
 
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"

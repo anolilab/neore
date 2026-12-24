@@ -388,6 +388,8 @@ msgid "{0, plural, one {# message} other {# messages}}"
 msgstr "{0, plural, other {# 件のメッセージ}}"
 
 #. placeholder {0}: provider.models.length
+#. placeholder {0}: server.models.length
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "{0, plural, one {# model} other {# models}}"
@@ -3194,6 +3196,7 @@ msgid "Activity per month"
 msgstr "月別アクティビティ"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/projects/components/project-repositories.tsx
 #: src/features/projects/components/team-note-form.tsx
 #: src/features/settings/components/chat/bot-tool-selection.tsx
@@ -3593,6 +3596,7 @@ msgid "added"
 msgstr "追加"
 
 #: src/features/develop/components/files-tab.tsx
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/mcp/server-catalog.tsx
 msgid "Added"
 msgstr "追加済み"
@@ -16168,6 +16172,7 @@ msgstr "設定を更新できませんでした"
 msgid "Failed to update connection"
 msgstr "接続を更新できませんでした"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "Failed to update default model"
 msgstr "既定のモデルを更新できませんでした"
@@ -17010,6 +17015,10 @@ msgstr "スレッド内を検索"
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Find in Thread"
 msgstr "スレッド内を検索"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Find servers on this computer"
+msgstr "このコンピューターのサーバーを探す"
 
 #: src/features/chat/thread/thread-welcome-suggestions.tsx
 msgid "Find the best restaurants near me for Italian cuisine"
@@ -24005,6 +24014,11 @@ msgstr "モデルフィルター"
 msgid "Model info"
 msgstr "モデル情報"
 
+#. placeholder {0}: server.name
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Model on {0}"
+msgstr "{0} のモデル"
+
 #: src/features/settings/lib/settings-keywords.ts
 msgid "Model per kind of work"
 msgstr "作業の種類ごとのモデル"
@@ -25012,6 +25026,10 @@ msgstr "新しいチャット: 新規チャット画面を開き、送信する�
 msgid "New chats are deleted automatically after the retention period above. You can make one permanent from its menu."
 msgstr "新しいチャットは、上記の保持期間の後に自動的に削除されます。メニューから永続化できます。"
 
+#: src/features/settings/components/chat/custom-providers-settings.tsx
+msgid "New chats now start on {modelId}"
+msgstr "新しいチャットは {modelId} で始まります"
+
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
 msgid "New chats start in this permission mode. A chat that already exists keeps its own mode, and you can still change a chat's mode in its composer."
 msgstr "新しいチャットはこの権限モードで始まります。既存のチャットは自身のモードを保ち、チャットごとのモードはコンポーザーから変更できます。"
@@ -25761,6 +25779,10 @@ msgstr "マイクなし"
 #: src/features/chat/voice-mode/voice-mode-controller.tsx
 msgid "No microphone found."
 msgstr "マイクが見つかりません。"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "No model server answered. Start Ollama, LM Studio or llama.cpp and search again, or add an endpoint with its address."
+msgstr "応答したモデルサーバーはありません。Ollama、LM Studio、llama.cpp のいずれかを起動して再検索するか、アドレスを指定してエンドポイントを追加してください。"
 
 #: src/features/settings/components/chat/default-models-settings.tsx
 msgid "No models available"
@@ -34524,6 +34546,10 @@ msgstr "サーバー"
 msgid "Servers and apps for this project"
 msgstr "このプロジェクトのサーバーとアプリ"
 
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Servers found on this computer"
+msgstr "このコンピューターで見つかったサーバー"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Servers from this computer"
 msgstr "このコンピュータのサーバー"
@@ -40093,6 +40119,7 @@ msgstr "シークレットを保存できませんでした。もう一度入力
 msgid "The server did not accept this policy"
 msgstr "サーバーがこのポリシーを受け付けませんでした"
 
+#: src/features/local-models/components/local-server-finder.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 msgid "The server lists no models yet — pull or load one first"
 msgstr "サーバーにはまだモデルがありません — 先にモデルを取得または読み込んでください"
@@ -43758,6 +43785,10 @@ msgstr "描画を使用"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 msgstr "5 つの cron フィールドを使用します。例：「0 9 * * 1」は毎週月曜日 09:00 UTC"
+
+#: src/features/local-models/components/local-server-finder.tsx
+msgid "Use for new chats"
+msgstr "新しいチャットで使う"
 
 #: src/features/prompts/components/prompt-item.tsx
 msgid "Use in Chat"
