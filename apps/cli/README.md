@@ -57,6 +57,7 @@ streams).
 | Skills    | `skills ls`, `skills run <slug> [input]`                                                                                                                                 |
 | Tasks     | `tasks ls`, `tasks create`, `tasks run <id>`, `tasks status <id>`                                                                                                        |
 | Knowledge | `kb upload <file>`, `kb ls`, `kb search <query>`                                                                                                                         |
+| Policy    | `policy show [--org ID]`, `policy check <file\|->` (offline, no key needed)                                                                                              |
 
 `thread send --fresh` clears the thread's model context before the prompt, as
 `/clear` does in the app: the earlier messages stay in the thread and are not
@@ -68,6 +69,22 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 auth or missing scope, 4 not found,
 run that failed: a generic error exits 2 instead (3-6 are unchanged), as does
 a `--wait` that ended without a finished reply (read it later with
 `neore threads show <id>`). Both read the prompt from stdin when it is piped.
+
+`policy show` lists the policy of each organization your account belongs to (or one,
+with `--org <id>`): models and providers allowed, the permission cap, the chat mode
+ceiling, the managed settings, the revision and your role. A key has no active
+organization, so the command names them; it needs `models:read` (the default scope, and
+that of a `login --device` key) and reads `GET /api/v1/policy`. Changing a policy is the
+owner's job in the app.
+
+`policy check <file>` validates an organization policy DOCUMENT offline, with the
+parser a save applies (`@neore/ai/organization-policy`, bundled into `dist`; the CLI
+still imports no backend or web code). `-` reads stdin. Exit 0: the document is valid,
+with a warning for each search model or provider the lists leave out (`bge-m3`,
+`bge-reranker-base`, `cloudflare`: search falls back to keywords); exit 1: it is
+refused, with the reason. It is not a prediction of a save: the server also needs an
+owner of the active organization and the current revision, and decides on its own.
+`--json` prints `{ ok, warnings | error }`, where `ok` means the document is valid.
 
 `kb upload` goes over the TUS upload route (`/api/v1/uploads`, which needs a key
 with `knowledge:write`), like every other upload in the stack.
@@ -122,6 +139,8 @@ flag is refused, so a run never starts without one you gave.
 ## Develop
 
 ```bash
+pnpm build:packages                     # once per checkout: the CLI bundles `@neore/ai`, which `tsc` and `build` read from its dist
+pnpm --filter @neore/cli test           # resolves `@neore/ai/organization-policy` to its source (vitest.config.ts), no build needed
 pnpm --filter @neore/cli build          # packem, development build -> dist/bin.js
 node apps/cli/dist/bin.js doctor
 pnpm --filter @neore/cli build:prod
