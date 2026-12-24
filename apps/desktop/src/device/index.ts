@@ -1752,11 +1752,15 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
     local(LOCAL_CHANNEL.acpProbe, (agentKey) => requireAcp().probe(readAgentKey(agentKey)));
 
     const requireSignIn = (): AgentSignIn => {
+        const { terminal } = options;
+
         state.signIn ??= new AgentSignIn({
             agents: requireAcp(),
             folder: path.join(app.getPath("userData"), "acp-sign-in"),
             onChange: () => send(state.local?.webContents, LOCAL_EVENT.acp),
             openLink: options.openLink,
+            // The agent's own login command runs in the app's terminal, where this computer has one.
+            terminal: terminal?.availability.available === true ? { open: async (login) => await terminal.openLogin(login) } : undefined,
         });
 
         return state.signIn;
