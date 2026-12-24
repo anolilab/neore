@@ -7,6 +7,7 @@ import { decodeTextBytes } from "@neore/ui/utils/decode-text";
 import { resizesImageAttachments, useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { LunoraReactClient as LunoraClient } from "@/lib/lunora/crpc";
 import { convertHeicToJpeg, hasNativeHeic, willConvertHeic } from "@/lib/upload/heic-convert";
+import { HeicConverterUnavailableError } from "@/lib/upload/heic-worker-client";
 import { downscaleOversizedImage } from "@/lib/upload/image-downscale";
 import type { OriginalImageRefusal } from "@/lib/upload/original-image-limits";
 import { ORIGINAL_IMAGE_MAX_BYTES, originalImageRefusal } from "@/lib/upload/original-image-limits";
@@ -325,7 +326,8 @@ export const createLunoraAttachmentAdapter = (lunora: LunoraClient, currentUserI
         try {
             source = await convertHeicToJpeg(state.file);
         } catch (error) {
-            throw new AttachmentUploadError(state.file.name, "unsupported", error);
+            // Without the converter the photo was not even read: that is a failed upload to try again, not a photo of the wrong kind.
+            throw new AttachmentUploadError(state.file.name, error instanceof HeicConverterUnavailableError ? "failed" : "unsupported", error);
         }
 
         const contentType = attachmentContentType(source);

@@ -2,6 +2,14 @@ import { assertHeicDecodable } from "./heic-decode";
 import type { HeicWorkerRequest, HeicWorkerResponse } from "./heic-worker";
 import { MAX_DECODE_PIXELS, MAX_IMAGE_EDGE } from "./image-downscale";
 
+/** The decoder could not be fetched or started: nothing is wrong with the photo, and another try may work. */
+export class HeicConverterUnavailableError extends Error {
+    public override readonly name = "HeicConverterUnavailableError";
+}
+
+/** The decoder is about 2 MB: long enough to fetch it on a slow connection. */
+const LOAD_TIMEOUT_MS = 120_000;
+
 /** A decode that has not answered by then never will: a 48 megapixel photo takes a few seconds on a slow phone. */
 const DECODE_TIMEOUT_MS = 60_000;
 
@@ -18,19 +26,33 @@ const runWorker = async (request: HeicWorkerRequest): Promise<Blob> => {
     // The decoder is a chunk of its own, fetched here for the first time.
     const worker = new Worker(new URL("heic-worker.ts", import.meta.url), { type: "module" });
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let isReady = false;
 
     try {
         return await new Promise((resolve, reject) => {
-            timer = setTimeout(() => reject(new Error("Converting the photo took too long.")), DECODE_TIMEOUT_MS);
-            worker.addEventListener("message", (event: MessageEvent<HeicWorkerResponse>) => {
-                if ("jpeg" in event.data) {
-                    resolve(event.data.jpeg);
+            const unavailable = (): void => reject(new HeicConverterUnavailableError("The photo converter could not be loaded."));
+
+            timer = setTimeout(unavailable, LOAD_TIMEOUT_MS);
+            worker.addEventListener("message", ({ data }: MessageEvent<HeicWorkerResponse>) => {
+                if ("ready" in data) {
+                    // Loaded: from here on the time is the photo's own.
+                    isReady = true;
+                    clearTimeout(timer);
+                    timer = setTimeout(() => reject(new Error("Converting the photo took too long.")), DECODE_TIMEOUT_MS);
+                } else if ("jpeg" in data) {
+                    resolve(data.jpeg);
                 } else {
-                    reject(new Error(event.data.error));
+                    reject(new Error(data.error));
                 }
             });
-            // The chunk did not load, or the decoder ran out of memory.
-            worker.addEventListener("error", (event) => reject(new Error(event.message || "The photo converter could not start.")));
+            // Before it is ready, the chunk did not load; after, the decoder failed on this photo (it ran out of memory).
+            worker.addEventListener("error", (event) => {
+                if (isReady) {
+                    reject(new Error(event.message || "The photo could not be converted."));
+                } else {
+                    unavailable();
+                }
+            });
             worker.postMessage(request);
         });
     } finally {

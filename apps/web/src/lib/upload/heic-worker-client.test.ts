@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { heicToJpegInWorker } from "./heic-worker-client";
+import { HeicConverterUnavailableError, heicToJpegInWorker } from "./heic-worker-client";
 
 vi.mock("./heic-decode", () => {
     return { assertHeicDecodable: vi.fn(async () => undefined) };
@@ -67,6 +67,29 @@ describe("heicToJpegInWorker", () => {
         await vi.waitFor(() => expect(workers).toHaveLength(1));
         workers[0]?.listeners["error"]?.({ message: "" });
 
-        await expect(converting).rejects.toThrow("could not start");
+        await expect(converting).rejects.toBeInstanceOf(HeicConverterUnavailableError);
+    });
+
+    it("counts a photo's own time only once the decoder is loaded, and blames the photo only then", async () => {
+        vi.useFakeTimers();
+
+        try {
+            const converting = heicToJpegInWorker(photo("a.heic"), 0.9);
+            const outcome = converting.catch((error: unknown) => error);
+
+            await vi.advanceTimersByTimeAsync(90_000);
+            workers[0]?.listeners["message"]?.({ data: { ready: true } });
+            await vi.advanceTimersByTimeAsync(59_000);
+            expect(workers[0]?.terminated).toBe(false);
+
+            await vi.advanceTimersByTimeAsync(2000);
+
+            const error = await outcome;
+
+            expect(error).not.toBeInstanceOf(HeicConverterUnavailableError);
+            expect((error as Error).message).toContain("too long");
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

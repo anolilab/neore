@@ -99,6 +99,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { trackEvent } from "@/lib/analytics";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 import { showError, showInfo } from "@/lib/toast";
+import { hasNativeHeic, isHeicFile } from "@/lib/upload/heic-convert";
 import { originalImageMegabytes } from "@/lib/upload/original-image-limits";
 
 import type { ChatReference } from "./chat-reference";
@@ -322,8 +323,10 @@ const AttachmentPreviewInner: FC<{
     // Named, so the translators see `{attachmentName}` rather than `{0}`.
     const attachmentName = attachment.name;
 
+    // A HEIC photo waiting to be converted cannot be drawn by a browser without HEIC: the file placeholder stands in until its JPEG does.
+    const canShow = isImage && hasBytes && (!isHeicFile(attachment.file) || hasNativeHeic());
     // Only create a blob URL when file reference changes, not on every render.
-    const imageUrl = useMemo(() => (isImage && hasBytes ? URL.createObjectURL(attachment.file) : undefined), [isImage, hasBytes, attachment.file]);
+    const imageUrl = useMemo(() => (canShow ? URL.createObjectURL(attachment.file) : undefined), [canShow, attachment.file]);
     const canDrawOn = Boolean(onEdit) && isImage && !isUploading && attachment.file.size > 0;
 
     useEffect(

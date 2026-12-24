@@ -12,7 +12,8 @@ export interface HeicWorkerRequest {
     quality: number;
 }
 
-export type HeicWorkerResponse = { error: string } | { jpeg: Blob };
+/** `ready` once the decoder is loaded; then one answer. */
+export type HeicWorkerResponse = { error: string } | { jpeg: Blob } | { ready: true };
 
 const drawingOf = (canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D => {
     const context = canvas.getContext("2d");
@@ -43,6 +44,18 @@ const toJpeg = async ({ file, maxEdge, maxPixels, quality }: HeicWorkerRequest):
     return await target.convertToBlob({ quality, type: "image/jpeg" });
 };
 
+const post = (message: HeicWorkerResponse): void => {
+    (globalThis as unknown as { postMessage: (message: HeicWorkerResponse) => void }).postMessage(message);
+};
+
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : "The photo could not be converted.");
+
+// The library decodes in a timer of its own, so a crash there rejects a promise nobody holds: said here, or the page would wait for its limit.
+globalThis.addEventListener("unhandledrejection", (event) => {
+    event.preventDefault();
+    post({ error: reasonOf(event.reason) });
+});
+
 globalThis.addEventListener("message", (event: MessageEvent<HeicWorkerRequest>) => {
     const answer = async (): Promise<void> => {
         let response: HeicWorkerResponse;
@@ -50,11 +63,13 @@ globalThis.addEventListener("message", (event: MessageEvent<HeicWorkerRequest>) 
         try {
             response = { jpeg: await toJpeg(event.data) };
         } catch (error) {
-            response = { error: error instanceof Error ? error.message : "The photo could not be converted." };
+            response = { error: reasonOf(error) };
         }
 
-        (globalThis as unknown as { postMessage: (message: HeicWorkerResponse) => void }).postMessage(response);
+        post(response);
     };
 
     void answer();
 });
+
+post({ ready: true });
