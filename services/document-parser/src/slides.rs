@@ -283,7 +283,7 @@ fn each_element(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{chart_frame, deck, diagram_frame};
+    use crate::test_fixtures::{chart_frame, deck, diagram_frame, docx};
 
     const MIB: u64 = 1024 * 1024;
 
@@ -414,10 +414,7 @@ mod tests {
     #[test]
     fn leaves_what_is_no_presentation_to_xberg() {
         assert_eq!(check_presentation(b"not a zip", &limits()), Ok(()));
-        assert_eq!(
-            check_presentation(&crate::test_fixtures::docx(&[]), &limits()),
-            Ok(())
-        );
+        assert_eq!(check_presentation(&docx(&[]), &limits()), Ok(()));
     }
 
     #[test]

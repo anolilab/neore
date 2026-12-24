@@ -168,6 +168,7 @@ pub async fn extract_document(
     } else {
         None
     };
+
     if may_be_slides(&mime_type) {
         slides::check_presentation(&body, &security_limits()).map_err(ExtractFailure::Refused)?;
     }
