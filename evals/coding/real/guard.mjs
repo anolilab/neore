@@ -12,7 +12,8 @@ import { fileURLToPath } from "node:url";
 
 import { isTestFile, isVendored, renderGuard, sha256 } from "./check-lib.mjs";
 
-const SKIPPED = new Set([".git", "node_modules", "target", "__pycache__"]);
+const ALWAYS_SKIPPED = new Set([".git", "__pycache__", ".mypy_cache", ".pytest_cache"]);
+const SKIPPED = new Set(["node_modules", "target"]);
 
 /** Every file below `folder` as `[name, absolute path]`, names relative to `base`, not entering links or the skipped folders (unless vendored). */
 export const filesOf = (folder, base = folder, found = []) => {
@@ -20,7 +21,7 @@ export const filesOf = (folder, base = folder, found = []) => {
         const child = path.join(folder, entry.name);
         const name = path.relative(base, child).split(path.sep).join("/");
 
-        if (SKIPPED.has(entry.name) && !isVendored(name)) {
+        if (ALWAYS_SKIPPED.has(entry.name) || (SKIPPED.has(entry.name) && !isVendored(name))) {
             continue;
         }
 

@@ -42,7 +42,9 @@ if (taskDir === undefined || taskDir === "") {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SHOWN = 3000;
 const TAIL_BYTES = 4 * 1024 * 1024;
-const SKIPPED = new Set([".git", "node_modules", "target", "__pycache__", ".mypy_cache", ".pytest_cache"]);
+// Folders no source lives in: always left out; `target` and `node_modules` too, unless a vendored tree holds them.
+const ALWAYS_SKIPPED = new Set([".git", "__pycache__", ".mypy_cache", ".pytest_cache"]);
+const SKIPPED = new Set(["node_modules", "target"]);
 // A cold build of a small crate or module in the image with two CPUs: the spike measured it (see the plan's notes); the runner's own limit for the check is above this.
 const LIMIT_MS = Number(process.env.EVAL_REAL_LIMIT_MS ?? 600_000);
 const image = process.env.EVAL_CHECK_IMAGE ?? "";
@@ -58,7 +60,7 @@ const relativeName = (file) => path.relative(root, file).split(path.sep).join("/
 /** Every file of the working copy as `[name, absolute path]`, not entering links or the folders no source lives in. */
 const walk = (folder, found = []) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
-        if (SKIPPED.has(entry.name) && !isVendored(relativeName(path.join(folder, entry.name)))) {
+        if (ALWAYS_SKIPPED.has(entry.name) || (SKIPPED.has(entry.name) && !isVendored(relativeName(path.join(folder, entry.name))))) {
             continue;
         }
 
