@@ -26404,7 +26404,7 @@ msgstr "尚未读取。"
 msgid "Not sent"
 msgstr "不发送"
 
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Not sent to {names}."
 msgstr "未发送给 {names}。"
 
@@ -34297,7 +34297,7 @@ msgstr "在回复生成时发送"
 msgid "Send: {snippet}"
 msgstr "发送：{snippet}"
 
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Sending again also repeats the message for the models that already got it."
 msgstr "再次发送时，已收到这条消息的模型也会重复收到。"
 
@@ -39676,7 +39676,7 @@ msgid "The operating system keychain"
 msgstr "操作系统钥匙串"
 
 #: src/features/chat/core/context/chat-context.tsx
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "所有者在此聊天中有一个待处理的请求，只有所有者能够回应。你的消息仍保留在输入框中。"
 
@@ -41029,7 +41029,7 @@ msgid "This is not a valid branch name."
 msgstr "这不是有效的分支名称。"
 
 #: src/features/chat/core/context/chat-context.tsx
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "This is paused, so nothing new starts. Your message is still in the composer."
 msgstr "当前已暂停，因此不会开始任何新内容。你的消息仍在输入框中。"
 
@@ -46350,7 +46350,7 @@ msgid "Your message changed while the uploads ran, so it was not sent. Press sen
 msgstr "上传期间消息已更改，因此未发送。请按发送按钮发送。"
 
 #: src/features/chat/core/context/chat-context.tsx
-#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+#: src/features/chat/core/hooks/use-comparison-refusal-message.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "你的消息包含不当内容，无法发送。"
 
