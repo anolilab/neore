@@ -1040,6 +1040,10 @@ msgstr "{characterCount}/{maxLength} 个字符"
 msgid "{childCount, plural, one {# node} other {# nodes}}"
 msgstr "{childCount, plural, other {# 个节点}}"
 
+#: src/features/chat/recent/recent-chat-switcher.tsx
+msgid "{chosenName}, {position} of {total}"
+msgstr "{chosenName}，第 {position} 个，共 {total} 个"
+
 #: src/features/develop/components/review-panel.tsx
 msgid "{commentCount, plural, one {# comment is waiting to be submitted} other {# comments are waiting to be submitted}}"
 msgstr "{commentCount, plural, other {# 条评论等待提交}}"
@@ -22228,6 +22232,7 @@ msgid "Locked"
 msgstr "已锁定"
 
 #: src/features/chat/header/chat-header.tsx
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/chat/split/tab-info.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/settings/components/chat/archived-chats-settings.tsx
@@ -30624,6 +30629,7 @@ msgstr "变基并合并"
 msgid "Recent"
 msgstr "最近"
 
+#: src/features/chat/recent/recent-chat-switcher.tsx
 #: src/features/home/components/home-page.tsx
 msgid "Recent chats"
 msgstr "最近的对话"
@@ -37171,6 +37177,10 @@ msgstr "切换到 {label}"
 msgid "Switch to {name}?"
 msgstr "切换到 {name}？"
 
+#: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx
+msgid "Switch to a recent chat (hold Ctrl, press again for the next)"
+msgstr "切换到最近的聊天（按住 Ctrl，再次按下切换到下一个）"
+
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Switch to a text model to send this message."
 msgstr "请切换到文本模型以发送此消息。"
@@ -42593,6 +42603,7 @@ msgstr "未命名对话"
 
 #: src/components/command-palette.tsx
 #: src/features/chat/core/hooks/use-thread-manager.ts
+#: src/features/chat/recent/recent-chat-switcher.tsx
 msgid "Untitled Thread"
 msgstr "无标题对话"
 
