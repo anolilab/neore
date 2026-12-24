@@ -1,3 +1,5 @@
+import type { RecentSearch } from "@neore/client-runtime";
+import { addRecentSearch } from "@neore/client-runtime";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { OfflineCache } from "./cache";
@@ -424,6 +426,38 @@ describe("sign-out and account switch", () => {
         await fill(cache);
 
         expect(await cache.forOwner("someone-else").loadThreads()).toEqual([]);
+    });
+});
+
+describe("recent searches", () => {
+    const search = (query: string): RecentSearch => {
+        return { query, type: "threads" };
+    };
+
+    it("counts two changes made at once, and keeps them for the same account", async () => {
+        const { cache } = makeCache();
+        const scoped = await owned(cache);
+
+        await Promise.all([
+            scoped.changeRecentSearches((searches) => addRecentSearch(searches, search("budget"))),
+            scoped.changeRecentSearches((searches) => addRecentSearch(searches, search("launch"))),
+        ]);
+        await cache.bindOwner("u1");
+
+        expect(await scoped.changeRecentSearches((searches) => searches)).toEqual([search("launch"), search("budget")]);
+    });
+
+    it("go with a sign-out, and a search from the old account's screen is not kept", async () => {
+        const { cache } = makeCache();
+        const scoped = await owned(cache);
+
+        await scoped.changeRecentSearches(() => [search("budget")]);
+        await cache.clear();
+        await scoped.changeRecentSearches(() => [search("late")]);
+
+        const next = await owned(cache, "u2");
+
+        expect(await next.changeRecentSearches((searches) => searches)).toEqual([]);
     });
 });
 
