@@ -1017,6 +1017,10 @@ msgstr "{asker} tem uma pergunta"
 msgid "{attachedCount} source(s) attached to this thread"
 msgstr "{attachedCount} fonte(s) anexada(s) a esta conversa"
 
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "{authorizationServerHost} does not register apps automatically. Register one there yourself, then enter its client ID here."
+msgstr "{authorizationServerHost} não registra aplicativos automaticamente. Registre um lá você mesmo e depois informe aqui o ID do cliente dele."
+
 #: src/features/admin/components/user-sessions-dialog.tsx
 msgid "{browser} on {os}"
 msgstr "{browser} no {os}"
@@ -1298,8 +1302,8 @@ msgid "{hiddenRemoved, plural, one {# invisible character was removed from your 
 msgstr "{hiddenRemoved, plural, one {# caractere invisível foi removido da sua mensagem.} other {# caracteres invisíveis foram removidos da sua mensagem.}}"
 
 #: src/features/settings/components/chat/mcp-settings.tsx
-msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
-msgstr "{host} não regista aplicações automaticamente, por isso ainda não é possível iniciar sessão neste servidor"
+#~ msgid "{host} does not register apps automatically, so this server cannot be signed in to yet"
+#~ msgstr "{host} não regista aplicações automaticamente, por isso ainda não é possível iniciar sessão neste servidor"
 
 #: src/features/develop/components/stack-merge.tsx
 msgid "{hostLabel} added these to its merge queue. They are not merged yet: the queue merges them once its checks pass."
@@ -2772,6 +2776,14 @@ msgstr "Um sandbox que o bot mantém entre conversas. Pausado quando ocioso, sem
 msgid "A second folder of this worktree, ending in .undo, is beside it on your computer and holds work. Move that folder somewhere else, then try again."
 msgstr "Ao lado deste worktree, no seu computador, há uma segunda pasta terminada em .undo que contém trabalho. Mova essa pasta para outro lugar e tente novamente."
 
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "A secret belongs to its client ID: with a new client ID and no new secret, the saved secret is removed."
+msgstr "Um segredo pertence ao seu ID de cliente: com um novo ID de cliente e sem um novo segredo, o segredo salvo é removido."
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "A secret is saved. Type a new one to replace it."
+msgstr "Há um segredo salvo. Digite um novo para substituí-lo."
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "A server found in a folder's file is added to your whole account, not only to that folder."
 msgstr "Um servidor encontrado no arquivo de uma pasta é adicionado a toda a sua conta, não só a essa pasta."
@@ -2787,6 +2799,10 @@ msgstr "Um chat compartilhado ou temporário não pode iniciar um chat lateral."
 #: src/features/notifications/components/notification-settings.tsx
 msgid "A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage."
 msgstr "Um breve resumo toda manhã do que terminou, do que está em execução e do que precisa de você. Conta para o seu uso diário."
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "A sign-in you already have keeps working. Sign in again to use the change."
+msgstr "Um login que você já tem continua funcionando. Entre novamente para usar a alteração."
 
 #: src/features/sharing-history/lib/describe-event.ts
 #: src/features/skills/components/skill-proposal-review-dialog.tsx
@@ -3253,6 +3269,10 @@ msgstr "Adicione um alerta acima para ser notificado quando seu uso ultrapassar 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
 msgstr "Adicione uma camada extra de segurança à sua conta ativando a autenticação de dois fatores."
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Add an OAuth client for {serverName}"
+msgstr "Adicionar um cliente OAuth para {serverName}"
 
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Add an SSH server"
@@ -7029,6 +7049,7 @@ msgstr "Canadá"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/bots-settings.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx
@@ -8156,9 +8177,17 @@ msgstr "Clique para editar..."
 msgid "Clicking element..."
 msgstr "Clicando no elemento..."
 
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Client ID"
+msgstr "ID do cliente"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx
 msgid "Client secret (App password) of the bot's app registration"
 msgstr "Client secret (App password) do registro de app do bot"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Client secret (optional)"
+msgstr "Segredo do cliente (opcional)"
 
 #: src/features/devices/lib/device-diagnostics.ts
 msgid "Client: {client}"
@@ -10686,6 +10715,10 @@ msgstr "Não foi possível remover o host. Tente novamente."
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not remove the issue."
 msgstr "Não foi possível remover a issue."
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "Could not remove the OAuth client"
+msgstr "Não foi possível remover o cliente OAuth"
 
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not remove the participant"
@@ -13638,6 +13671,7 @@ msgstr "Geração guiada por bordas"
 #: src/features/prompts/components/prompt-item.tsx
 #: src/features/prompts/components/prompt-list-view.tsx
 #: src/features/prompts/components/prompts-sidebar-tab.tsx
+#: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
 #: src/features/tasks/components/goal-list.tsx
 #: src/features/tasks/components/task-card.tsx
@@ -13810,6 +13844,11 @@ msgstr "Edite regiões específicas de uma imagem com IA"
 #: src/features/tasks/components/task-form-dialog.tsx
 msgid "Edit task"
 msgstr "Editar tarefa"
+
+#. placeholder {0}: server.name
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "Edit the OAuth client of {0}"
+msgstr "Editar o cliente OAuth de {0}"
 
 #: src/features/chat/thread/edit-composer.tsx
 msgid "Edit the reply..."
@@ -18939,6 +18978,7 @@ msgid "Hide run history"
 msgstr "Ocultar histórico de execuções"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Hide the secret"
 msgstr "Ocultar o segredo"
 
@@ -26558,6 +26598,28 @@ msgstr "Número de mensagens"
 msgid "Numbered list"
 msgstr "Lista numerada"
 
+#. placeholder {0}: ownClient.clientId
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "OAuth client {0}"
+msgstr "Cliente OAuth {0}"
+
+#. placeholder {0}: ownClient.clientId
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "OAuth client {0} · secret saved"
+msgstr "Cliente OAuth {0} · segredo salvo"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "OAuth client for {serverName}"
+msgstr "Cliente OAuth para {serverName}"
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "OAuth client removed. A sign-in you already have keeps working."
+msgstr "Cliente OAuth removido. Um login que você já tem continua funcionando."
+
+#: src/features/settings/components/chat/mcp-settings.tsx
+msgid "OAuth client saved"
+msgstr "Cliente OAuth salvo"
+
 #: src/features/workflow/types/index.ts
 msgid "Object Editor"
 msgstr "Editor de objetos"
@@ -30998,6 +31060,10 @@ msgstr "Canal vermelho"
 msgid "Reddit"
 msgstr "Reddit"
 
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Redirect URI to register"
+msgstr "URI de redirecionamento a registrar"
+
 #: src/routes/(public)/invite/$inviteToken.tsx
 msgid "Redirecting to the thread..."
 msgstr "Redirecionando para a conversa..."
@@ -31350,6 +31416,7 @@ msgstr "Remoção"
 #: src/features/projects/components/project-form-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
 #: src/features/settings/components/chat/favorite-models-settings.tsx
+#: src/features/settings/components/chat/mcp/server-list.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx
 msgid "Remove"
@@ -31606,9 +31673,18 @@ msgstr ""
 #~ msgid "Remove the issue {reference}"
 #~ msgstr "Remover a issue {reference}"
 
+#. placeholder {0}: server.name
+#: src/features/settings/components/chat/mcp/server-list.tsx
+msgid "Remove the OAuth client of {0}"
+msgstr "Remover o cliente OAuth de {0}"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "Remova o código de acesso para compartilhar este chat com a sua organização."
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Remove the saved secret (a public client)"
+msgstr "Remover o segredo salvo (cliente público)"
 
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Remove the webhook"
@@ -32993,6 +33069,7 @@ msgstr "Arábia Saudita"
 #: src/features/settings/components/chat/api-keys-settings.tsx
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 #: src/features/settings/components/chat/custom-providers-settings.tsx
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 #: src/features/settings/components/chat/native-providers-settings.tsx
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx
 #: src/features/settings/components/personalization/memory-item.tsx
@@ -33013,6 +33090,10 @@ msgstr "Economize 25%"
 #: src/features/settings/components/chat/usage-settings.tsx
 msgid "Save Alert"
 msgstr "Salvar alerta"
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "Save and continue"
+msgstr "Salvar e continuar"
 
 #: src/features/evals/components/save-eval-case-action.tsx
 msgid "Save as eval case"
@@ -34863,6 +34944,7 @@ msgid "Show the new version"
 msgstr "Mostrar a nova versão"
 
 #: src/features/chat/thread/attach-secret-dialog.tsx
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
 msgid "Show the secret"
 msgstr "Mostrar o segredo"
 
@@ -38821,6 +38903,14 @@ msgstr "Não foi possível ler o estado do chat, então as mensagens na fila esp
 #: src/features/chat/collections/collection-dialogs.tsx
 msgid "The chats leave your active list until then. An approval, a question or a failed run brings one back sooner."
 msgstr "Os chats saem da sua lista ativa até lá. Uma aprovação, uma pergunta ou uma execução com falha traz um de volta antes."
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "The client could not be saved. Type the secret again and retry."
+msgstr "Não foi possível salvar o cliente. Digite o segredo novamente e tente de novo."
+
+#: src/features/settings/components/chat/mcp/own-client-dialog.tsx
+msgid "The client ID, and the secret if it has one, that you registered at the sign-in site of this server. The secret is stored encrypted and never shown again."
+msgstr "O ID do cliente e, se houver, o segredo que você registrou no site de login deste servidor. O segredo é armazenado criptografado e nunca é exibido novamente."
 
 #: src/features/chat/host/host-clone.tsx
 msgid "The clone could not be started."
