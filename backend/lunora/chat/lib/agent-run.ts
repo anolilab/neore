@@ -50,7 +50,9 @@ import { sharedBatchMaskFor } from "./shared-thread-mask";
 import { countSearchWords, MIN_SEARCH_WORDS } from "./search-words";
 import { systemContextKinds } from "./system-context-kinds";
 import { injectsUntrustedContext } from "./low-risk-approval";
+import { TEAMMATE_STEERING } from "../../env";
 import { isRunReplaced } from "./run-epoch";
+import { type RunLatch, toolsUnderLatch } from "./run-latch";
 import type { McpToolLabels } from "./mcp-tool-labels";
 import { labelMcpToolCalls } from "./mcp-tool-labels";
 import { closeMCPClients } from "./mcp-tools";
@@ -1506,14 +1508,45 @@ export const memoryToCarry = (run: { botId?: string; extractMemory: boolean; pro
  * A failed delivery is logged and the run carries on: its steers stay queued,
  * and the client sends them after the reply as ordinary messages.
  */
-export const createRunSteering = (
+/**
+ * What a run says about teammates on its own stream row, before its model call: `latched` when it starts latched, `open`
+ * when it is the owner's own turn and holds itself to the owner once it takes a message (`teammate-steering.ts`). A
+ * failure is logged: the run's own latch does not rest on the row, and a run not declared open is offered nothing.
+ */
+export const declareRunTeammateState = async (
     ctx: Pick<ActionCtx, "runMutation">,
-    run: { streamId: string; threadId: string; userId: string },
-): { steered: () => SteeredText[]; steeredBefore: () => boolean; takeSteer: TakeSteer } => {
+    run: { latched: boolean; open: boolean; runEpoch: number; streamId: string },
+): Promise<void> => {
+    if (!run.latched && !run.open) {
+        return;
+    }
+
+    try {
+        await ctx.runMutation(internal.chat.teammate_steering.declareTeammateState, {
+            latched: run.latched,
+            open: run.open,
+            runEpoch: run.runEpoch,
+            streamId: run.streamId as Id<"persistentStreams">,
+        });
+    } catch (error) {
+        streamLogger.warn("[AgentRun] Could not declare the run's teammate state:", error);
+    }
+};
+
+export const createRunSteering = (
+    ctx: Partial<Pick<ActionCtx, "runQuery">> & Pick<ActionCtx, "runMutation">,
+    // `latch`: the run's own, told to each delivery, so what is steered into a latched reply is marked even where the
+    // stream row does not say. `takesTeammates`: only such a run is offered a teammate's message, under its `runEpoch`.
+    run: { latch?: RunLatch; runEpoch?: number; streamId: string; takesTeammates?: boolean; threadId: string; userId: string },
+): { delivered: () => boolean; steered: () => SteeredText[]; steeredBefore: () => boolean; takeSteer: TakeSteer } => {
     let restartsDue = 0;
+    let deliveries = 0;
     const steered: SteeredText[] = [];
+    const { latch, takesTeammates } = run;
 
     return {
+        /** Whether any steer reached the reply, a teammate's included, which `steered` leaves out. */
+        delivered: () => deliveries > 0,
         steered: () => [...steered],
         steeredBefore: () => {
             const due = restartsDue > 0;
@@ -1529,23 +1562,43 @@ export const createRunSteering = (
                 const delivered = await ctx.runMutation(internal.chat.steering.deliverSteers, {
                     pendingMessageId,
                     streamId: run.streamId as Id<"persistentStreams">,
+                    ...(latch?.teammate && { latched: true }),
+                    ...(takesTeammates && { teammate: { runEpoch: run.runEpoch ?? 0 } }),
                     threadId: run.threadId as Id<"threads">,
                     userId: run.userId,
                 });
 
                 if (delivered) {
                     restartsDue += 1;
-                    // One entry per steer the delivery joined, each with when the user sent it and the row it was saved in.
-                    steered.push(
-                        ...delivered.parts.map((part) => {
-                            return { ...part, messageId: delivered.messageId };
-                        }),
-                    );
+                    deliveries += 1;
+
+                    if (latch && delivered.teammate === true) {
+                        latch.teammate = true;
+                    } else {
+                        // One entry per steer the delivery joined, each with when the user sent it and the row it was saved in.
+                        // A teammate's message, or one steered in after it, is left out: nothing of such a reply is mined.
+                        steered.push(
+                            ...delivered.parts.map((part) => {
+                                return { ...part, messageId: delivered.messageId };
+                            }),
+                        );
+                    }
                 }
 
                 return delivered;
             } catch (error) {
                 streamLogger.warn("[AgentRun] Steer delivery failed:", error);
+
+                // The delivery may have committed with only its answer lost: the stream says, and unreadable counts as taken.
+                if (takesTeammates && latch && !latch.teammate) {
+                    try {
+                        latch.teammate =
+                            (await ctx.runQuery?.(internal.chat.teammate_steering.isStreamLatched, { streamId: run.streamId as Id<"persistentStreams"> })) !==
+                            false;
+                    } catch {
+                        latch.teammate = true;
+                    }
+                }
 
                 return null;
             }
@@ -1703,6 +1756,7 @@ export const finishRun = async (
             ...(askUserApprovalIds.length > 0 && { askUserApprovalIds }),
             config: snapshot,
             ...(run && { run }),
+            streamId: streamId as Id<"persistentStreams">,
             ...(secretApprovalIds.length > 0 && { secretApprovalIds }),
             ...(subAgentResumedWith !== undefined && { subAgentResumedWith }),
             threadId,
@@ -2003,6 +2057,8 @@ export const resumeApprovedRun = async (
     // A run whose tools are all removed never awaits it; a failed read still fails a run that does.
     resumeInstructions?.catch(() => undefined);
 
+    // Set by the run that paused, or by a teammate's message this one takes (`run-latch.ts`): read by the tools at every call.
+    const latch: RunLatch = { teammate: config.teammateSteered === true };
     const resumePreferences = readRunPreferences(ctx, { organizationId: runOrganizationId, sender: config.startedBy, threadId, userId });
     // Likewise for `procedure_read`: offered again over the learned procedures listed anew in the scopes the paused run recorded.
     const resumeProcedures =
@@ -2153,7 +2209,7 @@ export const resumeApprovedRun = async (
             maxSteps,
             modelFilterRules,
             threadId,
-            tools: toolResult.tools,
+            tools: toolsUnderLatch(toolResult.tools, latch),
             userId,
             userProviderKeys,
         });
@@ -2259,7 +2315,17 @@ export const resumeApprovedRun = async (
 
         await options.beforeStream?.();
 
-        const steering = options.steerable === true ? createRunSteering(ctx, { streamId, threadId, userId }) : undefined;
+        // A continuation of the owner's own turn takes a teammate's message as its first run did; a latched one says so on its stream.
+        const opensToTeammates =
+            TEAMMATE_STEERING &&
+            options.steerable === true &&
+            config.startedBy === userId &&
+            config.dispatchOrigin !== "outside_agent" &&
+            config.impersonated === false;
+        const steering =
+            options.steerable === true ? createRunSteering(ctx, { latch, streamId, takesTeammates: opensToTeammates, threadId, userId }) : undefined;
+
+        await declareRunTeammateState(ctx, { latched: latch.teammate, open: opensToTeammates, runEpoch: 0, streamId });
         const runOptions = {
             // A fresh-context run's continuation reads from its own prompt, as the run did.
             ...(config.contextFromOrder !== undefined && { contextOptions: { fromOrder: config.contextFromOrder } }),
@@ -2297,7 +2363,7 @@ export const resumeApprovedRun = async (
 
             await afterRun(ctx, {
                 ...(config.memory?.botId && { botId: config.memory.botId }),
-                extractMemory: extractMemory && config.memory !== undefined && memoryOnForOwnerChat(prefs),
+                extractMemory: extractMemory && !latch.teammate && config.memory !== undefined && memoryOnForOwnerChat(prefs),
                 firstTokenTime,
                 organizationId: runOrganizationId,
                 // No prompt here: the steers are what this run took. `quotablePrompt: ""` (not unset) lets a quote come from
@@ -2381,6 +2447,7 @@ export const resumeApprovedRun = async (
                 snapshot: {
                     ...config,
                     ...(stepsLeft !== undefined && { stepsLeft }),
+                    ...(latch.teammate && { teammateSteered: true }),
                     mcpToolFingerprints: toolResult.mcpToolFingerprints,
                     mcpToolOrigins: toolResult.mcpToolOrigins,
                     toolPermissionKeys: toolResult.permissionKeys,

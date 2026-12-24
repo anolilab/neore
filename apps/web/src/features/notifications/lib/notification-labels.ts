@@ -15,6 +15,7 @@ export type NotificationType =
     | "sub_agent"
     | "task"
     | "task_stuck"
+    | "teammate_message"
     | "tool_approval"
     | "trigger"
     | "usage_alert";
@@ -76,6 +77,9 @@ const useNotificationHeadline = (): ((notification: NotificationLike) => string)
                 }
                 case "task_stuck": {
                     return t`A task is stuck`;
+                }
+                case "teammate_message": {
+                    return t`Someone wants to add to your reply`;
                 }
                 case "tool_approval": {
                     return t`A tool call needs your approval`;

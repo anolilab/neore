@@ -8,6 +8,7 @@ import { vHostState } from "../../acp/validators";
 import { patchThread } from "../../agent/table-writes";
 import { orgReaderStreamBody } from "../../agent/org-reader-projection";
 import { meetsThreadPermission, resolveThreadReadAccess } from "../../agent/thread-read-access";
+import { TEAMMATE_STEERING } from "../../env";
 import { threadForViewer } from "../../agent/threads";
 import { vThreadDoc } from "../../agent/validators";
 import { endActiveGoals } from "../goals/rows";
@@ -15,6 +16,8 @@ import { optionalAuthQuery } from "../../lib/crpc";
 import { MAX_LENGTH } from "../../lib/validators";
 import { throwThreadLocked } from "../../lib/thread-lock";
 import { mayStopPartWay } from "../lib/pausable";
+import { heldForOwner, steersOfSender } from "../lib/held-steer";
+import { viewText } from "../lib/sensitive-terms";
 import { deliveredSteerIds, type SteerEntry } from "../lib/steer-queue";
 import { discardPausedThreadSecrets } from "../lib/secret-requests";
 import { liveTextVisibleTo } from "../lib/shared-thread-live";
@@ -268,10 +271,12 @@ export const createStreamWithMessage = internalMutation
  *
  * LIVE, so it re-runs whenever `persistentStreams` is written. Its answer
  * changes when a stream starts or ends, and when a steered message is
- * delivered (`deliveredSteerIds`). Besides those, the row is written only by
- * steering (`chat/steering.ts`: `steerRun`, `withdrawSteer`, `deliverSteers`),
- * a few writes per run, bounded by `MAX_STEERS_PER_RUN` and the withdrawals —
- * each one re-runs this for every viewer. `addChunk` keeps the chunk position
+ * delivered (`deliveredSteerIds`) or a teammate's message is held or answered.
+ * Besides those, the row is written only by steering (`chat/steering.ts`:
+ * `steerRun`, `withdrawSteer`, `deliverSteers`), a few writes per run, bounded
+ * by `MAX_STEERS_PER_RUN` and the withdrawals, and by `chat/teammate-steering.ts`,
+ * whose `ackHeldSteer` writes every few seconds while the owner's client shows a
+ * held message — each one re-runs this for every viewer. `addChunk` keeps the chunk position
  * on the chunks, not on this row: no per-token write may land here, or every
  * token re-runs this for every viewer.
  */
@@ -308,8 +313,38 @@ export const getActiveStreamForThread = optionalAuthQuery
                  * the composer to retire their chips. The run's own user only.
                  */
                 deliveredSteerIds: v.optional(v.array(v.string())),
+                /**
+                 * Messages teammates propose for this reply (`chat/teammate-steering.ts`), waiting for the owner's say. The
+                 * owner of their own reply only; a sender's sensitive terms read as the label.
+                 */
+                heldSteers: v.optional(
+                    v.array(
+                        v.object({
+                            acceptedAt: v.optional(v.number()),
+                            authorId: v.string(),
+                            id: v.string(),
+                            seenAt: v.optional(v.number()),
+                            text: v.string(),
+                            windowMs: v.number(),
+                        }),
+                    ),
+                ),
                 /** A coding agent's turn only (`acp/`): where the host is with it. */
                 hostState: v.optional(vHostState),
+                /** What became of the messages the viewer proposed for someone else's reply. Their own only. */
+                ownSteers: v.optional(
+                    v.array(
+                        v.object({
+                            /** The veto window while the owner is looking (`lib/held-steer.ts#vetoTime`); absent while no time runs. */
+                            confirmedAt: v.optional(v.number()),
+                            freshForMs: v.optional(v.number()),
+                            remainingMs: v.optional(v.number()),
+                            status: v.union(v.literal("delivered"), v.literal("held"), v.literal("lapsed"), v.literal("vetoed"), v.literal("withdrawn")),
+                            steerId: v.string(),
+                            windowMs: v.optional(v.number()),
+                        }),
+                    ),
+                ),
                 /** `false`: a reply of this kind cannot stop part-way (`chat/run-pause.ts`), so no Pause is offered. */
                 pausable: v.optional(v.literal(false)),
                 /** The run is waiting out a provider's rate limit and resumes by itself at `retryAt` (`lib/rate-limit-pause.ts`). */
@@ -323,6 +358,8 @@ export const getActiveStreamForThread = optionalAuthQuery
                  */
                 startedBy: v.optional(v.string()),
                 streamId: v.id("persistentStreams"),
+                /** Someone else's reply that takes a message from this viewer (`chat/teammate-steering.ts#proposeSteer`). */
+                takesTeammates: v.optional(v.literal(true)),
             }),
             v.null(),
         ),
@@ -351,10 +388,32 @@ export const getActiveStreamForThread = optionalAuthQuery
         }
 
         const delivered = stream.userId === ctx.user?.userId ? deliveredSteerIds(stream.steers as SteerEntry[] | undefined) : [];
+        const viewerId = ctx.user?.userId;
+        const member = access.kind === "full" && access.via !== "organization" ? viewerId : undefined;
+        const held =
+            member !== undefined && stream.userId === member && access.thread.userId === member
+                ? heldForOwner(stream.steers as SteerEntry[] | undefined).map((entry) => {
+                      return { ...entry, text: viewText(entry.text) };
+                  })
+                : [];
+        const proposed = member !== undefined && stream.userId !== member ? steersOfSender(stream.steers as SteerEntry[] | undefined, member, ctx.now) : [];
+        // What the sender's composer goes by; `proposeSteer` decides. A goal, an open request or a lock still refuses there.
+        const takesTeammates =
+            TEAMMATE_STEERING &&
+            stream.openToTeammates === true &&
+            member !== undefined &&
+            stream.userId !== member &&
+            access.kind === "full" &&
+            meetsThreadPermission(access.permission, "write") &&
+            stream.pause === undefined &&
+            stream.pauseRequestedAt === undefined;
 
         return {
             streamId: stream._id,
             ...(delivered.length > 0 && { deliveredSteerIds: delivered }),
+            ...(held.length > 0 && { heldSteers: held }),
+            ...(proposed.length > 0 && { ownSteers: proposed }),
+            ...(takesTeammates && { takesTeammates: true as const }),
             ...(stream.hostState !== undefined && { hostState: stream.hostState }),
             ...(stream.pauseRequestedAt !== undefined && { pauseRequested: true as const }),
             // Told to those who could pause: it is derived from the owner's run settings, which an organization reader is not sent.

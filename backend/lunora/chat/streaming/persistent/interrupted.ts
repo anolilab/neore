@@ -22,6 +22,7 @@ import { interruptionMessage, planInterruption, RUN_STALE_MS, RUN_WATCH_MS, RUN_
 import { recordPausedRunUsage } from "../../lib/pause-usage";
 import { recordRunEnd } from "../../../public-api/events-log";
 import { assertCurrentRun, assertRunHeld, epochOf, RUN_REPLACED } from "../../lib/run-epoch";
+import { lapseHeldSteers } from "../../lib/held-steer";
 import type { SteerEntry } from "../../lib/steer-queue";
 import { runStreamingAgentFields } from "../../lib/streaming-run-args";
 import { endPausedRun, enqueueRunResume, isEmptyPlaceholder, isLiveStream, isSuperseded, removeEmptyPending, STREAM_TTL_MS } from "./library";
@@ -259,6 +260,8 @@ const vVerdict = v.union(
         steers: v.optional(
             v.array(v.object({ messageId: v.string(), notTyped: v.optional(v.boolean()), sentAt: v.optional(v.number()), textLength: v.optional(v.number()) })),
         ),
+        /** The reply took a teammate's message, or answered a row that holds one: nothing of it is mined (`lib/run-latch.ts`). */
+        teammateLatched: v.optional(v.boolean()),
         threadId: v.string(),
         timeZone: v.optional(v.string()),
         userId: v.string(),
@@ -409,6 +412,7 @@ export const inspectRun = internalMutation
                 ...(pausedRun.skill && { skill: pausedRun.skill }),
                 ...(steerRowIds.length > 0 && { steerRowIds }),
                 ...(steers.length > 0 && { steers }),
+                ...(stream.teammateLatched === true && { teammateLatched: true }),
                 threadId: stream.threadId,
                 ...(pausedRun.timeZone && { timeZone: pausedRun.timeZone }),
                 userId: stream.userId,
@@ -435,7 +439,10 @@ export const inspectRun = internalMutation
             status: 0,
         };
 
+        const heldLapsed = lapseHeldSteers(stream.steers as SteerEntry[] | undefined);
+
         await patchRow(ctx.db, "persistentStreams", stream, {
+            ...(heldLapsed && { steers: heldLapsed }),
             beatAt: now,
             expiresAt: Math.max(stream.expiresAt, now + STREAM_TTL_MS),
             interruptions,

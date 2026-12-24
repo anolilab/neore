@@ -1427,6 +1427,10 @@ msgstr "{label} quitado de destacados"
 msgid "{label}, {count}"
 msgstr "{label}, {count}"
 
+#: src/features/chat/thread/teammate-steer-panel.tsx
+#~ msgid "{left, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
+#~ msgstr "{left, plural, one {Se añadirá en el siguiente paso dentro de # segundo, salvo que lo impidas.} other {Se añadirá en el siguiente paso dentro de # segundos, salvo que lo impidas.}}"
+
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "{maxReviewers, plural, one {Request at most # reviewer at a time.} other {Request at most # reviewers at a time.}}"
 msgstr "{maxReviewers, plural, one {Solicita como máximo # revisor a la vez.} other {Solicita como máximo # revisores a la vez.}}"
@@ -1547,6 +1551,10 @@ msgstr "No se pudo acceder a {name}"
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} could not read the files."
 msgstr "{name} no pudo leer los archivos."
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "{name} did not add your message to their reply, so it was not sent."
+msgstr "{name} no añadió tu mensaje a su respuesta, así que no se envió."
 
 #: src/features/projects/components/computer-rule-file-import.tsx
 msgid "{name} did not answer in time. Open the desktop app on it and try again."
@@ -1722,6 +1730,10 @@ msgstr "{rowsNeeded, plural, one {Necesitamos # fila adicional para pegar todo e
 msgid "{secondLabel} ×{secondCount}"
 msgstr "{secondLabel} ×{secondCount}"
 
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "{seconds, plural, one {Added at the next step after # second unless you stop it.} other {Added at the next step after # seconds unless you stop it.}}"
+msgstr ""
+
 #: src/features/chat/thread/media-run-settings.tsx
 msgid "{seconds}s"
 msgstr "{seconds} s"
@@ -1860,6 +1872,14 @@ msgstr "{unreadableCount, plural, one {No se pudo leer # archivo: ya no está en
 msgid "{userName} is editing"
 msgstr "{userName} está editando"
 
+#: src/features/settings/components/account/teammate-steer-window-row.tsx
+msgid "{value, plural, one {After # second} other {After # seconds}}"
+msgstr "{value, plural, one {Tras # segundo} other {Tras # segundos}}"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "{wait, plural, one {It is added after # second unless you stop it.} other {It is added after # seconds unless you stop it.}}"
+msgstr "{wait, plural, one {Se añadirá tras # segundo, salvo que lo impidas.} other {Se añadirá tras # segundos, salvo que lo impidas.}}"
+
 #: ../../packages/ui/src/components/tiptap-editor.tsx
 msgid "{wordCount, plural, one {# word} other {# words}}"
 msgstr "{wordCount, plural, one {# palabra} other {# palabras}}"
@@ -1936,6 +1956,10 @@ msgstr "+{moreLines} líneas más"
 #: src/features/settings/components/chat/mcp/status-indicator.tsx
 msgid "+{remaining} more"
 msgstr "+{remaining} más"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "<0/> wants to add to your reply:"
+msgstr "<0/> quiere añadir a tu respuesta:"
 
 #: src/features/tasks/components/task-run-notice.tsx
 #: src/features/tasks/components/task-skipped-slot.tsx
@@ -3215,6 +3239,10 @@ msgstr "Añadir nota"
 #: src/features/workflow/types/index.ts
 msgid "Add notes and annotations to the canvas"
 msgstr "Añade notas y anotaciones al lienzo"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Add now"
+msgstr "Añadir ahora"
 
 #: src/features/workflow/components/nodes/node-connect-button.tsx
 msgid "Add output node"
@@ -9892,6 +9920,10 @@ msgstr "Aplicaciones sensibles al coste que necesitan la fiabilidad de la IA de 
 msgid "Costa Rica"
 msgstr "Costa Rica"
 
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Could not add the message."
+msgstr "No se pudo añadir el mensaje."
+
 #: src/features/devices/components/devices-settings.tsx
 msgid "Could not add the server."
 msgstr "No se pudo añadir el servidor."
@@ -10555,6 +10587,10 @@ msgstr "No se pudo iniciar la prueba."
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not stop the conversation"
 msgstr "No se pudo detener la conversación"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Could not stop the message. Stop the reply to keep it out."
+msgstr "No se pudo descartar el mensaje. Detén la respuesta para que no entre."
 
 #: src/features/chat/core/utils/owner-run-refusal.ts
 msgid "Could not stop the reply. Please try again."
@@ -12739,6 +12775,10 @@ msgstr "No se repite"
 #: src/features/chat/core/utils/language-utilities.ts
 msgid "Dominican Republic"
 msgstr "República Dominicana"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Don't add"
+msgstr "No añadir"
 
 #: src/features/auth/components/auth/auth-card.tsx
 msgid "Don't have an account?"
@@ -26465,6 +26505,10 @@ msgstr ""
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
 msgstr "Usa solo proveedores que garanticen cero retención de datos: tus prompts nunca se almacenan."
 
+#: src/features/settings/components/account/teammate-steer-window-row.tsx
+msgid "Only when I add it"
+msgstr "Solo cuando yo lo añada"
+
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "Only when it contains (optional)"
 msgstr "Solo cuando contenga (opcional)"
@@ -32420,6 +32464,10 @@ msgstr "Guardado: el asistente puede usarlo una vez, en esta respuesta"
 msgid "Saved as preset"
 msgstr "Guardado como preajuste"
 
+#: src/features/settings/components/account/account-settings.tsx
+msgid "Saved how long you have to stop a teammate's message"
+msgstr "Guardado el tiempo que tienes para descartar el mensaje de un compañero"
+
 #: src/features/admin/components/changed-by-admin-mark.tsx
 msgid "Saved logins stay off for it until you keep it as yours."
 msgstr "Los inicios de sesión guardados siguen desactivados para esto hasta que lo conserves como tuyo."
@@ -34871,6 +34919,10 @@ msgstr "Otra persona tiene el control de este navegador."
 msgid "Someone else has to accept your change."
 msgstr "Otra persona tiene que aceptar tu cambio."
 
+#: src/features/notifications/lib/notification-labels.ts
+msgid "Someone wants to add to your reply"
+msgstr "Alguien quiere añadir algo a tu respuesta"
+
 #: src/components/error-boundary.tsx
 #: src/components/settings/settings-tab-error.tsx
 #: src/features/pages/components/page-share-dialog.tsx
@@ -36932,6 +36984,10 @@ msgstr "Ajustes del equipo"
 msgid "Team settings updated successfully"
 msgstr "Ajustes del equipo actualizados correctamente"
 
+#: src/features/settings/components/account/teammate-steer-window-row.tsx
+msgid "Teammates' messages into your reply"
+msgstr "Mensajes de compañeros en tu respuesta"
+
 #: src/components/organization-switcher.tsx
 #: src/features/auth/components/team/teams-card.tsx
 #: src/features/layout/lib/dashboard-page-names.ts
@@ -37863,6 +37919,10 @@ msgstr "El chat se bifurcó."
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "El chat ya no estará fijado. Puedes volver a fijarlo desde la lista."
+
+#: src/features/chat/thread/composer-prompt-queue.tsx
+msgid "The chat's owner did not add your message to their reply, so it was not sent."
+msgstr "El propietario del chat no añadió tu mensaje a su respuesta, así que no se envió."
 
 #: src/features/chat/thread/paused-banner.tsx
 msgid "The chat’s owner paused this bot. You can send again when they resume it."
@@ -43280,6 +43340,10 @@ msgstr "Esperando al agente…"
 msgid "Waiting for the owner"
 msgstr "Esperando al propietario"
 
+#: src/features/chat/thread/teammate-wait-label.tsx
+msgid "Waiting for the owner ({seconds} s):"
+msgstr "Esperando al propietario ({seconds} s):"
+
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Waiting for the owner to answer"
 msgstr "Esperando la respuesta del propietario"
@@ -43287,6 +43351,10 @@ msgstr "Esperando la respuesta del propietario"
 #: src/features/chat/thread/tool-approval.tsx
 msgid "Waiting for the owner to approve"
 msgstr "Esperando la aprobación del propietario"
+
+#: src/features/chat/thread/teammate-wait-label.tsx
+msgid "Waiting for the owner:"
+msgstr "Esperando al propietario:"
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Waiting for this computer…"
@@ -43333,6 +43401,14 @@ msgstr "Esperando tu aprobación"
 #: src/features/tasks/components/task-card.tsx
 msgid "Waits on: {0}"
 msgstr "Espera a: {0}"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Waits until you add it."
+msgstr "Espera hasta que lo añadas."
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Waits until you have seen all of it, or you add it."
+msgstr "Espera hasta que lo hayas visto entero o lo añadas."
 
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "Wake up at"
@@ -43777,6 +43853,10 @@ msgstr "Si se configura, solo se usarán estos proveedores. Déjalo vacío para 
 msgid "When should the assistant use this skill?"
 msgstr "¿Cuándo debe usar el asistente esta habilidad?"
 
+#: src/features/settings/components/account/teammate-steer-window-row.tsx
+msgid "When someone you share a chat with adds a message to your running reply, you see it first and can stop it. It is added only while you are looking at the chat."
+msgstr "Cuando alguien con quien compartes un chat añade un mensaje a tu respuesta en curso, lo ves primero y puedes descartarlo. Solo se añade mientras estás mirando el chat."
+
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "When to delegate"
 msgstr "Cuándo delegar"
@@ -43923,6 +44003,10 @@ msgstr "Ampliamente utilizado para cargas de trabajo de producción"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx
 msgid "Width"
 msgstr "Ancho"
+
+#: src/features/chat/thread/teammate-steer-panel.tsx
+msgid "Will be added at the reply's next step."
+msgstr "Se añadirá en el siguiente paso de la respuesta."
 
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Will be added switched off"
@@ -44900,6 +44984,10 @@ msgstr "Tu mensaje cambió mientras se subían los archivos, así que no se envi
 #: src/features/chat/core/context/chat-context.tsx
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "Tu mensaje contiene contenido inapropiado y no se puede enviar."
+
+#: src/features/chat/thread/composer-input.tsx
+msgid "Your message is too long to add to someone else's reply. It will be sent after it."
+msgstr "Tu mensaje es demasiado largo para añadirlo a la respuesta de otra persona. Se enviará después."
 
 #: src/features/chat/guest-links/guest-page.tsx
 msgid "Your message waits for the owner of this conversation. Nothing happens until they send it."

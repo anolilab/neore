@@ -8,8 +8,11 @@ import type { MutationCtx } from "../../_generated/server";
 
 const PAGE_SIZE = 100;
 
+/** Waiting for the run, or for the owner's say (`held-steer.ts`): the two states that hold text. */
+const holdsText = (entry: { status: string }): boolean => entry.status === "queued" || entry.status === "held";
+
 /**
- * Drops every still-queued steer on the thread's streams, a page at a time in
+ * Drops every still-waiting steer on the thread's streams, a page at a time in
  * one mutation. Delivered entries hold no text and stay. Sequential: the
  * patches are audited writes.
  */
@@ -24,10 +27,10 @@ export const dropQueuedSteersForThread = async (ctx: Pick<MutationCtx, "db">, th
             .paginate({ cursor, numItems: PAGE_SIZE });
 
         for (const stream of page.page) {
-            const queued = stream.steers?.filter((entry) => entry.status === "queued") ?? [];
+            const queued = stream.steers?.filter((entry) => holdsText(entry)) ?? [];
 
             if (queued.length > 0) {
-                await ctx.db.patch("persistentStreams", stream._id, { steers: (stream.steers ?? []).filter((entry) => entry.status !== "queued") });
+                await ctx.db.patch("persistentStreams", stream._id, { steers: (stream.steers ?? []).filter((entry) => !holdsText(entry)) });
                 dropped += queued.length;
             }
         }
