@@ -947,6 +947,59 @@ describe("runStreamingAgent: a chat the owner archives while it replies", () => 
 
         expect(thread).toMatchObject({ awaitingInput: "approval", status: "active" });
     });
+
+    // The request is recorded, and has brought the chat back, before the run writes its status.
+    it("stays archived when the owner archives it again after the request appeared", async () => {
+        toolsState.allowTools = true;
+        toolsState.tools = {
+            dangerous: {
+                description: "needs approval",
+                execute: async () => "ok",
+                inputSchema: jsonSchema({ properties: {}, type: "object" }),
+                needsApproval: true,
+            },
+        };
+        modelState.model = scriptedModel([toolCallStep("dangerous", "call-1")]);
+
+        const finish = vi.mocked(finishRun).getMockImplementation()!;
+
+        vi.mocked(finishRun).mockImplementationOnce(async (...args) => {
+            const finished = await finish(...args);
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(archiveThread, { threadId: ids.threadId }));
+
+            return finished;
+        });
+
+        await run();
+
+        const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", ids.threadId as never));
+
+        expect(thread).toMatchObject({ awaitingInput: "approval", status: "archived" });
+    });
+
+    // The trash keeps the status, so a restore brings back what the run's end left there.
+    it("stays archived when the chat is archived and trashed before the reply pauses", async () => {
+        toolsState.allowTools = true;
+        toolsState.tools = {
+            dangerous: {
+                description: "needs approval",
+                execute: async () => "ok",
+                inputSchema: jsonSchema({ properties: {}, type: "object" }),
+                needsApproval: true,
+            },
+        };
+        modelState.model = scriptedModel([toolCallStep("dangerous", "call-1")], async () => {
+            await harness.run(async (ctx: any) => await ctx.runMutation(archiveThread, { threadId: ids.threadId }));
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", ids.threadId as never, { deleted: true, deletedAt: Date.now() }));
+        });
+
+        await run();
+
+        const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", ids.threadId as never));
+
+        expect(thread).toMatchObject({ awaitingInput: "approval", deleted: true, status: "archived" });
+    });
 });
 
 describe("runStreamingAgent: a redelivered job", () => {

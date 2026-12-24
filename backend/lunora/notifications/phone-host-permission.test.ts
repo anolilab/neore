@@ -43,6 +43,7 @@ const { applyHostEvents, raiseHostPermissionAlert, recordOpenedRunner } = await 
 const { parseHostPermissionKey } = await import("../acp/lib/host-permission-key");
 const { hostPermissionPushNames } = await import("./phone-content");
 const { phoneMessage } = await import("./phone-delivery");
+const { archiveThread } = await import("../agent/threads");
 
 registerModule(registry, "acp_calls", await import("../acp/calls"));
 registerModule(registry, "acp_ingest", await import("../acp/ingest"));
@@ -143,6 +144,33 @@ describe("the phone alert for a host-run thread's pause", () => {
         });
 
         expect(await names(stream._id, threadId)).toMatchObject({ canApprove: false, requestId: "r1" });
+    });
+
+    // The alert's own write brings the chat back: the push it schedules drops an archived chat.
+    it("still alerts for a chat archived while its turn ran", async () => {
+        const { stream, threadId } = await waiting();
+        const thread = async () => await run(async (ctx) => await ctx.db.get("threads", threadId as never));
+
+        await run(async (ctx) => await ctx.runMutation(archiveThread, { threadId }));
+
+        expect(await names(stream._id, threadId)).toBeNull();
+
+        await run(async (ctx) => await ctx.runMutation(raiseHostPermissionAlert, { pauseSeq: 0, requestId: "r1", streamId: stream._id }));
+
+        await expect(thread()).resolves.toMatchObject({ status: "running" });
+        expect(await names(stream._id, threadId)).toMatchObject({ requestId: "r1" });
+    });
+
+    it("leaves a chat archived again alone when the alert runs twice", async () => {
+        const { stream, threadId } = await waiting();
+        const alert = async () =>
+            await run(async (ctx) => await ctx.runMutation(raiseHostPermissionAlert, { pauseSeq: 0, requestId: "r1", streamId: stream._id }));
+
+        await alert();
+        await run(async (ctx) => await ctx.runMutation(archiveThread, { threadId }));
+        await alert();
+
+        await expect(run(async (ctx) => await ctx.db.get("threads", threadId as never))).resolves.toMatchObject({ status: "archived" });
     });
 
     it("answers nothing once the request is answered", async () => {

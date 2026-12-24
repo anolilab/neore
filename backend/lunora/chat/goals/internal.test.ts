@@ -225,6 +225,18 @@ describe("recordGoalVerdict", () => {
         expect((await read(threadId)).status).toBe("archived");
     });
 
+    it("ends the goal instead of reopening a chat archived mid-round with another one", async () => {
+        const goalId = await start();
+
+        await run(archiveThread, { threadId });
+
+        expect(await review(goalId, 1, { met: false })).toEqual({ outcome: "ended" });
+        expect(await read(goalId)).toMatchObject({ status: "stopped", stopReason: "user" });
+        expect((await read(threadId)).status).toBe("archived");
+        expect(await count("persistentStreams")).toBe(0);
+        expect(chargeRound).not.toHaveBeenCalled();
+    });
+
     it("stops when the reviewer says the goal is met, and gives the thread back", async () => {
         const goalId = await start();
         const outcome = await review(goalId, 1, { met: true, reason: "The report is written." });
