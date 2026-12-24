@@ -18,8 +18,6 @@
  */
 import type { Infer, TriggerBuilder } from "lunorash/server";
 
-import type { Id } from "../_generated/dataModel";
-
 import { scheduleOrLog } from "./trigger-schedule";
 import type { vThreadStatus } from "./validators";
 
@@ -68,7 +66,7 @@ export const mergedArchiveTriggers = (t: TriggerBuilder) => {
                 context,
                 "[agent/merged-archive] Could not schedule the archive of a chat whose reply ended:",
                 (internal) => internal.agent.auto_archive.archiveOwedMergesAfterReply,
-                { threadId: event.id as Id<"threads"> },
+                { threadId: event.id },
                 { shardKey: doc.userId },
             );
         }),

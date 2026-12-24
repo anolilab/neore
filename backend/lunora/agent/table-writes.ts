@@ -174,9 +174,9 @@ export const takeThreadRunSeq = async (db: Database, threadId: Id<"threads">): P
  * The one writer of a thread's run state; `agent/threads.ts#updateThread` delegates here. A write that ends a pause or records a
  * reply removes `awaitingInput` (`patchesWithoutAwaitingInput`); a write that pauses for the owner or fails (`failed`: the run
  * failed in place, whatever status the thread goes back to) removes `snoozedUntil`. Each removal is in the same write as its cause.
- * `keepArchived` is for a run's end: a chat archived meanwhile keeps its status, and the rest of the write applies.
  * A wake also stamps `snoozeChosenAt`, snoozed or not, so a snooze chosen before it and delivered after it changes nothing. The stamp
  * is the server's now, or just past the stored one when a client clock put that ahead, so a redelivered choice cannot re-hide the thread.
+ * `keepArchived` is for a run's end: a chat archived meanwhile keeps its status, and the rest of the write applies.
  */
 export const patchThread = async (
     db: Database,
