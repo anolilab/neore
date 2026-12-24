@@ -5,6 +5,7 @@
  * policy. Nothing here imports the router, `react-dom`, or the generated `api`;
  * the browser pieces (the shared session read, the auth client) stay in the app.
  */
+export * from "./attachment-type";
 export * from "./auth-errors";
 export * from "./browser-control";
 export * from "./host-send";

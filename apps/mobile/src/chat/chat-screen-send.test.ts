@@ -8,12 +8,15 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const screen = readFileSync(fileURLToPath(new URL("../../app/chat/[threadId].tsx", import.meta.url)), "utf8");
+const press = readFileSync(fileURLToPath(new URL("attachments/send-with-attachments.ts", import.meta.url)), "utf8");
 const STOPS_AFTER_START = /if \(isStoppedAfterStart\(\{ controller, ids: \{ assistant: assistantId, user: userId \}, sendSession \}\)\) \{\s*return;\s*\}/u;
 const MOVES_ROUTE_ONLY_UNSTOPPED = /if \(shouldMoveRoute\(routeThreadId, started\.threadId, controller\.signal\)\) \{\s*router\.setParams\(\{ threadId: started\.threadId \}\);/u;
 
 describe("the chat screen's send", () => {
     it("sends the composer as the last write left it, not as the render saw it", () => {
-        expect(screen).toContain("const prompt = fixed ?? (from ? from.prompt : draft.get().trim());");
+        // The press reads the store itself, before anything is awaited, and the screen sends what it is handed.
+        expect(press).toContain("const written = { draftFrom: draft.draftFrom(), text: draft.get() };");
+        expect(screen).toContain("message.text.trim()");
         expect(screen).not.toContain("const prompt = draft.trim();");
     });
 
