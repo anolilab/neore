@@ -18,6 +18,14 @@ describe(matchesWithinWords, () => {
         expect(matchesWithinWords("PDF Totals", "pdf tot")).toBe(true);
     });
 
+    it("asks for a quoted phrase as written, beside the other words", () => {
+        expect(matchesWithinWords("Rollout date for billing", '"rollout date"')).toBe(true);
+        expect(matchesWithinWords("Date of the rollout", '"rollout date"')).toBe(false);
+        expect(matchesWithinWords("Rollout date for billing", 'billing "rollout date"')).toBe(true);
+        expect(matchesWithinWords("Rollout date for docs", 'billing "rollout date"')).toBe(false);
+        expect(matchesWithinWords("Rollout date for docs", '"rollout da')).toBe(true);
+    });
+
     it("matches everything for an empty query, and nothing for a term the label lacks", () => {
         expect(matchesWithinWords("Anything", " ".repeat(3))).toBe(true);
         expect(matchesWithinWords("PDF totals off by one", "the invoice bug")).toBe(false);

@@ -79,6 +79,72 @@ const search = async (harness: ReturnType<typeof lunoraTest>) => {
     return result.page as { _id: string; relevantMessages: { _id: string }[] }[];
 };
 
+describe("a quoted phrase and sub-agent chats", () => {
+    const insertThread = (context: any, fields: { summary?: string; tags?: string[]; title: string }) =>
+        context.db.insert("threads", { model: "gpt-4o", status: "active", userId: OWNER, ...fields });
+    const page = async (harness: ReturnType<typeof lunoraTest>, procedure: unknown, searchQuery: string, numberItems = 10): Promise<any[]> => {
+        const result: any = await harness
+            .withIdentity({ userId: OWNER } as never)
+            .query(procedure as never, { paginationOpts: { cursor: null, numItems: numberItems }, searchQuery } as never);
+
+        return result.page;
+    };
+
+    it("finds only messages and titles that hold the quoted words together", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                const together = await insertThread(context, { title: "Rollout date for billing" });
+                const apart = await insertThread(context, { summary: "Which rollout date to pick", title: "Date of the rollout" });
+
+                await insertThread(context, { title: "The date, then the rollout" });
+                await insertMessage(context, together, 0, undefined, "The rollout date moved to Friday");
+                await insertMessage(context, apart, 0, undefined, "The date of the rollout moved");
+            });
+
+            const messages = await page(harness, searchMessages, '"rollout date"');
+            const threads = await page(harness, searchThreads, '"rollout date"');
+
+            expect(messages.map((thread) => thread.title)).toEqual(["Rollout date for billing"]);
+            // The second is found by its summary, whose words stand together.
+            expect(threads.map((thread) => thread.title)).toEqual(["Rollout date for billing", "Date of the rollout"]);
+            expect(await page(harness, searchThreads, "rollout date")).toHaveLength(3);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("lists the person's own chat first when their sub-agents' chats fill the page and the index window", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                // The index ranks a short text higher, so the sub-agents' chats take its first window.
+                for (let i = 0; i < 6; i += 1) {
+                    const child = await insertThread(context, { tags: ["sub-agent"], title: "needle" });
+
+                    await insertMessage(context, child, 0);
+                    await insertMessage(context, child, 1);
+                }
+
+                const own = await insertThread(context, { tags: ["chat"], title: "Where the needle went after the move" });
+
+                await insertMessage(context, own, 0, undefined, "Where did the needle go after the move?");
+            });
+
+            for (const procedure of [searchThreads, searchMessages]) {
+                const [first] = await page(harness, procedure, "needle", 1);
+
+                expect(first?.title).toBe("Where the needle went after the move");
+                expect(await page(harness, procedure, "needle", 20)).toHaveLength(7);
+            }
+        } finally {
+            harness.close();
+        }
+    });
+});
+
 describe("searchMessages", () => {
     it("skips a trashed thread and a reply from an inactive branch", async () => {
         const harness = lunoraTest(schema as never);

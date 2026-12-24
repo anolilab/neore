@@ -77,7 +77,8 @@ import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { viaAdminOf } from "../sharing-history/record";
 import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { readChildThreads } from "./lib/child-threads";
-import { capSearchTerms, hasCjkPair, matchesQueryTerms, queryTerms } from "./lib/search-terms";
+import { withoutQuotes } from "./lib/search-phrases";
+import { capSearchTerms, hasCjkPair, matchesPhrases, matchesQueryTerms, phraseTermsOf, queryTerms } from "./lib/search-terms";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
 import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
 import { type TypedPromptRow, vMessageDoc, vThreadDoc, vThreadDocFields as vThreadDocumentFields } from "../agent/validators";
@@ -144,6 +145,7 @@ import {
     falVideoOptionInput,
 } from "./lib/fal-reference-mapping";
 import { getAgentForUser } from "./lib/thread-helpers";
+import { isChildRunThread, ownChatsFirst } from "./lib/typed-chat-kind";
 import { assertStartClaimHeld, recordStartSaved, vStartClaim } from "./start-claim";
 import { savePromptInTransaction } from "./lib/save-prompt";
 import { statelessPromptWithNote } from "./lib/voice-note";
@@ -3436,9 +3438,9 @@ export const searchThreads = liteAuthQuery
                     userId,
                 });
 
-                const query = searchQuery.toLowerCase();
+                const query = withoutQuotes(searchQuery).toLowerCase();
                 // A locked chat is never matched: its title and summary are its content.
-                const filteredThreads = allThreads.page.filter((thread) => {
+                const matching = allThreads.page.filter((thread) => {
                     if (isThreadLocked(thread)) {
                         return false;
                     }
@@ -3448,6 +3450,7 @@ export const searchThreads = liteAuthQuery
 
                     return titleMatch || summaryMatch;
                 });
+                const filteredThreads = ownChatsFirst(matching, isChildRunThread);
 
                 const startIndex = paginationOpts.cursor ? filteredThreads.findIndex((t) => t._id === paginationOpts.cursor) + 1 : 0;
                 const endIndex = Math.min(startIndex + paginationOpts.numItems, filteredThreads.length);
@@ -3518,16 +3521,20 @@ export const searchMessages = authQuery
 
         const text = searchQuery.trim();
 
+        const phrases = phraseTermsOf(searchQuery);
+
         // The index returns its best `limit` hits before the branch filter runs, so inactive replies
         // can fill the window and hide a displayable hit behind them. Widen the window while hits
         // were dropped and the page is not yet full.
         const collect = async (limit: number) => {
-            const { filled, messages: searchResults } = await context.runQuery(internal.agent.messages.textSearch, {
+            const { filled, messages: indexHits } = await context.runQuery(internal.agent.messages.textSearch, {
                 limit,
                 searchAllMessagesForUserId: userId,
                 text,
             });
 
+            // The index finds the words anywhere in a message; a quoted phrase wants them together.
+            const searchResults = indexHits.filter((message) => matchesPhrases(message.text, phrases));
             const threadIds = [...new Set(searchResults.map((message) => message.threadId))];
 
             // Batch fetch all threads in parallel to avoid N+1 queries
@@ -3589,10 +3596,10 @@ export const searchMessages = authQuery
         let window = SEARCH_WINDOW;
         let { filled, found: threadsWithMessages } = await collect(window);
 
-        // Widen only while the caller's page is short of threads: a full index window whose survivors
-        // already fill the page needs no second pass. `filled` stops the loop once the index has nothing
+        // Widen only while the caller's page is short of their own chats: a full index window whose survivors
+        // already fill the page needs no second pass. A sub-agent's chat does not count, so it cannot fill the window unseen. `filled` stops the loop once the index has nothing
         // more to give: a repeat would redo the fetches and the path walks for the same rows.
-        while (filled && threadsWithMessages.length < paginationOpts.numItems && window < SEARCH_WINDOW_MAX) {
+        while (filled && threadsWithMessages.filter((thread) => !isChildRunThread(thread)).length < paginationOpts.numItems && window < SEARCH_WINDOW_MAX) {
             window *= 4;
             ({ filled, found: threadsWithMessages } = await collect(window));
         }
@@ -3608,6 +3615,7 @@ export const searchMessages = authQuery
 
             return b._creationTime - a._creationTime;
         });
+        threadsWithMessages = ownChatsFirst(threadsWithMessages, isChildRunThread);
 
         const startIndex = paginationOpts.cursor ? threadsWithMessages.findIndex((t) => t._id === paginationOpts.cursor) + 1 : 0;
         const endIndex = Math.min(startIndex + paginationOpts.numItems, threadsWithMessages.length);
@@ -3704,12 +3712,13 @@ export const searchSentPrompts = authQuery
             return { prompts: [], truncated: false };
         }
 
+        const phrases = phraseTermsOf(searchQuery);
         // The index already holds only typed words; this keeps a hit only when they match as the query reads them.
         const typedHits = (hits: ReadonlyArray<TypedPromptRow>) =>
             hits.flatMap((message) => {
                 const prompt = sentPromptOf(message);
 
-                return prompt !== undefined && matchesQueryTerms(prompt.typed, terms) ? [{ ...prompt, message }] : [];
+                return prompt !== undefined && matchesQueryTerms(prompt.typed, terms) && matchesPhrases(prompt.typed, phrases) ? [{ ...prompt, message }] : [];
             });
         // Kept across both windows, so widening looks up only the threads the first window did not reach.
         const threads = new Map<string, ThreadDoc | null>();

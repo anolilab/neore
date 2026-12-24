@@ -13,7 +13,8 @@ import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
 import { MAX_COLLECTED_THREADS_READ, MAX_COLLECTIONS_PER_USER } from "../chat/collections/logic";
-import { capSearchTerms } from "../chat/lib/search-terms";
+import { capSearchTerms, matchesPhrases, phraseTermsOf } from "../chat/lib/search-terms";
+import { isChildRunThread, ownChatsFirst } from "../chat/lib/typed-chat-kind";
 import { scheduleEndSnapshotsForThread, snapshotsEndedAtFor } from "../chat/lib/snapshot-store";
 import { followupDispatchInFlight } from "./followup-suggestions";
 import { threadSharedWithOthers } from "./live-grant";
@@ -1655,13 +1656,14 @@ export const searchThreadsByTitleAndSummary = query
         }
 
         const searched = capSearchTerms(args.query);
+        const phrases = phraseTermsOf(args.query);
         // The rule of the list the short-query scan reads: the same trashed, temporary and organization filters.
         const excludeTemporary = args.excludeTemporary ?? true;
         const listed = (t: Doc<"threads">) =>
             !isHiddenFromThreadList(t, excludeTemporary) && isInOrganizationScope(t, args.organizationId) && !isThreadLocked(t);
 
         // The indexes filter by owner only, so the rules above run on the hits after the index has cut its best `window`. Hits of other
-        // organizations can fill that window and hide the caller's own: widen it while the survivors are short of `limit` and an index
+        // organizations can fill that window and hide the caller's own, and so can the chats of sub-agents: widen it while the person's own survivors are short of `limit` and an index
         // may hold more, as `searchMessages` does.
         let window = args.limit;
 
@@ -1682,7 +1684,7 @@ export const searchThreadsByTitleAndSummary = query
             const combined: Doc<"threads">[] = [];
 
             for (const t of titleMatches) {
-                if (!listed(t)) {
+                if (!listed(t) || !matchesPhrases(t.title, phrases)) {
                     continue;
                 }
 
@@ -1691,15 +1693,20 @@ export const searchThreadsByTitleAndSummary = query
             }
 
             for (const t of summaryMatches) {
-                if (!seen.has(t._id) && listed(t)) {
+                if (!seen.has(t._id) && listed(t) && matchesPhrases(t.summary, phrases)) {
                     combined.push(t);
                 }
             }
 
             const indexExhausted = titleMatches.length < window && summaryMatches.length < window;
 
-            if (combined.length >= args.limit || indexExhausted || window >= THREAD_SEARCH_WINDOW_MAX) {
-                return combined.slice(0, args.limit).map((item) => publicThread(item));
+            // Only the person's own chats fill the page: the ones their sub-agents ran in come after them.
+            const isFull = combined.filter((t) => !isChildRunThread(t)).length >= args.limit;
+
+            if (isFull || indexExhausted || window >= THREAD_SEARCH_WINDOW_MAX) {
+                return ownChatsFirst(combined, isChildRunThread)
+                    .slice(0, args.limit)
+                    .map((item) => publicThread(item));
             }
 
             window = Math.min(window * 4, THREAD_SEARCH_WINDOW_MAX);

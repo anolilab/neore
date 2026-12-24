@@ -6,6 +6,8 @@
  * rows to archived threads and never adds rows of its own.
  */
 
+import { phrasesOf, withoutPhrases, withoutQuotes } from "@neore/backend/chat/search-phrases";
+
 export interface PaletteScope {
     /** Thread rows only the archived ones. */
     archived: boolean;
@@ -37,7 +39,15 @@ const foldText = (text: string): string => text.normalize("NFD").replaceAll(/\p{
 
 /** Whether typed text appears in a label, anywhere in it: "voice" matches "Invoice export". Case and accents are ignored. */
 export const matchesWithinWords = (label: string, query: string): boolean => {
-    const needle = foldText(query.trim());
+    const phrases = phrasesOf(query);
+    const folded = foldText(label);
 
-    return needle === "" || foldText(label).includes(needle);
+    // Words in quotes: each phrase must be in the label, and so must what is typed beside them. The marks are never part of either.
+    if (phrases.length > 0) {
+        return [...phrases.map(({ text }) => text), withoutPhrases(query)].every((part) => folded.includes(foldText(part)));
+    }
+
+    const needle = foldText(withoutQuotes(query));
+
+    return needle === "" || folded.includes(needle);
 };
