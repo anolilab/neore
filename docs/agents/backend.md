@@ -406,10 +406,12 @@ to undefined`) although its type accepts it. **`null` is no way out** for a
 - **`__root__` now holds only root work**: the cron tick's `cronRuns`, HTTP-level
   rate limits (per IP / admin seed), and anything an anonymous caller writes.
 - **Scheduler lanes: one SchedulerDO per user shard.** Upstream builds
-  `createScheduler({ namespace })` with no `instanceName` and never defaults a
-  job's `shardKey` (anolilab/lunora#2150) — so without `lib/shard-scheduler.ts` a job scheduled on a
-  user's shard runs on `__root__` and finds none of their rows. That stamping
-  is the load-bearing half. The other half sends each `/schedule` to its TARGET
+  `createScheduler({ namespace })` with no `instanceName`. Lunora itself now
+  defaults a job's `shardKey` to the scheduling shard (anolilab/lunora#2150);
+  `lib/shard-scheduler.ts` still does it for HTTP actions wrapped with
+  `lib/http-shard.ts`, which run in no shard. It cannot tell Lunora's
+  `shardKey: null` (the default shard) from no key at all, so root work names
+  `ROOT_SHARD_KEY`. The other half sends each `/schedule` to its TARGET
   shard's own instance (`shard:<userId>`); root jobs keep `default`. Since
   `@lunora/scheduler@alpha.79` one instance drains up to six jobs at once
   (#793), so this is now isolation — each user gets their own six lanes and

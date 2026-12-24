@@ -40,7 +40,7 @@ const idOf = (value: unknown): string | undefined => {
  * is where Lunora adopts a subscription whose events arrived first and had no
  * reference yet, so the tier is written on whichever of the two lands last.
  */
-export const subscriptionEventOf = (body: string): { customerId?: string; purchaserId?: string; subscriptionId: string } | undefined => {
+export const subscriptionEventOf = (body: string): { customerId?: string; fromCheckout: boolean; purchaserId?: string; subscriptionId: string } | undefined => {
     const event = JSON.parse(body) as {
         eventType?: unknown;
         object?: { customer?: unknown; id?: unknown; metadata?: { purchaserId?: unknown }; subscription?: unknown };
@@ -67,6 +67,7 @@ export const subscriptionEventOf = (body: string): { customerId?: string; purcha
 
     return {
         customerId: idOf(event.object.customer),
+        fromCheckout: event.eventType === "checkout.completed",
         purchaserId: typeof purchaserId === "string" ? purchaserId : undefined,
         subscriptionId,
     };
@@ -95,8 +96,15 @@ export const processCreemWebhook = internalAction
 
         const subscription = await ctx.payments.store.getSubscription("creem", event.subscriptionId);
 
-        // No reference yet: its `checkout.completed` has not arrived, and writes the tier when it does.
+        // No reference yet: its `checkout.completed` has not arrived, and writes the tier when it does. Still none after that event
+        // means the payment package refused the checkout's reference (it carried no token this app recorded), and no later event
+        // sets one: a paid subscription without its plan, to be assigned by hand. The reference is never taken from the metadata,
+        // which a buyer can set.
         if (subscription?.referenceId === "") {
+            if (event.fromCheckout) {
+                billingLogger.error("Creem checkout completed without an owner; its plan is not granted", { subscriptionId: event.subscriptionId });
+            }
+
             return { applied, status: response.status };
         }
 
