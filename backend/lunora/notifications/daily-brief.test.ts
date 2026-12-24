@@ -12,6 +12,21 @@ import { LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import { chargeDailyBrief, claimDailyBrief, loadDailyBriefInputs, runDailyBrief } from "./daily-brief";
 import { checkBriefEligibility, nextBriefRunAt } from "./daily-brief-logic";
 
+const policyReads = vi.hoisted(() => [] as string[]);
+
+vi.mock("../auth/lib/run-settings", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../auth/lib/run-settings")>();
+
+    return {
+        ...original,
+        readRunPolicy: async (...args: Parameters<typeof original.readRunPolicy>) => {
+            policyReads.push(String(args[2]));
+
+            return await original.readRunPolicy(...args);
+        },
+    };
+});
+
 const { generateText, registry, users } = vi.hoisted(() => {
     return { generateText: vi.fn(), registry: new Map<string, unknown>(), users: new Set<string>() };
 });
@@ -90,6 +105,7 @@ beforeEach(async () => {
 afterEach(() => {
     harness.close();
     users.clear();
+    policyReads.length = 0;
     generateText.mockReset();
     vi.useRealTimers();
 });
@@ -260,5 +276,145 @@ describe("a claim outside the morning window", () => {
         await expect(claim()).resolves.toEqual({ claimed: false, reason: "outside_window" });
         expect(briefJobs()).toHaveLength(0);
         expect(await state()).toMatchObject({ scheduledFor: later, scheduledJobId: "job-later" });
+    });
+});
+
+describe("what an organization that limits models owns", () => {
+    type Inputs = {
+        events: { title: string; type: string }[];
+        needsYou: { kind: string; title: string }[];
+        running: { kind: string; title: string }[];
+        threads: string[];
+    };
+
+    const ORG = "org-1";
+    const LIST = JSON.stringify({ models: { allowed: ["some/model"] }, schemaVersion: 1 });
+    const NO_LIST = JSON.stringify({ permissionCap: "ask", schemaVersion: 1 });
+
+    const inputs = async (since = NOW - 60_000): Promise<Inputs> =>
+        await harness.run(
+            async (ctx: any) =>
+                await (loadDailyBriefInputs as unknown as { handler: (ctx: unknown, args: unknown) => Promise<Inputs> }).handler(ctx, { since, userId: USER }),
+        );
+
+    /** The user is a member of ORG, whose policy is `document` (none: no row). */
+    const joinOrganization = async (document?: string) =>
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: USER });
+
+            if (document !== undefined) {
+                await ctx.db.insert("organizationPolicies", { document, organizationId: ORG, revision: 1, schemaVersion: 1, updatedAt: NOW });
+            }
+        });
+
+    /** A personal chat, an organization chat, an organization task and a running sub-agent of the organization chat, each with a notification. */
+    const seedContent = async () =>
+        await harness.run(async (ctx: any) => {
+            const personal = await ctx.db.insert("threads", { status: "regular", title: "Personal plans", updatedAt: NOW - 10, userId: USER });
+            const filed = await ctx.db.insert("threads", { organizationId: ORG, status: "regular", title: "Acme merger", updatedAt: NOW - 20, userId: USER });
+
+            await ctx.db.insert("tasks", {
+                createdAt: NOW,
+                instructions: "i",
+                nextRunAt: NOW,
+                organizationId: ORG,
+                status: "running",
+                title: "Acme audit",
+                updatedAt: NOW,
+                userId: USER,
+            });
+            await ctx.db.insert("subAgentRuns", {
+                createdAt: NOW,
+                depth: 1,
+                dispatchedBy: "lead",
+                organizationId: ORG,
+                parentThreadId: filed,
+                status: "running",
+                task: "Acme diligence",
+                updatedAt: NOW,
+                userId: USER,
+            });
+            await ctx.db.insert("notifications", { createdAt: NOW - 500, link: `/chat/${filed}`, title: "Acme merger", type: "task", userId: USER });
+            await ctx.db.insert("notifications", { createdAt: NOW - 400, link: `/chat/${personal}`, title: "Personal plans", type: "task", userId: USER });
+            await ctx.db.insert("notifications", { createdAt: NOW - 300, link: "/tasks", title: "Acme audit", type: "task", userId: USER });
+        });
+
+    const everything = (result: Inputs): string => JSON.stringify(result);
+
+    it("leaves out the titles of its chats, tasks, runs and notifications when it lists models", async () => {
+        await seedContent();
+        await joinOrganization(LIST);
+
+        const result = await inputs();
+
+        expect(everything(result)).not.toContain("Acme");
+        expect(result.threads).toEqual(["Personal plans"]);
+        expect(result.events).toEqual([{ title: "Personal plans", type: "task" }]);
+        expect(result.running).toEqual([]);
+    });
+
+    it("leaves out what it owns when its policy cannot be read", async () => {
+        await seedContent();
+        await joinOrganization("{not json");
+
+        expect(everything(await inputs())).not.toContain("Acme");
+    });
+
+    it("keeps everything for an organization that lists no models, and for one with no policy", async () => {
+        await seedContent();
+        await joinOrganization(NO_LIST);
+
+        expect(everything(await inputs())).toContain("Acme merger");
+        expect(everything(await inputs())).toContain("Acme audit");
+        expect(everything(await inputs())).toContain("Acme diligence");
+
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.organizationPolicies.findFirst({ where: { organizationId: ORG } });
+
+            await ctx.db.delete("organizationPolicies", row._id);
+        });
+
+        expect(everything(await inputs())).toContain("Acme merger");
+    });
+
+    it("reads no policy and no membership for a person whose brief names no organization", async () => {
+        const result = await inputs(NOW - 7_200_000);
+
+        expect(result.events).toEqual([{ outcome: "success", title: "Nightly report", type: "task" }]);
+        expect(policyReads).toEqual([]);
+    });
+
+    it("leaves out a notification that names no chat when the person belongs to an organization that lists models, and not otherwise", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("notifications", { createdAt: NOW - 200, title: "Quarterly numbers", type: "trigger", userId: USER });
+        });
+
+        expect(everything(await inputs(NOW - 7_200_000))).toContain("Quarterly numbers");
+
+        await joinOrganization(LIST);
+
+        const result = await inputs(NOW - 7_200_000);
+
+        expect(everything(result)).not.toContain("Quarterly numbers");
+        expect(everything(result)).not.toContain("Nightly report");
+    });
+
+    it("keeps a notification that names no subject when the person belongs to an organization that lists models", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("notifications", { createdAt: NOW - 200, title: "Usage at 80%", type: "usage_alert", userId: USER });
+        });
+        await joinOrganization(LIST);
+
+        expect((await inputs()).events).toContainEqual({ title: "Usage at 80%", type: "usage_alert" });
+    });
+
+    it("judges the policy by the person's own membership: one who left it is no longer held to it", async () => {
+        await seedContent();
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("organizationPolicies", { document: LIST, organizationId: ORG, revision: 1, schemaVersion: 1, updatedAt: NOW }),
+        );
+
+        expect(everything(await inputs())).toContain("Acme merger");
     });
 });
