@@ -211,6 +211,20 @@ const refusedWhole = (problem: string): ArrangeResult => {
 /** When a snooze ends: the time the move names, already checked by `arrangeProblem`, or never. */
 const snoozeEnd = (until: string | undefined): number => (until === undefined ? SNOOZE_NO_END : (parseFollowUpInstant(until) ?? 0));
 
+/** The chats among `chatIds` that this run may move, by id. */
+const listableRowsOf = async (ctx: Pick<QueryCtx, "db">, run: RunChat, userId: string, chatIds: ReadonlyArray<string>): Promise<Map<string, Doc<"threads">>> => {
+    const ids = chatIds.flatMap((id) => ctx.db.normalizeId("threads", id) ?? []) as Id<"threads">[];
+
+    if (ids.length === 0) {
+        return new Map();
+    }
+
+    const [{ page }, children] = await Promise.all([ctx.db.threads.findMany({ limit: ids.length, where: { _id: { in: ids } } }), childIdsOf(ctx, ids)]);
+    const listable = (page as unknown as Doc<"threads">[]).filter((thread) => isListable(thread, run, userId) && !children.has(thread._id));
+
+    return new Map(listable.map((thread) => [thread._id as string, thread]));
+};
+
 /** One move on one chat that is the owner's own row. Answers why it was left alone, if it was. */
 const applyToChat = async (ctx: MutationCtx, userId: string, thread: Doc<"threads">, { move, until }: ChatMove): Promise<MoveRefusal | undefined> => {
     const isArchived = thread.status === "archived";
@@ -310,28 +324,10 @@ export const arrangeSidebar = internalMutation
         for (const step of moves) {
             const { move } = step;
             const ids = [...new Set(step.chatIds)];
-            const known = ids.flatMap((id) => ctx.db.normalizeId("threads", id) ?? []) as Id<"threads">[];
+            const rows = await listableRowsOf(ctx, run, userId, ids);
             const refuse = (chatId: string, reason: MoveRefusal): void => {
                 refused.push({ chatId, move, reason });
             };
-
-            if (known.length === 0) {
-                for (const id of ids) {
-                    refuse(id, "gone");
-                }
-
-                continue;
-            }
-
-            const [{ page }, children] = await Promise.all([
-                ctx.db.threads.findMany({ limit: known.length, where: { _id: { in: known } } }),
-                childIdsOf(ctx, known),
-            ]);
-            const rows = new Map(
-                (page as unknown as Doc<"threads">[])
-                    .filter((thread) => isListable(thread, run, userId) && !children.has(thread._id))
-                    .map((thread) => [thread._id as string, thread]),
-            );
 
             for (const id of ids) {
                 if (!rows.has(id)) {
