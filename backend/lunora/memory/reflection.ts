@@ -44,6 +44,7 @@ import { getUtilityModel } from "../lib/utility-model";
 import { withUserSensitiveTerms } from "../chat/lib/sensitive-terms-read";
 import { runBeliefRevision } from "./extract";
 import { reembedRewordedMemory, supersedeMemory } from "./functions";
+import { threadsOfLimitedOrganizations } from "./organization-threads";
 import { type MemoryRetiredReason, reflectionRetiredReason } from "./retired";
 import {
     buildReflectionPrompt,
@@ -240,6 +241,8 @@ const vReflectionRow = v.object({
     createdAt: v.number(),
     eventEnd: v.optional(v.string()),
     eventStart: v.optional(v.string()),
+    /** Learned in a chat of an organization that limits models (`threadsOfLimitedOrganizations`): never sent to the model, merged or promoted. */
+    held: v.optional(v.literal(true)),
     id: v.string(),
     importance: v.number(),
     lastConfirmedAt: v.number(),
@@ -296,7 +299,10 @@ export const loadReflectionInputs = internalQuery
             .take(REFLECTION_READ_CAP);
         // A row the person brought back recently is not reflection's to plan at all: not merged, revised, decayed or promoted,
         // and never a merge's survivor either (`RESTORED_PROTECTION_MS`).
-        const memories = rows.filter((m) => !m.supersededBy && !recentlyRestored(m, now)).map((m) => toReflectionRow(m));
+        const planned = rows.filter((m) => !m.supersededBy && !recentlyRestored(m, now)).map((m) => toReflectionRow(m));
+        // What an organization that limits models owns stays out of the model's input: those rows are marked, and their chats' titles dropped.
+        const withheld = await threadsOfLimitedOrganizations(ctx, userId, [...new Set(planned.flatMap((m) => (m.threadId ? [m.threadId] : [])))]);
+        const memories = planned.map((m) => (m.threadId && withheld.has(m.threadId) ? { ...m, held: true as const } : m));
 
         // "The day's threads": the ones that produced a memory in the last day.
         const since = now - DAY_MS;
@@ -309,7 +315,10 @@ export const loadReflectionInputs = internalQuery
         const threadTitles =
             botId === undefined
                 ? threads
-                      .filter((t): t is Doc<"threads"> => t !== null && t.userId === userId && t.isTemporary !== true && t.deleted !== true && !!t.title)
+                      .filter(
+                          (t): t is Doc<"threads"> =>
+                              t !== null && t.userId === userId && t.isTemporary !== true && t.deleted !== true && !!t.title && !withheld.has(t._id as string),
+                      )
                       .map((t) => t.title!)
                 : [];
 
@@ -739,7 +748,12 @@ const reflectScope = async (
 
     const everyRow = [...new Map([...inputs.memories, ...expiredRows].map((m) => [m.id, m])).values()];
     const { expire, live } = splitExpired(everyRow, today);
-    const memories: ReflectionMemory[] = selectReflectionInputs(live, now, REFLECTION_LIMITS);
+    // A memory learned in a chat of an organization that limits models still expires, but it is not merged, promoted, revised or shown to the model.
+    const memories: ReflectionMemory[] = selectReflectionInputs(
+        live.filter((m) => m.held !== true),
+        now,
+        REFLECTION_LIMITS,
+    );
     const byId = new Map(memories.map((m) => [m.id, m]));
     const plan = planReflection(memories, now);
     const learnedToday = memories.filter((m) => m.createdAt >= now - DAY_MS);
