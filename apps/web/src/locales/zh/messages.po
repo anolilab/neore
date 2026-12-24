@@ -35500,8 +35500,8 @@ msgid "Someone else has to accept your change."
 msgstr "你的修改需要由其他人接受。"
 
 #: src/features/organization-policy/components/policy-editor.tsx
-msgid "Someone saved a newer policy after you opened this one, so yours was not saved. Copy what you need from Document, then load the newer one."
-msgstr "在你打开之后，有人保存了更新的策略，因此你的更改未保存。请从“文档”中复制所需内容，然后加载较新的策略。"
+msgid "Someone saved a newer policy after you opened this one, so yours cannot be saved. Copy what you need from Document, then load the newer one."
+msgstr "在你打开之后，有人保存了更新的策略，因此你的更改无法保存。请从“文档”中复制所需内容，然后加载较新的策略。"
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Someone wants to add to your reply"
@@ -38519,6 +38519,10 @@ msgid "The branch prefix is not one this app can use."
 msgstr "此应用无法使用该分支前缀。"
 
 #: src/features/organization-policy/components/policy-form.tsx
+msgid "The brief is each member's own, across organizations. The policy never switches it on or off: a fixed value only keeps members from changing theirs while they work here."
+msgstr "简报属于每位成员自己，跨组织通用。策略从不开启或关闭它：固定值只会阻止成员在此工作时更改自己的设置。"
+
+#: src/features/organization-policy/components/policy-form.tsx
 msgid "The broadest permission mode a member's chat may use. Supervised only also stops coding agents that approve their own steps."
 msgstr "成员聊天可使用的最宽松权限模式。“仅限监督”还会阻止自行批准步骤的编码智能体。"
 
@@ -39667,6 +39671,10 @@ msgstr "自你打开此页面以来，堆栈已发生变化，因此没有合并
 msgid "The stopped message has not been run on this agent."
 msgstr "停止的消息尚未在此代理上运行。"
 
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "The stored policy cannot be read, so its limits hold at their strictest. Correct it under Document and save, or replace it."
+msgstr "无法读取已存储的策略，因此其限制按最严格的方式生效。请在“文档”中更正并保存，或将其替换。"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
 msgstr "子代理"
@@ -40477,6 +40485,10 @@ msgstr "此文件过大（{0} KB），无法在浏览器中预览或编辑。为
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "此文件过大（约 {0} 个 token），超出了模型的上下文窗口。模型可能无法有效处理此文件。"
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "This file is too large to be a policy."
+msgstr "此文件过大，不可能是策略。"
 
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."

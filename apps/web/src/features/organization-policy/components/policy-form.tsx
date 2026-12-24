@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@neore/ui/components/switch";
 import { Textarea } from "@neore/ui/components/textarea";
 import type { FC } from "react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import SettingsRow from "@/components/settings/settings-row";
 
@@ -63,6 +63,40 @@ const ChoiceRow = <Value extends string>({ choices, description, disabled, onCho
             descriptionId={descriptionId}
             htmlFor={id}
             title={title}
+        />
+    );
+};
+
+interface ModelsFieldProperties {
+    describedBy: string;
+    disabled: boolean;
+    id: string;
+    models: ReadonlyArray<string>;
+    onChange: (models: string[]) => void;
+}
+
+/** Keeps the person's own text while they type (a blank line, a space), which the list of ids does not hold. */
+const ModelsField: FC<ModelsFieldProperties> = ({ describedBy, disabled, id, models, onChange }) => {
+    const [text, setText] = useState(models.join("\n"));
+
+    // Changed elsewhere: in the document, by a loaded file or a newer policy.
+    if (idsFromText(text).join("\n") !== models.join("\n")) {
+        setText(models.join("\n"));
+    }
+
+    return (
+        <Textarea
+            aria-describedby={describedBy}
+            className="font-mono text-xs"
+            disabled={disabled}
+            id={id}
+            onChange={(event) => {
+                setText(event.target.value);
+                onChange(idsFromText(event.target.value));
+            }}
+            rows={4}
+            spellCheck={false}
+            value={text}
         />
     );
 };
@@ -144,7 +178,11 @@ const PolicyForm: FC<PolicyFormProperties> = ({ disabled, onChange, policy }) =>
             {(Object.keys(settingTitles) as ManagedSettingKey[]).map((key) => (
                 <ChoiceRow
                     choices={rules}
-                    description={t`Applies to members' chats and runs in this organization.`}
+                    description={
+                        key === "dailyBriefEnabled"
+                            ? t`The brief is each member's own, across organizations. The policy never switches it on or off: a fixed value only keeps members from changing theirs while they work here.`
+                            : t`Applies to members' chats and runs in this organization.`
+                    }
                     disabled={disabled}
                     key={key}
                     onChoose={(rule) => {
@@ -161,19 +199,14 @@ const PolicyForm: FC<PolicyFormProperties> = ({ disabled, onChange, policy }) =>
                 htmlFor={`${id}-models`}
                 title={t`Allowed models`}
             >
-                {/* The person's own text while they type (a half-written id, a blank line); the document takes it when they leave the field. */}
-                <Textarea
-                    aria-describedby={`${id}-models-description`}
-                    className="font-mono text-xs"
-                    defaultValue={models.join("\n")}
+                <ModelsField
+                    describedBy={`${id}-models-description`}
                     disabled={disabled}
                     id={`${id}-models`}
-                    key={models.join("\n")}
-                    onBlur={(event) => {
-                        onChange(withAllowed(policy, "models", idsFromText(event.target.value)));
+                    models={models}
+                    onChange={(ids) => {
+                        onChange(withAllowed(policy, "models", ids));
                     }}
-                    rows={4}
-                    spellCheck={false}
                 />
             </SettingsRow>
 

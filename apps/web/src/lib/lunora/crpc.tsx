@@ -137,6 +137,7 @@ const NEVER_LIVE: ReadonlySet<string> = new Set<ApiPath>([
     // `.global()` row written from other shards: a subscription would never hear of a change, so the settings pages refetch.
     "auth_organization_policy:getOrganizationPolicy",
     "auth_organization_policy:getTelemetryPolicy",
+    "auth_organization_policy:listMyOrganizationPolicies",
     "chat_compaction:getCompactionStatus",
     "chat_functions:searchMessages",
     "chat_functions:searchThreads",

@@ -32,9 +32,35 @@ const OrganizationPolicyCard = ({ className, classNames }: SettingsCardPropertie
         refetchOnWindowFocus: false,
         staleTime: 0,
     });
+    // A later read that fails keeps the page as it is: an owner may be typing.
+    const isUnread = isError && answer === undefined;
+    // The policy could not be read: its owner gets the stored text instead, to repair it.
+    const { data: listed, refetch: refetchListed } = useQuery({
+        ...crpc.auth.organization_policy.listMyOrganizationPolicies.queryOptions({}, { live: false }),
+        enabled: isUnread,
+        staleTime: 0,
+    });
+    const broken = listed?.find((entry) => entry.organizationId === organizationId && !entry.readable && entry.role === "owner");
+    const reload = async (): Promise<void> => {
+        await Promise.all([refetch(), ...(isUnread ? [refetchListed()] : [])]);
+    };
     const card = { className, classNames, title: t`Organization policy` };
 
-    if (isError) {
+    const repair = isUnread ? broken : undefined;
+
+    if (repair) {
+        return (
+            <PolicyEditor
+                className={className}
+                classNames={classNames}
+                key={organizationId}
+                onReload={reload}
+                stored={{ document: repair.document ?? "", revision: repair.revision ?? 0, unreadable: true }}
+            />
+        );
+    }
+
+    if (isUnread) {
         return (
             <SettingsCard {...card}>
                 <CardContent>
@@ -51,18 +77,14 @@ const OrganizationPolicyCard = ({ className, classNames }: SettingsCardPropertie
         return <SettingsCard {...card} isPending />;
     }
 
-    const revision = answer.revision ?? 0;
-
     if (answer.isOwner) {
-        // A new revision starts the editor over from what is stored.
         return (
             <PolicyEditor
                 className={className}
                 classNames={classNames}
-                initialText={documentText(answer.policy ?? EMPTY_POLICY)}
-                key={`${String(organizationId)}:${String(revision)}`}
-                onReload={refetch}
-                revision={revision}
+                key={organizationId}
+                onReload={reload}
+                stored={{ document: documentText(answer.policy ?? EMPTY_POLICY), revision: answer.revision ?? 0 }}
             />
         );
     }

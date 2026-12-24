@@ -35500,8 +35500,8 @@ msgid "Someone else has to accept your change."
 msgstr "Qualcun altro deve accettare la tua modifica."
 
 #: src/features/organization-policy/components/policy-editor.tsx
-msgid "Someone saved a newer policy after you opened this one, so yours was not saved. Copy what you need from Document, then load the newer one."
-msgstr "Qualcuno ha salvato criteri più recenti dopo che hai aperto questi, quindi i tuoi non sono stati salvati. Copia ciò che ti serve da «Documento», poi carica quelli più recenti."
+msgid "Someone saved a newer policy after you opened this one, so yours cannot be saved. Copy what you need from Document, then load the newer one."
+msgstr "Qualcuno ha salvato criteri più recenti dopo che hai aperto questi, quindi i tuoi non possono essere salvati. Copia ciò che ti serve da «Documento», poi carica quelli più recenti."
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Someone wants to add to your reply"
@@ -38519,6 +38519,10 @@ msgid "The branch prefix is not one this app can use."
 msgstr "Questa app non può usare il prefisso del branch."
 
 #: src/features/organization-policy/components/policy-form.tsx
+msgid "The brief is each member's own, across organizations. The policy never switches it on or off: a fixed value only keeps members from changing theirs while they work here."
+msgstr "Il riepilogo è di ciascun membro, in tutte le organizzazioni. I criteri non lo attivano né lo disattivano mai: un valore fisso impedisce solo ai membri di modificare il proprio mentre lavorano qui."
+
+#: src/features/organization-policy/components/policy-form.tsx
 msgid "The broadest permission mode a member's chat may use. Supervised only also stops coding agents that approve their own steps."
 msgstr "La modalità di autorizzazione più ampia che la chat di un membro può usare. «Solo supervisionata» ferma anche gli agenti di programmazione che approvano da soli i propri passaggi."
 
@@ -39667,6 +39671,10 @@ msgstr "La pila è cambiata da quando hai aperto questa pagina, quindi non è st
 msgid "The stopped message has not been run on this agent."
 msgstr "Il messaggio interrotto non è stato eseguito su questo agente."
 
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "The stored policy cannot be read, so its limits hold at their strictest. Correct it under Document and save, or replace it."
+msgstr "I criteri salvati non sono leggibili, quindi i loro limiti valgono nella forma più rigida. Correggili in «Documento» e salva, oppure sostituiscili."
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
 msgstr "Il sub-agente"
@@ -40477,6 +40485,10 @@ msgstr "Questo file è troppo grande ({0} KB) per essere visualizzato o modifica
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "Questo file è troppo grande (~{0} token) e supera la finestra di contesto del modello. Il modello potrebbe non riuscire a elaborarlo in modo efficace."
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "This file is too large to be a policy."
+msgstr "Questo file è troppo grande per essere un documento dei criteri."
 
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."

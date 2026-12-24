@@ -618,7 +618,11 @@ export const ROUTES: ReadonlyArray<RouteDefinition> = [
             return {
                 data: {
                     data: entries.map(({ document, organizationId, ...entry }) => {
-                        return { ...entry, id: organizationId, policy: document === null ? null : (JSON.parse(document) as Record<string, unknown>) };
+                        return {
+                            ...entry,
+                            id: organizationId,
+                            policy: document === null || !entry.readable ? null : (JSON.parse(document) as Record<string, unknown>),
+                        };
                     }),
                 },
             };

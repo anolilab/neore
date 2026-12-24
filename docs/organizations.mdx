@@ -237,9 +237,9 @@ see the policy there and cannot change it. The limits hold on the server, for ch
 | Control | Key in the document | What it does |
 |---|---|---|
 | Telemetry | `telemetry`: `off` | The apps send no usage events, recordings or crash reports about members, whatever they chose. See [Privacy](/docs/privacy#when-your-organization-turns-telemetry-off) |
-| Tool permissions | `permissionCap`: `ask` or `off` | The most a tool may do. Below automatic, runs with nobody there to approve (tasks, triggers) get no tools |
+| Tool permissions | `permissionCap`: `ask` or `off` | The most a tool may do. Below automatic, runs with nobody there to approve (tasks, triggers) get no tools, and no run gets the tools of a paired computer |
 | Chat permission mode | `maxThreadMode`: `auto` or `supervised` | The broadest mode of a member's chat |
-| Settings such as Memory or Daily Brief | `settings`: `{ "memoryEnabled": { "locked": true, "value": false } }` | A value members cannot change (`locked`), or one that holds until they choose |
+| Settings such as Memory or summaries of long chats | `settings`: `{ "memoryEnabled": { "locked": true, "value": false } }` | A value members cannot change (`locked`), or one that holds until they choose |
 | Allowed models | `models`: `{ "allowed": ["…"] }` | No other model is called |
 | Allowed providers | `providers`: `{ "allowed": ["openrouter"] }` | No other provider serves a model |
 
@@ -262,7 +262,9 @@ needs a key with `organizations:read`. Both are part of the [`neore` CLI](/docs/
 **Good to know:**
 - A policy covers its organization only. A member who switches to another organization or to the personal space leaves it
 - If two owners edit at once, the second save is refused and keeps its text, so nobody's change is lost unseen
-- If a stored policy can no longer be read, its limits hold at their strictest until an owner saves it again
+- The Daily Brief is each member's own, across organizations. A policy never switches it on or off; a locked value only keeps members from
+  changing theirs while they work in the organization
+- If a stored policy can no longer be read, its limits hold at their strictest until an owner corrects or replaces it on the same page
 - To lift a policy, set every control back to its first choice and save
 
 ### Organization Settings

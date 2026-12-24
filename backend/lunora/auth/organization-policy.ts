@@ -13,7 +13,7 @@ import { claimFence, ORGANIZATION_POLICY_CREATE_CLAIM_TTL_MS, ORGANIZATION_POLIC
 import { authMutation, authQuery, internalQuery, rateLimit } from "../lib/crpc";
 import { logger } from "../lib/logger";
 import { MAX_LENGTH } from "../lib/validators";
-import { getMemberByOrganizationAndUser, getMembersByUserId, getOrganization } from "./lib/better-auth-queries";
+import { getMemberByOrganizationAndUser, getMembersByUserId } from "./lib/better-auth-queries";
 import { parseOrganizationPolicy, parseOrganizationPolicyForSave, serializeOrganizationPolicy } from "./lib/organization-policy";
 import { readOrganizationPermissionCap } from "./lib/permission-cap-read";
 import { modelListOf, readRunPolicy } from "./lib/run-settings";
@@ -71,7 +71,7 @@ export const setOrganizationPolicy = authMutation
 
         if (args.expectedRevision !== undefined && args.expectedRevision !== (existing?.revision ?? 0)) {
             if (createClaimedAt !== null) {
-                await releaseClaim(context, ORGANIZATION_POLICY_CREATE_SCOPE, organizationId, createClaimedAt);
+                await releaseClaim(context, ORGANIZATION_POLICY_CREATE_SCOPE, organizationId, createClaimedAt).catch(() => undefined);
             }
 
             throw new LunoraError("CONFLICT", "The organization's policy was changed since you opened it.");
@@ -167,12 +167,13 @@ export const getOrganizationPolicy = authQuery
         return { isOwner, organizationId, policy: parsed.policy, revision: row.revision, updatedAt: row.updatedAt };
     });
 
-/** The organizations one answer lists: far more than an account can create or is invited to. */
-const ORGANIZATIONS_LISTED = 50;
+/** Ids one `in` read takes: D1 binds at most 100 values a statement. */
+const ID_BATCH = 90;
 
 /**
- * The policy of every organization the caller belongs to, for a caller with no active one (an API key). `readable: false` is a stored
- * policy that no longer parses, whose limits hold at their strictest.
+ * The policy of every organization the caller belongs to: for a caller with no active one (an API key), and for an owner whose stored
+ * policy can no longer be read (`getOrganizationPolicy` refuses it). `readable: false` is such a policy, whose limits hold at their
+ * strictest; only an owner gets its text, to repair it.
  */
 export const listMyOrganizationPolicies = authQuery
     .output(
@@ -190,33 +191,48 @@ export const listMyOrganizationPolicies = authQuery
     )
     .query(async ({ ctx: context }) => {
         const memberships = await getMembersByUserId(context, context.user.userId);
-        const entries = await Promise.all(
-            memberships.slice(0, ORGANIZATIONS_LISTED).map(async ({ organizationId, role }) => {
-                const [organization, row] = await Promise.all([
-                    getOrganization(context, organizationId),
-                    context.db.organizationPolicies.findFirst({ consistency: "primary", where: { organizationId } }),
-                ]);
+        const names = new Map<string, string>();
+        const policies = new Map<string, { document: string; revision: number; updatedAt: number }>();
 
-                // A membership can outlive its organization until the erasure reaches it.
-                if (!organization) {
-                    return undefined;
-                }
+        for (let start = 0; start < memberships.length; start += ID_BATCH) {
+            const ids = memberships.slice(start, start + ID_BATCH).map(({ organizationId }) => organizationId);
+            const [organizations, rows] = await Promise.all([
+                context.db.organization.findMany({ where: { _id: { in: ids.map((id) => context.db.asId("organization", id)) } } }),
+                context.db.organizationPolicies.findMany({ consistency: "primary", where: { organizationId: { in: ids } } }),
+            ]);
 
-                const readable = !row || parseOrganizationPolicy(row.document).ok;
+            for (const { _id, name } of organizations.page) {
+                names.set(_id, name);
+            }
 
-                return {
-                    document: readable ? (row?.document ?? null) : null,
-                    name: organization.name,
+            for (const row of rows.page) {
+                policies.set(row.organizationId, row);
+            }
+        }
+
+        return memberships.flatMap(({ organizationId, role }) => {
+            const name = names.get(organizationId);
+
+            // A membership can outlive its organization until the erasure reaches it.
+            if (name === undefined) {
+                return [];
+            }
+
+            const row = policies.get(organizationId);
+            const readable = !row || parseOrganizationPolicy(row.document).ok;
+
+            return [
+                {
+                    document: readable || role === "owner" ? (row?.document ?? null) : null,
+                    name,
                     organizationId,
                     readable,
                     revision: row?.revision ?? null,
                     role,
                     updatedAt: row?.updatedAt ?? null,
-                };
-            }),
-        );
-
-        return entries.filter((entry) => entry !== undefined);
+                },
+            ];
+        });
     });
 
 /**

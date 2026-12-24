@@ -158,6 +158,21 @@ describe("listMyOrganizationPolicies", () => {
             { ...common, document: null, name: "Gamma", organizationId: organizations[2], readable: false, revision: 4, updatedAt: 7 },
         ]);
     });
+
+    it("gives the text of a policy that cannot be read to an owner alone, who has to repair it", async () => {
+        await seed(async (db) => {
+            const organizationId = await db.insert("organization", { createdAt: 0, name: "Acme", slug: "acme" });
+
+            await db.insert("member", { createdAt: 0, organizationId, role: "owner", userId: OWNER });
+            await db.insert("member", { createdAt: 0, organizationId, role: "admin", userId: ADMIN });
+            await db.insert("organizationPolicies", { document: '{"schemaVersion":9}', organizationId, revision: 2, schemaVersion: 9, updatedAt: 1 });
+        });
+
+        const listed = async (userId: string) => await as(userId).query(listMyOrganizationPolicies as never, {} as never);
+
+        expect(await listed(OWNER)).toMatchObject([{ document: '{"schemaVersion":9}', readable: false, revision: 2 }]);
+        expect(await listed(ADMIN)).toMatchObject([{ document: null, readable: false, revision: 2 }]);
+    });
 });
 
 describe("getTelemetryPolicy", () => {

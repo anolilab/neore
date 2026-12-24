@@ -19,32 +19,54 @@ import PolicyForm from "./policy-form";
 interface PolicyEditorProperties {
     className?: string;
     classNames?: SettingsCardClassNames;
-    /** The stored document's text, or the empty policy's when none is stored. */
-    initialText: string;
-    /** Reads the stored policy again; a newer one starts the editor over. */
+    /** Reads the stored policy again, which comes back as `stored`. */
     onReload: () => Promise<unknown>;
-    /** The revision the text was read at; 0 when none is stored. */
-    revision: number;
+    /** The stored policy as last read. The editor takes a newer one by itself only while nothing was typed. */
+    stored: StoredPolicy;
 }
+
+export interface StoredPolicy {
+    /** The document's text, or the empty policy's when none is stored. */
+    document: string;
+    /** 0 when none is stored. */
+    revision: number;
+    /** A policy is stored and cannot be read: its limits hold at their strictest until a readable one is saved. */
+    unreadable?: boolean;
+}
+
+/** A file larger than this is no policy: it is not read. */
+const MAX_FILE_BYTES = 1_000_000;
 
 const isConflict = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === "CONFLICT";
 
 /** The owner's editor: the form and the document are two views of one text, checked here as the server checks it before a save. */
-const PolicyEditor: FC<PolicyEditorProperties> = ({ className, classNames, initialText, onReload, revision }) => {
+const PolicyEditor: FC<PolicyEditorProperties> = ({ className, classNames, onReload, stored }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const id = useId();
     const fileInput = useRef<HTMLInputElement>(null);
-    const [text, setText] = useState(initialText);
+    // What the text started from. Another owner's save must not replace what is being typed, so a newer `stored` waits for a decision.
+    const [opened, setOpened] = useState(stored);
+    const [text, setText] = useState(stored.document);
     const [view, setView] = useState<"document" | "form">("form");
     const save = useMutation(crpc.auth.organization_policy.setOrganizationPolicy.mutationOptions());
     const checked = checkDocument(text);
-    const isOutdated = isConflict(save.error);
+    const isChanged = text !== opened.document;
+    // After a save `stored` is the older one until it is read again.
+    const isNewerStored = stored.revision > opened.revision;
+    const isOutdated = isChanged && (isNewerStored || isConflict(save.error));
+
+    if (isNewerStored && !isChanged) {
+        setOpened(stored);
+        setText(stored.document);
+    }
 
     const submit = async (): Promise<void> => {
+        let revision: number;
+
         try {
-            await save.mutateAsync({ document: text, expectedRevision: revision });
+            ({ revision } = await save.mutateAsync({ document: text, expectedRevision: opened.revision }));
         } catch (error) {
             // The text stays: reading the newer policy would drop what the owner wrote.
             if (!isConflict(error)) {
@@ -54,6 +76,7 @@ const PolicyEditor: FC<PolicyEditorProperties> = ({ className, classNames, initi
             return;
         }
 
+        setOpened({ document: text, revision });
         toast.success(t`Organization policy saved`);
         await Promise.all([onReload(), queryClient.invalidateQueries({ queryKey: crpc.auth.organization_policy.getTelemetryPolicy.queryKey({}) })]);
     };
@@ -65,18 +88,26 @@ const PolicyEditor: FC<PolicyEditorProperties> = ({ className, classNames, initi
             className={className}
             classNames={classNames}
             description={t`What every member may do in this organization. Switching to another organization or to the personal space leaves it.`}
-            disabled={!checked.ok || text === initialText || save.isPending}
+            disabled={!checked.ok || (!isChanged && !opened.unreadable) || isOutdated || save.isPending}
             isSubmitting={save.isPending}
             title={t`Organization policy`}
         >
             <CardContent className="flex flex-col gap-3">
+                {opened.unreadable && (
+                    <p className="text-destructive pt-3 text-sm" role="alert">
+                        {t`The stored policy cannot be read, so its limits hold at their strictest. Correct it under Document and save, or replace it.`}
+                    </p>
+                )}
                 {isOutdated && (
                     <div className="flex flex-wrap items-center gap-3 pt-3" role="alert">
                         <p className="text-destructive text-sm">
-                            {t`Someone saved a newer policy after you opened this one, so yours was not saved. Copy what you need from Document, then load the newer one.`}
+                            {t`Someone saved a newer policy after you opened this one, so yours cannot be saved. Copy what you need from Document, then load the newer one.`}
                         </p>
                         <Button
                             onClick={async () => {
+                                // With nothing typed, the newer policy is taken as soon as it is read.
+                                setText(opened.document);
+                                save.reset();
                                 await onReload();
                             }}
                             size="sm"
@@ -134,7 +165,9 @@ const PolicyEditor: FC<PolicyEditorProperties> = ({ className, classNames, initi
                                 onChange={async (event) => {
                                     const file = event.target.files?.[0];
 
-                                    if (file) {
+                                    if (file && file.size > MAX_FILE_BYTES) {
+                                        toast.error(t`This file is too large to be a policy.`);
+                                    } else if (file) {
                                         setText(await file.text());
                                     }
                                 }}

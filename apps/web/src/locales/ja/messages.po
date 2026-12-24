@@ -35500,8 +35500,8 @@ msgid "Someone else has to accept your change."
 msgstr "あなたの変更は、ほかの人の承認が必要です。"
 
 #: src/features/organization-policy/components/policy-editor.tsx
-msgid "Someone saved a newer policy after you opened this one, so yours was not saved. Copy what you need from Document, then load the newer one."
-msgstr "開いた後に誰かが新しいポリシーを保存したため、あなたの変更は保存されませんでした。「ドキュメント」から必要な部分をコピーしてから、新しいポリシーを読み込んでください。"
+msgid "Someone saved a newer policy after you opened this one, so yours cannot be saved. Copy what you need from Document, then load the newer one."
+msgstr "開いた後に誰かが新しいポリシーを保存したため、あなたの変更は保存できません。「ドキュメント」から必要な部分をコピーしてから、新しいポリシーを読み込んでください。"
 
 #: src/features/notifications/lib/notification-labels.ts
 msgid "Someone wants to add to your reply"
@@ -38519,6 +38519,10 @@ msgid "The branch prefix is not one this app can use."
 msgstr "このアプリでは、そのブランチの接頭辞は使えません。"
 
 #: src/features/organization-policy/components/policy-form.tsx
+msgid "The brief is each member's own, across organizations. The policy never switches it on or off: a fixed value only keeps members from changing theirs while they work here."
+msgstr "デイリーブリーフは組織をまたいで各メンバー自身のものです。ポリシーがオン・オフを切り替えることはなく、固定値は、ここで作業している間メンバーが自分の設定を変更できないようにするだけです。"
+
+#: src/features/organization-policy/components/policy-form.tsx
 msgid "The broadest permission mode a member's chat may use. Supervised only also stops coding agents that approve their own steps."
 msgstr "メンバーのチャットが使える最も広い権限モードです。「監督付きのみ」では、自分の手順を自分で承認するコーディングエージェントも停止します。"
 
@@ -39667,6 +39671,10 @@ msgstr "このページを開いてからスタックが変わったため、何
 msgid "The stopped message has not been run on this agent."
 msgstr "停止したメッセージは、このエージェントではまだ実行されていません。"
 
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "The stored policy cannot be read, so its limits hold at their strictest. Correct it under Document and save, or replace it."
+msgstr "保存されているポリシーを読み取れないため、制限は最も厳しい形で適用されます。「ドキュメント」で修正して保存するか、置き換えてください。"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx
 msgid "The sub-agent"
 msgstr "サブエージェント"
@@ -40477,6 +40485,10 @@ msgstr "このファイルは大きすぎる（{0} KB）ため、ブラウザー
 #: src/features/chat/thread/composer-text-attachment-editor.tsx
 msgid "This file is too large (~{0} tokens) and exceeds the model's context window. The model may not be able to process this file effectively."
 msgstr "このファイルは大きすぎ（約 {0} トークン）、モデルのコンテキストウィンドウを超えています。モデルがこのファイルを適切に処理できない可能性があります。"
+
+#: src/features/organization-policy/components/policy-editor.tsx
+msgid "This file is too large to be a policy."
+msgstr "このファイルはポリシーとしては大きすぎます。"
 
 #: src/features/chat/copy-file/copy-file-button.tsx
 msgid "This file is too large to copy."
