@@ -6240,13 +6240,12 @@ describe("a project remembers its runner", () => {
         expect(args).toMatchObject({ projectId, sessionId: session?._id });
         expect(routeSchedule("https://scheduler/schedule", { body: JSON.stringify({ args, shardKey: shard }) }, undefined)?.targetShard).toBe(ownerId);
 
-        // The scheduler runs the job it was handed: the default is saved.
+        // The job the scheduler was handed saves the default. It is run here on the suite's one shard: the harness would dispatch it on the
+        // owner's, which holds none of these rows, since `setup-harness.ts` keeps the `.global()` user on the shard that wrote it.
         const job = harness.scheduler.list().find((entry) => entry.functionPath === "acp_ingest:recordOpenedRunner");
 
-        expect(job?.args).toStrictEqual(args);
-        await harness.scheduler.runPending({ throwOnError: false });
-        expect(harness.scheduler.failures().filter((failure) => failure.functionPath === "acp_ingest:recordOpenedRunner")).toStrictEqual([]);
-        expect(harness.scheduler.list().some((entry) => entry.functionPath === "acp_ingest:recordOpenedRunner")).toBe(false);
+        expect(job).toMatchObject({ args, shardKey: ownerId });
+        await run(async (ctx) => await ctx.runMutation(recordOpenedRunner, job?.args));
         expect(await defaultOf(projectId)).toEqual({ agentKey: "claude", deviceId: device.deviceId, folderId: "f1" });
     });
 

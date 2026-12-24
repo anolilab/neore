@@ -70,10 +70,11 @@ const orgUsage = async (organizationId: string, since: number) => {
 
 beforeEach(() => {
     // The scheduled contributor reconcile (`reconcileOrganizationContributor`) runs on `harness.scheduler.runPending()`, by its name.
+    // The member's rows live on the member's shard, where the reconcile runs.
     // The clock is just after the replies the tests record: an organization row is written only close to its reply.
     harness = lunoraTest(
         schema as never,
-        { functions: { "usage_organization:reconcileOrganizationContributor": reconcileOrganizationContributor }, now: NOW } as never,
+        { functions: { "usage_organization:reconcileOrganizationContributor": reconcileOrganizationContributor }, now: NOW, shardKey: MEMBER } as never,
     );
     replies = 0;
 });
