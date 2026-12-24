@@ -336,11 +336,15 @@ finished; one parser of descriptors). What was run again, and what it showed:
 ### Third round: the hosted runners (2026-12-24, CI)
 
 On `windows-latest` and `windows-11-arm` two of the machine tests failed with "the folder for the record is not one only an
-administrator can write": the guests' record folder was owned by `BA`, which a hosted runner's administrator does not give by default,
-so the owner check refused its own folder. The check now accepts the running administrator's own SID as owner while the folder holds the
-owner to reading its permissions, makes the folder with owner `BA` and that entry where the account may, and says which check failed
-and what the folder holds. The runner's own descriptors are printed by `the_program_data_folder_of_this_machine_is_one_the_commands_accept`.
-Not run on a guest (the guest's host asked for a check only the owner can complete); type-checked and linted for Windows locally.
+administrator can write". The logs do not say which check refused; the likely cause is the owner: a hosted runner's administrator may
+own what it creates as its own SID, and the record's folder was made with no owner named. It is now made with owner `BA` and an
+OWNER RIGHTS entry that leaves the owner no more than reading the permissions (inherited), and a folder is judged by owner `BA` or the
+system alone: an earlier version of this fix also trusted the running administrator's own SID, which a security review showed to be
+wrong (a process of the same administrator that is not elevated could have made a folder owned by that SID before the command ran). The
+refusal says which check failed and prints what it found, and
+`the_program_data_folder_of_this_machine_is_one_the_commands_accept` prints this machine's `ProgramData` and record folder, so a
+runner that still differs shows its text. Not run on a guest (the guest's host asked for a check only the owner can complete);
+type-checked and linted for Windows locally.
 
 **What only CI or hardware proves:** the hosted runners are administrators, so the standard-user tests (`standard_user.rs`) skip
 there and say so; the machine tests (`machine.rs`) run for real on both runners and on a Windows Server 2025 whose `C:\Users`
