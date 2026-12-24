@@ -1,7 +1,8 @@
-import type { InboxSection, PullComparison, PullRequestCommit, PullRequestRef, PullRequestSummary } from "@neore/backend/source-control/types";
+import type { InboxSection, PullComparison, PullRequestCommit, PullRequestRef, PullRequestSummary, ReviewThread } from "@neore/backend/source-control/types";
 
 import { getClient } from "@/lib/lunora";
 
+import { readThreadsPage } from "./files-api";
 import type { HostInfo, PullRequestSnapshot } from "./pull-requests-api";
 import { comparisonKey, readCommitsPage, readHostInfo, readInboxPage, readSnapshot } from "./pull-requests-api";
 import { pullRequestText } from "./text";
@@ -43,4 +44,10 @@ export const useCommits = (address: PullRequestRef, shown: PullComparison): Host
     useHostPages<PullRequestCommit, number>(
         `commits:${address.repository}#${address.number}:${comparisonKey(shown)}`,
         async (page, context) => await readCommitsPage(getClient(), address, shown, page ?? 1, context),
+    );
+
+export const useThreads = (address: PullRequestRef): HostPages<ReviewThread, string> =>
+    useHostPages<ReviewThread, string>(
+        `threads:${address.repository}#${address.number}`,
+        async (after, context) => await readThreadsPage(getClient(), address, after, context),
     );

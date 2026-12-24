@@ -45,6 +45,11 @@ interface ListProps {
 export const nativeStub = (announce: (message: string) => void) => {
     return {
         AccessibilityInfo: { announceForAccessibility: announce },
+        BackHandler: {
+            addEventListener: () => {
+                return { remove: () => {} };
+            },
+        },
         FlatList: ({ data, keyExtractor, ListEmptyComponent, ListFooterComponent, ListHeaderComponent, renderItem }: ListProps) => (
             <div>
                 {slot(ListHeaderComponent)}
