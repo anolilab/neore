@@ -3,6 +3,7 @@
 
   python3 -I summarize.py tasks   <claude-dir> <opencode-dir> <pilot-full-2/runs.json> [runs.json out]
   python3 -I summarize.py polyglot <claude-dir> <opencode-dir> <neore-dir> [runs.json out]
+  python3 -I summarize.py arms    <ids> <old s3a folder> <new s3a folder> <s3a+s7 folder> <s8 folder or none> <no-arms folder or none> <runs.json out>
   python3 -I summarize.py targeted <ids, comma-separated> <default folder> <medium folder> <high folder or none> <opencode folders> <claude-pg> <neore final folders> <runs.json out>
   python3 -I summarize.py effort  <neore no-thinking folders> <claude-pg> <opencode folders> <medium folders> <high folders or none> <runs.json out>
   python3 -I summarize.py third   <neore folders, comma-separated> <claude-pg> <opencode folders, comma-separated> <runs.json out>
@@ -79,6 +80,31 @@ def load_neore_pilot(path):
     return rows
 
 
+RESULT_STRINGS = {"not_permitted": "Operation not permitted", "not_read_whole": "not read whole", "unable_to_access": "unable to access"}
+
+
+def result_counts(folder, arm, record):
+    """How many tool results of the run contain each of three messages, from the run's transcript (the agent's own words are not counted). Zero when there is no transcript."""
+    path = f"{folder}/transcripts/{arm}__{record['taskId']}__{record['run']}.jsonl"
+    counts = {key: 0 for key in RESULT_STRINGS}
+    try:
+        lines = open(path).read().splitlines()
+    except OSError:
+        return {**counts, "transcript": False}
+    for text in lines:
+        try:
+            update = json.loads(text).get("params", {}).get("update", {})
+        except ValueError:
+            continue
+        if update.get("sessionUpdate") != "tool_call_update":
+            continue
+        body = " ".join(part.get("content", {}).get("text", "") for part in update.get("content", []) if isinstance(part, dict) and isinstance(part.get("content"), dict))
+        for key, needle in RESULT_STRINGS.items():
+            if needle in body:
+                counts[key] += 1
+    return {**counts, "transcript": True}
+
+
 def load_neore_segments(folder, arm="neore"):
     """Neore's agent carries no per-run tag; each of its runs starts with one model-list request (no model in the answer), which cuts the log into runs.
     The cut is trusted when there is one segment per record. The cost is the proxy's, repriced; the harness's own figure is kept beside it
@@ -99,11 +125,12 @@ def load_neore_segments(folder, arm="neore"):
         if r.get("error"):
             # the harness leaves a run that could not run out of its statistics, and so does this
             continue
+        counts = result_counts(folder, arm, r)
         add = lambda k: sum(x.get(k, 0) for x in seg)
         rows.append({
             "task": r["taskId"], "run": r["run"], "success": bool(r["success"]), "wall": r["wallMs"] / 1000, "turns": r["turns"], "cost": sum(price(x) for x in seg), "cost_logged": add("costUsd"),
             "harness_cost": r["costUsd"], "in": add("in") + add("cr") + add("cw"), "uncached": add("in"), "out": add("out"), "cr": add("cr"), "cw": add("cw"),
-            "requests": sum(1 for x in seg if x.get("model")), "partial": sum(1 for x in seg if x.get("partial")), "estimated": sum(1 for x in seg if x.get("estimated")),
+            "requests": sum(1 for x in seg if x.get("model")), "tool_calls": r.get("toolCalls", 0), **counts, "partial": sum(1 for x in seg if x.get("partial")), "estimated": sum(1 for x in seg if x.get("estimated")),
             "refused": sum(1 for x in seg if x.get("status") == 403), "limited": sum(1 for x in seg if x.get("status") in (429, 529)),
             "ended": "timeout" if r.get("timedOut") else ("error" if r.get("error") else "answered"), "pass": r.get("benchmarkPass", r["success"]),
             "check_error": r.get("checkError"), "error": r.get("error"), "detail": (r.get("detail") or "")[:300],
@@ -370,6 +397,57 @@ def targeted(argv):
         print(extras(name, rows))
 
 
+def arms_block(argv):
+    """The new build's settings on the differing exercises, next to the old build's default: per exercise and overall, paired against the baseline of the same pairing."""
+    ids = argv[0].split(",")
+    # A setting may come from several invocations (comma-separated folders): a task is taken whole from the first one that has all 10 repeats of it.
+    load = lambda folders, arm: first_complete([load_neore_segments(folder, arm) for folder in folders.split(",")], repeats=10)
+    named = {
+        "old build, s3a (10)": load(argv[1], "neore-s3a"),
+        "new build, s3a (10)": load(argv[2], "neore-s3a"),
+        "new build, s3a+s7 (10)": load(argv[3], "neore-s3a-s7"),
+    }
+    if argv[4] != "none":
+        named["new build, s8 alone (10)"] = load(argv[4], "neore-s8")
+    if argv[5] != "none":
+        named["new build, no arms (10)"] = load(argv[5], "neore")
+    named = {n: [r for r in rows if r["task"] in ids] for n, rows in named.items()}
+    json.dump([{**r, "set": "arms-block", "agent": a} for a, rows in named.items() for r in rows], open(argv[6], "w"), indent=1)
+    print("| Exercise | " + " | ".join(named) + " |\n|---|" + "---|" * len(named))
+    for task in ids:
+        cells = []
+        for rows in named.values():
+            mine = [r for r in rows if r["task"] == task]
+            cells.append(f"{sum(r['pass'] for r in mine)}/{len(mine)}")
+        print(f"| {task.replace('polyglot-', '')} | " + " | ".join(cells) + " |")
+    print()
+    print("| Agent | Success (95% Wilson) | Cost per run | Model requests per run | Tool calls per run | Wall s per run | Output tokens per run |\n|---|---|---|---|---|---|---|")
+    for name, rows in named.items():
+        k = sum(r["pass"] for r in rows)
+        lo, hi = wilson(k, len(rows))
+        n = len(rows)
+        print(f"| {name} | {k}/{n} ({100 * k / n:.0f}%, {100 * lo:.0f} to {100 * hi:.0f}) | ${mean([r['cost'] for r in rows]):.4f} | {mean([r['requests'] for r in rows]):.2f} | {mean([r.get('tool_calls', 0) for r in rows]):.2f} | {mean([r['wall'] for r in rows]):.1f} | {mean([r['out'] for r in rows]):,.0f} |")
+    print()
+    print("Tool results that contain a message (runs with at least one / all results; of the runs that have a transcript):\n")
+    print("| Agent | Operation not permitted | not read whole | unable to access |\n|---|---|---|---|")
+    for name, rows in named.items():
+        have = [r for r in rows if r.get("transcript")]
+        cell = lambda key: f"{sum(1 for r in have if r[key])}/{len(have)} runs, {sum(r[key] for r in have)} results"
+        print(f"| {name} | {cell('not_permitted')} | {cell('not_read_whole')} | {cell('unable_to_access')} |")
+    print()
+    pairs = [("new build, s3a+s7 (10)", "new build, s3a (10)"), ("new build, s3a (10)", "old build, s3a (10)"), ("new build, s8 alone (10)", "new build, no arms (10)"), ("new build, s3a (10)", "new build, no arms (10)")]
+    print("| Pair (a minus b) | Metric | Mean difference over the exercises (95% interval) |\n|---|---|---|")
+    for a, b in pairs:
+        if a not in named or b not in named:
+            continue
+        for key, label in (("pass", "success rate"), ("cost", "cost $"), ("requests", "model requests"), ("tool_calls", "tool calls")):
+            m, lo, hi, n = paired(named[a], named[b], key)
+            print(f"| {a} - {b} | {label} | {m:+.4f} ({lo:+.4f} to {hi:+.4f}), {'excludes 0' if (lo > 0 or hi < 0) else 'contains 0'} |")
+    print()
+    for name, rows in named.items():
+        print(extras(name, rows))
+
+
 def effort(argv):
     """Neore with a reasoning effort against Neore without one, opencode and Claude Code, on the exercises all of them finished in both repeats."""
     none = first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[0].split(",")])
@@ -459,6 +537,8 @@ def third(argv):
 
 
 def main():
+    if sys.argv[1] == "arms":
+        return arms_block(sys.argv[2:])
     if sys.argv[1] == "targeted":
         return targeted(sys.argv[2:])
     if sys.argv[1] == "effort":
