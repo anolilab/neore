@@ -15,6 +15,7 @@ import { Link } from "@tanstack/react-router";
 import type { FC } from "react";
 import { useState } from "react";
 
+import { usePublicClicks } from "../lib/public-clicks";
 import { USE_CASES } from "../use-cases/use-case-data";
 import { COLUMN, PAGE_MARGIN } from "./column";
 import { HomeLink, LoginButton, NAV_LINK, StartButton } from "./header-parts";
@@ -222,23 +223,28 @@ const NarrowMenu: FC = () => {
 };
 
 /** The whole site in the bar: what is behind each word opens under it. A phone has no room for the start button in every language, so it is in the menu there. `className` gives the bar the page's own ground. */
-const SiteHeader: FC<{ className?: string }> = ({ className }) => (
-    <header className={cn(PAGE_MARGIN, "bg-background text-foreground sticky top-0 z-40 text-base", className)}>
-        <div className={cn(COLUMN, "flex h-16 items-center gap-2")}>
-            <HomeLink className="me-auto xl:me-6" />
-            <WideMenu />
-            <NarrowMenu />
-            <LoginButton className="max-xl:hidden" />
-            {/* The edge is the text's colour on a coloured ground, where the hairline would not be seen. */}
-            <StartButton
-                className={cn(
-                    "max-sm:hidden",
-                    className &&
-                        "border-current! bg-transparent! hover:bg-muted! focus-visible:ring-ring! focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                )}
-            />
-        </div>
-    </header>
-);
+const SiteHeader: FC<{ className?: string }> = ({ className }) => {
+    // Here because every public page has this header.
+    usePublicClicks();
+
+    return (
+        <header className={cn(PAGE_MARGIN, "bg-background text-foreground sticky top-0 z-40 text-base", className)}>
+            <div className={cn(COLUMN, "flex h-16 items-center gap-2")}>
+                <HomeLink className="me-auto xl:me-6" />
+                <WideMenu />
+                <NarrowMenu />
+                <LoginButton className="max-xl:hidden" />
+                {/* The edge is the text's colour on a coloured ground, where the hairline would not be seen. */}
+                <StartButton
+                    className={cn(
+                        "max-sm:hidden",
+                        className &&
+                            "border-current! bg-transparent! hover:bg-muted! focus-visible:ring-ring! focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                    )}
+                />
+            </div>
+        </header>
+    );
+};
 
 export default SiteHeader;

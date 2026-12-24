@@ -2665,8 +2665,8 @@ msgid "A model's answer to your own message counts as a reply. In a thread you a
 msgstr "模型对你自己消息的回答也算作回复。在你正聊天的对话中，触发后的等待时间可确保每次等待只运行一次。"
 
 #: src/routes/(public)/index.tsx
-msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
-msgstr "一款现代 AI 聊天应用，支持 Claude、GPT、Gemini 等，并提供文档画布、深度研究和工作流工具。"
+#~ msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
+#~ msgstr "一款现代 AI 聊天应用，支持 Claude、GPT、Gemini 等，并提供文档画布、深度研究和工作流工具。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
@@ -9660,13 +9660,13 @@ msgstr "连接 Telegram"
 msgid "Connect Telegram, Slack, or Discord bots to chat with AI directly from your messaging apps."
 msgstr "连接 Telegram、Slack 或 Discord 机器人，直接在即时通讯应用中与 AI 聊天。"
 
-#: src/routes/auth/extension.tsx
-msgid "Connect the Anole browser extension"
-msgstr "连接 Anole 浏览器扩展"
-
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Connect the host to keep this fresh."
 msgstr "连接托管服务以保持内容最新。"
+
+#: src/routes/auth/extension.tsx
+msgid "Connect the Neore browser extension"
+msgstr "连接 Neore 浏览器扩展"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Connect this server first."
@@ -23440,6 +23440,14 @@ msgstr "托管 Postgres，支持架构迁移和备份"
 msgid "Manual Edit"
 msgstr "手动编辑"
 
+#: src/routes/(public)/index.tsx
+msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
+msgstr "多种模型，一个聊天。提问、制作图片和视频，或修改代码，由你选择用哪个模型来完成。免费开始使用。"
+
+#: src/routes/(public)/index.tsx
+msgid "Many models. One chat."
+msgstr "众多模型。一个聊天。"
+
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Many models.<0/>One chat."
 msgstr "众多模型。<0/>一个聊天。"
@@ -25317,8 +25325,8 @@ msgid "Neore Chat is a modern AI chat application. Chat with the latest AI model
 msgstr "Neore Chat 是一款现代 AI 聊天应用。与最新的 AI 模型聊天，整理你的对话，保持高效。"
 
 #: src/routes/(public)/index.tsx
-msgid "Neore Chat is a modern AI chat application. Chat with the latest models — Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools."
-msgstr "Neore Chat 是一款现代 AI 聊天应用。在一个地方与最新的模型对话 — Claude、GPT、Gemini 等。井然有序的对话、文档画布和深度研究工具。"
+#~ msgid "Neore Chat is a modern AI chat application. Chat with the latest models — Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools."
+#~ msgstr "Neore Chat 是一款现代 AI 聊天应用。在一个地方与最新的模型对话 — Claude、GPT、Gemini 等。井然有序的对话、文档画布和深度研究工具。"
 
 #: src/routes/(public)/tutorials/index.tsx
 msgid "Neore Chat Tutorials"
@@ -35784,6 +35792,7 @@ msgstr "右侧边栏"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/signed-out.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -46647,6 +46656,10 @@ msgstr "你正在以此账号的身份操作，因此保存只会修改文本而
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "You are adding documents too quickly. Wait a moment and try again."
 msgstr "你添加文档的速度过快。请稍候再试。"
+
+#: src/features/auth/components/organization/accept-invitation-card.tsx
+msgid "You are browsing as a guest. Sign in with the email address this invitation was sent to."
+msgstr "你正在以访客身份浏览。请使用收到此邀请的邮箱地址登录。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "You are browsing as a guest. Sign in with your account to approve this code."

@@ -2665,8 +2665,8 @@ msgid "A model's answer to your own message counts as a reply. In a thread you a
 msgstr "自分のメッセージに対するモデルの回答も返信として扱われます。チャット中のスレッドでは、実行後の待機時間によって、待機ごとに 1 回の実行に抑えられます。"
 
 #: src/routes/(public)/index.tsx
-msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
-msgstr "Claude、GPT、Gemini などに対応し、ドキュメントキャンバス、ディープリサーチ、ワークフローツールを備えたモダンな AI チャットアプリケーションです。"
+#~ msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
+#~ msgstr "Claude、GPT、Gemini などに対応し、ドキュメントキャンバス、ディープリサーチ、ワークフローツールを備えたモダンな AI チャットアプリケーションです。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx
 msgid "A moment arrives"
@@ -9660,13 +9660,13 @@ msgstr "Telegram を接続"
 msgid "Connect Telegram, Slack, or Discord bots to chat with AI directly from your messaging apps."
 msgstr "Telegram、Slack、Discord のボットを接続して、メッセージアプリから直接 AI とチャットしましょう。"
 
-#: src/routes/auth/extension.tsx
-msgid "Connect the Anole browser extension"
-msgstr "Anole ブラウザー拡張機能を接続"
-
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Connect the host to keep this fresh."
 msgstr "最新の状態に保つには、ホストに接続してください。"
+
+#: src/routes/auth/extension.tsx
+msgid "Connect the Neore browser extension"
+msgstr "Neore ブラウザー拡張機能を接続"
 
 #: src/features/projects/components/add-project-dialog.tsx
 msgid "Connect this server first."
@@ -23440,6 +23440,14 @@ msgstr "スキーママイグレーションとバックアップ付きのマネ
 msgid "Manual Edit"
 msgstr "手動編集"
 
+#: src/routes/(public)/index.tsx
+msgid "Many models in one chat. Ask a question, make images and video, or change code, and pick the model that does it. Free to start."
+msgstr "ひとつのチャットに、たくさんのモデル。質問する、画像や動画を作る、コードを変える。どのモデルに任せるかは自分で選べます。無料で始められます。"
+
+#: src/routes/(public)/index.tsx
+msgid "Many models. One chat."
+msgstr "多くのモデル。チャットは 1 つ。"
+
 #: src/features/marketing/landing-chat/landing-chat-page.tsx
 msgid "Many models.<0/>One chat."
 msgstr "多くのモデル。<0/>チャットは 1 つ。"
@@ -25317,8 +25325,8 @@ msgid "Neore Chat is a modern AI chat application. Chat with the latest AI model
 msgstr "Neore Chat はモダンな AI チャットアプリケーションです。最新の AI モデルとチャットし、会話を整理して、生産性を高めましょう。"
 
 #: src/routes/(public)/index.tsx
-msgid "Neore Chat is a modern AI chat application. Chat with the latest models — Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools."
-msgstr "Neore Chat はモダンな AI チャットアプリケーションです。Claude、GPT、Gemini など最新のモデルとひとつの場所でチャットできます。整理された会話、ドキュメントキャンバス、ディープリサーチツールを備えています。"
+#~ msgid "Neore Chat is a modern AI chat application. Chat with the latest models — Claude, GPT, Gemini and more — in one place. Organised conversations, document canvas, and deep research tools."
+#~ msgstr "Neore Chat はモダンな AI チャットアプリケーションです。Claude、GPT、Gemini など最新のモデルとひとつの場所でチャットできます。整理された会話、ドキュメントキャンバス、ディープリサーチツールを備えています。"
 
 #: src/routes/(public)/tutorials/index.tsx
 msgid "Neore Chat Tutorials"
@@ -35784,6 +35792,7 @@ msgstr "サイドバーを右に"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
 #: src/features/auth/components/auth/signed-out.tsx
 #: src/features/auth/components/device-approval.tsx
+#: src/features/auth/components/organization/accept-invitation-card.tsx
 #: src/features/chat/thread/connector-sign-in-approval.tsx
 #: src/features/chat/thread/connector-sign-in-row.tsx
 #: src/features/layout/components/nav-user.tsx
@@ -46647,6 +46656,10 @@ msgstr "このアカウントとして操作しているため、保存すると
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx
 msgid "You are adding documents too quickly. Wait a moment and try again."
 msgstr "ドキュメントの追加が速すぎます。しばらく待ってからもう一度お試しください。"
+
+#: src/features/auth/components/organization/accept-invitation-card.tsx
+msgid "You are browsing as a guest. Sign in with the email address this invitation was sent to."
+msgstr "ゲストとして閲覧中です。この招待が送られたメールアドレスでログインしてください。"
 
 #: src/features/auth/components/device-approval.tsx
 msgid "You are browsing as a guest. Sign in with your account to approve this code."

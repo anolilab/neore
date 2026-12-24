@@ -161,7 +161,7 @@ The gateway tracks provider reliability in the `provider_health` D1 table. When 
 
 ## BYOK (Bring Your Own Key)
 
-Users and organizations can supply their own provider API keys through the Anole Chat settings. Keys are stored encrypted in the backend database and passed to the gateway per-request as `providerApiKey` in the request body. The gateway uses the provided key instead of the platform default for that call.
+Users and organizations can supply their own provider API keys through the Neore Chat settings. Keys are stored encrypted in the backend database and passed to the gateway per-request as `providerApiKey` in the request body. The gateway uses the provided key instead of the platform default for that call.
 
 ## Virtual API keys
 
@@ -191,7 +191,7 @@ All require `Authorization: Bearer gk_*`.
 
 ### App endpoints (`/v1/chat/*`, `/v1/stream`, media)
 
-These are called by the Anole Chat web app and browser extension rather than by
+These are called by the Neore Chat web app and browser extension rather than by
 SaaS clients, and are authenticated with a session or a short-lived stream token.
 
 | Endpoint | Description |

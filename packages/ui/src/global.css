@@ -53,7 +53,6 @@
     --brand-graphite: #5c5d61; /* Quiet text on paper: 6.6:1 on white, 6:1 on the canvas */
     --brand-iron: #3a3b3f;
     --brand-charcoal: #1d1e21;
-    --brand-obsidian: var(--brand-ink); /* The older name, still used by the marketing pages */
     --brand-black: #000000;
 
     /*
@@ -303,7 +302,6 @@
     --color-brand-graphite: var(--brand-graphite);
     --color-brand-iron: var(--brand-iron);
     --color-brand-charcoal: var(--brand-charcoal);
-    --color-brand-obsidian: var(--brand-obsidian);
     --color-brand-black: var(--brand-black);
     --color-spectrum-violet: var(--spectrum-violet);
     --color-spectrum-blue: var(--spectrum-blue);
