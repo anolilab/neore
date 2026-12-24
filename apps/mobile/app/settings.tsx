@@ -245,7 +245,7 @@ const SettingsScreen = () => {
                 chat or the message of the error.
             </Text>
             {isConfigured ? null : <Text style={{ fontSize: 13 }}>Crash reports are not set up in this build.</Text>}
-            {isConfigured && isBlocked ? <Text style={{ fontSize: 13 }}>An organization you belong to has turned these reports off.</Text> : null}
+            {isConfigured && isBlocked ? <Text style={{ fontSize: 13 }}>Reports are held back: an organization you belong to turned them off, or this could not be checked yet.</Text> : null}
             {failure
                 ? (
                 <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{ color: "#b00020", fontSize: 13 }}>

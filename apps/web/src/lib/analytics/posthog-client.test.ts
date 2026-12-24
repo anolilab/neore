@@ -560,11 +560,13 @@ describe("startPostHog", () => {
 
             expect(client.getStartedPostHog()).toBe(posthog);
             expect(posthog.identify).toHaveBeenCalledWith("user-1", expect.anything());
-            expect(posthog.capture.mock.calls.map(([event]) => event)).toContain("onboarding_started");
+            // The organization may have turned telemetry off: what is queued waits for it.
+            expect(posthog.capture).not.toHaveBeenCalled();
             expect(posthog.group).not.toHaveBeenCalled();
 
             client.setAnalyticsIdentity({ organization: { id: "org-1", name: "Acme" }, user: { id: "user-1" } });
 
+            expect(posthog.capture.mock.calls.map(([event]) => event)).toContain("onboarding_started");
             expect(posthog.group).toHaveBeenCalledExactlyOnceWith("organization", "org-1", { name: "Acme" });
         } finally {
             vi.useRealTimers();
@@ -1574,5 +1576,30 @@ describe("an organization's telemetry switch", () => {
         client.setAnalyticsIdentity({ ...MEMBER, telemetry: "on" });
 
         expect(posthog.captureException).toHaveBeenCalledExactlyOnceWith(caught, undefined);
+    });
+
+    it("keeps what is queued when PostHog starts before the policy has answered, and sends it once it is on", async () => {
+        vi.useFakeTimers();
+
+        try {
+            const { client } = await loadPage();
+            const caught = new Error("early");
+            const loaded = await client.loadPostHog();
+            const onStarted = vi.fn();
+
+            client.captureException(caught);
+            client.setAnalyticsIdentity({ ...MEMBER, telemetry: "pending" });
+            client.startPostHog(loaded, onStarted);
+            vi.advanceTimersByTime(client.ORGANIZATION_WAIT_MS);
+
+            expect(onStarted).toHaveBeenCalledTimes(1);
+            expect(posthog.captureException).not.toHaveBeenCalled();
+
+            client.setAnalyticsIdentity({ ...MEMBER, telemetry: "on" });
+
+            expect(posthog.captureException).toHaveBeenCalledExactlyOnceWith(caught, undefined);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

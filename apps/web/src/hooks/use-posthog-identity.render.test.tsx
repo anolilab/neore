@@ -16,13 +16,13 @@ const auth = vi.hoisted(() => {
 
 /** The policy query's answer, and whether it was asked. */
 const policy = vi.hoisted(() => {
-    return { answer: undefined as { off: boolean; organizationId: string | null } | undefined };
+    return { answer: undefined as { off: boolean; organizationId: string | null } | undefined, isError: false };
 });
 
 vi.mock("@tanstack/react-query", () => {
     return {
         useQuery: ({ enabled }: { enabled: boolean }) => {
-            return { data: enabled ? policy.answer : undefined };
+            return { data: enabled ? policy.answer : undefined, isError: enabled && policy.isError };
         },
     };
 });
@@ -66,6 +66,7 @@ describe("usePostHogIdentity", () => {
     beforeEach(() => {
         setAnalyticsIdentity.mockClear();
         policy.answer = undefined;
+        policy.isError = false;
     });
 
     it("expects an identity while mounted, and lets PostHog start without one once unmounted (a crash in the root)", () => {
@@ -125,6 +126,16 @@ describe("usePostHogIdentity", () => {
         renderHook(() => usePostHogIdentity());
 
         expect(setAnalyticsIdentity).toHaveBeenLastCalledWith(expect.objectContaining({ telemetry }));
+    });
+
+    it("publishes telemetry as pending when a later read of the policy fails", () => {
+        auth.session = { data: { user: { id: "user-2", isAnonymous: false } }, isPending: false };
+        auth.organization = { data: ACME, error: undefined, isPending: false };
+        policy.answer = { off: false, organizationId: ACME.id };
+        policy.isError = true;
+        renderHook(() => usePostHogIdentity());
+
+        expect(setAnalyticsIdentity).toHaveBeenLastCalledWith(expect.objectContaining({ telemetry: "pending" }));
     });
 
     it("publishes telemetry as pending when the organization could not be read", () => {

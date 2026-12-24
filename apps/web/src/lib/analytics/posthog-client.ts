@@ -267,8 +267,9 @@ const caughtUnder = (): string | null | undefined => {
 export const captureException = (error: unknown, properties?: ExceptionProperties): void => {
     const posthog = getStartedPostHog();
 
-    if (posthog) {
-        if (!posthog.has_opted_out_capturing() && !isTelemetryBlocked()) {
+    // While the organization's telemetry is unknown it waits in the queue, which is closed once that has answered.
+    if (posthog && !isTelemetryBlocked()) {
+        if (!posthog.has_opted_out_capturing()) {
             posthog.captureException(error, properties);
         }
 
@@ -675,6 +676,16 @@ const sendKeptSignOuts = (posthog: PostHog): void => {
 /** The organization, or what its policy says about telemetry, has not answered yet. */
 const isAwaitingOrganization = ({ isOrganizationPending, telemetry }: AnalyticsIdentity): boolean => isOrganizationPending === true || telemetry === "pending";
 
+/**
+ * Sends what was queued, unless what the organization says about telemetry is still not known: PostHog starts without that answer after
+ * `ORGANIZATION_WAIT_MS`, for its flags, and what is queued waits on, until the answer sends or drops it.
+ */
+const flushOnceTelemetryIsKnown = (): void => {
+    if (startup.isStarted && startup.client && !queueState.closed && !(identityState.current && isAwaitingOrganization(identityState.current))) {
+        flushPendingCaptures(startup.client);
+    }
+};
+
 const finishStartup = (): void => {
     const { client } = startup;
 
@@ -704,7 +715,7 @@ const finishStartup = (): void => {
             listener();
         }
     }, FLAGS_WAIT_MS);
-    flushPendingCaptures(client);
+    flushOnceTelemetryIsKnown();
     startup.onStarted?.();
 
     for (const listener of startup.listeners) {
@@ -822,6 +833,7 @@ export const setAnalyticsIdentity = (identity: AnalyticsIdentity): void => {
 
     if (startup.isStarted && startup.client) {
         syncIdentity(startup.client);
+        flushOnceTelemetryIsKnown();
     } else {
         finishStartup();
     }

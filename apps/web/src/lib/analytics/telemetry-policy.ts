@@ -1,13 +1,11 @@
 /**
  * The organization's telemetry switch on this page (`telemetry: "off"` in its policy). While it holds, or while a signed-in
- * member's organization has not answered yet, no event leaves: `dropWhenTelemetryIsOff` runs in PostHog's `before_send`, which every
- * capture passes, automatic ones and recordings included. Opting out would not do: `cookieless_mode: "on_reject"` still sends
+ * member's organization has not answered yet, nothing leaves: `dropWhenTelemetryIsOff` runs in PostHog's `before_send`, which every
+ * capture passes, automatic ones and recordings included, and in the hooks of its own the console logs and metrics have. Opting out would not do: `cookieless_mode: "on_reject"` still sends
  * cookieless events after a refusal.
  *
  * Feature flags are still looked up: they decide what the app shows and record no event.
  */
-import type { CaptureResult } from "posthog-js";
-
 /** Set while the last known answer is "off", so a returning member's page sends nothing before the session answers. */
 export const TELEMETRY_OFF_KEY = "neore:organization-telemetry-off";
 
@@ -46,4 +44,4 @@ export const setOrganizationTelemetry = (telemetry: OrganizationTelemetry): void
 
 export const isTelemetryBlocked = (): boolean => (state.telemetry === undefined ? readMarker() : state.telemetry !== "on");
 
-export const dropWhenTelemetryIsOff = (event: CaptureResult | null): CaptureResult | null => (isTelemetryBlocked() ? null : event);
+export const dropWhenTelemetryIsOff = <T>(sent: T | null): T | null => (isTelemetryBlocked() ? null : sent);

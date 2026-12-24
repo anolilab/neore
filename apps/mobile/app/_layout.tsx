@@ -11,7 +11,7 @@ import { AuthProvider } from "@/auth/auth-context";
 import { useAuth } from "@/auth/auth-state";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import { loadConfig } from "@/lib/config";
-import { organizationBlockFlag, revocationFlag } from "@/lib/crash-report-revocation";
+import { organizationClearanceFlag, revocationFlag } from "@/lib/crash-report-revocation";
 import { crashReportStore } from "@/lib/crash-report-store";
 import { applyStoredCrashReportChoice, holdCrashReports, startCrashReporting } from "@/lib/crash-reporting";
 import { installMarker } from "@/lib/install-marker";
@@ -99,11 +99,11 @@ const CrashReportingStartup = () => {
             return;
         }
 
-        startCrashReporting(() => createPostHogClient(posthog), revocationFlag, organizationBlockFlag);
+        startCrashReporting(() => createPostHogClient(posthog), revocationFlag, organizationClearanceFlag);
         applyStoredCrashReportChoice(crashReportStore, installMarker);
     }, []);
 
-    // After the start above: a launch reads the recorded block first, then the server's answer replaces it.
+    // After the start above: a launch reads the recorded clearance first, then the server's answer replaces it.
     useOrganizationTelemetry();
 
     return null;

@@ -78,6 +78,9 @@ export const POSTHOG_OPTIONS = {
     // A guest link carries its bearer token in the fragment (`/guest#<token>`): PostHog keeps no address's fragment, not in
     // the cookie or storage it writes (`$initial_person_info`, session properties) nor in an event. `before_send` stays the backstop.
     disable_capture_url_hashes: true,
+    // Console logs and metrics never pass the main `before_send`; the project's remote settings can switch log capture on.
+    logs: { beforeSend: (record) => dropWhenTelemetryIsOff(record) },
+    metrics: { beforeSend: (metric) => dropWhenTelemetryIsOff(metric) },
     person_profiles: "always",
 } as const satisfies Partial<PostHogConfig>;
 

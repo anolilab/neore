@@ -29,5 +29,5 @@ const fileFlag = (name: string) => {
  */
 export const revocationFlag = fileFlag("crash-reports-revoked");
 
-/** Records that an organization of the signed-in person turned telemetry off (`holdCrashReports`). */
-export const organizationBlockFlag = fileFlag("crash-reports-organization-off");
+/** Records that no organization of the signed-in person has turned telemetry off, as the server last said (`holdCrashReports`). */
+export const organizationClearanceFlag = fileFlag("crash-reports-organizations-clear");

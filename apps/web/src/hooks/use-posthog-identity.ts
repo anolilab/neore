@@ -23,7 +23,7 @@ const TELEMETRY_REFRESH_MS = 5 * 60_000;
 const useOrganizationTelemetry = (userId: string | undefined, organizationId: string | undefined): OrganizationTelemetry | undefined => {
     const crpc = useCRPC();
     const options = crpc.auth.organization_policy.getTelemetryPolicy.queryOptions({});
-    const { data } = useQuery({
+    const { data, isError } = useQuery({
         ...options,
         enabled: organizationId !== undefined,
         queryKey: [...options.queryKey, userId, organizationId],
@@ -36,7 +36,8 @@ const useOrganizationTelemetry = (userId: string | undefined, organizationId: st
         return undefined;
     }
 
-    if (data === undefined || data.organizationId !== organizationId) {
+    // `isError` also after an earlier answer: the policy may have changed since.
+    if (isError || data === undefined || data.organizationId !== organizationId) {
         return "pending";
     }
 
