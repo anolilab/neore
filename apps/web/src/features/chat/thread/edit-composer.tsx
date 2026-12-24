@@ -11,6 +11,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { MAX_PROMPT_CHARS } from "@neore/ai/constants";
 import type { Id } from "@neore/backend/dataModel";
+import { getTypedUserText } from "@neore/chat-ui/utils/voice-transcript";
 import { Button } from "@neore/ui/components/button";
 import { Separator } from "@neore/ui/components/separator";
 import { useMutation } from "@tanstack/react-query";
@@ -58,7 +59,7 @@ const EditComposer: FC<EditComposerProps> = ({ message }) => {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     // Local state for the text being edited (initialized from message)
-    const [editText, setEditText] = useState(message.text || "");
+    const [editText, setEditText] = useState(message.role === "user" ? getTypedUserText(message) : message.text || "");
 
     // The cap is for what a person sends; an assistant reply is stored text, so a long one stays editable.
     const isOverCap = message.role === "user" && editText.length > MAX_PROMPT_CHARS;

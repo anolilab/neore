@@ -17,12 +17,14 @@
  */
 
 import { bytesToBase64, downsample, floatTo16BitPcm, TARGET_SAMPLE_RATE } from "./pcm";
+import { startPcmCapture } from "./pcm-capture";
 
 const SCRIBE_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
 const SCRIBE_MODEL_ID = "scribe_v2_realtime";
-const WORKLET_URL = "/audio/pcm-capture-worklet.js";
 /** How long `stop()` waits for the final commit before giving up on it. */
 const FINAL_COMMIT_TIMEOUT_MS = 2000;
+/** The same wait when nothing said may be lost (`stop(true)`): the last words can still be on their way, or the socket still opening. */
+const FLUSH_TIMEOUT_MS = 4000;
 /** Audio captured before the socket opens is buffered, up to ~5 s. */
 const MAX_BUFFERED_CHUNKS = 50;
 
@@ -61,6 +63,18 @@ export interface ScribeCallbacks {
 export interface ScribeSession {
     /** Finalises the current utterance, then releases the microphone and socket. */
     stop: () => Promise<void>;
+}
+
+/** The transcription half of a session, for a caller that captures the audio itself. */
+export interface ScribeConnection {
+    /** Sends microphone samples; those from before the socket opens are kept for it, up to `maxBufferedChunks`. */
+    send: (samples: Float32Array, sampleRate: number) => void;
+
+    /**
+     * Finalises the current utterance, then closes the socket. With `flush` it also waits for audio the server has not answered yet,
+     * a socket still opening included. Answers whether everything heard was finalised.
+     */
+    stop: (flush?: boolean) => Promise<boolean>;
 }
 
 type ScribeServerMessage = { error?: string; message?: string; message_type?: string; text?: string };
@@ -139,95 +153,32 @@ const encodeChunk = (samples: Float32Array, inputRate: number, commit: boolean):
     });
 };
 
-/**
- * Starts a session. `audioContext` must be created by the caller inside the
- * user gesture (click / shortcut) — one created after the token `await` starts
- * suspended under autoplay policy and would capture silence. The session owns
- * it from here on and closes it on stop.
- */
-export const startScribeSession = async ({
-    audioContext,
+/** Opens the transcription socket. The caller feeds it samples and learns of its end through `callbacks`. */
+export const openScribeConnection = ({
     callbacks,
     languageCode,
+    maxBufferedChunks = MAX_BUFFERED_CHUNKS,
     token,
 }: {
-    audioContext: AudioContext;
     callbacks: ScribeCallbacks;
     languageCode?: string;
+    maxBufferedChunks?: number;
     token: string;
-}): Promise<ScribeSession> => {
-    let stream: MediaStream | undefined;
-
-    try {
-        stream = await navigator.mediaDevices.getUserMedia({
-            audio: { autoGainControl: true, channelCount: 1, echoCancellation: true, noiseSuppression: true },
-        });
-
-        if (audioContext.sampleRate < TARGET_SAMPLE_RATE) {
-            throw new Error(`Audio device sample rate ${audioContext.sampleRate} Hz is below ${TARGET_SAMPLE_RATE} Hz`);
-        }
-
-        await audioContext.resume();
-        await audioContext.audioWorklet.addModule(WORKLET_URL);
-    } catch (error) {
-        const tracks = stream?.getTracks() ?? [];
-
-        for (const track of tracks) {
-            track.stop();
-        }
-
-        void audioContext.close().catch(() => undefined);
-
-        throw error;
-    }
-
-    const source = audioContext.createMediaStreamSource(stream);
-    const worklet = new AudioWorkletNode(audioContext, "pcm-capture");
-    // A worklet that reaches no destination is not guaranteed to be pulled, so
-    // route it through a muted gain node rather than leaving it dangling.
-    const sink = audioContext.createGain();
-
-    sink.gain.value = 0;
-    source.connect(worklet);
-    worklet.connect(sink);
-    sink.connect(audioContext.destination);
-
+}): ScribeConnection => {
     const socket = new WebSocket(buildScribeUrl(token, languageCode));
     const pending: string[] = [];
-    let released = false;
-    let failed = false;
+    let closed = false;
     let stopping = false;
     /** Whether the server has shown partial text it has not committed yet. */
     let hasUncommitted = false;
     let resolveFinalCommit: (() => void) | undefined;
 
-    const onAudioFrame = (event: MessageEvent<Float32Array>): void => {
-        const chunk = encodeChunk(event.data, audioContext.sampleRate, false);
-
-        if (socket.readyState === WebSocket.OPEN) {
-            socket.send(chunk);
-        } else if (socket.readyState === WebSocket.CONNECTING && pending.length < MAX_BUFFERED_CHUNKS) {
-            pending.push(chunk);
-        }
-    };
-
-    const release = () => {
-        if (released) {
+    const close = () => {
+        if (closed) {
             return;
         }
 
-        released = true;
-        worklet.port.removeEventListener("message", onAudioFrame);
-        worklet.port.close();
-
-        for (const track of stream.getTracks()) {
-            track.stop();
-        }
-
-        source.disconnect();
-        worklet.disconnect();
-        sink.disconnect();
-        void audioContext.close().catch(() => undefined);
+        closed = true;
 
         if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
             socket.close();
@@ -235,7 +186,7 @@ export const startScribeSession = async ({
     };
 
     const fail = (message: string) => {
-        if (failed || released) {
+        if (closed) {
             return;
         }
 
@@ -247,14 +198,9 @@ export const startScribeSession = async ({
             return;
         }
 
-        failed = true;
-        release();
+        close();
         callbacks.onError(message);
     };
-
-    // addEventListener (unlike onmessage) does not start a MessagePort on its own.
-    worklet.port.addEventListener("message", onAudioFrame);
-    worklet.port.start();
 
     socket.addEventListener("open", () => {
         for (const chunk of pending) {
@@ -295,7 +241,7 @@ export const startScribeSession = async ({
 
     socket.addEventListener("error", () => fail("Connection to the transcription service failed"));
     socket.addEventListener("close", (event) => {
-        if (released || failed) {
+        if (closed) {
             return;
         }
 
@@ -312,35 +258,94 @@ export const startScribeSession = async ({
             return;
         }
 
-        release();
+        close();
         callbacks.onEnd?.();
     });
 
     return {
-        stop: async () => {
-            if (released) {
+        send: (samples, sampleRate) => {
+            if (closed || stopping) {
                 return;
             }
 
-            stopping = true;
-            // Stop capturing first so no audio lands after the commit.
-            worklet.port.removeEventListener("message", onAudioFrame);
-
-            for (const track of stream.getTracks()) {
-                track.stop();
+            if (socket.readyState === WebSocket.OPEN) {
+                socket.send(encodeChunk(samples, sampleRate, false));
+            } else if (socket.readyState === WebSocket.CONNECTING && pending.length < maxBufferedChunks) {
+                pending.push(encodeChunk(samples, sampleRate, false));
+            }
+        },
+        stop: async (flush = false) => {
+            if (closed) {
+                return !hasUncommitted;
             }
 
-            if (socket.readyState === WebSocket.OPEN && hasUncommitted) {
+            stopping = true;
+
+            const isOpen = socket.readyState === WebSocket.OPEN;
+
+            if (flush || (isOpen && hasUncommitted)) {
                 const finalCommit = new Promise<void>((resolve) => {
                     resolveFinalCommit = resolve;
-                    setTimeout(resolve, FINAL_COMMIT_TIMEOUT_MS);
+                    setTimeout(resolve, flush ? FLUSH_TIMEOUT_MS : FINAL_COMMIT_TIMEOUT_MS);
                 });
+                const commit = (): void => socket.send(encodeChunk(new Float32Array(0), TARGET_SAMPLE_RATE, true));
 
-                socket.send(encodeChunk(new Float32Array(0), TARGET_SAMPLE_RATE, true));
+                if (isOpen) {
+                    commit();
+                } else {
+                    // After the listener that sends what was kept for the socket.
+                    socket.addEventListener("open", commit);
+                }
+
                 await finalCommit;
             }
 
-            release();
+            close();
+
+            return !hasUncommitted && pending.length === 0;
+        },
+    };
+};
+
+/**
+ * Starts a session on the microphone. `audioContext` must be created by the caller inside the user gesture
+ * (`startPcmCapture`); the session owns it from here on and closes it on stop.
+ */
+export const startScribeSession = async ({
+    audioContext,
+    callbacks,
+    languageCode,
+    token,
+}: {
+    audioContext: AudioContext;
+    callbacks: ScribeCallbacks;
+    languageCode?: string;
+    token: string;
+}): Promise<ScribeSession> => {
+    let connection: ScribeConnection | undefined;
+    const capture = await startPcmCapture({ audioContext, onFrame: (samples, sampleRate) => connection?.send(samples, sampleRate) });
+
+    connection = openScribeConnection({
+        callbacks: {
+            ...callbacks,
+            onEnd: () => {
+                capture.stop();
+                callbacks.onEnd?.();
+            },
+            onError: (message) => {
+                capture.stop();
+                callbacks.onError(message);
+            },
+        },
+        languageCode,
+        token,
+    });
+
+    return {
+        stop: async () => {
+            // Stop capturing first so no audio lands after the commit.
+            capture.stop();
+            await connection.stop();
         },
     };
 };

@@ -12,6 +12,26 @@ import {
 } from "./composer-restore";
 
 describe(extractComposerRestorePayload, () => {
+    it("brings a voice note back as its recording with its words, not as typed text", () => {
+        expect(
+            extractComposerRestorePayload({
+                parts: [
+                    { text: "about the launch", type: "text" },
+                    { providerMetadata: { neore: { voiceTranscript: true } }, text: "Move the review", type: "text" },
+                    { filename: "voice-note.wav", mediaType: "audio/wav", type: "file", url: "https://files.test/n" },
+                    { filename: "a.png", mediaType: "image/png", type: "file", url: "https://files.test/a" },
+                ],
+                text: "about the launch Move the review",
+            }),
+        ).toStrictEqual({
+            files: [
+                { filename: "voice-note.wav", mediaType: "audio/wav", url: "https://files.test/n", voiceTranscript: "Move the review" },
+                { filename: "a.png", mediaType: "image/png", url: "https://files.test/a" },
+            ],
+            text: "about the launch",
+        });
+    });
+
     it("collects text and file parts", () => {
         expect(
             extractComposerRestorePayload({

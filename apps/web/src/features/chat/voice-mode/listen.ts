@@ -62,7 +62,7 @@ export const classifyListenError = (error: unknown): ListenErrorKind => {
     return "other";
 };
 
-const startWebSpeech = (callbacks: ListenCallbacks, lang: string | undefined): ListenSession => {
+export const startWebSpeech = (callbacks: ListenCallbacks, lang: string | undefined): ListenSession => {
     const SpeechRecognitionConstructor = getSpeechRecognition();
 
     if (!SpeechRecognitionConstructor) {

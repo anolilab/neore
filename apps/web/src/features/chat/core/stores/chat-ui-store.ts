@@ -15,6 +15,7 @@ import { devtools, subscribeWithSelector } from "zustand/middleware";
 
 import type { ReferenceSelection } from "@/features/chat/components/reference-picker/types";
 import { textAfterRestore } from "@/features/chat/core/utils/composer-restore";
+import type { VoiceNote } from "@/features/chat/core/utils/voice-note";
 import { updateParkedAttachment } from "@/features/chat/split/composer-drafts";
 
 /**
@@ -108,6 +109,8 @@ export interface PendingAttachment {
     revision?: number;
     status: "pending" | "uploading" | "complete" | "error";
     type: "image" | "file" | "document";
+    /** Set on a recorded voice note: its words, which go with it. */
+    voiceNote?: VoiceNote;
 }
 
 /** Content added to a draft from elsewhere: text to follow what is typed, uploaded files, and the text's not-typed mark. */
