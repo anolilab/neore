@@ -12,7 +12,7 @@ import type { HostEvent } from "./host-events";
 import { capQuestionRefused, capQuestionResolved, questionFitsOnePost, wireBytes } from "./host-events";
 import { HostPoster, POST_INTERVAL_MS } from "./ingest";
 import type { HostQuestionField } from "./question";
-import { QUESTION_LIMITS } from "./question";
+import { QUESTION_LIMITS, QUESTION_WAIT_MS } from "./question";
 
 /** A half of an emoji, which the backend refuses: in unicode mode a pair is one character, so only a lone one matches. */
 const LONE_SURROGATE = /\p{Surrogate}/u;
@@ -91,6 +91,13 @@ describe("a question's events", () => {
             "question_resolved",
             "question_refused",
         ]);
+        // The post says how long the question still waits, not when it was asked.
+        expect(posted[2]).toEqual({ fields, kind: "question_request", message: "Which?", requestId: "q1", waitLeftMs: expect.any(Number) });
+
+        const { waitLeftMs } = posted[2] as unknown as { waitLeftMs: number };
+
+        expect(waitLeftMs).toBeLessThanOrEqual(QUESTION_WAIT_MS);
+        expect(waitLeftMs).toBeGreaterThan(QUESTION_WAIT_MS - POST_INTERVAL_MS * 8);
         expect(posted[4]).toEqual({ answers: [{ id: "f0", value: "Ada" }], kind: "question_resolved", outcome: "answered", requestId: "q1" });
         // Nothing the person or the agent wrote reaches a log line.
         expect(logs.join("\n")).not.toMatch(WORDS);

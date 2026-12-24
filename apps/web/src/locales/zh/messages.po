@@ -4910,6 +4910,10 @@ msgstr "回答已就绪"
 msgid "Answer sent — continuing"
 msgstr "已发送回答 — 正在继续"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "请尽快回答：{time} 后过期"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
 msgstr "回复供应商"
@@ -15475,6 +15479,10 @@ msgstr "{expires} 到期"
 msgid "Expires in {remainingTime}"
 msgstr "{remainingTime} 后过期"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "{time} 后过期"
+
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Expires on {0}"
@@ -21828,6 +21836,14 @@ msgstr "镜头类型"
 msgid "Less"
 msgstr "少"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "剩余回答时间不足 5 分钟。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "剩余回答时间不足 1 分钟。"
+
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
 msgid "Let {0} run?"
@@ -24522,6 +24538,10 @@ msgstr "子代理的对话中还有更多请求在等待。"
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More steps = higher quality, longer generation"
 msgstr "步数越多 = 质量越高，生成越慢"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "剩余回答时间超过 5 分钟。"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
@@ -40793,6 +40813,10 @@ msgstr "正文过长。上限为 {bodyLimit} 字节。"
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "在此之前，该对话会从你的活跃列表中移出。审批、提问或运行失败会让它更早回来。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "回答时间已到。你仍可发送，但代理可能已继续执行。"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."

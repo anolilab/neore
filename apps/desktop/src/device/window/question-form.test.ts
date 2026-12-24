@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { HostQuestionField } from "../../acp/question";
 import { fitsFormat } from "../../acp/question";
-import { boundsHint, coreFailure, initialDrafts, questionsSignature, readField, readForm } from "./question-form";
+import { boundsHint, coreFailure, initialDrafts, questionsSignature, readField, readForm, waitText } from "./question-form";
 
 const field = (overrides: Partial<HostQuestionField> & Pick<HostQuestionField, "kind">): HostQuestionField => {
     return { id: "f0", label: "Label", required: false, ...overrides };
@@ -179,6 +179,16 @@ describe("an answer the core refused", () => {
         expect(readField(free, "a".repeat(4000))).toEqual({ answer: "a".repeat(4000) });
         expect(readField(free, "😀".repeat(2000))).toEqual({ answer: "😀".repeat(2000) });
         expect(readField(free, `${"a".repeat(3999)}😀`)).toEqual({ error: "At most 4000 characters." });
+    });
+});
+
+describe("the time left to answer", () => {
+    it("counts down, warns in the last five minutes and speaks only when a step is crossed", () => {
+        expect(waitText(30 * 60_000)).toEqual({ isSoon: false, shown: "Expires in 30:00", spoken: "More than 5 minutes left to answer." });
+        expect(waitText(5 * 60_000)).toEqual({ isSoon: true, shown: "Answer soon: expires in 5:00", spoken: "Less than 5 minutes left to answer." });
+        expect(waitText(61_000).spoken).toBe("Less than 5 minutes left to answer.");
+        expect(waitText(9000)).toEqual({ isSoon: true, shown: "Answer soon: expires in 0:09", spoken: "Less than a minute left to answer." });
+        expect(waitText(0).shown).toBe("The time to answer is up.");
     });
 });
 

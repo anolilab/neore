@@ -4910,6 +4910,10 @@ msgstr "回答の準備ができました"
 msgid "Answer sent — continuing"
 msgstr "回答を送信しました — 続行中"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "お早めに回答してください: 残り {time}"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
 msgstr "仕入れ先に返信"
@@ -15475,6 +15479,10 @@ msgstr "{expires} に期限切れ"
 msgid "Expires in {remainingTime}"
 msgstr "{remainingTime} 後に期限切れ"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "残り {time}"
+
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Expires on {0}"
@@ -21828,6 +21836,14 @@ msgstr "レンズの種類"
 msgid "Less"
 msgstr "少ない"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "回答の残り時間は 5 分未満です。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "回答の残り時間は 1 分未満です。"
+
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
 msgid "Let {0} run?"
@@ -24522,6 +24538,10 @@ msgstr "サブエージェントのスレッドで、ほかのリクエストが
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More steps = higher quality, longer generation"
 msgstr "ステップ数が多い = 高品質、生成に時間がかかる"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "回答の残り時間は 5 分以上です。"
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
@@ -40793,6 +40813,10 @@ msgstr "本文が長すぎます。上限は {bodyLimit} バイトです。"
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "それまでの間、スレッドはアクティブなリストから外れます。承認、質問、失敗した実行があると、より早く戻ってきます。"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "回答の時間が過ぎました。まだ送信できますが、エージェントは先に進んでいる可能性があります。"
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."

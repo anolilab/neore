@@ -4910,6 +4910,10 @@ msgstr "Resposta pronta"
 msgid "Answer sent — continuing"
 msgstr "Resposta enviada — continuando"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Answer soon: expires in {time}"
+msgstr "Responda em breve: expira em {time}"
+
 #: src/features/marketing/coding-agents/app-window.tsx
 msgid "Answer the supplier"
 msgstr "Responder ao fornecedor"
@@ -15475,6 +15479,10 @@ msgstr "Expira em {expires}"
 msgid "Expires in {remainingTime}"
 msgstr "Expira em {remainingTime}"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Expires in {time}"
+msgstr "Expira em {time}"
+
 #. placeholder {0}: formatDate(exportStatus.expiresAt, i18n.locale)
 #: src/features/settings/components/privacy/data-export.tsx
 msgid "Expires on {0}"
@@ -21828,6 +21836,14 @@ msgstr "Tipo de lente"
 msgid "Less"
 msgstr "Menos"
 
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than 5 minutes left to answer."
+msgstr "Restam menos de 5 minutos para responder."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "Less than a minute left to answer."
+msgstr "Resta menos de um minuto para responder."
+
 #. placeholder {0}: target?.name ?? ""
 #: src/features/develop/components/held-runs.tsx
 msgid "Let {0} run?"
@@ -24522,6 +24538,10 @@ msgstr "Há mais solicitações aguardando na conversa do subagente."
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx
 msgid "More steps = higher quality, longer generation"
 msgstr "Mais passos = mais qualidade, geração mais demorada"
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "More than 5 minutes left to answer."
+msgstr "Restam mais de 5 minutos para responder."
 
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "More than one of your MCP servers is named {serverName}. Rename one in Settings first, or decline."
@@ -40793,6 +40813,10 @@ msgstr "O texto é longo demais. O limite é de {bodyLimit} bytes."
 #: src/features/chat/thread-list/snooze-time-dialog.tsx
 msgid "The thread leaves your active list until then. An approval, a question or a failed run brings it back sooner."
 msgstr "A conversa sai da sua lista ativa até lá. Uma aprovação, uma pergunta ou uma execução com falha a traz de volta mais cedo."
+
+#: src/features/chat/host/host-question-countdown.tsx
+msgid "The time to answer is up. You can still send, but the agent may have moved on."
+msgstr "O tempo para responder terminou. Ainda pode enviar, mas o agente pode já ter avançado."
 
 #: src/features/chat/thread-list/rename-thread-dialog.tsx
 msgid "The title could not be saved. Try again."

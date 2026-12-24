@@ -82,8 +82,15 @@ const FIELDS: HostQuestionField[] = [
     { id: "f2", kind: "boolean", label: "Run tests", required: false },
 ];
 
+/** The server's clock is an hour ahead of the phone's, and a question ends six minutes after it was read. */
+const wait = () => {
+    const now = Date.now() + 60 * 60_000;
+
+    return { expiresAt: now + 6 * 60_000, now };
+};
+
 const question = (requestId: string) => {
-    return { fields: FIELDS, message: `Which branch? (${requestId})`, requestId };
+    return { ...wait(), fields: FIELDS, message: `Which branch? (${requestId})`, requestId };
 };
 
 const client = {
@@ -181,6 +188,45 @@ describe("a coding agent's form question on the phone", () => {
         expect(cards()).toHaveLength(0);
     });
 
+    it("counts down on the phone's own clock, and tells a screen reader only when a step begins", () => {
+        vi.useFakeTimers();
+        mount();
+        waiting("r1");
+
+        expect(text()).toContain("Expires in 6:00");
+
+        act(() => vi.advanceTimersByTime(30_000));
+        expect(harness.announce).not.toHaveBeenCalled();
+
+        act(() => vi.advanceTimersByTime(31_000));
+        expect(text()).toContain("Answer soon: expires in 4:59");
+        expect(harness.announce.mock.calls).toEqual([["Less than 5 minutes left to answer."]]);
+
+        act(() => vi.advanceTimersByTime(5 * 60_000));
+        expect(text()).toContain("The time to answer is up.");
+        // The computer decides when it is over: the card stays open until it says so.
+        expect(button(cards()[0] as HTMLElement, "Send answer")?.disabled).toBe(false);
+    });
+
+    it("says so when the questions cannot be read, and reads them again when asked", async () => {
+        mount();
+        act(() => harness.onError?.(new Error("Server Error")));
+
+        expect(text()).toContain("Could not load the agent’s questions.");
+
+        const failed = harness.onData;
+
+        await press([...mounted.container?.querySelectorAll("button") ?? []].find((candidate) => candidate.textContent === "Try again"));
+
+        expect(harness.onData).not.toBe(failed);
+        expect(text()).toBe("");
+
+        waiting("r1");
+        // A failure after an answer leaves what is on screen.
+        act(() => harness.onError?.(new Error("Server Error")));
+        expect(cards()).toHaveLength(1);
+    });
+
     it("sends the typed answer once, as the shared draft builds it", async () => {
         mount();
         waiting("r1");
@@ -231,7 +277,7 @@ describe("a coding agent's form question on the phone", () => {
 
     it("sends a card's defaults and shows them before anything is typed", async () => {
         mount();
-        act(() => harness.onData?.([{ fields: [{ default: "main", id: "f0", kind: "text", label: "Branch", required: true }], message: "Q", requestId: "r1" }]));
+        act(() => harness.onData?.([{ ...wait(), fields: [{ default: "main", id: "f0", kind: "text", label: "Branch", required: true }], message: "Q", requestId: "r1" }]));
         harness.mutation.mockResolvedValue({ sent: true });
 
         const [card] = cards() as [HTMLElement];
@@ -267,7 +313,7 @@ describe("a coding agent's form question on the phone", () => {
 
     it("gives a refused choice accessibility focus, scrolls to it and names it in the announcement", async () => {
         mount();
-        act(() => harness.onData?.([{ fields: [{ choices: ["Fast", "Safe"], id: "f1", kind: "choice", label: "Mode", required: true }], message: "Q", requestId: "r1" }]));
+        act(() => harness.onData?.([{ ...wait(), fields: [{ choices: ["Fast", "Safe"], id: "f1", kind: "choice", label: "Mode", required: true }], message: "Q", requestId: "r1" }]));
         await press(button(cards()[0] as HTMLElement, "Send answer"));
 
         expect(harness.viewFocus).not.toHaveBeenCalled();
@@ -409,6 +455,7 @@ describe(HostQuestionsRecord, () => {
                     { question: "Ratio", selected: [], value: 1.5 },
                     { question: "Retries", selected: [], value: 0 },
                     { question: "Port", selected: [], value: 8080 },
+                    { format: "date", note: "2026-12-24", question: "Release", selected: [] },
                 ],
                 message: "Which branch?",
                 requestId: "r1",
@@ -442,6 +489,7 @@ describe(HostQuestionsRecord, () => {
         expect(text()).toContain("Ratio: 1,5");
         expect(text()).toContain("Retries: 0");
         expect(text()).toContain("Port: 8080");
+        expect(text()).toContain("Release: 24.12.2026");
         expect(text()).toContain("Keine Antwort erfasst");
         expect(text()).toContain("Abgelehnt");
         expect(mounted.container?.querySelectorAll("button")).toHaveLength(0);
