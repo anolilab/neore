@@ -38,6 +38,20 @@ describe("knowledge_search", () => {
         });
     });
 
+    it("forwards the organization the run started in, so the organization's model list applies to the search", async () => {
+        const search = vi.fn(async () => HITS);
+
+        await run(knowledgeSearchTool, { ...contextWith(search), organizationId: "org-1" }, { query: "salary" });
+
+        expect(search).toHaveBeenCalledWith(internal.knowledge.retrieve.search, expect.objectContaining({ organizationId: "org-1", threadId: "locked-chat" }));
+
+        const personal = vi.fn(async (..._arguments: unknown[]) => HITS);
+
+        await run(knowledgeSearchTool, { ...contextWith(personal), organizationId: null }, { query: "salary" });
+
+        expect(personal.mock.calls[0]?.[1]).not.toHaveProperty("organizationId");
+    });
+
     it("forwards admittedRun from the admitted variant, so the chat's own files are searchable (positive)", async () => {
         const search = vi.fn(async () => HITS);
 

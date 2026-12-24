@@ -52,12 +52,15 @@ export const MEANING_SEARCH_REFUSED = "MEANING_SEARCH_REFUSED";
 
 /** The thread fields this module reads. A `threads` row satisfies it. */
 export interface SearchRow {
+    /** The organization a temporary chat was started in (`threads.capOrganizationId`); a lasting chat's own is `organizationId`. */
+    capOrganizationId?: string;
     deleted?: boolean;
     /** Set when a hard delete begins; its paged cleanup then runs, so the thread is no longer searchable. */
     deletingAt?: number;
     isTemporary?: boolean;
     lastReplyAt?: number;
     lockedAt?: number | null;
+    organizationId?: string;
     /** When a sync last found the owner's model rules refusing the embedding model. */
     searchRefusedAt?: number;
     /** `archived` sets the flag on the thread's vectors (`thread-vector-archived.ts`). */
@@ -142,6 +145,9 @@ export const hasEnoughTurns = (userTurns: number): boolean => userTurns > MIN_TU
  * watched, so a refused thread is rechecked at most this often rather than on every reply.
  */
 export const SEARCH_REFUSAL_RECHECK_MS = 24 * 60 * 60_000;
+
+/** The organization a chat's text is judged under for the embedding model (`policyOrganizationOf`, with no run to name another). */
+export const searchOrganizationOf = (row: SearchRow): string | null => row.organizationId ?? row.capOrganizationId ?? null;
 
 const refusedRecently = (row: SearchRow, now: number): boolean => row.searchRefusedAt !== undefined && now - row.searchRefusedAt < SEARCH_REFUSAL_RECHECK_MS;
 

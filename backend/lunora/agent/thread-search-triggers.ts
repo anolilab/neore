@@ -12,7 +12,7 @@ import type { TriggerBuilder, TriggerCtx } from "lunorash/server";
 import type { Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 
-import { hasEnoughTurns, SEARCH_KINDS, SEARCH_VECTOR_FIELD, type SearchRow, searchKindsChanged } from "./thread-search-plan";
+import { hasEnoughTurns, SEARCH_KINDS, SEARCH_VECTOR_FIELD, type SearchRow, searchKindsChanged, searchOrganizationOf } from "./thread-search-plan";
 import { scheduleOrLog } from "./trigger-schedule";
 
 /**
@@ -84,6 +84,18 @@ export const threadSearchTriggers = (t: TriggerBuilder) => {
                     SYNC_NOT_SCHEDULED,
                     (internal) => internal.agent.thread_search.syncThreadSearch,
                     { changed, threadId: event.id },
+                    { retry: SYNC_RETRY, shardKey: doc.userId },
+                );
+            }
+
+            // Moved to another organization (or out of one): the vectors it holds were judged under the old one. The sync asks the new
+            // organization's lists again and drops them when they refuse the model (`recheck`).
+            if (searchOrganizationOf(event.previous as unknown as SearchRow) !== searchOrganizationOf(doc) && doc.userId !== undefined) {
+                await scheduleOrLog(
+                    context,
+                    SYNC_NOT_SCHEDULED,
+                    (internal) => internal.agent.thread_search.syncThreadSearch,
+                    { changed: [], recheck: true, threadId: event.id },
                     { retry: SYNC_RETRY, shardKey: doc.userId },
                 );
             }

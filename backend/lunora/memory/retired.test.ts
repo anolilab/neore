@@ -343,7 +343,7 @@ describe("bringBackMemory", () => {
         expect(row?.updatedAt).toBe(BROUGHT_BACK_AT);
         // Both versions stay active; the person deletes the one they don't want.
         expect(successor?.supersededBy).toBeUndefined();
-        expect(reembedJobs().map((job) => job.args)).toStrictEqual([{ memoryId: old, userId: OWNER }]);
+        expect(reembedJobs().map((job) => job.args)).toStrictEqual([{ memoryId: old, userId: OWNER, wording: expect.any(String) }]);
         const after = await list();
 
         expect(after.page).toStrictEqual([]);

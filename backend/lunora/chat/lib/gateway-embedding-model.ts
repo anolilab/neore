@@ -10,6 +10,7 @@ import { dataHandlingRules, deriveModelRegions, getModelRejectionReason, hasActi
 import { fetchWithDeadline } from "../../lib/fetch-timeout";
 import { SERVICE_ORIGIN, type ServiceFetch } from "../../lib/services.js";
 import { generateTraceparent } from "../../lib/traceparent.js";
+import { EMBEDDING_MODEL_ID, WORKERS_AI_PROVIDER } from "./embedding-model-ids";
 
 export interface GatewayEmbeddingModelOptions {
     /** The gateway's service binding (`gatewayFetch(ctx)`). */
@@ -126,7 +127,7 @@ export class GatewayEmbeddingModel implements EmbeddingModelV3 {
 }
 
 /** The memory and knowledge embedding model, Workers AI `bge-m3`, as the gateway's catalog names it. */
-const EMBEDDING_MODEL = { modelApiId: "@cf/baai/bge-m3", modelId: "bge-m3", provider: "cloudflare" } as const;
+const EMBEDDING_MODEL = { modelApiId: "@cf/baai/bge-m3", modelId: EMBEDDING_MODEL_ID, provider: WORKERS_AI_PROVIDER } as const;
 
 /**
  * Whether `rules` allow the embedding model. When they do not (Workers AI: any region rule, zero data retention or no

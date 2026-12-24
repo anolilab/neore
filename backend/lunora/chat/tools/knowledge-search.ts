@@ -37,6 +37,8 @@ const makeKnowledgeSearchTool = (admittedRun: boolean) =>
             try {
                 const results = await context.runAction(internal.knowledge.retrieve.search, {
                     fileIds,
+                    // Where the run started: the chat's own organization decides first (`policyOrganizationOf`).
+                    ...(context.organizationId && { organizationId: context.organizationId }),
                     query,
                     threadId: context.threadId ?? undefined,
                     userId: context.userId,

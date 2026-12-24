@@ -259,6 +259,25 @@ describe(loadRunContext, () => {
         expect(headless.runAction).not.toHaveBeenCalledWith(internal.knowledge.retrieve.search, expect.objectContaining({ admittedRun: true }));
     });
 
+    it("tells the knowledge search which organization the run started in, so its model list can apply, and nothing for a personal run", async () => {
+        const inOrganization = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve(null));
+
+        await loadRunContext(inOrganization.ctx, { ...args, organizationId: "org-1" });
+
+        expect(inOrganization.runAction).toHaveBeenCalledWith(internal.knowledge.retrieve.search, {
+            organizationId: "org-1",
+            query: args.promptText,
+            threadId: "t1",
+            userId: "u1",
+        });
+
+        const personal = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve(null));
+
+        await loadRunContext(personal.ctx, { ...args, organizationId: null });
+
+        expect(personal.runAction).toHaveBeenCalledWith(internal.knowledge.retrieve.search, { query: args.promptText, threadId: "t1", userId: "u1" });
+    });
+
     it("retrieves no memories for a user who has not opted in, and reads no project without one", async () => {
         const { ctx, runAction, runQuery } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve(null));
 

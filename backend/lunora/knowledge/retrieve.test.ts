@@ -100,6 +100,22 @@ describe("knowledge search file ids", () => {
         expect(rows).toMatchObject([{ fileId, fileName: "refunds.txt" }]);
     });
 
+    it("reads a chunk saved without a vector by keyword, and the vector lookup leaves it out", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("knowledgeChunks", { chunkIndex: 1, content: "Warranty claims need the receipt.", fileId, userId: USER });
+        });
+
+        const keyword = await harness.run(
+            async (ctx: any) => await ctx.runQuery(keywordSearchChunks, { knowledgeFileIds: [fileId], limit: 5, query: "warranty receipt", userId: USER }),
+        );
+        const byVector = await harness.run(
+            async (ctx: any) => await ctx.runQuery(getChunksByEmbeddingIds, { embeddingIds: ["emb-1"], knowledgeFileIds: [fileId], userId: USER }),
+        );
+
+        expect(keyword).toMatchObject([{ content: "Warranty claims need the receipt.", fileId }]);
+        expect(byVector.map((row: { content: string }) => row.content)).toStrictEqual(["Refunds are accepted within thirty days."]);
+    });
+
     it("finds a Cyrillic word with ё or й by the keyword leg, as the index stores it", async () => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert("knowledgeChunks", { chunkIndex: 1, content: "Ёж любит йод.", embeddingId: "emb-2", fileId, userId: USER });

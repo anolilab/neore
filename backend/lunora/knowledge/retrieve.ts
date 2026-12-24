@@ -5,6 +5,7 @@
  * (Vectorize, Workers AI bge-m3) and BM25 keyword search (FTS5 `searchIndex`
  * on `knowledgeChunks`), fused with Reciprocal Rank Fusion. See `hybrid.ts`.
  */
+import type { ModelFilterRules } from "@neore/ai/models";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -13,6 +14,7 @@ import { type ActionCtx, internalAction } from "../_generated/server";
 import { authAction, rateLimit } from "../lib/crpc";
 import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
+import { embeddingSpace, organizationModelAccess, searchSpaceArgs, sessionEmbeddingSpace } from "../chat/lib/embedding-policy";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { PERSONAL_SPACE } from "../chat/lib/policy-space";
 import { callOnShard } from "../lib/cross-shard";
@@ -50,22 +52,52 @@ interface RankedChunk {
  */
 const SCOPED_VECTOR_TOP_K = 100;
 
+/** What may go to Workers AI for one search: the query to the embedding model, the candidates to the reranker. */
+interface WorkersAiGate {
+    embeddings: boolean;
+    rerank: boolean;
+    rules?: ModelFilterRules;
+}
+
+/**
+ * Both gates for one search, read once. The run's organization decides each model on its own (`organizationModelAccess`: its
+ * provider and model lists; a policy that cannot be read allows neither). The query embedding also needs the requester's own
+ * rules to allow the embedding model (the gateway refuses it otherwise); if they cannot be read the keyword leg answers alone,
+ * and the rerank, which has never read them, still follows the organization alone.
+ */
+const readWorkersAiGate = async (
+    ctx: ActionCtx,
+    userId: string,
+    run: { organizationId?: string; organizationUnknown?: boolean; threadId?: string },
+): Promise<WorkersAiGate> => {
+    const space = run.organizationUnknown === true ? { organizationId: null, organizationUnknown: true as const } : await embeddingSpace(ctx, run);
+    const access = await organizationModelAccess(ctx, space, userId);
+
+    if (!access.embeddings) {
+        return { embeddings: false, rerank: access.rerank };
+    }
+
+    try {
+        const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
+        const rules = await loadModelFilterRules(ctx, userId, PERSONAL_SPACE);
+
+        return embeddingModelAllowed(rules) ? { embeddings: true, rerank: access.rerank, rules } : { embeddings: false, rerank: access.rerank };
+    } catch (error) {
+        console.warn("[knowledge_retrieve] Model rules could not be read, searching by keyword:", error);
+
+        return { embeddings: false, rerank: access.rerank };
+    }
+};
+
 /**
  * Embeds the query ONCE, under the requester — billed to them, never to the
  * owner of a shared collection — and the vector is reused for every scope
- * searched (this shard and each owner's). `null` when there is no gateway, the
- * embedding fails or the requester's model filters exclude the embedding model
- * (the gateway refuses it): the keyword leg still runs.
+ * searched (this shard and each owner's). `null` when there is no gateway or
+ * the embedding fails: the keyword leg still runs.
  */
-const embedQuery = async (ctx: ActionCtx, query: string, userId: string): Promise<number[] | null> => {
+const embedQuery = async (ctx: ActionCtx, query: string, userId: string, modelFilterRules: ModelFilterRules): Promise<number[] | null> => {
     try {
-        const { createGatewayEmbeddingModel, embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
-        const modelFilterRules = await loadModelFilterRules(ctx, userId, PERSONAL_SPACE);
-
-        if (!embeddingModelAllowed(modelFilterRules)) {
-            return null;
-        }
-
+        const { createGatewayEmbeddingModel } = await import("../chat/lib/gateway-embedding-model");
         const embeddingModel = createGatewayEmbeddingModel(gatewayFetch(ctx), { modelFilterRules, userId });
 
         const { embedMany } = await import("../agent/client/search");
@@ -313,7 +345,16 @@ export const searchSharedCollections = internalAction
 /** What {@link search} does, callable with any action context (tested directly). */
 export const searchKnowledgeBase = async (
     ctx: ActionCtx,
-    args: { admittedRun?: boolean; fileIds?: string[]; query: string; threadId?: string; unlockProof?: string; userId: string },
+    args: {
+        admittedRun?: boolean;
+        fileIds?: string[];
+        organizationId?: string;
+        organizationUnknown?: boolean;
+        query: string;
+        threadId?: string;
+        unlockProof?: string;
+        userId: string;
+    },
 ): Promise<Hit[]> => {
     // 1. Find what to search: explicit files; else what the thread and its
     // project have attached (files and collections); else everything indexed.
@@ -368,8 +409,10 @@ export const searchKnowledgeBase = async (
         return [];
     }
 
-    // 2. Embed once, as the requester, for every scope below.
-    const queryVector = await embedQuery(ctx, args.query, args.userId);
+    // 2. Embed once, as the requester, for every scope below, unless their rules or the run's organization keep the text from
+    // the embedding model: the keyword leg then answers alone.
+    const workersAi = await readWorkersAiGate(ctx, args.userId, args);
+    const queryVector = workersAi.embeddings && workersAi.rules ? await embedQuery(ctx, args.query, args.userId, workersAi.rules) : null;
 
     // 3. This shard's files, and each shared collection on its owner's shard.
     const lists = await Promise.all([
@@ -398,7 +441,7 @@ export const searchKnowledgeBase = async (
     // RRF score either way: comparable within one response, not across.
     const candidates = mergeResultLists(lists, RERANK_CANDIDATES);
 
-    return applyRerank(candidates, await rerankCandidates(ctx, args.query, candidates));
+    return applyRerank(candidates, workersAi.rerank ? await rerankCandidates(ctx, args.query, candidates) : null);
 };
 
 export const search = internalAction
@@ -406,6 +449,10 @@ export const search = internalAction
         /** Set only by a run already admitted under the thread's lock (`streamRunThread`). Internal callers only. */
         admittedRun: v.optional(v.boolean()),
         fileIds: v.optional(v.array(v.string())),
+        /** The organization the run started in: the chat's own comes first (`policyOrganizationOf`). Its model list decides whether the query is embedded and the hits reranked. */
+        organizationId: v.optional(v.string()),
+        /** The run's space could not be placed (`sessionPolicySpace` refused): no organization's list can be ruled out, so neither model is used. */
+        organizationUnknown: v.optional(v.boolean()),
         query: v.string(),
         threadId: v.optional(v.union(v.id("threads"), v.string())),
         unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
@@ -433,7 +480,9 @@ export const searchKnowledge = authAction
             throw new LunoraError("BAD_REQUEST", `Query must be 1-${String(MAX_QUERY_LENGTH)} characters`);
         }
 
-        const hits = await ctx.runAction(internal.knowledge.retrieve.search, { query, userId: ctx.user.userId });
+        // The request's own sign-in decides the space (`sessionEmbeddingSpace`); one that cannot be placed leaves the query to keyword search.
+        const space = await sessionEmbeddingSpace(ctx, ctx.user.userId);
+        const hits = await ctx.runAction(internal.knowledge.retrieve.search, { ...searchSpaceArgs(space), query, userId: ctx.user.userId });
 
         ctx.log.event("knowledge.search_knowledge", { queryLength: query.length, resultCount: hits.length });
 
