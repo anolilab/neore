@@ -1787,6 +1787,65 @@ describe("the chat screen filling its history after the newest page", () => {
     });
 });
 
+describe("the suggested next prompt of a chat", () => {
+    const mounted: { container?: HTMLElement; root?: Root } = {};
+    const asked = () => harness.live.some(({ name }) => name.endsWith("getCachedFollowupSuggestions"));
+
+    beforeEach(() => {
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        harness.live = [];
+        harness.routeThreadId = "t1";
+        returnedPrompts.clear();
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+        harness.newestPageGate = undefined;
+        stable.offline.cache = undefined;
+    });
+
+    it("is asked for once the chat was read, not for the saved copy, which does not know what a clear cut off", async () => {
+        const { promise, resolve } = Promise.withResolvers<undefined>();
+        const saved = (id: string, role: string, text: string) => {
+            return { createdAt: 1, id, role, shareText: text, status: "success", syncedAt: 1, text, threadId: "t1", updatedAt: 1 };
+        };
+
+        stable.offline.cache = {
+            forgetThreads: async () => {},
+            loadMessages: async () => [saved("q0", "user", "Before the clear"), saved("a0", "assistant", "A saved answer")],
+            saveMessages: async () => {},
+        } as never;
+        harness.newestPageGate = async () => {
+            await promise;
+        };
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => expect(mounted.container?.textContent).toContain("A saved answer"));
+        act(() => {
+            for (const { name, onValue } of harness.live) {
+                if (name.endsWith("getHostSession")) {
+                    onValue(null);
+                }
+            }
+        });
+
+        expect(asked()).toBe(false);
+
+        resolve(undefined);
+        await vi.waitFor(async () => {
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(asked()).toBe(true);
+        });
+    });
+});
+
 describe("the chat screen of a chat that runs on a computer", () => {
     const mounted: { container?: HTMLElement; root?: Root } = {};
     const session = { _id: "s1", agentKey: "claude", agentLabel: "Claude Code", createdAt: 1, deviceId: "d1", folderId: "f1", folderLabel: "my-app", status: "idle", threadId: "t1" };
