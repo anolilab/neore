@@ -118,6 +118,8 @@ export interface RunRecord {
     costApproximate?: true;
     /** True when the run was cancelled because its cost passed `EvalConfig.runMaxCostUsd`; it is judged by its check as any other. */
     costCapped?: true;
+    /** The cost is not the agent's own report: a run that timed out reported none, and it was read from the metering proxy's log (`EvalConfig.recoverCost`). */
+    costFromProxy?: true;
     /** The agent's cost with the arm's cache correction applied (`EvalArm.cacheCorrection`); the budget reads it before `costUsd`. */
     costExactUsd?: number;
     /** Dollars, as the agent reported (cumulative for the session); `undefined` when it reported none or not in dollars. */
@@ -170,6 +172,11 @@ export interface EvalConfig {
     onRecord?: (record: RunRecord, done: number, total: number) => void;
     /** How long one prompt may take before it is cancelled and the run counts as failed. */
     promptTimeoutMs?: number;
+    /**
+     * The cost of a run that timed out and reported none, read from somewhere else (the metering proxy's log): `from` and `to` are the run's start and end in
+     * milliseconds since the epoch. Undefined when there is no line for the run: that is a cost gap and stops the eval, as a missing cost does.
+     */
+    recoverCost?: (run: { arm: string; from: number; taskId: string; to: number }) => number | undefined;
     /** How a run's working copy is removed; a test replaces it with one that fails. The default removes it, with a few retries. */
     removeFolder?: (folder: string) => void;
     /** A run whose agent reports no cost stops the eval. On for a live run: S0 records the cost of every run. */
@@ -556,6 +563,7 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
         const gate = evalGate(workdir);
         const seen = recorder();
         const started = performance.now();
+        const startedAt = Date.now();
 
         const agent = (config.spawner ?? spawnAgent)(spawned.plan, arm.id);
 
@@ -577,7 +585,7 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
             await session.setOption("effort", arm.effort);
         }
 
-        const { runMaxCostUsd } = config;
+        const runMaxCostUsd = task.runMaxCostUsd ?? config.runMaxCostUsd;
         const live = session;
         const guardCost = (): void => {
             const spent = spentOf(seen, arm);
@@ -611,9 +619,18 @@ const play = async (task: EvalTask, arm: EvalArm, run: number, config: EvalConfi
             guardCost();
         });
 
-        const played = await playPrompts(session, seen, task, config.promptTimeoutMs ?? 600_000);
+        const played = await playPrompts(session, seen, task, task.promptTimeoutMs ?? config.promptTimeoutMs ?? 600_000);
 
         record = { ...record, ...played, ...measured(seen, arm, gate, played.prompts, started) };
+
+        // A run that reached the prompt limit is a failed run; its cost is what the proxy metered, and it is never a stop of its own.
+        if (played.timedOut && record.costUsd === undefined) {
+            const recovered = config.recoverCost?.({ arm: arm.id, from: startedAt, taskId: task.id, to: Date.now() });
+
+            if (recovered !== undefined) {
+                record = { ...record, costFromProxy: true, costUsd: recovered };
+            }
+        }
     } catch (error) {
         record = { ...record, error: error instanceof Error ? error.message : String(error) };
     } finally {

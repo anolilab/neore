@@ -624,3 +624,51 @@ describe("the cache tokens and the cost cap of a run", () => {
         expect(frames).toContain("usage_update");
     }, FOUR_RUNS_MS);
 });
+
+describe("a run that reaches the prompt limit", () => {
+    const hangs = { callScale: 0.2, hangs: true, id: "hangs", longSuccess: 1, noCost: true, success: 1 };
+    const plain = { callScale: 0.2, id: "plain", longSuccess: 1, success: 1 };
+
+    it("is a failed run with the cost the proxy metered, and the eval goes on to the next arm", async () => {
+        const task = { ...byId("ts-01-tag-case"), promptTimeoutMs: 700 };
+        const recovered: unknown[] = [];
+        const records = await runEval({
+            arms: dryArms([hangs, plain]),
+            budget: { maxRuns: 10 },
+            // The run's own prompt limit is the task's (700 ms), not this one.
+            promptTimeoutMs: 600_000,
+            recoverCost: (run) => {
+                recovered.push(run);
+
+                return run.arm === "hangs" ? 0.37 : undefined;
+            },
+            requireCost: true,
+            runs: 1,
+            tasks: [task],
+        });
+        const [stuck, fine] = records;
+
+        expect(records.map((record) => record.arm)).toEqual(["hangs", "plain"]);
+        expect(stuck).toMatchObject({ costFromProxy: true, costUsd: 0.37, success: false, timedOut: true });
+        expect(stuck?.error).toBeUndefined();
+        expect(fine).toMatchObject({ success: true, timedOut: false });
+        expect(fine).not.toHaveProperty("costFromProxy");
+        expect(recovered).toHaveLength(1);
+        expect(recovered[0]).toMatchObject({ arm: "hangs", taskId: "ts-01-tag-case" });
+    }, FOUR_RUNS_MS);
+
+    it("stops the eval as a cost gap when the proxy has no line for it either", async () => {
+        const task = { ...byId("ts-01-tag-case"), promptTimeoutMs: 700 };
+        const stop = await failureOf(runEval({ arms: dryArms([hangs]), budget: { maxRuns: 10 }, recoverCost: () => undefined, requireCost: true, runs: 1, tasks: [task] }));
+
+        expect(stop).toBeInstanceOf(EvalStopError);
+        expect((stop as EvalStopError).reason).toBe("missing-cost");
+    }, FOUR_RUNS_MS);
+
+    it("stops as before when nothing can recover the cost", async () => {
+        const task = { ...byId("ts-01-tag-case"), promptTimeoutMs: 700 };
+        const stop = await failureOf(runEval({ arms: dryArms([hangs]), budget: { maxRuns: 10 }, requireCost: true, runs: 1, tasks: [task] }));
+
+        expect((stop as EvalStopError).reason).toBe("missing-cost");
+    }, FOUR_RUNS_MS);
+});

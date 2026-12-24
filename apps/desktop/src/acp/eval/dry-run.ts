@@ -29,8 +29,12 @@ export interface DryArmSettings {
     id: string;
     /** Chance the reference answer is written on a long-session task. */
     longSuccess: number;
+    /** The agent never ends its first turn: the run reaches the prompt limit. */
+    hangs?: boolean;
     /** The prompts (from 0) whose turn ends as a loop guard ends one: the fake agent answers them with its typed reason. */
     loopStops?: ReadonlyArray<number>;
+    /** The agent reports no cost in dollars, as a third-party agent does (the metering proxy knows it). */
+    noCost?: boolean;
     /** Chance the reference answer is written on any other task. */
     success: number;
 }
@@ -69,6 +73,8 @@ export const dryArm = (settings: DryArmSettings): EvalArm => {
                 FAKE_AGENT_EVAL: "1",
                 FAKE_AGENT_EVAL_CALLS: String(baseCallsOf(task) * settings.callScale),
                 FAKE_AGENT_EVAL_LOOP_STOPS: (settings.loopStops ?? []).join(","),
+                ...(settings.hangs === true && { FAKE_AGENT_EVAL_HANG: "1" }),
+                ...(settings.noCost === true && { FAKE_AGENT_EVAL_NO_COST: "1" }),
                 FAKE_AGENT_EVAL_PROMPTS: String(task.prompts.length),
                 FAKE_AGENT_EVAL_SEED: String(seed),
                 FAKE_AGENT_EVAL_SOLUTION: path.join(task.dir, "solution"),

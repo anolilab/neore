@@ -1,0 +1,42 @@
+# The image that runs every check of the harder tracks (plan 050), for every agent alike (see README.md): `evals/coding/real/check.mjs` starts its build and test
+# commands in it with `--network none`, a read-only root, every capability dropped and the working copy as the one mount. It holds the toolchains and nothing
+# else: no key, no agent, no config of any person.
+#
+# Build with an EMPTY folder as the context, so nothing of the machine can reach a layer:
+#   docker build -f evals/coding/head-to-head/Dockerfile.check -t neore-h2h-check "$(mktemp -d)"
+#
+# The toolchains are the official images' own (copied, no installer runs for Go and Rust), the same versions the agent images carry, plus Python from Debian and the
+# TypeScript compiler from the package index at one pinned version. Every cache and the cargo home are tmpfs at run time (`check.mjs` sets them under /tmp).
+
+ARG NODE_IMAGE=node:24-bookworm-slim
+FROM golang:1.27.3-bookworm AS go
+FROM rust:1-bookworm AS rust
+
+FROM ${NODE_IMAGE} AS typescript
+ARG TYPESCRIPT_VERSION=6.0.3
+RUN npm install --prefix /opt/typescript --no-audit --no-fund --ignore-scripts "typescript@${TYPESCRIPT_VERSION}"
+
+FROM ${NODE_IMAGE}
+# gcc is the linker cargo needs; git is what some test suites expect to find; python3 runs the Python checks.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates git python3 gcc libc6-dev \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+COPY --from=go /usr/local/go /usr/local/go
+COPY --from=typescript /opt/typescript /opt/typescript
+# The host user of the Mac (uid 501, gid 20) writes the working copy; it needs a passwd entry or Node's os.userInfo() throws.
+ARG AGENT_UID=501
+ARG AGENT_GID=20
+RUN (getent group ${AGENT_GID} >/dev/null || groupadd -g ${AGENT_GID} agentgrp) \
+ && useradd -u ${AGENT_UID} -g ${AGENT_GID} -d /tmp -s /bin/bash checker
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/tmp/cargo-home \
+    GOTOOLCHAIN=local \
+    GOPROXY=off \
+    GOFLAGS=-mod=vendor \
+    CARGO_NET_OFFLINE=true \
+    PIP_NO_INDEX=1 \
+    TZ=UTC \
+    PATH=/opt/typescript/node_modules/.bin:/usr/local/cargo/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+USER checker

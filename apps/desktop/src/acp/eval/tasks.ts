@@ -27,6 +27,10 @@ export interface EvalTask {
     minModelCalls?: number;
     /** One prompt per turn, all sent in ONE session, in order. */
     prompts: string[];
+    /** How long one prompt of this task may run, when it needs another limit than the run's (the harder tracks: 10, 25 and 15 minutes): `promptTimeoutMs` of `task.json`. */
+    promptTimeoutMs?: number;
+    /** The most one run of this task may cost, in dollars, when it needs another cap than the run's (`runMaxCostUsd` of `task.json`): a long session costs more than a bug fix. */
+    runMaxCostUsd?: number;
     /** Absolute path of the fixture repository the working copy starts from. */
     repo: string;
     repoName: string;
@@ -68,6 +72,8 @@ const parseTask = (folder: string, root: string): EvalTask => {
         id,
         ...(typeof meta.minModelCalls === "number" && { minModelCalls: meta.minModelCalls }),
         prompts: meta.prompts,
+        ...(typeof meta.promptTimeoutMs === "number" && { promptTimeoutMs: meta.promptTimeoutMs }),
+        ...(typeof meta.runMaxCostUsd === "number" && { runMaxCostUsd: meta.runMaxCostUsd }),
         repo: path.join(root, "repos", meta.repo),
         repoName: meta.repo,
         tags: meta.tags,

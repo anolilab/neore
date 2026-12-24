@@ -82,7 +82,8 @@ const main = () => {
 
     for (const task of tasks.map((folder) => path.resolve(folder))) {
         const spec = JSON.parse(readFileSync(path.join(task, "real.json"), "utf8"));
-        const text = render(guardOf(layersOfTask(task), spec.language, spec.hidden ?? []));
+        // The hidden tests are copied in by the check, and a test file the pull request deleted is removed by it (any test file the pristine tree lacks goes): neither is guarded.
+        const text = render(guardOf(layersOfTask(task), spec.language, [...(spec.hidden ?? []), ...(spec.deleted ?? [])]));
         const file = path.join(task, "guard.txt");
 
         if (mode === "--write") {

@@ -221,6 +221,14 @@ const missingTool = (result, argv) => {
 };
 
 const main = async () => {
+    // A task that was verified in the check image is judged there for every agent: a check on this machine's own toolchain would be a different check.
+    if (spec.requireImage === true && image === "") {
+        say("this task is judged in the check image: set EVAL_CHECK_IMAGE (see head-to-head/Dockerfile.check)");
+        process.exitCode = 127;
+
+        return;
+    }
+
     prepareTests();
 
     const broken = integrity();
@@ -234,7 +242,15 @@ const main = async () => {
     const scratch = mkdtempSync(path.join(tmpdir(), "neore-real-"));
 
     try {
-        const commands = commandsOf(spec, root, path.join(here, "run_unittest.py"));
+        const runner = path.join(here, "run_unittest.py");
+        const commands = commandsOf(spec, root, runner);
+
+        if (image !== "" && spec.language === "python") {
+            // The container sees the working copy alone: the runner goes in as the program text (`-c`), its arguments after it.
+            const at = commands.test.indexOf(runner);
+
+            commands.test = [...commands.test.slice(0, at), "-c", readFileSync(runner, "utf8"), ...commands.test.slice(at + 1)];
+        }
         // In a container the image's own PATH and tool homes apply: only the variance controls and a writable home go in.
         const env =
             image === ""
