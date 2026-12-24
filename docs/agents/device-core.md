@@ -73,7 +73,10 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   pipe whose write end only the app holds; a subshell in the command's process group reads it as descriptor 3 and kills the group at
   end-of-file. It is forked twice so a bare `wait` in the command does not wait for it, and it survives `sandbox-exec` and Landlock as any
   inherited pipe does. Windows: the run's job object is kill-on-close, and the system closes the app's handle with the app. Known limits: a
-  descendant that left the group (`setsid`, `set -m`) outlives a crashed app on Linux and macOS; ACP terminals have no lifeline; signing in to another account pairs the computer anew, which stops the jobs. Not done: servers over SSH
+  descendant that left the group (`setsid`, `set -m`) outlives a crashed app on Linux and macOS; ACP terminals have no lifeline. The watchdog needs the command in its own process group (`kill 0`) and
+  descriptor 3 open: closed, it kills the command at once. A Linux quirk: the shell is a subreaper, so it adopts the detached watchdog as
+  a child. The shell's `wait` ignores it, but a program the shell `exec`s as its last command inherits that child, and one that reaps
+  until `ECHILD` would hang until the job's limit or the call's timeout; signing in to another account pairs the computer anew, which stops the jobs. Not done: servers over SSH
   (`neore-host` has no job ops) and headless machines.
 
 - **`device-core` has two halves** (ssh-environments.md). `actions.rs` plans

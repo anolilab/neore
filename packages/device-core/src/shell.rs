@@ -297,7 +297,8 @@ fn command(line: &str, policy: Option<&Policy>) -> Result<(Command, Guard), Stri
             }
         };
 
-        // Its own process group, so a timeout kills everything it started.
+        // Its own process group, so a timeout kills everything it started. The lifeline depends on it too: its watchdog
+        // ([`LIFELINE_WATCHDOG`], set up in `spawn`) runs `kill 0`, which without this would kill this process's own group.
         command.process_group(0);
 
         // A subreaper keeps what the command double-forks in its tree, for `kill_descendants`, instead of handing it to init.
@@ -713,6 +714,10 @@ const SANDBOX_ENV: &[&str] = &["PATH", "HOME", "LANG", "TERM"];
 /// gone and then kills the group (`kill -s KILL 0` signals the sender's own group). It is forked twice, so it is not a job
 /// of the command's shell and a `wait` in the command does not wait for it; `read` is built in, so no `PATH` can fail it;
 /// and it holds none of the command's output. The shell then closes its own descriptor 3.
+///
+/// Two things it relies on. The command leads its own process group (`process_group(0)` in [`command`]), or `kill 0` reaches
+/// this process. And descriptor 3 reaches the shell: without it `read` fails at once and the command is killed as it starts,
+/// so a sandbox step that closes descriptors, before or during `exec`, must leave 3 open.
 #[cfg(unix)]
 const LIFELINE_WATCHDOG: &str =
     "( ( read -r _ <&3; kill -s KILL 0 ) & ) >/dev/null 2>&1; exec 3<&-";
