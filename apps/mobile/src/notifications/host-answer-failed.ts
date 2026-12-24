@@ -63,14 +63,37 @@ const UNCONFIRMED: Readonly<Record<string, HostAnswerFailedText>> & { en: HostAn
     "zh-tw": { body: "回覆可能已送出。再次回覆前，請先在電腦或網頁上查看。", title: "無法確認你的回覆" },
 };
 
+/** The same, for a chat that was locked since its alert: the phone cannot unlock it, so it is answered where it can be. */
+const LOCKED: Readonly<Record<string, HostAnswerFailedText>> & { en: HostAnswerFailedText } = {
+    de: { body: "Öffne Neore auf deinem Computer oder im Web, um zu antworten.", title: "Antwort nicht gesendet" },
+    en: { body: "Open Neore on your computer or the web to answer.", title: "Your answer was not sent" },
+    es: { body: "Abre Neore en tu ordenador o en la web para responder.", title: "Tu respuesta no se envió" },
+    fr: { body: "Ouvrez Neore sur votre ordinateur ou sur le web pour répondre.", title: "Votre réponse n'a pas été envoyée" },
+    it: { body: "Apri Neore sul computer o sul web per rispondere.", title: "La tua risposta non è stata inviata" },
+    ja: { body: "パソコンまたはウェブで Neore を開いて回答してください。", title: "回答を送信できませんでした" },
+    pl: { body: "Otwórz Neore na komputerze lub w sieci, aby odpowiedzieć.", title: "Twoja odpowiedź nie została wysłana" },
+    pt: { body: "Abra o Neore no computador ou na web para responder.", title: "A sua resposta não foi enviada" },
+    zh: { body: "请在电脑或网页上打开 Neore 进行回复。", title: "你的回复未发送" },
+    // Traditional script, and the regions that use it: a region or script tag is looked up before the base language.
+    "zh-hant": { body: "請在電腦或網頁上開啟 Neore 回覆。", title: "你的回覆未送出" },
+    "zh-hk": { body: "請在電腦或網頁上開啟 Neore 回覆。", title: "你的回覆未送出" },
+    "zh-mo": { body: "請在電腦或網頁上開啟 Neore 回覆。", title: "你的回覆未送出" },
+    "zh-tw": { body: "請在電腦或網頁上開啟 Neore 回覆。", title: "你的回覆未送出" },
+};
+
 /** The text for each failure code the answer can end in; any code not listed is a refusal or a read that sent nothing. */
 const textsFor = (code: string): Readonly<Record<string, HostAnswerFailedText>> & { en: HostAnswerFailedText } => {
     if (code === HOST_COMMAND) {
         return NEEDS_READING;
     }
 
+    // The server's refusal of a locked chat (`throwThreadLocked`).
+    if (code === "FORBIDDEN") {
+        return LOCKED;
+    }
+
     return code === HOST_ANSWER_UNKNOWN ? UNCONFIRMED : NOT_SENT;
 };
 
-/** The words for a failed answer, in the phone's language: one for an Approve refused for its command, one for an unknown outcome, one for every other failure. */
+/** The words for a failed answer, in the phone's language: one for an Approve refused for its command, one for an unknown outcome, one for a chat locked since, one for every other failure. */
 export const hostAnswerFailedText = (code: string, locale: string | undefined): HostAnswerFailedText => pickByLocale(textsFor(code), locale);
