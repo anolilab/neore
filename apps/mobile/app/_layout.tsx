@@ -10,6 +10,7 @@ import { Pressable, Text, View } from "react-native";
 import { AuthProvider } from "@/auth/auth-context";
 import { useAuth } from "@/auth/auth-state";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
+import { searchText } from "@/chat/search/text";
 import { loadConfig } from "@/lib/config";
 import { revocationFlag } from "@/lib/crash-report-revocation";
 import { crashReportStore } from "@/lib/crash-report-store";
@@ -115,6 +116,7 @@ const SignInGate = () => {
                     title: "Chats",
                 }}
             />
+            <Stack.Screen name="search" options={{ title: searchText().title }} />
             <Stack.Screen name="settings" options={{ title: "Settings" }} />
             <Stack.Screen name="sign-in" options={{ title: "Sign in" }} />
             <Stack.Screen name="chat/[threadId]" options={{ title: "Chat" }} />

@@ -12,6 +12,7 @@ import { useCollectionControls } from "@/chat/collections/use-collection-control
 import { forgetLastThread, lastChatToReopen } from "@/chat/last-thread-store";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import { returnedPrompts, useUnsavedChats } from "@/chat/returned-prompts";
+import { searchText } from "@/chat/search/text";
 import type { ThreadAction } from "@/chat/thread-actions";
 import { applyThreadAction, describeResult, shouldDropFromList, snoozeUntil } from "@/chat/thread-actions";
 import { ThreadListRow } from "@/chat/thread-list-row";
@@ -575,6 +576,11 @@ const ThreadList = () => {
                         >
                             <Text style={{ fontWeight: "600" }}>New chat</Text>
                             {startChat.reason ? <Text style={{ fontSize: 12 }}>{startChat.reason}</Text> : null}
+                        </Pressable>
+                    </Link>
+                    <Link asChild href="/search">
+                        <Pressable accessibilityRole="link" style={{ padding: 16 }}>
+                            <Text style={{ fontWeight: "600" }}>{searchText().title}</Text>
                         </Pressable>
                     </Link>
                     {unsavedChats.map((chat) => (
