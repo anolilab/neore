@@ -41,6 +41,13 @@ describe("the review's diff", () => {
         ]);
     });
 
+    it("shows a hidden character written in place of its own code point as a change", () => {
+        const { changes, hidden } = buildSuggestionDiff({ instructions: "Use ⟨U+200B⟩." }, { instructions: "Use \u{200B}." });
+
+        expect(changes[0]?.lines.map((line) => line.kind)).toStrictEqual(["removed", "added"]);
+        expect(hidden).toBe(1);
+    });
+
     it("gives each changed setting and the tool list a line of its own, and leaves the rest out", () => {
         const { changes } = buildSuggestionDiff(
             { config: { additionalTools: ["a"], preferredModel: "m1" }, instructions: "same", variables: [{ name: "x" }] },

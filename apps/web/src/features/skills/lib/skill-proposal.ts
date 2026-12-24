@@ -83,10 +83,15 @@ export const buildSuggestionDiff = (current: SkillSuggestionContent, suggestion:
             continue;
         }
 
-        const next = revealHidden(after);
-
-        hidden += next.count;
-        changes.push({ field, lines: diffLines(revealHidden(before).text, next.text) });
+        hidden += revealHidden(after).count;
+        // Compared as written, and only then spelled out: spelled out first, a hidden character and its own code point written as
+        // text would read as the same line.
+        changes.push({
+            field,
+            lines: diffLines(before, after).map((line) => {
+                return { ...line, text: revealHidden(line.text).text };
+            }),
+        });
     }
 
     return { changes, hidden };
