@@ -26114,6 +26114,10 @@ msgstr "Pas encore lu."
 msgid "Not sent"
 msgstr "Ne pas envoyer"
 
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "Not sent to {names}."
+msgstr "Non envoyé à {names}."
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 #: src/features/sharing-history/lib/describe-event.ts
@@ -33936,6 +33940,10 @@ msgstr "Envoyer pendant qu'une réponse s'écrit"
 msgid "Send: {snippet}"
 msgstr "Envoyer : {snippet}"
 
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "Sending again also repeats the message for the models that already got it."
+msgstr "Un nouvel envoi répète aussi le message pour les modèles qui l'ont déjà reçu."
+
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Sending once uploads finish…"
 msgstr "Envoi une fois les envois terminés…"
@@ -39126,6 +39134,10 @@ msgstr "Le sélecteur de modèles liste désormais {0} modèles de {1}"
 msgid "The model selection changed while the uploads ran, so the message was not sent. Press send to send it."
 msgstr "La sélection de modèles a changé pendant les envois, le message n'a donc pas été envoyé. Appuyez sur Envoyer pour l'envoyer."
 
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
+msgid "The models of this comparison are still loading. Try again in a moment."
+msgstr "Les modèles de cette comparaison sont encore en cours de chargement. Réessayez dans un instant."
+
 #: src/features/marketing/data/models-data.ts
 msgid "The most complex reasoning tasks requiring Alibaba's most advanced thinking model"
 msgstr "Les tâches de raisonnement les plus complexes, nécessitant le modèle de réflexion le plus avancé d’Alibaba"
@@ -39184,6 +39196,7 @@ msgid "The operating system keychain"
 msgstr "Le trousseau du système d’exploitation"
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "The owner has a request open in this chat that only they can answer. Your message is still in the composer."
 msgstr "Une demande est ouverte dans cette discussion et seul le propriétaire peut y répondre. Votre message reste dans la zone de saisie."
 
@@ -40426,6 +40439,7 @@ msgid "This is not a valid branch name."
 msgstr "Ce nom de branche n'est pas valide."
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "This is paused, so nothing new starts. Your message is still in the composer."
 msgstr "C’est en pause, donc rien de nouveau ne démarre. Votre message est toujours dans la zone de saisie."
 
@@ -45695,6 +45709,7 @@ msgid "Your message changed while the uploads ran, so it was not sent. Press sen
 msgstr "Votre message a changé pendant les envois, il n'a donc pas été envoyé. Appuyez sur Envoyer pour l'envoyer."
 
 #: src/features/chat/core/context/chat-context.tsx
+#: src/features/chat/core/hooks/use-comparison-parent-submit.ts
 msgid "Your message contains inappropriate content that cannot be sent."
 msgstr "Votre message contient du contenu inapproprié et ne peut pas être envoyé."
 
