@@ -55,6 +55,11 @@ const isShown = (area: HTMLElement): boolean => {
         return false;
     }
 
+    // A list under an overlay keeps its box, so that it keeps its place, but cannot take focus.
+    if (getComputedStyle(area).visibility === "hidden") {
+        return false;
+    }
+
     // A disabled composer keeps its place on the screen but cannot take focus.
     if (area.matches(":disabled") || area.getAttribute("aria-disabled") === "true" || area.getAttribute("contenteditable") === "false") {
         return false;

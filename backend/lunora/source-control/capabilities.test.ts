@@ -14,6 +14,7 @@ const KEYS: Record<HostCapabilityKey, true> = {
     "inbox.mine": true,
     "inbox.needsMyReview": true,
     "inbox.readyToMerge": true,
+    "issues.read": true,
     "merge.auto": true,
     "merge.now": true,
     "merge.stack": true,

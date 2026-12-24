@@ -23,17 +23,26 @@ export class HostApiError extends Error {
 
     public readonly rateLimited: boolean;
 
+    /** When the host says a rate-limited caller may ask again (epoch ms), if it said. */
+    public readonly retryAt: number | undefined;
+
     public readonly status: number;
 
     /** A write that may have reached the host: the answer never arrived, so the host may have acted on it. */
     public readonly unconfirmed: boolean;
 
-    public constructor(message: string, status: number, rateLimited = false, extra: { detail?: string; hostBody?: string; unconfirmed?: boolean } = {}) {
+    public constructor(
+        message: string,
+        status: number,
+        rateLimited = false,
+        extra: { detail?: string; hostBody?: string; retryAt?: number; unconfirmed?: boolean } = {},
+    ) {
         super(message);
         this.name = "HostApiError";
         this.detail = extra.detail;
         Object.defineProperty(this, "hostBody", { enumerable: false, value: extra.hostBody });
         this.rateLimited = rateLimited;
+        this.retryAt = extra.retryAt;
         this.status = status;
         this.unconfirmed = extra.unconfirmed ?? false;
     }
@@ -117,6 +126,19 @@ const isRateLimited = (response: Response, body: string | undefined): boolean =>
             // A secondary limit can answer a bare 403 whose only signal is its message. A plain substring test: linear, no pattern.
             (body?.toLowerCase().includes("rate limit") ?? false)));
 
+/** When a rate-limited answer says the caller may ask again: `retry-after`, else the reset of a spent budget. */
+export const retryAtOf = (headers: Headers, now = Date.now()): number | undefined => {
+    const seconds = Number(headers.get("retry-after") ?? NaN);
+
+    if (Number.isFinite(seconds) && seconds > 0) {
+        return now + seconds * 1000;
+    }
+
+    const reset = Number(headers.get("x-ratelimit-reset") ?? NaN);
+
+    return headers.get("x-ratelimit-remaining") === "0" && Number.isFinite(reset) ? reset * 1000 : undefined;
+};
+
 export const createBoundRequester = ({
     headers = {},
     maxRedirects = 2,
@@ -189,12 +211,17 @@ export const createBoundRequester = ({
                     // Read on a GET too: a 403 is a refusal or a rate limit, a 401 an expired token or a wrong one, and only the message tells.
                     return await assertOk(response, "Host API error", { includeBody: method !== "GET" || response.status === 401 || response.status === 403 });
                 } catch (error) {
-                    throw error instanceof HttpError
-                        ? new HostApiError(error.message, error.status, isRateLimited(response, error.body), {
-                              detail: messageOf(error.body),
-                              ...(error.status === 409 && { hostBody: error.body }),
-                          })
-                        : error;
+                    if (!(error instanceof HttpError)) {
+                        throw error;
+                    }
+
+                    const rateLimited = isRateLimited(response, error.body);
+
+                    throw new HostApiError(error.message, error.status, rateLimited, {
+                        detail: messageOf(error.body),
+                        ...(error.status === 409 && { hostBody: error.body }),
+                        ...(rateLimited && { retryAt: retryAtOf(response.headers) }),
+                    });
                 }
             }
 

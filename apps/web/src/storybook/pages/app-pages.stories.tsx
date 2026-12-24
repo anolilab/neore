@@ -4,7 +4,7 @@ import { expect, waitFor } from "storybook/test";
 
 import { Route as ShortcutRoute } from "@/routes/_shortcut";
 import { Route as CodeRoute } from "@/routes/_shortcut/code/index";
-import { Route as DevelopRoute } from "@/routes/_shortcut/develop";
+import { Route as DevelopRoute } from "@/routes/_shortcut/develop/index";
 import { Route as EvalsRoute } from "@/routes/_shortcut/evals";
 import { Route as PagesRoute } from "@/routes/_shortcut/pages";
 import { Route as PagesIndexRoute } from "@/routes/_shortcut/pages/index";
@@ -164,7 +164,7 @@ export const EvalsEmpty: Story = {
 };
 
 export const Develop: Story = {
-    args: { levels: [SHORTCUT, { path: "develop", route: DevelopRoute }], url: "/develop?repository=acme%2Fstorefront&number=482" },
+    args: { levels: [SHORTCUT, { path: "develop/", route: DevelopRoute }], url: "/develop?repository=acme%2Fstorefront&number=482" },
     parameters: { msw: { handlers: handlers(...developFixtures()) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findAllByText("Cache thread titles by owner so the sidebar stops refetching", undefined, PAGE_WAIT)).not.toHaveLength(0);
@@ -172,12 +172,12 @@ export const Develop: Story = {
 };
 
 export const DevelopNotConnected: Story = {
-    args: { levels: [SHORTCUT, { path: "develop", route: DevelopRoute }], url: "/develop" },
+    args: { levels: [SHORTCUT, { path: "develop/", route: DevelopRoute }], url: "/develop" },
     parameters: { msw: { handlers: handlers(...developFixtures({ connected: false })) } },
 };
 
 export const DevelopEmptyInbox: Story = {
-    args: { levels: [SHORTCUT, { path: "develop", route: DevelopRoute }], url: "/develop" },
+    args: { levels: [SHORTCUT, { path: "develop/", route: DevelopRoute }], url: "/develop" },
     parameters: { msw: { handlers: handlers(...developFixtures({ items: [] })) } },
     play: async ({ canvas }) => {
         await expect(await canvas.findByText("Nothing here.", undefined, PAGE_WAIT)).toBeVisible();

@@ -95,6 +95,7 @@ const ComboboxInput = ({
             />
             {showTrigger && (
                 <ComboboxTrigger
+                    aria-label={t`Show options`}
                     className={cn(
                         "absolute top-1/2 inline-flex size-8 shrink-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border border-transparent opacity-80 transition-opacity outline-none hover:opacity-100 has-[+[data-slot=combobox-clear]]:hidden sm:size-7 pointer-coarse:after:absolute pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
                         sizeValue === "sm" ? "end-0" : "end-0.5",
