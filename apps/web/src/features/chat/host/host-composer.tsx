@@ -12,7 +12,7 @@ import { useLingui } from "@lingui/react/macro";
 import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 import { findHiddenText, stripHiddenText } from "@neore/ai/utils";
 import type { Id } from "@neore/backend/dataModel";
-import { useUnlockProof } from "@neore/client-runtime";
+import { MAX_HOST_PROMPT_CHARS, useUnlockProof } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
@@ -62,7 +62,7 @@ import {
 import HostQuoteChips from "./host-quote-chips";
 import type { HostQuote } from "./host-quotes";
 import { addHostQuote, composeHostPrompt, quotedBlock } from "./host-quotes";
-import { MAX_HOST_PROMPT_CHARS, sendHostMessage } from "./host-send";
+import { sendHostMessage } from "./host-send";
 import useHostSendErrorMessages from "./host-send-errors";
 import type { AgentCommand } from "./host-slash";
 import { insertCommand, matchingCommands, slashAtCursor } from "./host-slash";

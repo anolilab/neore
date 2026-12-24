@@ -11,6 +11,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { HOST_TURN_POLL_MS } from "@/chat/host-run/use-host-turn";
 import { returnedPrompts } from "@/chat/returned-prompts";
 import { subAgentQuestionText } from "@/chat/sub-agent-questions/text";
 
@@ -29,8 +30,16 @@ const harness = vi.hoisted(() => {
         hasOlder: false,
         /** Whether the start waits for the test (`settleStart`) instead of answering with a reply stream. */
         holdStart: false,
+        /** What `getHostSession` answers: `null` for a chat that runs in the cloud. */
+        hostSession: null as { status: string } | null,
+        /** What a read of the running computer turn answers (`getStreamBody`). */
+        hostTurn: undefined as { hostActivity?: { tools: { status: string; title: string }[] }; hostState: string; text: string } | undefined,
         /** One entry per render of the message list: it renders exactly when the screen does. */
         listRenders: [] as number[],
+        /** The screen's live queries, in the order it opened them. */
+        live: [] as { name: string; onValue: (value: unknown) => void }[],
+        /** Messages the newest page holds after its two. */
+        newerMessages: [] as { _creationTime: number; error?: string; id: string; parts: { text: string; type: string }[]; role: string; status: string }[],
         /** Holds a read of the newest page until it resolves, when a test sets it. */
         newestPageGate: undefined as (() => Promise<void>) | undefined,
         /** Set when a newest page was handed back, after its gate: the read has landed. */
@@ -72,14 +81,25 @@ const stable = vi.hoisted(() => {
 
     return {
         client: {
-            query: async (_query: unknown, args: { clientMessageId?: string; paginationOpts: { cursor: string | null } }) => {
+            query: async (_query: unknown, args: { clientMessageId?: string; paginationOpts?: { cursor: string | null }; streamId?: string }) => {
+                if (args.streamId !== undefined) {
+                    return harness.hostTurn;
+                }
+
+                // The coding agent's session of the chat (`getHostSession`): none, unless a test gives it one.
+                if (args.clientMessageId === undefined && args.paginationOpts === undefined) {
+                    return harness.hostSession;
+                }
+
                 // The lookup of a send whose answer was lost.
                 if (args.clientMessageId !== undefined) {
                     return args.clientMessageId === harness.savedStartFor ? harness.savedStart : { outcome: "none" };
                 }
 
-                if (args.paginationOpts.cursor !== null) {
-                    return await harness.olderPage(args.paginationOpts.cursor);
+                const cursor = args.paginationOpts?.cursor ?? null;
+
+                if (cursor !== null) {
+                    return await harness.olderPage(cursor);
                 }
 
                 await harness.newestPageGate?.();
@@ -92,15 +112,20 @@ const stable = vi.hoisted(() => {
                     page: [
                         { _creationTime: 1, id: "q1", parts: [{ text: "Why?", type: "text" }], role: "user", status: "success" },
                         { _creationTime: 2, id: "a1", parts: [{ text: "An earlier answer", type: "text" }], role: "assistant", status: "success" },
+                        ...harness.newerMessages,
                     ],
                 };
             },
             setAuthToken: noop,
-            // The browser link's live status: no browser runs in these chats. The sub-agent requests of a chat answer `subAgentRequests`.
-            subscribe: (_query: unknown, args: { parentThreadId?: string }, onResult: (result: unknown) => void) => {
+            // No browser and no reply runs in these chats, unless a test plays them (`live`), by the query's path. The sub-agent requests of a
+            // chat answer `subAgentRequests`.
+            subscribe: (query: { __lunoraRef: string }, args: { parentThreadId?: string }, onValue: (value: unknown) => void) => {
                 if (args.parentThreadId !== undefined) {
-                    onResult({ cut: [], requests: harness.subAgentRequests });
+                    onValue({ cut: [], requests: harness.subAgentRequests });
                 }
+
+                // eslint-disable-next-line no-underscore-dangle -- the client's own name for the query's path
+                harness.live.push({ name: query.__lunoraRef, onValue });
 
                 return noop;
             },
@@ -177,11 +202,13 @@ vi.mock(import("@legendapp/list/react-native"), () => ({
     LegendList: ({
         data,
         keyExtractor,
+        ListFooterComponent,
         ListHeaderComponent,
         renderItem,
     }: {
         data: unknown[];
         keyExtractor: (item: unknown) => string;
+        ListFooterComponent?: ReactNode;
         ListHeaderComponent?: ReactNode;
         renderItem: (info: { item: unknown }) => ReactNode;
     }) => {
@@ -191,6 +218,7 @@ vi.mock(import("@legendapp/list/react-native"), () => ({
                 <div>
                     {ListHeaderComponent}
                     {data.map((item) => createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item })))}
+                    {ListFooterComponent}
                 </div>
         );
     },
@@ -1617,5 +1645,202 @@ describe("the chat screen filling its history after the newest page", () => {
             nowSpy.mockRestore();
             stable.offline = before;
         }
+    });
+});
+
+describe("the chat screen of a chat that runs on a computer", () => {
+    const mounted: { container?: HTMLElement; root?: Root } = {};
+    const session = { _id: "s1", agentKey: "claude", agentLabel: "Claude Code", createdAt: 1, deviceId: "d1", folderId: "f1", folderLabel: "my-app", status: "idle", threadId: "t1" };
+    const posted: { body: { text: string }; url: string }[] = [];
+    let answer: () => Response = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+
+    /** Plays one answer to every live query of that name. */
+    const push = (name: string, value: unknown) => {
+        act(() => {
+            for (const entry of harness.live) {
+                if (entry.name.endsWith(name)) {
+                    entry.onValue(value);
+                }
+            }
+        });
+    };
+    const content = () => mounted.container?.textContent ?? "";
+    const button = (name: string) => [...mounted.container?.querySelectorAll("button") ?? []].find((entry) => entry.textContent === name);
+    const open = async (over: { lastEndReason?: string; status?: string } = {}) => {
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(content()).toContain("An earlier answer");
+        });
+        push("getHostSession", { ...session, ...over });
+    };
+    const type = (value: string) => {
+        act(() => {
+            const box = mounted.container?.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message']");
+
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, value);
+            box?.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+    };
+    /** Lets the screen settle until `check` passes: each round flushes what React queued. */
+    const until = async (check: () => void) => {
+        await vi.waitFor(async () => {
+            await act(async () => {
+                await Promise.resolve();
+            });
+            check();
+        });
+    };
+    const press = async (name: string, check: () => void) => {
+        act(() => {
+            button(name)?.click();
+        });
+        await until(check);
+    };
+
+    beforeEach(() => {
+        // The running turn is read on a timer (`useHostTurn`).
+        vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+        harness.live = [];
+        harness.startedIds = [];
+        harness.announcements = [];
+        harness.routeThreadId = "t1";
+        harness.uuids = 0;
+        posted.length = 0;
+        answer = () => Response.json({ messageId: "m2", streamId: "s9", streamToken: "x" });
+        returnedPrompts.clear();
+        vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+            posted.push({ body: JSON.parse(init.body as string) as { text: string }, url });
+
+            return answer();
+        });
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+        mounted.container = document.createElement("div");
+        mounted.root = createRoot(mounted.container);
+    });
+
+    afterEach(() => {
+        act(() => {
+            mounted.root?.unmount();
+        });
+        harness.hostSession = null;
+        harness.hostTurn = undefined;
+        harness.newestPageGate = undefined;
+        harness.newerMessages = [];
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        returnedPrompts.clear();
+    });
+
+    it("sends the message to the computer, not to the cloud, under the send's own id", async () => {
+        await open();
+        type("Fix the build");
+        await press("Send", () => expect(posted).toHaveLength(1));
+
+        expect(posted).toStrictEqual([{ body: { requestId: "client-message-id-1", text: "Fix the build", threadId: "t1" }, url: "https://lunora/hosts/send" }]);
+        expect(harness.startedIds).toStrictEqual([]);
+        expect(content()).toContain("Claude Code · my-app · Ready");
+    });
+
+    it("asks the server where a message goes when it is sent before the session was read", async () => {
+        harness.hostSession = session;
+        act(() => {
+            mounted.root?.render(createElement(ChatScreen));
+        });
+        await vi.waitFor(() => {
+            expect(content()).toContain("An earlier answer");
+        });
+        type("Fix the build");
+        await press("Send", () => expect(posted).toHaveLength(1));
+
+        expect(harness.startedIds).toStrictEqual([]);
+    });
+
+    it("says how far the message got, Working only once the agent runs, then shows the saved reply in the turn's place", async () => {
+        await open();
+        harness.hostTurn = { hostState: "accepted", text: "" };
+        push("getActiveStreamForThread", { hostState: "accepted", streamId: "s9" });
+        await until(() => {
+            expect(content()).toContain("Sending to your computer");
+        });
+
+        expect(content()).not.toContain("Working");
+        // The agent takes one message at a time.
+        expect(button("Send")).toBeUndefined();
+        expect(content()).toContain("The agent is still working on the last message.");
+
+        harness.hostTurn = {
+            hostActivity: { tools: [{ status: "in_progress", title: "Run the tests" }] },
+            hostState: "running",
+            text: "Looking at it.",
+        };
+        act(() => {
+            vi.advanceTimersByTime(HOST_TURN_POLL_MS);
+        });
+        await until(() => {
+            expect(content()).toContain("Working: Run the tests");
+        });
+
+        expect(content()).toContain("Looking at it.");
+
+        harness.newerMessages = [{ _creationTime: 3, id: "a2", parts: [{ text: "Looking at it. Done.", type: "text" }], role: "assistant", status: "success" }];
+        push("getActiveStreamForThread", null);
+        await until(() => {
+            expect(content()).toContain("Looking at it. Done.");
+        });
+
+        expect(content().split("Looking at it.")).toHaveLength(2);
+        expect(harness.announcements).toStrictEqual(["Sending to your computer", "Working", "The agent finished."]);
+    });
+
+    it("keeps a refused message with the reason, and never sends it to the cloud instead", async () => {
+        answer = () => Response.json({ error: "offline" }, { status: 409 });
+        await open();
+        type("Fix the build");
+        await press("Send", () => expect(button("Resend")).toBeDefined());
+
+        expect(content()).toContain("Your computer is offline. Open Neore on it and try again.");
+        expect(content()).not.toContain("may have been sent");
+        expect(posted).toHaveLength(1);
+        expect(harness.startedIds).toStrictEqual([]);
+    });
+
+    it("says why the computer never answered, from the saved failure", async () => {
+        harness.newerMessages = [{ _creationTime: 3, error: "The computer did not answer.", id: "a2", parts: [], role: "assistant", status: "failed" }];
+        await open();
+
+        expect(content()).toContain("The computer did not answer.");
+    });
+
+    it("offers Continue after a turn that was cut off, and leaves the typed text alone", async () => {
+        await open({ lastEndReason: "timeout" });
+        type("My next idea");
+        await press("Continue", () => expect(posted).toHaveLength(1));
+
+        expect(posted[0]?.body.text).toBe("Continue where you left off.");
+        expect(mounted.container?.querySelector("textarea")?.value).toBe("My next idea");
+    });
+
+    it("takes no message in a session that has ended", async () => {
+        await open({ lastEndReason: "timeout", status: "ended" });
+        type("Fix the build");
+
+        expect(button("Send")?.disabled).toBe(true);
+        expect(button("Continue")).toBeUndefined();
+        expect(content()).toContain("This session has ended. Start a new one to go on.");
+    });
+
+    it("shows nothing of the computer once the chat is refused", async () => {
+        answer = () => Response.json({ error: "locked" }, { status: 403 });
+        await open();
+        harness.newestPageGate = async () => {
+            throw Object.assign(new Error("Thread is locked"), { data: { code: "THREAD_LOCKED" } });
+        };
+        type("Fix the build");
+        await press("Send", () => expect(content()).toContain("This chat is locked or no longer available."));
+
+        expect(content()).not.toContain("my-app");
+        expect(returnedPrompts.list("t1")).toStrictEqual([]);
     });
 });

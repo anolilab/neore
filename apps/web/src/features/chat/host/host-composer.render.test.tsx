@@ -70,7 +70,6 @@ vi.mock("sonner", () => {
 
 vi.mock("./host-send", () => {
     return {
-        MAX_HOST_PROMPT_CHARS: 30_000,
         sendHostMessage: vi.fn(async (input: unknown) => {
             harness.calls.push(["send", input]);
             // The answer belongs to this call, taken when it is made: a send still in flight when its test ends must not take
