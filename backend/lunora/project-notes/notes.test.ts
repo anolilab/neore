@@ -434,14 +434,18 @@ describe("the switch, the levels and a move to another organization", () => {
                     await ctx.runMutation(restampProjectNotes as never, { ...(cursor && { cursor }), organizationId: OTHER_ORG, projectId } as never)) as never,
             )) as null;
 
-        // A page of ten, then the cursor the job queued itself with for the rest; run again, nothing changes.
+        // A page of nine, then the cursor the job queued itself with for the rest; run again, nothing changes.
         await run();
-        expect(await rowsOf(harness, "projectNotes", { organizationId: OTHER_ORG })).toHaveLength(10);
+        expect(await rowsOf(harness, "projectNotes", { organizationId: OTHER_ORG })).toHaveLength(9);
 
         const next = harness.scheduler.list().filter((job: any) => job.functionPath === "project_notes_jobs:restampProjectNotes");
 
         expect(next).toHaveLength(2);
+        const before = (await rowById(harness, "projectNoteState", stateId))!.revision as number;
+
         await run((next[1] as any).args.cursor);
+        // The last page moves the revision: what was told meanwhile lacked these rows.
+        expect((await rowById(harness, "projectNoteState", stateId))!.revision).toBe(before + 1);
         await run();
         await run();
         expect(await rowsOf(harness, "projectNotes", { organizationId: OTHER_ORG })).toHaveLength(13);
@@ -512,6 +516,23 @@ describe("the switch, the levels and a move to another organization", () => {
         expect(await rowsOf(harness, "projectNoteGrants", { projectId, userId: SUGGESTER })).toMatchObject([{ level: "read", memberId: members[SUGGESTER] }]);
         await set();
         expect(await rowsOf(harness, "projectNoteGrants", { projectId, userId: SUGGESTER })).toEqual([]);
+    });
+});
+
+describe("an edit written from an older version", () => {
+    it("is refused rather than overwriting what changed since", async () => {
+        const { projectId } = await world(harness);
+        const { id } = await note(EDITOR, projectId);
+        const opened = (await rowById(harness, "projectNotes", id))!.updatedAt as number;
+        const save = async (body: string, updatedAt: number) =>
+            await as(OWNER).mutation(updateProjectNote as never, { body, noteId: id, projectId, title: "t", updatedAt } as never);
+
+        await as(EDITOR).mutation(updateProjectNote as never, { body: "The author's newer text.", noteId: id, projectId, title: "t" } as never);
+        await expect(save("Written from the old text.", opened)).rejects.toMatchObject({ code: "CONFLICT" });
+        expect((await rowById(harness, "projectNotes", id))?.body).toBe("The author's newer text.");
+        await expect(save("Written from the new text.", (await rowById(harness, "projectNotes", id))!.updatedAt as number)).resolves.toEqual({
+            success: true,
+        });
     });
 });
 

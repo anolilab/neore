@@ -13,6 +13,8 @@
  * - update:                   access 6 + row 1 + bump 3 + patch 3 + bump 3                                        = 16
  * - retire:                   access 6 + row 1 + bump 3 + patch 3 + bump 3                                        = 16
  *
+ * A new row filled in from a row it does not replace reads that one too (`othersWroteOf`): 1 more.
+ *
  * A change to a suggestion (`suggestions.ts` creates and accepts them) reaches no run, so it moves no revision.
  *
  * The caps are checked by one read before the insert and are soft under a race: two writers can both pass one. Nothing locks.
@@ -26,6 +28,7 @@ import { systemDb } from "../lib/rls/scope";
 import type { StoredRow } from "../lib/stored-row";
 import { liveNoteState, type NoteAccess, type NoteState } from "./access";
 import { levelAtLeast, MAX_ACTIVE_DECISIONS, MAX_ACTIVE_NOTES, MAX_STANDING_DECISIONS, PROJECT_NOTE_REFUSALS } from "./limits";
+import { replacedPatch } from "./replaced";
 import { dayOf, isDecidedOn, noteRefusal } from "./text";
 
 export type NoteRow = StoredRow<Doc<"projectNotes">>;
@@ -130,6 +133,8 @@ export interface NewNote {
     decidedOn?: string;
     kind: "decision" | "note";
     standing?: boolean;
+    /** The row the writer's text was started from, replaced or not; `null` for text started from none, absent when not said. */
+    startedFromId?: Id<"projectNotes"> | null;
     supersedesId?: Id<"projectNotes">;
     title: string;
     why?: string;
@@ -157,12 +162,7 @@ export const replaceableRow = async (ctx: MutationCtx, access: NoteAccess, kind:
  * Only the version that was checked: a row changed in between stays, listed as replaced, with the change to be seen.
  */
 export const retireReplacedRow = async (ctx: MutationCtx, access: NoteAccess, userId: string, old: NoteRow): Promise<void> => {
-    const actor = actorStamp(access, userId, old);
-
-    await systemDb(ctx).patchIf("projectNotes", old._id, {
-        patch: { retiredAt: ctx.now, retiredById: actor, retiredReason: "superseded", status: "retired", updatedAt: ctx.now, updatedById: actor },
-        where: { status: "active", updatedAt: old.updatedAt },
-    });
+    await systemDb(ctx).patchIf("projectNotes", old._id, replacedPatch(ctx.now, actorStamp(access, userId, old), old));
 };
 
 /** A day given for a decision must be a real one, no later than today. */
@@ -170,6 +170,33 @@ export const requireDecidedOn = (ctx: MutationCtx, decidedOn: string | undefined
     if (decidedOn !== undefined && !isDecidedOn(decidedOn, dayOf(ctx.now))) {
         throw noteRefusal(PROJECT_NOTE_REFUSALS.BAD_DATE, "The date is not a real day, or lies in the future.", "decidedOn");
     }
+};
+
+/**
+ * Whether every word of `row` is `userId`'s own, as far as the app can tell: theirs as the author, last written by them, and marked
+ * clean when it was made. A row from before the mark, or one anyone else or an admin acting as them wrote into, is not.
+ */
+export const isWhollyBy = (row: Pick<NoteRow, "authorId" | "othersWrote" | "updatedById">, userId: string): boolean =>
+    row.authorId === userId && row.updatedById === userId && row.othersWrote === false;
+
+/**
+ * The `othersWrote` mark of a row `userId` is about to write: `false` only when they write it themselves from nobody else's row.
+ * The row it replaces and the row its text was started from (the form fills itself in from one, whether or not the new row then
+ * replaces it) each count as the source of its words. A source that is gone counts as someone else's, and so does a write that
+ * does not say (`startedFromId` absent, unlike `null` for a blank form): a page from before it was sent fills forms in too.
+ */
+export const othersWroteOf = async (ctx: MutationCtx, access: NoteAccess, userId: string, input: NewNote, old: NoteRow | null): Promise<boolean> => {
+    if (access.byImpersonator || input.startedFromId === undefined || (old !== null && !isWhollyBy(old, userId))) {
+        return true;
+    }
+
+    if (input.startedFromId === null || input.startedFromId === input.supersedesId) {
+        return false;
+    }
+
+    const source = await noteInProject(ctx, access.project._id, input.startedFromId);
+
+    return source === null || !isWhollyBy(source, userId);
 };
 
 /** The columns of a new row that the writer's input and the project decide, whatever its status. */
@@ -201,7 +228,7 @@ export const newNoteFields = (ctx: MutationCtx, access: NoteAccess, userId: stri
 export const insertNoteRow = async (
     ctx: MutationCtx,
     access: NoteAccess,
-    fields: ReturnType<typeof newNoteFields> & { status: "active" | "suggested" },
+    fields: ReturnType<typeof newNoteFields> & { othersWrote?: boolean; status: "active" | "suggested" },
 ): Promise<NoteRow> => {
     const { project } = access;
     const db = systemDb(ctx);
@@ -270,7 +297,12 @@ export const createNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId
 
     state = await bumpNoteRevision(ctx, state);
 
-    const row = await insertNoteRow(ctx, access, { ...newNoteFields(ctx, access, userId, input), status: "active" });
+    const row = await insertNoteRow(ctx, access, {
+        ...newNoteFields(ctx, access, userId, input),
+        othersWrote: await othersWroteOf(ctx, access, userId, input, old),
+        status: "active",
+        ...(old && { replacedVersion: old.updatedAt }),
+    });
 
     if (old) {
         await retireReplacedRow(ctx, access, userId, old);
@@ -332,6 +364,7 @@ export const updateNoteRow = async (
     userId: string,
     noteId: Id<"projectNotes">,
     text: { body: string; title: string; why?: string },
+    seenUpdatedAt?: number,
 ): Promise<NoteRow> => {
     const row = await noteInProject(ctx, access.project._id, noteId);
 
@@ -357,6 +390,10 @@ export const updateNoteRow = async (
         throwForbidden("Your level does not allow changing this note");
     }
 
+    if (seenUpdatedAt !== undefined && row.updatedAt !== seenUpdatedAt) {
+        throw new LunoraError("CONFLICT", "The note was changed meanwhile. Reload it and save again.");
+    }
+
     const state = await ensureNoteState(ctx, access);
     const db = systemDb(ctx);
     const bumped = suggested ? state : await bumpNoteRevision(ctx, state);
@@ -366,6 +403,8 @@ export const updateNoteRow = async (
         // Past the version read even within one millisecond, so no accept of the old text matches the new one.
         updatedAt: Math.max(ctx.now, row.updatedAt + 1),
         updatedById: userId,
+        // Only ever set here, never cleared: a later save by the author does not make another's words theirs.
+        ...((row.authorId !== userId || access.byImpersonator) && { othersWrote: true }),
         ...(row.kind === "decision" && text.why !== undefined && { why: text.why }),
     };
     const { applied } = await db.patchIf("projectNotes", row._id, { patch, where: { status: row.status, updatedAt: row.updatedAt } });

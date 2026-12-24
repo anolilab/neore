@@ -33,6 +33,7 @@ import {
     newNoteFields,
     type NewNote,
     noteInProject,
+    othersWroteOf,
     type NoteRow,
     replaceableRow,
     requireDecidedOn,
@@ -69,14 +70,16 @@ export const suggestNoteRow = async (ctx: MutationCtx, access: NoteAccess, userI
 
     await ensureNoteState(ctx, access);
 
-    if (input.supersedesId !== undefined) {
-        await replaceableRow(ctx, access, input.kind, input.supersedesId);
-    }
+    const old = input.supersedesId === undefined ? null : await replaceableRow(ctx, access, input.kind, input.supersedesId);
 
     requireDecidedOn(ctx, input.decidedOn);
     await checkSuggestionCaps(ctx, access.project._id, userId);
 
-    const row = await insertNoteRow(ctx, access, { ...newNoteFields(ctx, access, userId, input), status: "suggested" });
+    const row = await insertNoteRow(ctx, access, {
+        ...newNoteFields(ctx, access, userId, input),
+        othersWrote: await othersWroteOf(ctx, access, userId, input, old),
+        status: "suggested",
+    });
 
     logNoteWrite(ctx, {
         action: "suggest",
@@ -154,7 +157,8 @@ export const acceptSuggestionRow = async (
     state = await bumpNoteRevision(ctx, state);
 
     const { applied } = await systemDb(ctx).patchIf("projectNotes", row._id, {
-        patch: { ...text, status: "active", updatedAt: ctx.now, updatedById: actorStamp(access, userId, row) },
+        // `updatedById` stays: an accept writes no words of its own.
+        patch: { ...text, status: "active", updatedAt: ctx.now, ...(old && { replacedVersion: old.updatedAt }) },
         where: { status: "suggested", updatedAt: row.updatedAt },
     });
 

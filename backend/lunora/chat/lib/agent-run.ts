@@ -47,6 +47,7 @@ import { gatewayFetch } from "../../lib/services";
 import getAgent from "./get-agent";
 import type { AutoApprovals } from "./low-risk-approval";
 import { sharedBatchMaskFor } from "./shared-thread-mask";
+import { countSearchWords, MIN_SEARCH_WORDS } from "./search-words";
 import { systemContextKinds } from "./system-context-kinds";
 import { injectsUntrustedContext } from "./low-risk-approval";
 import { TEAMMATE_STEERING } from "../../env";
@@ -87,12 +88,15 @@ import { EXTRACTION_USER_MESSAGE_CHARS } from "../../memory/gate";
 import type { ReplySkill } from "../../usage/activity-logic";
 import { type DispatchOrigin, stopWhenRequested } from "../../sub-agents/logic";
 import { localDayOf, resolveTimeZone } from "../../memory/reflection-logic";
-import { type ScopePair, scopesOf } from "../../memory/retrieve-ranking";
+import { MAX_AUTO_INJECT, type ScopePair, scopesOf } from "../../memory/retrieve-ranking";
 import { timeWindowOf } from "../../memory/time-window";
 import { learnedCaptureArgsOf } from "../../skills/learned-capture-logic";
 import { writeLoopStopNotice } from "../loop-stop";
 import { type LoopFinding, type RepeatedCallGuard, repeatedCallGuard } from "./repeated-call-guard";
 import { INSTRUCTION_READ_TOOL, renderInstructionList, type RunInstruction } from "../../projects/rule-files";
+import { withoutTeamNotes } from "../../project-notes/frame";
+import { loadTeamNotes, NO_TEAM_NOTES, teamNotesStillCurrent } from "../../project-notes/load";
+import { TEAM_RESERVED } from "../../project-notes/select";
 
 /** Registry providers carry an `internal-` prefix the provider-keyed options do not. */
 export const INTERNAL_PREFIX_RE = /^internal-/;
@@ -454,27 +458,9 @@ type RetrievedMemory = {
     validUntil?: string;
 };
 
-/** Fewer words than this and the prompt is not searched for memories. */
-const MIN_MEMORY_SEARCH_WORDS = 3;
-// Word-like segments by the locale's rules. Splitting on whitespace counts a Chinese or
-// Japanese sentence (no spaces) as one word, so such a prompt never reached memory search.
-const WORD_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "word" });
 const MEMORY_RETRIEVAL_CACHE_TTL_MS = 60_000;
 // How long a search may run between setting the cache lifetime and writing the result.
 const RETRIEVAL_SEARCH_MARGIN_MS = 30_000;
-
-/** Word-like segments of a prompt, by the locale's rules (see {@link WORD_SEGMENTER}). */
-export const countSearchWords = (text: string): number => {
-    let count = 0;
-
-    for (const segment of WORD_SEGMENTER.segment(text)) {
-        if (segment.isWordLike) {
-            count += 1;
-        }
-    }
-
-    return count;
-};
 
 /** The cache lives for at most a minute, and never past the user's next local midnight: a fact that expires then must not be served. */
 const retrievalCacheTtl = (timeZone: string | null | undefined): number => {
@@ -521,7 +507,7 @@ const retrieveMemories = async (
     // a memory against, so it skips the embedding and the vector search. One naming
     // a day that exists ("tomorrow?", not "31 February") is searched: an appointment
     // is found by its date alone.
-    if (countSearchWords(searchText) < MIN_MEMORY_SEARCH_WORDS && timeWindowOf(searchText, localDayOf(Date.now(), timeZone)) === undefined) {
+    if (countSearchWords(searchText) < MIN_SEARCH_WORDS && timeWindowOf(searchText, localDayOf(Date.now(), timeZone)) === undefined) {
         return { memories: [], refs: [] };
     }
 
@@ -883,6 +869,8 @@ export const loadRunContext = async (
         researchDepth?: string;
         /** Read the sub-agent role catalog: only a run that may hand work to one asks (a group turn does not). */
         roleCatalog?: boolean;
+        /** Who started the turn, when that is not `userId` (a resumed group turn runs as the owner): team notes need both to read them. */
+        startedBy?: string;
         threadId: string;
         threadLanguage?: string;
         userId: string;
@@ -924,7 +912,25 @@ export const loadRunContext = async (
               },
           )
         : undefined;
-    const [prefs, threadSettings, userProviderKeys, retrieved, knowledgeContext, project, bot, roleCatalog, procedures] = await Promise.all([
+    // The project's team notes, by the access of the people the turn is for. Beside personal memory they take at most their
+    // reserved places; the memory chat check is the one memory asks.
+    const teamNotesPromise = threadSettingsPromise.then(async (settings) => {
+        if (!settings?.projectId) {
+            return NO_TEAM_NOTES;
+        }
+
+        const { memoryEnabled } = await prefsPromise;
+        const besideMemory = Boolean(retrievalText) && memoryEnabled && (await chatAllowedForMemory());
+
+        return await loadTeamNotes(ctx, {
+            besideMemory,
+            projectId: settings.projectId,
+            searchText: retrievalText ?? "",
+            ...(args.startedBy !== undefined && { startedBy: args.startedBy }),
+            userId,
+        });
+    });
+    const [prefs, threadSettings, userProviderKeys, retrieved, knowledgeContext, project, bot, roleCatalog, procedures, teamNotes] = await Promise.all([
         prefsPromise,
         threadSettingsPromise,
         loadUserProviderKeys(ctx, userId),
@@ -957,10 +963,13 @@ export const loadRunContext = async (
         // Alongside the project read, so it adds no wait of its own.
         args.roleCatalog ? ctx.runQuery(internal.sub_agents.role_settings.getRoleCatalogForRun, { threadId, userId }) : null,
         proceduresPromise,
+        teamNotesPromise,
     ]);
 
+    // The team notes take their places from memory's: with none, memory keeps all of its own.
+    const memoryPlaces = MAX_AUTO_INJECT - Math.min(TEAM_RESERVED, teamNotes.count);
     // Built here, as the prompt is put together, so its "today" is this run's.
-    const memoryContext = memoryBlock(retrieved?.memories ?? [], prefs.timezone, Date.now());
+    const memoryContext = memoryBlock(retrieved?.memories.slice(0, memoryPlaces) ?? [], prefs.timezone, Date.now());
     const proceduresBlock = procedures
         ? buildLearnedProceduresContext(
               procedures.rows.map((row) => {
@@ -974,6 +983,7 @@ export const loadRunContext = async (
             memoryContext,
             knowledgeContext?.context,
             projectText ? `PROJECT CONTEXT:\n${projectText}` : undefined,
+            teamNotes.block,
             bot ? `BOT (${bot.name}) INSTRUCTIONS:\n${bot.instructions}` : undefined,
             customSystemPrompt ? `ADDITIONAL INSTRUCTIONS:\n${customSystemPrompt}` : undefined,
         ].filter((part): part is string => !!part);
@@ -993,6 +1003,8 @@ export const loadRunContext = async (
          * list's cost (`projectRunContext`), so the list never takes room from files that run is given.
          */
         contextPartsWithoutInstructions: project?.textWithoutInstructions === undefined ? contextParts : partsWith(project.textWithoutInstructions),
+        /** `contextParts` holds a team notes block: a pause's snapshot names the project, so its continuation can check it. */
+        hasTeamNotes: teamNotes.block !== undefined,
         /** The passages behind the `[n]` citations; `afterRun` records them on the reply. */
         knowledgeSources: knowledgeContext?.sources ?? [],
         memoryEnabled: prefs.memoryEnabled,
@@ -1020,7 +1032,7 @@ export const loadRunContext = async (
         projectInstructions: project?.instructions ?? [],
         researchDepth: toResearchDepth(args.researchDepth),
         /** Memories injected above; `afterRun` records them on the reply. */
-        retrievedMemories: retrieved?.refs ?? [],
+        retrievedMemories: retrieved?.refs.slice(0, memoryPlaces) ?? [],
         /** The sub-agent roles that have a model (`sub-agents/roles.ts`); the run adds it only while it can delegate. */
         roleCatalog: roleCatalog ?? undefined,
         /** One kind per piece of the system prompt above, for the saved-login verdict (`system-context-kinds.ts`). */
@@ -1034,6 +1046,7 @@ export const loadRunContext = async (
             project: Boolean(project),
             projectByOthers: project !== null && project !== undefined && project.foreignOwner !== false,
             systemPrompt: customSystemPrompt ? systemPromptSource : undefined,
+            teamNotes: teamNotes.block !== undefined,
             threadLanguage: Boolean(args.threadLanguage),
         }),
         threadSettings,
@@ -1046,6 +1059,7 @@ export const loadRunContext = async (
             memory: memoryContext,
             procedures: proceduresBlock,
             project: [project?.text, renderInstructionList(project?.instructions ?? [])].filter(Boolean).join("\n\n") || undefined,
+            teamNotes: teamNotes.block,
             threadPrompt: threadSettings?.customSystemPrompt,
         }),
         userProviderKeys,
@@ -1911,6 +1925,29 @@ const replayReadableOnResume = (
 };
 
 /**
+ * A paused run's saved prompt, with its team notes block only while it may still be sent: the people the turn is for may read the
+ * notes of the project the snapshot names, and every entry in the block still reads the same. Else it goes without the block.
+ */
+const withTeamNotesRechecked = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    saved: string,
+    config: Pick<ToolRunConfig, "projectId" | "startedBy">,
+    userId: string,
+): Promise<string> => {
+    const without = withoutTeamNotes(saved);
+
+    if (without === saved) {
+        return saved;
+    }
+
+    const { projectId, startedBy } = config;
+    const current =
+        projectId !== undefined && (await teamNotesStillCurrent(ctx, { projectId, prompt: saved, ...(startedBy !== undefined && { startedBy }), userId }));
+
+    return current ? saved : without;
+};
+
+/**
  * Resume a run that paused on a tool-approval request: rebuild it from its
  * snapshot, check the approval is still the open one, let the agent execute
  * (or deny) the call and pipe the continuation into the stream.
@@ -2064,7 +2101,9 @@ export const resumeApprovedRun = async (
         }),
         loadUserProviderKeys(ctx, userId),
         resumePreferences,
-        config.instructions === undefined ? undefined : replayedInstructions(config.instructions, replayReadable),
+        config.instructions === undefined
+            ? undefined
+            : withTeamNotesRechecked(ctx, config.instructions, config, userId).then((checked) => replayedInstructions(checked, replayReadable)),
     ]);
 
     // Set once the continuation has a result: a run that fails after it still leaves the record of its auto-approved calls.

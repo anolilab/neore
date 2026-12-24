@@ -115,6 +115,7 @@ const SYSTEM_DB_IMPORTERS = [
     "project-notes/access.ts",
     "project-notes/functions.ts",
     "project-notes/grants.ts",
+    "project-notes/host.ts",
     "project-notes/notes.ts",
     "project-notes/state.ts",
     "project-notes/suggestions.ts",

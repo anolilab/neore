@@ -1,12 +1,15 @@
 /**
  * The account guidance a coding agent on a paired computer is told beside the person's own text: the thread's project
- * rule files, then the person's own enabled skills (`docs/agents/acp-context.md`). A pure function: callers pass rows, it
- * reads nothing and sends nothing. The text and the skill and rule rows are the user's: never logged, only counts and sizes.
+ * rule files, then the person's own enabled skills, then the team notes they wrote (`docs/agents/acp-context.md`). A pure
+ * function: callers pass rows, it reads nothing and sends nothing. The text and the skill and rule rows are people's own:
+ * never logged, only counts and sizes.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { sha256Hex } from "../../lib/crypto";
 import { REDACTED, redactSecrets } from "../../lib/secret-redaction";
+import { TEAM_NOTES_PREAMBLE } from "../../project-notes/frame";
+import type { HostTeamNote } from "../../project-notes/host";
 import { oneLine, type RuleFile } from "../../projects/rule-files";
 import { HOST_CONTEXT_BUDGET_BYTES } from "./constants";
 
@@ -37,13 +40,15 @@ export interface HostContextInput {
     /** The project's rule files in its order (`projectRuleFiles`, a legacy `context` first). */
     ruleFiles: ReadonlyArray<RuleFile>;
     skills: ReadonlyArray<HostContextSkill>;
+    /** The team notes of the project the caller wrote, in the order to tell them (`project-notes/host.ts`). */
+    teamNotes?: ReadonlyArray<HostTeamNote>;
     /** The caller: a skill of anyone else (a marketplace install, one shared by an organization) is never sent. */
     userId: string;
 }
 
 export interface HostContextEntry {
     bytes: number;
-    kind: "rule_file" | "rule_list" | "skill";
+    kind: "rule_file" | "rule_list" | "skill" | "team_note";
     name: string;
     /** Secret-shaped text in it was replaced. */
     redacted: boolean;
@@ -58,7 +63,10 @@ export interface HostContextResult {
     omitted: (HostContextEntry & { reason: "pattern" | "size" })[];
     /** The entries the current guidance holds, also when `text` is `""` because the session already has it (the digest is unchanged). */
     sent: HostContextEntry[];
-    /** The current guidance holds a skill not written in the editor (a repository import, an upload, a marketplace copy), also when `text` is `""`: the session stays marked tainted. */
+    /**
+     * The current guidance holds a skill not written in the editor (a repository import, an upload, a marketplace copy) or a team
+     * note, also when `text` is `""`: the session stays marked tainted.
+     */
     tainted: boolean;
     /** What to send, or `""` when there is nothing new to say (the digest equals `previousDigest`, or nothing was ever sent and nothing is configured). */
     text: string;
@@ -128,7 +136,8 @@ interface Candidate {
     /** Set on a candidate that cannot be sent whole, with why: it goes to `omitted`, not `sent`. */
     omitReason?: "pattern";
     redacted: boolean;
-    skillTaint: boolean;
+    /** The send is signed tainted: an imported skill, or a team note. */
+    taint: boolean;
     text: string;
 }
 
@@ -232,7 +241,7 @@ const clean = (rawText: string): { redacted: boolean; text: string } => {
 const autoLine = (file: RuleFile): Candidate => {
     const line = clean(`- ${oneLine(file.title)} — ${oneLine(file.description ?? "")}`);
 
-    return { kind: "rule_list", name: clean(oneLine(file.title)).text, redacted: line.redacted, skillTaint: false, text: line.text };
+    return { kind: "rule_list", name: clean(oneLine(file.title)).text, redacted: line.redacted, taint: false, text: line.text };
 };
 
 /**
@@ -269,7 +278,7 @@ const wholeFile = (file: RuleFile): Candidate | undefined => {
     const name = clean(title).text;
 
     if (file.mode !== "glob") {
-        return { kind: "rule_file", name, redacted: entry.redacted, skillTaint: false, text: entry.text };
+        return { kind: "rule_file", name, redacted: entry.redacted, taint: false, text: entry.text };
     }
 
     // The applicability line goes under the heading line (or after the text, when a redaction ran the heading into it).
@@ -277,14 +286,14 @@ const wholeFile = (file: RuleFile): Candidate | undefined => {
 
     // A pattern that was redacted no longer names the files the project saved, so it cannot stand as the rule's scope: the rule is left out.
     if (redacted) {
-        return { kind: "rule_file", name, omitReason: "pattern", redacted: true, skillTaint: false, text: entry.text };
+        return { kind: "rule_file", name, omitReason: "pattern", redacted: true, taint: false, text: entry.text };
     }
 
     const condition = `Applies when working on files matching: ${list}`;
     const at = entry.text.indexOf("\n");
     const text = at === -1 ? `${entry.text}\n${condition}` : `${entry.text.slice(0, at)}\n${condition}${entry.text.slice(at)}`;
 
-    return { kind: "rule_file", name, redacted: entry.redacted, skillTaint: false, text };
+    return { kind: "rule_file", name, redacted: entry.redacted, taint: false, text };
 };
 
 /** Whole files first (`always`, then `glob`), then the `auto` list's lines; each in the project's order. */
@@ -320,10 +329,23 @@ const skillCandidates = (skills: ReadonlyArray<HostContextSkill>, userId: string
                 kind: "skill" as const,
                 name: clean(`/${skill.slug}`).text,
                 redacted: entry.redacted,
-                skillTaint: !NATIVE_SOURCES.has(skill.source.type),
+                taint: !NATIVE_SOURCES.has(skill.source.type),
                 text: entry.text,
             };
         });
+
+/**
+ * A team note's line, scanned like every other entry: a row stored before a pattern was known is still redacted here. Signed
+ * tainted although the sender wrote it: it is stored text, not what they typed now, and may have been copied from elsewhere.
+ */
+const teamNoteCandidate = (note: HostTeamNote): Candidate => {
+    const line = clean(note.line);
+
+    return { kind: "team_note", name: clean(oneLine(note.title)).text, redacted: line.redacted, taint: true, text: line.text };
+};
+
+/** The line that opens a run of one-line entries, sent with the first of them, so a list none of whose lines fits costs nothing. */
+const LIST_HEADERS: Partial<Record<HostContextEntry["kind"], string>> = { rule_list: AUTO_LIST_HEADER, team_note: TEAM_NOTES_PREAMBLE };
 
 const joinerFor = (first: boolean, continuesList: boolean): string => {
     if (first) {
@@ -340,7 +362,8 @@ const plural = (count: number, one: string, many: string): string => (count === 
  *
  * Rule files come first (`always` and `glob` whole, a `glob` file headed by its patterns; `auto` files as a list of name
  * and description), then the caller's own enabled skills (`/slug`, name, description, instruction text; `{{NAME}}`
- * placeholders stay as written). An entry that does not fit the budget is left out whole and counted in a closing line;
+ * placeholders stay as written), then the caller's team notes under their own preamble, one line each, so they never take
+ * room from the entries above. An entry that does not fit the budget is left out whole and counted in a closing line;
  * a later, smaller one may still fit. A thread under an organization gets no skills, and rule files only from their owner.
  *
  * With `previousDigest` set, a guidance that differs is led by a replacement line, an unchanged one gives `text: ""`, and
@@ -350,6 +373,7 @@ export const composeHostContext = async (input: HostContextInput): Promise<HostC
     const candidates = [
         ...(input.callerOwnsProject ? ruleCandidates(input.ruleFiles) : []),
         ...(input.organizationId ? [] : skillCandidates(input.skills, input.userId)),
+        ...(input.teamNotes ?? []).map((note) => teamNoteCandidate(note)),
     ];
     // The budget leaves room for the replacement line and the closing line, so the final text always fits the cap and the
     // set chosen never depends on what was sent before.
@@ -358,15 +382,15 @@ export const composeHostContext = async (input: HostContextInput): Promise<HostC
     const omitted: HostContextResult["omitted"] = [];
     const parts: string[] = [];
     let tainted = false;
-    let listOpen = false;
+    let openList: HostContextEntry["kind"] | undefined;
 
     for (const candidate of candidates) {
-        const isListLine = candidate.kind === "rule_list";
-        // The list's header rides with the first line sent, so a list none of whose lines fits costs nothing.
-        const text = isListLine && !listOpen ? `${AUTO_LIST_HEADER}\n${candidate.text}` : candidate.text;
+        const header = LIST_HEADERS[candidate.kind];
+        const continuesList = header !== undefined && openList === candidate.kind;
+        const text = header === undefined || continuesList ? candidate.text : `${header}\n${candidate.text}`;
         const bytes = byteLength(text);
-        // A blank line separates entries; a list line follows the previous list line directly.
-        const joiner = joinerFor(parts.length === 0, isListLine && listOpen);
+        // A blank line separates entries; a list line follows the previous line of its list directly.
+        const joiner = joinerFor(parts.length === 0, continuesList);
         const cost = jsonBytes(text) + jsonBytes(joiner);
         const entry: HostContextEntry = { bytes, kind: candidate.kind, name: candidate.name, redacted: candidate.redacted };
 
@@ -383,8 +407,8 @@ export const composeHostContext = async (input: HostContextInput): Promise<HostC
         left -= cost;
         parts.push(`${joiner}${text}`);
         sent.push(entry);
-        listOpen = isListLine;
-        tainted ||= candidate.skillTaint;
+        openList = header === undefined ? undefined : candidate.kind;
+        tainted ||= candidate.taint;
     }
 
     return await finish(parts, sent, omitted, tainted, input.previousDigest);
