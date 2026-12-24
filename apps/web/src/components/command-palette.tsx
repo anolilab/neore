@@ -28,6 +28,7 @@ import {
     ArchiveRestore,
     ArrowDownIcon,
     ArrowUpIcon,
+    CircleDot,
     CornerDownLeftIcon,
     CornerDownRightIcon,
     File,
@@ -93,7 +94,7 @@ import {
 const MESSAGE_SEARCH_MIN_CHARS = 2;
 const MESSAGE_SEARCH_DEBOUNCE_MS = 250;
 const MAX_MESSAGE_HITS = 8;
-/** Only a query with a digit can name a pull request (`source-control/pr-reference.ts`). */
+/** Only a query with a digit can name a pull request or an issue (`source-control/pr-reference.ts`, `issue-reference.ts`). */
 const HAS_DIGIT = /\d/u;
 /** The meaning search embeds the query, so it waits for a few characters, as the backend does (`agent/thread-search-plan.ts`). */
 const MEANING_SEARCH_MIN_CHARS = 3;
@@ -102,7 +103,7 @@ const MEANING_SEARCH_MAX_CHARS = 2000;
 const MAX_MEANING_HITS = 10;
 /** The meaning hits' key prefix, removed when the palette closes. */
 const MEANING_QUERY_KEY = ["command-palette", "meaning"] as const;
-/** Every cached pull request lookup (`["lunora", path, args, shardKey]`), whatever reference it was for. */
+/** Every cached pull request or issue lookup (`["lunora", path, args, shardKey]`), whatever reference it was for. */
 const LINKED_QUERY_KEY = ["lunora", "source_control_pr_threads:findThreadsByReference"] as const;
 /** How long a query's meaning hits are reused while the palette is open, so editing back to it does not embed it again. */
 const MEANING_CACHE_MS = 60_000;
@@ -344,8 +345,8 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         ),
     );
 
-    // A query that names a pull request (`4127`, `#4127`, `owner/repo#12`, its link) lists the threads linked to it first. Only a
-    // query with a digit can be one; the server decides (`source-control/pr-reference.ts`).
+    // A query that names a pull request or an issue (`4127`, `owner/repo#12`, `ENG-12`, its link) lists the threads linked to it
+    // first. Only a query with a digit can be one; the server decides (`source-control/pr-threads.ts`).
     const isReferenceSearchCurrent = shouldQuery && threadRowsVisible(scope) && HAS_DIGIT.test(debouncedSearch) && trimmedSearch === debouncedSearch;
     const { data: linkedHits } = useQuery(
         crpc.source_control.pr_threads.findThreadsByReference.queryOptions(isReferenceSearchCurrent ? { query: debouncedSearch } : skipToken, { live: false }),
@@ -665,26 +666,32 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
         );
         const linkedIds = new Set(linkedRows.map((hit) => hit.threadId));
 
-        if (linkedRows.length > 0) {
-            groups.push({
-                items: linkedRows.map((hit) => {
-                    const { number, repository } = hit;
+        const linkedItem = (hit: (typeof linkedRows)[number]) => {
+            const { issue, number, repository } = hit;
 
-                    return {
-                        detail: t`PR ${repository}#${number}`,
-                        icon: <GitPullRequest aria-hidden="true" className="size-4" />,
-                        isCurrent: currentThreadId === hit.threadId,
-                        isLinkedHit: true,
-                        // The loaded row's title first, as the other rows show it (a rename still saving), else the lookup's.
-                        label: allThreads.find((candidate) => candidate.id === hit.threadId)?.title ?? hit.title ?? t`Untitled Thread`,
-                        onClick: () => handleSwitchThread(hit.threadId),
-                        status: hit.archived ? ("archived" as const) : ("active" as const),
-                        threadId: hit.threadId,
-                        value: `linked-${hit.threadId}`,
-                    };
-                }),
-                value: t`Linked to the pull request`,
-            });
+            return {
+                detail: issue === undefined ? t`PR ${repository}#${number}` : t`Issue ${issue}`,
+                icon: issue === undefined ? <GitPullRequest aria-hidden="true" className="size-4" /> : <CircleDot aria-hidden="true" className="size-4" />,
+                isCurrent: currentThreadId === hit.threadId,
+                isLinkedHit: true,
+                // The loaded row's title first, as the other rows show it (a rename still saving), else the lookup's.
+                label: allThreads.find((candidate) => candidate.id === hit.threadId)?.title ?? hit.title ?? t`Untitled Thread`,
+                onClick: () => handleSwitchThread(hit.threadId),
+                status: hit.archived ? ("archived" as const) : ("active" as const),
+                threadId: hit.threadId,
+                value: `linked-${hit.threadId}`,
+            };
+        };
+        // The server lists pull request matches first, then issue matches, each thread once.
+        const pullRequestRows = linkedRows.filter((hit) => hit.issue === undefined);
+        const issueRows = linkedRows.filter((hit) => hit.issue !== undefined);
+
+        if (pullRequestRows.length > 0) {
+            groups.push({ items: pullRequestRows.map((hit) => linkedItem(hit)), value: t`Linked to the pull request` });
+        }
+
+        if (issueRows.length > 0) {
+            groups.push({ items: issueRows.map((hit) => linkedItem(hit)), value: t`Linked to the issue` });
         }
 
         const navigationItems: Item[] = [

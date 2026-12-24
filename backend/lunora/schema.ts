@@ -4867,6 +4867,28 @@ export const schema = defineSchema({
             };
         }),
 
+    // The issues a thread is about: the owner pasted their links into it (`source-control/issue-links.ts`). One row per
+    // thread and `url`, which is the identity: two Linear workspaces can both have ENG-12.
+    threadIssueLinks: defineTable({
+        createdAt: v.number(),
+        createdBy: v.union(v.literal("owner"), v.literal("agent")),
+        // The tracker's address, e.g. `https://github.com` or `https://acme.atlassian.net`.
+        hostOrigin: v.string(),
+        // Lower-cased, what search looks up: `octo/hello#12`, `eng-12`.
+        key: v.string(),
+        // The issue number on GitHub and GitLab, so `#12` finds it.
+        number: v.optional(v.number()),
+        threadId: v.id("threads"),
+        tracker: v.union(v.literal("github"), v.literal("gitlab"), v.literal("jira"), v.literal("linear")),
+        // Built from the parsed parts of the pasted link, never the pasted text.
+        url: v.string(),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_user_and_threadId", ["userId", "threadId"])
+        .index("by_user_and_key_url", ["userId", "key", "url"])
+        .index("by_user_and_number", ["userId", "number"]),
+
     threadKnowledge: defineTable({
         addedAt: v.number(),
         knowledgeFileId: v.id("knowledgeFiles"),

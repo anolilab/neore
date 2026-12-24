@@ -10250,6 +10250,10 @@ msgstr "No se pudieron cargar más proyectos."
 msgid "Could not load statistics for this thread."
 msgstr "No se pudieron cargar las estadísticas de este hilo."
 
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Could not load the linked issues."
+msgstr "No se pudieron cargar las issues vinculadas."
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Could not load the linked pull requests."
 msgstr "No se pudieron cargar las pull requests vinculadas."
@@ -10461,6 +10465,10 @@ msgstr "No se pudo eliminar el dispositivo."
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Could not remove the host. Try again."
 msgstr "No se pudo eliminar el host. Inténtalo de nuevo."
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Could not remove the issue."
+msgstr "No se pudo quitar la issue."
 
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not remove the participant"
@@ -20246,6 +20254,11 @@ msgstr "¿Es seguro publicar este cambio?"
 msgid "Israel"
 msgstr "Israel"
 
+#: src/components/command-palette.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Issue {issue}"
+msgstr "Issue {issue}"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Issue a new secret"
 msgstr "Emitir un nuevo secreto"
@@ -20257,6 +20270,10 @@ msgstr "Incidencia asignada"
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Issue tracking and project management"
 msgstr "Seguimiento de incidencias y gestión de proyectos"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Issues"
+msgstr "Issues"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
@@ -21449,6 +21466,10 @@ msgstr "Vinculadas a mano"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "Pull requests vinculadas: {linkedPullRequests}"
+
+#: src/components/command-palette.tsx
+msgid "Linked to the issue"
+msgstr "Vinculados a la issue"
 
 #: src/components/command-palette.tsx
 msgid "Linked to the pull request"
@@ -26888,6 +26909,15 @@ msgstr "Abre la pestaña Developer e inicia el servidor."
 msgid "Open the download"
 msgstr "Abrir la descarga"
 
+#. placeholder {0}: issue.reference
+#: src/features/chat/sidebar/thread-issues.tsx
+msgid "Open the issue {0} in a new tab"
+msgstr ""
+
+#: src/features/chat/sidebar/thread-issues.tsx
+#~ msgid "Open the issue {reference} in a new tab"
+#~ msgstr "Abrir la issue {reference} en una pestaña nueva"
+
 #. placeholder {0}: defaultShortcut("openModelPicker")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
@@ -31033,6 +31063,15 @@ msgstr "Quitar etiqueta {tag}"
 msgid "Remove the comment on {0}"
 msgstr "Quitar el comentario en {0}"
 
+#. placeholder {0}: issue.reference
+#: src/features/chat/sidebar/thread-issues.tsx
+msgid "Remove the issue {0}"
+msgstr ""
+
+#: src/features/chat/sidebar/thread-issues.tsx
+#~ msgid "Remove the issue {reference}"
+#~ msgstr "Quitar la issue {reference}"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "Quita el código de acceso para compartir este chat con tu organización."
@@ -31070,6 +31109,10 @@ msgstr "Quitado de favoritos"
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Removed server"
 msgstr "Servidor eliminado"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Removed the issue {removedIssue}."
+msgstr "Se quitó la issue {removedIssue}."
 
 #: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx

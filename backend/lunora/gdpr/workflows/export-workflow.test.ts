@@ -358,6 +358,21 @@ describe("data export workflow: grant revisions", () => {
         expect(generated).not.toHaveProperty("learnedSkills");
     });
 
+    it("stores the issue links under the run's prefix, and hands the export file only that they are there", async () => {
+        stubs["source_control_gdpr:storeIssueLinksExport"] = () => {
+            return { stored: true };
+        };
+
+        await execute();
+
+        const generated = ran("gdpr_steps:generateExportFile")[0]?.args;
+
+        expect(ran("source_control_gdpr:storeIssueLinksExport").map((call) => call.args["key"])).toStrictEqual([
+            `${generated?.["browserPrefix"] as string}thread-issue-links.json`,
+        ]);
+        expect(generated).toMatchObject({ threadIssueLinksStored: true });
+    });
+
     it("stores the team notes under the run's prefix, and hands the export file only that they are there", async () => {
         stubs["project_notes_export:storeProjectNotesExport"] = () => {
             return { stored: true };

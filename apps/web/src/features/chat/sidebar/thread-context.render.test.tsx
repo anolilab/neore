@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ThreadContext from "./thread-context";
 
 /** What each query answers, by the name its options carry. A missing name is still loading. */
 const answers = vi.hoisted(() => new Map<string, { data?: unknown; isError?: boolean }>());
+
+const removeIssue = vi.hoisted(() => vi.fn());
 
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -21,6 +23,9 @@ vi.mock("@neore/client-runtime", () => {
 vi.mock("@tanstack/react-query", () => {
     return {
         skipToken: Symbol("skipToken"),
+        useMutation: () => {
+            return { isPending: false, mutate: removeIssue };
+        },
         useQuery: (options: { name?: string; skip?: boolean }) => {
             const answer = options.skip || options.name === undefined ? undefined : answers.get(options.name);
 
@@ -39,6 +44,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                 acp: { functions: { getHostSession: query("hostSession") } },
                 chat: { sharing: { getThreadAccess: query("access") } },
                 devices: { functions: { listDevices: query("devices") } },
+                source_control: { issue_threads: { listForThread: query("issues"), removeLink: { mutationOptions: String } } },
             };
         },
     };
@@ -134,6 +140,40 @@ describe(ThreadContext, () => {
 
         expect(screen.getByText("Pull requests")).toBeTruthy();
         expect(screen.getByText("linked pull requests")).toBeTruthy();
+    });
+
+    it("lists the chat's issues, each opening in a new tab, with a way to take it off", () => {
+        answers.set("access", { data: { isOwner: true } });
+        answers.set("issues", { data: [{ id: "l1", reference: "ENG-12", url: "https://linear.app/acme/issue/ENG-12" }] });
+        renderBox();
+
+        const link = screen.getByRole("link", { name: "Open the issue ENG-12 in a new tab" });
+
+        expect(link.getAttribute("href")).toBe("https://linear.app/acme/issue/ENG-12");
+        expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+
+        const remove = screen.getByRole("button", { name: "Remove the issue ENG-12" });
+
+        remove.focus();
+        fireEvent.click(remove);
+
+        expect(removeIssue).toHaveBeenCalledWith({ linkId: "l1" }, expect.anything());
+        // It was the only one, so its row goes: the keyboard stays in the box, and the removal is said.
+        expect(screen.getByRole("region", { name: "Context" }).matches(":focus")).toBe(true);
+
+        const [, { onSuccess }] = removeIssue.mock.calls[0] as [unknown, { onSuccess: () => void }];
+
+        act(() => onSuccess());
+
+        expect(screen.getByRole("status").textContent).toBe("Removed the issue ENG-12.");
+    });
+
+    it("has no issues row without a linked issue", () => {
+        answers.set("access", { data: { isOwner: true } });
+        answers.set("issues", { data: [] });
+        renderBox();
+
+        expect(screen.queryByText("Issues")).toBeNull();
     });
 
     it.each([

@@ -10250,6 +10250,10 @@ msgstr "Impossible de charger d'autres projets."
 msgid "Could not load statistics for this thread."
 msgstr "Impossible de charger les statistiques de ce fil."
 
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Could not load the linked issues."
+msgstr "Impossible de charger les issues liées."
+
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "Could not load the linked pull requests."
 msgstr "Impossible de charger les pull requests liées."
@@ -10461,6 +10465,10 @@ msgstr "Impossible de supprimer l'appareil."
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Could not remove the host. Try again."
 msgstr "Impossible de supprimer l'hôte. Réessayez."
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Could not remove the issue."
+msgstr "Impossible de retirer l’issue."
 
 #: src/features/chat/group/group-participant-bar.tsx
 msgid "Could not remove the participant"
@@ -20246,6 +20254,11 @@ msgstr "Cette modification peut-elle être livrée en toute sécurité ?"
 msgid "Israel"
 msgstr "Israël"
 
+#: src/components/command-palette.tsx
+#: src/features/chat/thread-list/thread-node.tsx
+msgid "Issue {issue}"
+msgstr "Issue {issue}"
+
 #: src/features/develop/components/watched-repositories.tsx
 msgid "Issue a new secret"
 msgstr "Émettre un nouveau secret"
@@ -20257,6 +20270,10 @@ msgstr "Ticket assigné"
 #: src/features/settings/components/chat/mcp/popular-servers.ts
 msgid "Issue tracking and project management"
 msgstr "Suivi des tickets et gestion de projet"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Issues"
+msgstr "Issues"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "It can send or pay, so it cannot be set to Auto."
@@ -21449,6 +21466,10 @@ msgstr "Lié manuellement"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "Pull requests liées : {linkedPullRequests}"
+
+#: src/components/command-palette.tsx
+msgid "Linked to the issue"
+msgstr "Liés à l’issue"
 
 #: src/components/command-palette.tsx
 msgid "Linked to the pull request"
@@ -26888,6 +26909,15 @@ msgstr "Ouvrez l’onglet Developer et démarrez le serveur."
 msgid "Open the download"
 msgstr "Ouvrir le téléchargement"
 
+#. placeholder {0}: issue.reference
+#: src/features/chat/sidebar/thread-issues.tsx
+msgid "Open the issue {0} in a new tab"
+msgstr ""
+
+#: src/features/chat/sidebar/thread-issues.tsx
+#~ msgid "Open the issue {reference} in a new tab"
+#~ msgstr "Ouvrir l’issue {reference} dans un nouvel onglet"
+
 #. placeholder {0}: defaultShortcut("openModelPicker")
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx
 msgid "Open the model picker in the composer ({0})"
@@ -31033,6 +31063,15 @@ msgstr "Retirer le tag {tag}"
 msgid "Remove the comment on {0}"
 msgstr "Supprimer le commentaire sur {0}"
 
+#. placeholder {0}: issue.reference
+#: src/features/chat/sidebar/thread-issues.tsx
+msgid "Remove the issue {0}"
+msgstr ""
+
+#: src/features/chat/sidebar/thread-issues.tsx
+#~ msgid "Remove the issue {reference}"
+#~ msgstr "Retirer l’issue {reference}"
+
 #: src/features/chat/sharing/organization-share.tsx
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "Retirez le code d'accès pour partager cette discussion avec votre organisation."
@@ -31070,6 +31109,10 @@ msgstr "Retiré des favoris"
 #: src/features/settings/components/chat/bot-tool-selection.tsx
 msgid "Removed server"
 msgstr "Serveur supprimé"
+
+#: src/features/chat/sidebar/thread-context.tsx
+msgid "Removed the issue {removedIssue}."
+msgstr "Issue {removedIssue} retirée."
 
 #: src/components/review-diff.tsx
 #: src/features/skills/components/skill-builder-diff.tsx

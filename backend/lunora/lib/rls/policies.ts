@@ -252,6 +252,7 @@ const OWNER_TABLES = [
     "teammateConnectorAccess",
     "threadGuestLinks",
     "threadGuestMessages",
+    "threadIssueLinks",
     "threadPasscodes",
     "threadPins",
     "threadRelationships",

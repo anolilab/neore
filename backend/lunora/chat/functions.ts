@@ -831,6 +831,7 @@ export const createThreadWithInitialMessage = internalMutation
                 // Wire boundary: `messageContent` is declared as untyped records, the AI SDK content parts the validator cannot express.
                 content: messageContent as unknown as Parameters<typeof savePromptInTransaction>[1]["content"],
                 ...(fileIds && fileIds.length > 0 && { fileIds }),
+                linkIssues: true,
                 model,
                 threadId,
             });
@@ -3367,18 +3368,19 @@ export const updateThreadVisibility = authMutation
         return { success: true };
     });
 
-/** A search result: a thread, and the pull request it is linked to when the query named that pull request. */
+/** A search result: a thread, and the pull request or issue it is linked to when the query named it. */
 const vSearchedThread = v.object({
     ...vThreadDocumentFields,
+    linkedIssue: v.optional(v.string()),
     linkedPullRequest: v.optional(v.object({ number: v.number(), repository: v.string() })),
 });
 
-type SearchPage = PaginationResult<ThreadDoc & { linkedPullRequest?: { number: number; repository: string } }>;
+type SearchPage = PaginationResult<ThreadDoc & { linkedIssue?: string; linkedPullRequest?: { number: number; repository: string } }>;
 
 export const searchThreads = liteAuthQuery
     .input({
         excludeTemporary: v.optional(v.boolean()),
-        /** List the threads linked to a pull request the query names first (the sidebar's search). Off for a picker that wants title matches. */
+        /** List the threads linked to a pull request or issue the query names first (the sidebar's search). Off for a picker that wants title matches. */
         includeLinkedPullRequests: v.optional(v.boolean()),
         organizationId: v.optional(v.union(v.string().max(MAX_LENGTH.id), v.null())),
         paginationOpts: v.object({
@@ -3405,14 +3407,19 @@ export const searchThreads = liteAuthQuery
                 })) as PaginationResult<ThreadDoc>;
             }
 
-            // A query that names a pull request (`4127`, `owner/repo#12`, its link) lists the threads linked to it first, on the first
-            // page; no later page lists them again.
+            // A query that names a pull request or an issue (`4127`, `owner/repo#12`, `ENG-12`, its link) lists the threads linked to it
+            // first, on the first page; no later page lists them again.
             const linked = includeLinkedPullRequests ? await threadsLinkedToReference(context, userId, searchQuery, organizationId) : [];
             const linkedIds = new Set<string>(linked.map(({ thread }) => thread._id));
             const withLinked = (page: ThreadDoc[]) => [
                 ...(paginationOpts.cursor === null
-                    ? linked.map(({ number, repository, thread }) => {
-                          return { ...publicThread(thread), linkedPullRequest: { number, repository } };
+                    ? linked.map((match) => {
+                          return {
+                              ...publicThread(match.thread),
+                              ...("issue" in match
+                                  ? { linkedIssue: match.issue }
+                                  : { linkedPullRequest: { number: match.number, repository: match.repository } }),
+                          };
                       })
                     : []),
                 ...page.filter((thread) => !linkedIds.has(thread._id)),
