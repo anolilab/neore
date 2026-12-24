@@ -39,10 +39,25 @@ import {
 import type { DeviceTaintSource } from "./taint";
 import { mergeTaint } from "./taint";
 
-export type AcpCallKind = "acp_cancel" | "acp_clone" | "acp_commit" | "acp_permission_answer" | "acp_restore" | "acp_send" | "acp_set_config" | "acp_start";
+export type AcpCallKind =
+    | "acp_answer"
+    | "acp_cancel"
+    | "acp_clone"
+    | "acp_commit"
+    | "acp_permission_answer"
+    | "acp_restore"
+    | "acp_send"
+    | "acp_set_config"
+    | "acp_start";
 
 /** What a call's input may hold: text, a flag, a list of ids, or one flat object of text (a start's `worktree`). */
-type CallInputValue = ReadonlyArray<number> | ReadonlyArray<string> | boolean | Readonly<Record<string, string | undefined>> | string;
+type CallInputValue =
+    | ReadonlyArray<number>
+    | ReadonlyArray<string>
+    | ReadonlyArray<{ id: string; value: boolean | number | ReadonlyArray<number> | string }>
+    | boolean
+    | Readonly<Record<string, string | undefined>>
+    | string;
 
 export type AcpCallResult = { callId: string } | { error: "busy" | "context_unsupported" | "ineligible" | "input_too_large" | "offline" | "outdated" };
 

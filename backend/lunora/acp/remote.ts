@@ -52,6 +52,7 @@ import type { DeviceTaintSource } from "../devices/lib/taint";
 import { vDeviceTaintSource } from "../devices/validators";
 import { readableProject, writableProject } from "../projects/functions";
 import { hostChannelRefusal } from "./lib/host-channel";
+import { requestOf } from "./lib/call-request";
 import { hostRequestsNow, liveHostStream } from "./lib/waiting-requests";
 import { fitsIdBytes, vPendingPermission } from "./validators";
 
@@ -1322,17 +1323,6 @@ const isOfferedValue = (state: Doc<"acpSessions">["agentState"], optionId: strin
     }
 
     return (state?.configOptions?.length ?? 0) === 0 && state?.modes?.available.some((mode) => mode.id === valueId) === true;
-};
-
-/** The request an `acp_permission_answer` call answers, from its stored input (cleared once the call ends). */
-const requestOf = (input: string): string | undefined => {
-    try {
-        const { requestId } = JSON.parse(input) as { requestId?: unknown };
-
-        return typeof requestId === "string" ? requestId : undefined;
-    } catch {
-        return undefined;
-    }
 };
 
 /**

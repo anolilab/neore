@@ -7,6 +7,7 @@ import type { Infer } from "lunorash/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import type { vPendingPermission } from "../validators";
+import { isQuestionPauseId, permissionPauseId } from "./question-pause";
 import { sessionOfThread } from "./sessions";
 
 type Pending = Infer<typeof vPendingPermission>;
@@ -44,19 +45,21 @@ export const waitingRequests = async (
     stream: Doc<"persistentStreams">,
     localOnly: "restored" | "tainted" | undefined,
 ): Promise<Pending[]> => {
-    const waiting = new Set(stream.hostPendingPermissions);
+    // A form question waits in the same list under a prefixed entry (`question-pause.ts`) and is read by `acp/questions.ts`: it is never a permission.
+    const waiting = new Set((stream.hostPendingPermissions ?? []).filter((id) => !isQuestionPauseId(id)));
 
     if (waiting.size === 0) {
         return [];
     }
 
-    const { page } = await ctx.db.persistentChunks.findMany({ limit: REQUEST_SCAN_CHUNKS, orderBy: [{ seq: "desc" }], where: { streamId: stream._id } });
     const found = new Map<string, Pending>();
+
+    const { page } = await ctx.db.persistentChunks.findMany({ limit: REQUEST_SCAN_CHUNKS, orderBy: [{ seq: "desc" }], where: { streamId: stream._id } });
 
     for (const chunk of page) {
         const { event } = chunk;
 
-        if (event?.kind !== "permission_request" || !waiting.has(event.requestId) || found.has(event.requestId)) {
+        if (event?.kind !== "permission_request" || !waiting.has(permissionPauseId(event.requestId)) || found.has(event.requestId)) {
             continue;
         }
 

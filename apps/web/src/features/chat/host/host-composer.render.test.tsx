@@ -110,7 +110,10 @@ vi.mock("@/lib/lunora/crpc", async () => {
                                                   await harness.gate;
                                               }
 
-                                              return harness.data[path.join(".")] ?? (path.at(-1) === "getHostPendingPermissions" ? [] : null);
+                                              return (
+                                                  harness.data[path.join(".")] ??
+                                                  (path.at(-1) === "getHostPendingPermissions" || path.at(-1) === "getHostQuestions" ? [] : null)
+                                              );
                                           },
                                 queryKey: [path.join("."), args],
                             };

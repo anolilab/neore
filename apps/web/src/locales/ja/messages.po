@@ -248,6 +248,7 @@ msgstr "（任意）"
 msgid "(refused: it links outside your home folder or is not a text file)"
 msgstr "（拒否: ホームフォルダーの外を指しているか、テキストファイルではありません）"
 
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "(required)"
 msgstr "（必須）"
@@ -979,6 +980,10 @@ msgstr "{0} 個中 {activeCount} 個の MCP サーバーが有効"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
 msgstr "{address}: {reason}"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "{agent} has a question"
+msgstr "{agent}から質問があります"
 
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"
@@ -4657,6 +4662,7 @@ msgstr "WeChat 公式アカウント（安全モード）へのメッセージ�
 msgid "Answer ready"
 msgstr "回答の準備ができました"
 
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Answer sent — continuing"
 msgstr "回答を送信しました — 続行中"
@@ -4666,6 +4672,7 @@ msgid "Answer WhatsApp messages through your WhatsApp Business number (Meta Clou
 msgstr "WhatsApp Business 番号（Meta Cloud API）経由で WhatsApp メッセージに応答します。返信は WhatsApp の 24 時間ルールに従います。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 msgid "Answered"
 msgstr "回答済み"
 
@@ -7555,6 +7562,10 @@ msgstr "チェック間隔（分）"
 msgid "Check first, run only for what changed"
 msgstr ""
 
+#: src/features/chat/host/host-question-card.tsx
+msgid "Check this answer."
+msgstr "この回答を確認してください。"
+
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "Check your internet connection and try again."
 msgstr "インターネット接続を確認して、もう一度お試しください。"
@@ -10364,6 +10375,10 @@ msgstr "これ以上プロジェクトを読み込めませんでした。"
 msgid "Could not load statistics for this thread."
 msgstr "このスレッドの統計を読み込めませんでした。"
 
+#: src/features/chat/host/host-questions.tsx
+msgid "Could not load the agent's questions."
+msgstr "エージェントの質問を読み込めませんでした。"
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "リンクされた Issue を読み込めませんでした。"
@@ -10703,6 +10718,7 @@ msgid "Could not send the message. Please try again."
 msgstr "メッセージを送信できませんでした。もう一度お試しください。"
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-questions.tsx
 msgid "Could not send your answer."
 msgstr "回答を送信できませんでした。"
 
@@ -11632,11 +11648,13 @@ msgstr "決定事項"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Decline"
 msgstr "拒否"
 
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 msgid "Declined"
 msgstr "拒否済み"
 
@@ -12887,6 +12905,10 @@ msgstr "目的地変更"
 #: src/routes/(public)/models/$modelSlug.tsx
 msgid "Do I need a separate {0} account to use {1}?"
 msgstr "{1} を使うのに {0} のアカウントは別途必要ですか？"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Do not type passwords or keys here. Set them on your computer instead."
+msgstr "パスワードやキーをここに入力しないでください。代わりにお使いのコンピュータで設定してください。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "Do you want to add more rows?"
@@ -14204,6 +14226,14 @@ msgstr "テーブルを拡大"
 msgid "enter"
 msgstr "enter"
 
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a date and time."
+msgstr "日付と時刻を入力してください。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a date."
+msgstr "日付を入力してください。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "Enter a different code"
 msgstr "別のコードを入力"
@@ -14223,6 +14253,10 @@ msgstr "llama3.2 や qwen3:8b などのモデル名を入力してください"
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Enter a name for your API key"
 msgstr "API キーの名前を入力"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a number."
+msgstr "数値を入力してください。"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Enter a public host name such as hooks.example.com."
@@ -14244,9 +14278,21 @@ msgstr "保存するにはタイトルを入力してください。"
 msgid "Enter a valid AWS region, e.g. us-east-1"
 msgstr "有効な AWS リージョンを入力してください（例: us-east-1）"
 
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a web address, such as https://example.com."
+msgstr "https://example.com のようなウェブアドレスを入力してください。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a whole number."
+msgstr "整数を入力してください。"
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Enter an API version such as v1 or 2024-10-21"
 msgstr "v1 や 2024-10-21 のような API バージョンを入力してください"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter an email address."
+msgstr "メールアドレスを入力してください。"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Enter billing email"
@@ -15066,6 +15112,7 @@ msgid "expired"
 msgstr "期限切れ"
 
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/settings/connectors/connector-card.tsx
@@ -25052,6 +25099,8 @@ msgid "Nickname for {label}"
 msgstr "{label} のニックネーム"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-table.tsx
+#: src/features/chat/host/host-question-card.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "No"
 msgstr "いいえ"
@@ -25080,6 +25129,10 @@ msgstr "{changeName} の変更に対する回答がありませんでした。�
 #: src/features/chat/host/host-clone.tsx
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "クローンの応答がありませんでした。もう一度試す前に、お使いのコンピュータのフォルダーを確認してください。"
+
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "No answer recorded"
+msgstr "回答の記録なし"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No aperture selected"
@@ -26001,6 +26054,10 @@ msgstr "今回は追加されません：一度に追加できるサーバーは
 msgid "Not added: the list of servers is full"
 msgstr "追加されませんでした：サーバーの一覧がいっぱいです"
 
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "Not answered"
+msgstr "未回答"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Not approved"
 msgstr "承認されませんでした"
@@ -26022,6 +26079,10 @@ msgstr "この実行では使用できませんでした: {list}。これらの�
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "Not changed"
 msgstr "変更なし"
+
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "Not collected"
+msgstr "収集しませんでした"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "not configured"
@@ -28579,6 +28640,10 @@ msgstr "フォトリアリズム"
 msgid "Pick a dataset"
 msgstr "データセットを選択"
 
+#: src/features/chat/host/host-question-card.tsx
+msgid "Pick a different number of options."
+msgstr "選択するオプションの数を変更してください。"
+
 #: src/features/code/components/code-workspace.tsx
 msgid "Pick a host or a pull request"
 msgstr "ホストまたはプルリクエストを選択"
@@ -28627,6 +28692,10 @@ msgstr "色を選択"
 #: src/features/develop/components/develop-page.tsx
 msgid "Pick one from the inbox to read it."
 msgstr "受信トレイから 1 つ選ぶと、内容を読めます。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Pick one option."
+msgstr "オプションを1つ選んでください。"
 
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Pick skills, schedules, webhooks and group chats to share as one Markdown file. API keys, webhook secrets, connector tokens and other credentials are never included, and neither are your account or organization ids."
@@ -30127,6 +30196,14 @@ msgstr "使用状況の分析とコストを照会"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Question"
 msgstr "質問"
+
+#: src/features/chat/host/host-questions.tsx
+msgid "Questions from the agent"
+msgstr "エージェントからの質問"
+
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "Questions the agent asked"
+msgstr "エージェントがした質問"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Queue"
@@ -33810,6 +33887,7 @@ msgstr "送信して次のスレッドを開く"
 msgid "Send and Open Next Thread"
 msgstr "送信して次のスレッドを開く"
 
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "回答を送信"
@@ -33947,6 +34025,10 @@ msgstr "もう一度送信すると、すでに受け取ったモデルにもメ
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Sending once uploads finish…"
 msgstr "アップロード完了後に送信中…"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Sending your answer…"
+msgstr "回答を送信しています…"
 
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "Sending your message and waiting for the reply"
@@ -38046,6 +38128,10 @@ msgstr "そのキーの組み合わせはショートカットとして使用で
 msgid "That link could not be read."
 msgstr "そのリンクを読み取れませんでした。"
 
+#: src/features/chat/host/host-questions.tsx
+msgid "That looks like a password or a key. Set it on your computer instead of typing it here."
+msgstr "パスワードまたはキーのようです。ここに入力せず、パソコンで設定してください。"
+
 #: src/features/chat/thread/message-list.tsx
 msgid "That message could not be found in this conversation."
 msgstr "そのメッセージはこの会話内に見つかりませんでした。"
@@ -38067,6 +38153,10 @@ msgstr "そのメッセージは長すぎて、ここから送信できません
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "That message was already sent."
 msgstr "そのメッセージはすでに送信されています。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "That number is out of range."
+msgstr "その数値は範囲外です。"
 
 #. placeholder {0}: result.error
 #: src/features/chat/browser-live-view/browser-live-view.tsx
@@ -39736,6 +39826,10 @@ msgstr "送信するものがありません。"
 msgid "There's a problem with your internet connection or our servers."
 msgstr "インターネット接続または当社のサーバーに問題があります。"
 
+#: src/features/chat/host/host-questions.tsx
+msgid "These answers are too long to send together. Shorten them."
+msgstr "回答が長すぎてまとめて送信できません。短くしてください。"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "These comments are too long to send as one message. Remove or shorten some."
 msgstr "これらのコメントは長すぎて、1 つのメッセージとして送信できません。削除するか短くしてください。"
@@ -39890,6 +39984,18 @@ msgstr "このエージェントはセッションをフォークできません
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "このエージェントは自身のセッションを再開できないため、会話を引き継ぎました"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "This answer is required."
+msgstr "この回答は必須です。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "This answer is too long."
+msgstr "この回答は長すぎます。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "This answer is too short or too long."
+msgstr "この回答は短すぎるか長すぎます。"
 
 #: src/features/chat/thread/paused-banner.tsx
 msgid "This bot is paused. Nothing new starts for it until you resume."
@@ -40704,6 +40810,10 @@ msgstr "このプルリクエストには、保持できる上限までスレッ
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This pull request is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
 msgstr "このプルリクエストはスタック内にあります。マージすると、その下にある開いているものもすべてマージされます。これらすべてが下から順に{0}（{1}）に入ります:"
+
+#: src/features/chat/host/host-questions.tsx
+msgid "This question was already answered."
+msgstr "この質問にはすでに回答済みです。"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."
@@ -41899,6 +42009,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/host/host-questions.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/create-agent-details.tsx
@@ -44065,6 +44176,7 @@ msgstr "あなたの対応を待っています"
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
 msgstr "コンピュータのウィンドウであなたの回答を待っています。そこで答えてください。ここで閉じると待機は終了します。"
 
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
@@ -45058,6 +45170,8 @@ msgid "Yellow"
 msgstr "黄"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-table.tsx
+#: src/features/chat/host/host-question-card.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Yes"
 msgstr "はい"
@@ -45564,6 +45678,10 @@ msgstr "お使いのコンピューターは、このメッセージのアカウ
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Your computer did not answer. Check that the desktop app is open, then try again."
 msgstr "お使いのコンピュータから応答がありませんでした。デスクトップアプリが開いていることを確認して、もう一度お試しください。"
+
+#: src/features/chat/host/host-questions.tsx
+msgid "Your computer did not take the answer. Send it again."
+msgstr "パソコンが回答を受け取りませんでした。もう一度送信してください。"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."

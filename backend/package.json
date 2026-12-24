@@ -14,6 +14,8 @@
     },
     "exports": {
         "./acp/clone-repo": "./lunora/acp/lib/clone-repo.ts",
+        "./acp/question-answers": "./lunora/acp/lib/question-answers.ts",
+        "./acp/question-limits": "./lunora/acp/lib/question-limits.ts",
         "./agent": "./lunora/agent/client/index.ts",
         "./agent-creation-input": "./lunora/skills/agent-creation-input.ts",
         "./agent/agent-switch-logic": "./lunora/agent/agent-switch-logic.ts",

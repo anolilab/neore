@@ -248,6 +248,7 @@ msgstr "（可选）"
 msgid "(refused: it links outside your home folder or is not a text file)"
 msgstr "（已拒绝：它指向主文件夹之外，或不是文本文件）"
 
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/settings/components/chat/mcp/server-form.tsx
 msgid "(required)"
 msgstr "（必填）"
@@ -979,6 +980,10 @@ msgstr "{activeCount}/{0} 个 MCP 服务器已启用"
 #: src/features/develop/components/thread-pull-requests.tsx
 msgid "{address}: {reason}"
 msgstr "{address}：{reason}"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "{agent} has a question"
+msgstr "{agent}有一个问题"
 
 #: src/features/chat/thread/usage-limit-offer.tsx
 msgid "{agentLabel} in {folderLabel} on {computer}"
@@ -4657,6 +4662,7 @@ msgstr "回复 WeChat 公众号的消息（安全模式）。Beta：尚未在真
 msgid "Answer ready"
 msgstr "回答已就绪"
 
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Answer sent — continuing"
 msgstr "已发送回答 — 正在继续"
@@ -4666,6 +4672,7 @@ msgid "Answer WhatsApp messages through your WhatsApp Business number (Meta Clou
 msgstr "通过你的 WhatsApp Business 号码回复 WhatsApp 消息（Meta Cloud API）。回复遵循 WhatsApp 的 24 小时规则。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 msgid "Answered"
 msgstr "已回答"
 
@@ -7555,6 +7562,10 @@ msgstr "检查间隔（分钟）"
 msgid "Check first, run only for what changed"
 msgstr ""
 
+#: src/features/chat/host/host-question-card.tsx
+msgid "Check this answer."
+msgstr "请检查此回答。"
+
 #: src/components/error-boundaries/route-error-boundary.tsx
 msgid "Check your internet connection and try again."
 msgstr "请检查网络连接后重试。"
@@ -10364,6 +10375,10 @@ msgstr "无法加载更多项目。"
 msgid "Could not load statistics for this thread."
 msgstr "无法加载此对话的统计数据。"
 
+#: src/features/chat/host/host-questions.tsx
+msgid "Could not load the agent's questions."
+msgstr "无法加载智能体的问题。"
+
 #: src/features/chat/sidebar/thread-context.tsx
 msgid "Could not load the linked issues."
 msgstr "无法加载关联的 Issue。"
@@ -10703,6 +10718,7 @@ msgid "Could not send the message. Please try again."
 msgstr "无法发送消息，请重试。"
 
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-questions.tsx
 msgid "Could not send your answer."
 msgstr "无法发送你的回答。"
 
@@ -11632,11 +11648,13 @@ msgstr "决策"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx
 #: src/features/chat/host/host-composer.tsx
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/request-secret-prompt.tsx
 msgid "Decline"
 msgstr "拒绝"
 
 #: src/features/chat/thread/host-activity.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 msgid "Declined"
 msgstr "已拒绝"
 
@@ -12887,6 +12905,10 @@ msgstr "改航"
 #: src/routes/(public)/models/$modelSlug.tsx
 msgid "Do I need a separate {0} account to use {1}?"
 msgstr "使用 {1} 需要单独的 {0} 账号吗？"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Do not type passwords or keys here. Set them on your computer instead."
+msgstr "请勿在此输入密码或密钥,请改为在你的电脑上设置。"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx
 msgid "Do you want to add more rows?"
@@ -14204,6 +14226,14 @@ msgstr "放大表格"
 msgid "enter"
 msgstr "回车"
 
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a date and time."
+msgstr "请输入日期和时间。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a date."
+msgstr "请输入日期。"
+
 #: src/features/auth/components/device-approval.tsx
 msgid "Enter a different code"
 msgstr "输入其他验证码"
@@ -14223,6 +14253,10 @@ msgstr "输入模型名称，例如 llama3.2 或 qwen3:8b"
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx
 msgid "Enter a name for your API key"
 msgstr "为你的 API 密钥输入名称"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a number."
+msgstr "请输入数字。"
 
 #: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx
 msgid "Enter a public host name such as hooks.example.com."
@@ -14244,9 +14278,21 @@ msgstr "请输入标题后保存。"
 msgid "Enter a valid AWS region, e.g. us-east-1"
 msgstr "请输入有效的 AWS 区域，例如 us-east-1"
 
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a web address, such as https://example.com."
+msgstr "请输入网址,例如 https://example.com。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter a whole number."
+msgstr "请输入整数。"
+
 #: src/features/settings/components/chat/native-providers-settings.tsx
 msgid "Enter an API version such as v1 or 2024-10-21"
 msgstr "请输入 API 版本，例如 v1 或 2024-10-21"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Enter an email address."
+msgstr "请输入电子邮件地址。"
 
 #: src/features/auth/components/organization/billing-settings-card.tsx
 msgid "Enter billing email"
@@ -15066,6 +15112,7 @@ msgid "expired"
 msgstr "已过期"
 
 #: src/features/chat/thread-list/thread-node.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 #: src/features/devices/components/devices-settings.tsx
 #: src/features/projects/components/rule-file-proposals-panel.tsx
 #: src/features/settings/connectors/connector-card.tsx
@@ -25052,6 +25099,8 @@ msgid "Nickname for {label}"
 msgstr "{label} 的昵称"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-table.tsx
+#: src/features/chat/host/host-question-card.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "No"
 msgstr "否"
@@ -25080,6 +25129,10 @@ msgstr "未收到对 {changeName} 更改的回复。请先检查智能体，再�
 #: src/features/chat/host/host-clone.tsx
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "没有收到克隆的回应。请先检查你电脑上的文件夹，再重试。"
+
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "No answer recorded"
+msgstr "没有记录到回答"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts
 msgid "No aperture selected"
@@ -26001,6 +26054,10 @@ msgstr "本次未添加：一次最多添加 {MAX_IMPORT_PER_REQUEST} 个服务�
 msgid "Not added: the list of servers is full"
 msgstr "未添加：服务器列表已满"
 
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "Not answered"
+msgstr "未回答"
+
 #: src/features/devices/components/device-tool-call.tsx
 msgid "Not approved"
 msgstr "未批准"
@@ -26022,6 +26079,10 @@ msgstr "本次运行中不可用：{list}。这些工具可以发送内容或付
 #: src/features/develop/components/pull-request-reviewers-action.tsx
 msgid "Not changed"
 msgstr "未更改"
+
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "Not collected"
+msgstr "未收集"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 msgid "not configured"
@@ -28579,6 +28640,10 @@ msgstr "照片级真实感"
 msgid "Pick a dataset"
 msgstr "选择数据集"
 
+#: src/features/chat/host/host-question-card.tsx
+msgid "Pick a different number of options."
+msgstr "请选择不同数量的选项。"
+
 #: src/features/code/components/code-workspace.tsx
 msgid "Pick a host or a pull request"
 msgstr "选择一个托管方或拉取请求"
@@ -28627,6 +28692,10 @@ msgstr "选择颜色"
 #: src/features/develop/components/develop-page.tsx
 msgid "Pick one from the inbox to read it."
 msgstr "从收件箱中选择一项进行阅读。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Pick one option."
+msgstr "请选择一个选项。"
 
 #: src/features/skills/components/bundle-export-dialog.tsx
 msgid "Pick skills, schedules, webhooks and group chats to share as one Markdown file. API keys, webhook secrets, connector tokens and other credentials are never included, and neither are your account or organization ids."
@@ -30127,6 +30196,14 @@ msgstr "查询用量分析和成本"
 #: src/features/chat/thread-list/thread-node.tsx
 msgid "Question"
 msgstr "问题"
+
+#: src/features/chat/host/host-questions.tsx
+msgid "Questions from the agent"
+msgstr "来自智能体的问题"
+
+#: src/features/chat/thread/host-questions-record.tsx
+msgid "Questions the agent asked"
+msgstr "智能体提出的问题"
 
 #: src/features/chat/host/host-composer.tsx
 msgid "Queue"
@@ -33810,6 +33887,7 @@ msgstr "发送并打开下一个对话"
 msgid "Send and Open Next Thread"
 msgstr "发送并打开下一个对话"
 
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
 msgid "Send answer"
 msgstr "发送回答"
@@ -33947,6 +34025,10 @@ msgstr "再次发送时，已收到这条消息的模型也会重复收到。"
 #: src/features/chat/thread/composer-input-area.tsx
 msgid "Sending once uploads finish…"
 msgstr "上传完成后发送…"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "Sending your answer…"
+msgstr "正在发送你的回答…"
 
 #: src/features/chat/voice-mode/voice-mode-button.tsx
 msgid "Sending your message and waiting for the reply"
@@ -38046,6 +38128,10 @@ msgstr "该组合键不能用作快捷键"
 msgid "That link could not be read."
 msgstr "无法读取该链接。"
 
+#: src/features/chat/host/host-questions.tsx
+msgid "That looks like a password or a key. Set it on your computer instead of typing it here."
+msgstr "这看起来像密码或密钥。请在你的电脑上设置，不要在此输入。"
+
 #: src/features/chat/thread/message-list.tsx
 msgid "That message could not be found in this conversation."
 msgstr "在此对话中找不到该消息。"
@@ -38067,6 +38153,10 @@ msgstr "该消息过长，无法从这里发送。"
 #: src/features/chat/guest-links/guest-link-panel.tsx
 msgid "That message was already sent."
 msgstr "该消息已发送。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "That number is out of range."
+msgstr "该数字超出范围。"
 
 #. placeholder {0}: result.error
 #: src/features/chat/browser-live-view/browser-live-view.tsx
@@ -39736,6 +39826,10 @@ msgstr "没有可提交的内容。"
 msgid "There's a problem with your internet connection or our servers."
 msgstr "你的网络连接或我们的服务器出现问题。"
 
+#: src/features/chat/host/host-questions.tsx
+msgid "These answers are too long to send together. Shorten them."
+msgstr "这些回答太长，无法一起发送。请缩短。"
+
 #: src/features/chat/host/diff-comments-draft.tsx
 msgid "These comments are too long to send as one message. Remove or shorten some."
 msgstr "这些评论过长，无法作为一条消息发送。请移除或缩短一些。"
@@ -39890,6 +39984,18 @@ msgstr "此智能体无法复刻会话。"
 #: src/features/chat/thread/agent-switch-divider.tsx
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "此智能体无法恢复其自身会话，因此已移交对话"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "This answer is required."
+msgstr "此回答为必填项。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "This answer is too long."
+msgstr "此回答过长。"
+
+#: src/features/chat/host/host-question-card.tsx
+msgid "This answer is too short or too long."
+msgstr "此回答过短或过长。"
 
 #: src/features/chat/thread/paused-banner.tsx
 msgid "This bot is paused. Nothing new starts for it until you resume."
@@ -40704,6 +40810,10 @@ msgstr "此拉取请求已关联了所能保留的最多对话数。"
 #: src/features/chat/thread/stack-merge-details.tsx
 msgid "This pull request is in a stack: merging it also merges every open one below it. All of these land in {0} (at {1}), from the bottom up:"
 msgstr "此拉取请求位于一个堆栈中：合并它也会合并其下方所有打开的拉取请求。以下全部会从下到上进入 {0}（{1}）："
+
+#: src/features/chat/host/host-questions.tsx
+msgid "This question was already answered."
+msgstr "此问题已被回答。"
 
 #: src/features/chat/thread/follow-up-details.tsx
 msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."
@@ -41899,6 +42009,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/files/files-tab.tsx
 #: src/features/chat/guest-links/guest-page.tsx
 #: src/features/chat/header/direct-commit.tsx
+#: src/features/chat/host/host-questions.tsx
 #: src/features/chat/shared/shared-thread-list.tsx
 #: src/features/chat/sharing/snapshot-share.tsx
 #: src/features/chat/thread/create-agent-details.tsx
@@ -44065,6 +44176,7 @@ msgstr "正在等待你"
 msgid "Waiting for you in the Computer window. Answer there; this stops waiting if you close it here."
 msgstr "正在电脑窗口中等待你。请在那里回答；如果在这里关闭，将停止等待。"
 
+#: src/features/chat/host/host-question-card.tsx
 #: src/features/chat/split/pane-tab-strip.tsx
 #: src/features/chat/thread-list/thread-node.tsx
 #: src/features/chat/thread/ask-user-prompt.tsx
@@ -45058,6 +45170,8 @@ msgid "Yellow"
 msgstr "黄色"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-table.tsx
+#: src/features/chat/host/host-question-card.tsx
+#: src/features/chat/thread/host-questions-record.tsx
 #: src/features/settings/components/privacy/data-access.tsx
 msgid "Yes"
 msgstr "是"
@@ -45564,6 +45678,10 @@ msgstr "你的电脑没有接受这条消息的账户指引。请在该电脑上
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "Your computer did not answer. Check that the desktop app is open, then try again."
 msgstr "你的电脑没有响应。请确认桌面应用已打开，然后重试。"
+
+#: src/features/chat/host/host-questions.tsx
+msgid "Your computer did not take the answer. Send it again."
+msgstr "你的电脑没有接收该回答。请重新发送。"
 
 #: src/features/chat/host/host-clone.tsx
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."

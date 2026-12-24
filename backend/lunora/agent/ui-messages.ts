@@ -18,6 +18,8 @@ import type { Infer } from "lunorash/server";
 
 import type { HostChanges } from "../acp/lib/changes";
 import { readHostChanges, withoutHostChanges } from "../acp/lib/changes";
+import type { SavedHostQuestion } from "../acp/lib/question-read";
+import { readHostQuestions } from "../acp/lib/question-read";
 import { readUsageLimit } from "../acp/lib/usage-limit";
 import type { MediaTileRun } from "../chat/lib/media-run-stamp";
 import { mediaTileRunOf } from "../chat/lib/media-run-stamp";
@@ -46,6 +48,7 @@ interface ToolApproval {
 
 export type UIStatus = "streaming" | MessageStatus;
 
+export { type SavedHostQuestion } from "../acp/lib/question-read";
 export type { MessageBranch } from "./branch-tree";
 export type { MessageCost } from "./message-cost";
 
@@ -71,6 +74,8 @@ export type UIMessage<METADATA = unknown, DATA_PARTS extends UIDataTypes = UIDat
     error?: string;
     /** A host-run turn's changed files and, when kept, its patch (`acp/lib/changes.ts`); older builds ignore it. */
     hostChanges?: HostChanges;
+    /** The form questions a host turn's agent asked and how each ended (`acp/lib/question-record.ts`); read-only on a saved reply. */
+    hostQuestions?: SavedHostQuestion[];
     key: string;
     /** The browser streamed this reply from the user's own model server (`local-browser`): the thread shows its cause and Continue. */
     localReply?: true;
@@ -480,6 +485,19 @@ const hostChangesOf = (group: ReadonlyArray<MessageDoc>): { hostChanges?: HostCh
     return {};
 };
 
+/** The group's row that kept the turn's form questions (the reply, saved once at the end of the turn). */
+const hostQuestionsOf = (group: ReadonlyArray<MessageDoc>): { hostQuestions?: SavedHostQuestion[] } => {
+    for (const row of group) {
+        const hostQuestions = readHostQuestions(row.providerMetadata);
+
+        if (hostQuestions) {
+            return { hostQuestions };
+        }
+    }
+
+    return {};
+};
+
 const usageLimitOf = (group: ReadonlyArray<MessageDoc>): { usageLimit?: { resetAt?: number } } => {
     for (const row of group) {
         const usageLimit = readUsageLimit(row.providerMetadata);
@@ -534,6 +552,7 @@ const createAssistantUIMessage = <METADATA = unknown, DATA_PARTS extends UIDataT
         ...(firstMessage.replyId && { replyId: firstMessage.replyId }),
         ...memoryUsageOf(group),
         ...hostChangesOf(group),
+        ...hostQuestionsOf(group),
         ...usageLimitOf(group),
         ...connectorStatesOf(group),
         ...localReplyOf(group),

@@ -128,9 +128,14 @@ export const carriesContext = (call: Pick<Doc<"deviceCalls">, "input" | "toolNam
 /**
  * A call's input as anything but the computer may read it: an `acp_send` leaves its `context` (the account's own skills and rule files,
  * queued only until the call ends) out, whoever asks. `undefined` when the input of an `acp_send` cannot be read as an object, so the
- * caller omits it instead of falling back to the raw text. Any other call is returned as it is.
+ * caller omits it instead of falling back to the raw text. An `acp_answer` holds what the person typed into a question, perhaps in a chat that is locked
+ * now, and this view asks for no proof: nothing of it is returned. Any other call is returned as it is.
  */
 export const inputWithoutContext = (call: Pick<Doc<"deviceCalls">, "input" | "toolName">): string | undefined => {
+    if (call.toolName === "acp_answer") {
+        return "";
+    }
+
     if (call.toolName !== "acp_send") {
         return call.input;
     }

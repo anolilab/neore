@@ -3,6 +3,17 @@ import { v } from "lunorash/server";
 import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_PATCH_CHARS, MAX_SUMMARY_FILES } from "./lib/constants";
 import { isFolderRelativePath } from "./lib/changes";
+import { fieldsAreWellFormed } from "./lib/question-answers";
+import {
+    QUESTION_DESCRIPTION_MAX,
+    QUESTION_LABEL_MAX,
+    QUESTION_MAX_CHOICES,
+    QUESTION_MAX_FIELDS,
+    QUESTION_MESSAGE_MAX,
+    QUESTION_REFUSED_LABELS_MAX,
+    QUESTION_REQUEST_ID_MAX,
+    QUESTION_TEXT_ANSWER_MAX,
+} from "./lib/question-limits";
 
 /**
  * Host-run threads: validators shared by the schema, the ingest route and the readers
@@ -385,6 +396,82 @@ export const vHostEvent = v.union(
         outcome: v.union(v.literal("allowed"), v.literal("declined"), v.literal("cancelled")),
         requestId: v.string().max(128),
     }),
+    // A form question the agent asks the person (acp/lib/question-answers.ts). The desktop makes the fields from the agent's schema with ids of its own
+    // (`f0`, `f1` ...). A request waits in the stream's pause list like a permission; `question_resolved` closes it. A refused form opens no pause.
+    v.object({
+        fields: v
+            .array(
+                v.object({
+                    choices: v.optional(v.array(v.string().min(1).max(QUESTION_LABEL_MAX))),
+                    default: v.optional(
+                        v.union(
+                            v.string().max(QUESTION_TEXT_ANSWER_MAX),
+                            v.number().check(Number.isFinite, { message: "A finite number" }),
+                            v.boolean(),
+                            v
+                                .array(v.number().check(Number.isSafeInteger, { message: "A whole number" }))
+                                .check((picks) => picks.length <= QUESTION_MAX_CHOICES, {
+                                    message: "Too many picks",
+                                }),
+                        ),
+                    ),
+                    description: v.optional(v.string().max(QUESTION_DESCRIPTION_MAX)),
+                    format: v.optional(v.union(v.literal("email"), v.literal("uri"), v.literal("date"), v.literal("date-time"))),
+                    id: v.string().max(3),
+                    kind: v.union(
+                        v.literal("text"),
+                        v.literal("number"),
+                        v.literal("integer"),
+                        v.literal("boolean"),
+                        v.literal("choice"),
+                        v.literal("multi_choice"),
+                    ),
+                    label: v.string().min(1).max(QUESTION_LABEL_MAX),
+                    max: v.optional(v.number().check(Number.isFinite, { message: "A finite number" })),
+                    min: v.optional(v.number().check(Number.isFinite, { message: "A finite number" })),
+                    required: v.boolean(),
+                }),
+            )
+            .check((fields) => fieldsAreWellFormed(fields), { message: "A form of 1 to 10 well-formed fields" }),
+        kind: v.literal("question_request"),
+        message: v.string().max(QUESTION_MESSAGE_MAX),
+        requestId: v.string().min(1).max(QUESTION_REQUEST_ID_MAX),
+    }),
+    v.object({
+        // Only for `answered`: what the computer took, as the ids and values it was given.
+        answers: v.optional(
+            v
+                .array(
+                    v.object({
+                        id: v.string().max(3),
+                        value: v.union(
+                            v.string().max(QUESTION_TEXT_ANSWER_MAX),
+                            v.number().check(Number.isFinite, { message: "A finite number" }),
+                            v.boolean(),
+                            v
+                                .array(v.number().check(Number.isSafeInteger, { message: "A whole number" }))
+                                .check((picks) => picks.length <= QUESTION_MAX_CHOICES, {
+                                    message: "Too many picks",
+                                }),
+                        ),
+                    }),
+                )
+                .check((answers) => answers.length <= QUESTION_MAX_FIELDS, { message: "Too many answers" }),
+        ),
+        kind: v.literal("question_resolved"),
+        outcome: v.union(v.literal("answered"), v.literal("declined"), v.literal("cancelled"), v.literal("expired")),
+        requestId: v.string().min(1).max(QUESTION_REQUEST_ID_MAX),
+    }),
+    // The computer answered a form itself, for the person: it asked for a secret (`secret`) or the form is one it cannot show (`unsupported`). `labels` are
+    // the fields that asked for the secret. Opens no pause.
+    v.object({
+        kind: v.literal("question_refused"),
+        labels: v.optional(
+            v.array(v.string().min(1).max(QUESTION_LABEL_MAX)).check((labels) => labels.length <= QUESTION_REFUSED_LABELS_MAX, { message: "Too many labels" }),
+        ),
+        message: v.string().max(QUESTION_MESSAGE_MAX),
+        reason: v.union(v.literal("secret"), v.literal("unsupported")),
+    }),
     // One of the agent's own children (acp-agent-host.md §4.7). `spawnId` is the tool call that started the child
     // and keys its transcript; the host posts these only when the agent reports its children.
     v.object({
@@ -473,4 +560,56 @@ export const vPendingPermission = v.object({
     tool: v.string().max(500),
     /** The kind the agent gave the tool call, when the computer sent it: an `execute` one is never allowed from the phone's alert. */
     toolKind: v.optional(v.string().max(64)),
+});
+
+/** One field of a form question as the card shows it (`lib/question-answers.ts`). */
+export const vHostQuestionField = v.object({
+    choices: v.optional(v.array(v.string().max(QUESTION_LABEL_MAX))),
+    default: v.optional(v.union(v.string().max(QUESTION_TEXT_ANSWER_MAX), v.number(), v.boolean(), v.array(v.number()))),
+    description: v.optional(v.string().max(QUESTION_DESCRIPTION_MAX)),
+    format: v.optional(v.union(v.literal("email"), v.literal("uri"), v.literal("date"), v.literal("date-time"))),
+    id: v.string().max(3),
+    kind: v.union(v.literal("text"), v.literal("number"), v.literal("integer"), v.literal("boolean"), v.literal("choice"), v.literal("multi_choice")),
+    label: v.string().max(QUESTION_LABEL_MAX),
+    max: v.optional(v.number()),
+    min: v.optional(v.number()),
+    required: v.boolean(),
+});
+
+/** One answered field as a thread keeps it: the ask-user card's record, and a yes or no as a value the client words. */
+export const vHostQuestionEntry = v.object({
+    note: v.optional(v.string().max(QUESTION_TEXT_ANSWER_MAX)),
+    question: v.string().max(QUESTION_LABEL_MAX),
+    selected: v.array(v.string().max(QUESTION_LABEL_MAX)),
+    value: v.optional(v.union(v.boolean(), v.number())),
+});
+
+/** A form question the live turn waits on: the card's whole input. Ended and refused ones are read from the saved reply (`vHostQuestion`). */
+export const vLiveHostQuestion = v.object({
+    fields: v.array(vHostQuestionField),
+    message: v.string().max(QUESTION_MESSAGE_MAX),
+    requestId: v.string().max(QUESTION_REQUEST_ID_MAX),
+});
+
+export const vHostQuestionState = v.union(
+    v.literal("answered"),
+    v.literal("declined"),
+    v.literal("cancelled"),
+    v.literal("expired"),
+    v.literal("refused"),
+    v.literal("unrecorded"),
+);
+
+/**
+ * A form question of a saved reply (`providerMetadata.neore.hostQuestions`). A refused one's `requestId`
+ * is only a key (`refused:<slot>`); `answers` only for `answered`, and absent there too when they were too long to keep. `unrecorded`: the turn was
+ * cut off before the computer said how the question ended.
+ */
+export const vHostQuestion = v.object({
+    answers: v.optional(v.array(vHostQuestionEntry)),
+    labels: v.optional(v.array(v.string().max(QUESTION_LABEL_MAX))),
+    message: v.string().max(QUESTION_MESSAGE_MAX),
+    reason: v.optional(v.union(v.literal("secret"), v.literal("unsupported"))),
+    requestId: v.string().max(QUESTION_REQUEST_ID_MAX + 16),
+    state: vHostQuestionState,
 });

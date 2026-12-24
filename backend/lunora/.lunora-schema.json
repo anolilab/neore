@@ -23380,6 +23380,128 @@
               "optional": false,
               "unique": false,
               "fields": {
+                "answers": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "of": {
+                    "kind": "object",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "fields": {
+                      "id": {
+                        "kind": "string",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false,
+                        "refined": true
+                      },
+                      "value": {
+                        "kind": "union",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false,
+                        "members": [
+                          {
+                            "kind": "array",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "of": {
+                              "kind": "number",
+                              "nullable": false,
+                              "optional": false,
+                              "unique": false,
+                              "refined": true
+                            },
+                            "refined": true
+                          },
+                          {
+                            "kind": "boolean",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false
+                          },
+                          {
+                            "kind": "number",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "refined": true
+                          },
+                          {
+                            "kind": "string",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "refined": true
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "refined": true
+                },
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"question_resolved\""
+                },
+                "outcome": {
+                  "kind": "union",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "members": [
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"answered\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"cancelled\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"declined\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"expired\""
+                    }
+                  ]
+                },
+                "requestId": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
                 "at": {
                   "kind": "number",
                   "nullable": false,
@@ -24178,6 +24300,232 @@
               "optional": false,
               "unique": false,
               "fields": {
+                "fields": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "of": {
+                    "kind": "object",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "fields": {
+                      "choices": {
+                        "kind": "array",
+                        "nullable": false,
+                        "optional": true,
+                        "unique": false,
+                        "of": {
+                          "kind": "string",
+                          "nullable": false,
+                          "optional": false,
+                          "unique": false,
+                          "refined": true
+                        }
+                      },
+                      "default": {
+                        "kind": "union",
+                        "nullable": false,
+                        "optional": true,
+                        "unique": false,
+                        "members": [
+                          {
+                            "kind": "array",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "of": {
+                              "kind": "number",
+                              "nullable": false,
+                              "optional": false,
+                              "unique": false,
+                              "refined": true
+                            },
+                            "refined": true
+                          },
+                          {
+                            "kind": "boolean",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false
+                          },
+                          {
+                            "kind": "number",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "refined": true
+                          },
+                          {
+                            "kind": "string",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "refined": true
+                          }
+                        ]
+                      },
+                      "description": {
+                        "kind": "string",
+                        "nullable": false,
+                        "optional": true,
+                        "unique": false,
+                        "refined": true
+                      },
+                      "format": {
+                        "kind": "union",
+                        "nullable": false,
+                        "optional": true,
+                        "unique": false,
+                        "members": [
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"date-time\""
+                          },
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"date\""
+                          },
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"email\""
+                          },
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"uri\""
+                          }
+                        ]
+                      },
+                      "id": {
+                        "kind": "string",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false,
+                        "refined": true
+                      },
+                      "kind": {
+                        "kind": "union",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false,
+                        "members": [
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"boolean\""
+                          },
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"choice\""
+                          },
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"integer\""
+                          },
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"multi_choice\""
+                          },
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"number\""
+                          },
+                          {
+                            "kind": "literal",
+                            "nullable": false,
+                            "optional": false,
+                            "unique": false,
+                            "literal": "\"text\""
+                          }
+                        ]
+                      },
+                      "label": {
+                        "kind": "string",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false,
+                        "refined": true
+                      },
+                      "max": {
+                        "kind": "number",
+                        "nullable": false,
+                        "optional": true,
+                        "unique": false,
+                        "refined": true
+                      },
+                      "min": {
+                        "kind": "number",
+                        "nullable": false,
+                        "optional": true,
+                        "unique": false,
+                        "refined": true
+                      },
+                      "required": {
+                        "kind": "boolean",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false
+                      }
+                    }
+                  },
+                  "refined": true
+                },
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"question_request\""
+                },
+                "message": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                },
+                "requestId": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
                 "fileCount": {
                   "kind": "number",
                   "nullable": false,
@@ -24602,6 +24950,64 @@
                   "nullable": false,
                   "optional": false,
                   "unique": false,
+                  "literal": "\"question_refused\""
+                },
+                "labels": {
+                  "kind": "array",
+                  "nullable": false,
+                  "optional": true,
+                  "unique": false,
+                  "of": {
+                    "kind": "string",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "refined": true
+                  },
+                  "refined": true
+                },
+                "message": {
+                  "kind": "string",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "refined": true
+                },
+                "reason": {
+                  "kind": "union",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "members": [
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"secret\""
+                    },
+                    {
+                      "kind": "literal",
+                      "nullable": false,
+                      "optional": false,
+                      "unique": false,
+                      "literal": "\"unsupported\""
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "kind": "object",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "fields": {
+                "kind": {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
                   "literal": "\"reasoning\""
                 },
                 "text": {
@@ -24931,6 +25337,32 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "hostQuestionSlots": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "asked": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "ended": {
+                "kind": "number",
+                "nullable": false,
+                "optional": true,
+                "unique": false
+              }
+            }
+          }
         },
         "hostRegenerate": {
           "kind": "boolean",

@@ -6,6 +6,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { toStorageRef } from "../../lib/storage-ref";
 import type { HostChanges } from "./changes";
+import { savedQuestionsOf, type TurnQuestion } from "./question-record";
 import { HOST_MEDIA_IMAGE_MIME_TYPES, HOST_MEDIA_MAX_BYTES, HOST_MEDIA_MAX_INLINE_IMAGE_BYTES, MAX_HOST_REPLY_CHARS, MAX_MEDIA_PER_TURN } from "./constants";
 
 export const HOST_PROVIDER = "acp-host";
@@ -225,6 +226,8 @@ export const buildHostReply = (input: {
     agentKey: string;
     changes?: HostChanges;
     error?: string;
+    /** The form questions the agent asked this turn (`question-record.ts`): saved on the reply with how each ended. */
+    questions?: ReadonlyArray<TurnQuestion>;
     reason: HostReplyReason;
     transcript: HostTranscript;
     usageLimit?: HostUsageLimit;
@@ -233,8 +236,18 @@ export const buildHostReply = (input: {
     // Only a failure can be one: a Stop that raced the limit is a Stop.
     const usageLimit = input.reason === "failed" ? input.usageLimit : undefined;
     const { children, media, reasoning, text } = input.transcript;
+    // A turn that only asked a question is saved too: the record lives on the reply. What does not fit is dropped, never the turn.
+    const questions = savedQuestionsOf(input.questions ?? []);
 
-    if (!failed && text.length === 0 && reasoning.length === 0 && children.length === 0 && media.length === 0 && input.changes === undefined) {
+    if (
+        !failed &&
+        text.length === 0 &&
+        reasoning.length === 0 &&
+        children.length === 0 &&
+        media.length === 0 &&
+        input.changes === undefined &&
+        questions.length === 0
+    ) {
         return null;
     }
 
@@ -296,6 +309,7 @@ export const buildHostReply = (input: {
                 runtime: HOST_PROVIDER,
                 ...(children.length > 0 && { subagentTranscripts: children }),
                 ...(input.changes !== undefined && { hostChanges: input.changes }),
+                ...(questions.length > 0 && { hostQuestions: questions }),
                 ...(usageLimit !== undefined && { usageLimit: { ...(usageLimit.resetAt !== undefined && { resetAt: usageLimit.resetAt }) } }),
             },
         },
