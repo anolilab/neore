@@ -34,6 +34,7 @@ export const useCollectionActions = () => {
     const { mutateAsync: deleteMutation } = useMutation(mutations.deleteThreadCollection.mutationOptions({ onSettled: refreshList }));
     const { mutateAsync: setThreadsMutation } = useMutation(mutations.setThreadsCollection.mutationOptions({ onSettled: refreshList }));
     const { mutateAsync: snoozeMutation } = useMutation(mutations.snoozeCollectionThreads.mutationOptions({ onSettled: refreshList }));
+    const { mutateAsync: unsnoozeMutation } = useMutation(mutations.unsnoozeCollectionThreads.mutationOptions({ onSettled: refreshList }));
     const { mutateAsync: archiveMutation } = useMutation(mutations.archiveCollectionThreads.mutationOptions({ onSettled: refreshList }));
     const { mutateAsync: restoreMutation } = useMutation(mutations.restoreCollectionThreads.mutationOptions({ onSettled: refreshList }));
 
@@ -157,6 +158,24 @@ export const useCollectionActions = () => {
         [snoozeMutation, t],
     );
 
+    const unsnoozeAll = useCallback(
+        async (collectionId: string): Promise<void> => {
+            try {
+                const result = await unsnoozeMutation({ chosenAt: nextSnoozeChoiceAt(Date.now()), collectionId: collectionId as Id<"threadCollections"> });
+
+                if (result.unsnoozed.length === 0) {
+                    showInfo(t`Nothing in this collection is snoozed.`);
+                } else {
+                    showSuccess(t`Snooze ended`);
+                }
+            } catch (error) {
+                console.error("Failed to end the snooze of the collection:", error);
+                showError(t`Could not end the snooze. Please try again.`);
+            }
+        },
+        [t, unsnoozeMutation],
+    );
+
     const restoreAll = useCallback(
         async (collectionId: string, batchAt: number): Promise<void> => {
             try {
@@ -219,5 +238,5 @@ export const useCollectionActions = () => {
         [archiveMutation, restoreAll, skipWords, t],
     );
 
-    return { archiveAll, createCollection, deleteCollection, fileThreads, restoreAll, snoozeAll, updateCollection };
+    return { archiveAll, createCollection, deleteCollection, fileThreads, restoreAll, snoozeAll, unsnoozeAll, updateCollection };
 };

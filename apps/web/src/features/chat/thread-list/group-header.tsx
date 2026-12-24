@@ -211,7 +211,14 @@ const GroupHeader: FC<GroupHeaderProperties> = ({
                     </span>
                 )}
             </button>
-            {collection && <CollectionHeaderMenu collection={collection} shown={group.threads.length} title={group.title} />}
+            {collection && (
+                <CollectionHeaderMenu
+                    collection={collection}
+                    hasSnoozed={group.threads.some((thread) => thread.snoozedUntil !== undefined)}
+                    shown={group.threads.length}
+                    title={group.title}
+                />
+            )}
             {isProjectGroup && group.projectId && (
                 <div className="ml-auto">
                     <DropdownMenu>

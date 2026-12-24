@@ -338,6 +338,35 @@ export const snoozeCollectionThreads = authMutation
         return { snoozed };
     });
 
+/** Brings back every snoozed chat of a collection, an "until I wake them" snooze included. A newer choice on a chat wins (`setThreadSnooze`). */
+export const unsnoozeCollectionThreads = authMutation
+    .use(rateLimit("chat/update"))
+    .input({
+        chosenAt: v.optional(v.number().check((value) => Number.isFinite(value), { message: "Invalid choice time" })),
+        collectionId: v.id("threadCollections"),
+    })
+    .output(v.object({ unsnoozed: v.array(v.string()) }))
+    .mutation(async ({ args: { chosenAt, collectionId }, ctx: context }) => {
+        refuseImpersonation(context);
+
+        const { userId } = context.user;
+
+        await requireOwnedCollection(context, collectionId, userId);
+
+        const stamp = snoozeChoiceStamp(chosenAt, context.now);
+        const unsnoozed: string[] = [];
+
+        for (const member of await readMembers(context, userId, collectionId)) {
+            if (member.snoozedUntil !== undefined && (await setThreadSnooze(context.db, member, undefined, stamp))) {
+                unsnoozed.push(member._id);
+            }
+        }
+
+        context.log.event("chat.unsnooze_collection", { unsnoozed: unsnoozed.length });
+
+        return { unsnoozed };
+    });
+
 /**
  * Why a member is not archived, or `undefined` when it is. The checks run on the fresh row, in the order of the codes. The three run
  * checks are the helpers `archiveBlocked` is made of (`agent/auto-archive.ts`), but this list is its own: a check added to `archiveBlocked`

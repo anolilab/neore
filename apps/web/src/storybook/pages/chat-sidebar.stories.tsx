@@ -246,8 +246,10 @@ export const SnoozeMenu: Story = {
     play: async ({ canvasElement }) => {
         const root = await sidebar(canvasElement);
 
-        await userEvent.hover(await root.findByRole("link", { name: "Pricing page copy" }, PAGE_WAIT));
-        await userEvent.click(await root.findByRole("button", { name: "Snooze thread: Pricing page copy" }, PAGE_WAIT));
+        // By keyboard: the row's buttons take a pointer only under a real hover, which a synthetic one is not.
+        (await root.findByRole("button", { name: "Snooze thread: Pricing page copy" }, PAGE_WAIT)).focus();
+        await userEvent.keyboard("{Enter}");
+
         const menu = within(document.body);
 
         await expect(await menu.findByRole("menuitem", { name: "Snooze until I wake it" }, PAGE_WAIT)).toBeInTheDocument();

@@ -10,7 +10,7 @@ import {
     DropdownMenuSubTrigger,
 } from "@neore/ui/components/responsive-dropdown-menu";
 import cn from "@neore/ui/utils/cn";
-import { AlarmClock, Archive, Palette, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import { AlarmClock, AlarmClockOff, Archive, Palette, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import type { FC } from "react";
 
 import { useThreadTagColorLabels } from "@/features/chat/tags/thread-tag-color-picker";
@@ -24,12 +24,14 @@ import { useCollectionActions } from "./use-collection-actions";
 
 interface CollectionMenuItemsProps {
     collection: CollectionSummary;
+    /** Whether a chat of the collection is snoozed: "Unsnooze all" has nothing to do otherwise. */
+    hasSnoozed: boolean;
     /** How many chats the collection shows: "Archive all" has nothing to do with none. */
     shown: number;
 }
 
 /** What a collection's header menu holds. Mounted only while the menu is open, so a list of headers opens no mutation each. */
-const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, shown }) => {
+const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, hasSnoozed, shown }) => {
     const { t } = useLingui();
     const actions = useCollectionActions();
     const open = useCollectionDialogStore((state) => state.open);
@@ -84,6 +86,12 @@ const CollectionMenuItems: FC<CollectionMenuItemsProps> = ({ collection, shown }
                     <DropdownMenuItem onClick={() => open({ collectionId: collection.id, kind: "snooze" })}>{t`Snooze until…`}</DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
+            {hasSnoozed && (
+                <DropdownMenuItem onClick={() => void actions.unsnoozeAll(collection.id)}>
+                    <AlarmClockOff aria-hidden="true" />
+                    {t`Unsnooze all`}
+                </DropdownMenuItem>
+            )}
             <DropdownMenuItem disabled={shown === 0} onClick={() => open({ collectionId: collection.id, kind: "archive" })}>
                 <Archive aria-hidden="true" />
                 {t`Archive all`}
