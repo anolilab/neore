@@ -68,8 +68,12 @@ The rules are summarized in `packages/device-core/AGENTS.md`, which agents load 
   of the chat takes only what the backend signed no later than the stop, so a late stop leaves newer commands alone. Compatibility: an older
   backend never sends `shellJobs`, so the command is killed at its timeout; an older desktop advertises no job tools and ignores the field.
   Why two limits: the 30 min lifetime bounds a job anyone forgot; the 10 min without a read covers what no message can reach (a finished run,
-  a closed page, a web revoke with the app closed). Known limits: if the app crashes or is killed, a job's processes outlive it, as a
-  foreground command's do; signing in to another account pairs the computer anew, which stops the jobs. Not done: servers over SSH
+  a closed page, a web revoke with the app closed). Both limits live in threads of the app, so a crash or a `SIGKILL` of it (or of
+  `neore-host`) is covered apart, for jobs and foreground `shell_run` alike. Linux and macOS: the lifeline (`shell::LIFELINE_WATCHDOG`), a
+  pipe whose write end only the app holds; a subshell in the command's process group reads it as descriptor 3 and kills the group at
+  end-of-file. It is forked twice so a bare `wait` in the command does not wait for it, and it survives `sandbox-exec` and Landlock as any
+  inherited pipe does. Windows: the run's job object is kill-on-close, and the system closes the app's handle with the app. Known limits: a
+  descendant that left the group (`setsid`, `set -m`) outlives a crashed app on Linux and macOS; ACP terminals have no lifeline; signing in to another account pairs the computer anew, which stops the jobs. Not done: servers over SSH
   (`neore-host` has no job ops) and headless machines.
 
 - **`device-core` has two halves** (ssh-environments.md). `actions.rs` plans
