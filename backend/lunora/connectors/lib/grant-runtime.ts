@@ -324,6 +324,7 @@ export const oauthHooksFor = (
 
     return {
         markExpired,
+        needsSignIn: async () => await ctx.runQuery(internal.connectors.store.grantNeedsSignIn, { grant: grant.ref }),
         // For a caller that obtained the bearer token before building the hooks: the pair that produced it.
         pairUsed: (encryptedTokens) => {
             tried = encryptedTokens;

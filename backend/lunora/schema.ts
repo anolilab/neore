@@ -5326,6 +5326,9 @@ export const schema = defineSchema({
     toolApprovalRuns: defineTable({
         approvalId: v.string(),
         config: vToolRunConfig,
+        // Set when the call waits for a connector the person must sign in to again (`chat/lib/connector-sign-in-pause.ts`): the catalogue
+        // connector's slug, nothing else. Answered only once that connector is signed in; an abandoned pause closes it like a secret card.
+        connectorSignIn: v.optional(v.object({ slug: v.string(), source: v.literal("connector") })),
         createdAt: v.number(),
         // The pause the request was asked in: the first request's id, shared by every row of that pause. Absent on rows written before
         // it existed, which the reminder groups by creation time instead.

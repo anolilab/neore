@@ -623,6 +623,7 @@ export const runStreamingAgent = internalAction
                               mcpServerNames: streamingConfig.mcpServerNames,
                               model,
                               // The reply tells the person which connector needs signing in again (`agent/connector-state-shape.ts`).
+                              pauseForConnectorSignIn: true,
                               reportSignedOutConnectors: true,
                               // Offered as a candidate like `instruction_read`, to a model that calls tools only.
                               ...(modelSupportsTools(model) && { procedures: procedureOffer }),
@@ -640,6 +641,7 @@ export const runStreamingAgent = internalAction
                           })
                         : {
                               autoApprovals: {},
+                              connectorSignInCalls: {},
                               deferred: [],
                               mcpClients: [],
                               mcpLabels: {},
@@ -1238,6 +1240,7 @@ export const runStreamingAgent = internalAction
                 try {
                     finished = await finishRun(ctx, {
                         autoApprovals: toolResult.autoApprovals,
+                        connectorSignInCalls: toolResult.connectorSignInCalls,
                         mcpLabels: toolResult.mcpLabels,
                         pending,
                         runEpoch,
