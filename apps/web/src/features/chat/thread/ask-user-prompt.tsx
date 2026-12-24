@@ -24,6 +24,7 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import { stripHiddenText } from "@neore/ai/utils";
 import { ASK_USER_ANSWER_MAX, ASK_USER_FILE_TYPES, ASK_USER_MAX_FILES } from "@neore/backend/ask-user-limits";
 import type { Id } from "@neore/backend/dataModel";
 import type { ToolPart } from "@neore/chat-ui/types";
@@ -142,22 +143,29 @@ export const AskUserCard: FC<AskUserCardProps> = ({ asker, canAttach = true, com
 
     const dismiss = () => {
         // Read at the press: the move happens once the dismissal went through, so a failed one leaves it all in the card.
-        const typed = questions ? askUserTypedNotes(questions, drafts) : draft.trim();
+        // Hidden characters are not typed text: the draft drops them, so a reply of nothing else moves nothing.
+        const typed = questions ? askUserTypedNotes(questions, drafts) : stripHiddenText(draft).text.trim();
         const userId = sessionData?.user?.id;
         const generation = draftGeneration(userId);
         const moveToComposer = () => {
-            // Nothing lands in the composer of an account that signed in meanwhile.
-            if (!composerThreadId || (typed === "" && files.length === 0) || generation !== draftGeneration(userId)) {
+            if (!composerThreadId || (typed === "" && files.length === 0)) {
                 return;
             }
 
-            appendToComposerFor(composerThreadId, {
-                attachments: files.map((file, index) => fromStoredAttachment({ ...file, kind: attachmentKindOf(file.mediaType) }, index)),
-                // The question labels are the agent's words, so a draft holding them is marked as not typed (`draft-origin.ts`).
-                draftFrom: questions && typed !== "" ? "assistantText" : undefined,
-                text: typed,
-            });
-            showInfo(t`Your answer was moved to the message box.`);
+            appendToComposerFor(
+                composerThreadId,
+                {
+                    attachments: files.map((file, index) => fromStoredAttachment({ ...file, kind: attachmentKindOf(file.mediaType) }, index)),
+                    // The question labels are the agent's words, so a draft holding them is marked as not typed (`draft-origin.ts`).
+                    draftFrom: questions && typed !== "" ? "assistantText" : undefined,
+                    text: typed,
+                },
+                {
+                    // Nothing lands in the composer of an account that signed in meanwhile.
+                    isStillWanted: () => generation === draftGeneration(userId),
+                    onAdded: () => showInfo(t`Your answer was moved to the message box.`),
+                },
+            );
         };
 
         // The failure handler covers the request only: a dismissed question never shows its form again.

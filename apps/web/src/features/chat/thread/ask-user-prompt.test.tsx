@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { clearSendStarting, markSendStarting } from "@/features/chat/core/utils/send-in-flight";
 import {
     dropStoredDrafts,
     peekComposerDraft,
@@ -14,10 +15,11 @@ import {
     setSplitViewMounted,
     takeComposerDraftState,
 } from "@/features/chat/split/composer-drafts";
+import { clearSentDraft, paneFocusEpoch } from "@/features/chat/split/pane-state";
 import { useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
-import AskUserPrompt from "./ask-user-prompt";
+import AskUserPrompt, { AskUserCard } from "./ask-user-prompt";
 import type { AttachedFile } from "./use-ask-user-attachments";
 
 vi.mock("@lingui/react/macro", () => {
@@ -136,6 +138,29 @@ const setSplitView = (enabled: boolean) => {
         return { preferences: { ...state.preferences, splitViewEnabled: enabled } };
     });
     setSplitViewMounted(enabled);
+};
+
+/** Split view with `thread-1` in a pane that does not have focus. */
+const unfocusPane = () => {
+    setSplitView(true);
+    useSplitLayoutStore.setState({
+        layout: {
+            focus: 0,
+            panes: [
+                { active: 0, tabs: ["thread-2"] },
+                { active: 0, tabs: ["thread-1"] },
+            ],
+            sizes: {},
+        },
+    });
+};
+
+/** What a send of `thread-1` does once its pinned goal is read: it clears the sent draft, and then it has started. */
+const finishSend = async (sentText: string, focusAtStart: number) => {
+    await act(async () => {
+        clearSentDraft("thread-1", sentText, focusAtStart);
+        clearSendStarting("thread-1");
+    });
 };
 
 describe("AskUserPrompt dismissal", () => {
@@ -304,17 +329,7 @@ describe("AskUserPrompt dismissal", () => {
     });
 
     it("adds to the parked draft of an unfocused split pane, holding each file once", async () => {
-        setSplitView(true);
-        useSplitLayoutStore.setState({
-            layout: {
-                focus: 0,
-                panes: [
-                    { active: 0, tabs: ["thread-2"] },
-                    { active: 0, tabs: ["thread-1"] },
-                ],
-                sizes: {},
-            },
-        });
+        unfocusPane();
         saveComposerDraft("thread-1", {
             composerAttachments: [{ file: new File([], "photo.png"), fileId: "file-1", id: "held", name: "photo.png", status: "complete", type: "image" }],
             composerText: "Parked draft",
@@ -334,5 +349,80 @@ describe("AskUserPrompt dismissal", () => {
         ]);
         expect(useChatUIStore.getState().composerText).toBe("");
         expect(useChatUIStore.getState().composerAttachments).toHaveLength(0);
+    });
+
+    it("moves nothing, and says nothing, for an answer of only hidden characters", async () => {
+        render(<AskUserPrompt part={single} />);
+        type("Your answer", "\u{200B}\u{200B} \u{200B}");
+        await dismiss();
+
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(harness.showInfo).not.toHaveBeenCalled();
+    });
+
+    it("leaves out a question whose note is only hidden characters, label and all", async () => {
+        render(<AskUserPrompt part={partOf({ questions: [{ question: "Who is it for?" }] })} />);
+        type("Note for: Who is it for?", "\u{200B}");
+        await dismiss();
+
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(harness.showInfo).not.toHaveBeenCalled();
+    });
+
+    it("waits for a starting send to clear its draft before moving the text and files in", async () => {
+        harness.files = [{ fileId: "file-1", mediaType: "image/png", name: "photo.png", size: 12 }];
+        useChatUIStore.getState().setComposerText("Being sent");
+        markSendStarting("thread-1");
+        render(<AskUserPrompt part={single} />);
+        type("Your answer", "Green");
+        await dismiss();
+
+        expect(useChatUIStore.getState().composerText).toBe("Being sent");
+        expect(harness.showInfo).not.toHaveBeenCalled();
+
+        await finishSend("Being sent", paneFocusEpoch());
+
+        expect(useChatUIStore.getState().composerText).toBe("Green");
+        expect(useChatUIStore.getState().composerAttachments).toMatchObject([{ fileId: "file-1" }]);
+        expect(harness.showInfo).toHaveBeenCalledOnce();
+    });
+
+    it("waits the same way for a chat that is no longer live, whose parked draft the send takes", async () => {
+        unfocusPane();
+        saveComposerDraft("thread-1", { composerText: "Being sent" });
+        markSendStarting("thread-1");
+        render(<AskUserPrompt part={single} />);
+        type("Your answer", "Green");
+        await dismiss();
+
+        expect(peekComposerDraft("thread-1")?.composerText).toBe("Being sent");
+
+        // Focus moved since the send started, so the live composer is not this send's to clear.
+        await finishSend("Being sent", paneFocusEpoch() - 1);
+
+        expect(peekComposerDraft("thread-1")?.composerText).toBe("Green");
+    });
+
+    it("moves nothing when the account's drafts were dropped while it waited for a send", async () => {
+        markSendStarting("thread-1");
+        render(<AskUserPrompt part={single} />);
+        type("Your answer", "Green");
+        await dismiss();
+
+        dropStoredDrafts("user-a");
+        await finishSend("", paneFocusEpoch());
+
+        expect(useChatUIStore.getState().composerText).toBe("");
+        expect(harness.showInfo).not.toHaveBeenCalled();
+    });
+
+    it("moves a sub-agent's question, dismissed in the parent conversation, to that conversation's composer", async () => {
+        render(<AskUserCard asker="/tidy" canAttach={false} composerThreadId="thread-1" isLocked={false} isOwner part={single} threadId="thread-child" />);
+        type("Your answer", "Green");
+        await dismiss();
+
+        expect(harness.mutateAsync).toHaveBeenCalledWith({ answer: null, approvalId: "approval-1", threadId: "thread-child" });
+        expect(useChatUIStore.getState().composerText).toBe("Green");
+        expect(peekComposerDraft("thread-child")).toBeUndefined();
     });
 });

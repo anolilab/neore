@@ -1,3 +1,5 @@
+import { stripHiddenText } from "@neore/ai/utils";
+
 /**
  * The suggested answers of an `askUser` call, as the model supplied them:
  * only non-blank strings, each once (a duplicate would render two identical
@@ -100,7 +102,7 @@ const questionLabelOf = (question: string): string => {
 export const askUserTypedNotes = (questions: ReadonlyArray<AskUserQuestionView>, drafts: ReadonlyArray<AskUserQuestionDraft | undefined>): string =>
     questions
         .flatMap((entry, index) => {
-            const note = drafts[index]?.note.trim();
+            const note = stripHiddenText(drafts[index]?.note ?? "").text.trim();
 
             return note ? [`${questionLabelOf(entry.question)}: ${note}`] : [];
         })

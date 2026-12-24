@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import type { ThreadLoad } from "@/features/chat/core/context/thread-load";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
-import { draftGeneration, draftOwnership, hasDraftContent, setDraftBound } from "./composer-drafts";
+import { awaitDraftRestore, draftGeneration, draftOwnership, hasDraftContent, setDraftBound } from "./composer-drafts";
 
 /**
  * Whether the chat's draft is the shared composer's, so it can be stored: not a worker's (its own composer) nor a host-run chat's
@@ -42,6 +42,9 @@ const useStoredDrafts = (owner: string, userId: string | undefined, locked: bool
     useEffect(() => {
         const settle = () => setDraftBound(owner, true);
         const unsettle = () => setDraftBound(owner, false);
+
+        // Until `settle`, content added to this chat's draft from elsewhere waits (`appendToComposerFor`).
+        awaitDraftRestore(owner);
 
         // No stored draft can come back: the composer is settled at once, once that is known.
         if (!userId) {

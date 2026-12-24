@@ -2,9 +2,18 @@ import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useModelStore } from "@/features/chat/core/stores/model-store";
 
-import { clearComposerDrafts, draftOwnership, dropStoredDrafts, saveComposerDraft, setSplitViewMounted, useBoundDraftStore } from "./composer-drafts";
-import { leaveSplitView } from "./pane-state";
+import {
+    clearComposerDrafts,
+    draftOwnership,
+    dropStoredDrafts,
+    peekComposerDraft,
+    saveComposerDraft,
+    setSplitViewMounted,
+    useBoundDraftStore,
+} from "./composer-drafts";
+import { appendToComposerFor, leaveSplitView } from "./pane-state";
 import { draftKey, flushStoredDrafts, resetStoredDraftsForTests } from "./stored-drafts";
 import useStoredDrafts, { keepsStoredDraft, storedDraftKnown } from "./use-stored-drafts";
 
@@ -108,6 +117,76 @@ describe("when the chat's draft is settled", () => {
         unmount();
 
         expect(settled("thread-a")).toBe(false);
+    });
+});
+
+describe("content added to a draft that is still to be restored", () => {
+    // The one-chat view, showing this chat: its composer is the live one.
+    beforeEach(() => {
+        useModelStore.setState({ selectedModelThreadId: "thread-a" });
+    });
+
+    const add = (onAdded = vi.fn()) => {
+        appendToComposerFor(
+            "thread-a",
+            { attachments: [], text: "recovered" },
+            {
+                isStillWanted: () => true,
+                onAdded,
+            },
+        );
+
+        return onAdded;
+    };
+
+    const mount = () =>
+        renderHook(() => {
+            useStoredDrafts("thread-a", "user-1", false);
+        });
+
+    it("goes in after the stored draft, which is not parked over meanwhile", async () => {
+        storeDrafts({ "thread-a": "draft a" });
+        mount();
+
+        const onAdded = add();
+
+        expect(peekComposerDraft("thread-a")).toBeUndefined();
+        expect(onAdded).not.toHaveBeenCalled();
+
+        await vi.dynamicImportSettled();
+        flushStoredDrafts();
+
+        expect(useChatUIStore.getState().composerText).toBe("draft a\n\nrecovered");
+        expect(storedText("thread-a")).toBe("draft a\n\nrecovered");
+        expect(onAdded).toHaveBeenCalledOnce();
+    });
+
+    it("still waits once the composer left before the draft came back, until the chat's next one", async () => {
+        storeDrafts({ "thread-a": "draft a" });
+        mount().unmount();
+        add();
+        await vi.dynamicImportSettled();
+        flushStoredDrafts();
+
+        expect(peekComposerDraft("thread-a")).toBeUndefined();
+        expect(storedText("thread-a")).toBe("draft a");
+
+        mount();
+        await vi.dynamicImportSettled();
+
+        expect(useChatUIStore.getState().composerText).toBe("draft a\n\nrecovered");
+    });
+
+    it("is parked at once for a chat whose draft has had its chance to come back", async () => {
+        const { unmount } = mount();
+
+        await vi.dynamicImportSettled();
+        unmount();
+        setSplitViewMounted(true);
+        add();
+
+        expect(peekComposerDraft("thread-a")?.composerText).toBe("recovered");
+        setSplitViewMounted(false);
     });
 });
 

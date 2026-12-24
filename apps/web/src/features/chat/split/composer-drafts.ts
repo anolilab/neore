@@ -160,9 +160,24 @@ export const setRestoreAfterSend = (owner: string | undefined): void => {
     }
 };
 
+// Chats whose composer asked for the stored draft and has not had it back, kept when that composer goes first.
+const awaitingRestore = new Set<string>();
+
+export const awaitDraftRestore = (owner: string): void => {
+    awaitingRestore.add(owner);
+};
+
+/** Whether `owner`'s stored draft is still to come back: content put in its draft first would keep it out. */
+export const awaitsStoredDraft = (owner: string): boolean => awaitingRestore.has(owner);
+
 /** Marks `owner`'s draft as settled, or no longer (its binding went away). */
 export const setDraftBound = (owner: string, bound: boolean): void => {
     const { owners } = useBoundDraftStore.getState();
+
+    // Before the store's write, whose subscribers ask `awaitsStoredDraft`.
+    if (bound) {
+        awaitingRestore.delete(owner);
+    }
 
     if (owners.has(owner) === bound) {
         return;
@@ -240,6 +255,7 @@ const runSessionSwitchClear = (phase: "after" | "before"): void => {
 
 export const clearComposerDrafts = (userId?: string): void => {
     drafts.clear();
+    awaitingRestore.clear();
     parkedModels.clear();
     workerDrafts.clear();
     dropStoredDrafts(userId);
