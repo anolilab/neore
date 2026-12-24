@@ -2,79 +2,75 @@
  * Tries a chat's owed merged-pull-request archive when its reply has ended (`auto-archive.ts#archiveOwedMergesAfterReply`). An attempt
  * made while the agent replies answers `busy`; without this, only a later read of the pull request would try again.
  *
- * Two triggers, so every way a reply ends passes through here. Only a chat flagged `mergeOwed` costs more than the comparison.
- * - `threads`: the chat rests after `running`, or after the `abort` of a Stop: a finished or failed reply, a timeout, a goal's or a host
- *   turn's end. A rate-limit or a person's pause keeps the chat `running`. An approval pause rests it, and the waiting request keeps it.
- *   `lastReplyAt` covers a second reply that finishes in a chat another reply already rested.
- * - `persistentStreams`: a stopped run saved what it owed (`stoppedAt` removed). The chat may have rested before that, and the attempt
- *   then waited for it.
+ * The `threads` trigger fires when the chat comes to rest (`endsReply`): a finished, failed or stopped reply or edit, a timeout, a
+ * goal's or a host turn's end. A rate-limit or a person's pause keeps the chat `running`; an approval pause rests it, and the waiting
+ * request keeps it.
  *
- * The attempt is scheduled, so it never fails or delays the write that ends the reply. `internal` is imported when a trigger fires, not at
- * load (`thread-search-triggers.ts` explains why).
+ * Cost: every thread update makes this comparison and reads nothing. A chat that owes a merge (`mergeOwed`) and comes to rest schedules
+ * one job, which reads the chat, the owner's settings, the chat's links (every page) and the archive guards.
+ *
+ * Not covered, so the next read of the pull request tries again:
+ * - a second reply running beside the one that rested the chat, when it fails (it records no reply and the chat is already at rest);
+ * - a hold that lapses with no reply ending: an approval request or a guest link that expires;
+ * - a hand-off the scheduler refused (logged).
+ *
+ * The attempt is scheduled, so it never fails or delays the write that ends the reply.
  */
-import type { TriggerBuilder, TriggerCtx } from "lunorash/server";
+import type { Infer, TriggerBuilder } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 
-const RUN_STATUSES = new Set(["abort", "running"]);
-const RESTED_STATUSES = new Set(["active", "error"]);
+import { scheduleOrLog } from "./trigger-schedule";
+import type { vThreadStatus } from "./validators";
 
-interface ThreadRow {
+type ThreadStatus = Infer<typeof vThreadStatus>;
+
+/**
+ * Where a status stands in a reply's life. `unsettled`: a reply runs, or has just ended and a reset to `active` follows (`abort` after a
+ * stop, `finish` after an edit's reply). `rested`: the chat is open with no reply. A `Record`, so a new status forces a decision here.
+ */
+const REPLY_PHASE: Record<ThreadStatus, "closed" | "rested" | "unsettled"> = {
+    abort: "unsettled",
+    active: "rested",
+    archived: "closed",
+    error: "rested",
+    finish: "unsettled",
+    running: "unsettled",
+};
+
+interface ReplyState {
     lastReplyAt?: number;
+    status: ThreadStatus;
+}
+
+/**
+ * Whether a thread write ended a reply: the chat rests after an unsettled status, or records a finished reply while at rest (a second
+ * reply in a chat another one already rested). A closed chat never qualifies.
+ */
+export const endsReply = (previous: ReplyState, next: ReplyState): boolean =>
+    REPLY_PHASE[next.status] === "rested" && (REPLY_PHASE[previous.status] === "unsettled" || previous.lastReplyAt !== next.lastReplyAt);
+
+interface ThreadRow extends ReplyState {
     mergeOwed?: boolean;
-    status?: string;
     userId?: string;
 }
 
-interface StreamRow {
-    stoppedAt?: number;
-    threadId: string;
-}
-
-/** A failed hand-off is logged: the merge stays owed, and the next read of the pull request tries again. */
-const scheduleOwedArchive = async (context: TriggerCtx, threadId: Id<"threads">, userId: string): Promise<void> => {
-    try {
-        const { internal } = await import("../_generated/internal");
-
-        await context.scheduler.runAfter(0, internal.agent.auto_archive.archiveOwedMergesAfterReply, { threadId }, { shardKey: userId });
-    } catch (error) {
-        console.warn("[agent/merged-archive] Could not schedule the archive of a chat whose reply ended:", error);
-    }
-};
-
-export const mergedArchiveThreadTriggers = (t: TriggerBuilder) => {
+export const mergedArchiveTriggers = (t: TriggerBuilder) => {
     return {
         mergedArchiveReplyEnd: t.afterUpdate(async (context, event) => {
             const doc = event.doc as unknown as ThreadRow;
 
-            if (doc.mergeOwed !== true || doc.userId === undefined || !RESTED_STATUSES.has(doc.status ?? "")) {
+            if (doc.mergeOwed !== true || doc.userId === undefined || !endsReply(event.previous as unknown as ThreadRow, doc)) {
                 return;
             }
 
-            const previous = event.previous as unknown as ThreadRow;
-
-            if (RUN_STATUSES.has(previous.status ?? "") || previous.lastReplyAt !== doc.lastReplyAt) {
-                await scheduleOwedArchive(context, event.id as Id<"threads">, doc.userId);
-            }
-        }),
-    };
-};
-
-export const mergedArchiveStreamTriggers = (t: TriggerBuilder) => {
-    return {
-        mergedArchiveStopSettled: t.afterUpdate(async (context, event) => {
-            const doc = event.doc as unknown as StreamRow;
-
-            if ((event.previous as unknown as StreamRow).stoppedAt === undefined || doc.stoppedAt !== undefined) {
-                return;
-            }
-
-            const threadId = doc.threadId as Id<"threads">;
-            const thread = (await context.db.get("threads", threadId)) as ThreadRow | null;
-
-            if (thread?.mergeOwed === true && thread.userId !== undefined) {
-                await scheduleOwedArchive(context, threadId, thread.userId);
-            }
+            await scheduleOrLog(
+                context,
+                "[agent/merged-archive] Could not schedule the archive of a chat whose reply ended:",
+                (internal) => internal.agent.auto_archive.archiveOwedMergesAfterReply,
+                { threadId: event.id as Id<"threads"> },
+                { shardKey: doc.userId },
+            );
         }),
     };
 };

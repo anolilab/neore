@@ -28,7 +28,6 @@ import {
     runArchivePass,
     selectAutoArchiveDue,
 } from "./auto-archive-logic";
-import { hasUnsettledStop } from "./thread-streaming";
 import { noteMergeAttemptRow, settleMergedLinkRow, settleOwedMergesOf, someLinkOfThread } from "../source-control/pr-thread-links";
 import { markThreadArchived } from "./threads";
 
@@ -322,8 +321,7 @@ const attemptMergedArchive = async (ctx: MutationCtx, args: MergedArchiveArgs): 
         return "busy";
     }
 
-    // A stopped run that has not yet saved what it owes is still live: its save sets the chat `active`, which would reopen it.
-    if ((await archiveBlocked(ctx, args.threadId)) || (await hasUnsettledStop(ctx, args.threadId, ctx.now))) {
+    if (await archiveBlocked(ctx, args.threadId)) {
         return "busy";
     }
 

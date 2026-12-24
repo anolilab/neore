@@ -174,12 +174,20 @@ export const takeThreadRunSeq = async (db: Database, threadId: Id<"threads">): P
  * The one writer of a thread's run state; `agent/threads.ts#updateThread` delegates here. A write that ends a pause or records a
  * reply removes `awaitingInput` (`patchesWithoutAwaitingInput`); a write that pauses for the owner or fails (`failed`: the run
  * failed in place, whatever status the thread goes back to) removes `snoozedUntil`. Each removal is in the same write as its cause.
+ * `keepArchived` is for a run's end: a chat archived meanwhile keeps its status, and the rest of the write applies.
  * A wake also stamps `snoozeChosenAt`, snoozed or not, so a snooze chosen before it and delivered after it changes nothing. The stamp
  * is the server's now, or just past the stored one when a client clock put that ahead, so a redelivered choice cannot re-hide the thread.
  */
-export const patchThread = async (db: Database, threadId: Id<"threads">, fields: ThreadPatch, { failed = false }: { failed?: boolean } = {}): Promise<void> => {
+export const patchThread = async (
+    db: Database,
+    threadId: Id<"threads">,
+    fields: ThreadPatch,
+    { failed = false, keepArchived = false }: { failed?: boolean; keepArchived?: boolean } = {},
+): Promise<void> => {
     const endsPause = fields.status === "running" || fields.lastReplyAt !== undefined;
     const wakes = fieldsWake(fields, failed);
+    const before = keepArchived && fields.status !== undefined ? await db.get("threads", threadId) : null;
+    const written = before?.status === "archived" ? { ...fields, status: undefined } : fields;
 
     if (endsPause || wakes) {
         const row = await db.get("threads", threadId);
@@ -188,7 +196,7 @@ export const patchThread = async (db: Database, threadId: Id<"threads">, fields:
 
         if (row && (clearsAwaiting || wakes)) {
             await patchRow(db, "threads", row, {
-                ...withoutUndefined(fields),
+                ...withoutUndefined(written),
                 ...(clearsAwaiting && { awaitingInput: undefined }),
                 ...(clearsSnooze && { snoozedUntil: undefined }),
                 ...(wakes && { snoozeChosenAt: Math.max(Date.now(), (row.snoozeChosenAt ?? 0) + 1) }),
@@ -198,7 +206,7 @@ export const patchThread = async (db: Database, threadId: Id<"threads">, fields:
         }
     }
 
-    const patch = withoutUndefined(fields);
+    const patch = withoutUndefined(written);
 
     // A wake always writes above (it stamps `snoozeChosenAt`), so this is a write that does not wake, or a thread that is gone.
     // Nothing to change writes nothing: the thread list is a live query.

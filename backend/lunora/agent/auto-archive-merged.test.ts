@@ -7,13 +7,14 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
-import { addChunk, finishStoppedReply, pauseRunForRateLimit, settleStoppedRun, stopActiveForThread } from "../chat/streaming/persistent/library";
+import { setThreadStatus } from "../chat/lib/agent-run";
+import { addChunk, finishStoppedReply, pauseRunForRateLimit, stopActiveForThread } from "../chat/streaming/persistent/library";
 import schema from "../schema";
 import { recordMergedPullRequest } from "../source-control/pr-merged";
 import { recordLinkState } from "../source-control/pr-state";
 import { noteMergeAttempt, recordPullRequestMergedPage } from "../source-control/pr-threads";
 import { archiveClosedLinkChat, archiveMergedThread, archiveOwedMergesAfterReply } from "./auto-archive";
-import { resetThreadStatusToActive } from "./streams";
+import { create as createDeltaStream, finish as finishDeltaStream, resetThreadStatusToActive } from "./streams";
 import { archiveThread, updateThread } from "./threads";
 
 /** The archive attempts the reply-end triggers scheduled. The harness gives a trigger no scheduler, so they are recorded here. */
@@ -41,8 +42,7 @@ vi.mock(import("./merged-archive-triggers"), async (importOriginal) => {
 
     return {
         ...original,
-        mergedArchiveStreamTriggers: recording(original.mergedArchiveStreamTriggers),
-        mergedArchiveThreadTriggers: recording(original.mergedArchiveThreadTriggers),
+        mergedArchiveTriggers: recording(original.mergedArchiveTriggers),
     };
 });
 
@@ -52,6 +52,7 @@ vi.mock(import("./merged-archive-triggers"), async (importOriginal) => {
  */
 const REGISTERED = new Map<unknown, unknown>([
     [internal.agent.auto_archive.archiveMergedThread, archiveMergedThread],
+    [internal.agent.threads.updateThread, updateThread],
     [internal.source_control.pr_threads.noteMergeAttempt, noteMergeAttempt],
     [internal.source_control.pr_threads.recordPullRequestMergedPage, recordPullRequestMergedPage],
 ]);
@@ -1515,15 +1516,46 @@ describe("a merged chat is archived when its reply ends", () => {
             })) as string;
         });
 
-    /** The write a run ends with: its last chunk closes the stream, then the thread rests (`setThreadStatus`). */
-    const endReply = (threadId: string, streamId: string, status: "active" | "error" = "active") =>
-        harness.run(async (ctx: any) => {
-            await ctx.runMutation(addChunk, { final: true, streamId, text: "" });
-            await ctx.runMutation(updateThread, {
-                patch: { status, updatedAt: Date.now(), ...(status === "active" && { lastReplyAt: Date.now() }) },
-                threadId,
+    /** A run's own status write (`setThreadStatus`, the writer `chat/execute.ts` ends a reply with), at the time `at`. */
+    const restThread = async (threadId: string, status: "active" | "error" = "active", at: number = Date.now()) => {
+        vi.useFakeTimers({ now: at, toFake: ["Date"] });
+
+        try {
+            await harness.run(async (ctx: any) => {
+                const runMutation = (ref: unknown, args: unknown) => ctx.runMutation(REGISTERED.get(ref) ?? ref, args);
+
+                await setThreadStatus({ runMutation } as never, threadId, status, { failed: status === "error", replied: status === "active" });
             });
-        });
+        } finally {
+            vi.useRealTimers();
+        }
+    };
+
+    /** How a run ends a reply: its last chunk closes the stream, then the thread rests. */
+    const endReply = async (threadId: string, streamId: string, status: "active" | "error" = "active", at: number = Date.now()) => {
+        await harness.run(async (ctx: any) => await ctx.runMutation(addChunk, { final: true, streamId, text: "" }));
+        await restThread(threadId, status, at);
+    };
+
+    /** What a stopped run saves late: the text it owed. */
+    const saveStoppedReply = (streamId: string) =>
+        harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(finishStoppedReply, {
+                    continuation: false,
+                    order: 0,
+                    pendingReasoning: "",
+                    pendingText: "",
+                    promptMessageId: "prompt",
+                    streamId,
+                }),
+        );
+
+    /** A stop, and the reset it schedules a second later. */
+    const stopReply = async (threadId: string) => {
+        await harness.run(async (ctx: any) => await ctx.runMutation(stopActiveForThread, { threadId }));
+        await harness.run(async (ctx: any) => await ctx.runMutation(resetThreadStatusToActive, { threadId }));
+    };
 
     /** Runs what the triggers scheduled, as the scheduler would after the write commits. */
     const runScheduled = async () => {
@@ -1537,6 +1569,21 @@ describe("a merged chat is archived when its reply ends", () => {
             await harness.run(async (ctx: any) => await ctx.runMutation(archiveOwedMergesAfterReply, job.args));
         }
     };
+
+    /** A rate limit the person resumes themselves, so no resume job is queued. */
+    const pauseForRateLimit = (threadId: string, streamId: string) =>
+        harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(pauseRunForRateLimit, {
+                    from: "prompt",
+                    replyRowIds: [],
+                    resumeAfterLimit: false,
+                    run: { messageId: "prompt", streamId, streamingConfig: { contentType: "text", model: "gpt-4o" }, threadId, userId: OWNER },
+                    status: 429,
+                    stepsUsed: 0,
+                    streamId,
+                }),
+        );
 
     /** A chat whose pull request merged while its agent was replying: the attempt found it busy. */
     const mergedMidReply = async () => {
@@ -1567,40 +1614,54 @@ describe("a merged chat is archived when its reply ends", () => {
         expect(await statusOf(threadId)).toBe("archived");
     });
 
-    it("waits for a stopped reply to save what it owes, though the thread rested before", async () => {
+    it("archives a stopped chat without waiting for the run, whose late writes leave it archived", async () => {
+        const { streamId, threadId } = await mergedMidReply();
+
+        await stopReply(threadId);
+        await runScheduled();
+        expect(await statusOf(threadId)).toBe("archived");
+
+        // The stopped run saves what it owed, then a continuation or a failed run sets its own end status.
+        await saveStoppedReply(streamId);
+        await restThread(threadId);
+        await restThread(threadId, "error");
+
+        expect(await statusOf(threadId)).toBe("archived");
+        expect(scheduled).toEqual([]);
+    });
+
+    it("archives a stopped chat that the run's own save rests first", async () => {
         const { streamId, threadId } = await mergedMidReply();
 
         await harness.run(async (ctx: any) => await ctx.runMutation(stopActiveForThread, { threadId }));
         expect(scheduled).toEqual([]);
 
-        // The stop's reset rests the thread while the run still has its text to save.
-        await harness.run(async (ctx: any) => await ctx.runMutation(resetThreadStatusToActive, { threadId }));
-        await runScheduled();
-        expect(await statusOf(threadId)).toBe("active");
-
-        await harness.run(
-            async (ctx: any) =>
-                await ctx.runMutation(finishStoppedReply, {
-                    continuation: false,
-                    order: 0,
-                    pendingReasoning: "",
-                    pendingText: "",
-                    promptMessageId: "prompt",
-                    streamId,
-                }),
-        );
+        await saveStoppedReply(streamId);
         await runScheduled();
 
         expect(await statusOf(threadId)).toBe("archived");
     });
 
-    it("archives a stopped chat whose run could not save its text", async () => {
+    it("archives a chat stopped while its reply waited out a rate limit", async () => {
         const { streamId, threadId } = await mergedMidReply();
 
-        await harness.run(async (ctx: any) => await ctx.runMutation(stopActiveForThread, { threadId }));
-        await harness.run(async (ctx: any) => await ctx.runMutation(resetThreadStatusToActive, { threadId }));
+        await pauseForRateLimit(threadId, streamId);
+        await stopReply(threadId);
         await runScheduled();
-        await harness.run(async (ctx: any) => await ctx.runMutation(settleStoppedRun, { streamId }));
+
+        expect(await statusOf(threadId)).toBe("archived");
+    });
+
+    it("archives the chat once an edit's reply finishes", async () => {
+        const threadId = await setUp({ autoArchiveMergedChats: true });
+        const streamId = await harness.run(async (ctx: any) => await ctx.runMutation(createDeltaStream, { order: 0, stepOrder: 0, threadId }));
+
+        await seeMerge();
+        expect(await statusOf(threadId)).toBe("running");
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(finishDeltaStream, { streamId }));
+        expect(await statusOf(threadId)).toBe("finish");
+        await harness.run(async (ctx: any) => await ctx.runMutation(resetThreadStatusToActive, { threadId }));
         await runScheduled();
 
         expect(await statusOf(threadId)).toBe("archived");
@@ -1609,12 +1670,14 @@ describe("a merged chat is archived when its reply ends", () => {
     it("keeps the chat while another reply is live, and archives it when that one finishes", async () => {
         const { streamId, threadId } = await mergedMidReply();
         const second = await startReply(threadId);
+        // Two replies recorded in one millisecond would look like one write.
+        const at = Date.now();
 
-        await endReply(threadId, streamId);
+        await endReply(threadId, streamId, "active", at + 1000);
         await runScheduled();
         expect(await statusOf(threadId)).toBe("active");
 
-        await endReply(threadId, second);
+        await endReply(threadId, second, "active", at + 2000);
         await runScheduled();
 
         expect(await statusOf(threadId)).toBe("archived");
@@ -1649,21 +1712,8 @@ describe("a merged chat is archived when its reply ends", () => {
 
     it("does not try while a reply waits out a rate limit", async () => {
         const { streamId, threadId } = await mergedMidReply();
-        const outcome = await harness.run(
-            async (ctx: any) =>
-                await ctx.runMutation(pauseRunForRateLimit, {
-                    from: "prompt",
-                    replyRowIds: [],
-                    // The person resumes it, so no resume job is queued.
-                    resumeAfterLimit: false,
-                    run: { messageId: "prompt", streamId, streamingConfig: { contentType: "text", model: "gpt-4o" }, threadId, userId: OWNER },
-                    status: 429,
-                    stepsUsed: 0,
-                    streamId,
-                }),
-        );
 
-        expect(outcome).toMatchObject({ paused: true });
+        expect(await pauseForRateLimit(threadId, streamId)).toMatchObject({ paused: true });
         expect(scheduled).toEqual([]);
         expect(await statusOf(threadId)).toBe("running");
     });
