@@ -26,6 +26,7 @@ import { systemDb } from "../lib/rls/scope";
 import type { StoredRow } from "../lib/stored-row";
 import { liveNoteState, type NoteAccess, type NoteState } from "./access";
 import { levelAtLeast, MAX_ACTIVE_DECISIONS, MAX_ACTIVE_NOTES, MAX_STANDING_DECISIONS, PROJECT_NOTE_REFUSALS } from "./limits";
+import { replacedPatch } from "./replaced";
 import { dayOf, isDecidedOn, noteRefusal } from "./text";
 
 export type NoteRow = StoredRow<Doc<"projectNotes">>;
@@ -157,12 +158,7 @@ export const replaceableRow = async (ctx: MutationCtx, access: NoteAccess, kind:
  * Only the version that was checked: a row changed in between stays, listed as replaced, with the change to be seen.
  */
 export const retireReplacedRow = async (ctx: MutationCtx, access: NoteAccess, userId: string, old: NoteRow): Promise<void> => {
-    const actor = actorStamp(access, userId, old);
-
-    await systemDb(ctx).patchIf("projectNotes", old._id, {
-        patch: { retiredAt: ctx.now, retiredById: actor, retiredReason: "superseded", status: "retired", updatedAt: ctx.now, updatedById: actor },
-        where: { status: "active", updatedAt: old.updatedAt },
-    });
+    await systemDb(ctx).patchIf("projectNotes", old._id, replacedPatch(ctx.now, actorStamp(access, userId, old), old));
 };
 
 /** A day given for a decision must be a real one, no later than today. */
@@ -270,7 +266,11 @@ export const createNoteRow = async (ctx: MutationCtx, access: NoteAccess, userId
 
     state = await bumpNoteRevision(ctx, state);
 
-    const row = await insertNoteRow(ctx, access, { ...newNoteFields(ctx, access, userId, input), status: "active" });
+    const row = await insertNoteRow(ctx, access, {
+        ...newNoteFields(ctx, access, userId, input),
+        status: "active",
+        ...(old && { replacedVersion: old.updatedAt }),
+    });
 
     if (old) {
         await retireReplacedRow(ctx, access, userId, old);
