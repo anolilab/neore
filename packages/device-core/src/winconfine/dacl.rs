@@ -184,16 +184,39 @@ pub fn without_exact(text: &str, trustees: &[&str], mask: u32) -> Option<String>
 /// keeps a file in it out of an ordinary user's reach.
 const TRUSTED: [&str; 4] = ["SY", "BA", "S-1-5-18", "S-1-5-32-544"];
 
-/// Whether an owner as [`crate::winsys`]'s text gives it (`O:BA`) is the system or the administrators.
-pub fn trusted_owner(text: &str) -> bool {
-    text.strip_prefix("O:")
-        .is_some_and(|owner| TRUSTED.contains(&owner))
+/// The right an OWNER RIGHTS entry may leave the owner: to read the permissions. Without such an entry the owner of an object can always
+/// change its permissions, whatever the list says.
+const READ_CONTROL: u32 = 0x0002_0000;
+
+/// Whether `entry` is the one entry that holds an object's owner to reading its permissions (`OW`, OWNER RIGHTS, `S-1-3-4`).
+fn holds_owner_to_reading(entry: &str) -> bool {
+    entry.split(';').next() == Some("A")
+        && matches!(trustee_of(entry), "OW" | "S-1-3-4")
+        && mask_of(entry) == Some(READ_CONTROL)
+}
+
+/// Whether `text` has the entry that holds the owner to reading the permissions.
+pub fn owner_is_held(text: &str) -> bool {
+    split(text)
+        .is_some_and(|(_, entries)| entries.iter().any(|entry| holds_owner_to_reading(entry)))
+}
+
+/// Whether an owner as [`crate::winsys`]'s text gives it (`O:BA`) is the system or the administrators, **or** `own`, the SID of the
+/// administrator who runs this, while `descriptor` holds the owner to reading the permissions ([`owner_is_held`]): a computer without
+/// the policy that makes an administrator's objects belong to the group (a hosted runner, for one) gives the creator's own SID, and an
+/// owner who can no longer change the permissions is no more than a name.
+pub fn trusted_owner(text: &str, own: Option<&str>, descriptor: &str) -> bool {
+    let Some(owner) = text.strip_prefix("O:") else {
+        return false;
+    };
+
+    TRUSTED.contains(&owner) || (own == Some(owner) && owner_is_held(descriptor))
 }
 
 /// Whether `text` gives nobody but the system and the administrators any access that is **not a denial**, and does not inherit from the
 /// folder above (protected). Every kind of entry that is not a plain or conditional denial counts as access (an allow, a conditional
-/// allow, an object entry), so the one parser of an entry's trustee ([`trustee_of`]) decides for all of them; text that does not parse
-/// is not trusted.
+/// allow, an object entry), so the one parser of an entry's trustee ([`trustee_of`]) decides for all of them; the one exception is the
+/// entry that holds the owner to reading the permissions. Text that does not parse is not trusted.
 pub fn only_trusted_access(text: &str) -> bool {
     let Some((header, entries)) = split(text) else {
         return false;
@@ -203,6 +226,7 @@ pub fn only_trusted_access(text: &str) -> bool {
         && entries.iter().all(|entry| {
             matches!(entry.split(';').next(), Some("D" | "OD" | "XD"))
                 || TRUSTED.contains(&trustee_of(entry))
+                || holds_owner_to_reading(entry)
         })
 }
 
@@ -434,9 +458,15 @@ mod tests {
         ] {
             assert!(!only_trusted_access(other), "{other}");
         }
-        assert!(trusted_owner("O:BA") && trusted_owner("O:SY") && trusted_owner("O:S-1-5-32-544"));
         assert!(
-            !trusted_owner("O:BU") && !trusted_owner("O:S-1-5-21-1-2-3-1001") && !trusted_owner("")
+            trusted_owner("O:BA", None, "")
+                && trusted_owner("O:SY", None, "")
+                && trusted_owner("O:S-1-5-32-544", None, "")
+        );
+        assert!(
+            !trusted_owner("O:BU", None, "")
+                && !trusted_owner("O:S-1-5-21-1-2-3-1001", None, "")
+                && !trusted_owner("", None, "")
         );
     }
 
@@ -473,5 +503,33 @@ mod tests {
 
         assert_eq!(profile_entries(&text, 0x0010_00a0), 1);
         assert_eq!(profile_entries("D:P(A;;FA;;;SY)", 0x0010_00a0), 0);
+    }
+
+    #[test]
+    fn the_administrator_who_runs_it_may_own_a_folder_only_if_the_owner_is_held_to_reading_its_permissions(
+    ) {
+        let own = "S-1-5-21-1-2-3-500";
+        let held = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;RC;;;OW)";
+        let held_by_sid = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x20000;;;S-1-3-4)";
+        let not_held = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+
+        // A computer that gives an administrator's objects to the creator, not to the group (a hosted runner): the folder is the
+        // administrator's own, and the owner can do no more than read its permissions.
+        for descriptor in [held, held_by_sid] {
+            assert!(
+                trusted_owner(&format!("O:{own}"), Some(own), descriptor),
+                "{descriptor}"
+            );
+            assert!(only_trusted_access(descriptor), "{descriptor}");
+        }
+
+        // An owner who could still change the permissions is not trusted, nor is anyone else's SID, nor an owner with no `own`.
+        assert!(!trusted_owner(&format!("O:{own}"), Some(own), not_held));
+        assert!(!trusted_owner("O:S-1-5-21-1-2-3-1001", Some(own), held));
+        assert!(!trusted_owner(&format!("O:{own}"), None, held));
+        // Holding the owner to reading is no access for anyone else, and more than reading is not "held".
+        assert!(!only_trusted_access("D:P(A;OICI;FA;;;SY)(A;;FA;;;OW)"));
+        assert!(!owner_is_held("D:P(A;;FA;;;OW)(A;;RCWD;;;OW)"));
+        assert!(!only_trusted_access("D:P(A;;RC;;;BU)"));
     }
 }

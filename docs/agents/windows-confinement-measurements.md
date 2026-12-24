@@ -333,6 +333,15 @@ finished; one parser of descriptors). What was run again, and what it showed:
   `C:\Users\neoretest`, whose journal was in a data folder of that test process and so was never recovered; the entry was taken out with
   `icacls`, and the one difference left against the first snapshot is that folder's auto-inherited flag. Nothing of the product's.
 
+### Third round: the hosted runners (2026-12-24, CI)
+
+On `windows-latest` and `windows-11-arm` two of the machine tests failed with "the folder for the record is not one only an
+administrator can write": the guests' record folder was owned by `BA`, which a hosted runner's administrator does not give by default,
+so the owner check refused its own folder. The check now accepts the running administrator's own SID as owner while the folder holds the
+owner to reading its permissions, makes the folder with owner `BA` and that entry where the account may, and says which check failed
+and what the folder holds. The runner's own descriptors are printed by `the_program_data_folder_of_this_machine_is_one_the_commands_accept`.
+Not run on a guest (the guest's host asked for a check only the owner can complete); type-checked and linted for Windows locally.
+
 **What only CI or hardware proves:** the hosted runners are administrators, so the standard-user tests (`standard_user.rs`) skip
 there and say so; the machine tests (`machine.rs`) run for real on both runners and on a Windows Server 2025 whose `C:\Users`
 is not the one measured here; Windows 10 and Windows 11 on ARM with a standard user were not run for D and C (the study's ARM

@@ -208,3 +208,41 @@ fn a_grant_that_was_killed_before_it_changed_anything_leaves_nothing_to_undo() {
     assert_eq!(Disk.dacl(&folder).unwrap(), before);
     assert!(!record().exists(), "the record stayed");
 }
+
+/// What this machine's `ProgramData` and the record's folder are, as text (account numbers of the machine, no secret): for the log, so
+/// a runner whose descriptors differ from the ones the check was written against shows them. It asserts only that `ProgramData`
+/// passes the check, since the commands refuse a `ProgramData` that does not.
+#[test]
+fn the_program_data_folder_of_this_machine_is_one_the_commands_accept() {
+    let _serial = setup();
+    let describe = |folder: &str| {
+        let output = Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!(
+                    "if (Test-Path '{folder}') {{ $a = Get-Acl '{folder}'; $a.Owner; $a.Sddl }} else {{ 'missing' }}"
+                ),
+            ])
+            .output()
+            .unwrap();
+
+        String::from_utf8_lossy(&output.stdout).replace('\n', " | ")
+    };
+    let program_data = describe(r"C:\ProgramData");
+
+    eprintln!("PROGRAMDATA {program_data}");
+    eprintln!("RECORD FOLDER {}", describe(r"C:\ProgramData\Neore"));
+
+    let sddl = program_data
+        .rsplit(" | ")
+        .nth(1)
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+
+    assert!(
+        !device_core::winconfine::dacl::others_can_replace(&sddl),
+        "this machine's ProgramData lets users replace what is in it: {sddl}"
+    );
+}
