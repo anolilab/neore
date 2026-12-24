@@ -262,24 +262,43 @@ fn private_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
-/// A path as an ssh option value: quoted, because a path with a space (`Application Support`) would otherwise
-/// end the value, and with `%` escaped, which ssh would read as a token.
-/// A short tag for the key file a target logs in with, empty when it uses none, so two servers with one
-/// destination and different keys never share a multiplexed master (and its authenticated session).
+/// A short tag for what a master's socket must also tell apart, empty when there is nothing: the key file a target logs in
+/// with, so two servers with one destination and different keys never share a multiplexed master (and its authenticated
+/// session), and for a route the server it leads to. ssh checks no host key when it joins a master that is up, and `%C`
+/// covers the dialled address alone: without the name, a session for one server would ride a master another server
+/// opened at that address.
 fn identity_tag(target: &Target) -> String {
-    target
-        .identity_file
-        .as_ref()
-        .map_or_else(String::new, |file| {
-            let digest = Sha256::digest(file.as_bytes());
+    let file = target.identity_file.as_deref();
+    let (kind, digest) = match (&target.route, file) {
+        (None, None) => return String::new(),
+        (None, Some(file)) => ('k', Sha256::digest(file.as_bytes())),
+        (Some(_), file) => (
+            'r',
+            Sha256::digest(format!(
+                "{}\0{}",
+                target.host_spec(),
+                file.unwrap_or_default()
+            )),
+        ),
+    };
 
-            format!(
-                "k{:02x}{:02x}{:02x}{:02x}-",
-                digest[0], digest[1], digest[2], digest[3]
-            )
-        })
+    format!(
+        "{kind}{:02x}{:02x}{:02x}{:02x}-",
+        digest[0], digest[1], digest[2], digest[3]
+    )
 }
 
+/// Whether two targets use one master: what names its socket, and the agent forwarding it was opened with.
+pub(crate) fn same_master(a: &Target, b: &Target) -> bool {
+    a.dial() == b.dial()
+        && a.port == b.port
+        && a.user == b.user
+        && a.forward_agent == b.forward_agent
+        && identity_tag(a) == identity_tag(b)
+}
+
+/// A path as an ssh option value: quoted, because a path with a space (`Application Support`) would otherwise
+/// end the value, and with `%` escaped, which ssh would read as a token.
 fn quoted(path: &str, suffix: &str) -> String {
     format!("\"{}{suffix}\"", path.replace('%', "%%"))
 }
@@ -521,12 +540,17 @@ pub(crate) fn base64_encode_unpadded(bytes: &[u8]) -> String {
 
 /// The keys `ssh-keyscan` reads from the server, without authenticating.
 fn scan_keys(target: &Target) -> Result<Vec<HostKey>, SshError> {
-    scan_keys_within(target, 10)
+    scan_keys_within(target, 10, Duration::from_secs(30))
 }
 
-/// [`scan_keys`] with its own limit on how long the server may take, in seconds.
-pub(crate) fn scan_keys_within(target: &Target, seconds: u32) -> Result<Vec<HostKey>, SshError> {
-    let output = Command::new("ssh-keyscan")
+/// [`scan_keys`] with its own limits: how long the server may be silent, in seconds, and how long all of it may take. The
+/// scanner has only the first, and a server that sends a byte now and then would hold it for ever.
+pub(crate) fn scan_keys_within(
+    target: &Target,
+    seconds: u32,
+    limit: Duration,
+) -> Result<Vec<HostKey>, SshError> {
+    let mut scanner = Command::new("ssh-keyscan")
         .args([
             "-T",
             &seconds.to_string(),
@@ -538,11 +562,24 @@ pub(crate) fn scan_keys_within(target: &Target, seconds: u32) -> Result<Vec<Host
         ])
         .arg(target.dial())
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()
+        .spawn()
         // This computer cannot run the scanner: waiting will not change that.
         .map_err(|error| SshError::Other(format!("ssh-keyscan could not run: {error}")))?;
-    let keys = parse_keys(&String::from_utf8_lossy(&output.stdout), None);
+    let printed = drain(scanner.stdout.take().expect("piped stdout"));
+    let deadline = Instant::now() + limit;
+
+    while matches!(scanner.try_wait(), Ok(None)) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(20));
+    }
+
+    let _ = scanner.kill();
+    let _ = scanner.wait();
+    let keys = parse_keys(
+        &String::from_utf8_lossy(&printed.join().unwrap_or_default()),
+        None,
+    );
 
     if keys.is_empty() {
         return Err(SshError::Unreachable(format!(
@@ -669,6 +706,8 @@ pub enum SshError {
     HostOutdated {
         target: String,
     },
+    /// The server turned the login down, or would not take the key offered.
+    LoginRefused(String),
     /// The server could not be reached or did not answer: worth another try later.
     Unreachable(String),
     Other(String),
@@ -684,7 +723,7 @@ impl SshError {
     /// network's or the server's.
     fn from_connect_failure(message: String) -> Self {
         if message.contains("refused the login") {
-            SshError::Other(message)
+            SshError::LoginRefused(message)
         } else {
             SshError::Unreachable(message)
         }
@@ -713,7 +752,9 @@ impl fmt::Display for SshError {
                 f,
                 "neore-host {HOST_VERSION} is not installed on {target}. Install it from the server's settings (\"Install host software\")."
             ),
-            SshError::Other(message) | SshError::Unreachable(message) => f.write_str(message),
+            SshError::LoginRefused(message)
+            | SshError::Other(message)
+            | SshError::Unreachable(message) => f.write_str(message),
         }
     }
 }
@@ -732,6 +773,20 @@ pub trait Interact: Send + Sync {
     fn key_changed(&self, target: &Target, pinned: &[String], presented: &[String]);
     /// What ssh is prompting for (a key passphrase). `None` cancels.
     fn passphrase(&self, target: &Target, prompt: &str) -> Option<String>;
+}
+
+/// [`check_host_key`] for the paired address. A route was chosen because it presents a pinned key, and ssh enforces that
+/// itself: asking here could show the person another machine's key, as a new one or a changed one, under the server's name.
+fn require_host_key(
+    target: &Target,
+    paths: &SshPaths,
+    interact: &dyn Interact,
+) -> Result<(), SshError> {
+    if target.route.is_some() {
+        return Ok(());
+    }
+
+    check_host_key(target, paths, interact)
 }
 
 /// Pins the server's key after the user trusts it, or refuses a key that changed. Read before ssh runs; ssh then
@@ -796,6 +851,8 @@ printf '%s\n' "$answer"
 /// One connection's passphrase channel. Dropping it stops the thread and removes the pipes.
 #[cfg(unix)]
 struct Askpass {
+    /// The person answered a prompt with no.
+    declined: Arc<AtomicBool>,
     dir: PathBuf,
     stop: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
@@ -841,6 +898,8 @@ impl Askpass {
         let (requests, mut replies) = (open("req")?, open("res")?);
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
+        let declined = Arc::new(AtomicBool::new(false));
+        let said_no = Arc::clone(&declined);
         let thread = thread::spawn(move || {
             let mut requests = requests;
             let mut pending: Vec<u8> = Vec::new();
@@ -866,7 +925,10 @@ impl Askpass {
                         Some(secret) if !secret.contains(['\n', '\r']) => {
                             format!("ok\n{secret}\n")
                         }
-                        _ => "no\n\n".to_owned(),
+                        _ => {
+                            said_no.store(true, Ordering::SeqCst);
+                            "no\n\n".to_owned()
+                        }
                     };
 
                     let _ = replies.write_all(reply.as_bytes());
@@ -879,6 +941,7 @@ impl Askpass {
         });
 
         Ok(Askpass {
+            declined,
             dir,
             stop,
             thread: Some(thread),
@@ -1165,10 +1228,40 @@ impl HostConnection {
         target.validate().map_err(SshError::Other)?;
         paths.prepare().map_err(SshError::Other)?;
 
-        // Chosen anew for each connection: a reconnect after the office network went away takes another way.
-        let target = &crate::ssh_route::choose(target, paths);
+        // Chosen anew for each connection: a reconnect after the office network went away takes another way. A caller that
+        // chose already (an upgrade) keeps its choice.
+        if target.route.is_none() {
+            let routed = crate::ssh_route::choose(target, paths);
 
-        check_host_key(target, paths, interact.as_ref())?;
+            if routed.route.is_some() {
+                match Self::open(&routed, paths, binary, interact, patience) {
+                    // The way there was the trouble: the server may refuse this network, or something else answers here.
+                    Err(SshError::LoginRefused(_) | SshError::Unreachable(_)) => {
+                        // A login that got through before the attempt was given up: nobody would end its master.
+                        let _ = Command::new("ssh")
+                            .args(control_args(&routed, paths, "exit"))
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .status();
+                    }
+                    settled => return settled,
+                }
+            }
+        }
+
+        Self::open(target, paths, binary, interact, patience)
+    }
+
+    /// One attempt at the address `target` dials.
+    fn open(
+        target: &Target,
+        paths: &SshPaths,
+        binary: &str,
+        interact: &Arc<dyn Interact>,
+        patience: Duration,
+    ) -> Result<HostConnection, SshError> {
+        require_host_key(target, paths, interact.as_ref())?;
 
         let launch_id = crate::install::launch_id();
         let desktop_tag = paths.desktop_tag().map_err(|error| {
@@ -1285,6 +1378,11 @@ impl HostConnection {
         };
 
         #[cfg(unix)]
+        let declined = askpass.declined.load(Ordering::SeqCst);
+        #[cfg(not(unix))]
+        let declined = false;
+
+        #[cfg(unix)]
         drop(askpass);
 
         let hello = match hello {
@@ -1318,9 +1416,14 @@ impl HostConnection {
                     _ => {}
                 }
 
-                return Err(SshError::from_connect_failure(explain(
-                    target, &reason, &stderr,
-                )));
+                let message = explain(target, &reason, &stderr);
+
+                // The person cancelled the passphrase: that is their answer, not a reason to try another way.
+                return Err(if declined {
+                    SshError::Other(message)
+                } else {
+                    SshError::from_connect_failure(message)
+                });
             }
         };
 
@@ -1770,10 +1873,7 @@ pub fn exec(
 ) -> Result<Exec, SshError> {
     target.validate().map_err(SshError::Other)?;
     paths.prepare().map_err(SshError::Other)?;
-
-    let target = &crate::ssh_route::choose(target, paths);
-
-    check_host_key(target, paths, interact.as_ref())?;
+    require_host_key(target, paths, interact.as_ref())?;
 
     let mut process = Command::new("ssh");
 
@@ -1840,6 +1940,10 @@ pub fn exec(
 /// What a failed remote command means to the reader. Only ssh itself exits 255, and only then is a "Permission
 /// denied" a refused login; from the command it is a file the account may not write.
 fn exec_failure(target: &Target, code: Option<i32>, said: &str) -> String {
+    if code == Some(255) && target.route.is_some() {
+        return explain(target, said, &Mutex::new(said.to_owned()));
+    }
+
     if code == Some(255) && refused_login(said) {
         explain(target, said, &Mutex::new(said.to_owned()))
     } else if said.is_empty() {
@@ -1878,7 +1982,16 @@ fn explain(target: &Target, reason: &str, stderr: &Mutex<String>) -> String {
         said
     };
 
-    if refused_login(&said) {
+    let refused = refused_login(&said);
+    // ssh names the address it dialled, by name or by number, and this text reaches the app's page and its status: where the
+    // person's other networks are stays in the local window.
+    let said = if target.route.is_some() {
+        "at another of its addresses".to_owned()
+    } else {
+        said
+    };
+
+    if refused {
         return format!(
             "{} refused the login ({said}). Passwords and one-time codes are not supported yet: use a key or an SSH agent.",
             target.label()
@@ -1917,6 +2030,62 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg(unix)]
+    #[test]
+    fn a_route_has_a_master_of_its_own_for_each_server_it_leads_to() {
+        let control_path = |target: &Target| {
+            ssh_args(target, &paths())
+                .into_iter()
+                .find(|argument| argument.starts_with("ControlPath="))
+        };
+        let office = |address: &str| Target {
+            address: address.into(),
+            route: Some("192.168.1.20".into()),
+            ..target()
+        };
+        let paired_there = Target {
+            address: "192.168.1.20".into(),
+            ..target()
+        };
+        let (a, b) = (office("build.example.com"), office("other.example.com"));
+
+        // ssh checks no key when it joins a master, so these three must never meet at one socket.
+        assert_ne!(control_path(&a), control_path(&b));
+        assert_ne!(control_path(&a), control_path(&paired_there));
+        assert!(!same_master(&a, &b) && !same_master(&a, &paired_there));
+        // A list of other addresses names no socket: two sessions to one address share it whatever is listed.
+        assert!(same_master(
+            &a,
+            &Target {
+                alternates: vec!["192.168.1.20".into()],
+                ..a.clone()
+            }
+        ));
+
+        let args = ssh_args(&a, &paths());
+
+        assert!(args.contains(&format!("HostKeyAlias={}", target().host_spec())));
+        assert_eq!(args.last().map(String::as_str), Some("192.168.1.20"));
+    }
+
+    #[test]
+    fn a_failed_route_is_reported_without_its_address() {
+        let routed = Target {
+            route: Some("192.168.1.20".into()),
+            ..target()
+        };
+
+        for said in [
+            "ssh: connect to host 192.168.1.20 port 22: Connection refused",
+            "deploy@192.168.1.20: Permission denied (publickey).",
+        ] {
+            assert!(!exec_failure(&routed, Some(255), said).contains("192.168"));
+            assert!(
+                !explain(&routed, "ssh ended", &Mutex::new(said.to_owned())).contains("192.168")
+            );
+        }
+    }
+
     #[test]
     fn servers_with_one_destination_and_two_keys_do_not_share_a_master() {
         let control_path = |identity: Option<&str>| {

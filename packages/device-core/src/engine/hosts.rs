@@ -665,11 +665,15 @@ impl DeviceState {
 
     /// Ends a session that the connection dropped. Its master goes only when ssh gave the connection up (the
     /// network went away and the master may be wedged); a host that merely ended leaves a healthy master for the
-    /// next session to share.
+    /// next session to share. Not where the next session may take another address: nothing would end this one's master.
     pub(super) fn retire_lost(&self, link: &Arc<dyn HostLink>) {
         link.close();
 
-        if link.master_suspect() {
+        let may_move = link
+            .target()
+            .is_some_and(|target| !target.alternates.is_empty());
+
+        if may_move || link.master_suspect() {
             self.release_master(link);
         }
     }
@@ -695,7 +699,9 @@ impl DeviceState {
             .any(|other| {
                 !std::ptr::addr_eq(Arc::as_ptr(&other), Arc::as_ptr(link))
                     && other.is_alive()
-                    && other.target() == Some(target)
+                    && other
+                        .target()
+                        .is_some_and(|other| crate::ssh::same_master(other, target))
             });
 
         if !shared && !self.upgrade_running(target) {
@@ -1444,14 +1450,16 @@ impl DeviceState {
         }
 
         let interact = self.ask_user();
+        // One address for all of it.
+        let dialled = crate::ssh_route::choose_once(&target, &self.ssh.paths);
         let remote = Remote {
             interact: &interact,
             paths: &self.ssh.paths,
-            target: &target,
+            target: &dialled,
         };
         let installed = install::install(&remote, bundle, &self.ssh.root)?;
         let link = HostConnection::connect(
-            &target,
+            &dialled,
             &self.ssh.paths,
             &self.ssh.root.binary(HOST_VERSION),
             &interact,

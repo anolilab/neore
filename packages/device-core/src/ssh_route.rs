@@ -18,8 +18,11 @@ use crate::ssh::{pinned_keys, scan_keys_within, SshPaths, Target};
 pub const MAX_ALTERNATES: usize = 4;
 /// How long an address gets to accept a connection before the next one is taken: a route nobody can reach must not be felt.
 const PROBE: Duration = Duration::from_millis(1500);
-/// How long one that accepted gets to present its keys.
+/// How long one that accepted may be silent before it presents its keys, in seconds, and how long that may take in all.
 const KEY_SECONDS: u32 = 3;
+const KEY_LIMIT: Duration = Duration::from_secs(4);
+/// Addresses of one name that are tried.
+const MAX_SOCKETS: usize = 4;
 
 /// Checks and tidies a new list of other addresses for the server at `target`: each a plain address, none twice, and
 /// not the paired one.
@@ -53,8 +56,22 @@ pub fn validate(target: &Target, addresses: &[String]) -> Result<Vec<String>, St
 /// `target` with the route a connection made now should take.
 pub fn choose(target: &Target, paths: &SshPaths) -> Target {
     choose_with(target, paths, &answers, &|routed| {
-        scan_keys_within(routed, KEY_SECONDS).unwrap_or_default()
+        scan_keys_within(routed, KEY_SECONDS, KEY_LIMIT).unwrap_or_default()
     })
+}
+
+/// The one address a whole upgrade uses: the paired one while it answers, else a route. An upgrade is many logins in a row, which
+/// must not go to several addresses (each leaves a master behind), and has no other address to fall back to half-way.
+pub fn choose_once(target: &Target, paths: &SshPaths) -> Target {
+    if target.alternates.is_empty() || answers(&target.address, target.port) {
+        return Target {
+            route: None,
+            alternates: Vec::new(),
+            ..target.clone()
+        };
+    }
+
+    choose(target, paths)
 }
 
 fn choose_with(
@@ -122,15 +139,25 @@ fn answers(address: &str, port: u16) -> bool {
         );
     });
 
-    receiver
-        .recv_timeout(PROBE)
-        .unwrap_or_default()
-        .iter()
-        .any(|socket| {
-            let left = PROBE.saturating_sub(started.elapsed());
+    let sockets = receiver.recv_timeout(PROBE).unwrap_or_default();
+    let left = PROBE.saturating_sub(started.elapsed());
 
-            !left.is_zero() && TcpStream::connect_timeout(socket, left).is_ok()
-        })
+    if left.is_zero() {
+        return false;
+    }
+
+    // Side by side: a name's dead IPv6 address must not use up the time of the IPv4 one that works.
+    thread::scope(|scope| {
+        let attempts: Vec<_> = sockets
+            .iter()
+            .take(MAX_SOCKETS)
+            .map(|socket| scope.spawn(move || TcpStream::connect_timeout(socket, left).is_ok()))
+            .collect();
+
+        attempts
+            .into_iter()
+            .any(|attempt| attempt.join().unwrap_or(false))
+    })
 }
 
 #[cfg(test)]
@@ -242,6 +269,38 @@ mod tests {
         drop(listener);
         assert!(!answers("127.0.0.1", port));
         assert!(!answers("no-such-host.invalid", port));
+    }
+
+    /// A listener that greets like an ssh server and then sends a byte now and then would hold the scanner for ever.
+    #[test]
+    fn a_server_that_dribbles_its_answer_does_not_hold_the_choice() {
+        use std::io::Write;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                thread::spawn(move || {
+                    let mut stream = stream;
+                    let _ = stream.write_all(b"SSH-2.0-OpenSSH_9.9\r\n");
+
+                    while stream.write_all(b"\0").is_ok() {
+                        thread::sleep(Duration::from_millis(200));
+                    }
+                });
+            }
+        });
+
+        let started = Instant::now();
+        let dribbling = Target {
+            address: "127.0.0.1".into(),
+            port,
+            ..target(&[])
+        };
+
+        assert!(scan_keys_within(&dribbling, 1, Duration::from_secs(2)).is_err());
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     #[test]

@@ -779,5 +779,9 @@ fixed path, `status --json`, only on that click, shown in that window only).
   expected, and the next address is tried.
 - **Why it is chosen per connection.** Leaving the office ends the ssh session (three missed keep-alives, 45 s); the background
   reconnect then chooses again and lands on the tailnet or the paired address. An open connection is not moved to a better route.
+- **Why the socket has the server's name.** ssh checks no host key when it joins a master that is already up, and its `%C` token covers
+  the dialled address alone. Server B paired at `192.168.1.20` and server A with that address as its office address would share a socket,
+  and A's commands would run on B (reproduced in review with OpenSSH 10.6). `ssh-keyscan` does not help: it never checks a signature.
+- **Limits on a hostile answer.** The scanner is stopped after 4 s in all; its own `-T` is an idle limit a dribbling server resets.
 - **What it costs.** The addresses are probed at once, so dead ones cost one 1.5 s wait together; one that accepts gets 3 s for its keys.
 - ssh rewrites an unusual spelling of an IP address (`127.1`) before it looks up the key, which `HostKeyAlias` also avoids.
