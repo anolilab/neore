@@ -97,6 +97,7 @@ vi.mock("@/lib/lunora/crpc", () => {
             return {
                 skills: { functions: { getAvailableSkillTools: query("tools") } },
                 chat: {
+                    sidebar_agent: { describeArrangement: query("arrangement") },
                     connector_sign_in_request: { getConnectorSignInRequest: query("signInRequest") },
                     tool_permissions: {
                         getToolPermissionSettings: query("permissions"),
@@ -126,6 +127,44 @@ const part = (type: string, input: unknown = {}): ToolPart =>
     ({ approval: { id: "approval-1" }, input, state: "approval-requested", type }) as unknown as ToolPart;
 
 describe("tool approval card", () => {
+    it("names the chats an arrangement moves by title, and waits for the titles before it can be approved", () => {
+        const input = {
+            moves: [
+                { chatIds: ["c1", "c2"], move: "file", newCollection: { name: "Launch" } },
+                { chatIds: ["c3", "gone"], move: "snooze" },
+            ],
+        };
+        const approve = () => screen.getByRole<HTMLButtonElement>("button", { name: "Approve arrangeChats once" });
+        const { unmount } = render(<ToolApproval part={part("tool-arrangeChats", input)} />);
+
+        expect(approve().disabled).toBe(true);
+        expect(screen.getByRole("alert").textContent).toContain("could not be loaded");
+        unmount();
+
+        queries["arrangement"] = {
+            chats: [
+                { id: "c1", isLocked: false, title: "Press release" },
+                { id: "c2", isLocked: false, title: "Launch email" },
+                { id: "c3", isLocked: true, title: "" },
+            ],
+            collections: [],
+        };
+        render(<ToolApproval part={part("tool-arrangeChats", input)} />);
+
+        const list = screen.getByRole("region", { name: "Changes to your chats" });
+
+        expect(approve().disabled).toBe(false);
+        expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+            "Press release",
+            "Launch email",
+            "Locked chat",
+            "A chat that is no longer available",
+        ]);
+        expect(list.textContent).toContain("Put in a new collection, “Launch”");
+        expect(list.textContent).toContain("Snooze until you wake them");
+        delete queries["arrangement"];
+    });
+
     it("shows everything a new agent would store, and offers only Approve and Deny", () => {
         const input = { description: "Reviews diffs", instructions: "Review the diff I paste.", name: "Code reviewer", slug: "code-reviewer" };
 

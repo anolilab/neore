@@ -95,12 +95,13 @@ export const toolPermissionKey = (source: ToolSource, toolName: string, owner?: 
  * so the user sees the task before anything starts. `watchPullRequest` starts runs that wake the thread later, each one charged as a task
  * run (against `chat/dailyText` and `tasks/dailyRuns`), and `unwatchPullRequest` stops them (text from a pull request must not be able to silence the person's own watch). `replyToReviewComment`, `rerunFailedChecks` and `editPullRequest` act on a pull request
  * as the user (`mergePullRequest` asks every time: it needs a person; so does `signInWithSavedLogin`, which types a saved
- * password for them). Headless callers lose them
+ * password for them). `arrangeChats` moves the person's own chats out of their list, so they see which first. Headless callers lose them
  * (`ask` degrades to `off`), which is intended — except a sub-agent's own
  * delegation, which inherits the consent its parent call was given
  * (`sub-agents/execute.ts`).
  */
 export const BUILTIN_TOOLS_ASK_BY_DEFAULT: ReadonlySet<string> = new Set([
+    "arrangeChats",
     "askUser",
     "canvasAI",
     "createAgent",

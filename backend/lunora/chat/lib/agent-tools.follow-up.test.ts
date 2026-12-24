@@ -24,7 +24,9 @@ vi.mock("./tool-builder", () => {
             };
         },
         listBuiltInTools: () => [
+            { available: true, category: "interaction", name: "arrangeChats" },
             { available: true, category: "interaction", name: "createAgent" },
+            { available: true, category: "interaction", name: "listChats" },
             { available: true, category: "interaction", name: "scheduleFollowUp" },
             { available: true, category: "codingAgent", name: "delegateToSubAgent" },
         ],
@@ -55,6 +57,7 @@ const TOOL = "scheduleFollowUp";
 /** What `chat_follow_ups:followUpOffered` answers; `"fail"` throws. */
 let offered: boolean | "fail";
 let agentOffered: boolean;
+let sidebarOffered: boolean;
 let reads: unknown[];
 let overrides: Record<string, string>;
 
@@ -76,6 +79,9 @@ const ctx = () =>
                     }
 
                     return offered;
+                }
+                case "chat_sidebar_agent:sidebarToolsOffered": {
+                    return sidebarOffered;
                 }
                 case "chat_tool_permissions:getLowRiskApprovalContext": {
                     return false;
@@ -113,6 +119,7 @@ const offeredTo = async (options: Partial<Parameters<typeof buildAgentTools>[1]>
 beforeEach(() => {
     offered = true;
     agentOffered = false;
+    sidebarOffered = false;
     reads = [];
     overrides = {};
 });
@@ -192,6 +199,21 @@ describe("the follow-up tool is absent from every run nobody is at, even when th
         const { tools } = await build({ headless: true, snapshot: { mcpServerNames: [], toolNames: ["dateTime", TOOL] }, threadId: "thread-1" });
 
         expect(Object.keys(tools)).toStrictEqual(["dateTime"]);
+    });
+});
+
+describe("the sidebar tools", () => {
+    it("are offered on a positive read only: the list runs, the arrangement asks", async () => {
+        expect(await offeredTo({ skillTools: { additionalTools: ["listChats", "arrangeChats"] }, threadId: "thread-1" })).not.toContain("listChats");
+
+        sidebarOffered = true;
+
+        const { requiresApproval, tools } = await build({ threadId: "thread-1" });
+
+        expect(Object.keys(tools)).toEqual(expect.arrayContaining(["arrangeChats", "listChats"]));
+        expect(requiresApproval).toContain("arrangeChats");
+        expect(requiresApproval).not.toContain("listChats");
+        expect(await offeredTo({ headless: true, threadId: "thread-1" })).not.toContain("listChats");
     });
 });
 

@@ -35,6 +35,18 @@ const PROCEDURE_ID_SHAPE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 const listed = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
 const RULES: Record<PrivateTool, Rule> = {
+    // The input names chats by id and may name a new collection, the owner's own wording: it is stored empty. The result holds ids,
+    // counts and reasons; the reason of a refused collection can repeat no name.
+    arrangeChats: {
+        chat: "requested",
+        holdsPrivateText: () => false,
+        input: () => {
+            return { moves: [] };
+        },
+        refusal: () => {
+            return { createdCollectionIds: [], moved: 0, problem: "The chat is no longer the person's alone.", refused: [], status: "refused" };
+        },
+    },
     // The call's input is the text of the owner's agent: it is stored empty. A refusal's reason can repeat part of it (the slug), so
     // it is replaced; a created result holds an id, never text, and stays.
     createAgent: {
@@ -74,6 +86,17 @@ const RULES: Record<PrivateTool, Rule> = {
                 ...(deletedCount > 0 && { deletedCount, withheldBecause: why as WithheldReason }),
                 ...Object.fromEntries(counts),
             };
+        },
+    },
+    // The titles of the owner's other chats and the names of their collections; the text a call looked for can repeat one.
+    listChats: {
+        chat: "requested",
+        holdsPrivateText: (output) => listed(output.chats) || listed(output.collections),
+        input: () => {
+            return {};
+        },
+        refusal: () => {
+            return { chats: [], collections: [], truncated: false, unavailable: "not_private" };
         },
     },
     // The steps are the only private text. A call keeps its argument only when it is an id (what the run's list shows), never

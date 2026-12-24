@@ -15,8 +15,9 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
  * `scheduleFollowUp` creates something that runs later, only on the card its owner approves: a routine must never create a routine.
  * `createAgent` stores instructions for later runs, only on the card its owner approves. `linkIssue` puts a link the owner will
  * click into their chat, and with nobody there its address could come from any page the run read.
+ * `listChats` and `arrangeChats` read and move the chats of the owner's sidebar, for the owner who asked.
  */
-export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["createAgent", "forget", "linkIssue", "remember", "scheduleFollowUp"]);
+export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["arrangeChats", "createAgent", "forget", "linkIssue", "listChats", "remember", "scheduleFollowUp"]);
 
 /**
  * Built-ins that answer with the user's private data only in a chat that is theirs alone, each by its own check when it
@@ -25,8 +26,10 @@ export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["createA
  * refusal there.
  */
 export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = [
+    "arrangeChats",
     "createAgent",
     "forget",
+    "listChats",
     "procedure_read",
     "remember",
     "scheduleFollowUp",

@@ -39,6 +39,7 @@ import imageEditingTool from "./image-editing";
 import imageGenerationTool from "./image-generation";
 import imageSearchTool from "./image-search";
 import knowledgeSearchTool from "./knowledge-search";
+import { arrangeChatsTool, listChatsTool } from "./arrange-chats";
 import { linkIssueTool } from "./link-issue";
 import { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
 import movieTvSearchTool from "./movie-tv-search";
@@ -114,6 +115,7 @@ export { default as imageEditingTool } from "./image-editing";
 export { default as imageGenerationTool } from "./image-generation";
 export { default as imageSearchTool } from "./image-search";
 export { default as knowledgeSearchTool } from "./knowledge-search";
+export { arrangeChatsTool, listChatsTool } from "./arrange-chats";
 export { linkIssueTool } from "./link-issue";
 export type { GeocodingResult, NearbyPlace } from "./map-tools";
 export { findPlaceTool, nearbyPlacesSearchTool } from "./map-tools";
@@ -208,6 +210,7 @@ export enum ToolName {
     CoinOhlc = "coinOhlc",
     CompanySearch = "companySearch",
     // Proposing a reusable agent (a skill)
+    ArrangeChats = "arrangeChats",
     CreateAgent = "createAgent",
 
     CreateDesign = "createDesign",
@@ -249,6 +252,7 @@ export enum ToolName {
     KnowledgeSearch = "knowledgeSearch",
     // Linking the chat to the issue it works on
     LinkIssue = "linkIssue",
+    ListChats = "listChats",
     ListCurrencies = "listCurrencies",
 
     ListLanguages = "listLanguages",
@@ -374,7 +378,9 @@ export const getAllTools = () => {
         [ToolName.CoinDataByContract]: coinDataByContractTool,
         [ToolName.CoinOhlc]: coinOhlcTool,
         [ToolName.CompanySearch]: companySearchTool,
+        [ToolName.ArrangeChats]: arrangeChatsTool,
         [ToolName.CreateAgent]: createAgentTool,
+        [ToolName.ListChats]: listChatsTool,
         [ToolName.CreateDesign]: createDesignTool,
         [ToolName.CreateDocument]: createDocumentTool,
         [ToolName.CreatePresentation]: createPresentationTool,
