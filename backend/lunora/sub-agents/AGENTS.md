@@ -43,7 +43,9 @@
 - **A one-shot run can wait on an approval request** (`awaiting`, `markRunAwaiting`): it keeps its fan-out slot,
   and its deadline (`reapAt`) is the request's own expiry, when its reaper (`reapRun`, `oneShotReapDue`) fails it with
   `SUB_AGENT_APPROVAL_EXPIRED_MESSAGE`. A waiting run counts as active: a parent's Stop ends it, and every one-shot end
-  denies the run's own open requests (`closeChildApprovals`, waited or not); `markRunAwaiting` closes the requests of a
+  denies the run's own open requests (`closeChildApprovals`, waited or not) and, when no request is left open on the child's thread, clears whatever
+  `awaitingInput` it holds, a `"question"` too, decided from the open rows alone, never from the child's latest turn (a question the
+  owner was asked in the child's own chat has its own open row, so it stays); `markRunAwaiting` closes the requests of a
   run that ended while recording them, or whose requests a later message moved past. Once a run has waited the beat watch
   stops (its continuation does not beat); `reapOverdueWaits` in `shardSweeps()` reaps an `awaiting` run whose reaper
   was lost (`by_status_and_reapAt`).

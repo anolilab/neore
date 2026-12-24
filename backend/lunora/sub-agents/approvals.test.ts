@@ -124,6 +124,20 @@ const pendingRequests = async (): Promise<any[]> =>
                 .withIndex("by_threadId_status_createdAt", (q: any) => q.eq("threadId", childId).eq("status", "pending"))
                 .collect(),
     );
+/** A question the owner was asked in the child's own chat: a request of its own on the child's thread, not the run's. */
+const askOwnerInChildChat = async (): Promise<void> => {
+    await run(async (context) => {
+        await context.db.patch("threads", childId as Id<"threads">, { awaitingInput: "question" });
+        await context.db.insert("toolApprovalRuns", {
+            approvalId: "approval-owner-question",
+            config: { ...CONFIG(), subAgentRunId: undefined },
+            createdAt: Date.now(),
+            status: "pending",
+            threadId: childId,
+            userId: OWNER,
+        });
+    });
+};
 const answer = async (approvalId: string, decision: string): Promise<unknown> =>
     await as(OWNER).mutation(respondToToolApproval as never, { approvalId, decision, threadId: childId } as never);
 const continuations = () => jobsQueueMessages.filter((message) => message.body.functionPath.includes("continueAfterToolApproval"));
@@ -282,6 +296,10 @@ describe("a child that stopped on a request", () => {
         ["clears the child's approval wait", "approval", undefined],
         ["leaves the child's open question alone", "question", "question"],
     ] as const)("closes its requests when a later message moved the thread past them, and %s", async (_case, before, after) => {
+        if (before === "question") {
+            await askOwnerInChildChat();
+        }
+
         await run(async (context) => {
             await context.db.patch("threads", childId, { awaitingInput: before });
             await context.db.insert("messages", {
@@ -297,7 +315,10 @@ describe("a child that stopped on a request", () => {
 
         expect(await run(async (context) => await markRunAwaiting(context, runId))).toBe(false);
         expect(await runStatus()).toBe("cancelled");
-        expect(await pendingRequests()).toHaveLength(0);
+        // Only the run's own requests close: the owner's question, when there is one, stays open.
+        const stillOpen = await pendingRequests();
+
+        expect(stillOpen.map((row) => row.approvalId)).toStrictEqual(after === undefined ? [] : ["approval-owner-question"]);
 
         const child = await run(async (context) => await context.db.get("threads", childId));
 
@@ -490,7 +511,7 @@ describe("answering a waiting child's request", () => {
     });
 
     it("leaves a question the owner was asked in the child's own chat as what it waits on when the owner answers the run", async () => {
-        await run(async (context) => await context.db.patch("threads", childId, { awaitingInput: "question" }));
+        await askOwnerInChildChat();
         await answer(APPROVAL_ID, "approve");
 
         const child = await run(async (context) => await context.db.get("threads", childId));
@@ -984,10 +1005,125 @@ describe("a child that asks its owner a question", () => {
         });
     });
 
+    it("leaves no marker when a message saved in the child ends a question-only wait", async () => {
+        await saveQuestion({ choices: ["Staging", "Production"], question: "Which environment?" });
+        await pause(QUESTION_ID, "question");
+        expect(await childThread()).toMatchObject({ awaitingInput: "question" });
+
+        // A send saved but refused after its save (a goal refused, a lock that landed) never sets the thread running, so it writes nothing
+        // to the thread's state: only the run's end can release the marker.
+        await run(async (context) => {
+            await context.db.insert("messages", {
+                message: { content: "Never mind.", role: "user" },
+                order: 3,
+                status: "success",
+                stepOrder: 0,
+                threadId: childId,
+                tool: false,
+                userId: OWNER,
+            });
+        });
+        await internalCall(afterOwnerMessage, { threadId: childId });
+
+        expect(await runStatus()).toBe("cancelled");
+        expect(await pendingRequests()).toHaveLength(0);
+        expect(await childThread()).not.toHaveProperty("awaitingInput");
+    });
+
+    it("keeps the owner's own question through a stop of the parent, with its own request open", async () => {
+        await saveQuestion({ choices: ["Staging", "Production"], question: "Which environment?" });
+        await pause(QUESTION_ID, "question");
+        await askOwnerInChildChat();
+
+        expect(await as(OWNER).mutation(cancelRun as never, { runId } as never)).toStrictEqual({ cancelled: true });
+
+        const stillOpen = await pendingRequests();
+
+        expect(stillOpen.map((row) => row.approvalId)).toStrictEqual(["approval-owner-question"]);
+        expect(await childThread()).toMatchObject({ awaitingInput: "question" });
+    });
+
+    describe("when a question and a tool wait together and the owner answers the tool first", () => {
+        const TOOL_APPROVAL_ID = "approval-tool";
+
+        /** One step asked a question and a tool at once (rows as `runHeadlessAgent` records them for one pause). */
+        const pauseOnQuestionAndTool = async (awaitingInput: "approval" | "question"): Promise<void> => {
+            await saveQuestion({ choices: ["Staging", "Production"], question: "Which environment?" });
+            await run(async (context) => {
+                const rows = await context.db
+                    .query("messages")
+                    .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", childId))
+                    .collect();
+                const assistant = rows.find((row: any) => row.order === 2);
+
+                await context.db.patch("messages", assistant._id, {
+                    message: {
+                        ...assistant.message,
+                        content: [
+                            ...assistant.message.content,
+                            { input: { path: "/tmp/old.txt" }, toolCallId: "call-tool", toolName: TOOL, type: "tool-call" },
+                            { approvalId: TOOL_APPROVAL_ID, toolCallId: "call-tool", type: "tool-approval-request" },
+                        ],
+                    },
+                });
+            });
+            await internalCall(recordPendingToolApprovals, {
+                approvalIds: [QUESTION_ID, TOOL_APPROVAL_ID],
+                askUserApprovalIds: [QUESTION_ID],
+                awaitingInput,
+                config: { ...CONFIG(), toolNames: ["askUser", TOOL] },
+                subAgentResumedWith: 0,
+                threadId: childId,
+                userId: OWNER,
+            });
+        };
+
+        /** The continuation's step after the owner's answer, then its end handed to the run. */
+        const continuationEnds = async (): Promise<void> => {
+            const answerId = await run(
+                async (context) =>
+                    await context.db.insert("messages", {
+                        message: { content: [{ text: "Done.", type: "text" }], role: "assistant" },
+                        order: 3,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId: childId,
+                        tool: false,
+                        userId: OWNER,
+                    }),
+            );
+            const { reapAt } = await runRow();
+
+            expect(await internalCall(completeResumedRun, { messageIds: [answerId], outcome: { kind: "succeeded" }, resumedWith: reapAt, runId })).toBe(true);
+        };
+
+        it("leaves the child waiting on nothing once the run ended", async () => {
+            // A pause that holds a question and a tool is marked an approval (`runHeadlessAgent`).
+            await pauseOnQuestionAndTool("approval");
+            await answer(TOOL_APPROVAL_ID, "approve");
+            await continuationEnds();
+
+            expect(await runStatus()).toBe("succeeded");
+            expect(await pendingRequests()).toHaveLength(0);
+            expect(await childThread()).not.toHaveProperty("awaitingInput");
+        });
+
+        it("keeps a question the owner was asked in the child's own chat when the run ends", async () => {
+            await pauseOnQuestionAndTool("approval");
+            await askOwnerInChildChat();
+
+            await answer(TOOL_APPROVAL_ID, "approve");
+            await continuationEnds();
+
+            expect(await runStatus()).toBe("succeeded");
+            expect(await childThread()).toMatchObject({ awaitingInput: "question" });
+        });
+    });
+
     it("still keeps a question the owner was asked in the child's own chat when an approval is answered", async () => {
         await saveQuestion({ path: "/tmp/x" }, { approvalId: NEXT_ID, toolName: TOOL });
         await pause(NEXT_ID, "approval");
-        await run(async (context) => await context.db.patch("threads", childId as Id<"threads">, { awaitingInput: "question" }));
+        await askOwnerInChildChat();
         await as(OWNER).mutation(respondToToolApproval as never, { approvalId: NEXT_ID, decision: "approve", threadId: childId } as never);
 
         expect(await childThread()).toMatchObject({ awaitingInput: "question", status: "running" });
