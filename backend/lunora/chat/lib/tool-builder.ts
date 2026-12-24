@@ -48,6 +48,7 @@ import {
     imageSearchTool,
     isToolAvailable,
     knowledgeSearchTool,
+    linkIssueTool,
     listCurrenciesTool,
     listLanguagesTool,
     messageWorkerTool,
@@ -410,6 +411,8 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
 
     // Knowledge Base Tools
     [ToolName.KnowledgeSearch]: knowledgeSearchTool,
+    // In no mode's list: a run offers it only to a chat it may write to (`agent-tools.ts`).
+    [ToolName.LinkIssue]: linkIssueTool,
     [ToolName.ListCurrencies]: listCurrenciesTool,
     [ToolName.ListLanguages]: listLanguagesTool,
     [ToolName.MergePullRequest]: mergePullRequestTool,
@@ -532,6 +535,7 @@ const TOOLS_BY_CATEGORY = {
         ToolName.ScheduleFollowUp,
         ToolName.CreateAgent,
     ],
+    issue: [ToolName.LinkIssue],
     knowledge: [ToolName.KnowledgeSearch],
     location: [ToolName.FindPlace, ToolName.NearbyPlacesSearch, ToolName.Weather],
     memory: [ToolName.SearchMemory, ToolName.SearchPastChats, ToolName.Remember, ToolName.Forget],

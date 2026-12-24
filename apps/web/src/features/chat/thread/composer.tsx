@@ -120,7 +120,7 @@ interface ComposerProps {
      * Override submit to fan-out to all child threads (used by comparison parent).
      * When set, normal sendMessage/sendComparisonMessage are bypassed.
      */
-    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<void>;
+    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<boolean | undefined>;
     /** Custom placeholder for the text input (e.g. "Ask 2 models anything...") */
     placeholder?: string;
     /** A split pane's composer remounts on every focus change, so its initial message is written once per chat. */
@@ -251,7 +251,7 @@ const ComposerInputWrapper: FC<{
     inputRef?: RefObject<ComposerInputRef | null>;
     onOpenDraw?: () => void;
     onSubmit: () => void;
-    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<void>;
+    onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<boolean | undefined>;
     placeholder?: string;
     /** Whether the suggested next prompt may show here: text chats only. */
     suggestPrompt?: boolean;

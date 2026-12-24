@@ -431,6 +431,11 @@ export const recordGoalVerdict = internalMutation
             return await end("stopped", "error");
         }
 
+        // The owner archived the chat during the round: another one would set it `running` again.
+        if (thread.status === "archived") {
+            return await end("stopped", "user");
+        }
+
         const account = await loadTaskAccount(ctx, goal.userId);
 
         if (taskAccessProblem(account) || !account || (await isAccountDeletionUnderway(ctx, goal.userId))) {

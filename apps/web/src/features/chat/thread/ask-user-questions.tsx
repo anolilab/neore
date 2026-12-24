@@ -79,8 +79,9 @@ export const AskUserAnswerList: FC<{ entries: ReadonlyArray<AskUserAnswerEntry> 
 
     return (
         <ul className="mt-2 flex flex-col gap-2">
-            {entries.map((entry) => (
-                <li className="surface-well rounded-lg px-3 py-2 text-sm" key={entry.question}>
+            {entries.map((entry, index) => (
+                // Two fields of one form may carry the same words. The list never changes its order.
+                <li className="surface-well rounded-lg px-3 py-2 text-sm" key={`${String(index)}:${entry.question}`}>
                     <p className="text-muted-foreground text-xs whitespace-pre-wrap">{entry.question}</p>
                     <p className="whitespace-pre-wrap">
                         <span className="sr-only">{t`Your answer:`} </span>

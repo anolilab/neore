@@ -40,6 +40,7 @@ vi.mock("../tools", () => {
         "imageGeneration",
         "imageSearch",
         "knowledgeSearch",
+        "linkIssue",
         "listCurrencies",
         "listLanguages",
         "mergePullRequest",

@@ -25,11 +25,9 @@ import AskAsideShortcutListener from "@/features/chat/aside/ask-aside-shortcut-l
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { useChatActions, useChatIsEmpty, useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
 import type { ThreadData } from "@/features/chat/core/context/chat-context-types";
-import useComparisonChat from "@/features/chat/core/hooks/use-comparison-chat";
-import type { PendingAttachment } from "@/features/chat/core/stores/chat-ui-store";
+import useComparisonParentSubmit from "@/features/chat/core/hooks/use-comparison-parent-submit";
 import type { ComposerMode } from "@/features/chat/core/stores/model-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
-import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import ForwardSelectionBar from "@/features/chat/forward/forward-selection-bar";
 import ChatImageGallery from "@/features/chat/image-gallery/chat-image-gallery";
 import { useImageGalleryStore } from "@/features/chat/image-gallery/image-gallery-store";
@@ -215,17 +213,8 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
     // A background pane leaves the shared model store alone; focus brings it back, after the focused pane's load.
     useComparisonModelSync({ active: composerActive, branches: comparisonBranches });
 
-    // Comparison hook for fan-out sends on the parent thread
-    const { sendToExistingChildren } = useComparisonChat({ jwtToken });
-
     // Submit handler for the comparison parent composer: fans message to all children
-    const handleComparisonParentSubmit = async (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => {
-        const children = comparisonBranches.map((b) => {
-            return { model: b.model, threadId: b.threadId };
-        });
-
-        await sendToExistingChildren(text, children, attachments, draftFrom);
-    };
+    const handleComparisonParentSubmit = useComparisonParentSubmit(jwtToken, comparisonBranches);
 
     // Get mode from thread data (source of truth) or store (for new threads or user changes)
     const storeNewThreadMode = useModelStore((state) => state.newThreadMode);

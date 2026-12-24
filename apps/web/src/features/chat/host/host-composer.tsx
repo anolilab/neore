@@ -43,6 +43,7 @@ import HostFork from "./host-fork";
 import { agentAdvertisesFork, hostForkRefusal } from "./host-fork-command";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
+import HostQuestions from "./host-questions";
 import type { HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
 import {
     canEditQueued,
@@ -1200,6 +1201,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     ))}
                 </ul>
             )}
+            <HostQuestions agent={agentLabel} running={running} threadId={threadId} unlockProof={unlockProof} />
             <DiffCommentsDraft threadId={threadId} />
             {status === "starting" && (
                 <p aria-live="polite" className="text-muted-foreground flex items-center gap-2 text-sm" role="status">

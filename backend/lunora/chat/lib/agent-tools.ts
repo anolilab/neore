@@ -334,13 +334,13 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // skill's extra tool is not in the mode's set, and the narrowing below keeps
     // this from ever exceeding the snapshot). Unavailable tools are never added.
     const availableBuiltIns = new Set(listBuiltInTools().flatMap((tool) => (tool.available ? [tool.name as string] : [])));
-    // A skill never adds the pull request tools: they join a run only through the link check below (a snapshot rebuild
-    // keeps the ones its run had, and each tool checks the thread again when it runs).
+    // A skill never adds the pull request tools or `linkIssue`: they join a run only through the thread checks below (a
+    // snapshot rebuild keeps the ones its run had, and each tool checks the thread again when it runs).
     // Nor the owner-chat tools: they join only on a positive read below (`offeredOwnerChatTools`), never because a skill or a
     // snapshot names them.
-    const baseExtraBuiltIns = (snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name))).filter(
-        (name) => !OWNER_CHAT_TOOLS.has(name),
-    );
+    const baseExtraBuiltIns = (
+        snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name) && name !== ToolName.LinkIssue)
+    ).filter((name) => !OWNER_CHAT_TOOLS.has(name));
     const linkThreadId = threadId ?? deviceThreadId;
 
     // The cap is read beside the reads that do not depend on it. Under `off` every tool is removed, so no quick-check, MCP,
@@ -393,7 +393,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const [allMcpServers, overrides, timedGrants] = await preferences;
 
     const selectionRead = readBotToolSelection(ctx, botLookup, userId);
-    const [quickCheckOn, connectorRun, pullRequestTools, threadRead, runToolSelection, ownerChatTools, projectChoice, threadOff, runCeiling] =
+    const [quickCheckOn, connectorRun, pullRequestTools, issueTools, threadRead, runToolSelection, ownerChatTools, projectChoice, threadOff, runCeiling] =
         await Promise.all([
             // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
             // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
@@ -449,6 +449,17 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
 
                           return [];
                       }),
+            // `linkIssue` joins the threads the pull request tools may run in, with or without a linked pull request.
+            snapshot || linkThreadId === undefined
+                ? []
+                : ctx
+                      .runQuery(internal.source_control.issue_agent.issueLinkAllowed, { threadId: linkThreadId, userId })
+                      .then((allowed) => (allowed ? [ToolName.LinkIssue] : []))
+                      .catch((error: unknown) => {
+                          toolsLogger.warn("[TOOLS] Issue link eligibility unavailable:", error);
+
+                          return [];
+                      }),
             // A headless run ignores the thread's mode, so it does not read it. A failed read fails closed (supervised) even for a
             // thread with no stored mode: the read cannot tell, and restoring the automatic defaults could undo a mode the owner chose.
             headless || modeThreadId === undefined
@@ -485,7 +496,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const effectiveUnattendedMode = runCeiling === "supervised" ? ("supervised" as const) : unattendedMode;
 
     const botToolSelection = runToolSelection?.selection ?? null;
-    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...ownerChatTools].filter((name) => availableBuiltIns.has(name));
+    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...issueTools, ...ownerChatTools].filter((name) => availableBuiltIns.has(name));
     const builtInTools = withAdmittedBuiltIns(
         getToolsForModelAndMode(model, searchMode, extraBuiltIns.length > 0 ? { additionalTools: extraBuiltIns } : undefined, { autoMediaEnrichment }),
         admittedRun,

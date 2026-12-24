@@ -72,6 +72,15 @@ pub fn is_slides(mime: &str) -> bool {
     mime == PPTX
 }
 
+/// Whether xberg may read a document of this type with its presentation reader:
+/// a PowerPoint type (the macro, slide show and template ones too), or one it
+/// sniffs from the bytes.
+pub fn may_be_slides(mime: &str) -> bool {
+    mime.starts_with("application/vnd.openxmlformats-officedocument.presentationml.")
+        || mime.starts_with("application/vnd.ms-powerpoint")
+        || mime == "application/octet-stream"
+}
+
 /// The MIME type xberg should parse a document as: the `Content-Type` without
 /// parameters, lower-cased, `application/octet-stream` when absent.
 pub fn normalize_mime(header: Option<&str>) -> String {
@@ -354,6 +363,24 @@ mod tests {
         assert!(!is_paged(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         ));
+    }
+
+    #[test]
+    fn gates_every_type_the_presentation_reader_takes() {
+        for mime in [
+            PPTX,
+            "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+            "application/vnd.openxmlformats-officedocument.presentationml.template",
+            "application/vnd.ms-powerpoint.presentation.macroenabled.12",
+            "application/vnd.ms-powerpoint.template.macroenabled.12",
+            "application/octet-stream",
+        ] {
+            assert!(may_be_slides(mime), "{mime}");
+        }
+
+        for mime in [PDF, DOCX, "application/zip", "text/plain"] {
+            assert!(!may_be_slides(mime), "{mime}");
+        }
     }
 
     #[test]

@@ -1511,8 +1511,8 @@ describe("a host turn", () => {
             expect(await inbox()).toHaveLength(1);
         });
 
-        // Known limit, pinned: the pause is judged by the request that opened it. r1 answered, r2 still waiting inside the grace period.
-        it("writes no row when the request that opened the pause is answered while another still waits", async () => {
+        // The pause is judged by what still waits in it: r1 answered, r2 still waiting after the grace period.
+        it("still writes the row when the request that opened the pause is answered while another waits", async () => {
             const { device, threadId } = await openPause();
 
             await turn(device, threadId, "t1", 2, [ask("r2")]);
@@ -1520,7 +1520,7 @@ describe("a host turn", () => {
             await graceElapses();
 
             expect(await streamField("t1", "hostPendingPermissions")).toEqual(["r2"]);
-            expect(await inbox()).toHaveLength(0);
+            expect(await inbox()).toHaveLength(1);
         });
 
         it("writes one job when the same post is delivered again, and when a post is replayed with new events after it", async () => {
