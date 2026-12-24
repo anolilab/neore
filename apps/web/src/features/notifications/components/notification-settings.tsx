@@ -127,7 +127,8 @@ const NotificationSettings: FC = () => {
     const setChatFinishedToast = useMutation(chatToastOptions);
     const setChatFailedToast = useMutation(chatToastOptions);
     const setChatInputToast = useMutation(chatToastOptions);
-    const chatToastMutation = (event: ChatToastEvent, observer: typeof setChatFinishedToast): SettingMutation => {
+    // The push switches below use the same events, and the same shape of write.
+    const eventMutation = (event: ChatToastEvent, observer: typeof setChatFinishedToast): SettingMutation => {
         return {
             isPending: observer.isPending,
             mutate: (variables, options) => observer.mutate({ enabled: variables.enabled, event }, options),
@@ -140,22 +141,33 @@ const NotificationSettings: FC = () => {
     };
     const chatFinishedToast = useOptimisticSetting(
         userSettings.data?.chatFinishedToastEnabled,
-        chatToastMutation("finished", setChatFinishedToast),
+        eventMutation("finished", setChatFinishedToast),
         chatToastMessages,
         true,
     );
     const chatFailedToast = useOptimisticSetting(
         userSettings.data?.chatFailedToastEnabled,
-        chatToastMutation("failed", setChatFailedToast),
+        eventMutation("failed", setChatFailedToast),
         chatToastMessages,
         true,
     );
-    const chatInputToast = useOptimisticSetting(
-        userSettings.data?.chatInputToastEnabled,
-        chatToastMutation("input", setChatInputToast),
-        chatToastMessages,
-        true,
-    );
+    const chatInputToast = useOptimisticSetting(userSettings.data?.chatInputToastEnabled, eventMutation("input", setChatInputToast), chatToastMessages, true);
+
+    // Which events push, for the whole account: a browser, a phone or the desktop shell. Each defaults on, like the toasts, and
+    // keeps its own mutation observer for the same reason. They are not tied to this browser's subscription, so they stay usable
+    // while it is off: the phone and the desktop shell follow them too.
+    const pushEventOptions = crpc.notifications.push_event_settings.setPushEventEnabled.mutationOptions();
+    const setPushFinished = useMutation(pushEventOptions);
+    const setPushFailed = useMutation(pushEventOptions);
+    const setPushInput = useMutation(pushEventOptions);
+    const pushEventMessages = {
+        error: t`Could not save the alert setting.`,
+        off: t`Alert turned off`,
+        on: t`Alert turned on`,
+    };
+    const pushFinished = useOptimisticSetting(userSettings.data?.pushFinishedEnabled, eventMutation("finished", setPushFinished), pushEventMessages, true);
+    const pushFailed = useOptimisticSetting(userSettings.data?.pushFailedEnabled, eventMutation("failed", setPushFailed), pushEventMessages, true);
+    const pushInput = useOptimisticSetting(userSettings.data?.pushInputEnabled, eventMutation("input", setPushInput), pushEventMessages, true);
 
     const pushAvailable = Boolean(config?.publicKey) && support === "supported";
     const dailyBrief = useOptimisticSetting(userSettings.data?.dailyBriefEnabled, setDailyBrief, {
@@ -267,6 +279,51 @@ const NotificationSettings: FC = () => {
                     descriptionId="push-notifications-hint"
                     htmlFor="push-notifications"
                     title={t`Push notifications on this browser`}
+                />
+                <SettingsRow
+                    control={
+                        <Switch
+                            aria-describedby="push-finished-hint"
+                            checked={chatToastsLoaded && pushFinished.checked}
+                            disabled={pushFinished.disabled || !chatToastsLoaded}
+                            id="push-finished"
+                            onCheckedChange={pushFinished.onCheckedChange}
+                        />
+                    }
+                    description={t`Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything.`}
+                    descriptionId="push-finished-hint"
+                    htmlFor="push-finished"
+                    title={t`Alert when work finishes`}
+                />
+                <SettingsRow
+                    control={
+                        <Switch
+                            aria-describedby="push-failed-hint"
+                            checked={chatToastsLoaded && pushFailed.checked}
+                            disabled={pushFailed.disabled || !chatToastsLoaded}
+                            id="push-failed"
+                            onCheckedChange={pushFailed.onCheckedChange}
+                        />
+                    }
+                    description={t`Alert on your devices when a chat reply, task or run fails.`}
+                    descriptionId="push-failed-hint"
+                    htmlFor="push-failed"
+                    title={t`Alert when something fails`}
+                />
+                <SettingsRow
+                    control={
+                        <Switch
+                            aria-describedby="push-input-hint"
+                            checked={chatToastsLoaded && pushInput.checked}
+                            disabled={pushInput.disabled || !chatToastsLoaded}
+                            id="push-input"
+                            onCheckedChange={pushInput.onCheckedChange}
+                        />
+                    }
+                    description={t`Alert on your devices when a chat waits for your answer, your approval or a secret.`}
+                    descriptionId="push-input-hint"
+                    htmlFor="push-input"
+                    title={t`Alert when something needs you`}
                 />
                 <SettingsRow
                     control={

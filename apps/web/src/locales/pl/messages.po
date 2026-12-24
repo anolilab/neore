@@ -3818,6 +3818,34 @@ msgstr "Albański"
 msgid "Albanian (Albania)"
 msgstr "Albański (Albania)"
 
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert on your devices when a chat reply, task or run fails."
+msgstr "Powiadamiaj na Twoich urządzeniach, gdy odpowiedź w czacie, zadanie lub uruchomienie zakończy się błędem."
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert on your devices when a chat waits for your answer, your approval or a secret."
+msgstr "Powiadamiaj na Twoich urządzeniach, gdy czat czeka na Twoją odpowiedź, zatwierdzenie lub sekret."
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert turned off"
+msgstr "Powiadomienie wyłączone"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert turned on"
+msgstr "Powiadomienie włączone"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert when something fails"
+msgstr "Powiadamiaj o błędach"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert when something needs you"
+msgstr "Powiadamiaj, gdy coś Cię potrzebuje"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Alert when work finishes"
+msgstr "Powiadamiaj o zakończeniu pracy"
+
 #: src/features/marketing/data/models-data.ts
 msgid "Alibaba"
 msgstr "Alibaba"
@@ -4679,6 +4707,10 @@ msgstr "Obowiązuje"
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx
 msgid "Applies to"
 msgstr "Dotyczy"
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Applies to push, phone and desktop alerts on every device of this account. The bell still lists everything."
+msgstr "Dotyczy powiadomień push, na telefonie i na pulpicie na każdym urządzeniu tego konta. Dzwonek nadal wyświetla wszystko."
 
 #: src/features/canvas/canvas-panel.tsx
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx
@@ -10326,6 +10358,10 @@ msgstr "Nie udało się ponowić próby. Spróbuj ponownie."
 #: src/features/onboarding/components/setup-checklist.tsx
 msgid "Could not save that choice. Try again."
 msgstr "Nie udało się zapisać tego wyboru. Spróbuj ponownie."
+
+#: src/features/notifications/components/notification-settings.tsx
+msgid "Could not save the alert setting."
+msgstr "Nie udało się zapisać ustawienia powiadomień."
 
 #: src/features/settings/components/chat/bot-skills-dialog.tsx
 msgid "Could not save the bot's skills and home project."

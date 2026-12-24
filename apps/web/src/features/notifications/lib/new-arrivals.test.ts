@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { findNewArrivals, nativeAlertOptions, pickAlertArrival } from "./new-arrivals";
+import { findNewArrivals, nativeAlertOptions, pickAlertArrival, wantedArrivals } from "./new-arrivals";
 
 const ABC = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const OTHER = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
@@ -68,5 +68,33 @@ describe("nativeAlertOptions", () => {
 
     it("passes no path for a notification without a link", () => {
         expect(nativeAlertOptions({ _id: "n1", type: "tool_approval" }, undefined).path).toBeUndefined();
+    });
+});
+
+describe("wantedArrivals", () => {
+    const finished = { outcome: "success" as const, type: "task" as const };
+    const failed = { outcome: "failure" as const, type: "task" as const };
+    const approval = { type: "tool_approval" as const };
+    const brief = { type: "daily_brief" as const };
+
+    it("keeps everything while the settings are unknown or never chosen", () => {
+        expect(wantedArrivals([finished, failed, approval, brief], undefined)).toHaveLength(4);
+        expect(wantedArrivals([finished, failed, approval, brief], {})).toHaveLength(4);
+    });
+
+    it("drops only the event that is switched off, and never an approval because finished is off", () => {
+        expect(wantedArrivals([finished, failed, approval, brief], { pushFinishedEnabled: false })).toStrictEqual([failed, approval, brief]);
+        expect(wantedArrivals([finished, failed, approval, brief], { pushInputEnabled: false })).toStrictEqual([finished, failed, brief]);
+    });
+
+    it("files a round that waits for the person under input, as the server does, whatever its outcome", () => {
+        const needsReview = { outcome: "failure" as const, type: "task" as const, waitsForPerson: true };
+
+        expect(wantedArrivals([needsReview], { pushFailedEnabled: false })).toStrictEqual([needsReview]);
+        expect(wantedArrivals([needsReview], { pushInputEnabled: false })).toStrictEqual([]);
+    });
+
+    it("keeps a row of no event whatever the switches say", () => {
+        expect(wantedArrivals([brief], { pushFailedEnabled: false, pushFinishedEnabled: false, pushInputEnabled: false })).toStrictEqual([brief]);
     });
 });

@@ -15691,6 +15691,12 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "waitsForPerson": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         }
       },
       "indexes": {
@@ -40498,6 +40504,24 @@
             "optional": false,
             "unique": false
           }
+        },
+        "pushFailedEnabled": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "pushFinishedEnabled": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "pushInputEnabled": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "resumeAfterUsageLimit": {
           "kind": "boolean",

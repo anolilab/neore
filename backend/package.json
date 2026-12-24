@@ -62,6 +62,7 @@
         "./knowledge/citations": "./lunora/knowledge/citations.ts",
         "./memory/import-file-limits": "./lunora/memory/import-file-limits.ts",
         "./messenger/reply-tools": "./lunora/messenger/lib/reply-tools.ts",
+        "./notifications/push-events": "./lunora/notifications/push-events.ts",
         "./package.json": "./package.json",
         "./public-api/mcp-client-config": "./lunora/public-api/mcp-client-config.ts",
         "./public-api/scopes": "./lunora/public-api/scopes.ts",

@@ -56,9 +56,20 @@ export const collectNotificationsForExport = internalQuery
         ]);
 
         return {
-            notifications: notifications.page.map(({ _id, approvalId, body, createdAt, link, outcome, readAt, title, type }) => {
-                // The approval a tool-approval notification asks about, so an export keeps the link to it.
-                return { _id, body, createdAt, link, outcome, readAt, title, type, ...(approvalId !== undefined && { approvalId }) };
+            notifications: notifications.page.map(({ _id, approvalId, body, createdAt, link, outcome, readAt, title, type, waitsForPerson }) => {
+                // The approval a tool-approval notification asks about, and whether the row waits for the person, so an export keeps both.
+                return {
+                    _id,
+                    body,
+                    createdAt,
+                    link,
+                    outcome,
+                    readAt,
+                    title,
+                    type,
+                    ...(approvalId !== undefined && { approvalId }),
+                    ...(waitsForPerson === true && { waitsForPerson }),
+                };
             }),
             outcomeEmails: outbox.page.map(({ _id, attempts, createdAt, link, sentAt, status, title }) => {
                 return { _id, attempts, createdAt, link, sentAt, status, title };
