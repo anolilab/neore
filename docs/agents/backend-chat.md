@@ -367,6 +367,7 @@ the run to say it latches and the epoch it holds, so an older build or a replace
 
 **When it is due.** The owner pressed accept, or confirmed seeing it again after their window ended and recently
 (`ackedAt >= seenAt + windowMs`). One confirmation when the chip appeared is never enough: the owner may have left.
+The sender is told what is left of that window while it runs (`steersOfSender`), so they learn that the owner is looking.
 
 **The latch.** It closes with the take, in one transaction with the row, and never opens again for that reply. Tools are
 wrapped (`toolsUnderLatch`) because permissions are resolved when tools are built, while a message arrives between two

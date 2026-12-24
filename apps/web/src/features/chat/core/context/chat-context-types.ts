@@ -135,6 +135,8 @@ export interface ChatStreamingContextValue {
     streamingMessageId: string | null;
     /** HMAC stream token for gateway auth */
     streamToken: string | null;
+    /** The running reply is someone else's and takes a message from the viewer, once its owner lets it in (`getActiveStreamForThread`). */
+    takesTeammates?: boolean;
 }
 
 export interface ChatActionsContextValue {

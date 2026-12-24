@@ -148,6 +148,7 @@ vi.mock("@/lib/lunora/crpc", () => {
     });
 
     return {
+        useAction: () => async () => undefined,
         useCRPC: () => proxy,
         useLunoraActionOptions: () => {
             return { mutationFn: async () => undefined };

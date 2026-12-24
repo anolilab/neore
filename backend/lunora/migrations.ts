@@ -704,3 +704,14 @@ export const addApprovalTeammateSteered = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * The notification types gained `teammate_message`: someone proposes a message into the reader's running reply. Only the
+ * union widened, so every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenTeammateMessageNotifications = defineMigration({
+    id: "widen-teammate-message-notifications",
+    table: "notifications",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

@@ -28,19 +28,24 @@ export const useOtherPerson = (userId: string | undefined): string | undefined =
  * (`getThreadAccess`: the identical query key, so it costs no read of its own). Name only: its e-mail field is never touched here.
  * A person the list does not name (an organization reader gets no list) is `undefined`.
  */
-const useSharedPersonName = (userId: string): string | undefined => {
+const useThreadAccess = () => {
     const crpc = useCRPC();
     const { threadId } = useChatThread();
     // A passcode-locked chat answers only with its proof, as the composer's own read of the list sends it.
     const unlockProof = useUnlockProof(threadId);
-    const { data: access } = useQuery(crpc.chat.sharing.getThreadAccess.queryOptions(threadId ? { threadId: threadId as never, unlockProof } : skipToken));
-    const name = access?.users.find((user) => user.userId === userId)?.name;
 
-    return name !== undefined && name.trim() !== "" ? name : undefined;
+    return useQuery(crpc.chat.sharing.getThreadAccess.queryOptions(threadId ? { threadId: threadId as never, unlockProof } : skipToken)).data;
 };
 
+const shownName = (name: string | undefined): string | undefined => (name !== undefined && name.trim() !== "" ? name : undefined);
+
+const useSharedPersonName = (userId: string): string | undefined => shownName(useThreadAccess()?.users.find((user) => user.userId === userId)?.name);
+
+/** The chat owner's display name, as someone the chat is shared with reads it; `undefined` for the owner and without one. */
+export const useChatOwnerName = (): string | undefined => shownName(useThreadAccess()?.ownerName);
+
 /** The person's name, cut to one line inside a sentence; `dir="auto"` keeps a name in another script from reordering the words around it. */
-const PersonName: FC<{ userId: string }> = ({ userId }) => {
+export const PersonName: FC<{ userId: string }> = ({ userId }) => {
     const { t } = useLingui();
     const name = useSharedPersonName(userId);
 

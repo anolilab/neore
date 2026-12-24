@@ -10,8 +10,11 @@ import type { QueryCtx } from "../_generated/server";
 
 export type PushEvent = "failed" | "finished" | "input";
 
-/** A run is blocked on the person: a tool to approve (a host-run permission pause too), a question, a secret to give. */
-const WAITING_ON_A_PERSON: ReadonlySet<string> = new Set(["ask_user", "secret_request", "tool_approval"]);
+/**
+ * Something is waiting for the person's say: a tool to approve (a host-run permission pause too), a question, a secret to
+ * give, or a teammate's message for their running reply.
+ */
+const WAITING_ON_A_PERSON: ReadonlySet<string> = new Set(["ask_user", "secret_request", "teammate_message", "tool_approval"]);
 
 /** The notifications that report how a run ended; they say so with an `outcome`. Anything else with one is not classified. */
 const RUN_RESULTS: ReadonlySet<string> = new Set(["coding_agent", "eval", "sub_agent", "task", "trigger"]);
