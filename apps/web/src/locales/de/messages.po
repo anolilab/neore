@@ -13237,6 +13237,7 @@ msgstr "Dokument"
 msgid "Documentary realism, vivid"
 msgstr "Dokumentarischer Realismus, lebendig"
 
+#: src/components/not-found.tsx
 #: src/features/marketing/components/gateway-footer.tsx
 #: src/features/marketing/components/landing-footer.tsx
 #: src/features/marketing/landing-chat/site-header.tsx
@@ -23060,6 +23061,7 @@ msgstr "Magic-Link-E-Mail gesendet"
 msgid "Main"
 msgstr "Hauptnavigation"
 
+#: src/components/not-found.tsx
 #: src/features/auth/components/auth/signed-out.tsx
 msgid "Main page"
 msgstr "Startseite"
@@ -28322,7 +28324,6 @@ msgid "Opus of the 4.6 generation with a 1M-token context"
 msgstr "Opus der Generation 4.6 mit einem Kontext von 1 Mio. Tokens"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
-#: src/components/not-found.tsx
 #: src/features/auth/components/auth/forms/two-factor-form.tsx
 msgid "or"
 msgstr "oder"
@@ -28698,7 +28699,6 @@ msgstr "Bild ab"
 msgid "Page not available"
 msgstr "Seite nicht verfügbar"
 
-#: src/components/not-found.tsx
 #: src/features/pages/components/page-view.tsx
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
@@ -32847,8 +32847,8 @@ msgid "Retrying... (Attempt {0})"
 msgstr "Neuer Versuch... (Versuch {0})"
 
 #: src/components/not-found.tsx
-msgid "Return home"
-msgstr "Zur Startseite"
+#~ msgid "Return home"
+#~ msgstr "Zur Startseite"
 
 #: src/components/error-component.tsx
 msgid "Return to home"
@@ -35504,7 +35504,6 @@ msgid "Sidebar Right"
 msgstr "Rechte Seitenleiste"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx
-#: src/components/not-found.tsx
 #: src/components/settings/settings-modal.tsx
 #: src/features/auth/components/auth/auth-card.tsx
 #: src/features/auth/components/auth/forms/sign-in-form.tsx
@@ -39006,6 +39005,10 @@ msgstr "Der 43 Zeichen lange EncodingAESKey (die Nachrichtenverschlüsselung mus
 msgid "The address cannot be imported"
 msgstr "Die Adresse kann nicht importiert werden"
 
+#: src/components/not-found.tsx
+msgid "The address may be old, or have a typo in it."
+msgstr "Die Adresse ist vielleicht alt oder enthält einen Tippfehler."
+
 #. placeholder {0}: changed.name
 #. placeholder {1}: nameOfValue(changed, answered.valueId)
 #: src/features/chat/host/host-options.tsx
@@ -40702,6 +40705,10 @@ msgstr "Es gibt zu viele Worktrees; entferne zuerst einen."
 msgid "There is no finished reply to fork from yet."
 msgstr "Es gibt noch keine abgeschlossene Antwort, ab der geforkt werden kann."
 
+#: src/components/not-found.tsx
+msgid "There is no page here"
+msgstr "Hier gibt es keine Seite"
+
 #: src/features/chat/checkpoints/restore-copy.ts
 msgid "There is no saved state for this turn."
 msgstr "Für diesen Durchgang gibt es keinen gespeicherten Stand."
@@ -41687,8 +41694,8 @@ msgid "This page could not be loaded"
 msgstr "Diese Seite konnte nicht geladen werden"
 
 #: src/components/not-found.tsx
-msgid "This page doesn't exist or may have been moved."
-msgstr "Diese Seite existiert nicht oder wurde möglicherweise verschoben."
+#~ msgid "This page doesn't exist or may have been moved."
+#~ msgstr "Diese Seite existiert nicht oder wurde möglicherweise verschoben."
 
 #: src/features/pages/components/public-page-view.tsx
 msgid "This page is not available"

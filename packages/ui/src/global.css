@@ -16,11 +16,6 @@
         "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans",
         "Helvetica Neue", sans-serif;
     --font-mono: "Geist Mono Variable", "Geist Mono", source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
-    --font-pixel-square: "Geist Pixel Square", "Geist Mono Variable", monospace;
-    --font-pixel-grid: "Geist Pixel Grid", "Geist Mono Variable", monospace;
-    --font-pixel-circle: "Geist Pixel Circle", "Geist Mono Variable", monospace;
-    --font-pixel-triangle: "Geist Pixel Triangle", "Geist Mono Variable", monospace;
-    --font-pixel-line: "Geist Pixel Line", "Geist Mono Variable", monospace;
 }
 
 /* The "Thinking…" text shimmer (ai-elements/shimmer.tsx). 30 steps per sweep: the browser repaints the text 30 times
