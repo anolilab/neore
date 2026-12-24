@@ -6320,6 +6320,10 @@ msgstr "ここからブランチを作成"
 msgid "Branch Title"
 msgstr "ブランチのタイトル"
 
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Branched from {title}"
+msgstr "{title} から分岐"
+
 #: src/features/workflow/components/nodes/branch-node.tsx
 msgid "Branches"
 msgstr "分岐"
@@ -9531,6 +9535,10 @@ msgstr "認証アプリで続行"
 #: ../../packages/chat-ui/src/auth/login-form.tsx
 msgid "Continue with Google"
 msgstr "Google で続行"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Continued from {title}"
+msgstr "{title} の続き"
 
 #: src/features/marketing/data/models-data.ts
 msgid "Continued improvement over the V3.1 line"
@@ -17244,6 +17252,10 @@ msgstr "金"
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx
 msgid "From"
 msgstr "開始日"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "From {title}"
+msgstr "{title} から"
 
 #: src/features/marketing/components/landing-page.tsx
 msgid "From prompt to production-ready visuals."
@@ -27891,7 +27903,7 @@ msgstr "並列とは独立しているという意味で、同時という意味
 msgid "Parallel replies"
 msgstr "並列の返信"
 
-#: src/features/chat/thread/sub-agent-parent-breadcrumb.tsx
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
 msgid "Parent chat"
 msgstr "親チャット"
 
@@ -34392,6 +34404,10 @@ msgstr "縮小"
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "Side chat"
 msgstr "サイドチャット"
+
+#: src/features/chat/thread/parent-chat-breadcrumb.tsx
+msgid "Side chat of {title}"
+msgstr "{title} のサイドチャット"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx
 msgid "Side panel"

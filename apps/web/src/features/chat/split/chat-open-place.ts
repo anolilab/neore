@@ -1,5 +1,5 @@
 /**
- * Where a click on a sub-agent opens its chat: the main view (the chat the page shows) or the side panel (a split-view pane beside
+ * Where a click on a link to a chat opens it: the main view (the chat the page shows) or the side panel (a split-view pane beside
  * the focused one). The chosen place is a setting; Ctrl, Cmd or the middle button takes the other place for that one click.
  *
  * The side panel exists only while the split view is on, so without it every click opens the main view.
