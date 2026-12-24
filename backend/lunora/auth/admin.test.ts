@@ -157,7 +157,7 @@ describe("role changes", () => {
 
         const row = await readUser(otherAdminId);
 
-        expect(row.role).toBeNull();
+        expect(row.role).toBeUndefined();
     });
 
     it("refuses to demote oneself", async () => {
@@ -191,7 +191,7 @@ describe("role changes", () => {
         });
         const otherAdminRow = await readUser(otherAdminId);
 
-        expect(otherAdminRow.role).toBeNull();
+        expect(otherAdminRow.role).toBeUndefined();
     });
 });
 
@@ -229,7 +229,10 @@ describe("bans and sessions", () => {
         expect(await readUser(memberId)).toMatchObject({ banned: true, banReason: "spam" });
 
         await expect(as(adminId).mutation(unbanUser as never, { userId: memberId } as never)).resolves.toBe(true);
-        expect(await readUser(memberId)).toMatchObject({ banned: false, banReason: null });
+        const unbanned = await readUser(memberId);
+
+        expect(unbanned).toMatchObject({ banned: false });
+        expect(unbanned.banReason).toBeUndefined();
         expect(await auditActions()).toEqual(["user.ban", "user.unban"]);
     });
 

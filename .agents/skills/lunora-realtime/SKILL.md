@@ -198,8 +198,10 @@ For an event with no query behind it ("a comment was posted"), the server
 publishes to a declared topic and the browser follows topics over one shared SSE
 connection (shared when the connection options match). Declare the stream and its
 topics once (`defineLiveStream({ id, topics: { post: { key: { postId: v.id("posts") },
-payload: v.object({...}) } }, onSubscribe })`), mount its two handlers on the HTTP
-router, and follow topics with the adapter's hook (all return `{ lastEvent, error }`).
+payload: v.object({...}) } }, onSubscribe })`); codegen mounts its connect and control
+routes on the worker through `.build()` or `.buildFrameworkWorker(host)`. Add `liveStreamRouter` yourself only when you compose the
+host with `withLunora` or `withFrameworkWorker`; the generated `.buildFrameworkWorker(host)` already wraps it. Follow topics with the
+adapter's hook (all return `{ lastEvent, error }`).
 `onSubscribe` receives the parsed `{ ctx, topic, key, raw }`; do not split a string.
 A subscribe for an undeclared name, wrong arity or a non-canonical spelling is denied
 before `onSubscribe` runs. Codegen writes `_generated/live.ts`:
@@ -227,6 +229,18 @@ them during component init (Angular: or pass `client` and `destroyRef`). Pass
   `sessionKey` share a single connection; the last to unmount closes it. On a
   cookie-authenticated stream pass `sessionKey` (the user id), or the connection
   outlives a sign-out and keeps the previous user's topics.
+- A topic is fire-and-forget unless it declares `retain: { maxMessages?, maxAgeMs? }` (capped at 1000
+  messages and 7 days). A connection that joins late or reconnects then gets the retained messages after its
+  position, in order, and a message published during the subscribe is replayed or delivered live, never both
+  (a second handle on a topic the connection already follows gets messages from then on, not the window). A
+  position older than the window, a missed stretch too large for the connection's queue, or a position that
+  cannot be trusted (an empty topic that has since got a message, an earlier follow's) gets `onGap` (refetch
+  state) instead of a partial replay. A fresh join with no position gets the newest messages that fit, with no
+  `onGap` when older ones were left out. `onSubscribe` still gates it, but per topic: every retained message
+  goes to anyone it admits, so use `retain` only on a topic keyed by what is read (`post:<id>`). SSE only: a
+  WebSocket grant for a retained topic is refused with `LIVE_RETENTION_SSE_ONLY`. The worker signs each
+  subscribe with a key derived from `LUNORA_RELAY_SECRET` and the shard refuses one that is unsigned, so set the
+  same value on the worker and the Durable Objects.
 - Publish from server code with `ctx.live.publish(live.posts.post({ postId }), payload)`:
   the ref names the stream, the payload is typed, and the shard refuses a payload the
   topic's validator rejects (`BAD_REQUEST`). Topic names and key fields are plain
@@ -238,6 +252,13 @@ them during component init (Angular: or pass `client` and `destroyRef`). Pass
   mutation `ctx.scheduler.runAfter(0, internal.x.publish, args)`: it is held until
   the commit, so a rolled-back write sends nothing. If the page already has a
   `useQuery` over those rows, skip the event.
+- A subscription is authorized once, at subscribe. To end a user's open subscriptions
+  when they lose access, call `ctx.live.revoke(live.posts.post({ postId }), { userId, reason })`
+  from an action or HTTP action AFTER the removal commits (not from a mutation: schedule it
+  with `ctx.scheduler.runAfter(0, ...)`). It resolves with the number ended, works over SSE and
+  WebSocket, is per shard (pass `{ shardKey }`), and the subscriber's `onError` gets
+  `{ status: 403, code: "REVOKED" }` once with no resubscribe. A subscribe racing the revoke can
+  land after it, so `onSubscribe` must also deny on the next reconnect.
 - Without `onSubscribe` every subscribe is DENIED (unless `allowAnonymousControl`
   admits anonymous callers). Only a literal `true` allows.
 - Delivery is at least once (a retried action publishes again) and shard-local

@@ -3,7 +3,7 @@ import type { HttpActionCtx } from "lunorash/server";
 import { internal } from "../../../_generated/internal";
 import type { Id } from "../../../_generated/dataModel";
 import { inSystemShard, systemRunners } from "../../../lib/http-shard";
-import { verifySignedRequest } from "../../../lib/sign-request";
+import { readSignedBody } from "../../../lib/sign-request";
 import { threadShardFor } from "../../../lib/thread-shard";
 import { streamLogger } from "../../../lib/logger";
 import { THREAD_LOCKED_CODE } from "../../../lib/thread-lock";
@@ -89,6 +89,12 @@ export const toChunkWaitMs = (value: unknown): number =>
     typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.min(value, CHUNKS_MAX_WAIT_MS) : 0;
 
 /**
+ * The largest `/chat/chunks` body read. It holds three ids (at most
+ * `MAX_LENGTH.id` characters, 6 bytes each as `\uXXXX`) and two numbers: under 3 KB.
+ */
+export const MAX_CHUNKS_BODY_BYTES = 16 * 1024;
+
+/**
  * HTTP action handler for POST /chat/chunks
  * Gateway polls this to get new chunks from a stream.
  *
@@ -100,9 +106,13 @@ export const toChunkWaitMs = (value: unknown): number =>
 export const getChunksHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
     // Verify HMAC authentication
     const signingSecret = process.env.LLM_GATEWAY_SIGNING_SECRET!;
-    const valid = await verifySignedRequest(request, signingSecret);
+    const signed = await readSignedBody(request, signingSecret, MAX_CHUNKS_BODY_BYTES);
 
-    if (!valid) {
+    if (signed.status === "too_large") {
+        return Response.json({ error: "Request body too large" }, { status: 413 });
+    }
+
+    if (signed.status === "invalid") {
         return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -112,7 +122,7 @@ export const getChunksHttpAction = async (context: HttpActionCtx, request: Reque
     let body: { afterIndex: number; streamId: string; threadId?: unknown; userId?: unknown; waitMs?: unknown };
 
     try {
-        body = await request.json();
+        body = JSON.parse(new TextDecoder().decode(signed.body));
     } catch {
         return Response.json({ error: "Invalid JSON body" }, { status: 400 });
     }

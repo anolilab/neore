@@ -77,7 +77,7 @@ const readBodyWithin = async (body: ReadableStream<Uint8Array> | null, maxBytes:
         total += value.byteLength;
 
         if (total > maxBytes) {
-            // Not awaited: this reader is one branch of a tee, and a branch's cancel settles only once the other branch (the caller's body) is cancelled too.
+            // Not awaited: a body that is one branch of a tee settles its cancel only once the other branch is cancelled too.
             reader.cancel().catch(() => {});
 
             return null;
@@ -104,36 +104,35 @@ const readTextWithin = async (request: Request, maxBytes: number): Promise<strin
     return bytes === null ? null : new TextDecoder().decode(bytes);
 };
 
+/** A signed request's body, or why it is refused: `too_large` is the caller's 413, `invalid` its 401. */
+type SignedBody = { body: Uint8Array; status: "ok" } | { status: "invalid" } | { status: "too_large" };
+
 /**
- * Verify a request signed by {@link signRequest} (or a service's twin of it):
- * the timestamp is inside {@link SERVICE_REQUEST_WINDOW_MS} and the signature
- * covers method, canonical path+query, timestamp and body hash. Reads the body
- * from a clone, so the caller can still consume it. With `maxBodyBytes`, a body
- * past that size is not verified (`false`) and never buffered whole; only the
- * caller that knows its payload's bound can set it.
+ * Read, once and never past `maxBytes`, a request signed by {@link signRequest}
+ * (or a service's twin of it), and verify it: the timestamp is inside
+ * {@link SERVICE_REQUEST_WINDOW_MS} and the signature covers method, canonical
+ * path+query, timestamp and body hash. Without fresh signature headers the body
+ * is not read at all. Only the caller knows its payload's bound, so it sets it.
  */
-const verifySignedRequest = async (request: Request, secret: string, maxBodyBytes?: number): Promise<boolean> => {
+const readSignedBody = async (request: Request, secret: string, maxBytes: number): Promise<SignedBody> => {
     const signature = request.headers.get("X-Signature");
     const timestamp = request.headers.get("X-Timestamp");
 
     if (!signature || !timestamp || !DIGITS_ONLY.test(timestamp) || !isWithinWindow(Number(timestamp), SERVICE_REQUEST_WINDOW_MS)) {
-        return false;
+        return { status: "invalid" };
     }
 
-    const body = maxBodyBytes === undefined ? await request.clone().arrayBuffer() : await readBodyWithin(request.clone().body, maxBodyBytes);
+    const body = await readBodyWithin(request.body, maxBytes);
 
     if (body === null) {
-        // Release the caller's branch so the cancelled clone can settle; the 401 follows at once.
-        request.body?.cancel().catch(() => {});
-
-        return false;
+        return { status: "too_large" };
     }
 
     const bodyHash = await sha256Hex(body);
     const message = `${request.method}\n${canonicalPathAndQuery(request.url)}\n${timestamp}\n${bodyHash}`;
 
-    return timingSafeEqual(signature, await hmacSha256Hex(secret, message));
+    return timingSafeEqual(signature, await hmacSha256Hex(secret, message)) ? { body, status: "ok" } : { status: "invalid" };
 };
 
 export default signRequest;
-export { canonicalPathAndQuery, readBodyWithin, readTextWithin, verifySignedRequest };
+export { canonicalPathAndQuery, readBodyWithin, readSignedBody, readTextWithin };

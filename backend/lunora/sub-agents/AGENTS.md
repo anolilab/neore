@@ -34,7 +34,7 @@
   `functions.ts` and `acp/lib/finish.ts` load each other lazily, never statically.
 - **The lead may wait** (`chat/tools/wait-for-sub-agents.ts`, `waits.ts`): added beside the delegate tools of a
   non-headless run with a thread; bounded per call and per run and by `wait-slots.ts` (root-shard claims: one
-  waiting reply per user, 5 overall), ended early by a Stop or a run waiting on a person. A saved wait answer records
+  waiting reply per user, 5 overall), ended early by a Stop or a run waiting on a person (`needs_answer` for a child's question, `needs_approval` otherwise). A saved wait answer records
   the reply that took each result (`resultTakenBy`); the post check marks it delivered (`resultTakenAt`) only when
   that reply ends well, and posts it when it was stopped or failed. A person's pause (`chat/run-pause.ts`) ends a wait in flight
   (`paused`); while the lead is held, the post check waits BEFORE it looks at that reply, or a paused reply reads as live
@@ -61,10 +61,12 @@
 - **The parent conversation shows a waiting child's requests** (`listSubAgentApprovals`, the card's `SubAgentApprovals`):
   the parent's owner only (NOT_FOUND otherwise, a locked parent needs its proof), bounded, with a locked child left out
   (its owner unlocks the child to answer). It admits the parent and every child, so it reads each child's latest turn
-  through a reader keyed on that child (`admittedThreadMessages`): the guarded `ctx.db` would hand it the parent's rows. The card answers through `respondToToolApproval` on the child's thread, so the
+  through a reader keyed on that child (`admittedThreadMessages`): the guarded `ctx.db` would hand it the parent's rows. The card answers through `respondToToolApproval` on the child's thread (a child's own `askUser` question, listed whole with `question` set and no truncated `input`, through `answerAskUser` on the child's thread, with no files; each request carries `othersOpen`, the run's other open requests: an answer resumes the run, so those close unanswered and the card says so), so the
   claim above decides, and it offers no allow for a period.
 - **A one-shot child pauses on an `ask` tool** (`pauseForApproval`), whatever started its chain; an eval's chain and
-  workers drop `ask` tools. A task or trigger has at most one child waiting on its first request (`chainWaitProblem`,
+  workers drop `ask` tools. It is given the QUESTION tool (`askUser`) only in a chain the owner's own chat turn started
+  (`chainMayAskQuestions`: no `chainSource`, origin `lead`, read from the claim and again from the snapshot at a resume);
+  a child of a task, trigger or messenger reply pauses on tools as before and never asks. A task or trigger has at most one child waiting on its first request (`chainWaitProblem`,
   `chainPauseProblem`). `recordPendingToolApprovals` moves the run to waiting (`markRunAwaiting`) BEFORE anything is
   sent, so a refused pause sends nothing. A pause, first or continued, is bound to its resume, so a late write never
   re-opens an answered run, and never overwrites a `"question"` the child thread waits on. A nested result waits while its

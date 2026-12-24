@@ -998,6 +998,14 @@ msgstr "{agentName} osiągnął limit użycia. Możesz kontynuować z innym agen
 msgid "{applied} filed, {refused} not: {reason}"
 msgstr "Dodano: {applied}, nie dodano: {refused}. {reason}"
 
+#: src/features/chat/thread/ask-user-prompt.tsx
+msgid "{asker} has a few questions"
+msgstr "{asker} ma kilka pytań"
+
+#: src/features/chat/thread/ask-user-prompt.tsx
+msgid "{asker} has a question"
+msgstr "{asker} ma pytanie"
+
 #: src/features/chat/header/kb-attachment-button.tsx
 msgid "{attachedCount} source(s) attached to this thread"
 msgstr "Źródła dołączone do tego wątku: {attachedCount}"
@@ -2666,6 +2674,10 @@ msgstr "Piaskownica, którą bot zachowuje między czatami. Wstrzymywana, gdy je
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "A server found in a folder's file is added to your whole account, not only to that folder."
 msgstr "Serwer znaleziony w pliku folderu jest dodawany do całego Twojego konta, nie tylko do tego folderu."
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "A server or app you add later is left out until you tick it here."
+msgstr "Serwer lub aplikacja dodane później pozostają wyłączone, dopóki ich tu nie zaznaczysz."
 
 #: src/features/chat/thread-list/thread-options-menu.tsx
 msgid "A shared or temporary chat cannot start a side chat."
@@ -7657,6 +7669,10 @@ msgstr "Wybierz pliki, które mają wrócić do stanu sprzed wysłania tej wiado
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Choose which files to show and add to. New uploads go into the collection you pick."
 msgstr "Wybierz, które pliki pokazać i dokąd dodawać. Nowe przesłane pliki trafią do wybranej kolekcji."
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Choose which of your MCP servers and connected apps the chats in this project can use. This is your own choice, and no one else sees it. It can only narrow what a chat uses."
+msgstr "Wybierz, których serwerów MCP i połączonych aplikacji mogą używać czaty w tym projekcie. To Twój własny wybór i nikt inny go nie widzi. Może on tylko zawęzić to, czego używa czat."
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx
 #~ msgid "Choose which tools the assistant may use on its own, which need your approval, and which are off."
@@ -14623,6 +14639,10 @@ msgstr "Każdy dostawca. <0>Jedno SDK.</0>"
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx
 msgid "Every request must be signed. Send <0>X-Neore-Timestamp</0> (the current Unix time in seconds) and <1>X-Signature-256: sha256=<hex></1>, the HMAC-SHA256 of <2><timestamp>.<raw body></2> keyed with the secret. Requests more than 5 minutes old, unsigned, or replayed are rejected, as is <3>X-Hub-Signature-256</3>."
 msgstr "Każde żądanie musi być podpisane. Wyślij <0>X-Neore-Timestamp</0> (bieżący czas Unix w sekundach) oraz <1>X-Signature-256: sha256=<hex></1>, czyli HMAC-SHA256 z <2><timestamp>.<raw body></2> z użyciem sekretu jako klucza. Żądania starsze niż 5 minut, niepodpisane lub powtórzone są odrzucane, podobnie jak <3>X-Hub-Signature-256</3>."
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Every server and app, including ones I add later"
+msgstr "Wszystkie serwery i aplikacje, także dodane później"
 
 #: src/features/settings/components/chat/trigger-settings.tsx
 msgid "Every Sunday at midnight"
@@ -26453,6 +26473,10 @@ msgstr "Widoczne są tylko najnowsze wpisy."
 msgid "Only the newest runs were scanned, so an older model may be missing."
 msgstr "Przeskanowano tylko najnowsze uruchomienia, więc starszy model może brakować."
 
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Only the ones I tick below"
+msgstr "Tylko te, które zaznaczę poniżej"
+
 #: src/features/skills/components/skill-form-dialog.tsx
 msgid "Only the owner can change who sees this skill."
 msgstr "Tylko właściciel może zmienić, kto widzi tę umiejętność."
@@ -33669,6 +33693,10 @@ msgstr "Bezserwerowa baza danych Postgres z rozgałęzianiem"
 msgid "servers"
 msgstr "serwery"
 
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Servers and apps for this project"
+msgstr "Serwery i aplikacje dla tego projektu"
+
 #: src/features/settings/components/chat/mcp-import-dialog.tsx
 msgid "Servers from this computer"
 msgstr "Serwery z tego komputera"
@@ -33947,6 +33975,10 @@ msgstr "Udostępniony Tobie"
 #: src/features/knowledge/components/collection-picker.tsx
 msgid "Shared with your organization"
 msgstr "Udostępniona twojej organizacji"
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Shares its address with another of your servers, so it cannot be chosen on its own. Give it an address of its own to choose it."
+msgstr "Ma ten sam adres co inny z Twoich serwerów, więc nie można go wybrać osobno. Nadaj mu własny adres, aby go wybrać."
 
 #: src/features/marketing/data/models-data.ts
 msgid "sharp detail"
@@ -37888,6 +37920,7 @@ msgstr "Zmiana ma nowe commity od rozpoczęcia tej recenzji. Najpierw prześlij 
 msgid "The change is too large to show in full."
 msgstr "Zmiana jest za duża, aby pokazać ją w całości."
 
+#: src/features/projects/components/project-tools-option.tsx
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "The change was not saved. Try again."
 msgstr "Zmiana nie została zapisana. Spróbuj ponownie."
@@ -40230,6 +40263,10 @@ msgstr "Ta migawka jest niedostępna"
 msgid "This spreadsheet appears to be empty or could not be parsed."
 msgstr "Ten arkusz kalkulacyjny wydaje się pusty lub nie udało się go przetworzyć."
 
+#: src/features/sub-agents/components/sub-agent-approvals.tsx
+msgid "This sub-agent has other requests waiting. Answering this one lets it continue, and the others close unanswered."
+msgstr "Ten podagent ma inne oczekujące prośby. Odpowiedź na tę pozwala mu kontynuować, a pozostałe zostaną zamknięte bez odpowiedzi."
+
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx
 msgid "This sub-agent run is no longer available."
 msgstr "To uruchomienie podagenta nie jest już dostępne."
@@ -40831,6 +40868,10 @@ msgstr "Zbyt wiele wiadomości. Spróbuj ponownie później."
 msgid "Too many new contexts in a short while. Try again in a minute."
 msgstr "Zbyt wiele nowych kontekstów w krótkim czasie. Spróbuj ponownie za minutę."
 
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Too many projects have a choice. Reset it in one first."
+msgstr "Zbyt wiele projektów ma wybór. Najpierw zresetuj go w jednym z nich."
+
 #: src/features/projects/components/project-worktree-option.tsx
 msgid "Too many projects have this turned on. Turn it off in one first."
 msgstr "Zbyt wiele projektów ma to włączone. Najpierw wyłącz to w jednym."
@@ -40920,6 +40961,10 @@ msgstr "Narzędzia"
 #: src/features/settings/components/chat/bots-settings.tsx
 msgid "Tools for {0}"
 msgstr "Narzędzia dla {0}"
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Tools for this project"
+msgstr "Narzędzia dla tego projektu"
 
 #: src/features/chat/thread/composer-permission-mode.tsx
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx
@@ -41281,6 +41326,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/projects/components/computer-rule-file-import.tsx
 #: src/features/projects/components/project-repo-picker.tsx
 #: src/features/projects/components/project-repositories.tsx
+#: src/features/projects/components/project-tools-option.tsx
 #: src/features/projects/components/repo-rule-file-import.tsx
 #: src/features/settings/components/chat/default-models-settings.tsx
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx
@@ -44557,6 +44603,10 @@ msgstr "Nie masz czatów grupowych."
 msgid "You have no indexed knowledge files yet."
 msgstr "Nie masz jeszcze zindeksowanych plików wiedzy."
 
+#: src/features/projects/components/project-tools-option.tsx
+msgid "You have no MCP servers or connected apps yet. Chats in this project use none."
+msgstr "Nie masz jeszcze serwerów MCP ani połączonych aplikacji. Czaty w tym projekcie nie używają żadnych."
+
 #: src/features/devices/components/device-scope.tsx
 msgid "You have no projects yet."
 msgstr "Nie masz jeszcze projektów."
@@ -44797,6 +44847,10 @@ msgstr "Twoje czaty i {0}"
 #: src/features/vault/components/site-logins.tsx
 msgid "Your chats and the bots you chose"
 msgstr "Twoje czaty i wybrane boty"
+
+#: src/features/projects/components/project-tools-option.tsx
+msgid "Your choice for this project could not be loaded."
+msgstr "Nie udało się wczytać Twojego wyboru dla tego projektu."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."

@@ -13,13 +13,13 @@ import { ATTACH_WINDOW_EXPIRED_MESSAGE, attachCountWithinCap, attachWindowOpen, 
 import { requestSignIn, requestSignInIsGrant } from "../auth/lib/request-sign-in";
 import { getCurrentUserInternal } from "../auth/lib/helper";
 import type { BetterAuthUser } from "../auth/lib/types";
+import { MAX_CHAT_SEND_BODY_BYTES } from "./lib/body-limits";
 import { pausedSendRefusal } from "./lib/pause-gate-http";
 import { assertPaidModel } from "./lib/enabled-model";
 import { MEDIA_RUN_STAMP_MAX_IMAGES } from "./lib/media-run-stamp";
 import { isMessageReferenceKind, mergeReferences, splitReferences } from "./reference-message";
 import { OWNER_REQUEST_OPEN_CODE } from "./lib/owner-guard-codes";
 import { readSessionOrganization, sessionOrganizationArgs } from "./lib/session-organization";
-import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "../lib/crypto";
 import { signedReadUrl } from "../lib/storage-read";
 import type { Signer } from "../lib/storage-sign";
 import { httpScheduler } from "../lib/http-scheduler";
@@ -27,7 +27,7 @@ import { enqueueJob } from "../lib/job-queue";
 import { inShard } from "../lib/http-shard";
 import { chatLogger } from "../lib/logger";
 import { getUserTier } from "../lib/rate-limiter";
-import { SERVICE_REQUEST_WINDOW_MS } from "../lib/sign-request";
+import { readSignedBody } from "../lib/sign-request";
 import { threadShardFor } from "../lib/thread-shard";
 import { THREAD_LOCKED_CODE } from "../lib/thread-lock";
 import { parseSkillCommand } from "../skills/slash-command";
@@ -355,31 +355,18 @@ export const chatStartHttpAction = async (context: HttpActionCtx, request: Reque
         return Response.json({ error: "Gateway not configured" }, { status: 500 });
     }
 
-    const signature = request.headers.get("X-Signature");
-    const timestamp = request.headers.get("X-Timestamp");
+    const signed = await readSignedBody(request, signingSecret, MAX_CHAT_SEND_BODY_BYTES);
 
-    if (!signature || !timestamp) {
-        return Response.json({ error: "Missing HMAC auth headers" }, { status: 401 });
+    if (signed.status === "too_large") {
+        return Response.json({ error: "Request body too large" }, { status: 413 });
     }
 
-    // Replay protection
-    if (Math.abs(Date.now() - Number(timestamp)) > SERVICE_REQUEST_WINDOW_MS) {
-        return Response.json({ error: "Request timestamp expired" }, { status: 401 });
-    }
-
-    // Clone request to read body without consuming it for auth
-    const bodyClone = await request.clone().arrayBuffer();
-    const bodyHash = await sha256Hex(bodyClone);
-    const path = new URL(request.url).pathname;
-    const message = `${request.method}\n${path}\n${timestamp}\n${bodyHash}`;
-    const expected = await hmacSha256Hex(signingSecret, message);
-
-    if (!timingSafeEqual(signature, expected)) {
-        return Response.json({ error: "Invalid HMAC signature" }, { status: 401 });
+    if (signed.status === "invalid") {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     // Parse request body (already validated by gateway)
-    const body = JSON.parse(new TextDecoder().decode(bodyClone)) as ChatStartBody;
+    const body = JSON.parse(new TextDecoder().decode(signed.body)) as ChatStartBody;
 
     return await runChatStart(context, body, signingSecret);
 };

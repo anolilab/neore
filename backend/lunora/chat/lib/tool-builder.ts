@@ -152,7 +152,8 @@ export const SANDBOX_TOOLS = [ToolName.ShellExecution, ToolName.FileOperations];
 const CODING_AGENT_TOOLS = [ToolName.DelegateToCodingAgent];
 // Asking the user mid-run: every mode, since any conversation can hit an ambiguity, and asking for a
 // secret on a card instead of in the chat, with the tools that spend it. Headless runs lose the two
-// that wait for a person (`tool-permissions.ts`), as nobody is there to answer.
+// that wait for a person (`tool-permissions.ts`), as nobody is there to answer; a sub-agent child that
+// pauses keeps `askUser` alone, its owner answering on the child's thread.
 const INTERACTION_TOOLS = [ToolName.AskUser, ToolName.RequestSecret, ToolName.SaveSecretAsProviderKey, ToolName.SetMcpServerSecret];
 
 // Working on the pull requests linked to the thread. In no mode's list: a run offers them only to a thread that has one

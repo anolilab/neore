@@ -97,6 +97,8 @@ const runAgent = async (
         skillId?: Id<"skills">;
         successCriteria?: string;
         title: string;
+        /** The project the task is configured for, kept when the owner may no longer file into it (`projectId` is then unset). */
+        toolProjectId?: Id<"projects">;
         userId: string;
     },
     onThread: (threadId: string) => void,
@@ -200,6 +202,8 @@ const runAgent = async (
         prompt: buildTaskPrompt({ ...claim, repair: repairFor(claim.repair, "threadId" in thread && !claim.freshContext) }),
         ...(claim.reasoningEffort !== undefined && { reasoningEffort: claim.reasoningEffort }),
         skill,
+        // The person's choice of servers for the task's project narrows the run's tools, whether or not they may still file into it.
+        ...(claim.toolProjectId && { toolProjectId: claim.toolProjectId }),
         // The project's own instructions, framed as a chat in the project gets them (`chat/lib/agent-run.ts`).
         ...(system !== undefined && { system }),
         // Its `auto` rule files, listed after it and read with `instruction_read`, as in a chat in the project.

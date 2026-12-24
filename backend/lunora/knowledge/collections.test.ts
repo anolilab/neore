@@ -387,6 +387,12 @@ describe("reading and searching a collection", () => {
             expect(scope.foreign).toEqual([]);
         });
 
+        it("withholds it from a personal chat when the organization lists providers", async () => {
+            const { scope } = await scopeOf(JSON.stringify({ providers: { allowed: ["openrouter"] }, schemaVersion: 1 }), {});
+
+            expect(scope.foreign).toEqual([]);
+        });
+
         it("withholds it when its policy cannot be read to a list, never reading it as no policy", async () => {
             const { scope } = await scopeOf("{ not json", {});
 

@@ -2,11 +2,9 @@
  * Writing a row without tripping over `undefined`.
  *
  * `ctx.db.patch` refuses `undefined` as a field value at runtime ("Cannot patch
- * field 'x' to undefined") although its type accepts it. And `null` is no way to
- * clear a `v.optional(...)` column either: the write succeeds, but the row then
- * reads back with `x: null`, which every output validator declaring that column
- * `v.optional` rejects ("Response did not match the declared output schema").
- * Removing a field therefore means REPLACING the row without it.
+ * field 'x' to undefined") although its type accepts it. `null` on a
+ * `v.optional(...)` column that does not accept `null` removes the field.
+ * {@link patchRow} removes it by REPLACING the row without it.
  *
  * - {@link withoutUndefined}: `undefined` means "leave it unchanged" (a partial
  *   update whose absent fields keep their stored value).

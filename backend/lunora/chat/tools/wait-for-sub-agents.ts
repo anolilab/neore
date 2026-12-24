@@ -33,12 +33,14 @@ export interface WaitedRun {
     error?: string;
     /** This result is the lead's now: it is not posted to the conversation as a message of its own. */
     handedOver?: boolean;
+    /** For a run waiting on its owner: a `question` they answer in words, or an `approval` (absent: another prompt). */
+    needs?: "approval" | "question";
     result?: string;
     runId: string;
     status: string;
 }
 
-type WaitStatus = "busy" | "done" | "needs_approval" | "no_time_left" | "paused" | "stopped" | "timed_out";
+type WaitStatus = "busy" | "done" | "needs_answer" | "needs_approval" | "no_time_left" | "paused" | "stopped" | "timed_out";
 
 export type WaitForSubAgentsOutput =
     | { error: string; status: "failed" }
@@ -47,10 +49,15 @@ export type WaitForSubAgentsOutput =
 
 const ENDED = new Set(["cancelled", "failed", "succeeded"]);
 
-/** Why the wait is over, or `null` to go on. A child waiting on the person ends it: they may be waiting on this reply. */
-const settledStatus = (runs: ReadonlyArray<WaitedRun>): "done" | "needs_approval" | null => {
-    if (runs.some((run) => run.status === "awaiting")) {
-        return "needs_approval";
+/**
+ * Why the wait is over, or `null` to go on. A child waiting on the person ends it: they may be waiting on this reply. It is
+ * `needs_answer` only when every waiting child asks a question, so the lead never calls a question an approval.
+ */
+const settledStatus = (runs: ReadonlyArray<WaitedRun>): "done" | "needs_answer" | "needs_approval" | null => {
+    const waiting = runs.filter((run) => run.status === "awaiting");
+
+    if (waiting.length > 0) {
+        return waiting.every((run) => run.needs === "question") ? "needs_answer" : "needs_approval";
     }
 
     return runs.some((run) => run.status === "queued" || run.status === "running") ? null : "done";
@@ -61,6 +68,8 @@ const POSTED_LATER = "Do not guess their results: each is posted to this convers
 const NOTES: Record<Exclude<WaitStatus, "stopped">, string> = {
     busy: `Too many replies are waiting for sub-agents right now, so this one did not wait. Do not call this tool again in this reply. ${POSTED_LATER}`,
     done: "",
+    needs_answer:
+        "A sub-agent is asking the user a question and carries on with the answer. Tell the user to answer it on the sub-agent's card in this conversation; do not answer it yourself or guess. Do not wait for it again in this reply: the results you do not have yet are posted to this conversation when those sub-agents finish.",
     needs_approval:
         "A sub-agent is waiting for the user to approve a tool call. Tell the user to answer it on its card; the results you do not have yet are posted to this conversation when those sub-agents finish.",
     no_time_left: `This reply has no waiting time left. Do not call this tool again in this reply. ${POSTED_LATER}`,
@@ -128,7 +137,7 @@ export const waitForSubAgentsTool = (budgetEndsAt: number) =>
 Use it only when your answer depends on those results; otherwise do not wait — they are posted to the conversation on their own. Start every sub-agent you need first, then wait for all of them in one call.
 - runIds: the runId values those tools returned.
 - timeoutSeconds: optional, ${String(WAIT_FOR_SUB_AGENTS_DEFAULT_SECONDS)} by default, at most ${String(WAIT_FOR_SUB_AGENTS_MAX_SECONDS)}. A sub-agent still working at the timeout keeps working.
-It also returns as soon as a sub-agent needs the user's approval.`,
+It also returns as soon as a sub-agent needs the user's approval or asks the user a question.`,
         execute: async (context, input, options) => {
             if (!context.userId || !context.threadId) {
                 return { error: "Sign in to use sub-agents.", status: "failed" };

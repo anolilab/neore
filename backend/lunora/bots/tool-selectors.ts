@@ -142,6 +142,9 @@ const isCanonicalServerKey = (key: string): boolean => {
     }
 };
 
+/** Whether `key` is the canonical key of a server a person added (`mcp=…`) or a connected app (`connector=…`): never a computer's. */
+export const isServerChoiceKey = (key: string): boolean => (key.startsWith("mcp=") || key.startsWith("connector=")) && isCanonicalServerKey(key);
+
 // eslint-disable-next-line no-control-regex -- control characters are what this refuses
 const CONTROL_CHARACTERS = /[\u{0}-\u{1F}\u{7F}]/u;
 

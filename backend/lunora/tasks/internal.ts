@@ -421,6 +421,11 @@ const vClaim = v.union(
         skillId: v.optional(v.id("skills")),
         successCriteria: v.optional(v.string()),
         title: v.string(),
+        /**
+         * The project the task is configured for, whether or not the owner may still file into it (`projectId` is that, and is unset when
+         * they may not): the owner's own choice of servers for it narrows the run's tools either way (`chat/lib/project-tool-choice.ts`).
+         */
+        toolProjectId: v.optional(v.id("projects")),
         userId: v.string(),
     }),
 );
@@ -596,6 +601,7 @@ export const claimRound = internalMutation
             skillId: task.skillId ?? undefined,
             successCriteria: task.successCriteria ?? undefined,
             title: task.title,
+            toolProjectId: task.projectId ?? undefined,
             userId: task.userId,
         };
     });

@@ -2,7 +2,8 @@
  * Built-ins that exist to wait for a person — `askUser` and `requestSecret` pause the run until
  * the user answers, whatever their mode (the tools themselves always need approval).
  * A headless run has nobody to answer, so they are removed there even when the
- * user set them to `auto`. `mergePullRequest` is here for the same reason: a merge is approved by a person every time, so
+ * user set them to `auto` — except `askUser` in a run that pauses for its owner (a one-shot sub-agent child,
+ * `headlessCanAsk`), where the owner answers in a conversation (`resolveToolPermissionWithGrant`). `mergePullRequest` is here for the same reason: a merge is approved by a person every time, so
  * a run nobody is at never has it, and no time-boxed allow covers it. So is `signInWithSavedLogin`: the person approves
  * every sign-in with a saved login.
  */

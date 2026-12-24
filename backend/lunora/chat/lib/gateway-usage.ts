@@ -3,7 +3,7 @@ import type { HttpActionCtx } from "lunorash/server";
 
 import { internal } from "../../_generated/internal";
 import { systemRunners } from "../../lib/http-shard";
-import { verifySignedRequest } from "../../lib/sign-request";
+import { readSignedBody } from "../../lib/sign-request";
 
 interface UsageReport {
     billingMode?: unknown;
@@ -19,22 +19,33 @@ interface UsageReport {
 }
 
 /**
+ * The largest usage report read: one flat record of four short strings (ids and a
+ * model id, about 200 characters each) and five numbers or flags, a few KB even
+ * with every character escaped.
+ */
+export const MAX_USAGE_REPORT_BODY_BYTES = 64 * 1024;
+
+/**
  * HTTP action handler for POST /gateway/usage-report.
  * Called by the LLM Gateway after each LLM call to deduct credits.
  */
 export const gatewayUsageReportHttpAction = async (_context: HttpActionCtx, request: Request): Promise<Response> => {
     // Verify HMAC signature
     const secret = process.env.LLM_GATEWAY_SIGNING_SECRET!;
-    const valid = await verifySignedRequest(request, secret);
+    const signed = await readSignedBody(request, secret, MAX_USAGE_REPORT_BODY_BYTES);
 
-    if (!valid) {
+    if (signed.status === "too_large") {
+        return Response.json({ error: "Request body too large" }, { status: 413 });
+    }
+
+    if (signed.status === "invalid") {
         return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     let report: UsageReport;
 
     try {
-        report = await request.json();
+        report = JSON.parse(new TextDecoder().decode(signed.body));
     } catch {
         return Response.json({ error: "Invalid JSON body" }, { status: 400 });
     }

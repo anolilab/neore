@@ -849,6 +849,8 @@ describe("claimRound destination and effort", () => {
         const claimed = await claim(taskId, 0);
 
         expect(claimed.projectId).toBeUndefined();
+        // Filing is gone, the tool policy is not: the run still names the project the owner's own choice of servers is kept for.
+        expect(claimed.toolProjectId).toBe("project-left");
         expect(claimed.continueThreadId).toBeUndefined();
 
         const task = await getTask(taskId);

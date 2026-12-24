@@ -41,6 +41,8 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { resolveLeafRow } from "../agent/branch-rows";
 import { addMessagesHandler, getMaxMessage } from "../agent/messages";
 import { maskRowsOnThisShard } from "../chat/sensitive-terms-store";
+import { ASK_USER_TOOL_NAME } from "../chat/tools/ask-user-constants";
+import { isQuestionRequest } from "./pending-question";
 import { isThreadStreaming } from "../agent/thread-streaming";
 import { type EndedPause, isRunHeld, isRunHeldByReply, isSentByReply, isThreadHeld } from "../chat/lib/held-run";
 import { clearAwaitingInput, insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
@@ -78,6 +80,7 @@ import { HOST_SESSION_BUSY_RETRY_MS, HOST_START_MAX_ATTEMPTS, hostRunActivity, h
 
 import { admittedThreadMessages } from "../agent/admitted-thread-db";
 import { admitOwnedThread, requireOwnedThread } from "../agent/thread-read-access";
+import { scopeOf } from "../lib/rls/scope";
 import { isThreadLocked, LOCKED_THREAD_TITLE } from "../lib/thread-lock";
 import {
     beatWatchDecision,
@@ -1963,6 +1966,32 @@ const pendingApprovalRows = async (ctx: Pick<QueryCtx, "db">, childThreadId: str
     return { rows, truncated: !done };
 };
 
+/** Whether one of `approvalIds`, requests of the child's own run, is the built-in `askUser` call on the child's latest turn. Read only when the thread waits on a question. */
+const askedItsOwnQuestion = async (ctx: MutationCtx, childThreadId: string, approvalIds: ReadonlyArray<string>): Promise<boolean> => {
+    const child = await ctx.db.get("threads", childThreadId as Id<"threads">);
+
+    if (child?.awaitingInput !== "question") {
+        return false;
+    }
+
+    // Read through a reader keyed on the child, as `listSubAgentApprovals` does: once a request has admitted two threads, the guarded
+    // `ctx.db` drops the read's own `threadId` range (docs/agents/lunora-upstream.md). A caller who cannot be admitted (it is not
+    // the child's owner) keeps the guarded db.
+    if (child.userId !== undefined) {
+        admitOwnedThread(ctx, child, child.userId);
+    }
+
+    const scope = scopeOf(ctx);
+    const reader = !scope || scope.admin || scope.threads.levels.has(child._id) ? admittedThreadMessages(ctx, child._id) : ctx;
+    const open = openRequestsOfLatestTurn(await latestTurnRows(reader, child._id, child.activeLeafMessageId));
+
+    return approvalIds.some((approvalId) => {
+        const request = open.get(approvalId);
+
+        return isQuestionRequest(request);
+    });
+};
+
 /** Denies a child's unanswered approval requests and clears its waiting state: its run has ended, so nothing will answer them. */
 const closeChildApprovals = async (ctx: MutationCtx, childThreadId: string, runId: Id<"subAgentRuns">, now: number): Promise<void> => {
     // Every page of the child's open requests, not only the first: a paused turn can record more than one page of them, and a
@@ -1970,18 +1999,26 @@ const closeChildApprovals = async (ctx: MutationCtx, childThreadId: string, runI
     const { rows: open, truncated } = await pendingApprovalRows(ctx, childThreadId);
     // Rows left unread may still be open: the child keeps its waiting state then.
     let othersOpen = truncated;
+    const deniedOwn: string[] = [];
 
     for (const row of open) {
         if (row.config.subAgentRunId === runId) {
             await denyToolApprovalRun(ctx, row._id, { now, resolvedBy: SUB_AGENT_RUN_ENDED_BY });
+            deniedOwn.push(row.approvalId);
         } else {
             othersOpen = true;
         }
     }
 
-    // The child awaits an approval only while some request of it is still open; a question pause is the owner's own chat's.
+    // The child awaits an approval only while some request of it is still open.
     if (!othersOpen) {
         await clearAwaitingInput(ctx.db, childThreadId as Id<"threads">, "approval");
+
+        // A question the child itself asked (`askUser`) no one can answer any more either. One the owner was asked in the child's
+        // own chat is another request (counted in `othersOpen`) or not this run's, and stays.
+        if (deniedOwn.length > 0 && (await askedItsOwnQuestion(ctx, childThreadId, deniedOwn))) {
+            await clearAwaitingInput(ctx.db, childThreadId as Id<"threads">, "question");
+        }
     }
 };
 
@@ -2762,6 +2799,51 @@ const cutAt = (text: string, max: number): string => {
     return last !== undefined && text.length > max && last >= 0xd8_00 && last <= 0xdb_ff ? cut.slice(0, -1) : cut;
 };
 
+/**
+ * What a child's `askUser` call asks, whole: the call is bounded by its own schema (at most four questions of 1,000 characters with
+ * six choices of 200 each), so nothing is cut, unlike a tool's input. The card shows it as plain text.
+ */
+const vSubAgentQuestion = v.object({
+    choices: v.optional(v.array(v.string())),
+    question: v.optional(v.string()),
+    questions: v.optional(v.array(v.object({ choices: v.optional(v.array(v.string())), multiSelect: v.optional(v.boolean()), question: v.string() }))),
+});
+
+type SubAgentQuestion = Infer<typeof vSubAgentQuestion>;
+
+const stringsOf = (value: unknown): string[] | undefined =>
+    Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : undefined;
+
+const asRecord = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {});
+
+/** The question of a saved `askUser` call, field by field, so nothing the model added beside the schema reaches the card. */
+const questionView = (input: unknown): SubAgentQuestion => {
+    const raw = asRecord(input);
+    const choices = stringsOf(raw["choices"]);
+    const questions = Array.isArray(raw["questions"])
+        ? raw["questions"].flatMap((entry: unknown) => {
+              const asked = asRecord(entry);
+              const askedChoices = stringsOf(asked["choices"]);
+
+              return typeof asked["question"] === "string"
+                  ? [
+                        {
+                            ...(askedChoices && { choices: askedChoices }),
+                            ...(asked["multiSelect"] === true && { multiSelect: true }),
+                            question: asked["question"],
+                        },
+                    ]
+                  : [];
+          })
+        : [];
+
+    return {
+        ...(choices && { choices }),
+        ...(typeof raw["question"] === "string" && { question: raw["question"] }),
+        ...(questions.length > 0 && { questions }),
+    };
+};
+
 const vSubAgentApproval = v.object({
     // The tool is never allowed for good (`isAlwaysAllowRefused`): the card offers no "Always allow".
     alwaysRefused: v.boolean(),
@@ -2769,6 +2851,10 @@ const vSubAgentApproval = v.object({
     childThreadId: v.id("threads"),
     input: v.string(),
     omittedCharacters: v.number(),
+    /** The run's OTHER requests open beside this one (at least that many): an answer resumes the run, which closes them unanswered. */
+    othersOpen: v.number(),
+    /** Set for a child's own question (the built-in `askUser`, never an MCP tool of that name): answered by `answerAskUser`, not as an approval. */
+    question: v.union(v.null(), vSubAgentQuestion),
     runId: v.id("subAgentRuns"),
     server: v.union(v.string(), v.null()),
     skillSlug: v.union(v.string(), v.null()),
@@ -2779,6 +2865,24 @@ type SubAgentApproval = Infer<typeof vSubAgentApproval>;
 
 /** What the parent's card shows of one open request: the tool input is cut, and the card says by how much. */
 const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: PendingToolRequest): SubAgentApproval => {
+    // A question carries no tool input to approve: the whole question is the card, uncut, and no label stamps the built-in.
+    if (isQuestionRequest(request)) {
+        return {
+            // A question takes no permission, so there is no "always allow" to refuse.
+            alwaysRefused: false,
+            approvalId: row.approvalId,
+            childThreadId: row.threadId as Id<"threads">,
+            input: "",
+            omittedCharacters: 0,
+            othersOpen: 0,
+            question: questionView(request.input),
+            runId: run._id,
+            server: null,
+            skillSlug: run.skillSlug ?? null,
+            toolName: ASK_USER_TOOL_NAME,
+        };
+    }
+
     let input = "";
 
     if (typeof request.input === "string") {
@@ -2796,6 +2900,8 @@ const approvalView = (run: RunDoc, row: Doc<"toolApprovalRuns">, request: Pendin
         input: shown,
         // Characters as the card counts them: code points, not UTF-16 units.
         omittedCharacters: [...input].length - [...shown].length,
+        othersOpen: 0,
+        question: null,
         runId: run._id,
         // The labels the pause stamped on the call (MCP, connector or device), as the chat's own card shows them.
         server: request.label?.server ?? null,
@@ -2840,14 +2946,20 @@ const openRequestsOfRun = async (ctx: QueryCtx, run: RunDoc, userId: string, roo
         }
 
         if (requests.length >= room) {
-            return { cut: true, requests };
+            return { cut: true, requests: withOthersOpen(requests, true) };
         }
 
         requests.push(approvalView(run, row, request));
     }
 
-    return { cut: false, requests };
+    return { cut: false, requests: withOthersOpen(requests, false) };
 };
+
+/** Each request of one run's pause told how many others of the pause are open beside it; `cut`: at least one more was left out. */
+const withOthersOpen = (requests: SubAgentApproval[], cut: boolean): SubAgentApproval[] =>
+    requests.map((request) => {
+        return { ...request, othersOpen: requests.length - 1 + (cut ? 1 : 0) };
+    });
 
 /**
  * The open approval requests of the sub-agents waiting in a conversation, for the cards in that (parent) conversation.

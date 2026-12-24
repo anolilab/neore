@@ -44,6 +44,9 @@ const SYSTEM_DB_IMPORTERS = [
     "agent/display-media.ts",
     // The project's owner and organization, to decide membership; the row itself is re-read through the guarded db after the org is admitted.
     "projects/functions.ts",
+    // Whether a project still EXISTS, read for the ids of the caller's own saved server choices when making room at the cap: the guarded read shows
+    // only some spaces, and an entry for a live project elsewhere must not read as gone. Ids only; no project row is returned or used.
+    "projects/tool-choice.ts",
     // Whether the thread OWNER has a tool approval open, which a collaborator's scope cannot see: a refusal, never rows.
     "chat/agent-switch.ts",
     // The owner's suggestion setting (one row, absent = on), read as the cache gate reads it: a shared thread's cached suggestion is shown

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     MANAGED_SETTINGS,
     MAX_ALLOWED_MODELS,
+    MAX_ALLOWED_PROVIDERS,
     MAX_POLICY_CHARS,
     parseOrganizationPolicy,
     permissionCapOf,
@@ -21,6 +22,38 @@ const rejected = (document: unknown): string => {
 
     return result.error;
 };
+
+describe("parseOrganizationPolicy providers", () => {
+    it("accepts a provider list, beside a model list, and stores it in a fixed order", () => {
+        const result = parse({ providers: { allowed: ["openrouter", "google"] }, schemaVersion: 1 });
+
+        expect(result).toEqual({ ok: true, policy: { providers: { allowed: ["openrouter", "google"] }, schemaVersion: 1 } });
+        expect(parse({ models: { allowed: ["a/b"] }, providers: { allowed: ["google"] }, schemaVersion: 1 }).ok).toBe(true);
+    });
+
+    it("leaves a policy with no providers key unrestricted", () => {
+        expect(parse({ schemaVersion: 1 })).toEqual({ ok: true, policy: { schemaVersion: 1 } });
+    });
+
+    it("applies the strict rules of the model list", () => {
+        expect(rejected({ providers: ["a"], schemaVersion: 1 })).toContain("providers must be an object");
+        expect(rejected({ providers: {}, schemaVersion: 1 })).toContain("providers.allowed must be a list");
+        expect(rejected({ providers: { allowed: [], extra: 1 }, schemaVersion: 1 })).toContain("unknown key");
+        expect(rejected({ providers: { allowed: [] }, schemaVersion: 1 })).toContain("must not be empty");
+        expect(rejected({ providers: { allowed: ["a", "a"] }, schemaVersion: 1 })).toContain("twice");
+        expect(
+            rejected({ providers: { allowed: Array.from({ length: MAX_ALLOWED_PROVIDERS + 1 }, (_, index) => `p${String(index)}`) }, schemaVersion: 1 }),
+        ).toContain("more than");
+
+        for (const bad of [1, null, "", " padded", "padded ", { id: "a" }]) {
+            expect(parse({ providers: { allowed: [bad] }, schemaVersion: 1 }).ok).toBe(false);
+        }
+    });
+
+    it("refuses a repeated providers key", () => {
+        expect(rejected('{"providers":{"allowed":["a"]},"providers":{"allowed":["b"]},"schemaVersion":1}')).toContain("repeats a key");
+    });
+});
 
 describe("parseOrganizationPolicy", () => {
     it("accepts the smallest policy", () => {
