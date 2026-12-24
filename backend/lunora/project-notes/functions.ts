@@ -10,11 +10,13 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwForbidden } from "../lib/error-helpers";
 import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
+import { readableByKey } from "../memory/key-reads";
 import { type NoteAccess, mayOpenNotes, noteAccessOf } from "./access";
 import { setMemberLevel } from "./grants";
 import { levelAtLeast, MAX_ACTIVE_NOTES, MAX_SUGGESTED_NOTES, NOTE_BODY_MAX_BYTES, NOTE_TITLE_MAX_BYTES, NOTE_WHY_MAX_BYTES, NOTES_LIST_LIMIT } from "./limits";
-import { createNoteRow, mayChangeNote, type NoteRow, retireNoteRow, updateNoteRow } from "./notes";
+import { createNoteRow, mayChangeNote, type NoteRow, retireNoteRow, seesAllSuggestions, updateNoteRow } from "./notes";
 import { setNotesEnabled } from "./state";
+import { acceptSuggestionRow, rejectSuggestionRow, suggestNoteRow } from "./suggestions";
 import { checkNoteTextLogged, withoutHiddenCharacters } from "./text";
 
 const vLevel = v.union(v.literal("hidden"), v.literal("read"), v.literal("suggest"), v.literal("edit"));
@@ -22,6 +24,7 @@ const vLevel = v.union(v.literal("hidden"), v.literal("read"), v.literal("sugges
 const vNoteView = v.object({
     authorLabel: v.union(v.literal("former"), v.literal("owner"), v.literal("teammate"), v.literal("you")),
     body: v.string(),
+    canAccept: v.boolean(),
     canChange: v.boolean(),
     canRetire: v.boolean(),
     createdAt: v.number(),
@@ -40,14 +43,18 @@ const vNoteView = v.object({
 const notFound = () => new LunoraError("NOT_FOUND", "Project not found");
 
 /** The access of the caller to a project whose notes they may open, or the answer of a project with none. */
-const openNotes = async (context: Parameters<typeof noteAccessOf>[0], projectId: Id<"projects">, userId: string): Promise<NoteAccess> => {
+const openNotes = async (
+    context: Parameters<typeof noteAccessOf>[0] & { user: { impersonatedBy?: unknown } },
+    projectId: Id<"projects">,
+    userId: string,
+): Promise<NoteAccess> => {
     const access = await noteAccessOf(context, projectId, userId);
 
     if (!mayOpenNotes(access)) {
         throw notFound();
     }
 
-    return access;
+    return { ...access, byImpersonator: Boolean(context.user.impersonatedBy) };
 };
 
 /** The owner, decided again in the writing mutation as `updateProject` does: anyone else gets the answer of a missing project. */
@@ -59,6 +66,13 @@ const owningAccess = async (context: Parameters<typeof noteAccessOf>[0], project
     }
 
     return access;
+};
+
+/** A level that may suggest: `suggest` or above, or the owner. The member sees the notes, so a refusal says so. */
+const requireSuggester = (access: NoteAccess): void => {
+    if (!access.manage && !levelAtLeast(access.level, "suggest")) {
+        throwForbidden("Your level does not allow writing team notes");
+    }
 };
 
 /** A level that may create notes: `edit` or the owner. The member sees the notes, so a refusal says so. */
@@ -80,20 +94,40 @@ const authorLabelOf = (row: Pick<NoteRow, "authorGone" | "authorId">, access: No
     return row.authorId === access.project.userId ? ("owner" as const) : ("teammate" as const);
 };
 
-const viewOf = (row: NoteRow, access: NoteAccess, userId: string, replaced: ReadonlySet<string>) => {
+/** What the caller may do with `row`, as the writes will decide it again. `replaced` is the active row a suggestion would replace. */
+const rightsOn = (row: NoteRow, access: NoteAccess, userId: string, active: ReadonlyMap<string, NoteRow>, replacedIds: ReadonlySet<string>) => {
+    const own = row.authorId === userId;
+
+    if (row.status === "suggested") {
+        const replaced = row.supersedesId === undefined ? undefined : active.get(row.supersedesId);
+        // The row it was meant to replace was retired or already replaced: no one can accept it any more.
+        const targetGone = row.supersedesId !== undefined && (replaced === undefined || replacedIds.has(row.supersedesId));
+        // Their own change to another person's row needs someone else to accept it; the owner accepts anything.
+        const needsAnother = own && replaced !== undefined && replaced.authorId !== userId;
+
+        return {
+            canAccept: !targetGone && (access.manage || (seesAllSuggestions(access) && !needsAnother)),
+            canChange: own && (access.manage || levelAtLeast(access.level, "suggest")),
+            canRetire: access.manage || own,
+        };
+    }
+
+    return { canAccept: false, canChange: row.kind === "note" && mayChangeNote(access, userId, row), canRetire: access.manage || own };
+};
+
+const viewOf = (row: NoteRow, access: NoteAccess, userId: string, active: ReadonlyMap<string, NoteRow>, replacedIds: ReadonlySet<string>) => {
     const why = row.why === undefined ? undefined : withoutHiddenCharacters(row.why);
 
     return {
+        ...rightsOn(row, access, userId, active, replacedIds),
         authorLabel: authorLabelOf(row, access, userId),
         body: withoutHiddenCharacters(row.body),
-        canChange: row.kind === "note" && row.status === "active" && mayChangeNote(access, userId, row),
-        canRetire: access.manage || row.authorId === userId,
         createdAt: row.createdAt,
         id: row._id as string,
         kind: row.kind,
         status: row.status === "suggested" ? ("suggested" as const) : ("active" as const),
-        // A decision an ACTIVE newer decision names is replaced, whether or not the second write that retires it landed.
-        superseded: row.kind === "decision" && replaced.has(row._id),
+        // A row an ACTIVE newer one names is replaced, whether or not the second write that retires it landed.
+        superseded: replacedIds.has(row._id),
         title: withoutHiddenCharacters(row.title),
         updatedAt: row.updatedAt,
         ...(row.decidedOn !== undefined && { decidedOn: row.decidedOn }),
@@ -104,7 +138,7 @@ const viewOf = (row: NoteRow, access: NoteAccess, userId: string, replaced: Read
 };
 
 /**
- * The notes and decisions of a project the caller may open: its active rows (a decision replaced by a newer one marked), newest
+ * The notes and decisions of a project the caller may open: its active rows (one replaced by a newer one marked), newest
  * first with decisions before notes, and the suggestions their level shows (an author's own; all for `edit` and the owner). The
  * owner also gets the switch and the default level. `null` for a project the caller cannot open and for one whose notes are hidden
  * from them: the two answers are the same. Rows whose copy of the organization is not the project's now are served to nobody.
@@ -144,18 +178,17 @@ export const listProjectNotes = authQuery
 
         if (access.manage || levelAtLeast(access.level, "suggest")) {
             const suggested = await db.projectNotes.findMany({ consistency: "primary", limit: MAX_SUGGESTED_NOTES, where: { projectId, status: "suggested" } });
-            const seeAll = access.manage || levelAtLeast(access.level, "edit");
+            const seeAll = seesAllSuggestions(access);
 
             rows.push(...(suggested.page as NoteRow[]).filter((row) => seeAll || row.authorId === userId));
         }
 
-        const replaced = new Set(
-            rows.filter((row) => row.status === "active" && row.kind === "decision" && row.supersedesId !== undefined).map((row) => row.supersedesId as string),
-        );
+        const active = new Map(rows.filter((row) => row.status === "active").map((row) => [row._id as string, row]));
+        const replaced = new Set([...active.values()].filter((row) => row.supersedesId !== undefined).map((row) => row.supersedesId as string));
         const notes = rows
             .filter((row) => row.organizationId === access.project.organizationId)
             .toSorted((first, second) => Number(second.kind === "decision") - Number(first.kind === "decision") || second.updatedAt - first.updatedAt)
-            .map((row) => viewOf(row, access, userId, replaced));
+            .map((row) => viewOf(row, access, userId, active, replaced));
         const { state } = access;
 
         return {
@@ -180,7 +213,8 @@ export const listMemberNoteLevels = authQuery
                 continueCursor: v.union(v.string(), v.null()),
                 defaultLevel: vLevel,
                 enabled: v.boolean(),
-                grants: v.array(v.object({ level: vLevel, updatedAt: v.number(), userId: v.string() })),
+                // `memberId` is the member row a level was set for: it applies to no later one (`noteAccessOf`).
+                grants: v.array(v.object({ level: vLevel, memberId: v.string(), updatedAt: v.number(), userId: v.string() })),
                 isDone: v.boolean(),
             }),
         ),
@@ -205,7 +239,7 @@ export const listMemberNoteLevels = authQuery
             defaultLevel: access.state?.defaultLevel ?? "read",
             enabled: access.state?.enabled === true && access.serving,
             grants: result.page.map((row) => {
-                return { level: row.level, updatedAt: row.updatedAt, userId: row.userId };
+                return { level: row.level, memberId: row.memberId, updatedAt: row.updatedAt, userId: row.userId };
             }),
             isDone: result.isDone,
         };
@@ -251,7 +285,13 @@ export const setMemberNoteLevel = authMutation
 /** Adds a note to a project's team notes. A member at `edit` or the owner. */
 export const createProjectNote = authMutation
     .use(rateLimit("projects/update"))
-    .input({ body: v.string().max(NOTE_BODY_MAX_BYTES), projectId: v.id("projects"), title: v.string().max(NOTE_TITLE_MAX_BYTES) })
+    .input({
+        body: v.string().max(NOTE_BODY_MAX_BYTES),
+        projectId: v.id("projects"),
+        /** The entry the form filled its text from, whether or not this one replaces it, or `null` for a blank form. */
+        startedFromId: v.optional(v.union(v.id("projectNotes"), v.null())),
+        title: v.string().max(NOTE_TITLE_MAX_BYTES),
+    })
     .output(v.object({ id: v.string() }))
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
@@ -260,9 +300,52 @@ export const createProjectNote = authMutation
         requireWriter(access);
 
         const text = checkNoteTextLogged(context.log, args.projectId, args);
-        const row = await createNoteRow(context, access, userId, { ...text, kind: "note" });
+        const row = await createNoteRow(context, access, userId, {
+            ...text,
+            kind: "note",
+            ...(args.startedFromId !== undefined && { startedFromId: args.startedFromId }),
+        });
 
         return { id: row._id as string };
+    });
+
+/**
+ * Copies one of the caller's own memories into a project's notes: active for `edit` and the owner, a suggestion for `suggest`.
+ * Only a memory an API key could read too (`memory/key-reads.ts`): the user's own current fact, not a bot's or a project's, not
+ * one learned in a chat that is locked now. The text passes the same checks as a typed note. The memory stays as it is, and the
+ * note keeps no link to it.
+ */
+export const promoteMemoryToProjectNote = authMutation
+    .use(rateLimit("projects/update"))
+    .input({ memoryId: v.id("memories"), projectId: v.id("projects"), title: v.string().max(NOTE_TITLE_MAX_BYTES) })
+    .output(v.object({ id: v.string(), status: v.union(v.literal("active"), v.literal("suggested")) }))
+    .mutation(async ({ args, ctx: context }) => {
+        const { userId } = context.user;
+        const access = await openNotes(context, args.projectId, userId);
+
+        requireSuggester(access);
+
+        const stored = await context.db.get("memories", args.memoryId);
+        const [memory] = stored === null ? [] : await readableByKey(context, userId, [stored]);
+
+        // Every memory that may not be copied answers as a missing one.
+        if (memory === undefined) {
+            throw new LunoraError("NOT_FOUND", "Memory not found");
+        }
+
+        // Filled in from no other entry: the memory is the caller's own, so the note can be wholly theirs.
+        const text = checkNoteTextLogged(context.log, args.projectId, { body: memory.memory, title: args.title });
+        const note = { ...text, kind: "note" as const, startedFromId: null };
+
+        if (access.manage || levelAtLeast(access.level, "edit")) {
+            const created = await createNoteRow(context, access, userId, note);
+
+            return { id: created._id as string, status: "active" as const };
+        }
+
+        const suggested = await suggestNoteRow(context, access, userId, note);
+
+        return { id: suggested._id as string, status: "suggested" as const };
     });
 
 /**
@@ -276,6 +359,7 @@ export const createProjectDecision = authMutation
         decidedOn: v.optional(v.string().max(10)),
         projectId: v.id("projects"),
         standing: v.optional(v.boolean()),
+        startedFromId: v.optional(v.union(v.id("projectNotes"), v.null())),
         supersedesId: v.optional(v.id("projectNotes")),
         title: v.string().max(NOTE_TITLE_MAX_BYTES),
         why: v.string().max(NOTE_WHY_MAX_BYTES),
@@ -294,12 +378,17 @@ export const createProjectDecision = authMutation
             ...(args.decidedOn !== undefined && { decidedOn: args.decidedOn }),
             ...(args.standing === true && { standing: true }),
             ...(args.supersedesId !== undefined && { supersedesId: args.supersedesId }),
+            ...(args.startedFromId !== undefined && { startedFromId: args.startedFromId }),
         });
 
         return { id: row._id as string };
     });
 
-/** Changes the title and body of a note. The owner any note; a member at `edit` only their own. A decision cannot be changed. */
+/**
+ * Changes the title and body of a note (the owner any; a member at `edit` only their own), or of the caller's own waiting
+ * suggestion at `suggest` or above, a suggested decision's reason included. An active decision cannot be changed. `updatedAt`,
+ * when given, is the version the text was written from: a row changed since is refused (CONFLICT) rather than overwritten.
+ */
 export const updateProjectNote = authMutation
     .use(rateLimit("projects/update"))
     .input({
@@ -307,24 +396,108 @@ export const updateProjectNote = authMutation
         noteId: v.id("projectNotes"),
         projectId: v.id("projects"),
         title: v.string().max(NOTE_TITLE_MAX_BYTES),
+        updatedAt: v.optional(v.number()),
+        why: v.optional(v.string().max(NOTE_WHY_MAX_BYTES)),
     })
     .output(v.object({ success: v.boolean() }))
     .mutation(async ({ args, ctx: context }) => {
         const { userId } = context.user;
         const access = await openNotes(context, args.projectId, userId);
 
-        requireWriter(access);
+        requireSuggester(access);
 
-        const text = checkNoteTextLogged(context.log, args.projectId, args);
+        const text = checkNoteTextLogged(context.log, args.projectId, {
+            body: args.body,
+            title: args.title,
+            ...(args.why !== undefined && { why: args.why }),
+        });
 
-        await updateNoteRow(context, access, userId, args.noteId, text);
+        await updateNoteRow(context, access, userId, args.noteId, text, args.updatedAt);
+
+        return { success: true };
+    });
+
+/**
+ * Suggests a note or decision, optionally one that replaces an active row of the same kind. A member at `suggest` or above; it is
+ * always written as `suggested`, whatever their level, and waits for an accept.
+ */
+export const suggestProjectNote = authMutation
+    .use(rateLimit("projects/update"))
+    .input({
+        body: v.string().max(NOTE_BODY_MAX_BYTES),
+        decidedOn: v.optional(v.string().max(10)),
+        kind: v.union(v.literal("decision"), v.literal("note")),
+        projectId: v.id("projects"),
+        standing: v.optional(v.boolean()),
+        startedFromId: v.optional(v.union(v.id("projectNotes"), v.null())),
+        supersedesId: v.optional(v.id("projectNotes")),
+        title: v.string().max(NOTE_TITLE_MAX_BYTES),
+        why: v.optional(v.string().max(NOTE_WHY_MAX_BYTES)),
+    })
+    .output(v.object({ id: v.string() }))
+    .mutation(async ({ args, ctx: context }) => {
+        const { userId } = context.user;
+        const access = await openNotes(context, args.projectId, userId);
+
+        requireSuggester(access);
+
+        const decision = args.kind === "decision";
+        const text = checkNoteTextLogged(context.log, args.projectId, {
+            body: args.body,
+            title: args.title,
+            ...(decision && { why: args.why ?? "" }),
+        });
+        const row = await suggestNoteRow(context, access, userId, {
+            ...text,
+            kind: args.kind,
+            ...(decision && args.decidedOn !== undefined && { decidedOn: args.decidedOn }),
+            ...(decision && args.standing === true && { standing: true }),
+            ...(args.supersedesId !== undefined && { supersedesId: args.supersedesId }),
+            ...(args.startedFromId !== undefined && { startedFromId: args.startedFromId }),
+        });
+
+        return { id: row._id as string };
+    });
+
+/**
+ * Makes a waiting suggestion active: a member at `edit` or the owner. `updatedAt` is the version of the suggestion the caller read
+ * and `replacedUpdatedAt` that of the row it replaces; either changed since is refused (CONFLICT). A member's own suggestion that
+ * replaces another person's row needs someone else.
+ */
+export const acceptNoteSuggestion = authMutation
+    .use(rateLimit("projects/update"))
+    .input({ noteId: v.id("projectNotes"), projectId: v.id("projects"), replacedUpdatedAt: v.optional(v.number()), updatedAt: v.number() })
+    .output(v.object({ success: v.boolean() }))
+    .mutation(async ({ args, ctx: context }) => {
+        const { userId } = context.user;
+        const access = await openNotes(context, args.projectId, userId);
+
+        await acceptSuggestionRow(context, access, userId, args.noteId, {
+            updatedAt: args.updatedAt,
+            ...(args.replacedUpdatedAt !== undefined && { replacedUpdatedAt: args.replacedUpdatedAt }),
+        });
+
+        return { success: true };
+    });
+
+/** Ends a waiting suggestion without making it active: a member at `edit` or the owner. */
+export const rejectNoteSuggestion = authMutation
+    .use(rateLimit("projects/update"))
+    .input({ noteId: v.id("projectNotes"), projectId: v.id("projects") })
+    .output(v.object({ success: v.boolean() }))
+    .mutation(async ({ args, ctx: context }) => {
+        const { userId } = context.user;
+        const access = await openNotes(context, args.projectId, userId);
+
+        await rejectSuggestionRow(context, access, userId, args.noteId);
 
         return { success: true };
     });
 
 /**
  * Retires a note or decision: the owner any; its author their own, at ANY level that still reaches the project (a member whose
- * level dropped can still pull text that names them). Anyone else gets the answer of a missing note.
+ * level dropped can still pull text that names them). On a waiting suggestion this is its author withdrawing it, or the owner
+ * rejecting it. Anyone who cannot see the row gets the answer of a missing note.
  */
 export const retireProjectNote = authMutation
     .use(rateLimit("projects/update"))

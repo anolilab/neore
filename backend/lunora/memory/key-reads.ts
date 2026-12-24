@@ -50,8 +50,11 @@ const toKeyMemory = (row: Doc<"memories">) => {
     };
 };
 
-/** The rows among `rows` a key may read, in the order given. Each chat a row was learned in, or quotes, is read once. */
-const readableByKey = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string, rows: ReadonlyArray<Doc<"memories">>): Promise<Doc<"memories">[]> => {
+/**
+ * The rows among `rows` a key may read, in the order given. Each chat a row was learned in, or quotes, is read once. Also what
+ * may be copied out of memory for others to read (`project-notes/functions.ts`).
+ */
+export const readableByKey = async (ctx: Pick<QueryCtx, "db" | "now">, userId: string, rows: ReadonlyArray<Doc<"memories">>): Promise<Doc<"memories">[]> => {
     const today = localDayOf(ctx.now, await userTimeZone(ctx, userId));
     const own = rows.filter(
         (row) => row.userId === userId && sameScope(row, USER_SCOPE) && !row.supersededBy && (row.pinned === true || !isExpired(row, today)),

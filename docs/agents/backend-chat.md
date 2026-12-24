@@ -344,3 +344,45 @@ What `backend/lunora/chat/AGENTS.md` states as the rule, in detail:
 - **Places no link names** (`chat/lib/snapshot-slots.ts#reclaimOrphanSlotsPage`, run daily by `sweepOrphanSnapshotSlots` in pages of `SNAPSHOT_ORPHAN_PAGE`, each page its own run with the cursor in its arguments, as `sweepOrphanedEraseMarkers` chains): a place a create claimed and never used (it died before its link) and one a build that does not know places leaves when it removes the link (a rollback) would lapse only with its expiry, up to 30 days. A live place (the lapsed are `sweepExpiredSnapshots`'s) is taken only when no link names it by `slotId` (the `by_slotId` index: whoever made the link, so a link a merge moved is found whether its place is under the guest or the account) AND its `claimedAt` is older than the create's writer deadline plus the erasure's margin (`SNAPSHOT_ORPHAN_GRACE_MS`, `snapshot-lease.ts`: 120 s), so a create still inside its deadline never loses its place; a merge stamps `claimedAt` anew when it moves a place, so a place waiting for its link is inside the grace. A page is 2 reads and at most 20 deletes (42 of the 50 statements). No schema field: the deadline is the one the create already carries.
 
 - **Cap repair** (`chat/lib/snapshot-cap-repair.ts`, run as `repairSnapshotMakerCaps`, started once from the first page of the daily `sweepOrphanSnapshotSlots` and chaining itself by cursor; no new cron): a placed link cannot exceed range 0..49 (the unique index), so the only way a maker reaches 51 live links is a placeless one a build from before places inserted whose create died before its recount. A page is `SNAPSHOT_REPAIR_PAGE` placeless links (`slotId` unset; the cursor's query carries no time, expiry and age are filtered in memory), then per maker one read of their live links. Only SETTLED links count (made longer ago than `SNAPSHOT_ORPHAN_GRACE_MS`): a younger link may belong to a create that is still about to recount, and counting it would revoke an old link of a maker who did nothing wrong. A maker with fewer settled links than the cap is never touched (a placeless link below it costs nothing and lapses with its expiry). At or above it: the surplus is revoked first, the newest 50 kept and the oldest removed by the guest merge's order (`newestFirst`, through `deleteSnapshotRows`: body, place, link last), whether or not the oldest holds a place; then each placeless link left is given the lowest free place (`claimMakerSlotForLink`, one round of `placeMakerSlot` that leaves the link itself out of both counts, or it would answer `full` at the cap) and its `slotId` patched; a link already gone or placed is skipped, a claim that answers `full` or `busy` leaves the link for the next day. Each step is charged its worst case against `SNAPSHOT_REPAIR_BUDGET` (44 of an invocation's 50 `.global()` statements, as the removal batch); a call that ends on the budget after writing something owes the SAME page, one that wrote nothing moves on, so a chain always ends. A place claimed for a link that is revoked before its patch is a place no link names: the orphan reclaim takes it after its grace. Every decision is made from what is read, so a repeated or cut-off call finishes the job and a create running at the same time is safe (places come from the unique index, a young link is never looked at). One read of a maker's links is at most twice the cap: a maker above that is trimmed over several calls.
+
+## A teammate's message into the owner's running reply
+
+A teammate with write access proposes it (`proposeSteer`); it is held on the run's `persistentStreams` row, where the
+owner accepts or vetoes it; the run takes it at a step boundary.
+
+**Why it is not the run user's steer.** The owner's run holds the owner's tools, keys and answers, so a teammate's text
+is untrusted input there. It gets its own states, its own caps (so it cannot use up the owner's) and a namespaced id.
+It is `held`, never `queued`: `takeQueuedSteers` takes every queued entry, including in an older build during a rollout.
+
+**Why an action.** The sender's sensitive terms are stored on the sender's shard, which a mutation cannot read, and
+`insertSteerRow` answers `null` for an author it cannot mask. So the text is masked before it is stored (before it is
+tidied, or a term holding a double space or a joiner would not match), and the owner reads the label. It is also
+content-checked: the gateway filters every user message of every model call, so a flagged one in the chat would fail
+the owner's later replies. Nothing is masked or checked before the preflight query has authorized the call.
+
+**Only a run that says so.** `userId` does not prove a run is the owner's: a tool-approval continuation is created under
+the owner's id whoever's turn it continues. So a proposal is held only for a stream with `openToTeammates`, which the
+run sets for the owner's own turn: started by them, not by an API key or an impersonating session. The take also needs
+the run to say it latches and the epoch it holds, so an older build or a replaced worker takes nothing.
+
+**When it is due.** The owner pressed accept, or confirmed seeing it again after their window ended and recently
+(`ackedAt >= seenAt + windowMs`). One confirmation when the chip appeared is never enough: the owner may have left.
+The sender is told what is left of that window while it runs (`steersOfSender`), so they learn that the owner is looking.
+
+**The latch.** It closes with the take, in one transaction with the row, and never opens again for that reply. Tools are
+wrapped (`toolsUnderLatch`) because permissions are resolved when tools are built, while a message arrives between two
+steps. A delegated run's `auto` tools would ask nobody, so delegation is refused outright rather than asked. The row is
+guest text with a reserved id, so later turns read it as untrusted, a regeneration from it starts latched, and it is
+never mined; nothing of the reply is, since the reply and its tool steps were shaped by it. An owner steer delivered
+after it carries the same mark. A goal is refused: its next round would be a new, unlatched run.
+
+**What stays open to the teammate.** They can ask the reply to repeat what is already in the run's context
+(instructions, project context, retrieved knowledge, earlier results): only the owner reading their text stops that.
+Later turns read the row as history, as they read a teammate's ordinary message.
+
+**Erasure, export, rollback.** Holding a message records the owner shard in `startClaimRoutes`, and the sender's account
+erasure removes their waiting entries from its live replies; ids on ended replies go when the stream is purged. A message
+still waiting is in the data export of both (`gdpr/steps.ts#collectHeldMessages`): the owner's as they are shown it, the
+sender's read by the same route with their own terms put back. A build from before the held states keeps `held` on an
+entry it strips, so roll back no further than the first build that knows them. That build does not latch: while a latched
+reply waits on an approval, or its messages may be regenerated, roll back no further than the first build that does.

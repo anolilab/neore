@@ -13,6 +13,7 @@ import {
     removeQueuedPrompt,
     restorePromptQueue,
     serializePromptQueue,
+    settledProposals,
     settleQueuedSteer,
     stepQueuedPrompt,
     takeNextToSend,
@@ -181,6 +182,71 @@ describe("deliveredSteerItems", () => {
         ];
 
         expect(deliveredSteerItems(items, "stream-1", ["s1"])).toStrictEqual(["taken"]);
+    });
+});
+
+describe("messages proposed for someone else's reply", () => {
+    const proposal = (id: string, extra: Record<string, unknown> = {}) => {
+        return { ...item(id), steer: { id: `steer-${id}`, streamId: "stream-1", teammate: true, ...extra } };
+    };
+
+    it("keeps that one is a proposal across a reload, so it is withdrawn as one", () => {
+        const restored = restorePromptQueue(serializePromptQueue({ items: [proposal("a")], paused: false }));
+
+        expect(restored?.items[0]?.steer).toStrictEqual({ id: "steer-a", streamId: "stream-1", teammate: true });
+    });
+
+    it("is still a proposal once the server has answered, so the reply's word on it applies", () => {
+        const settled = settleQueuedSteer({ items: [proposal("a", { pending: true })], paused: false }, "steer-a", "accepted");
+
+        expect(settled.items[0]?.steer).toStrictEqual({ id: "steer-a", streamId: "stream-1", teammate: true });
+        expect(settledProposals(settled.items, "stream-1", [{ status: "vetoed", steerId: "steer-a" }]).vetoed).toHaveLength(1);
+    });
+
+    it("never sends one the owner kept out, hands it back and goes on", async () => {
+        const items = [proposal("a"), item("b")];
+        const vetoed = vi.fn();
+        const next = await takeNextToSend({
+            peek: () => items[0],
+            plain: () => {},
+            remove: () => {
+                items.shift();
+            },
+            vetoed,
+            withdraw: async () => "vetoed",
+        });
+
+        expect(vetoed).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
+        expect(next).toStrictEqual({ kind: "send", prompt: item("b") });
+    });
+
+    it("sends one the reply ended without taking", async () => {
+        const items = [proposal("a")];
+        const next = await takeNextToSend({
+            peek: () => items[0],
+            plain: () => {},
+            remove: () => {
+                items.shift();
+            },
+            withdraw: async () => "lapsed",
+        });
+
+        expect(next).toMatchObject({ kind: "send", prompt: { id: "a" } });
+    });
+
+    it("sorts the chips by what the reply says of them, leaving alone what it says nothing of", () => {
+        const items = [proposal("taken"), proposal("kept-out"), proposal("over"), proposal("waiting"), proposal("out", { pending: true }), item("plain")];
+        const states = ["taken:delivered", "kept-out:vetoed", "over:lapsed", "waiting:held", "out:vetoed", "plain:vetoed"].map((entry) => {
+            const [id, status] = entry.split(":", 2);
+
+            return { status: status as "held", steerId: `steer-${id}` };
+        });
+        const settled = settledProposals(items, "stream-1", states);
+
+        expect(settled.gone).toStrictEqual(["taken"]);
+        expect(settled.plain).toStrictEqual(["steer-over"]);
+        expect(settled.vetoed.map((prompt) => prompt.id)).toStrictEqual(["kept-out"]);
+        expect(settledProposals(items, "stream-2", states)).toStrictEqual({ gone: [], plain: [], vetoed: [] });
     });
 });
 

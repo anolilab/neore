@@ -85,7 +85,8 @@ export const vToolRunConfig = v.object({
     ),
     /**
      * The project whose `auto` rule files the paused run listed and offered `instruction_read` over: the continuation reads
-     * that project's files anew, with its access check, never the project the thread is in by then. Absent: no such tool.
+     * that project's files anew, with its access check, never the project the thread is in by then. Also the project of a team
+     * notes block in `instructions`, which the continuation checks against that project's notes. Absent: neither.
      */
     projectId: v.optional(v.string().max(MAX_LENGTH.id)),
     /**
@@ -124,6 +125,8 @@ export const vToolRunConfig = v.object({
      * `instructions`, the same text, so the saved-login verdict reads it from here. Absent = no answer, no login.
      */
     systemContext: v.optional(v.array(v.string().max(40)).max(32)),
+    // The paused reply holds a teammate's message, or answered a row that did: the continuation stays latched (`run-latch.ts`).
+    teammateSteered: v.optional(v.boolean()),
     toolNames: v.array(v.string()),
     /**
      * Runtime tool name -> stable permission key, taken from the tools as they

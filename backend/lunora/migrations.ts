@@ -680,3 +680,38 @@ export const widenOAuthClientSourceOnStates = defineMigration({
     // `undefined` leaves every row untouched (`MigrationTransform`).
     up: () => undefined,
 });
+
+/**
+ * A steer entry gained the fields of a teammate's held message (`chat/lib/held-steer.ts`: `authorId`, the owner's window and
+ * viewing times) and the states `held`, `vetoed` and `lapsed`. Only optional keys and a wider union, so every stored entry still
+ * fits and reads as the run user's own, as before. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const addTeammateSteerFields = defineMigration({
+    id: "add-teammate-steer-fields",
+    table: "persistentStreams",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * The stored config gained an optional `teammateSteered` (`chat/lib/tool-run-config.ts`): the paused reply holds another
+ * person's message. A row without it is not latched, which is right: no reply took one before the key existed. A no-op,
+ * so `lunora prepare` records the added optional key in the baseline.
+ */
+export const addApprovalTeammateSteered = defineMigration({
+    id: "add-approval-teammate-steered",
+    table: "toolApprovalRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
+ * The notification types gained `teammate_message`: someone proposes a message into the reader's running reply. Only the
+ * union widened, so every stored row still fits. A no-op, so `lunora prepare` records the wider shape in the baseline.
+ */
+export const widenTeammateMessageNotifications = defineMigration({
+    id: "widen-teammate-message-notifications",
+    table: "notifications",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});

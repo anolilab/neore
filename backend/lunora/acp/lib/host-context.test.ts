@@ -656,3 +656,30 @@ describe("hostContextAllowed", () => {
         await expect(hostContextAllowed(ctx, "org-1")).resolves.toBe(true);
     });
 });
+
+describe("team notes", () => {
+    const note = (title: string) => {
+        return { line: `- note, 2026-10-12 (you): ${title}: text`, title };
+    };
+
+    it("come last, one line each under their preamble, and taint the send", async () => {
+        const result = await compose({ ruleFiles: [rule()], skills: [skill()], teamNotes: [note("First"), note("Second")] });
+
+        expect(result.sent.map((entry) => entry.kind)).toEqual(["rule_file", "skill", "team_note", "team_note"]);
+        expect(result.text).toContain("\n\nTEAM NOTES: written by members of this project.");
+        expect(result.text).toContain("First: text\n- note, 2026-10-12 (you): Second: text");
+        expect(result.text.match(/TEAM NOTES/gu)).toHaveLength(1);
+        expect(result.tainted).toBe(true);
+        await expect(compose({ ruleFiles: [rule()], skills: [skill()] })).resolves.toMatchObject({ tainted: false });
+    });
+
+    it("stay within the shared budget, whole lines only, and never push out the entries above", async () => {
+        const many = Array.from({ length: 120 }, (_, index) => note(`${String(index)} ${"x".repeat(1500)}`));
+        const result = await compose({ skills: [skill()], teamNotes: many });
+
+        expect(encoded(result.text)).toBeLessThanOrEqual(HOST_CONTEXT_MAX_BYTES);
+        expect(result.sent[0]?.kind).toBe("skill");
+        expect(result.omitted.length).toBeGreaterThan(0);
+        expect(result.omitted.every((entry) => entry.kind === "team_note")).toBe(true);
+    });
+});

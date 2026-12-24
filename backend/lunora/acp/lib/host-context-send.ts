@@ -3,9 +3,10 @@
  * (`host-context.ts`) is a pure function; this reads the rows it needs and decides, cheaply, whether a send needs it at all.
  *
  * Inert for everyone but a computer whose owner switched sharing on (`isContextCapable`): nothing below that check is read.
- * A session is told the guidance once, and again when it changed: a stamp read from two cheap rows (the skills cache token and the
- * project) decides whether to compose, and the digest of the text decides whether to send. The text is the person's own and is never
- * logged or stored: only counts, sizes, the digest and the stamp leave this module.
+ * A session is told the guidance once, and again when it changed: a stamp read from cheap rows (the skills cache token, the
+ * project and, where its team notes are on, their revision and the sender's level) decides whether to compose, and the digest of
+ * the text decides whether to send. The text is people's own and is never logged or stored: only counts, sizes, the digest and
+ * the stamp leave this module.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
@@ -15,6 +16,7 @@ import { isContextCapable } from "../../devices/lib/state";
 import { readGeneration } from "../../lib/action-cache";
 import { logger } from "../../lib/logger";
 import { isDeviceInScope, resolveThreadProject } from "../../devices/lib/scope";
+import { hostTeamNotes, hostTeamNotesKey } from "../../project-notes/host";
 import { mayEditProject } from "../../projects/edit-access";
 import { readableProject } from "../../projects/functions";
 import { readProjectRuleFiles } from "../../projects/rule-file-rows";
@@ -28,7 +30,7 @@ import { composeHostContext, hostContextAllowed, type HostContextSkill } from ".
 export interface HostContextForTurn {
     digest: string;
     stamp: string;
-    /** The guidance holds a skill not written in the editor: the call is signed tainted when it carries the text. */
+    /** The guidance holds an imported skill or a team note: the call is signed tainted when it carries the text. */
     tainted: boolean;
     text: string;
 }
@@ -97,7 +99,16 @@ export const hostContextForTurn = async (
         // Rule files of an organization's project are its owner's text: sent to the owner alone.
         const owns = project !== null && mayEditProject(project, userId);
         const generation = filed ? "-" : await readGeneration(ctx, SKILLS_CACHE_NAME, userId, now, { primary: true });
-        const stamp = contextStampOf({ generation, owns, projectId: project?._id ?? "", projectUpdatedAt: project?.updatedAt ?? 0 });
+        // The sender's own team notes, by their level, for the project's owner and members alike, unlike its rule files; and only to a
+        // thread filed under the project's organization, whose cap on coding agents this send has been held to.
+        const notes = project && project.organizationId === thread.organizationId ? await hostTeamNotesKey(ctx, project._id, userId) : undefined;
+        const stamp = contextStampOf({
+            generation,
+            ...(notes && { notes: notes.stamp }),
+            owns,
+            projectId: project?._id ?? "",
+            projectUpdatedAt: project?.updatedAt ?? 0,
+        });
         const checkedAt = session.contextCheckedAt ?? session.contextSentAt ?? 0;
 
         if (session.contextStamp === stamp && now - checkedAt < HOST_CONTEXT_RECHECK_MS) {
@@ -119,6 +130,7 @@ export const hostContextForTurn = async (
             previousDigest: session.contextDigest,
             ruleFiles: project && owns ? await readProjectRuleFiles(ctx, project, { primary: true }) : [],
             skills,
+            teamNotes: project && notes ? await hostTeamNotes(ctx, project._id, userId, notes) : [],
             userId,
         });
 

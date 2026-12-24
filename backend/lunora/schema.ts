@@ -2891,6 +2891,9 @@ export const schema = defineSchema({
         // The steers above holding text the run's user did not type (`lib/not-typed-text.ts`), by id: the row they are
         // delivered as, and the run's message, carry the mark. At most one per steer (`MAX_STEERS_PER_RUN`).
         notTypedSteers: v.optional(v.array(v.object({ id: v.string(), notTyped: vNotTypedMarks }))),
+        // Set by a run a teammate may propose a message into (`chat/teammate-steering.ts`): the owner's own run that can hold
+        // itself to the owner's approval once it takes one (`lib/run-latch.ts`).
+        openToTeammates: v.optional(v.literal(true)),
         // The run is waiting out a provider rate limit (`chat/lib/rate-limit-pause.ts`). The stream stays live
         // (pending/streaming) so a stop, the live query and the expiry sweep treat it as the run it is; `id`
         // names this pause, and exactly one resume claims it (`claimRunResume`). `run` is the job's own
@@ -2968,23 +2971,38 @@ export const schema = defineSchema({
         // `queued` until the run takes them at a step boundary; a delivered entry
         // keeps only its id, so the client can tell delivery from withdrawal. `withdrawn`
         // marks an id closed before the run held it, so a late `steerRun` queues nothing.
+        // An entry with `authorId` is a teammate's (`chat/lib/held-steer.ts`): `held` until the owner accepts or vetoes it,
+        // never `queued`, with its own closed states `vetoed` and `lapsed`.
         steers: v.optional(
             v.array(
                 v.object({
+                    acceptedAt: v.optional(v.number()),
+                    ackedAt: v.optional(v.number()),
+                    authorId: v.optional(v.string()),
                     id: v.string(),
                     /** Set on delivery: the steered message's row, which a stopped run's owed text follows. */
                     messageId: v.optional(v.string()),
                     /** Set on delivery: the run's pending row, moved under that message, so a stop finds it even when that message is gone. */
                     pendingMessageId: v.optional(v.string()),
+                    /** A teammate's held message: since when the owner has been seeing it without a break. */
+                    seenAt: v.optional(v.number()),
                     /**
                      * When the user sent it: memory reads "tomorrow" in it against that day, not the delivery's, and a memory
                      * quoting it is dated by it. Kept on delivery, so a recovered reply dates its steers.
                      */
                     sentAt: v.optional(v.number()),
-                    status: v.union(v.literal("queued"), v.literal("delivered"), v.literal("withdrawn")),
+                    status: v.union(
+                        v.literal("queued"),
+                        v.literal("delivered"),
+                        v.literal("withdrawn"),
+                        v.literal("held"),
+                        v.literal("vetoed"),
+                        v.literal("lapsed"),
+                    ),
                     text: v.optional(v.string()),
                     /** Set on delivery: the length of the text, so a recovered reply can split the combined row into its steers. */
                     textLength: v.optional(v.number()),
+                    windowMs: v.optional(v.number()),
                 }),
             ),
         ),
@@ -3002,6 +3020,9 @@ export const schema = defineSchema({
             searchMode: v.optional(v.string()),
             statelessMode: v.optional(v.boolean()),
         }),
+        // The reply holds a teammate's message, or answers a prompt that does: nothing in it acts without the owner
+        // (`chat/lib/run-latch.ts`). Never cleared.
+        teammateLatched: v.optional(v.literal(true)),
         threadId: v.string(),
         // The real server and tool names of the run's MCP tools (`McpToolLabels`), kept so a reply recovered after its
         // worker died is stamped like one that finished (`registerResumableRun`, `recoverFinishedReply`).
@@ -3143,7 +3164,8 @@ export const schema = defineSchema({
         .index("by_project_user", ["projectId", "userId"], { unique: true })
         .index("by_user", ["userId"])
         .index("by_owner", ["ownerId"])
-        .index("by_project", ["projectId"]),
+        .index("by_project", ["projectId"])
+        .index("by_organization", ["organizationId"]),
 
     // A project's shared notes and decisions, one small capped row each (`project-notes/`). Not rows of `memories`: nothing of
     // memory's reflection, decay or retrieval sees them. `authorId` and `updatedById` are "" once their account is erased (`patch`
@@ -3156,8 +3178,13 @@ export const schema = defineSchema({
         decidedOn: v.optional(v.string()),
         kind: v.union(v.literal("decision"), v.literal("note")),
         organizationId: v.string(),
+        // `false` on a row made wholly of its writer's words, `true` once it may hold anyone else's (`project-notes/notes.ts#othersWroteOf`,
+        // and a change by another). Never cleared. A row without it is not sent to a paired computer.
+        othersWrote: v.optional(v.boolean()),
         ownerId: v.string(),
         projectId: v.id("projects"),
+        // The `updatedAt` of the replaced row (`supersedesId`) when this one was made active in its place: what the sweep may retire.
+        replacedVersion: v.optional(v.number()),
         retiredAt: v.optional(v.number()),
         retiredById: v.optional(v.string()),
         retiredReason: v.optional(v.union(v.literal("author"), v.literal("owner"), v.literal("rejected"), v.literal("superseded"))),
@@ -3173,7 +3200,8 @@ export const schema = defineSchema({
         .index("by_project_status", ["projectId", "status", "kind", "updatedAt"])
         .index("by_author", ["authorId"])
         .index("by_owner", ["ownerId"])
-        .index("by_supersedes", ["supersedesId"]),
+        .index("by_supersedes", ["supersedesId"])
+        .index("by_organization_status", ["organizationId", "status"]),
 
     // The switch and defaults of a project's team notes, one row per project (`project-notes/state.ts`): absent or `enabled: false`
     // means no member gets notes. `revision` moves on every change to the project's notes, grants or switch, so a cached copy of the
@@ -5730,6 +5758,9 @@ export const schema = defineSchema({
         subAgentRoles: v.optional(vSubAgentRoles),
         // Opt-in email when a task or trigger run finishes with a result (`notifications/task-email.ts`). Absent = off.
         taskEmailEnabled: v.optional(v.boolean()),
+        // Seconds a teammate's message into this person's running reply waits for their veto: 0 to 60, absent = 8, 0 = never
+        // without their accept (`chat/lib/held-steer.ts`). No settings control writes it yet.
+        teammateSteerWindowSeconds: v.optional(v.number()),
         temporaryChatRetentionHours: v.optional(v.number()),
         // Summaries of a long thread's older turns, made while it sits idle (`agent/thread-summaries.ts`). OPT-IN: absent means off.
         threadSummariesEnabled: v.optional(v.boolean()),

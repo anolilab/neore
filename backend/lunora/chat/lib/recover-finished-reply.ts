@@ -36,6 +36,8 @@ export interface FinishedReply {
     steerRowIds?: string[];
     /** Each delivered steer, in order: when it was sent and the length of its text, to split its row (`splitSteerRow`). */
     steers?: { messageId: string; notTyped?: boolean; sentAt?: number; textLength?: number }[];
+    /** The reply held a teammate's message, so nothing of it is mined (`run-latch.ts`). */
+    teammateLatched?: boolean;
     threadId: string;
     timeZone?: string;
     userId: string;
@@ -147,8 +149,8 @@ export const recoverFinishedReply = async (ctx: Pick<ActionCtx, "runMutation" | 
         { ...(organizationId && { organizationId }), ...(thread?.userId && { policyUserId: thread.userId }), userId },
         { shardKey: userId },
     ).catch(() => null);
-    // As a normal finish decides it (`mayExtractMemory`).
-    const extractMemory = mayExtractMemory(prefs?.memoryEnabled === true, thread, prompt[0]);
+    // As a normal finish decides it: never from a latched reply, else by `mayExtractMemory`.
+    const extractMemory = reply.teammateLatched !== true && mayExtractMemory(prefs?.memoryEnabled === true, thread, prompt[0]);
     // The bot gate a run applies (`agent-run.ts`): a bot counts only when the run's user owns it. Without it a collaborator's
     // recovered turn would write its memory into the owner's bot, where a live run writes it user-wide.
     const bot = settings?.botId ? await ctx.runQuery(internal.bots.functions.getBotForRun, { botId: settings.botId, userId }) : null;
