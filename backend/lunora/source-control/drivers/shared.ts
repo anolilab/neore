@@ -1,0 +1,43 @@
+/** What every driver needs to turn a host's answer into the shapes of `types.ts`, whatever the host. Pure. */
+import type { PullRequestFile } from "../types";
+
+/** Longest patch kept for one file, and for all the files of one page. */
+export const PATCH_MAX_CHARS = 60_000;
+export const PAGE_PATCH_BUDGET_CHARS = 600_000;
+export const BODY_MAX_CHARS = 60_000;
+
+export const toMs = (iso: string | null | undefined): number => {
+    const ms = iso ? Date.parse(iso) : NaN;
+
+    return Number.isNaN(ms) ? 0 : ms;
+};
+
+/** A page number from a client: a whole number from 1 to `max`, whatever it sent. */
+export const clampPage = (page: number, max: number): number => (Number.isFinite(page) ? Math.min(Math.max(Math.trunc(page), 1), max) : 1);
+
+/** Keeps each file's patch within its own ceiling and the page within one budget, in the host's order. */
+export const fitPatches = (files: PullRequestFile[]): PullRequestFile[] => {
+    let remaining = PAGE_PATCH_BUDGET_CHARS;
+
+    return files.map((file) => {
+        if (file.patch === null) {
+            return file;
+        }
+
+        const allowed = Math.min(PATCH_MAX_CHARS, remaining);
+
+        if (file.patch.length <= allowed) {
+            remaining -= file.patch.length;
+
+            return file;
+        }
+
+        if (allowed === 0) {
+            return { ...file, patch: null, patchState: "over_budget" as const };
+        }
+
+        remaining -= allowed;
+
+        return { ...file, patch: file.patch.slice(0, allowed), patchState: "truncated" as const };
+    });
+};
