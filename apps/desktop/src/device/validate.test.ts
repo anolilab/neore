@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readFolderId, readPreviewRequest, readSshAlias, readWorktreeId } from "./validate";
+import { readFolderId, readPreviewRequest, readQuestionAnswers, readSshAlias, readWorktreeId } from "./validate";
 
 describe("the ids of a folder and a worktree", () => {
     it("are the core's own shapes and nothing else", () => {
@@ -41,5 +41,50 @@ describe("readPreviewRequest", () => {
 
         expect(() => readPreviewRequest(1, "x", "vite", 5173)).toThrow("process is invalid");
         expect(() => readPreviewRequest(30, 5, "vite", 5173)).toThrow();
+    });
+});
+
+describe("the answers the local window sends for a form question", () => {
+    it("takes a short list of id and value of the shapes the core knows", () => {
+        expect(
+            readQuestionAnswers([
+                { id: "f0", value: "x" },
+                { id: "f1", value: 2.5 },
+                { id: "f2", value: false },
+                { id: "f3", value: [0, 2] },
+            ]),
+        ).toEqual([
+            { id: "f0", value: "x" },
+            { id: "f1", value: 2.5 },
+            { id: "f2", value: false },
+            { id: "f3", value: [0, 2] },
+        ]);
+        expect(readQuestionAnswers([])).toEqual([]);
+        expect(readQuestionAnswers([{ id: "f0", value: "😀".repeat(2000) }])).toHaveLength(1);
+    });
+
+    it.each([
+        ["not a list", "x"],
+        [
+            "too many",
+            Array.from({ length: 11 }, (_, index) => {
+                return { id: `f${String(index)}`, value: true };
+            }),
+        ],
+        ["an entry that is not a record", ["f0"]],
+        ["an extra key", [{ extra: 1, id: "f0", value: "x" }]],
+        ["an id that is not text", [{ id: 1, value: "x" }]],
+        ["an id too long", [{ id: "f000", value: "x" }]],
+        ["no value", [{ id: "f0" }]],
+        ["a null value", [{ id: "f0", value: null }]],
+        ["a value that is a record", [{ id: "f0", value: { a: 1 } }]],
+        ["a number that is not finite", [{ id: "f0", value: Infinity }]],
+        ["a text over 4000 characters", [{ id: "f0", value: "x".repeat(4001) }]],
+        ["a text of 4001 UTF-16 units", [{ id: "f0", value: `${"x".repeat(3999)}😀` }]],
+        ["picks that are not whole", [{ id: "f0", value: [1.5] }]],
+        ["a negative pick", [{ id: "f0", value: [-1] }]],
+        ["more than 50 picks", [{ id: "f0", value: Array.from({ length: 51 }, (_, index) => index) }]],
+    ])("refuses %s", (_name, value) => {
+        expect(() => readQuestionAnswers(value)).toThrow("device:");
     });
 });

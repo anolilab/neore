@@ -4,6 +4,8 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { CheckpointEvent } from "./checkpoints/types";
 import type { ChildEvent } from "./children";
 import type { PlanEntry } from "./plan";
+import type { HostAnswer, HostQuestionField } from "./question";
+import { cutText, QUESTION_LIMITS } from "./question";
 import type { StopReason } from "./types";
 import type { UsageLimit } from "./usage-limit";
 
@@ -28,6 +30,33 @@ export interface PermissionRequestEvent {
 }
 
 export type PermissionOutcomeKind = "allowed" | "cancelled" | "declined";
+
+/** A form question the agent asked (`question.ts`): the fields are the host's own (ids `f0`, `f1` ..., choices as labels), never the agent's keys. */
+export interface QuestionRequestEvent {
+    fields: HostQuestionField[];
+    kind: "question_request";
+    message: string;
+    requestId: string;
+}
+
+export type QuestionOutcomeKind = "answered" | "cancelled" | "declined" | "expired";
+
+/** How a question ended. `answers` only for `answered`: they are the person's words, posted once and written to no log here. */
+export interface QuestionResolvedEvent {
+    answers?: HostAnswer[];
+    kind: "question_resolved";
+    outcome: QuestionOutcomeKind;
+    requestId: string;
+}
+
+/** A form the host answered at once and never showed: it asked for a secret (declined), or could not be posed as it is (cancelled). Opens no pause. */
+export interface QuestionRefusedEvent {
+    kind: "question_refused";
+    /** The labels of the fields that asked for a secret. */
+    labels?: string[];
+    message: string;
+    reason: "secret" | "unsupported";
+}
 
 /** A file the reply refers to (`media.ts`): uploaded and named by `uploadId`, or, over the size cap, only named. */
 export interface MediaEvent {
@@ -156,6 +185,9 @@ export type HostEvent =
     | MediaEvent
     | PlanEvent
     | PermissionRequestEvent
+    | QuestionRefusedEvent
+    | QuestionRequestEvent
+    | QuestionResolvedEvent
     | (HostSessionInfo & { kind: "session_open" })
     | TurnEndEvent
     | { kind: "child_end"; spawnId: string; status: "cancelled" | "completed" | "failed"; text?: string }
@@ -230,6 +262,11 @@ export interface SessionObserver {
     permissionResolved: (sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind) => void;
     /** The agent's plan for the turn changed; `entries` is the whole list, already scrubbed and cut (`plan.ts`). */
     plan?: (sessionId: string, turnId: string, entries: PlanEntry[]) => void;
+    /** The host answered a form of the agent's itself (it asks for a secret, or cannot be posed): posted once, and it opens no pause. */
+    questionRefused?: (sessionId: string, turnId: string, event: QuestionRefusedEvent) => void;
+    /** The agent asked the person a form question: it opens a pause on the backend until `questionResolved` closes it. */
+    questionRequested?: (sessionId: string, turnId: string, event: QuestionRequestEvent) => void;
+    questionResolved?: (sessionId: string, turnId: string, event: QuestionResolvedEvent) => void;
     sessionEnded: (sessionId: string) => void;
     /** `threadId` is known when the backend started the session (`acp_start`); otherwise opening it makes the thread. */
     sessionOpened: (sessionId: string, info: HostSessionInfo, threadId?: string) => void;
@@ -321,6 +358,53 @@ export const capPermissionRequest = (request: PermissionRequestEvent): Permissio
 };
 
 export const capRequestId = (requestId: string): string => requestId.slice(0, 128);
+
+// The caps of a question's events: the request is made by `mapForm` (`question.ts`), which already cuts every text to the backend's limits (in UTF-16
+// units) and keeps the fields and choices within their counts, so only the answers, which the person types, are cut here.
+
+/** Whether the question's event is one post on its own (the first event of a batch is always taken, so it must fit). */
+export const questionFitsOnePost = (event: QuestionRequestEvent): boolean => wireBytes(event) <= MAX_EVENT_BYTES;
+
+const resolvedOf = (event: QuestionResolvedEvent, textLimit: number): QuestionResolvedEvent => {
+    return {
+        kind: "question_resolved",
+        outcome: event.outcome,
+        requestId: capRequestId(event.requestId),
+        ...(event.outcome === "answered" &&
+            event.answers !== undefined && {
+                answers: event.answers.slice(0, QUESTION_LIMITS.fields).map((answer) => {
+                    return { id: answer.id.slice(0, 3), value: typeof answer.value === "string" ? cutText(answer.value, textLimit) : answer.value };
+                }),
+            }),
+    };
+};
+
+/**
+ * How a question ended, cut to what the backend takes and to one post: ten answers of 4,000 UTF-16 units can come to more bytes than a post holds
+ * (a line break is two, and escaped twice four), so the texts are cut together until the event fits. Only the backend's record is cut; the agent
+ * was given the whole answer.
+ */
+export const capQuestionResolved = (event: QuestionResolvedEvent): QuestionResolvedEvent => {
+    let limit: number = QUESTION_LIMITS.textAnswer;
+    let capped = resolvedOf(event, limit);
+
+    while (wireBytes(capped) > MAX_EVENT_BYTES && limit > 1) {
+        limit = Math.floor(limit * 0.8);
+        capped = resolvedOf(event, limit);
+    }
+
+    return capped;
+};
+
+export const capQuestionRefused = (event: QuestionRefusedEvent): QuestionRefusedEvent => {
+    return {
+        kind: "question_refused",
+        message: cutText(event.message, QUESTION_LIMITS.message),
+        reason: event.reason,
+        ...(event.labels !== undefined &&
+            event.labels.length > 0 && { labels: event.labels.slice(0, QUESTION_LIMITS.fields).map((label) => cutText(label, QUESTION_LIMITS.label)) }),
+    };
+};
 
 /** An exit status the backend takes: a whole exit code, a signal name of at most 32 characters. */
 export const capExit = (exit: TerminalExit): TerminalExit => {

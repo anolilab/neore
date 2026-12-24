@@ -3,6 +3,8 @@
  * Everything in a transcript came from an agent: the window renders it with `textContent` only.
  */
 
+import type { HostQuestionField } from "./question";
+
 /** What the Rust core returns for `acpSpawnPlanAsync`; the environment holds secrets and stays in the main process. */
 export interface SpawnPlan {
     args: string[];
@@ -40,6 +42,15 @@ export interface PermissionView {
     target: string | null;
     tool: string;
     toolKind: string;
+}
+
+/** A form question waiting for the user: the core's `acpQuestions`, parsed. The fields are the host's own (`question.ts`); nothing here is the agent's key. */
+export interface QuestionView {
+    agentLabel: string;
+    fields: HostQuestionField[];
+    id: number;
+    message: string;
+    sessionId: string;
 }
 
 /** What a registry install pinned; set only on an agent that came from one. */

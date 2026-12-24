@@ -4,6 +4,8 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 
 import { z } from "zod";
@@ -62,6 +64,32 @@ const HISTORY = {
 };
 const CANCEL_SCHEMA = check("CancelNotification");
 const PERMISSION_RESPONSE_SCHEMA = check("RequestPermissionResponse");
+// The SDK's own zod schemas for the elicitation messages (`zod.gen.js` is not in the package's export map, so it is loaded by its file path, on
+// first use): what this agent sends must be a request the SDK accepts, and what the host answers must be a response it accepts. The JSON-schema
+// route above cannot build these (they use `not`).
+let sdkZod;
+const sdk = () => {
+    sdkZod ??= (async () => {
+        const root = dirname(dirname(dirname(dirname(require.resolve("@agentclientprotocol/sdk")))));
+
+        return await import(pathToFileURL(join(root, "dist/v1/schema/zod.gen.js")).href);
+    })();
+
+    return sdkZod;
+};
+const ELICITATION_RESPONSE_SCHEMA = { safeParse: (value) => sdk().then((zod) => zod.zCreateElicitationResponse.safeParse(value)) };
+const checks = new Set();
+const checkAgentFrame = (name, schemaName, value) => {
+    const pending = sdk()
+        .then((zod) => {
+            if (!zod[schemaName].safeParse(value).success) {
+                violation(`${name} does not match the SDK's schema`, value);
+            }
+        })
+        .finally(() => checks.delete(pending));
+
+    checks.add(pending);
+};
 
 const logFile = process.env.FAKE_AGENT_LOG;
 const record = (entry) => logFile && appendFileSync(logFile, `${JSON.stringify(entry)}\n`);
@@ -92,7 +120,10 @@ const ask = (params, method = "session/request_permission") =>
         const id = state.nextRequest++;
 
         state.waiting.set(id, resolve);
-        state.checked.set(id, method === "session/request_permission");
+        state.checked.set(id, method === "session/request_permission" ? PERMISSION_RESPONSE_SCHEMA : method === "elicitation/create" ? ELICITATION_RESPONSE_SCHEMA : undefined);
+        if (method === "elicitation/create") {
+            checkAgentFrame("elicitation/create", "zCreateElicitationRequest", params);
+        }
         send({ id, method, params });
     });
 
@@ -115,7 +146,110 @@ const permissionRequest = (sessionId, index) => ({
     options: options(),
 });
 
+// What `question <name>` asks, in form mode and for this session: the forms the host's tests pose.
+const FORMS = {
+    basic: {
+        message: "Which setup?",
+        requestedSchema: {
+            type: "object",
+            properties: {
+                name: { type: "string", title: "Name", minLength: 2 },
+                level: { type: "string", title: "Level", oneOf: [{ const: "lo", title: "Low" }, { const: "hi", title: "High" }] },
+                count: { type: "integer", title: "Count", minimum: 1, maximum: 9 },
+                tags: { type: "array", title: "Tags", items: { anyOf: [{ const: "a", title: "A" }, { const: "b", title: "B" }] } },
+                ok: { type: "boolean", title: "Fine?" },
+            },
+            required: ["name", "level"],
+        },
+    },
+    proto: {
+        message: "Odd key",
+        requestedSchema: { type: "object", properties: { ["__proto__"]: { type: "string", title: "Proto" }, constructor: { type: "string", title: "Ctor" } }, required: ["__proto__"] },
+    },
+    secret: {
+        message: "Sign in",
+        requestedSchema: { type: "object", properties: { apiKey: { type: "string", title: "Your key" }, note: { type: "string" } } },
+    },
+    unsupported: {
+        message: "Pick a date range",
+        requestedSchema: { type: "object", properties: { range: { type: "object", title: "Range" } }, required: ["range"] },
+    },
+    optionalunknown: {
+        message: "One real field",
+        requestedSchema: { type: "object", properties: { range: { type: "object", title: "Range" }, name: { type: "string", title: "Name" } }, required: ["name"] },
+    },
+};
+
 const behaviours = {
+    // `question <form>`: asks the form and tells what it was answered with (`answer:` and the JSON of the result).
+    async question(id, sessionId, rest) {
+        const form = FORMS[rest.split(" ")[0] || "basic"];
+        const answer = await ask({ ...form, mode: "form", sessionId }, "elicitation/create");
+
+        record({ questionAnswer: answer?.result });
+        chunk(sessionId, `answer:${JSON.stringify(answer?.result)}`);
+        reply(id, "end_turn");
+    },
+    // Two questions at once.
+    async questions(id, sessionId) {
+        const answers = await Promise.all([ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create"), ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create")]);
+
+        chunk(sessionId, `answers:${JSON.stringify(answers.map((answer) => answer?.result))}`);
+        reply(id, "end_turn");
+    },
+    // A question and a permission request together; the permission is answered first when the person answers in that order.
+    async questionperm(id, sessionId) {
+        const [question, permission] = await Promise.all([ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create"), ask(permissionRequest(sessionId, "1"))]);
+
+        chunk(sessionId, `answers:${JSON.stringify([question?.result, permission?.result?.outcome])}`);
+        reply(id, "end_turn");
+    },
+    // A question the agent withdraws itself (`$/cancel_request`), then still gets the host's answer.
+    async questionwithdraw(id, sessionId) {
+        const request = ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create");
+
+        await sleep(Number(process.env.FAKE_AGENT_SLOW_MS ?? 150));
+        send({ method: "$/cancel_request", params: { requestId: state.nextRequest - 1 } });
+        checkAgentFrame("$/cancel_request", "zCancelRequestNotification", { requestId: state.nextRequest - 1 });
+        const answer = await request;
+
+        chunk(sessionId, `answer:${JSON.stringify(answer?.result)}`);
+        reply(id, "end_turn");
+    },
+    // A question in a mode the host does not pose: a link, a request scope, and a mode that does not exist.
+    async questionodd(id, sessionId, rest) {
+        const [kind] = rest.split(" ");
+        const params =
+            kind === "url"
+                ? { elicitationId: "e1", message: "Open this", mode: "url", sessionId, url: "https://login.example.com/x" }
+                : kind === "request"
+                  ? { ...FORMS.basic, mode: "form", requestId: 7 }
+                  : { message: "What", mode: "_custom", sessionId };
+        const answer = await ask(params, "elicitation/create");
+
+        chunk(sessionId, `answer:${JSON.stringify(answer?.result)}`);
+        reply(id, "end_turn");
+    },
+    // Asks a question, and ends the turn at once without waiting for it.
+    async questionleave(id, sessionId) {
+        ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create");
+        await sleep(50);
+        reply(id, "end_turn");
+    },
+    // A question the agent never gets an answer to: it exits while the question is waiting.
+    async questiondie(id, sessionId) {
+        ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create");
+        await sleep(100);
+        process.exit(3);
+    },
+    // A question while no turn is running: asked after the turn's own answer.
+    async questionlate(id, sessionId) {
+        reply(id, "end_turn");
+        await sleep(50);
+        const answer = await ask({ ...FORMS.basic, mode: "form", sessionId }, "elicitation/create");
+
+        record({ lateAnswer: answer?.result });
+    },
     async hello(id, sessionId) {
         chunk(sessionId, "Hello");
         chunk(sessionId, " world");
@@ -272,8 +406,15 @@ const handle = async (message) => {
         if (waiter === undefined) {
             return violation("response to an unknown request", message);
         }
-        if (message.result !== undefined && state.checked.get(message.id) && !PERMISSION_RESPONSE_SCHEMA.safeParse(message.result).success) {
-            violation("permission response does not match the schema", message);
+        const responseSchema = state.checked.get(message.id);
+
+        if (message.result !== undefined && responseSchema !== undefined) {
+            const checked = await responseSchema.safeParse(message.result);
+
+            if (!checked.success) {
+                violation("response does not match the schema", message);
+            }
+            await Promise.all(checks);
         }
         state.waiting.delete(message.id);
         return waiter(message);

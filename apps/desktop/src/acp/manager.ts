@@ -37,6 +37,7 @@ import { acpSupported } from "./process";
 import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
+import type { QuestionGate } from "./question";
 import type { SendResult, SessionCheckpoints } from "./session";
 import { AgentSession } from "./session";
 import { coveredFolders, coveringFor } from "./session-root";
@@ -216,8 +217,11 @@ export interface ManagerOptions {
      * agent answered, and closed as soon as it ended or its start failed; the core opens only a session its own check of the start announced.
      */
     openSessions?: { closed: (sessionId: string) => void; opened: (sessionId: string) => boolean };
+
     /** `device-core`'s `acpSpawnPlanAsync`, parsed. Throws when the agent or folder is not allowed. */
     plan: (agentKey: string, folder: string | null) => Promise<SpawnPlan> | SpawnPlan;
+    /** Where the agents' form questions are asked (`question.ts`). Without it no session offers the capability. */
+    questions?: QuestionGate;
     /** Held while any of this manager's turns runs, so the computer does not sleep mid-turn (`keep-awake.ts`). */
     sleepLock?: SleepLock;
     spawn: Spawner;
@@ -518,6 +522,7 @@ export class AcpManager {
                         folderIsRemote: this.options.folderIsRemote,
                         forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
+                        ...(this.options.questions !== undefined && { questions: this.options.questions }),
                         lifecycle: {
                             ended: () => {
                                 runner?.stop();

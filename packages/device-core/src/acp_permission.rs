@@ -14,7 +14,7 @@
 //! computer's window, on the request it shows.
 
 use std::collections::HashSet;
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -116,6 +116,12 @@ pub struct PendingView {
     pub target: Option<String>,
     pub tool: String,
     pub tool_kind: String,
+}
+
+/// A request that is in the queue and has not ended: [`AcpPermissions::wait`] blocks on it.
+pub struct Waiting {
+    id: u64,
+    receiver: Receiver<Outcome>,
 }
 
 struct Pending {
@@ -284,6 +290,19 @@ impl AcpPermissions {
     /// Queues a request and blocks until it is answered, cancelled, or `WAIT` passes (which cancels it).
     /// `on_queued` runs once the request is visible, with its id.
     pub fn ask(&self, request: PermissionRequest, on_queued: impl FnOnce(u64)) -> Outcome {
+        match self.enqueue(request) {
+            Ok(waiting) => {
+                on_queued(waiting.id);
+
+                self.wait(waiting)
+            }
+            Err(outcome) => outcome,
+        }
+    }
+
+    /// Puts a request in the queue now and returns at once: it is visible, and a cancel of its session finds it, before
+    /// this returns. `Err` is the outcome of one that is never queued (a session with too many waiting).
+    pub fn enqueue(&self, request: PermissionRequest) -> Result<Waiting, Outcome> {
         // What the person sees is cut at these lengths; a cut command or target is not a complete request.
         let cut = request
             .command
@@ -324,7 +343,7 @@ impl AcpPermissions {
                 .count()
                 >= MAX_WAITING_PER_SESSION
             {
-                return Outcome::Cancelled;
+                return Err(Outcome::Cancelled);
             }
 
             let mut next = self.next_id.lock().unwrap();
@@ -337,7 +356,12 @@ impl AcpPermissions {
             *next
         };
 
-        on_queued(id);
+        Ok(Waiting { id, receiver })
+    }
+
+    /// Blocks until a queued request is answered, cancelled, or `WAIT` passes (which cancels it).
+    pub fn wait(&self, waiting: Waiting) -> Outcome {
+        let Waiting { id, receiver } = waiting;
 
         receiver.recv_timeout(WAIT).unwrap_or_else(|_| {
             self.queue
@@ -617,6 +641,32 @@ mod tests {
         Outcome::Selected {
             option_id: option_id.into(),
         }
+    }
+
+    #[test]
+    fn a_request_is_queued_before_its_wait_so_a_cancel_between_the_two_still_finds_it() {
+        let permissions = AcpPermissions::default();
+        let waiting = permissions.enqueue(request("s1", "Run tests")).unwrap();
+
+        // Visible, and cancelled by the session's stop, before anything has waited on it.
+        assert_eq!(permissions.view().len(), 1);
+        permissions.cancel_session("s1");
+        assert_eq!(permissions.wait(waiting), Outcome::Cancelled);
+        assert!(permissions.view().is_empty());
+    }
+
+    #[test]
+    fn a_request_over_the_session_limit_is_never_queued() {
+        let permissions = AcpPermissions::default();
+        let held: Vec<_> = (0..MAX_WAITING_PER_SESSION)
+            .map(|n| permissions.enqueue(request("s1", &n.to_string())).unwrap())
+            .collect();
+
+        assert_eq!(
+            permissions.enqueue(request("s1", "over")).err(),
+            Some(Outcome::Cancelled)
+        );
+        drop(held);
     }
 
     #[test]

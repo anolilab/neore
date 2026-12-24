@@ -22,6 +22,8 @@ import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
 import { previewTransitions } from "./preview-announce";
 import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
+import type { QuestionBar } from "./question-card";
+import { questionBar } from "./question-card";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
@@ -1110,6 +1112,20 @@ const renderRequests = (): void => {
 const refreshRequests = async (): Promise<void> => {
     state.requests = await globalThis.neoreDevice.acpPermissions();
     renderRequests();
+
+    await refreshQuestions();
+};
+
+/** The form questions waiting (`question-card.ts`): kept beside the permission bar, and read with it. */
+const questionCards: { bar?: QuestionBar } = {};
+
+const refreshQuestions = async (): Promise<void> => {
+    questionCards.bar ??= questionBar($("acp-questions"), {
+        answer: async (id, answers) => await globalThis.neoreDevice.acpQuestionAnswer(id, answers),
+        decline: async (id) => await globalThis.neoreDevice.acpQuestionDecline(id),
+        refresh: async () => await refreshQuestions(),
+    });
+    questionCards.bar.render(await globalThis.neoreDevice.acpQuestions());
 };
 
 // ─── Sessions ───────────────────────────────────────────────────────────────

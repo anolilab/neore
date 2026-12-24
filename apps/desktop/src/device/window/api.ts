@@ -4,9 +4,20 @@ import type { CapabilityReport } from "@neore/ai/capabilities";
 import type { HooksView } from "../../acp/hooks/types";
 import type { StopResult, StopTarget } from "../../acp/ports/ports";
 import type { PortRow, PreviewOutcome, PreviewRequest } from "../../acp/preview/controller";
+import type { HostAnswer } from "../../acp/question";
 import type { RegistryListing } from "../../acp/registry";
 import type { SignInAttempt, SignInStatus } from "../../acp/sign-in";
-import type { AcpUpdate, AcpView, ImportSummary, NativeSessionView, PermissionView, ProbeResult, SessionSnapshot, SessionSummary } from "../../acp/types";
+import type {
+    AcpUpdate,
+    AcpView,
+    ImportSummary,
+    NativeSessionView,
+    PermissionView,
+    ProbeResult,
+    QuestionView,
+    SessionSnapshot,
+    SessionSummary,
+} from "../../acp/types";
 import type { RemovalOutcome } from "../../acp/worktree-registry";
 import type { CleanupView } from "../../acp/worktree-sweep";
 import type { Availability } from "../../terminal/shell";
@@ -53,6 +64,10 @@ export interface DeviceWindowApi {
     /** Opens a listed server in an isolated window. Names the process and port the list gave, never an address; the main process re-checks it and builds the address itself. */
     acpPreviewOpen: (sessionId: string, request: PreviewRequest) => Promise<PreviewOutcome>;
     acpProbe: (agentKey: string) => Promise<ProbeResult>;
+    /** Answers one form question with the person's values (`HostAnswer[]`); the core checks them and throws a short reason when one does not fit. */
+    acpQuestionAnswer: (id: number, answers: HostAnswer[]) => Promise<void>;
+    acpQuestionDecline: (id: number) => Promise<void>;
+    acpQuestions: () => Promise<QuestionView[]>;
     /** Asks the main process to install a listed agent. It words and shows the confirmation itself; `null` is a "no". */
     acpRegistryInstall: (id: string, version: string) => Promise<AcpView | null>;
     acpRegistrySearch: (query: string) => Promise<RegistryListing[]>;
