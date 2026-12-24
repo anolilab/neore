@@ -31,6 +31,11 @@ export const MAX_THREAD_MODES = ["supervised", "auto"] as const;
 
 export type MaxThreadMode = (typeof MAX_THREAD_MODES)[number];
 
+/** `off`: no analytics event and no crash report about a member's use leaves the apps or the backend. `on` says the same as leaving the key out. */
+export const TELEMETRY_MODES = ["off", "on"] as const;
+
+export type TelemetryMode = (typeof TELEMETRY_MODES)[number];
+
 /**
  * The settings an owner may default or lock, and the type of each value. A key
  * is added here only together with the write path that enforces it.
@@ -59,11 +64,12 @@ export type OrganizationPolicy = {
     providers?: { allowed: string[] };
     schemaVersion: typeof POLICY_SCHEMA_VERSION;
     settings?: Record<string, SettingPolicy>;
+    telemetry?: TelemetryMode;
 };
 
 export type PolicyParseResult = { error: string; ok: false } | { ok: true; policy: OrganizationPolicy };
 
-const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(["maxThreadMode", "models", "permissionCap", "providers", "schemaVersion", "settings"]);
+const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(["maxThreadMode", "models", "permissionCap", "providers", "schemaVersion", "settings", "telemetry"]);
 const ALLOW_LIST_KEYS: ReadonlySet<string> = new Set(["allowed"]);
 const SETTING_KEYS: ReadonlySet<string> = new Set(["locked", "value"]);
 
@@ -311,6 +317,16 @@ export const parseOrganizationPolicy = (text: string): PolicyParseResult => {
         }
 
         policy.maxThreadMode = ceiling as MaxThreadMode;
+    }
+
+    if (Object.hasOwn(parsed, "telemetry")) {
+        const { telemetry } = parsed;
+
+        if (typeof telemetry !== "string" || !(TELEMETRY_MODES as ReadonlyArray<string>).includes(telemetry)) {
+            return fail(`telemetry must be one of ${TELEMETRY_MODES.join(", ")}`);
+        }
+
+        policy.telemetry = telemetry as TelemetryMode;
     }
 
     return { ok: true, policy };

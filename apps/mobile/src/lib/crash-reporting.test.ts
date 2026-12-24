@@ -135,6 +135,58 @@ describe("changing the choice", () => {
     });
 });
 
+describe("an organization that turned telemetry off", () => {
+    it("holds reports back without changing the saved choice, and lets it apply again afterwards", async () => {
+        const events: string[] = [];
+        const crash = await load();
+        const block = memoryFlag();
+        const store = memoryStore(events, "on");
+
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(), block);
+        await crash.applyStoredCrashReportChoice(store, returningInstall);
+        await crash.holdCrashReports(store, true);
+
+        expect(await crash.crashReportsOn()).toBe(false);
+        expect(await crash.crashReportsBlocked()).toBe(true);
+        expect(block.exists()).toBe(true);
+        expect(store.value).toBe("on");
+
+        await crash.holdCrashReports(store, false);
+
+        expect(events).toEqual(["optIn", "optOut", "optIn"]);
+        expect(await crash.crashReportsOn()).toBe(true);
+        expect(block.exists()).toBe(false);
+    });
+
+    it("sends nothing at the next launch before the server has answered, a held crash included", async () => {
+        const events: string[] = [];
+        const crash = await load();
+        const client = fakeClient(events);
+
+        crash.installGlobalErrorReporting();
+        handlers.installed?.(new Error("before the choice"));
+        crash.startCrashReporting(() => client, memoryFlag(), memoryFlag(true));
+        await crash.applyStoredCrashReportChoice(memoryStore(events, "on"), returningInstall);
+        handlers.installed?.(new Error("after the choice"));
+
+        expect(events).toEqual([]);
+        expect(client.captureException).not.toHaveBeenCalled();
+    });
+
+    it("does not turn reports on for a person who never chose them", async () => {
+        const events: string[] = [];
+        const crash = await load();
+        const store = memoryStore(events, null);
+
+        crash.startCrashReporting(() => fakeClient(events), memoryFlag(), memoryFlag(true));
+        await crash.applyStoredCrashReportChoice(store, returningInstall);
+        await crash.holdCrashReports(store, false);
+
+        expect(events).toEqual([]);
+        expect(await crash.crashReportsOn()).toBe(false);
+    });
+});
+
 describe("applying the saved choice at startup", () => {
     it("opts the client in when the saved choice is on", async () => {
         const events: string[] = [];

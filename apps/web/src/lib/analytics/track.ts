@@ -8,6 +8,7 @@ import { useCallback } from "react";
 
 import type { AnalyticsEvent, AnalyticsEventMap } from "./events";
 import { captureException, forgetPostHogIdentity, getPostHog, getStartedPostHog, queueEvent, resetKeepingConsent, resetStartedPostHog } from "./posthog-client";
+import { isTelemetryBlocked } from "./telemetry-policy";
 
 /**
  * Forget the identified user before a sign-out reload, so later events from this
@@ -56,7 +57,7 @@ export const trackEvent = <E extends AnalyticsEvent>(event: E, properties: Analy
 
     // Respect consent – PostHog will silently no-op when opted-out, but we
     // guard here to keep the intent explicit.
-    if (posthog.has_opted_out_capturing()) {
+    if (posthog.has_opted_out_capturing() || isTelemetryBlocked()) {
         return false;
     }
 
@@ -79,7 +80,7 @@ export const reportCaughtError = (error: unknown, properties: Record<string, str
         return false;
     }
 
-    if (posthog.has_opted_out_capturing()) {
+    if (posthog.has_opted_out_capturing() || isTelemetryBlocked()) {
         return false;
     }
 

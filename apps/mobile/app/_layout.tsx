@@ -11,10 +11,12 @@ import { AuthProvider } from "@/auth/auth-context";
 import { useAuth } from "@/auth/auth-state";
 import { canClaimLaunchReopen } from "@/chat/launch-reopen";
 import { loadConfig } from "@/lib/config";
-import { revocationFlag } from "@/lib/crash-report-revocation";
+import { organizationBlockFlag, revocationFlag } from "@/lib/crash-report-revocation";
 import { crashReportStore } from "@/lib/crash-report-store";
-import { applyStoredCrashReportChoice, startCrashReporting } from "@/lib/crash-reporting";
+import { applyStoredCrashReportChoice, holdCrashReports, startCrashReporting } from "@/lib/crash-reporting";
 import { installMarker } from "@/lib/install-marker";
+import { getClient } from "@/lib/lunora";
+import { readTelemetryOff } from "@/lib/organization-telemetry";
 import { createPostHogClient } from "@/lib/posthog-client";
 import { canHideSplash, listReady } from "@/lib/splash-gate";
 import { routeAfterSignIn } from "@/notifications/pending-tap";
@@ -51,6 +53,43 @@ const SplashGate = () => {
     return null;
 };
 
+/** Holds crash reports back while an organization of the signed-in person has telemetry off; asked again with each new token. */
+const useOrganizationTelemetry = (): void => {
+    const { hasToken, status, tokenSerial } = useAuth();
+
+    useEffect(() => {
+        if (!loadConfig().posthog) {
+            return undefined;
+        }
+
+        if (status === "signed-out") {
+            settleQuietly(holdCrashReports(crashReportStore, false));
+
+            return undefined;
+        }
+
+        if (!hasToken) {
+            return undefined;
+        }
+
+        let isActive = true;
+
+        const refresh = async () => {
+            const isOff = await readTelemetryOff(getClient());
+
+            if (isActive && isOff !== undefined) {
+                await holdCrashReports(crashReportStore, isOff);
+            }
+        };
+
+        settleQuietly(refresh());
+
+        return () => {
+            isActive = false;
+        };
+    }, [hasToken, status, tokenSerial]);
+};
+
 /** Starts crash reporting when the build has a PostHog key, and applies the stored choice. */
 const CrashReportingStartup = () => {
     useEffect(() => {
@@ -60,9 +99,12 @@ const CrashReportingStartup = () => {
             return;
         }
 
-        startCrashReporting(() => createPostHogClient(posthog), revocationFlag);
+        startCrashReporting(() => createPostHogClient(posthog), revocationFlag, organizationBlockFlag);
         applyStoredCrashReportChoice(crashReportStore, installMarker);
     }, []);
+
+    // After the start above: a launch reads the recorded block first, then the server's answer replaces it.
+    useOrganizationTelemetry();
 
     return null;
 };

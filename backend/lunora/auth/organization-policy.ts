@@ -17,6 +17,7 @@ import { getMemberByOrganizationAndUser } from "./lib/better-auth-queries";
 import { parseOrganizationPolicy, parseOrganizationPolicyForSave, serializeOrganizationPolicy } from "./lib/organization-policy";
 import { readOrganizationPermissionCap } from "./lib/permission-cap-read";
 import { modelListOf, readRunPolicy } from "./lib/run-settings";
+import { isTelemetryOff, isTelemetryOffInAnyOrganization } from "./lib/telemetry-policy";
 import { maxThreadModeOf } from "./lib/thread-mode-ceiling";
 
 const policyLogger = logger.scope("organization-policy");
@@ -122,6 +123,7 @@ export const getOrganizationPolicy = authQuery
                     providers: v.optional(v.object({ allowed: v.array(v.string()) })),
                     schemaVersion: v.literal(1),
                     settings: v.optional(v.record(v.string(), v.object({ locked: v.boolean(), value: v.boolean() }))),
+                    telemetry: v.optional(v.union(v.literal("off"), v.literal("on"))),
                 }),
                 v.null(),
             ),
@@ -152,6 +154,24 @@ export const getOrganizationPolicy = authQuery
         }
 
         return { organizationId, policy: parsed.policy, revision: row.revision, updatedAt: row.updatedAt };
+    });
+
+/**
+ * Whether an organization turned telemetry off for the caller, which the apps read before they send an analytics event or a crash
+ * report. By default the active organization decides. `anyOrganization`: every organization the caller belongs to is asked, for an app
+ * that has no active one to report from (the phone). `organizationId` names the space answered for, so an answer that crossed a switch
+ * of organizations is not applied to the other. A policy that cannot be read is off.
+ */
+export const getTelemetryPolicy = authQuery
+    .input({ anyOrganization: v.optional(v.boolean()) })
+    .output(v.object({ off: v.boolean(), organizationId: v.union(v.string(), v.null()) }))
+    .query(async ({ args, ctx: context }) => {
+        const organizationId = context.user.activeOrganization?.id ?? null;
+        const off = args.anyOrganization
+            ? await isTelemetryOffInAnyOrganization(context, context.user.userId)
+            : isTelemetryOff(await readRunPolicy(context, context.user.userId, organizationId));
+
+        return { off, organizationId };
     });
 
 /**

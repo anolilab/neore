@@ -8,6 +8,8 @@ import type { PostHog, Properties } from "posthog-js";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 
 import { redactPromptFromProperties } from "@/lib/analytics/redact-prompt";
+import type { OrganizationTelemetry } from "@/lib/analytics/telemetry-policy";
+import { isTelemetryBlocked, setOrganizationTelemetry } from "@/lib/analytics/telemetry-policy";
 import { retryChunk } from "@/lib/native/shell-chunk";
 
 const chunk: { loaded?: PostHog; loading?: Promise<PostHog> } = {};
@@ -225,6 +227,12 @@ export interface AnalyticsIdentity {
      */
     isOrganizationPending?: boolean;
     organization?: { id: string; name?: string };
+
+    /**
+     * What the organization's policy says about telemetry; absent: nothing, each person's own consent decides. The startup waits for a
+     * `pending` one as it does for the organization, and nothing is sent until it is `on` or absent (`telemetry-policy.ts`).
+     */
+    telemetry?: OrganizationTelemetry;
     /** `undefined` when signed out or a guest. */
     user?: { email?: string; id: string; name?: string };
 }
@@ -260,7 +268,7 @@ export const captureException = (error: unknown, properties?: ExceptionPropertie
     const posthog = getStartedPostHog();
 
     if (posthog) {
-        if (!posthog.has_opted_out_capturing()) {
+        if (!posthog.has_opted_out_capturing() && !isTelemetryBlocked()) {
             posthog.captureException(error, properties);
         }
 
@@ -664,10 +672,13 @@ const sendKeptSignOuts = (posthog: PostHog): void => {
     }
 };
 
+/** The organization, or what its policy says about telemetry, has not answered yet. */
+const isAwaitingOrganization = ({ isOrganizationPending, telemetry }: AnalyticsIdentity): boolean => isOrganizationPending === true || telemetry === "pending";
+
 const finishStartup = (): void => {
     const { client } = startup;
 
-    const isIdentityKnown = identityState.current !== undefined && (!identityState.current.isOrganizationPending || organizationWait.isOver);
+    const isIdentityKnown = identityState.current !== undefined && (!isAwaitingOrganization(identityState.current) || organizationWait.isOver);
 
     if (!client || startup.isStarted || (!isIdentityKnown && !identityState.isAbandoned && !sessionWait.isOver)) {
         return;
@@ -749,7 +760,7 @@ const waitForOrganization = (identity: AnalyticsIdentity): void => {
     const userId = identity.user?.id;
     const isSameWait = organizationWait.userId === userId && (organizationWait.timer !== undefined || organizationWait.isOver);
 
-    if (identity.isOrganizationPending && !startup.isStarted && isSameWait) {
+    if (isAwaitingOrganization(identity) && !startup.isStarted && isSameWait) {
         return;
     }
 
@@ -758,7 +769,7 @@ const waitForOrganization = (identity: AnalyticsIdentity): void => {
     organizationWait.isOver = false;
     organizationWait.userId = undefined;
 
-    if (!identity.isOrganizationPending || startup.isStarted) {
+    if (!isAwaitingOrganization(identity) || startup.isStarted) {
         return;
     }
 
@@ -792,6 +803,15 @@ export const setAnalyticsIdentity = (identity: AnalyticsIdentity): void => {
 
     identityState.departedUserId = undefined;
     identityState.current = identity;
+    setOrganizationTelemetry(identity.telemetry ?? (identity.isOrganizationPending ? "pending" : "on"));
+
+    if (identity.telemetry === "off") {
+        // What waited for PostHog on this page, or in this tab's storage, is not kept for a later "on" either.
+        pendingExceptions.length = 0;
+        dropPendingEvents();
+        landingState.pageview = undefined;
+    }
+
     waitForOrganization(identity);
 
     // The landing page view belongs to the first account the session names: one that switches before PostHog starts

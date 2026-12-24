@@ -50,17 +50,21 @@ export interface RevocationFlag {
 }
 
 const state: {
+    /** The record that an organization turned telemetry off; see {@link holdCrashReports}. */
+    block?: RevocationFlag;
     /** Settles once the saved choice is applied at startup. */
     choiceSettled?: Promise<void>;
     client?: CrashReportClient;
     create?: () => CrashReportClient;
     held: HeldReport[];
+    isBlocked: boolean;
     isChoiceKnown: boolean;
     isHandlerInstalled: boolean;
     isOn: boolean;
     revocation?: RevocationFlag;
 } = {
     held: [],
+    isBlocked: false,
     isChoiceKnown: false,
     isHandlerInstalled: false,
     isOn: false,
@@ -73,12 +77,13 @@ const state: {
 const runChoice = createSerialQueue();
 
 /**
- * Records how to make the client, and where an opt-out is recorded. Nothing is made here: the client is made only when
+ * Records how to make the client, and where an opt-out and an organization's block are recorded. Nothing is made here: the client is made only when
  * reporting is first turned on, so a user who never opted in never loads the SDK.
  */
-export const startCrashReporting = (create: () => CrashReportClient, revocation: RevocationFlag): void => {
+export const startCrashReporting = (create: () => CrashReportClient, revocation: RevocationFlag, block?: RevocationFlag): void => {
     state.create = create;
     state.revocation = revocation;
+    state.block = block;
 };
 
 /** The client, made the first time it is needed. `undefined` when reporting is not configured. */
@@ -94,7 +99,7 @@ const clientForOn = (): CrashReportClient | undefined => {
  * Turning on records the state only once the client has accepted the change.
  */
 const applyToClient = async (isOn: boolean): Promise<void> => {
-    if (!isOn) {
+    if (!isOn || state.isBlocked) {
         state.isOn = false;
         await state.client?.optOut();
 
@@ -233,6 +238,44 @@ const turnOn = async (store: PreferenceStore, marker: InstallMarker): Promise<vo
     marker.create();
 };
 
+/** Whether an organization the person belongs to turned telemetry off, so their own choice has no effect. */
+export const crashReportsBlocked = (): Promise<boolean> => runChoice(async () => state.isBlocked);
+
+/**
+ * Holds every report back while an organization the person belongs to turned telemetry off, and lets their saved choice apply again
+ * once none does. The saved choice is never changed by it. The block is recorded on the phone, so the next launch holds a crash back
+ * before the server has answered.
+ */
+export const holdCrashReports = (store: PreferenceStore, isBlocked: boolean): Promise<void> =>
+    runChoice(async () => {
+        if (state.isBlocked === isBlocked) {
+            return;
+        }
+
+        state.isBlocked = isBlocked;
+
+        if (isBlocked) {
+            // The gate closes first, so no error reaches the SDK while its opt-out is still pending.
+            state.isOn = false;
+
+            try {
+                state.block?.create();
+            } catch {
+                console.warn("Could not record that the organization turned crash reports off.");
+            }
+
+            await applyToClient(false);
+
+            return;
+        }
+
+        state.block?.remove();
+
+        if (state.revocation?.exists() !== true && await readCrashReportsEnabled(store)) {
+            await applyToClient(true);
+        }
+    });
+
 /** Changes the choice, one change at a time. */
 export const changeCrashReports = (store: PreferenceStore, isOn: boolean, marker: InstallMarker): Promise<void> =>
     runChoice(async () => {
@@ -257,6 +300,13 @@ export interface InstallMarker {
  * tries again. A store that cannot be read is off.
  */
 const startupChoice = async (store: PreferenceStore, marker: InstallMarker): Promise<boolean> => {
+    try {
+        state.isBlocked = state.block?.exists() === true;
+    } catch {
+        // Without the record it cannot be told whether an organization turned reports off, so they stay off until the server says.
+        state.isBlocked = true;
+    }
+
     let isReturning: boolean;
 
     try {

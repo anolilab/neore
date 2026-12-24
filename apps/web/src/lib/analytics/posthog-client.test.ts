@@ -1495,3 +1495,84 @@ describe("useFeatureFlagEnabled", () => {
         expect(result.current).toBe(false);
     });
 });
+
+describe("an organization's telemetry switch", () => {
+    const MEMBER = { organization: { id: "org-1" }, user: { id: "user-1" } };
+
+    beforeEach(() => {
+        globalThis.localStorage.clear();
+        globalThis.sessionStorage.clear();
+        posthog.captureException.mockClear();
+        posthog.has_opted_out_capturing.mockReturnValue(false);
+    });
+
+    /** Both from one page: the client module and the switch it drives. */
+    const loadPage = async () => {
+        const client = await loadClientModule();
+        const { dropWhenTelemetryIsOff } = await import("./telemetry-policy");
+        const event = { event: "$pageview", properties: {}, uuid: "event" } as never;
+
+        return { client, isSent: () => dropWhenTelemetryIsOff(event) !== null };
+    };
+
+    it("sends nothing while the organization's answer is pending or off, and sends again once it is on", async () => {
+        const { client, isSent } = await loadPage();
+
+        client.setAnalyticsIdentity({ isOrganizationPending: true, user: { id: "user-1" } });
+
+        expect(isSent()).toBe(false);
+
+        client.setAnalyticsIdentity({ ...MEMBER, telemetry: "off" });
+
+        expect(isSent()).toBe(false);
+
+        client.setAnalyticsIdentity({ ...MEMBER, telemetry: "on" });
+
+        expect(isSent()).toBe(true);
+    });
+
+    it("keeps nothing that was queued before the answer was off", async () => {
+        const { client } = await loadPage();
+
+        client.setMeasurementConsent(true);
+        client.queueEvent("message_sent", {});
+        client.captureException(new Error("early"));
+        client.setAnalyticsIdentity({ ...MEMBER, telemetry: "off" });
+
+        expect(globalThis.sessionStorage.getItem(client.PENDING_EVENTS_KEY)).toBeNull();
+
+        client.flushPendingCaptures(await client.loadPostHog());
+
+        expect(posthog.captureException).not.toHaveBeenCalled();
+    });
+
+    it("holds the next page load back before the session has answered, until someone else is signed in", async () => {
+        const first = await loadPage();
+
+        first.client.setAnalyticsIdentity({ ...MEMBER, telemetry: "off" });
+
+        const next = await loadPage();
+
+        expect(next.isSent()).toBe(false);
+
+        next.client.setAnalyticsIdentity({});
+
+        expect(next.isSent()).toBe(true);
+    });
+
+    it("waits with the queued events for the policy, not only for the organization", async () => {
+        const { client } = await loadPage();
+        const caught = new Error("early");
+        const loaded = await client.loadPostHog();
+
+        client.captureException(caught);
+        client.setAnalyticsIdentity({ ...MEMBER, telemetry: "pending" });
+        client.startPostHog(loaded, () => {});
+
+        expect(posthog.captureException).not.toHaveBeenCalled();
+
+        client.setAnalyticsIdentity({ ...MEMBER, telemetry: "on" });
+
+        expect(posthog.captureException).toHaveBeenCalledExactlyOnceWith(caught, undefined);
+    });
+});
