@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 
-import type { HostSendError } from "./host-send";
+import type { HostSendError } from "@neore/client-runtime";
 
 /** What each refusal of `/hosts/send` says to the person. */
 const useHostSendErrorMessages = (): Record<HostSendError, string> => {
