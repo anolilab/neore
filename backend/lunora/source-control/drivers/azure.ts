@@ -1,0 +1,291 @@
+/**
+ * The Azure DevOps driver, for one organization of Azure DevOps Services. This file holds the capability report, the inbox and the
+ * reads of one pull request, and puts the rest together: files and commits (`azure-files.ts`), the conversation and reviews
+ * (`azure-review.ts`), merging and editing (`azure-merge.ts`), checks (`azure-checks.ts`) and work items (`azure-work-items.ts`).
+ */
+import type { HostCapabilityReport } from "../capabilities";
+import type { HostDriver } from "../driver";
+import type { HostRequest } from "../origin-fetch";
+import { HostApiError } from "../origin-fetch";
+import type { InboxPage, InboxSection, PullRequestDetail, PullRequestRef, PullRequestSummary, RepoPoll } from "../types";
+import { createCheckCalls } from "./azure-checks";
+import type { AzureServer, Me, Pull } from "./azure-context";
+import { AZURE_HEADERS, azureAuthorization, branchOf, createAzureContext, headOf, loginOf, pullSchema, refOf, sameId } from "./azure-context";
+import { AZURE_COMMIT_LIMIT, AZURE_FILE_LIMIT, createFileReads } from "./azure-files";
+import { createMergeCalls, isMerged, mergeStateOf } from "./azure-merge";
+import { createPolicyReads } from "./azure-policies";
+import { createReviewCalls, isReviewerLogin, MAX_REVIEWERS_PER_CALL } from "./azure-review";
+import { createWorkItemReader } from "./azure-work-items";
+import { BODY_MAX_CHARS, clampPage, toMs } from "./shared";
+import z from "zod/v4";
+
+/** Pull requests asked for at once. Some sections keep only part of them, so a page can hold fewer. */
+const INBOX_PAGE_SIZE = 100;
+const MAX_INBOX_PAGE = 20;
+const POLL_PAGE_SIZE = 100;
+/** Branches whose names start like the one looked for. */
+const REFS_PAGE_SIZE = 100;
+
+const NATIVE = { degradation: "none", supported: true } as const;
+const divergent = (note: string) => ({ degradation: "divergent", note, supported: true }) as const;
+const synthetic = (note: string) => ({ degradation: "synthetic", note, supported: true }) as const;
+const NOT_OFFERED = { reason: "not_offered", supported: false } as const;
+
+export const AZURE_CAPABILITIES: HostCapabilityReport = {
+    groups: {
+        checks: {
+            approveRuns: divergent("Lists the builds a branch policy starts only by hand, or whose last result has expired. Starting one queues that policy."),
+            // `isBlocking` of the branch policy, which every reader of the pull request may see.
+            requiredState: NATIVE,
+            rerun: divergent(
+                "A policy's build is queued again as a whole. Any other build runs its failed jobs again. A status from another system cannot be run again.",
+            ),
+        },
+        freshness: {
+            // The lists carry no validator, so every poll reads the list.
+            conditionalPolling: NOT_OFFERED,
+            webhooks: divergent(
+                "Set up by a project administrator: Project settings, Service hooks, Web Hooks, one for each pull request event, with the address and a user name and password from here.",
+            ),
+        },
+        inbox: {
+            drafts: NATIVE,
+            mine: NATIVE,
+            needsMyReview: divergent("Pull requests that name you as a reviewer and have no vote from you yet. One that names only your team is not listed."),
+            readyToMerge: synthetic("Approved, with nobody waiting or rejecting, and it merges cleanly. Branch policies are not checked."),
+        },
+        issues: {
+            read: divergent(
+                "The work items of the repository's project: Azure DevOps keeps them for a project, not for a repository. Their rich text is shown as plain text.",
+            ),
+        },
+        merge: {
+            auto: divergent("Azure DevOps merges whatever is on the branch once its policies are met, commits pushed later included."),
+            now: divergent("Merge, squash and rebase. The semi-linear merge of Azure DevOps is not offered."),
+            stack: NOT_OFFERED,
+        },
+        pullRequest: {
+            checks: NATIVE,
+            commits: divergent("Azure DevOps cuts long commit messages."),
+            conversation: NATIVE,
+            create: NATIVE,
+            description: NATIVE,
+            diff: synthetic("Azure DevOps sends no patches: they are made here from both versions of a file. A file over 1 MB is listed without one."),
+            edit: divergent("A description is at most 4000 characters."),
+            files: NATIVE,
+            guide: NATIVE,
+            revert: NATIVE,
+        },
+        review: {
+            batchedSubmit: synthetic(
+                "Azure DevOps has no batched review: the comments are posted one after another, then the vote. What could not be posted stays in the draft.",
+            ),
+            editComments: NATIVE,
+            lineComments: divergent("Azure DevOps moves a thread along with its lines, and does not say when they have changed since."),
+            replies: divergent("A reply is posted at once, not with the rest of the review."),
+            resolveThreads: NATIVE,
+            verdictApprove: NATIVE,
+            verdictComment: NATIVE,
+            verdictRequestChanges: divergent("Cast as the vote to wait for the author, not as a rejection."),
+            // Its own page remembers what was viewed, through nothing the published API offers.
+            viewedMarks: NOT_OFFERED,
+        },
+        reviewers: { request: divergent("Finds the members of the project's teams, by the email address they sign in with.") },
+    },
+    reportedAt: 0,
+    version: 1,
+};
+
+const isReviewWanted = (pull: Pull, me: Me): boolean =>
+    pull.isDraft !== true && (pull.reviewers ?? []).some((reviewer) => sameId(reviewer.id, me.id) && reviewer.vote === 0 && reviewer.hasDeclined !== true);
+
+const isApproved = (pull: Pull): boolean => {
+    const reviewers = pull.reviewers ?? [];
+
+    return (
+        pull.isDraft !== true &&
+        pull.mergeStatus === "succeeded" &&
+        reviewers.some((reviewer) => reviewer.vote > 0) &&
+        reviewers.every((reviewer) => reviewer.vote >= 0 && (reviewer.isRequired !== true || reviewer.vote > 0))
+    );
+};
+
+/** What the host is asked for in each section, and which of its answers belong there. */
+const SECTIONS: Record<InboxSection, { criterion: "creatorId" | "reviewerId"; holds: (pull: Pull, me: Me) => boolean }> = {
+    drafts: { criterion: "creatorId", holds: (pull) => pull.isDraft === true },
+    mine: { criterion: "creatorId", holds: () => true },
+    needsMyReview: { criterion: "reviewerId", holds: isReviewWanted },
+    readyToMerge: { criterion: "creatorId", holds: isApproved },
+};
+
+const stateOf = (pull: Pull): PullRequestDetail["state"] => {
+    if (isMerged(pull)) {
+        return "merged";
+    }
+
+    return pull.status === "abandoned" ? "closed" : "open";
+};
+
+export const createAzureDriver = (server: AzureServer): HostDriver => {
+    const context = createAzureContext(server);
+    const policies = createPolicyReads(context);
+    const files = createFileReads(context);
+    const { listCommits, listFiles } = files;
+
+    const toSummary = (pull: Pull): PullRequestSummary => {
+        const { name, project } = pull.repository;
+
+        return {
+            authorLogin: loginOf(pull.createdBy),
+            // A list names neither the comments nor the last change.
+            commentCount: 0,
+            createdAt: toMs(pull.creationDate),
+            draft: pull.isDraft === true,
+            labels: (pull.labels ?? []).map((label) => label.name),
+            number: pull.pullRequestId,
+            repository: context.addressOf(project.name, name),
+            title: pull.title,
+            updatedAt: toMs(pull.creationDate),
+            url: context.pullUrl(project.name, name, pull.pullRequestId),
+        };
+    };
+
+    const listInbox = async (request: HostRequest, section: InboxSection, page: number): Promise<InboxPage> => {
+        const current = clampPage(page, MAX_INBOX_PAGE);
+        const { criterion, holds } = SECTIONS[section];
+        const me = await context.readMe(request);
+        const skip = (current - 1) * INBOX_PAGE_SIZE;
+        const pulls = await context.list(request, "/_apis/git/pullrequests", pullSchema, {
+            query: { $skip: skip, $top: INBOX_PAGE_SIZE, [`searchCriteria.${criterion}`]: me.id, "searchCriteria.status": "active" },
+        });
+        const items = pulls.filter((pull) => holds(pull, me)).map((pull) => toSummary(pull));
+        const hasMore = pulls.length === INBOX_PAGE_SIZE && current < MAX_INBOX_PAGE;
+
+        // The host names no total: what was seen, and one more when a page follows.
+        return { hasMore, items, page: current, total: skip + items.length + (hasMore ? 1 : 0) };
+    };
+
+    const getPullRequest = async (request: HostRequest, ref: PullRequestRef): Promise<PullRequestDetail> => {
+        const pull = await context.readPull(request, ref);
+        const counted = await files.countChanges(request, ref.repository, pull);
+        const body = pull.description ?? "";
+        const base = pull.lastMergeTargetCommit?.commitId;
+        const closedAt = toMs(pull.closedDate);
+        const state = stateOf(pull);
+
+        return {
+            additions: 0,
+            authorLogin: loginOf(pull.createdBy),
+            baseBranch: branchOf(pull.targetRefName),
+            ...(base !== undefined && { baseSha: base }),
+            body: body.slice(0, BODY_MAX_CHARS),
+            bodyTruncated: body.length > BODY_MAX_CHARS,
+            changedFiles: counted.files,
+            commitCount: counted.commits,
+            createdAt: toMs(pull.creationDate),
+            deletions: 0,
+            draft: pull.isDraft === true,
+            headBranch: branchOf(pull.sourceRefName),
+            headInBaseRepository: pull.forkSource == null,
+            headSha: headOf(pull),
+            // Counting them takes both versions of every file.
+            lineCountsUnknown: true,
+            ...(state === "merged" && closedAt > 0 && { mergedAt: closedAt }),
+            mergeState: mergeStateOf(pull),
+            number: pull.pullRequestId,
+            repository: ref.repository,
+            state,
+            title: pull.title,
+            // The newest time the host gives: the last push it tried to merge, or the end.
+            updatedAt: Math.max(toMs(pull.creationDate), closedAt, toMs(pull.lastMergeCommit?.committer?.date)),
+            url: context.pullRequestUrl(ref),
+        };
+    };
+
+    const pollReviewRequests = async (request: HostRequest, repo: string): Promise<RepoPoll> => {
+        const me = await context.readMe(request);
+        const pulls = await context.list(request, `${context.repoPath(repo)}/pullrequests`, pullSchema, {
+            query: { $top: POLL_PAGE_SIZE, "searchCriteria.reviewerId": me.id, "searchCriteria.status": "active" },
+        });
+
+        return {
+            etag: null,
+            login: me.login,
+            requested: pulls
+                .filter((pull) => isReviewWanted(pull, me))
+                .map((pull) => {
+                    return { ...toSummary(pull), repository: repo };
+                }),
+            status: "changed",
+        };
+    };
+
+    return {
+        ...createCheckCalls(context, policies),
+        ...createMergeCalls(context, policies),
+        ...createReviewCalls(context),
+        apiOrigin: context.origin,
+        authorization: azureAuthorization,
+        compareWithBase: async (request, ref, baseBranch, headSha) => await files.compare(request, ref.repository, baseBranch, headSha),
+        getBranchSha: async (request, repo, branch) => {
+            const refName = refOf(branch);
+
+            if (refName === undefined) {
+                return undefined;
+            }
+
+            // The filter finds every branch whose name starts this way.
+            const refs = await context.list(request, `${context.repoPath(repo)}/refs`, z.object({ name: z.string(), objectId: z.string() }), {
+                query: { $top: REFS_PAGE_SIZE, filter: refName.slice("refs/".length) },
+            });
+            const found = refs.find((entry) => entry.name === refName);
+
+            if (found === undefined) {
+                throw new HostApiError("The branch was not found", 404);
+            }
+
+            return found.objectId;
+        },
+        getPullRequest,
+        headers: AZURE_HEADERS,
+        isReviewerLogin,
+        issues: createWorkItemReader(context),
+        kind: "azure",
+        listCommits,
+        listFiles,
+        listInbox,
+        listViewed: async () => {
+            return { endCursor: null, hasMore: false, items: [] };
+        },
+        normalizeRepository: context.normalizeRepository,
+        pollReviewRequests,
+        pullRequestUrl: context.pullRequestUrl,
+        readComparison: async (request, ref) => {
+            const pull = await context.readPull(request, ref);
+
+            return { baseBranch: branchOf(pull.targetRefName), baseSha: pull.lastMergeTargetCommit?.commitId ?? "", headSha: headOf(pull) };
+        },
+        readLogin: async (request) => {
+            const { login } = await context.readMe(request);
+
+            return login;
+        },
+        setViewed: async () => {
+            throw new HostApiError("The host keeps no viewed marks", 422, false, { detail: "Azure DevOps keeps no viewed marks another app can set." });
+        },
+        view: {
+            capabilities: AZURE_CAPABILITIES,
+            // Signed in to with an access token, not through a connector.
+            connectorSlug: "",
+            label: "Azure DevOps",
+            limits: { commits: AZURE_COMMIT_LIMIT, files: AZURE_FILE_LIMIT, reviewers: MAX_REVIEWERS_PER_CALL },
+            requestNoun: "pull request",
+        },
+        /**
+         * A service hook proves itself with a user name and password, sent as Basic authorization. A project administrator adds it under
+         * Project settings, Service hooks, Web Hooks: the event (pull request created, updated), the address, and both of them.
+         */
+        webhookScheme: "basic",
+        webOrigin: context.webRoot,
+    };
+};
