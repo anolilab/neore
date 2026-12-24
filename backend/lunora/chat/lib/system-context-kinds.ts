@@ -18,6 +18,8 @@ export type SystemContextPieces = {
     projectByOthers?: boolean;
     /** The request's own instructions, or the thread's stored ones (which win). */
     systemPrompt: "request" | "thread" | undefined;
+    /** The project's team notes: text its members wrote. */
+    teamNotes?: boolean;
     /** The thread's own response language, free text anyone with write access to the thread may set. */
     threadLanguage: boolean;
 };
@@ -48,6 +50,11 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
     // Its own kind: the project's context and rule files can be edited only by its owner, who may be another member of the organization.
     if (pieces.project) {
         kinds.push(pieces.projectByOthers === true ? "project-shared" : "project");
+    }
+
+    // Never on the saved-login allowlist: any member with write access may have written them.
+    if (pieces.teamNotes) {
+        kinds.push("team-notes");
     }
 
     if (pieces.bot) {

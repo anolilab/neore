@@ -10,6 +10,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { throwForbidden } from "../lib/error-helpers";
 import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
+import { readableByKey } from "../memory/key-reads";
 import { type NoteAccess, mayOpenNotes, noteAccessOf } from "./access";
 import { setMemberLevel } from "./grants";
 import { levelAtLeast, MAX_ACTIVE_NOTES, MAX_SUGGESTED_NOTES, NOTE_BODY_MAX_BYTES, NOTE_TITLE_MAX_BYTES, NOTE_WHY_MAX_BYTES, NOTES_LIST_LIMIT } from "./limits";
@@ -292,6 +293,43 @@ export const createProjectNote = authMutation
         const row = await createNoteRow(context, access, userId, { ...text, kind: "note" });
 
         return { id: row._id as string };
+    });
+
+/**
+ * Copies one of the caller's own memories into a project's notes: active for `edit` and the owner, a suggestion for `suggest`.
+ * Only a memory an API key could read too (`memory/key-reads.ts`): the user's own current fact, not a bot's or a project's, not
+ * one learned in a chat that is locked now. The text passes the same checks as a typed note. The memory stays as it is, and the
+ * note keeps no link to it.
+ */
+export const promoteMemoryToProjectNote = authMutation
+    .use(rateLimit("projects/update"))
+    .input({ memoryId: v.id("memories"), projectId: v.id("projects"), title: v.string().max(NOTE_TITLE_MAX_BYTES) })
+    .output(v.object({ id: v.string(), status: v.union(v.literal("active"), v.literal("suggested")) }))
+    .mutation(async ({ args, ctx: context }) => {
+        const { userId } = context.user;
+        const access = await openNotes(context, args.projectId, userId);
+
+        requireSuggester(access);
+
+        const stored = await context.db.get("memories", args.memoryId);
+        const [memory] = stored === null ? [] : await readableByKey(context, userId, [stored]);
+
+        // Every memory that may not be copied answers as a missing one.
+        if (memory === undefined) {
+            throw new LunoraError("NOT_FOUND", "Memory not found");
+        }
+
+        const note = { ...checkNoteTextLogged(context.log, args.projectId, { body: memory.memory, title: args.title }), kind: "note" as const };
+
+        if (access.manage || levelAtLeast(access.level, "edit")) {
+            const created = await createNoteRow(context, access, userId, note);
+
+            return { id: created._id as string, status: "active" as const };
+        }
+
+        const suggested = await suggestNoteRow(context, access, userId, note);
+
+        return { id: suggested._id as string, status: "suggested" as const };
     });
 
 /**

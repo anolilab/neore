@@ -26398,6 +26398,12 @@
         }
       },
       "indexes": {
+        "by_organization": {
+          "fields": [
+            "organizationId"
+          ],
+          "unique": false
+        },
         "by_owner": {
           "fields": [
             "ownerId"
@@ -26603,6 +26609,12 @@
           "unique": false,
           "ref": "projects"
         },
+        "replacedVersion": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "retiredAt": {
           "kind": "number",
           "nullable": false,
@@ -26722,6 +26734,13 @@
         "by_author": {
           "fields": [
             "authorId"
+          ],
+          "unique": false
+        },
+        "by_organization_status": {
+          "fields": [
+            "organizationId",
+            "status"
           ],
           "unique": false
         },

@@ -154,7 +154,13 @@ export const acceptSuggestionRow = async (
     state = await bumpNoteRevision(ctx, state);
 
     const { applied } = await systemDb(ctx).patchIf("projectNotes", row._id, {
-        patch: { ...text, status: "active", updatedAt: ctx.now, updatedById: actorStamp(access, userId, row) },
+        patch: {
+            ...text,
+            status: "active",
+            updatedAt: ctx.now,
+            updatedById: actorStamp(access, userId, row),
+            ...(old && { replacedVersion: old.updatedAt }),
+        },
         where: { status: "suggested", updatedAt: row.updatedAt },
     });
 

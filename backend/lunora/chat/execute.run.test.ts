@@ -368,7 +368,14 @@ afterEach(() => {
 });
 
 const run = async (
-    extra: { impersonated?: boolean; model?: string; organizationId?: string; skill?: { rawArgs: string; slug: string }; userPrompt?: string } = {},
+    extra: {
+        impersonated?: boolean;
+        model?: string;
+        organizationId?: string;
+        skill?: { rawArgs: string; slug: string };
+        systemContext?: string[];
+        userPrompt?: string;
+    } = {},
 ) => {
     const { model = "test-model", ...rest } = extra;
 
@@ -1038,6 +1045,14 @@ describe("runStreamingAgent: group chats and skill commands", () => {
             skillState.answer = { enabledSkills: [], invocation: { config: undefined, instructions: "Summarise.", skillId: undefined, slug: "summarise" } };
 
             await run({ userPrompt: "/summarise the thread" });
+
+            await expect(toolsState.options?.untrustedContext).resolves.toBe(true);
+        });
+
+        it("treats a resumed run as untrusted when it was given team notes before, though it gets none now", async () => {
+            toolsState.allowTools = true;
+
+            await run({ systemContext: ["instructions", "team-notes"] });
 
             await expect(toolsState.options?.untrustedContext).resolves.toBe(true);
         });

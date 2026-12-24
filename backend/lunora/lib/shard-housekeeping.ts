@@ -98,6 +98,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     // A chat that names an organization share whose row is gone (`agent/org-share-jobs.ts`).
     { name: "sweepOrgSharedFields", ref: internal.agent.org_share_jobs.sweepOrgSharedFields },
     { name: "sweepOrgShareRows", ref: internal.agent.org_share_jobs.sweepOrgShareRows },
+    // Once a day, the team notes of the projects this user owns: what a removed member or a failed write left (`project-notes/sweep.ts`).
+    { name: "sweepOwnProjectNotes", ref: internal.project_notes.sweep.sweepOwnProjectNotes },
     // A share card nothing references: no grant, current share row or pending invite (`agent/share-card-jobs.ts`).
     { name: "sweepShareCards", ref: internal.agent.share_card_jobs.sweepShareCards },
     // The cards of its chats made right: a title a lost job left, a card a rolled-back delete took (`agent/share-card-jobs.ts`).

@@ -3164,7 +3164,8 @@ export const schema = defineSchema({
         .index("by_project_user", ["projectId", "userId"], { unique: true })
         .index("by_user", ["userId"])
         .index("by_owner", ["ownerId"])
-        .index("by_project", ["projectId"]),
+        .index("by_project", ["projectId"])
+        .index("by_organization", ["organizationId"]),
 
     // A project's shared notes and decisions, one small capped row each (`project-notes/`). Not rows of `memories`: nothing of
     // memory's reflection, decay or retrieval sees them. `authorId` and `updatedById` are "" once their account is erased (`patch`
@@ -3179,6 +3180,8 @@ export const schema = defineSchema({
         organizationId: v.string(),
         ownerId: v.string(),
         projectId: v.id("projects"),
+        // The `updatedAt` of the replaced row (`supersedesId`) when this one was made active in its place: what the sweep may retire.
+        replacedVersion: v.optional(v.number()),
         retiredAt: v.optional(v.number()),
         retiredById: v.optional(v.string()),
         retiredReason: v.optional(v.union(v.literal("author"), v.literal("owner"), v.literal("rejected"), v.literal("superseded"))),
@@ -3194,7 +3197,8 @@ export const schema = defineSchema({
         .index("by_project_status", ["projectId", "status", "kind", "updatedAt"])
         .index("by_author", ["authorId"])
         .index("by_owner", ["ownerId"])
-        .index("by_supersedes", ["supersedesId"]),
+        .index("by_supersedes", ["supersedesId"])
+        .index("by_organization_status", ["organizationId", "status"]),
 
     // The switch and defaults of a project's team notes, one row per project (`project-notes/state.ts`): absent or `enabled: false`
     // means no member gets notes. `revision` moves on every change to the project's notes, grants or switch, so a cached copy of the
