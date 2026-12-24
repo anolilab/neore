@@ -3,6 +3,7 @@
 
   python3 -I summarize.py tasks   <claude-dir> <opencode-dir> <pilot-full-2/runs.json> [runs.json out]
   python3 -I summarize.py polyglot <claude-dir> <opencode-dir> <neore-dir> [runs.json out]
+  python3 -I summarize.py third   <neore folders, comma-separated> <claude-pg> <opencode folders, comma-separated> <runs.json out>
   python3 -I summarize.py second  <claude-20x5> <opencode-20x5> <pilot runs.json> <neore-s3a-20x3> <pg-neore> <pg-claude> <pg-opencode> <runs.json out>
 
 A run folder is the `H2H_OUT` of one `run.sh`. Third-party runs are joined to their proxy lines by the working copy's name (task id plus a random
@@ -323,7 +324,57 @@ def second(argv):
         print(extras(name, rows))
 
 
+def latest_runs(sets):
+    """Rows of several invocations of one agent: a run (task and repeat number) comes from the latest invocation that has it."""
+    taken = {}
+    for rows in sets:
+        for r in rows:
+            taken[(r["task"], r["run"])] = r
+    return [taken[key] for key in sorted(taken)]
+
+
+def third(argv):
+    """The three-agent polyglot table, over the exercises every agent finished. An agent's rows come from several invocations: a task is taken from the first one
+    that ran every repeat of it (Neore); an invocation that was stopped and rerun for some tasks gives each run from the latest invocation that has it (opencode)."""
+    neore = first_complete([load_neore_segments(folder, "neore-s3a") for folder in argv[0].split(",")])
+    claude = load_third(argv[1], "claude-code")[0]
+    opencode = latest_runs([load_third(folder, "opencode")[0] for folder in argv[2].split(",")])
+
+    def done(rows, repeats=2):
+        n = defaultdict(int)
+        for r in rows:
+            n[r["task"]] += 1
+        return {t for t, c in n.items() if c >= repeats}
+
+    common = done(neore) & done(claude) & done(opencode)
+    named = {"neore-s3a": neore, "claude-code": claude, "opencode": opencode}
+    pg = {n: [r for r in rows if r["task"] in common] for n, rows in named.items()}
+    json.dump([{**r, "set": "polyglot-common", "agent": a} for a, rows in pg.items() for r in rows] + [{**r, "set": "polyglot-all-finished", "agent": a} for a, rows in named.items() for r in rows], open(argv[3], "w"), indent=1)
+    print(f"## Polyglot, the {len(common)} exercises all three agents finished in both repeats\n")
+    print(HEAD)
+    for name, rows in pg.items():
+        print(line(name, rows))
+    print()
+    print("Each agent over every exercise it finished:\n")
+    print(HEAD)
+    for name, rows in named.items():
+        print(line(f"{name} ({len(done(rows))} exercises)", rows))
+    print()
+    print(by_language(pg))
+    print()
+    print(pair_table(pg))
+    print()
+    print(disagreements(pg))
+    print()
+    for name, rows in pg.items():
+        print(extras(name, rows))
+    print()
+    print("Runs by end reason:", {n: dict(sorted(__import__("collections").Counter(r["ended"] for r in rows).items())) for n, rows in named.items()})
+
+
 def main():
+    if sys.argv[1] == "third":
+        return third(sys.argv[2:])
     if sys.argv[1] == "second":
         return second(sys.argv[2:])
     mode = sys.argv[1]
