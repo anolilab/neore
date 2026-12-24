@@ -1,5 +1,4 @@
 import type { LunoraClient, Unsubscribe } from "@lunora/client";
-import { isRateLimitedError } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
 
@@ -84,6 +83,3 @@ export const answerSubAgentQuestion = async (
 
     return { alreadyResolved: result.alreadyResolved };
 };
-
-/** The words for a failed answer: the server's message is not shown (it can name the run's state), only a rate limit is told apart. */
-export const isAnswerRateLimited = (error: unknown): boolean => isRateLimitedError(error);

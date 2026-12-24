@@ -1,3 +1,4 @@
+import { isRateLimitedError } from "@lunora/client";
 import { ASK_USER_ANSWER_MAX } from "@neore/backend/ask-user-limits";
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
@@ -7,7 +8,7 @@ import { withCatch, withFinally } from "@/lib/guarded";
 import { getClient } from "@/lib/lunora";
 
 import type { SubAgentQuestion } from "./api";
-import { answerSubAgentQuestion, isAnswerRateLimited } from "./api";
+import { answerSubAgentQuestion } from "./api";
 import type { QuestionDraft, QuestionShape, Reply } from "./questions";
 import { answerFieldsOf, areAllAnswered, EMPTY_DRAFT, shapeOf, toggleChoice } from "./questions";
 import type { SubAgentQuestionText } from "./text";
@@ -177,7 +178,7 @@ export const SubAgentQuestionCard = ({ canWrite, request, writeReason }: { canWr
                         AccessibilityInfo.announceForAccessibility(doneText(text, next));
                     },
                     (failure) => {
-                        const message = isAnswerRateLimited(failure) ? text.rateLimited : text.failed;
+                        const message = isRateLimitedError(failure) ? text.rateLimited : text.failed;
 
                         setError(message);
                         AccessibilityInfo.announceForAccessibility(message);
