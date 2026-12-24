@@ -6,8 +6,16 @@ import { fetchScribeToken, openScribeConnection } from "../dictation/elevenlabs-
 import { joinTranscript } from "../dictation/pcm";
 import { getSpeechRecognition } from "../dictation/web-speech";
 
-/** How long a finished recording waits for an engine that never started. */
-const START_TIMEOUT_MS = 4000;
+/** How long a finished recording waits for an engine that does not start, or does not end. */
+const ENGINE_TIMEOUT_MS = 4000;
+
+const withTimeout = async <T>(promise: Promise<T>, fallback: T): Promise<T> =>
+    await Promise.race([
+        promise,
+        new Promise<T>((resolve) => {
+            setTimeout(resolve, ENGINE_TIMEOUT_MS, fallback);
+        }),
+    ]);
 
 export interface NoteTranscriptResult {
     /** The engine stopped early or did not finish, so words may be missing. */
@@ -75,12 +83,15 @@ export const startNoteTranscript = (lang?: string): NoteTranscript => {
         } else if (canRecogniseBesideRecording()) {
             const recognition = startWebSpeech(callbacks, lang);
 
-            // It takes no samples, so what was said before it started is missing.
+            // It listens by itself and takes no samples.
             engine = {
                 stop: async () => {
                     await recognition.stop();
 
-                    return true;
+                    return await withTimeout(
+                        recognition.ended.then(() => true),
+                        false,
+                    );
                 },
             };
         }
@@ -97,12 +108,7 @@ export const startNoteTranscript = (lang?: string): NoteTranscript => {
             void engine?.stop(false);
         },
         finish: async () => {
-            await Promise.race([
-                started,
-                new Promise<void>((resolve) => {
-                    setTimeout(resolve, START_TIMEOUT_MS);
-                }),
-            ]);
+            await withTimeout(started, undefined);
 
             isDone = true;
 

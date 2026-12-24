@@ -53,4 +53,14 @@ describe("the composer while a voice note is recorded", () => {
         expect(screen.getByTestId("editor")).toBe(editor);
         expect(await screen.findByRole("button", { name: "Dictate" })).toBeTruthy();
     });
+
+    it("leaves a streaming reply's Stop in reach", () => {
+        render(<ComposerInputArea isStreaming onChange={() => {}} onSubmit={() => {}} recordingBar={<div>Recording bar</div>} value="" />);
+
+        // One is in the covered row, the other beside the bar.
+        // eslint-disable-next-line testing-library/no-node-access -- jsdom has no styles: the class is what covers the row
+        const shown = screen.getAllByRole("button", { hidden: true, name: "Stop generating" }).filter((button) => button.closest(".hidden") === null);
+
+        expect(shown).toHaveLength(1);
+    });
 });

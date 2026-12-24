@@ -261,12 +261,40 @@ const ComposerInputArea = ({
     const lengthNoticeId = useId();
     const overCapDescription = isOverCap ? lengthNoticeId : undefined;
 
+    // Beside the text row, and beside the recording bar while that covers the row.
+    const stopButton = (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <button
+                        aria-label={t`Stop generating`}
+                        className={clsx(
+                            buttonVariants({ size: "icon", variant: "default" }),
+                            "my-2 size-[30px] rounded-[9px]",
+                            compact && "my-1.5 size-[30px]",
+                        )}
+                        onClick={onCancel}
+                        type="button"
+                    >
+                        <Square className="size-4 animate-pulse" />
+                    </button>
+                }
+            />
+            <TooltipContent side="bottom">{t`Stop generating`}</TooltipContent>
+        </Tooltip>
+    );
+
     return (
         <>
             {/* Before input content (attachments, etc.) */}
             {beforeInput}
 
-            {recordingBar}
+            {recordingBar && (
+                <div className="flex w-full items-center gap-2">
+                    <div className="min-w-0 flex-1">{recordingBar}</div>
+                    {isStreaming && stopButton}
+                </div>
+            )}
 
             <div className={clsx("w-full flex-row items-center justify-between gap-2", recordingBar ? "hidden" : "flex")}>
                 {/* Add attachment button */}
@@ -464,25 +492,7 @@ const ComposerInputArea = ({
                                 </TooltipContent>
                             </Tooltip>
                         )}
-                        <Tooltip>
-                            <TooltipTrigger
-                                render={
-                                    <button
-                                        aria-label={t`Stop generating`}
-                                        className={clsx(
-                                            buttonVariants({ size: "icon", variant: "default" }),
-                                            "my-2 size-[30px] rounded-[9px]",
-                                            compact && "my-1.5 size-[30px]",
-                                        )}
-                                        onClick={onCancel}
-                                        type="button"
-                                    >
-                                        <Square className="size-4 animate-pulse" />
-                                    </button>
-                                }
-                            />
-                            <TooltipContent side="bottom">{t`Stop generating`}</TooltipContent>
-                        </Tooltip>
+                        {stopButton}
                     </>
                 ) : (
                     <>

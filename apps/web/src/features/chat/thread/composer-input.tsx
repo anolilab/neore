@@ -1912,7 +1912,9 @@ const ComposerInput = ({
                 return true;
             }
 
-            const noteRefusal = voiceNoteRefusal({ attachments: draftAttachments, text: draftText }, noteTarget.reach);
+            // A queued message can go to another model by the time it is sent, so its note may never count on being heard.
+            const noteReach = intent === "queue" && noteTarget.reach === "heard" ? "varies" : noteTarget.reach;
+            const noteRefusal = voiceNoteRefusal({ attachments: draftAttachments, text: draftText }, noteReach);
 
             if (noteRefusal !== undefined) {
                 showInfo(
@@ -2734,7 +2736,7 @@ const ComposerInput = ({
         },
     });
     const canRecord = useSyncExternalStore(noopSubscribe, canCaptureRealtime, getServerSupport);
-    // An image or video request takes no recording (`useNoteReach`).
+    // An image or video request takes no recording (`NoteTargetSource`).
     const isTextMode = useModelStore((state) => state.getComposerMode(threadId) === "text");
 
     // Convert long text to attachment

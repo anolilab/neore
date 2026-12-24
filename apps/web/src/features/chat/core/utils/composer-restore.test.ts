@@ -32,6 +32,14 @@ describe(extractComposerRestorePayload, () => {
         });
     });
 
+    it("knows a note without a transcript as one, and gives the words of two notes back once", () => {
+        const note = { filename: "voice-note.wav", mediaType: "audio/wav", type: "file", url: "https://files.test/n" };
+        const words = { providerMetadata: { neore: { voiceTranscript: true } }, text: "one\n\ntwo", type: "text" };
+
+        expect(extractComposerRestorePayload({ parts: [note] }).files.map((file) => file.voiceTranscript)).toStrictEqual([""]);
+        expect(extractComposerRestorePayload({ parts: [words, note, note] }).files.map((file) => file.voiceTranscript)).toStrictEqual(["one\n\ntwo", ""]);
+    });
+
     it("collects text and file parts", () => {
         expect(
             extractComposerRestorePayload({

@@ -193,6 +193,43 @@ describe(startVoiceRecorder, () => {
         await expect(finished).resolves.toMatchObject({ isCut: false, text: "Move the review to Thursday." });
     });
 
+    it("waits past the commit of an earlier pause for the end of what was said", async () => {
+        fetchScribeToken.mockResolvedValue("token");
+
+        const { recorder } = await start();
+
+        speak(1);
+        await vi.waitFor(() => expect(socket().readyState).toBe(FakeSocket.CONNECTING));
+        socket().open();
+
+        const finished = recorder.finish();
+
+        await vi.waitFor(() => expect(socket().sent.at(-1)?.commit).toBe(true));
+        socket().tell({ message_type: "committed_transcript", text: "First sentence." });
+        socket().tell({ message_type: "partial_transcript", text: "Second" });
+        socket().tell({ message_type: "committed_transcript", text: "Second sentence." });
+
+        await expect(finished).resolves.toMatchObject({ isCut: false, text: "First sentence. Second sentence." });
+    });
+
+    it("says words may be missing when the connection drops before the last ones", async () => {
+        fetchScribeToken.mockResolvedValue("token");
+
+        const { recorder } = await start();
+
+        speak(1);
+        await vi.waitFor(() => expect(socket().readyState).toBe(FakeSocket.CONNECTING));
+        socket().open();
+        socket().tell({ message_type: "committed_transcript", text: "Move the" });
+
+        const finished = recorder.finish();
+
+        await vi.waitFor(() => expect(socket().sent.at(-1)?.commit).toBe(true));
+        socket().dispatchEvent(new Event("error"));
+
+        await expect(finished).resolves.toMatchObject({ isCut: true, text: "Move the" });
+    });
+
     it("keeps the recording when the transcription breaks off, and says words may be missing", async () => {
         fetchScribeToken.mockResolvedValue("token");
 
@@ -214,13 +251,21 @@ describe(startVoiceRecorder, () => {
 
     it("leaves the browser's own recognition off on a touch device, where it can silence the recording", async () => {
         vi.stubGlobal("SpeechRecognition", vi.fn());
-        startWebSpeech.mockReturnValue({ stop: async () => {} });
+        startWebSpeech.mockImplementation((callbacks: { onCommitted: (text: string) => void }) => {
+            const ending = Promise.resolve();
+
+            return {
+                // The last words arrive after the stop, before the end.
+                ended: ending.then(() => callbacks.onCommitted("the last words")),
+                stop: async () => {},
+            };
+        });
 
         const desktop = await start();
 
         speak(1);
-        await desktop.recorder.finish();
 
+        await expect(desktop.recorder.finish()).resolves.toMatchObject({ isCut: false, text: "the last words" });
         expect(startWebSpeech).toHaveBeenCalledOnce();
 
         vi.stubGlobal("matchMedia", () => {

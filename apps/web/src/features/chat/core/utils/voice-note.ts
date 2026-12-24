@@ -15,6 +15,8 @@ export type NoteReach =
     | "heard"
     /** Not text mode: a recording is no part of an image or video request. */
     | "refused"
+    /** A stateless chat sends text only. */
+    | "stateless"
     /** The person's sensitive terms are kept from models, and nothing can take them out of a recording. */
     | "terms"
     /** It reads the transcript instead. */

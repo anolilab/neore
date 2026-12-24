@@ -25,8 +25,13 @@ const SCRIBE_MODEL_ID = "scribe_v2_realtime";
 const FINAL_COMMIT_TIMEOUT_MS = 2000;
 /** The same wait when nothing said may be lost (`stop(true)`): the last words can still be on their way, or the socket still opening. */
 const FLUSH_TIMEOUT_MS = 4000;
+/** After a commit during that wait: a pause in the speech makes the server commit too, so the last one is the one nothing follows. */
+const FLUSH_QUIET_MS = 700;
 /** Audio captured before the socket opens is buffered, up to ~5 s. */
 const MAX_BUFFERED_CHUNKS = 50;
+
+/** The answers to a final commit that say there was nothing left to write down. */
+const NOTHING_LEFT_TYPES = new Set(["commit_throttled", "insufficient_audio_activity"]);
 
 const ERROR_MESSAGE_TYPES = new Set([
     "auth_error",
@@ -76,6 +81,9 @@ export interface ScribeConnection {
      */
     stop: (flush?: boolean) => Promise<boolean>;
 }
+
+/** What the server says while a stop waits for the last words. */
+type FinalAnswer = "commit" | "lost" | "nothing-left" | "partial";
 
 type ScribeServerMessage = { error?: string; message?: string; message_type?: string; text?: string };
 
@@ -171,7 +179,8 @@ export const openScribeConnection = ({
     let stopping = false;
     /** Whether the server has shown partial text it has not committed yet. */
     let hasUncommitted = false;
-    let resolveFinalCommit: (() => void) | undefined;
+    /** Set while `stop()` waits: what the server answers then. */
+    let onAnswer: ((answer: FinalAnswer) => void) | undefined;
 
     const close = () => {
         if (closed) {
@@ -185,7 +194,7 @@ export const openScribeConnection = ({
         }
     };
 
-    const fail = (message: string) => {
+    const fail = (message: string, answer: FinalAnswer = "lost") => {
         if (closed) {
             return;
         }
@@ -193,7 +202,7 @@ export const openScribeConnection = ({
         // Once stopping, a late error (e.g. about the final empty commit) only
         // means there is nothing more to finalise.
         if (stopping) {
-            resolveFinalCommit?.();
+            onAnswer?.(answer);
 
             return;
         }
@@ -223,17 +232,18 @@ export const openScribeConnection = ({
             case "committed_transcript": {
                 hasUncommitted = false;
                 callbacks.onCommitted(data.text ?? "");
-                resolveFinalCommit?.();
+                onAnswer?.("commit");
                 break;
             }
             case "partial_transcript": {
                 hasUncommitted = Boolean(data.text?.trim());
                 callbacks.onPartial(data.text ?? "");
+                onAnswer?.("partial");
                 break;
             }
             default: {
                 if (data.message_type && ERROR_MESSAGE_TYPES.has(data.message_type)) {
-                    fail(data.error ?? data.message ?? data.message_type);
+                    fail(data.error ?? data.message ?? data.message_type, NOTHING_LEFT_TYPES.has(data.message_type) ? "nothing-left" : "lost");
                 }
             }
         }
@@ -253,7 +263,7 @@ export const openScribeConnection = ({
 
         // A clean close while `stop()` finalises is that stop's own doing.
         if (stopping) {
-            resolveFinalCommit?.();
+            onAnswer?.("lost");
 
             return;
         }
@@ -283,10 +293,23 @@ export const openScribeConnection = ({
 
             const isOpen = socket.readyState === WebSocket.OPEN;
 
+            let isComplete = true;
+
             if (flush || (isOpen && hasUncommitted)) {
-                const finalCommit = new Promise<void>((resolve) => {
-                    resolveFinalCommit = resolve;
-                    setTimeout(resolve, flush ? FLUSH_TIMEOUT_MS : FINAL_COMMIT_TIMEOUT_MS);
+                const answered = new Promise<boolean>((resolve) => {
+                    let timer = setTimeout(resolve, flush ? FLUSH_TIMEOUT_MS : FINAL_COMMIT_TIMEOUT_MS, false);
+
+                    onAnswer = (answer) => {
+                        if (answer === "lost" || answer === "nothing-left") {
+                            resolve(answer === "nothing-left");
+                        } else if (flush) {
+                            // Not the end yet: a commit for an earlier pause can come first, with more to follow.
+                            clearTimeout(timer);
+                            timer = setTimeout(resolve, answer === "commit" ? FLUSH_QUIET_MS : FLUSH_TIMEOUT_MS, answer === "commit");
+                        } else if (answer === "commit") {
+                            resolve(true);
+                        }
+                    };
                 });
                 const commit = (): void => socket.send(encodeChunk(new Float32Array(0), TARGET_SAMPLE_RATE, true));
 
@@ -297,12 +320,12 @@ export const openScribeConnection = ({
                     socket.addEventListener("open", commit);
                 }
 
-                await finalCommit;
+                isComplete = await answered;
             }
 
             close();
 
-            return !hasUncommitted && pending.length === 0;
+            return isComplete;
         },
     };
 };

@@ -7,6 +7,15 @@ import { showError, showInfo } from "@/lib/toast";
 import type { RecordedNote } from "./recorder";
 import type { VoiceNoteSession } from "./voice-note-session";
 
+/** `undefined` where the browser gives no more of them: it limits how many a page may hold. */
+const createAudioContext = (): AudioContext | undefined => {
+    try {
+        return new AudioContext();
+    } catch {
+        return undefined;
+    }
+};
+
 /**
  * The composer's voice-note recording: `start` from a click, and the session the recording bar shows while there is one. Leaving the
  * composer drops the recording and says so. The recorder and the dictation engines load on the first recording.
@@ -72,12 +81,20 @@ export const useVoiceNoteRecording = ({ onClosed, onRecorded }: { onClosed: () =
             return;
         }
 
+        // Before any `await`: a context made after one starts suspended and records silence.
+        const audioContext = createAudioContext();
+
+        if (!audioContext) {
+            showError(t`The recording could not start. Try again.`);
+
+            return;
+        }
+
         isStartingRef.current = true;
         sessionRef.current?.cancel();
 
-        // Before any `await`: a context made after one starts suspended and records silence.
-        const audioContext = new AudioContext();
-        const loaded = await import("./voice-note-session").catch(() => undefined);
+        // With what shows the recording and the note: a part that cannot load after a new release would lose what was said.
+        const [loaded] = await Promise.all([import("./voice-note-session"), import("./voice-note-bar"), import("./voice-note-card")]).catch(() => []);
 
         isStartingRef.current = false;
 

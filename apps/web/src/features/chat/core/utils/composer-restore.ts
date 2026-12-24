@@ -8,6 +8,7 @@
  * channel (`core/stores/request-channel-store.ts`).
  */
 
+import { VOICE_NOTE_MIME_TYPE } from "@neore/backend/document-limits";
 import type { DraftFrom } from "@neore/backend/not-typed-text";
 import { getTypedUserText, getVoiceTranscript } from "@neore/chat-ui/utils/voice-transcript";
 
@@ -63,17 +64,25 @@ const DATA_URL_PATTERN = /^data:([^;,]*)(?:;[^;,]*)*?(;base64)?,(.*)$/s;
 
 export const extractComposerRestorePayload = (message: RestorableMessage): ComposerRestorePayload => {
     const files: ComposerRestoreFile[] = [];
-    const voiceTranscript = getVoiceTranscript(message.parts);
+    // Empty for a note without one, which is a note all the same.
+    let voiceTranscript = getVoiceTranscript(message.parts) ?? "";
 
     for (const part of message.parts) {
-        if (part.type === "file" && part.url) {
-            files.push({
-                filename: part.filename,
-                mediaType: part.mediaType || "application/octet-stream",
-                url: part.url,
-                ...(voiceTranscript !== undefined && part.mediaType?.startsWith("audio/") && { voiceTranscript }),
-            });
+        if (part.type !== "file" || !part.url) {
+            continue;
         }
+
+        const isNote = part.mediaType === VOICE_NOTE_MIME_TYPE;
+
+        files.push({
+            filename: part.filename,
+            mediaType: part.mediaType || "application/octet-stream",
+            url: part.url,
+            ...(isNote && { voiceTranscript }),
+        });
+
+        // One text holds the words of all of a message's notes, so only the first brings it back.
+        voiceTranscript = isNote ? "" : voiceTranscript;
     }
 
     // Only what the user typed: an attached web page (a marked text part) is

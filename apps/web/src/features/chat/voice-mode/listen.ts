@@ -62,7 +62,8 @@ export const classifyListenError = (error: unknown): ListenErrorKind => {
     return "other";
 };
 
-export const startWebSpeech = (callbacks: ListenCallbacks, lang: string | undefined): ListenSession => {
+/** `ended` settles once the engine has said its last word: `stop()` only asks it to, and the final text can still follow. */
+export const startWebSpeech = (callbacks: ListenCallbacks, lang: string | undefined): ListenSession & { ended: Promise<void> } => {
     const SpeechRecognitionConstructor = getSpeechRecognition();
 
     if (!SpeechRecognitionConstructor) {
@@ -103,15 +104,20 @@ export const startWebSpeech = (callbacks: ListenCallbacks, lang: string | undefi
         callbacks.onError(event.error);
     });
 
-    recognition.onend = () => {
-        if (!stopped) {
-            callbacks.onEnd();
-        }
-    };
+    const ended = new Promise<void>((resolve) => {
+        recognition.onend = () => {
+            resolve();
+
+            if (!stopped) {
+                callbacks.onEnd();
+            }
+        };
+    });
 
     recognition.start();
 
     return {
+        ended,
         stop: async () => {
             stopped = true;
             recognition.stop();

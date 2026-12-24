@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { ANONYMOUS_FREE_MODEL } from "@neore/ai/constants";
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,10 +10,10 @@ import NoteTargetSource from "./note-target-source";
 
 const state = vi.hoisted(() => {
     return {
-        definition: undefined as undefined | { name: string; supportsAudioInput?: boolean },
         group: null as null | object,
         isAnonymous: false,
         local: undefined as undefined | object,
+        model: "",
         terms: undefined as undefined | { terms: string[] },
         thread: undefined as undefined | object,
     };
@@ -28,15 +29,17 @@ vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatThread: () => {
-            return { model: "chat/model", thread: state.thread, threadId: "t-1" };
+            return { model: state.model, thread: state.thread, threadId: "t-1" };
         },
     };
 });
-vi.mock("@/features/chat/core/hooks/use-model-info", () => {
+vi.mock("@/hooks/use-feature-flagged-models", () => {
     return {
-        default: () => {
-            return { modelDefinition: state.definition };
-        },
+        default: () => [
+            { id: "gemini", name: "Gemini", supportsAudioInput: true },
+            { id: "claude", name: "Claude" },
+            { id: ANONYMOUS_FREE_MODEL, name: "Free" },
+        ],
     };
 });
 vi.mock("@/features/chat/group/use-group-chat", () => {
@@ -73,23 +76,48 @@ const reach = (isFanOut = false): unknown => {
 
 beforeEach(() => {
     Object.assign(state, {
-        definition: { name: "Gemini", supportsAudioInput: true },
         group: null,
         isAnonymous: false,
         local: undefined,
+        model: "gemini",
         terms: { terms: [] },
         thread: {},
     });
     useModelStore.getState().setComposerMode("text", "t-1");
+    useModelStore.setState({ pendingSettings: undefined });
 });
 
 describe(NoteTargetSource, () => {
     it("promises that the recording is heard only where one known model hears it", () => {
         expect(reach()).toStrictEqual({ modelName: "Gemini", reach: "heard" });
 
-        state.definition = { name: "Claude" };
+        state.model = "claude";
 
         expect(reach()).toStrictEqual({ modelName: "Claude", reach: "transcript" });
+    });
+
+    it("goes by the model the chat runs on now, not the one it was started with", () => {
+        state.model = "claude";
+        state.thread = { activeAgent: { model: "claude" }, model: "gemini" };
+
+        expect(reach()).toStrictEqual({ modelName: "Claude", reach: "transcript" });
+    });
+
+    it("names the free model for a guest, whatever is picked", () => {
+        state.isAnonymous = true;
+
+        expect(reach()).toStrictEqual({ modelName: "Free", reach: "transcript" });
+    });
+
+    it("says a stateless chat sends the transcript only, also once it is switched on for the next message", () => {
+        state.thread = { statelessMode: true };
+
+        expect(reach()).toMatchObject({ reach: "stateless" });
+
+        state.thread = {};
+        useModelStore.setState({ pendingSettings: { statelessMode: true } });
+
+        expect(reach()).toMatchObject({ reach: "stateless" });
     });
 
     it("says the transcript goes alone for a person with sensitive terms, whatever the model", () => {

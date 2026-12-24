@@ -75,6 +75,9 @@ const VoiceNoteCard: FC<VoiceNoteCardProps> = ({ attachment, onRemove, onRetry, 
             ? t`${model} hears the recording. It has no transcript yet; add one for people who cannot listen.`
             : t`${model} hears the recording and reads the transcript.`,
         refused: t`A voice note cannot go with this request. Use a text chat with a cloud model, or remove the note.`,
+        stateless: isBlank
+            ? t`In stateless mode models get the transcript only, and this note has none. Type what you said.`
+            : t`In stateless mode models get the transcript only.`,
         terms: isBlank
             ? t`Your sensitive terms cannot be taken out of a recording, so models get the transcript only, and this note has none. Type what you said.`
             : t`Your sensitive terms cannot be taken out of a recording, so models get the transcript only.`,
